@@ -1126,7 +1126,20 @@ decides whether they become a conflict case.
   `divergent_transformations_enters_sequentially_and_triggers_wait`;
   `tests/cards/iteration_for_each.rs`, `divergent_transformations_the_active_player_replaces_first`),
   and the engine performs different players' processes one after another in APNAP order, for
-  Chaotic Transformation too, whose ruling says nothing about different players.
+  Chaotic Transformation too, whose ruling says nothing about different players. Found since
+  (work item register-sweep-2's review, Dec 2, from the same archived texts): the rulings
+  aren't older than the rule they contradict for two players. CR 608.2e, in the same words in
+  every CR since the one effective 2009-10-01 (those effective 2016-09-30 and 2016-11-11
+  among them), says "Some spells and abilities have multiple steps or actions, denoted by
+  separate sentences or clauses, that involve multiple players. In these cases, the choices
+  for the first action are made in APNAP order, and then the first action is processed
+  simultaneously. Then the choices for the second action are made in APNAP order, and then
+  that action is processed simultaneously, and so on. See rule 101.4.", and Warp World's
+  rulings apply it to an "each player" instruction ("4) Each player puts all artifact, land,
+  and creature cards revealed this way onto the battlefield. All of these cards enter at the
+  same time.", 2009-10-01). So for two players' creatures the rulings would be inconsistent
+  with the CR, not outdated. The engine's reading is registered as provisional
+  `processes-of-several-players-one-after-another`, for the user.
 - **Spiteful Blow** (rulings-P135): "You can't cast Spiteful Blow without a legal creature
   and land to target. If one of those targets is illegal when Spiteful Below tries to
   resolve, the other one will still be destroyed." (2014-04-26) spells the card's name
