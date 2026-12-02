@@ -13,7 +13,10 @@ fn pump(t: &mut TestGame, inferno: ObjectId, times: usize) {
 #[test]
 fn deals_20_when_this_ability_makes_its_power_20() {
     cr!("603.12");
-    ruling!("Inferno of the Star Mounts", "If its power becomes 21 or greater this way, the ability won't trigger");
+    ruling!(
+        "Inferno of the Star Mounts",
+        "causes the power of Inferno of the Star Mounts to become exactly 20"
+    );
     let mut t = TestGame::new(2);
     let inferno = t.battlefield(P0, "Inferno of the Star Mounts");
     t.lands(P0, "Mountain", 15);
@@ -29,6 +32,10 @@ fn deals_20_when_this_ability_makes_its_power_20() {
 #[test]
 fn not_at_21() {
     cr!("603.12");
+    ruling!(
+        "Inferno of the Star Mounts",
+        "If its power becomes 21 or greater this way, the ability won't trigger"
+    );
     let mut t = TestGame::new(2);
     let inferno = t.battlefield(P0, "Inferno of the Star Mounts");
     t.lands(P0, "Mountain", 1);
