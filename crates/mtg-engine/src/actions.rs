@@ -491,6 +491,7 @@ impl Game {
                 .cloned()
                 .collect(),
             trigger_suppressions: crate::kw::torpor::snapshot(self),
+            static_affected: self.statics.continuous_affected.clone(),
         }
     }
 

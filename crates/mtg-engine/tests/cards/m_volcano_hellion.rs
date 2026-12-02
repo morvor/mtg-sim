@@ -36,11 +36,12 @@ fn the_damage_cant_be_prevented() {
     cr!("615.12");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    // "Prevent all damage that would be dealt this turn."
+    // Ethereal Haze: "Prevent all damage that would be dealt by creatures this turn." It
+    // would prevent both parts of the Hellion's damage, which can't be prevented.
     t.lands(P1, "Plains", 1);
     t.answer_targets(P0, &[Entity::Object(giant)]);
     t.answer(P0, DecisionKind::Number, Answer::Number(4));
-    let fog = t.hand(P0, "Holy Day");
+    let fog = t.hand(P0, "Ethereal Haze");
     t.lands(P0, "Plains", 1);
     t.cast(P0, fog).go();
     t.resolve();

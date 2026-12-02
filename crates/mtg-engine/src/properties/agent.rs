@@ -171,7 +171,8 @@ pub fn rename_uids(s: &str) -> String {
     static FIELD: OnceLock<Regex> = OnceLock::new();
     static KEY: OnceLock<Regex> = OnceLock::new();
     // `uid: N`, `ability: N`, `ability_uid: N`, and `(.., ObjectId(n), N)` (abilities of
-    // objects: `activated`, `state_triggers_active`, `power_up_activations`).
+    // objects: `activated`, `state_triggers_active`, `power_up_activations`, the keys of
+    // `continuous_affected` and of look-backs' `static_affected`).
     let field = FIELD.get_or_init(|| {
         Regex::new(r"\b(uid|ability|ability_uid|key): (\d+)|(ObjectId\(\d+\)), (\d+)\)").unwrap()
     });

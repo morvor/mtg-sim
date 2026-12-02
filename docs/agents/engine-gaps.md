@@ -1305,6 +1305,11 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
   per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
   no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open.
+- **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
+  who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
+  the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
+  process-wide counters, so two runs of one game differ); and the user's call `ruling-conflicts-14` (Divergent
+  Transformations' rulings against CR 608.2e). Open.
 
 ### Left for a gaps-fixes-1 item (gaps-inventory, Dec 2)
 
