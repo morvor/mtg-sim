@@ -109,6 +109,10 @@ pub struct LookbackSnapshot {
     /// The "[permanents] dying don't cause abilities to trigger" effects that applied
     /// (`kw/torpor.rs`; a creature dying at the same time as Hushbringer).
     pub trigger_suppressions: Vec<(ObjectId, PlayerId, smol_str::SmolStr)>,
+    /// The objects each static ability's continuous effect was applying to (see
+    /// `ActiveStatics::continuous_affected`).
+    #[serde(skip)]
+    pub static_affected: std::sync::Arc<Vec<(ObjectId, u64, Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

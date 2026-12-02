@@ -633,6 +633,11 @@ pub struct ActiveStatics {
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
     pub offered_alt_costs: Vec<crate::kw::offered_costs::OfferedAltCost>,
+    /// The objects each static ability's continuous effect applied to in this computation
+    /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
+    /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
+    /// effect that outlives its source (Titania's Song).
+    pub continuous_affected: std::sync::Arc<Vec<(ObjectId, u64, Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]
