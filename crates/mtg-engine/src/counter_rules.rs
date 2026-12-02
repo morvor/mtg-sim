@@ -209,7 +209,7 @@ pub fn stun_instead_of_untap(g: &mut Game, obj: ObjectId) -> bool {
 /// paid (ruling on Fear of Sleep Paralysis).
 pub fn can_untap_for_cost(g: &Game, obj: ObjectId) -> bool {
     g.obj(obj).counter(counters::STUN) == 0
-        || !crate::kw::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
+        || !crate::game_rules::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
 }
 
 /// Hone counters on Equipment attached to a creature give it +1/+0 each (CR 122.1j).

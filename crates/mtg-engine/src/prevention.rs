@@ -275,6 +275,9 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
             to: *to,
         },
         ReplacementEvent::Dies(f) => ReplacementEvent::Dies(lf(f)),
+        ReplacementEvent::DamageCausedByTargeting(f) => {
+            ReplacementEvent::DamageCausedByTargeting(lf(f))
+        }
         ReplacementEvent::Damage {
             source,
             to_players,

@@ -559,7 +559,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "put this spell into its owner's hand instead of into a graveyard as it resolves",
         "exile this spell instead of putting it into a graveyard as it resolves; return it to its owner's hand at the beginning of the next end step",
         "plot:exile this spell instead of putting it into your graveyard as it resolves; it becomes plotted",
-        "card:Twinning Staff:copying a spell makes an additional copy",
         "villainous choice: opponents face it an additional time",
         "vote: you get an additional vote",
         "vote: you may vote an additional time",
@@ -573,8 +572,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "you may reveal the first card you draw each turn as you draw it",
         "card:Booby Trap:the chosen player reveals each card they draw",
         "you draw a card during each opponent's draw step",
-        // River Song: which card a draw takes (`draws_from_bottom`): the draw itself.
-        mtg_engine::cards::river_song::FROM_BOTTOM,
         "control opponents while searching",
         "spells and abilities your opponents control can't cause their controller to search their library",
         "spells and abilities your opponents control can't cause you to discard cards",
@@ -917,6 +914,7 @@ fn effect_now(e: &Effect, now: &mut Now) {
         // effects that change things later (whose abilities and costs the scan finds on
         // their own).
         Effect::Noop
+        | Effect::ResolvesDespiteIllegalTargets
         | Effect::AddToPlayerTally { .. }
         | Effect::RepeatThisProcess
         | Effect::StoreValue { .. }
@@ -1361,7 +1359,13 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
             | ReplaceableAction::Learn => (Reach::Library, None),
             ReplaceableAction::Proliferate => when(Ev::Proliferate),
         },
-        ReplacementEvent::Countered(_) => when(Ev::Countered),
+        ReplacementEvent::Countered { .. } => when(Ev::Countered),
+        // "If a spell or ability that targets that creature would cause a source to deal
+        // damage to that creature": damage to a permanent.
+        ReplacementEvent::DamageCausedByTargeting(_) => when(Ev::DamageToPermanent),
+        // Copying a spell touches no library (and a copy made in the middle of a payment is
+        // a triggered ability's, on the stack).
+        ReplacementEvent::CopySpell(_) => (Reach::Never, None),
         // Losing for 0 life or an empty library is a state-based action, not checked in the
         // middle of a payment; an effect's loss is [`Ev::LoseGame`].
         ReplacementEvent::LoseGame(_) => when(Ev::LoseGame),

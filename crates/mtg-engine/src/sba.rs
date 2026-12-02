@@ -159,8 +159,8 @@ impl Game {
                 if t <= 0 {
                     to_graveyard.push(id); // 704.5f
                 } else if o.damage > 0
-                    && o.damage as i32 >= crate::kw::lethal_damage_basis(self, id)
-                    && !crate::kw::survives_lethal_damage(self, id)
+                    && o.damage as i32 >= crate::game_rules::lethal_damage_basis(self, id)
+                    && !crate::game_rules::survives_lethal_damage(self, id)
                 {
                     to_destroy.push(id); // 704.5g
                 } else if o.deathtouch_damage {
@@ -169,7 +169,7 @@ impl Game {
             }
             if o.is(CardType::Planeswalker)
                 && o.loyalty() <= 0
-                && !crate::kw::keeps_zero_loyalty_planeswalker(self, id)
+                && !crate::game_rules::keeps_zero_loyalty_planeswalker(self, id)
             {
                 to_graveyard.push(id); // 704.5i
             }

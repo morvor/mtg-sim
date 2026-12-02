@@ -30,6 +30,9 @@ pub(super) fn join_lines(a: &str, b: &str) -> Option<String> {
     if let Some(j) = join_same_subject(a, b) {
         return Some(j);
     }
+    if let Some(j) = super::game_rules::join_cant_be_attacked(a, b) {
+        return Some(j);
+    }
     let (head, to) = a.split_once(" that would be dealt to ")?;
     if !head.starts_with("Prevent all ") {
         return None;

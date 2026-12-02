@@ -2847,8 +2847,21 @@ pub enum ReplacementEvent {
     ProduceMana(Filter),
     /// A permanent would untap during its controller's untap step.
     UntapDuringUntapStep(Filter),
-    /// A spell or ability would be countered.
-    Countered(Filter),
+    /// A spell matching `what` would be countered by a spell or ability whose controller
+    /// matches `by` ("If a spell or ability you control would counter a spell", CR 701.6,
+    /// 614.1a; see `counter_replacement.rs`). Countering by a game rule (CR 608.2b) isn't
+    /// affected.
+    Countered { what: Filter, by: PlayerFilter },
+    /// A player matching would copy a spell one or more times (CR 707.10): with
+    /// [`ReplacementAction::Add`], "instead copy it that many times plus N" (Twinning
+    /// Staff); the additional copies may have new targets. Applied once to each copy
+    /// event by `copy.rs`.
+    CopySpell(PlayerFilter),
+    /// A spell or ability that targets an object matching the filter would cause a source
+    /// to deal damage to that object (Silhouette: "If a spell or ability that targets that
+    /// creature would cause a source to deal damage to that creature this turn, prevent
+    /// that damage."): the resolving spell or ability targets it (CR 115.1, 615).
+    DamageCausedByTargeting(Filter),
     /// Discard.
     Discard(PlayerFilter, Filter),
     /// Mill.
@@ -3958,6 +3971,106 @@ pub enum StaticEffect {
     /// "Counters remain on ~ as it moves to any zone other than a player's hand or library"
     /// (an exception to CR 122.2 and 400.7; see `rule_statics::counters_remain`).
     CountersRemain,
+    /// A rule-modifying static ability that changes one game rule for the objects or
+    /// players it names ("Planeswalkers you control aren't put into their owners'
+    /// graveyards for having 0 loyalty"): see [`GameRule`].
+    Rule(GameRule),
+}
+
+/// One game rule a static ability or a resolved effect changes (CR 604.1, 613.11): an
+/// exception to a rule of the Comprehensive Rules or a change to how it applies, scoped to
+/// the objects or players it names.
+///
+/// # Where they come from
+///
+/// * A static ability [`StaticEffect::Rule`] (with the ability's own condition, "As long
+///   as you control a creature, ..."), collected while its ability functions.
+/// * A resolved spell or ability's effect for a duration ([`Effect::AddPlayerEffect`] with
+///   [`PlayerModification::Rule`], "... this turn", "... this combat"), collected for each
+///   player it affects for as long as it lasts; it may have a condition ("if ~ is
+///   untapped") and may apply only the next time ("once").
+///
+/// `layers.rs` (`collect_statics`) gathers the active ones into `g.statics.rules`
+/// ([`crate::game_rules::ActiveRule`]: the rule, its source and the player it's relative
+/// to). Every filter and player filter in a rule is evaluated relative to that source and
+/// player (`Ctx::new(Some(source), player)`): "you" is the static ability's controller, or
+/// the player a resolved effect affects.
+///
+/// # Adding a variant
+///
+/// 1. Add the variant here, with the rule it changes (cite the CR) and its scope as a
+///    [`Filter`] (objects) or [`PlayerFilter`] (players).
+/// 2. Read it where the engine applies that rule, through the query helpers of
+///    `crate::game_rules` (add one there): never by card name.
+/// 3. Lock references to chosen objects or players of a resolved effect in
+///    `game_rules::lock` (targets become `Filter::Objects`).
+/// 4. Parse the wording in an `oracle/patterns/game_rules*.rs` file and render it in
+///    `oracle/render/game_rules.rs` (the round trip).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum GameRule {
+    /// "[Permanents] can't be attacked" (The Aetherspark): they aren't among the
+    /// planeswalkers and battles a creature can attack (CR 506.3c, 508.1b); one already
+    /// being attacked stays attacked.
+    CantBeAttacked(Filter),
+    /// "Attacking doesn't cause [creatures] to tap" (Johan): they don't tap as they're
+    /// declared as attackers (CR 508.1f), as though they had vigilance.
+    AttacksWithoutTapping(Filter),
+    /// "Lethal damage dealt to [creatures] is determined by their power rather than their
+    /// toughness" (Zilortha): lethal damage for the state-based action (CR 704.5g),
+    /// trample and every other "lethal damage" (CR 120.4a, 702.19b) is their power
+    /// (at least 1).
+    LethalDamageByPower(Filter),
+    /// "[Creatures] can't be destroyed by lethal damage unless lethal damage dealt by a
+    /// single source is marked on [them]" (Ogre Enforcer): an exception to CR 704.5g.
+    LethalDamageOnlyFromOneSource(Filter),
+    /// "All damage is dealt to [players] as though its source had infect" (Phyrexian
+    /// Unlife): damage to them gives poison counters (CR 120.3b, 702.90b).
+    DamageAsThoughInfect(PlayerFilter),
+    /// "[Objects] are colorless sources of damage" (Ghostly Flame): as sources of damage
+    /// they're colorless for prevention, replacement and protection (CR 702.16e); they
+    /// keep their colors otherwise.
+    ColorlessDamageSources(Filter),
+    /// "[Kind] counters can't be removed from [permanents]" (Fear of Sleep Paralysis): no
+    /// rule or effect removes them (CR 122.1, 122.1d).
+    CountersCantBeRemoved { kind: CounterKind, from: Filter },
+    /// "[Planeswalkers] aren't put into their owners' graveyards for having 0 loyalty"
+    /// (Sanctum Lurker): an exception to CR 704.5i.
+    SurvivesZeroLoyalty(Filter),
+    /// "[Spells] can't be countered by [spells]" (Autumn's Veil): the part of a matching
+    /// spell's effect that would counter one of them does nothing (CR 701.6a); `by` is
+    /// checked as it would counter.
+    CantBeCounteredBy { what: Filter, by: Filter },
+    /// "Rather than pay {2} for each previous time you've cast ~ from the command zone
+    /// this game, pay N life that many times." (Liesa): the source's commander tax
+    /// (CR 903.8) is paid with `life` life per previous cast instead of {2}.
+    CommanderTaxInLife { life: u32 },
+    /// "[Players] draw cards from the bottom of [their] library rather than the top"
+    /// (River Song): every card they draw is the bottom card (CR 121.1); it's still a
+    /// draw.
+    DrawFromBottom(PlayerFilter),
+    /// "If damage dealt to [planeswalkers] would result in all loyalty counters on it
+    /// being removed, instead all but one of those counters are removed" (Deification):
+    /// a replacement of that result of damage (CR 120.3c, 614.1); the damage is still
+    /// dealt.
+    DamageLeavesOneLoyalty(Filter),
+    /// "[Players] can't venture into the dungeon more than N times each turn"
+    /// (Keen-Eared Sentry): ventures earlier in the turn count (CR 701.49).
+    MaxVenturesPerTurn { who: PlayerFilter, max: u32 },
+    /// "[Creatures] adapt as though [they] had no +1/+1 counters on [them]" (Biomancer's
+    /// Familiar, as "the next time ... this turn"): CR 701.46a.
+    AdaptsAsThoughNoCounters(Filter),
+    /// "For each [planeswalker], you may activate one of its loyalty abilities once [more]
+    /// as though none of its loyalty abilities have been activated" (The Chain Veil): one
+    /// more loyalty activation each turn for each such rule (CR 606.3).
+    ExtraLoyaltyActivation(Filter),
+    /// "If [creature]'s power is negative, it assigns combat damage as though its power
+    /// were positive" (Loot, the Anomaly): CR 510.1a with the absolute value.
+    NegativePowerAssignsAsPositive(Filter),
+    /// "[Objects] can't be the target of spells or abilities that can target only
+    /// [`only`]" (Wall of Shadows, "... that can target only Walls"): a spell or ability
+    /// all of whose target slots, in all its modes, can target only such objects can't
+    /// target them (CR 115.4).
+    CantBeTargetedByOnly { what: Filter, only: Filter },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4009,6 +4122,19 @@ pub enum PlayerModification {
     /// library (CR 401.5); the player is the one the effect means as it begins (locked to
     /// `PlayerRef::Player` then, see `permissions::lock_permission_players`).
     LookAtTopCardOf(PlayerRef),
+    /// A rule-modifying effect for the affected player, created by a resolved effect for a
+    /// duration ("Spells you control can't be countered by blue or black spells this
+    /// turn", "The next time target creature adapts this turn, ..."): see [`GameRule`];
+    /// its filters are relative to the affected player. `condition` is checked while it
+    /// lasts ("... this combat if ~ is untapped"); with `once`, it ends the first time it
+    /// applies ("the next time").
+    Rule {
+        rule: GameRule,
+        #[serde(default)]
+        condition: Option<Condition>,
+        #[serde(default)]
+        once: bool,
+    },
     /// "Spells you cast have ..." etc. are handled elsewhere.
     /// Skip draw step etc. handled via replacements.
     /// "You can't be attacked", etc.
@@ -4698,6 +4824,12 @@ pub enum TriggerStep {
 pub enum Effect {
     #[default]
     Noop,
+    /// "This ability still resolves if its target becomes illegal." (Gilded Drake): a
+    /// marker at the start of a body (in a [`Effect::Seq`]) making it an exception to
+    /// CR 608.2b: with all its targets illegal, the spell or ability still resolves, and
+    /// the parts of its effect that need the illegal target do nothing. Does nothing as
+    /// it resolves.
+    ResolvesDespiteIllegalTargets,
     Seq(Vec<Effect>),
     If {
         cond: Condition,

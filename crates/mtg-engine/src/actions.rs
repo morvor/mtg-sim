@@ -1219,7 +1219,7 @@ impl Game {
     fn perform_draw(&mut self, p: PlayerId) -> Option<ObjectId> {
         // The top card, or the bottom card for a player who draws from the bottom.
         let lib = &self.players[p.idx()].library;
-        let next = if crate::kw::draws_from_bottom(self, p) {
+        let next = if crate::game_rules::draws_from_bottom(self, p) {
             lib.first()
         } else {
             lib.last()
@@ -1803,8 +1803,8 @@ impl Game {
         {
             return k;
         }
-        // "[Counters] can't be removed from ..." (see `kw::counters_cant_be_removed`).
-        if crate::kw::counters_cant_be_removed(self, target, kind) {
+        // "[Counters] can't be removed from ..." (see `game_rules::counters_cant_be_removed`).
+        if crate::game_rules::counters_cant_be_removed(self, target, kind) {
             return 0;
         }
         let have = match target {
@@ -2149,7 +2149,7 @@ impl Game {
         let deathtouch = src.has_keyword(KeywordKind::Deathtouch);
         match target {
             Entity::Player(p) => {
-                if infect || crate::kw::damage_as_though_infect(self, source, p) {
+                if infect || crate::game_rules::damage_as_though_infect(self, p) {
                     // CR 120.3b; the counters can be modified by replacement effects
                     // (CR 120.4c).
                     self.damage_counters(
@@ -2183,7 +2183,7 @@ impl Game {
                 let obj = self.obj(o).clone();
                 if obj.is(CardType::Planeswalker) {
                     // CR 120.3c (unless a replacement effect changes how many).
-                    let n = crate::kw::loyalty_removed_by_damage(self, o, amount);
+                    let n = crate::game_rules::loyalty_removed_by_damage(self, o, amount);
                     self.remove_counters(Entity::Object(o), counters::LOYALTY, n);
                 }
                 if obj.is(CardType::Battle) {

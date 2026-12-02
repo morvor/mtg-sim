@@ -1,0 +1,325 @@
+//! Rule-modifying effects ([`GameRule`]): as static abilities ([`StaticEffect::Rule`]) and
+//! as effects a resolving spell or ability creates for a duration
+//! ([`PlayerModification::Rule`]); and the replacement effects of the same family
+//! (copying a spell an additional time, countering a spell, exchanging a die result,
+//! preventing damage caused by spells and abilities that target an object).
+
+use super::effects::join_words;
+use super::nouns::Det;
+use super::players::Case;
+use super::*;
+
+impl Renderer<'_> {
+    /// "[colors] permanents and spells" of a [`GameRule::ColorlessDamageSources`] filter.
+    fn colored_kinds(&mut self, f: &Filter) -> Option<String> {
+        let Filter::And(v) = f else {
+            return None;
+        };
+        let [colors, kinds] = v.as_slice() else {
+            return None;
+        };
+        let color_words: Vec<String> = match colors {
+            Filter::Color(c) => vec![c.word().to_string()],
+            Filter::Or(cs) => cs
+                .iter()
+                .map(|c| match c {
+                    Filter::Color(c) => Some(c.word().to_string()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?,
+            _ => return None,
+        };
+        let colors = match color_words.as_slice() {
+            [a] => a.clone(),
+            [a, b] => format!("{a} and/or {b}"),
+            [init @ .., last] => format!("{}, and/or {last}", init.join(", ")),
+            [] => return None,
+        };
+        let kinds = match kinds {
+            Filter::Permanent => "permanents",
+            Filter::Spell => "spells",
+            Filter::Or(k) if matches!(k.as_slice(), [Filter::Permanent, Filter::Spell]) => {
+                "permanents and spells"
+            }
+            _ => return None,
+        };
+        Some(format!("{colors} {kinds}"))
+    }
+
+    /// A player filter as the subject of a rule.
+    fn rule_players(&mut self, pf: &PlayerFilter) -> (String, bool) {
+        match pf {
+            PlayerFilter::You => ("you".into(), true),
+            PlayerFilter::Opponent => ("{alt:each opponent|your opponents}".into(), false),
+            PlayerFilter::Any => ("{alt:each player|players}".into(), false),
+            other => (self.player_filter_subject(other), false),
+        }
+    }
+
+    /// A static ability's rule.
+    pub(crate) fn game_rule(&mut self, r: &GameRule) -> String {
+        match r {
+            GameRule::CantBeAttacked(f) => {
+                let s = self.affected_subject(f);
+                format!("{s} can't be attacked")
+            }
+            GameRule::AttacksWithoutTapping(f) => {
+                let n = self.noun(f, Num::Many);
+                format!("attacking doesn't cause {n} to tap")
+            }
+            GameRule::LethalDamageByPower(f) => {
+                let n = self.noun(f, Num::Many);
+                format!(
+                    "lethal damage dealt to {n} is determined by their power rather than their toughness"
+                )
+            }
+            GameRule::LethalDamageOnlyFromOneSource(f) => {
+                let s = self.affected_subject(f);
+                format!(
+                    "{s} can't be destroyed by lethal damage unless lethal damage dealt by a single source is marked on it"
+                )
+            }
+            GameRule::DamageAsThoughInfect(pf) => {
+                let (w, _) = self.rule_players(pf);
+                format!("all damage is dealt to {w} as though its source had infect")
+            }
+            GameRule::ColorlessDamageSources(f) => match self.colored_kinds(f) {
+                Some(n) => format!("{n} are colorless sources of damage"),
+                None => self.gap(format!("GameRule::ColorlessDamageSources({f:?})")),
+            },
+            GameRule::CountersCantBeRemoved { kind, from } => {
+                let n = self.noun(from, Num::Many);
+                format!("{kind} counters can't be removed from {n}")
+            }
+            GameRule::SurvivesZeroLoyalty(f) => {
+                let n = self.noun(f, Num::Many);
+                format!("{n} aren't put into their owners' graveyards for having 0 loyalty")
+            }
+            GameRule::CantBeCounteredBy { what, by } => {
+                let w = self.spell_noun_plural(what);
+                let b = self.spell_noun_plural(by);
+                format!("{w} can't be countered by {b}")
+            }
+            GameRule::CommanderTaxInLife { life } => {
+                let me = self.me();
+                format!(
+                    "rather than pay {{2}} for each previous time you've cast {me} from the command zone this game, pay {life} life that many times"
+                )
+            }
+            GameRule::DrawFromBottom(pf) => {
+                let (w, you) = self.rule_players(pf);
+                if you {
+                    "you draw cards from the bottom of your library rather than the top".into()
+                } else {
+                    format!("{w} draw cards from the bottom of their libraries rather than the top")
+                }
+            }
+            GameRule::DamageLeavesOneLoyalty(f) => {
+                let n = self.noun_det(f, Det::A);
+                format!(
+                    "if damage dealt to {n} would result in all loyalty counters on it being removed, instead all but one of those counters are removed"
+                )
+            }
+            GameRule::MaxVenturesPerTurn { who, max } => {
+                let (w, _) = self.rule_players(who);
+                let times = match max {
+                    1 => "once".to_string(),
+                    2 => "twice".to_string(),
+                    n => format!("{n} times"),
+                };
+                format!("{w} can't venture into the dungeon more than {times} each turn")
+            }
+            GameRule::AdaptsAsThoughNoCounters(f) => {
+                let s = self.affected_subject(f);
+                format!("{s} adapts as though it had no +1/+1 counters on it")
+            }
+            GameRule::ExtraLoyaltyActivation(f) => {
+                let n = self.noun(f, Num::One);
+                format!(
+                    "for each {n}, you may activate one of its loyalty abilities once each turn as though none of its loyalty abilities have been activated this turn"
+                )
+            }
+            GameRule::NegativePowerAssignsAsPositive(f) => {
+                if !matches!(f, Filter::Source) {
+                    return self.gap(format!("GameRule::NegativePowerAssignsAsPositive({f:?})"));
+                }
+                let me = self.me();
+                format!(
+                    "if {me}'s power is negative, {{alt:it|he|she}} assigns combat damage as though {{alt:its|his|her}} power were positive"
+                )
+            }
+            GameRule::CantBeTargetedByOnly { what, only } => {
+                let s = self.affected_subject(what);
+                let o = self.noun(only, Num::Many);
+                format!(
+                    "{s} can't be the target of spells that can target only {o} or of abilities that can target only {o}"
+                )
+            }
+        }
+    }
+
+    /// A rule a resolving spell or ability creates for the players `who` for `duration`.
+    pub(crate) fn game_rule_effect(
+        &mut self,
+        who: &PlayerRef,
+        rule: &GameRule,
+        condition: Option<&Condition>,
+        once: bool,
+        duration: &Duration,
+    ) -> String {
+        if !matches!(who, PlayerRef::You) {
+            return self.gap(format!("PlayerModification::Rule for {who:?}"));
+        }
+        let cond = condition.map(|c| self.condition(c));
+        let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
+        match (rule, once, duration) {
+            (GameRule::AttacksWithoutTapping(f), false, Duration::EndOfCombat) => {
+                let n = self.noun(f, Num::Many);
+                format!("attacking doesn't cause {n} to tap this combat{cond}")
+            }
+            (GameRule::CantBeCounteredBy { what, by }, false, Duration::EndOfTurn) => {
+                let w = self.spell_noun_plural(what);
+                let b = self.spell_noun_plural(by);
+                format!("{w} can't be countered by {b} this turn{cond}")
+            }
+            (GameRule::AdaptsAsThoughNoCounters(Filter::In(s)), true, Duration::EndOfTurn) => {
+                let n = self.sel(s, Case::Subj);
+                format!(
+                    "the next time {n} adapts this turn, it adapts as though it had no +1/+1 counters on it{cond}"
+                )
+            }
+            (GameRule::ExtraLoyaltyActivation(f), false, Duration::EndOfTurn) => {
+                let n = self.noun(f, Num::One);
+                format!(
+                    "for each {n}, you may activate one of its loyalty abilities once this turn as though none of its loyalty abilities have been activated this turn{cond}"
+                )
+            }
+            _ => {
+                let r = self.game_rule(rule);
+                let d = self.duration(duration);
+                let next = if once { "the next time: " } else { "" };
+                join_words(&[format!("{next}{r}{cond}"), d])
+            }
+        }
+    }
+
+    /// "If you would copy a spell one or more times, instead copy it that many times plus
+    /// an additional time. You may choose new targets for the additional copy."
+    pub(crate) fn copy_spell_replacement(
+        &mut self,
+        who: &PlayerFilter,
+        action: &ReplacementAction,
+    ) -> String {
+        let (w, _) = self.rule_players(who);
+        match action {
+            ReplacementAction::Add(Value::Const(1)) => format!(
+                "if {w} would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy"
+            ),
+            other => self.gap(format!("CopySpell with {other:?}")),
+        }
+    }
+
+    /// "If a spell or ability you control would counter a spell, instead exile that spell
+    /// and you may play that card without paying its mana cost."
+    pub(crate) fn countered_replacement(
+        &mut self,
+        what: &Filter,
+        by: &PlayerFilter,
+        action: &ReplacementAction,
+    ) -> String {
+        let (w, _) = self.rule_players(by);
+        let controls = if w == "you" {
+            "you control"
+        } else {
+            "an opponent controls"
+        };
+        let spell = self.spell_noun(what, Det::A);
+        let then = match action {
+            ReplacementAction::Instead(e) => match e.as_ref() {
+                Effect::Seq(v) => match v.as_slice() {
+                    [Effect::Exile {
+                        what: Sel::TriggerObject,
+                        face_down: false,
+                        ..
+                    }, Effect::PlayCard {
+                        who: PlayerRef::You,
+                        what: Sel::Var(vars::IT),
+                        free: true,
+                        optional: true,
+                    }] => Some("play"),
+                    [Effect::Exile {
+                        what: Sel::TriggerObject,
+                        face_down: false,
+                        ..
+                    }, Effect::CastCard {
+                        who: PlayerRef::You,
+                        what: Sel::Var(vars::IT),
+                        free: true,
+                        optional: true,
+                    }] => Some("cast"),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        match then {
+            Some(verb) => format!(
+                "if a spell or ability {controls} would counter {spell}, instead exile that spell and you may {verb} that card without paying its mana cost"
+            ),
+            None => {
+                let then = self.replacement_then(action, "it");
+                format!("if a spell or ability {controls} would counter {spell}, {then}")
+            }
+        }
+    }
+
+    /// "If a spell or ability that targets that creature would cause a source to deal
+    /// damage to that creature this turn, prevent that damage."
+    pub(crate) fn targeting_damage_prevention(
+        &mut self,
+        f: &Filter,
+        duration: &Duration,
+    ) -> String {
+        let (n, again) = match f {
+            Filter::In(s) => (self.sel(s, Case::Obj), self.sel(s, Case::Obj)),
+            other => (self.noun_det(other, Det::A), "it".to_string()),
+        };
+        let d = match duration {
+            Duration::EndOfTurn => " this turn".to_string(),
+            Duration::Permanent => String::new(),
+            other => format!(" {}", self.duration(other)),
+        };
+        format!(
+            "if a spell or ability that targets {n} would cause a source to deal damage to {again}{d}, prevent that damage"
+        )
+    }
+
+    /// "If you would roll one or more six-sided dice, instead roll them and you may
+    /// exchange one result with ~'s base power or base toughness."
+    pub(crate) fn exchange_die_static(&mut self, who: PlayerRel, sides: u32) -> String {
+        let w = self.rel_subject(who);
+        let kind = match sides {
+            4 => "four-sided".to_string(),
+            6 => "six-sided".into(),
+            8 => "eight-sided".into(),
+            10 => "ten-sided".into(),
+            12 => "twelve-sided".into(),
+            20 => "twenty-sided".into(),
+            n => format!("{n}-sided"),
+        };
+        let me = self.me();
+        format!(
+            "if {w} would roll one or more {kind} dice, instead roll them and you may exchange one result with {me}'s base power or base toughness"
+        )
+    }
+}
+
+/// "As long as [condition], ~ can't be attacked." + "As long as [condition], ~ has
+/// "[ability]"." = "As long as [condition], ~ can't be attacked and has "[ability]"."
+/// (one ability on the card, The Aetherspark).
+pub(super) fn join_cant_be_attacked(a: &str, b: &str) -> Option<String> {
+    let head = a.strip_suffix(" can't be attacked")?;
+    let rest = b.strip_prefix(head)?.strip_prefix(" has \"")?;
+    Some(format!("{head} can't be attacked and has \"{rest}."))
+}

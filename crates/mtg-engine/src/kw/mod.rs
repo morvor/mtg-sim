@@ -71,42 +71,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         false
     }
-    /// Whether player `p` draws cards from the bottom of their library rather than the
-    /// top ("You draw cards from the bottom of your library rather than the top"): each
-    /// draw takes the bottom card, and is still a draw (CR 121.1, 121.2). Called for
-    /// every registered implementation.
-    fn draws_from_bottom(&self, g: &Game, p: PlayerId) -> bool {
-        false
-    }
-    /// The number of loyalty counters damage dealt to the planeswalker `pw` removes, if a
-    /// rule this implementation defines replaces that result of the damage (CR 120.3c,
-    /// 614.1): `n` is the number it would remove. The damage is still dealt with all its
-    /// other results. Called for every registered implementation, each seeing the
-    /// previous ones' result.
-    ///
-    /// A hook rather than a `replace()` event: the counter removal is a result of damage
-    /// already dealt, so prevention, redirection and damage replacements have applied to
-    /// the damage event first (CR 615, 616.1), and no other card replaces this result
-    /// (Deification is the only one; several copies give the same result in any order,
-    /// so the CR 616.1 order choice can't matter).
-    fn loyalty_removed_by_damage(&self, g: &Game, pw: ObjectId, n: u32) -> Option<u32> {
-        None
-    }
-    /// Called as player `p` rolls the dice `dice` (N-sided, not the planar die), after
-    /// the modifiers have applied (CR 706.2) and before the results are used or the
-    /// rolls trigger anything: a rule that changes the results it sees ("instead roll them
-    /// and you may exchange one result with ...") changes `dice` here. `bonus` is the roll
-    /// instruction's own modifier, already part of each die's result as it's used
-    /// (`RolledDie::result() + bonus`). Called for every registered implementation.
-    fn dice_rolled(
-        &self,
-        g: &mut Game,
-        p: PlayerId,
-        dice: &mut [crate::dice::RolledDie],
-        bonus: i64,
-        source: Option<ObjectId>,
-    ) {
-    }
     /// Choices made for the spell or ability `stack_obj` with its targets, before them
     /// (CR 601.2c, 602.2b), that the targets' legality depends on: e.g. a player chosen
     /// (not targeted) whose graveyard the targets must come from, kept in `ctx` and the
@@ -166,19 +130,6 @@ pub trait KeywordRules: Sync + Send {
     fn land_play_prohibited(&self, g: &Game, p: PlayerId, card: ObjectId) -> bool {
         false
     }
-    /// A replacement of countering (CR 701.6, 614.1a): the spell `spell` would be countered
-    /// by `cause` (the spell or ability countering it and its controller). Returns true if
-    /// this implementation's rule replaced the event (the spell was then not countered,
-    /// and the countering effect continues). Called for every registered implementation
-    /// until one replaces it.
-    fn replace_counter(
-        &self,
-        g: &mut Game,
-        spell: ObjectId,
-        cause: crate::event_causes::Cause,
-    ) -> bool {
-        false
-    }
     /// Whether a rule this implementation defines keeps `card` revealed to all players
     /// ("plays with that card revealed in their hand"). Called for every registered
     /// implementation.
@@ -201,11 +152,6 @@ pub trait KeywordRules: Sync + Send {
     /// if this implementation's rule skips that turn instead. Called for every registered
     /// implementation until one skips it.
     fn replace_turn_begin(&self, g: &mut Game, p: PlayerId) -> bool {
-        false
-    }
-    /// Whether a rule this implementation defines prohibits `p` from venturing into the
-    /// dungeon now (CR 101.2, 701.49). Called for every registered implementation.
-    fn venture_prohibited(&self, g: &Game, p: PlayerId) -> bool {
         false
     }
     /// Ways to cast `card` that don't depend on a keyword it currently has, e.g. a
@@ -419,9 +365,6 @@ pub trait KeywordRules: Sync + Send {
     fn pay_attack_costs(&self, g: &mut Game, ap: PlayerId, declared: &[(ObjectId, Entity)]) {}
     fn pay_block_costs(&self, g: &mut Game, blocks: &[(ObjectId, ObjectId)]) {}
     fn before_combat_damage(&self, g: &mut Game, assignments: &mut Vec<(ObjectId, Entity, u32)>) {}
-    fn combat_damage_amount(&self, g: &Game, creature: ObjectId) -> Option<u32> {
-        None
-    }
     fn assigns_as_though_unblocked(&self, g: &mut Game, creature: ObjectId) -> bool {
         false
     }
@@ -470,29 +413,6 @@ pub trait KeywordRules: Sync + Send {
         vec![]
     }
     fn day_night_changed(&self, g: &mut Game) {}
-    /// The number damage marked on `creature` is checked against to determine whether
-    /// it's lethal damage (CR 704.5g, 702.19b, 120.4a), if not its toughness: e.g.
-    /// "lethal damage ... is determined by their power rather than their toughness".
-    fn lethal_damage_basis(&self, g: &Game, creature: ObjectId) -> Option<i32> {
-        None
-    }
-    /// Whether `creature`, which has lethal damage marked on it, isn't destroyed by the
-    /// state-based action for lethal damage (an exception to CR 704.5g).
-    fn survives_lethal_damage(&self, g: &Game, creature: ObjectId) -> bool {
-        false
-    }
-    /// Whether damage `source` deals to the player `p` is dealt as though the source had
-    /// infect (CR 120.3b, 702.90b): it results in poison counters, not life loss.
-    fn damage_as_though_infect(&self, g: &Game, source: ObjectId, p: PlayerId) -> bool {
-        false
-    }
-    /// The colors `source` has as a source of damage, if a rule makes them differ from
-    /// its colors (e.g. "black and/or red ... spells are colorless sources of damage").
-    /// Used where effects look at the damage's source: prevention and replacement effects
-    /// and protection (CR 702.16e), not triggered abilities.
-    fn damage_source_colors(&self, g: &Game, source: ObjectId) -> Option<ColorSet> {
-        None
-    }
     /// Whether a rule this implementation defines forbids `e` as a target of the target
     /// slot `spec` of the spell or ability `source` (CR 115.4), e.g. "can't be the target
     /// of spells that can target only Walls". Called for every registered implementation.
@@ -579,57 +499,12 @@ pub trait KeywordRules: Sync + Send {
     fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
         false
     }
-    /// Whether the resolving ability `stack_obj` (whose body is `body`) resolves even
-    /// though all its targets have become illegal (an exception to CR 608.2b: "this
-    /// ability still resolves if its target becomes illegal"); its illegal targets are
-    /// still left out as it resolves.
-    fn resolves_despite_illegal_targets(&self, g: &Game, stack_obj: ObjectId, body: &Body) -> bool {
-        false
-    }
-    /// Whether a rule this implementation defines keeps counters of `kind` from being
-    /// removed from `target` ("Stun counters can't be removed from permanents your
-    /// opponents control"): removing them removes nothing (CR 122.8 still lets a
-    /// replacement such as a stun counter's apply).
-    fn counters_cant_be_removed(&self, g: &Game, target: Entity, kind: &str) -> bool {
-        false
-    }
-    /// Whether the planeswalker `pw` isn't put into its owner's graveyard by the
-    /// state-based action for having 0 loyalty (an exception to CR 704.5i).
-    fn keeps_zero_loyalty_planeswalker(&self, g: &Game, pw: ObjectId) -> bool {
-        false
-    }
-    /// Whether the spell or ability `id` can't be countered by `cause` (the spell or
-    /// ability countering it, if any), e.g. "can't be countered by blue or black spells".
-    fn cant_be_countered_by(&self, g: &Game, id: ObjectId, cause: Option<ObjectId>) -> bool {
-        false
-    }
-    /// How many additional copies `controller` makes when an effect would have them copy a
-    /// spell one or more times ("instead copy it that many times plus an additional
-    /// time").
-    fn additional_spell_copies(&self, g: &Game, controller: PlayerId) -> u32 {
-        0
-    }
-    /// Whether the commander tax `p` would pay for casting `card` (CR 903.8) is paid with
-    /// life instead of mana ("pay 2 life that many times").
-    fn commander_tax_paid_with_life(&self, g: &Game, p: PlayerId, card: ObjectId) -> bool {
-        false
-    }
     /// `searcher` is about to search their own library (before looking for the cards):
     /// e.g. "While you're searching your library, you may cast ~ from your library".
     fn searching_library(&self, g: &mut Game, searcher: PlayerId) {}
     /// The permanents `active` untaps during their untap step (CR 502.3), about to be
     /// untapped: a replacement effect may take some out and do something else instead.
     fn untap_step(&self, g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) {}
-    /// Whether the permanent `o` can't be attacked (an exception to CR 506.3c, 508.1b):
-    /// it's no attack target.
-    fn cant_be_attacked(&self, g: &Game, o: ObjectId) -> bool {
-        false
-    }
-    /// Whether attacking doesn't cause the creature `attacker` to tap (CR 508.1f), as
-    /// vigilance does (CR 702.20b).
-    fn attacks_without_tapping(&self, g: &Game, attacker: ObjectId) -> bool {
-        false
-    }
     /// Whether `p` may activate the mana ability `a` of `src`, a permanent another player
     /// controls (CR 602.2, 605.3a: normally only its controller may).
     fn may_activate_others_mana_ability(
@@ -654,11 +529,6 @@ pub trait KeywordRules: Sync + Send {
     /// `p` is about to planeswalk (CR 701.31, 901.8): "if you would planeswalk, instead
     /// ..., then planeswalk" replacement effects do their part first.
     fn before_planeswalk(&self, g: &mut Game, p: PlayerId) {}
-    /// `obj` is adapting: returns true if it adapts as though it had no +1/+1 counters on
-    /// it (CR 701.46a), using up the effect that says so ("the next time ... adapts").
-    fn adapts_ignoring_counters(&self, g: &mut Game, obj: ObjectId) -> bool {
-        false
-    }
     /// Additional times `p` may activate loyalty abilities of the planeswalker `src` this
     /// turn (CR 606.3), on top of the usual once.
     fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
@@ -939,13 +809,6 @@ pub fn cast_options_with_any_cost(g: &Game, p: PlayerId, card: ObjectId) -> Vec<
     out
 }
 
-/// See [`KeywordRules::replace_counter`].
-pub fn replace_counter(g: &mut Game, spell: ObjectId, cause: crate::event_causes::Cause) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.replace_counter(g, spell, cause))
-}
-
 /// See [`KeywordRules::card_revealed`].
 pub fn card_revealed(g: &Game, card: ObjectId) -> bool {
     registry().iter().any(|r| r.card_revealed(g, card))
@@ -975,26 +838,6 @@ pub fn before_combat_damage_assignment(g: &mut Game, creatures: &[ObjectId]) {
 /// See [`KeywordRules::replace_turn_begin`].
 pub fn replace_turn_begin(g: &mut Game, p: PlayerId) -> bool {
     registry().iter().any(|r| r.replace_turn_begin(g, p))
-}
-
-/// See [`KeywordRules::loyalty_removed_by_damage`].
-pub fn loyalty_removed_by_damage(g: &Game, pw: ObjectId, n: u32) -> u32 {
-    registry()
-        .iter()
-        .fold(n, |n, r| r.loyalty_removed_by_damage(g, pw, n).unwrap_or(n))
-}
-
-/// See [`KeywordRules::dice_rolled`].
-pub fn dice_rolled(
-    g: &mut Game,
-    p: PlayerId,
-    dice: &mut [crate::dice::RolledDie],
-    bonus: i64,
-    source: Option<ObjectId>,
-) {
-    for r in registry() {
-        r.dice_rolled(g, p, dice, bonus, source);
-    }
 }
 
 /// See [`KeywordRules::choose_with_targets`].
@@ -1028,11 +871,6 @@ pub fn use_spend_permission(
     for r in registry() {
         r.use_spend_permission(g, p, spell, mana_cost, cost);
     }
-}
-
-/// See [`KeywordRules::draws_from_bottom`].
-pub fn draws_from_bottom(g: &Game, p: PlayerId) -> bool {
-    registry().iter().any(|r| r.draws_from_bottom(g, p))
 }
 
 /// See [`KeywordRules::cast_prohibited`].
@@ -1392,12 +1230,6 @@ pub fn before_combat_damage(g: &mut Game, assignments: &mut Vec<(ObjectId, Entit
     }
 }
 
-pub fn combat_damage_amount(g: &Game, id: ObjectId) -> Option<u32> {
-    registry()
-        .iter()
-        .find_map(|r| r.combat_damage_amount(g, id))
-}
-
 pub fn also_blocked(g: &Game, attacker: ObjectId) -> Vec<ObjectId> {
     let mut out: Vec<ObjectId> = Vec::new();
     for r in registry() {
@@ -1454,38 +1286,6 @@ pub fn damage_prevention(g: &Game, source: ObjectId, target: Entity) -> Vec<Keyw
         .collect()
 }
 
-/// The number damage marked on `creature` is checked against for lethal damage: its
-/// toughness unless a rule changes it (see [`KeywordRules::lethal_damage_basis`]).
-pub fn lethal_damage_basis(g: &Game, creature: ObjectId) -> i32 {
-    registry()
-        .iter()
-        .find_map(|r| r.lethal_damage_basis(g, creature))
-        .unwrap_or_else(|| g.obj(creature).toughness())
-}
-
-/// See [`KeywordRules::damage_as_though_infect`].
-pub fn damage_as_though_infect(g: &Game, source: ObjectId, p: PlayerId) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.damage_as_though_infect(g, source, p))
-}
-
-/// Whether `source`, as a source of damage, matches `f` (see
-/// [`KeywordRules::damage_source_colors`]).
-pub fn damage_source_matches(g: &Game, source: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
-    match registry()
-        .iter()
-        .find_map(|r| r.damage_source_colors(g, source))
-    {
-        None => g.matches(source, f, ctx),
-        Some(colors) => {
-            let mut chars = g.obj(source).chars.clone();
-            chars.colors = colors;
-            crate::casting::matches_with_chars(g, source, &chars, f, ctx)
-        }
-    }
-}
-
 /// See [`KeywordRules::search_found`].
 pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[ObjectId]) -> bool {
     registry()
@@ -1498,11 +1298,6 @@ pub fn land_play_prohibited(g: &Game, p: PlayerId, card: ObjectId) -> bool {
     registry()
         .iter()
         .any(|r| r.land_play_prohibited(g, p, card))
-}
-
-/// See [`KeywordRules::venture_prohibited`].
-pub fn venture_prohibited(g: &Game, p: PlayerId) -> bool {
-    registry().iter().any(|r| r.venture_prohibited(g, p))
 }
 
 /// See [`KeywordRules::target_forbidden`].
@@ -1520,13 +1315,6 @@ pub fn skips_step(g: &Game, step: crate::turn::Step, active: PlayerId) -> bool {
 /// See [`KeywordRules::keeps_damage_in_cleanup`].
 pub fn keeps_damage_in_cleanup(g: &Game, id: ObjectId) -> bool {
     registry().iter().any(|r| r.keeps_damage_in_cleanup(g, id))
-}
-
-/// See [`KeywordRules::survives_lethal_damage`].
-pub fn survives_lethal_damage(g: &Game, creature: ObjectId) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.survives_lethal_damage(g, creature))
 }
 
 pub fn day_night_changed(g: &mut Game) {
@@ -1596,16 +1384,6 @@ pub fn keeps_unattached_aura(g: &Game, aura: ObjectId) -> bool {
     registry().iter().any(|r| r.keeps_unattached_aura(g, aura))
 }
 
-/// See [`KeywordRules::adapts_ignoring_counters`] (every implementation is asked, so each
-/// effect that applies is used up).
-pub fn adapts_ignoring_counters(g: &mut Game, obj: ObjectId) -> bool {
-    let mut any = false;
-    for k in registry() {
-        any |= k.adapts_ignoring_counters(g, obj);
-    }
-    any
-}
-
 /// See [`KeywordRules::extra_loyalty_activations`].
 pub fn extra_loyalty_activations(g: &Game, p: PlayerId, src: ObjectId) -> u32 {
     registry()
@@ -1638,18 +1416,6 @@ pub fn pay_activation_otherwise(
     for k in registry() {
         k.pay_activation_otherwise(g, p, src, a, cost);
     }
-}
-
-/// See [`KeywordRules::cant_be_attacked`].
-pub fn cant_be_attacked(g: &Game, o: ObjectId) -> bool {
-    registry().iter().any(|k| k.cant_be_attacked(g, o))
-}
-
-/// See [`KeywordRules::attacks_without_tapping`].
-pub fn attacks_without_tapping(g: &Game, attacker: ObjectId) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.attacks_without_tapping(g, attacker))
 }
 
 /// See [`KeywordRules::may_activate_others_mana_ability`].
@@ -1692,21 +1458,6 @@ pub fn blocks_instead(g: &mut Game, group: &[PlayerId]) -> Option<Vec<(ObjectId,
     None
 }
 
-/// See [`KeywordRules::additional_spell_copies`].
-pub fn additional_spell_copies(g: &Game, controller: PlayerId) -> u32 {
-    registry()
-        .iter()
-        .map(|k| k.additional_spell_copies(g, controller))
-        .sum()
-}
-
-/// See [`KeywordRules::commander_tax_paid_with_life`].
-pub fn commander_tax_paid_with_life(g: &Game, p: PlayerId, card: ObjectId) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.commander_tax_paid_with_life(g, p, card))
-}
-
 /// See [`KeywordRules::searching_library`].
 pub fn searching_library(g: &mut Game, searcher: PlayerId) {
     for k in registry() {
@@ -1719,38 +1470,6 @@ pub fn untap_step(g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) 
     for k in registry() {
         k.untap_step(g, active, to_untap);
     }
-}
-
-/// Whether counters of `kind` can't be removed from `target` (see
-/// [`KeywordRules::counters_cant_be_removed`]).
-pub fn counters_cant_be_removed(g: &Game, target: Entity, kind: &str) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.counters_cant_be_removed(g, target, kind))
-}
-
-/// Whether a planeswalker with 0 loyalty stays on the battlefield (see
-/// [`KeywordRules::keeps_zero_loyalty_planeswalker`]).
-pub fn keeps_zero_loyalty_planeswalker(g: &Game, pw: ObjectId) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.keeps_zero_loyalty_planeswalker(g, pw))
-}
-
-/// Whether `id` can't be countered by `cause` (see
-/// [`KeywordRules::cant_be_countered_by`]).
-pub fn cant_be_countered_by(g: &Game, id: ObjectId, cause: Option<ObjectId>) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.cant_be_countered_by(g, id, cause))
-}
-
-/// Whether an ability resolves although all its targets are illegal (see
-/// [`KeywordRules::resolves_despite_illegal_targets`]).
-pub fn resolves_despite_illegal_targets(g: &Game, stack_obj: ObjectId, body: &Body) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.resolves_despite_illegal_targets(g, stack_obj, body))
 }
 
 pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {

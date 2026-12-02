@@ -576,6 +576,9 @@ impl Renderer<'_> {
         }
         match e {
             Effect::Noop => String::new(),
+            Effect::ResolvesDespiteIllegalTargets => {
+                "this ability still resolves if its target becomes illegal".into()
+            }
             Effect::Seq(v) => self.seq(v),
             // A condition that's always true is no condition.
             Effect::If {
@@ -2453,6 +2456,28 @@ impl Renderer<'_> {
                 };
                 self.with_subject(who, &format!("may play {lands} this turn"), false)
             }
+            Effect::AddPlayerEffect {
+                who,
+                effect:
+                    PlayerModification::Rule {
+                        rule,
+                        condition,
+                        once,
+                    },
+                duration,
+            } => self.game_rule_effect(who, rule, condition.as_ref(), *once, duration),
+            // "If a spell or ability that targets that creature would cause a source to deal
+            // damage to that creature this turn, prevent that damage."
+            Effect::AddReplacement {
+                def:
+                    ReplacementDef {
+                        event: ReplacementEvent::DamageCausedByTargeting(f),
+                        action: ReplacementAction::Prevent,
+                        ..
+                    },
+                duration,
+                uses: None,
+            } => self.targeting_damage_prevention(f, duration),
             Effect::AddPlayerEffect {
                 who,
                 effect,
@@ -5398,6 +5423,31 @@ impl Renderer<'_> {
                     } else {
                         parts.push(format!("put that pile {da} and the other {db}"));
                     }
+                    i += 2;
+                    continue;
+                }
+            }
+            // "Exchange control of ~ and up to one target creature an opponent controls. If
+            // you don't or can't make an exchange, sacrifice ~." (whether the exchange was
+            // made, CR 701.12b).
+            if let (
+                Some(ex @ Effect::ExchangeControl { .. }),
+                Some(Effect::If {
+                    cond: Condition::Not(c),
+                    then,
+                    otherwise,
+                }),
+            ) = (v.get(i), v.get(i + 1))
+            {
+                if matches!(c.as_ref(), Condition::PrevHappened)
+                    && matches!(otherwise.as_ref(), Effect::Noop)
+                {
+                    let e = self.effect(ex);
+                    let t = self.effect(then);
+                    parts.push(e);
+                    parts.push(format!(
+                        "{{alt:if you don't|if you don't or can't make an exchange}}, {t}"
+                    ));
                     i += 2;
                     continue;
                 }
