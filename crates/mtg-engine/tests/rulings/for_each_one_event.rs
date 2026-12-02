@@ -268,3 +268,81 @@ fn furygale_flockings_tokens_for_each_opponent_are_each_opponents_own() {
     }
     assert_eq!(by_player, [0, 4, 4, 4]);
 }
+
+#[test]
+fn tempt_with_bunnies_your_rabbits_for_each_opponent_who_does_are_one_creation() {
+    // "Draw a card and create a 1/1 white Rabbit creature token. Then each opponent may
+    // draw a card and create a 1/1 white Rabbit creature token. For each opponent who
+    // does, you draw a card and you create a 1/1 white Rabbit creature token." With
+    // Peregrin Took ("If one or more tokens would be created under your control, those
+    // tokens plus an additional Food token are created instead.") and two opponents
+    // accepting: a Food with the first Rabbit, then one with the other two.
+    cr!("608.2f", "614.1a", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Tempt with Bunnies",
+        "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer."
+    );
+    supported("Tempt with Bunnies");
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Peregrin Took");
+    for p in [P0, P1, P2] {
+        for _ in 0..4 {
+            t.library_top(p, "Island");
+        }
+    }
+    t.answer_yes(P1, true);
+    t.answer_yes(P2, true);
+    t.lands(P0, "Plains", 3);
+    let s = t.hand(P0, "Tempt with Bunnies");
+    t.cast(P0, s).go();
+    t.resolve_all();
+    let rabbits = |t: &TestGame, p: PlayerId| {
+        t.g.battlefield
+            .iter()
+            .filter(|o| {
+                t.g.obj(**o).controller == p
+                    && t.g.obj(**o).chars.subtypes.iter().any(|s| s.as_str() == "Rabbit")
+            })
+            .count()
+    };
+    assert_eq!(rabbits(&t, P0), 3, "{}", t.dump_log());
+    assert_eq!(foods(&t, P0), 2, "{}", t.dump_log());
+    assert_eq!(rabbits(&t, P1), 1);
+    assert_eq!(rabbits(&t, P2), 1);
+    // P0 drew three cards; each opponent one.
+    assert_eq!(t.hand_size(P0), 3);
+    assert_eq!(t.hand_size(P1), 1);
+    assert_eq!(t.hand_size(P2), 1);
+}
+
+#[test]
+fn clone_legions_copies_of_different_creatures_are_one_creation() {
+    // "For each creature target player controls, create a token that's a copy of that
+    // creature." P1 controls Grizzly Bears and a Hill Giant; with Peregrin Took ("If one
+    // or more tokens would be created under your control, those tokens plus an additional
+    // Food token are created instead."), P0 gets the two copies and one Food (engine-gaps
+    // GI08: different tokens of one instruction are one creation too).
+    cr!("608.2f", "614.1a", "614.5", "707.2");
+    interp!("for-each-tokens-counters-life-one-event");
+    supported("Clone Legion");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Peregrin Took");
+    t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Island", 9);
+    let s = t.hand(P0, "Clone Legion");
+    t.cast(P0, s).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    let mine = |name: &str| {
+        t.named_on_battlefield(name)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).controller == P0)
+            .count()
+    };
+    assert_eq!(mine("Grizzly Bears"), 1, "{}", t.dump_log());
+    assert_eq!(mine("Hill Giant"), 1);
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}

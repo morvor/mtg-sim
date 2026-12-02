@@ -444,6 +444,42 @@ impl Game {
         self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
     }
 
+    /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
+    /// player ("For each creature target player controls, create a token that's a copy of
+    /// that creature.", Clone Legion), when `earlier` is the creation of an earlier kind:
+    /// the tokens are one creation (register `for-each-tokens-counters-life-one-event`;
+    /// engine-gaps GI08), but the pipeline's creation event carries one kind, so each kind
+    /// is replaced on its own. An effect that adds a fixed number of tokens to the creation
+    /// ("those tokens plus an additional Food token", Peregrin Took; "that many plus one")
+    /// gets one opportunity for all of them (CR 614.5): one that could apply to `earlier`
+    /// doesn't apply to this kind again. Effects whose result for the whole creation is
+    /// their result for each kind together (doubling, "that many" more, changing what the
+    /// tokens are) still apply to each kind.
+    pub(crate) fn replace_later_token_kind(
+        &mut self,
+        ev: ReplEvent,
+        earlier: &ReplEvent,
+    ) -> Vec<ReplEvent> {
+        let mut applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        if self.dirty {
+            self.recompute();
+        }
+        let adders: Vec<ReplKey> = self
+            .replacement_candidates(earlier, &applied, CandScope::All)
+            .into_iter()
+            .filter(|c| match &c.def.action {
+                ReplacementAction::Add(v) => !matches!(v, Value::EventAmount),
+                ReplacementAction::PlusTokens { count, .. } => {
+                    !format!("{count:?}").contains("EventAmount")
+                }
+                _ => false,
+            })
+            .map(|c| c.key)
+            .collect();
+        applied.extend(adders);
+        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+    }
+
     /// The replacement effects that would modify how the object `m` moving onto the
     /// battlefield enters, determined now from it as it would exist there (CR 614.12):
     /// for each of several objects entering at the same time, taken as that event is

@@ -12,6 +12,7 @@ use mtg_engine::*;
 #[test]
 fn sacred_boon_one_delayed_trigger_puts_every_counter_at_once() {
     cr!("603.7a", "615.7", "122.1", "614.1a");
+    interp!("delayed-counters-for-damage-prevented-this-way");
     supported("Sacred Boon");
     // Pir, Imaginative Rascal: "If one or more counters would be put on a permanent your
     // team controls, that many plus one of each of those kinds of counters are put on it
@@ -45,6 +46,7 @@ fn sacred_boon_one_delayed_trigger_puts_every_counter_at_once() {
 #[test]
 fn sacred_boon_with_nothing_prevented_puts_no_counter() {
     cr!("603.7a", "615.7");
+    interp!("delayed-counters-for-damage-prevented-this-way");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Pir, Imaginative Rascal");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -61,6 +63,7 @@ fn sacred_boon_with_nothing_prevented_puts_no_counter() {
 #[test]
 fn scars_of_the_veteran_one_delayed_trigger_for_two_preventions() {
     cr!("603.7a", "615.7", "122.1");
+    interp!("delayed-counters-for-damage-prevented-this-way");
     supported("Scars of the Veteran");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Pir, Imaginative Rascal");

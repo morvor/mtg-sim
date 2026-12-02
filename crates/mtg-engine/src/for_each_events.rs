@@ -38,14 +38,15 @@
 //! at the same time as the others' (`simultaneous::Instruction::tokens_apart`), and a
 //! doubling effect doubles each opponent's two.
 //!
-//! Not reached (gaps): tokens of different kinds (a token copy of each of several
-//! creatures: one event to the rules, but the replacement pipeline's creation event carries
-//! one kind of token), and a part performed for each player as one sequence of several
-//! actions ("For each opponent who does, you draw a card and you create a 1/1 white Rabbit
-//! creature token.", Tempt with Bunnies, compiled as one sequence performed for each
-//! opponent who accepted in turn: a creation each). Seize the Spotlight's "For each player
-//! who chose fortune, you draw a card and create a Treasure token." is two instructions,
-//! each performed for all of them, so its Treasures are one creation.
+//! Tokens of different kinds (a token copy of each of several creatures: one event to the
+//! rules, but the replacement pipeline's creation event carries one kind of token) are
+//! replaced kind by kind, an effect that adds a fixed number of tokens applying once
+//! (`Game::replace_later_token_kind`). A part performed for each player made of several instructions ("For
+//! each opponent who does, you draw a card and you create a 1/1 white Rabbit creature
+//! token.", Tempt with Bunnies; Seize the Spotlight's "For each player who chose fortune,
+//! you draw a card and create a Treasure token.") is compiled as instructions each
+//! performed for all of them (`followup_each_player::independent_instructions`), so the
+//! tokens are one creation.
 
 use crate::ability::{Effect, Value};
 use crate::replacement::TokenCreate;

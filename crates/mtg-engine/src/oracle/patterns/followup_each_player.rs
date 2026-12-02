@@ -297,14 +297,23 @@ fn after_each_may(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         };
         filter.push(did_it);
         let old = std::mem::take(&mut **effect);
-        **effect = Effect::seq(vec![
-            old,
-            Effect::If {
-                cond: Condition::PlayerMatches(PlayerRef::Iterated, PlayerFilter::And(filter)),
-                then: Box::new(body),
-                otherwise: Box::new(Effect::Noop),
-            },
-        ]);
+        let cond = Condition::PlayerMatches(PlayerRef::Iterated, PlayerFilter::And(filter));
+        // Several instructions ("you draw a card and you create a 1/1 white Rabbit
+        // creature token", Tempt with Bunnies) are each performed for every player who did
+        // it, one after another, as an unconditional "for each" of several instructions is
+        // (Seize the Spotlight): the tokens are one creation (register
+        // `for-each-tokens-counters-life-one-event`).
+        let parts = match body {
+            Effect::Seq(v) if independent_instructions(&v) => v,
+            body => vec![body],
+        };
+        let mut seq = vec![old];
+        seq.extend(parts.into_iter().map(|part| Effect::If {
+            cond: cond.clone(),
+            then: Box::new(part),
+            otherwise: Box::new(Effect::Noop),
+        }));
+        **effect = Effect::seq(seq);
         return true;
     }
     filter.push(PlayerFilter::Not(Box::new(did_it)));
@@ -313,6 +322,28 @@ fn after_each_may(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         effect: Box::new(body),
     });
     true
+}
+
+/// Whether `v` is a sequence of several instructions none of which refers to what another
+/// one did (no stored selection or value, no "that many"), so each may be performed for
+/// every player in turn rather than all of them for one player at a time.
+fn independent_instructions(v: &[Effect]) -> bool {
+    v.len() > 1
+        && v.iter().all(|e| {
+            let t = format!("{e:?}");
+            !matches!(e, Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Seq(_))
+                && !t.contains("Var(")
+                && !t.contains("Prev")
+                && !t.contains("EventAmount")
+                && matches!(
+                    e,
+                    Effect::Draw { .. }
+                        | Effect::CreateToken { .. }
+                        | Effect::AddCounters { .. }
+                        | Effect::GainLife { .. }
+                        | Effect::LoseLife { .. }
+                )
+        })
 }
 
 /// "If a player does, creatures that player controls can't attack you ... until your

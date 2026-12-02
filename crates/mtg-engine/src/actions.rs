@@ -2399,7 +2399,10 @@ impl Game {
         let mut moves = Vec::new();
         let mut made_by = Vec::new();
         // The same tokens for the same player are one creation (one "for each"
-        // instruction's tokens: `for_each_events`).
+        // instruction's tokens: `for_each_events`); so are different tokens (token copies
+        // of several objects), which the pipeline replaces kind by kind, the effects that
+        // add a number of tokens once (`Game::replace_later_token_kind`).
+        let mut first_kinds: Vec<(PlayerId, Option<ObjectId>, usize, ReplEvent)> = Vec::new();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
