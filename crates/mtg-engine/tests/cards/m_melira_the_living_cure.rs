@@ -1,4 +1,4 @@
-//! Melira, the Living Cure (hand-written, `src/cards/melira_the_living_cure.rs`).
+//! Melira, the Living Cure (formerly hand-written; compiled by `src/oracle/patterns/poison_counter_limit.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

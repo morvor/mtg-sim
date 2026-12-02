@@ -1,4 +1,4 @@
-//! Common Cause (hand-written, `src/cards/common_cause.rs`): nonartifact creatures get
+//! Common Cause (formerly hand-written; compiled by `src/oracle/patterns/share_a_color_groups.rs`): nonartifact creatures get
 //! +2/+2 as long as they all share a color.
 
 use mtg_engine::testing::*;
@@ -41,4 +41,17 @@ fn additional_colors_are_fine() {
     let b = t.battlefield(P1, "Watchwolf");
     assert_eq!(t.pt(a), (4, 4));
     assert_eq!(t.pt(b), (5, 5));
+}
+
+#[test]
+fn a_colorless_creature_shares_no_color() {
+    // A colorless object has no color, so it shares none with the others, and none on
+    // its own.
+    cr!("105.2c", "604.1");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Common Cause");
+    let crusher = t.battlefield(P1, "Ulamog's Crusher");
+    assert_eq!(t.pt(crusher), (8, 8));
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    assert_eq!(t.pt(bears), (2, 2));
 }

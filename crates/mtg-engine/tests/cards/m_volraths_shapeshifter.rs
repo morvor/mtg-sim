@@ -1,4 +1,4 @@
-//! Volrath's Shapeshifter (hand-written, `src/cards/volraths_shapeshifter.rs`).
+//! Volrath's Shapeshifter (formerly hand-written; compiled by `src/oracle/patterns/full_text_of.rs`).
 
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::keywords::KeywordKind;

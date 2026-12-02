@@ -1,5 +1,5 @@
-//! Magnetic Web (its block requirement is hand-written, `src/cards/magnetic_web.rs`; its
-//! attack requirement is compiled).
+//! Magnetic Web (both requirements compiled; its block requirement was hand-written, now
+//! `src/oracle/patterns/restrictions_combat.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -58,8 +58,11 @@ fn magnetized_creatures_block_a_magnetized_attacker() {
 }
 
 #[test]
-fn the_blockers_are_the_creatures_with_magnet_counters_as_it_resolves() {
-    cr!("509.1c", "608.2h");
+fn a_creature_given_a_magnet_counter_after_it_resolves_must_block_too() {
+    // The requirement modifies the rules: it applies to the creatures with magnet counters
+    // at the time blockers are declared, not to a set fixed as the ability resolved.
+    cr!("509.1c", "611.2c");
+    interp!("rule-modifying-requirement-follows-its-description");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Magnetic Web");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -69,8 +72,30 @@ fn the_blockers_are_the_creatures_with_magnet_counters_as_it_resolves() {
     t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(a, Entity::Player(P1))]));
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
-    // A magnet counter put on the Giant after the ability resolved doesn't make it block.
+    // A magnet counter put on the Giant after the ability resolved makes it block too.
     magnet(&mut t, giant);
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 20);
+    assert!(!t.on_battlefield(a));
+}
+
+#[test]
+fn a_creature_that_loses_its_magnet_counter_needn_t_block() {
+    cr!("509.1c", "611.2c");
+    interp!("rule-modifying-requirement-follows-its-description");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Magnetic Web");
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    magnet(&mut t, a);
+    magnet(&mut t, giant);
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(a, Entity::Player(P1))]));
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.resolve_all();
+    // The Giant's counter is removed before blockers are declared.
+    t.g.objects[giant.0 as usize].counters.remove("magnet");
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 18);

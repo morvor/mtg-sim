@@ -1,4 +1,4 @@
-//! Bludgeon Brawl (hand-written, `src/cards/bludgeon_brawl.rs`).
+//! Bludgeon Brawl (formerly hand-written; compiled by `src/oracle/patterns/becomes_type_with_x.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

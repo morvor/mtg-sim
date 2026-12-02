@@ -1,4 +1,4 @@
-//! Soul Echo (hand-written, `src/cards/soul_echo.rs`).
+//! Soul Echo (formerly hand-written; compiled by `src/oracle/patterns/choose_damage_replacement.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

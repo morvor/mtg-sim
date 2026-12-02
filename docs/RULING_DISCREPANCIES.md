@@ -465,6 +465,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 
 ## Outdated rulings
 
+### Akroma, Vision of Ixidor: "not creatures with any other partner variant (such as choose a Background or friends forever)"
+- Kind: outdated
+- Status: open for review
+- Ruling, Akroma, Vision of Ixidor (2020-11-10): "Akroma's ability refers only to creatures with partner or "partner with" abilities, not creatures with any other partner variant (such as choose a Background or friends forever)."
+- Conflicts with: CR 702.124i: "“Partner—[text]” means “You may designate two legendary cards as your commander rather than one if each of them has the same ‘partner—[text]’ ability.” The “partner—[text]” abilities are “partner—Character select,” “partner—Father & son,” “partner—Friends forever,” and “partner—Survivors.”" and CR 702.124n: "If an effect refers to a partner ability by name, it means only that partner ability and not any others. If an effect refers to the partner ability or cards with partner and doesn’t mention a specific variant of the partner ability by name, it is referring only to partner, partner—[text], partner with [name], or cards with any of those abilities, and it does not refer to any other partner variant." Akroma's "+1/+1 if it has ... partner" names no variant.
+- Evidence: the ruling's "choose a Background" part still holds (702.124k is "any other partner variant"). Its "friends forever" part predates friends forever's becoming a partner—[text] ability: the cards now say "Partner—Friends forever" (Oracle text, e.g. Elmar, Ulvenwald Informant) and the CR in `data/comprehensive-rules.txt` (effective 2026-09-25) lists it among the partner—[text] abilities that "partner" refers to. The date of that rules change hasn't been checked against archived CR texts.
+- Engine: a "Partner—Friends forever" creature gets +1/+1 from Akroma for partner (CR 702.124n); "Choose a Background" and "Doctor's companion" don't count.
+- Recorded: tests `tests/cards/m_akroma_vision_of_ixidor.rs` (`partner_counts_partner_text_variants`); the ruling stays cited for its Background part by `tests/rulings/r_p220_misc.rs` (`akroma_counts_partner_and_partner_with_but_not_other_partner_variants`).
+
 ### Souls of the Faultless: "you may choose either member of the attacking team"
 - Kind: outdated
 - Status: open for review

@@ -1,4 +1,4 @@
-//! Lifeline (hand-written, `src/cards/lifeline.rs`).
+//! Lifeline (formerly hand-written; compiled by "the first card" in `oracle::effects::object_ref`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

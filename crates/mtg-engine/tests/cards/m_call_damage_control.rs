@@ -1,4 +1,4 @@
-//! Call Damage Control (hand-written, `src/cards/call_damage_control.rs`).
+//! Call Damage Control (formerly hand-written; compiled by `src/oracle/patterns/target_description_modes.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

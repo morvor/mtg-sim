@@ -13,6 +13,8 @@
 //!   abilities back to Oracle-style text and compares it with its Oracle text.
 //! * `manual-check` — checks the hand-written card abilities (`mtg-engine/src/cards/`):
 //!   none stale, none the compiler can now parse, none duplicated, every card tested.
+//! * `manual-list [--write]` — the hand-written abilities with their work group
+//!   (`docs/agents/items/MANUAL.texts.tsv`).
 //! * `rulings-coverage [--write PATH] [--check] [--card NAME] [--text SUBSTR]` — which
 //!   Scryfall rulings are cited by tests (via `ruling!(...)`) or exempted
 //!   (`docs/rulings-exemptions/*.tsv`); `--card`/`--text` print per-ruling status. `--check`
@@ -731,7 +733,7 @@ fn card_coverage(args: &[String]) {
     );
     md.push_str("\nWhen only tests changed since the last sweep (tests can't change what the sweep finds), skip the sweep and carry each card's sweep results over from the committed tier file: regenerate the structure log, then run `verified --logs target/structlog --fuzz-from docs/verified-cards.tsv --write` and `card-coverage`. A card the old file listed as unsupported has no recorded sweep result and counts as not swept. `verified --gain 60` lists the unexercised structures with the highest verified gain (the cards whose only failed check is that structure).\n");
     md.push_str("\nTo sweep only some cards (say, the ones a change newly counts or newly compiles) and keep everyone else's results, sweep a list of names and merge it over the carried-over results; card indices (and repro commands) stay the full pool's, and a failed game in the new report also charges the carried-over cards it names:\n\n```sh\ncargo run --release -p mtg-sim -- --every-card --threads 3 --names target/names.txt --report target/every-card-partial.tsv\ncargo run --release -p mtg-tools -- verified --logs target/structlog --fuzz-from docs/verified-cards.tsv --report target/every-card-partial.tsv --write\ncargo run --release -p mtg-tools -- card-coverage --write docs/CARD_COVERAGE.md\n```\n");
-    md.push_str("\n## Cards with hand-written abilities\n\nGenuinely unique abilities written directly in the ability AST (`crates/mtg-engine/src/cards/`), each tested in `crates/mtg-engine/tests/cards/m_<card>.rs`; see the policy in `cards/mod.rs`.\n\n| Card | Ability | Why hand-written |\n|---|---|---|\n");
+    md.push_str("\n## Cards with hand-written abilities\n\nAbilities written directly in the ability AST (`crates/mtg-engine/src/cards/`), a staging area being emptied (`docs/agents/compile-manual-plan.md`; list: `docs/agents/items/MANUAL.texts.tsv`, `mtg-tools manual-list`), each tested in `crates/mtg-engine/tests/cards/m_<card>.rs`; see the policy in `cards/mod.rs`.\n\n| Card | Ability | Why hand-written |\n|---|---|---|\n");
     let mut entries: Vec<&mtg_engine::cards::ManualAbility> = mtg_engine::cards::all().collect();
     entries.sort_by(|a, b| (a.card, a.face, a.text).cmp(&(b.card, b.face, b.text)));
     for m in entries {
@@ -1266,6 +1268,50 @@ fn manual_check() {
     }
 }
 
+/// The file `manual-list --write` writes: every hand-written ability still registered.
+const MANUAL_LIST: &str = "docs/agents/items/MANUAL.texts.tsv";
+/// The plan whose section 6 assigns each hand-written card its work group.
+const MANUAL_PLAN: &str = "docs/agents/compile-manual-plan.md";
+
+/// `manual-list [--write]`: one line per hand-written ability (`cards::all()`): card, face,
+/// text, reason and the group of `docs/agents/compile-manual-plan.md` section 6 the card is
+/// in ("?" when the plan doesn't list it), as `MANUAL.texts.tsv`, the input list of the
+/// items that compile them.
+fn manual_list(args: &[String]) {
+    let plan = std::fs::read_to_string(repo_root().join(MANUAL_PLAN)).unwrap_or_default();
+    // "| Card | File | Grp | Text | Reason |" rows.
+    let group_of = |card: &str| -> String {
+        plan.lines()
+            .filter_map(|l| {
+                let cells: Vec<&str> = l.split(" | ").collect();
+                let first = cells.first()?.strip_prefix("| ")?;
+                (first == card && cells.len() >= 3).then(|| cells[2].trim().to_string())
+            })
+            .next()
+            .unwrap_or_else(|| "?".into())
+    };
+    let mut entries: Vec<&mtg_engine::cards::ManualAbility> = mtg_engine::cards::all().collect();
+    entries.sort_by(|a, b| (a.card, a.face, a.text).cmp(&(b.card, b.face, b.text)));
+    let mut out = String::from("card\tface\tgroup\ttext\treason\n");
+    for m in entries {
+        let clean = |s: &str| s.replace('\t', " ").replace('\n', " / ");
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\n",
+            m.card,
+            m.face,
+            group_of(m.card),
+            clean(m.text),
+            clean(m.reason)
+        ));
+    }
+    if args.iter().any(|a| a == "--write") {
+        std::fs::write(repo_root().join(MANUAL_LIST), &out).expect("write manual list");
+        println!("wrote {MANUAL_LIST}");
+    } else {
+        print!("{out}");
+    }
+}
+
 /// The interpretation register: problems, the index `docs/INTERPRETATIONS.md` and the
 /// decisions log `docs/DECISIONS.md` (written beside the index).
 fn interpretations(args: &[String]) {
@@ -1348,11 +1394,12 @@ fn main() {
         Some("unsupported") => unsupported(&args[1..]),
         Some("roundtrip") => roundtrip::run(&args[1..]),
         Some("manual-check") => manual_check(),
+        Some("manual-list") => manual_list(&args[1..]),
         Some("interpretations") => interpretations(&args[1..]),
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|interpretations|roundtrip|verified> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

@@ -1,4 +1,4 @@
-//! Archon of Coronation (hand-written, `src/cards/archon_of_coronation.rs`): while its
+//! Archon of Coronation (formerly hand-written; compiled by `src/oracle/patterns/damage_doesnt_cause_life_loss.rs`): while its
 //! controller is the monarch, damage doesn't cause them to lose life.
 
 use mtg_engine::testing::*;

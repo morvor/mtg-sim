@@ -7,8 +7,9 @@
 //! is the lesser of X and another value. Both are measured continuously for the creature
 //! the effect is applied to (`vars::AFFECTED`); "defending player" is the player that
 //! creature is attacking (`Game::defending_player_for`). A negative "toughness minus 1"
-//! (a creature with toughness 0 or less before this effect) counts as 0: the effect never
-//! raises toughness (interpretation `y-smaller-of-x-and-toughness-not-negative`).
+//! (a creature with toughness 0 or less before this effect) makes Y 0: "If a calculation
+//! that would determine the result of an effect yields a negative number, zero is used
+//! instead" (CR 107.1b), so the effect never raises toughness.
 
 use super::StaticPattern;
 use crate::ability::*;

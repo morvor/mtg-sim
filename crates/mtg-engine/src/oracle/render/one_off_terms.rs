@@ -268,16 +268,18 @@ impl Renderer<'_> {
             // "Destroy two target nonblack creatures unless either one is a color the
             // other isn't. They can't be regenerated." (Dead Ringers)
             Effect::If {
-                cond:
+                cond: Condition::And(conds),
+                then,
+                otherwise,
+            } if matches!(otherwise.as_ref(), Effect::Noop)
+                && matches!(conds.as_slice(), [
+                    Condition::Compare(Value::CountSel(c), Cmp::Ge, Value::Const(2)),
                     Condition::Compare(
                         Value::DistinctAmong(Among::Colors, a),
                         Cmp::Eq,
                         Value::DistinctAmong(Among::SharedColors, b),
                     ),
-                then,
-                otherwise,
-            } if matches!(otherwise.as_ref(), Effect::Noop)
-                && format!("{a:?}") == format!("{b:?}") =>
+                ] if format!("{a:?}") == format!("{b:?}") && format!("{c:?}") == format!("{a:?}")) =>
             {
                 let t = self.effect(then);
                 let unless = " unless either one is a color the other isn't";

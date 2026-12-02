@@ -7,7 +7,8 @@
 //! * "Destroy two target nonblack creatures unless either one is a color the other isn't."
 //!   (Dead Ringers): the instruction is carried out only if the targets have exactly the
 //!   same colors, checked as the spell resolves (rulings): the colors among them are the
-//!   colors they all share. Two colorless creatures qualify.
+//!   colors they all share. Two colorless creatures qualify. With one target illegal, its
+//!   colors can't be determined, so nothing is destroyed (CR 608.2b).
 //!
 //! Both are [`Value::DistinctAmong`] with [`Among::SharedColors`].
 
@@ -76,8 +77,15 @@ fn unless_differ_in_color(l: &str, b: &mut Builder) -> Option<Effect> {
         b.targets.truncate(before);
         return None;
     };
+    // CR 608.2b: with an illegal target, the comparison can't get that target's colors,
+    // so the instruction that depends on it doesn't happen (interpretation
+    // `comparison-with-an-illegal-target-fails`).
+    let slot = Sel::Target(before as u8);
     Some(Effect::If {
-        cond: exactly_the_same_colors(Sel::Target(before as u8)),
+        cond: Condition::And(vec![
+            Condition::Compare(Value::CountSel(Box::new(slot.clone())), Cmp::Ge, Value::Const(2)),
+            exactly_the_same_colors(slot),
+        ]),
         then: Box::new(e),
         otherwise: Box::new(Effect::Noop),
     })

@@ -1,4 +1,4 @@
-//! Hand of Vecna (hand-written, `src/cards/hand_of_vecna.rs`).
+//! Hand of Vecna (formerly hand-written; compiled by `src/oracle/patterns/either_subject.rs`).
 
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::testing::*;

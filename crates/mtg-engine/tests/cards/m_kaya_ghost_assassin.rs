@@ -1,4 +1,4 @@
-//! Kaya, Ghost Assassin (hand-written, `src/cards/kaya_ghost_assassin.rs`).
+//! Kaya, Ghost Assassin (formerly hand-written; compiled by `src/oracle/patterns/source_or_target.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

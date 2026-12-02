@@ -1,4 +1,4 @@
-//! Mirror-Mad Phantasm (hand-written, `src/cards/mirror_mad_phantasm.rs`).
+//! Mirror-Mad Phantasm (formerly hand-written; compiled by `src/oracle/patterns/owner_shuffles_and_reveals.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

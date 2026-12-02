@@ -1,4 +1,4 @@
-//! Snowblind (hand-written, `src/cards/snowblind.rs`).
+//! Snowblind (formerly hand-written; compiled by `src/oracle/patterns/conditional_x_y.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

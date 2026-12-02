@@ -1,4 +1,4 @@
-//! Zabaz, the Glimmerwasp (hand-written, `src/cards/zabaz_the_glimmerwasp.rs`).
+//! Zabaz, the Glimmerwasp (formerly hand-written; compiled by `src/oracle/patterns/keyword_trigger_counters.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
