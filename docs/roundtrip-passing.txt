@@ -1469,6 +1469,7 @@ Automated Artificer
 Automated Assembly Line
 Automatic Librarian
 Autonomous Assembler
+Autumn's Veil
 Autumnal Gloom // Ancient of the Equinox
 Auxiliary Boosters
 Avabruck Caretaker // Hollowhenge Huntmaster
@@ -2201,6 +2202,7 @@ Biogenic Ooze
 Biogenic Upgrade
 Biolume Egg // Biolume Serpent
 Bioluminary
+Biomancer's Familiar
 Biomantic Mastery
 Biomass Mutation
 Biomathematician
@@ -5806,6 +5808,7 @@ Degavolver
 Deglamer
 Dehydration
 Deicide
+Deification
 Deity of Scars
 Delay
 Delayed Blast Fireball
@@ -8187,6 +8190,7 @@ Fear of Infinity
 Fear of Isolation
 Fear of Lost Teeth
 Fear of Missing Out
+Fear of Sleep Paralysis
 Fear of Surveillance
 Fear of the Dark
 Fearful Villager // Fearsome Werewolf
@@ -9590,6 +9594,7 @@ Ghostform
 Ghosthelm Courier
 Ghostly Changeling
 Ghostly Dancers
+Ghostly Flame
 Ghostly Flicker
 Ghostly Keybearer
 Ghostly Pilferer
@@ -9706,6 +9711,7 @@ Gilanra, Caller of Wirewood
 Gild
 Gilded Assault Cart
 Gilded Cerodon
+Gilded Drake
 Gilded Ghoda
 Gilded Goose
 Gilded Light
@@ -10696,6 +10702,7 @@ Guildmages' Forum
 Guildpact Informant
 Guildscorn Ward
 Guildsworn Prowler
+Guile
 Guiltfeeder
 Guilty Conscience
 Guise of Fire
@@ -12729,6 +12736,7 @@ Jodah's Avenger
 Jodah's Codex
 Jodah, Archmage Eternal
 Joel, Resolute Survivor
+Johan
 Johann's Stopgap
 Johann, Apprentice Sorcerer
 Join Forces
@@ -13055,6 +13063,7 @@ Kediss, Emberclaw Familiar
 Keen Buccaneer
 Keen Glidemaster
 Keen Sense
+Keen-Eared Sentry
 Keen-Eyed Archers
 Keen-Eyed Curator
 Keen-Eyed Raven
@@ -13953,6 +13962,7 @@ Liege of the Hollows
 Liege of the Pit
 Lier, Disciple of the Drowned
 Liesa, Forgotten Archangel
+Liesa, Shroud of Dusk
 Lieutenant Kirtar
 Lieutenants of the Guard
 Life // Death
@@ -14255,6 +14265,7 @@ Looming Shade
 Looming Spires
 Loot Dispute
 Loot, Exuberant Explorer
+Loot, the Anomaly
 Loot, the Key to Everything
 Loot, the Nexus
 Loot, the Pathfinder
@@ -16907,6 +16918,7 @@ Ogre Arsonist
 Ogre Battledriver
 Ogre Berserker
 Ogre Chitterlord
+Ogre Enforcer
 Ogre Errant
 Ogre Gatecrasher
 Ogre Geargrabber
@@ -17860,6 +17872,7 @@ Phyrexian Tower
 Phyrexian Tribute
 Phyrexian Triniform
 Phyrexian Tyranny
+Phyrexian Unlife
 Phyrexian Vatmother
 Phyrexian Vault
 Phyrexian Vivisector
@@ -19984,6 +19997,7 @@ River Kaijin
 River Merfolk
 River Serpent
 River Sneak
+River Song
 River of Tears
 River's Grasp
 River's Rebuke
@@ -20586,6 +20600,7 @@ Sanctuary Wall
 Sanctum Custodian
 Sanctum Gargoyle
 Sanctum Guardian
+Sanctum Lurker
 Sanctum Plowbeast
 Sanctum Prelate
 Sanctum Seeker
@@ -21919,6 +21934,7 @@ Silent-Chant Zubera
 Silhana Ledgewalker
 Silhana Starfletcher
 Silhana Wayfinder
+Silhouette
 Silk Net
 Silk, Web Weaver
 Silkbind Faerie
@@ -24801,6 +24817,7 @@ Thawbringer
 Thawing Glaciers
 The Abyss
 The Aesir Escape Valhalla
+The Aetherspark
 The Akroan War
 The Ancient One
 The Antiquities War
@@ -26084,6 +26101,7 @@ Twinflame Travelers
 Twinflame Tyrant
 Twining Twins // Swift Spiral
 Twinmaw Stormbrood // Charring Bite
+Twinning Staff
 Twins of Maurer Estate
 Twinscroll Shaman
 Twinshot Sniper
@@ -27393,6 +27411,7 @@ Wall of Resurgence
 Wall of Reverence
 Wall of Roots
 Wall of Runes
+Wall of Shadows
 Wall of Shards
 Wall of Shields
 Wall of Souls
@@ -28541,6 +28560,7 @@ Zhur-Taa Druid
 Zhur-Taa Goblin
 Zhur-Taa Swine
 Ziatora's Proving Ground
+Zilortha, Strength Incarnate
 Zimone's Experiment
 Zimone's Hypothesis
 Zimone, Paradox Sculptor
