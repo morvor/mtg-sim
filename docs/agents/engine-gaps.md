@@ -1057,6 +1057,15 @@ they wait for the user, not for a fix (their tests pin today's behavior).
   be paid only with white mana or 2 life. Repro: North Star's permission, a spell with {W/P} in its
   mana cost, only red mana and 1 life: the cast isn't offered. Needs a symbol (or a payment rule) for
   "one mana of any type, or 2 life". Size S–M.
+  **Fixed (gaps-fixes-1, Dec 2, `8fef869`):** `ManaSymbol::PhyrexianAny` ("one mana of any type, or 2
+  life"; it keeps the colors so the way announced for the original symbol, CR 601.2b, still applies)
+  is what a Phyrexian symbol becomes under North Star's permission and under every permission to
+  spend mana as though it were mana of any type or color (`cost_rules::pay_with_any_mana`: Gonti-style
+  exile permissions too). Tests: `tests/cards/m_north_star.rs`
+  (`a_phyrexian_symbol_may_be_paid_with_mana_of_any_type_or_still_with_life`,
+  `a_hybrid_phyrexian_symbol_may_be_paid_with_mana_of_any_type`), `tests/cr/r601_cast_permissions.rs`
+  (`a_phyrexian_symbol_is_paid_with_mana_of_any_type_or_2_life_under_such_a_permission`); register
+  `one-spell-spend-permission` updated.
 - **A per-player required target that must differ from another required target** (no card; work
   item ruling-conflicts-7's "Remaining gaps", Nov 12): `stack::required_slots` leaves per-player
   slots out of the check that a spell's required targets can be chosen together (CR 601.2c: "... The
@@ -1222,6 +1231,14 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   for a permanent they control but don't own (`Effect::ShuffleIntoLibrary` has no shuffler apart from the library's
   player); the "shuffle it into its owner's library instead" replacement effects (Darksteel Colossus, ...) are a
   reading, under "Readings" below.
+  **Leftover fixed (gaps-fixes-1, Dec 2, `e33fb2f`):** the subjectless "shuffle [object] into its
+  owner's library" that `p_shuffle_object` parses ("each nonland permanent ...", "target nontoken
+  permanent you control", "enchanted creature") is now `Effect::ShuffleInto`, the instruction's
+  player's shuffle, as the basic forms were: Teferi, Temporal Pilgrim's target opponent shuffles every
+  library, another owner's included; "Their owners shuffle those cards into their libraries" (The Three
+  Seasons) stays each owner's. `Effect::ShuffleInto` now also records what it moved (as
+  `ShuffleIntoLibrary`). Test: `tests/cr/r701_024a_named_player_shuffles_owners_libraries.rs`; register
+  `shuffle-into-owners-library-by-the-instructions-player` extended.
 
 ### Confirmed gaps on compiled and round-trip cards
 
@@ -1233,29 +1250,63 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   compiles to one sequence repeated per accepting opponent, each pass its own token creation (Anointed Procession,
   Peregrin Took apply once per pass), where a single-action part is one event (Tempt with Glory's counters, as the
   entry says) and Seize the Spotlight's two instructions make one creation. Cards: Tempt with Bunnies (compiled). Source: G32
-  (small-fixes-3's "Left"); C9 item 7. Open.
+  (small-fixes-3's "Left"); C9 item 7.
+  **Fixed (gaps-fixes-1, Dec 2, `a79e9cc`):** a "for each [player] who does" part made of several
+  independent instructions (draw, tokens, counters, life) is compiled as one `If` per instruction
+  inside the per-player loop (`followup_each_player::independent_instructions`), each performed for
+  every opponent who accepted after the opponents' own parts, as Seize the Spotlight's: your Rabbits
+  are one creation. Test: `tests/rulings/for_each_one_event.rs`
+  (`tempt_with_bunnies_your_rabbits_for_each_opponent_who_does_are_one_creation`).
 - **GI08. Token copies of several objects are one creation per kind.** small-fixes-3's "Left": "token copies of
   several objects are still one creation per kind" (one instruction, one event: register
   `for-each-tokens-counters-life-one-event`, provisional, and `copy-for-each-one-copy-event`). Not re-checked here.
-  Source: G32; C9 item 7. Open.
+  Source: G32; C9 item 7.
+  **Re-checked and fixed (gaps-fixes-1, Dec 2, `a79e9cc`):** still a gap (Clone Legion with Peregrin
+  Took made a Food per kind). Each kind is still replaced on its own, but an effect that adds a fixed
+  number of tokens (`PlusTokens` with a fixed count, `Add` of a fixed amount) gets one opportunity for
+  the instruction's creation (`Game::replace_later_token_kind`, as `replace_later_entering_counters`
+  for GI03); doubling, "that many" more and effects changing the tokens still apply to each kind. Test:
+  `tests/rulings/for_each_one_event.rs` (`clone_legions_copies_of_different_creatures_are_one_creation`).
 - **GI09. Sacred Boon compiles one delayed trigger per point of damage prevented.** Oracle: "At the beginning of the
   next end step, put a +0/+1 counter on that creature for each 1 damage prevented this way." One delayed triggered
   ability puts all the counters (one event); the compiled form makes one delayed trigger per point, each putting one
   counter (Hardened Scales adds one to each). Cards: Sacred Boon (compiled). Source: G32 (small-fixes-3's review);
-  C9 item 7. Open.
+  C9 item 7.
+  **Fixed (gaps-fixes-1, Dec 2, `7c2a8dc`):** Sacred Boon and Scars of the Veteran create one delayed
+  trigger as the spell resolves (`oracle/patterns/prevented_this_way_delayed.rs`), which puts as many
+  counters as the spell's prevention effects prevented (`kw/damage_prevented_this_way.rs`, from
+  `Event::DamagePrevented`), one event. Register `delayed-counters-for-damage-prevented-this-way`
+  (provisional). Test: `tests/cards/prevented_this_way_one_delayed_trigger.rs`.
 - **GI10. Kathril, Aspect Warper: no keyword counters for hexproof variants.** Ruling (2020-06-23): "If cards in your
   graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a
   counter of each variant kind will be put onto a creature." Keyword counters exist only for the kinds CR 122.1b
   lists (`layers.rs` `KEYWORD_COUNTERS`), and the compiled check `HasKeyword(Hexproof)` matches any variant, so one
-  hexproof counter is put. Cards: Kathril (compiled). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+  hexproof counter is put. Cards: Kathril (compiled). Source: docs/rulings-uncovered.tsv; C9 item 3.
+  **Fixed (gaps-fixes-1, Dec 2, `42338b8`):** keyword counters of a variant ("hexproof from white",
+  CR 122.1b: "as well as any variants of those keywords") exist (`layers::keyword_counter`,
+  `keyword_counter_name`); Kathril's hexproof instruction puts a counter of each hexproof variant the
+  creature cards in the graveyard have (`kw/keyword_variant_counters.rs`), each counted for the +1/+1
+  counters. Before, a card with only hexproof from black gave a full hexproof counter. Test:
+  `tests/rulings/kathril_hexproof_variants.rs`. Not done: Indominus Rex, Alpha's "The same is true for
+  ... hexproof ..." (an "enters with" replacement) still gives one hexproof counter for any variant.
 - **GI11. Henzie "Toolbox" Torre: a modal double-faced card's back face can't be cast with the blitz Henzie grants.**
   Ruling (2022-04-29): "If the back face of a modal double-faced card is a creature with mana value 4 or greater, you
   may cast it using the blitz ability granted by Henzie." A spell is cast with one `CastMethod`, and the back face is
-  `CastMethod::Half`. Cards: Henzie (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+  `CastMethod::Half`. Cards: Henzie (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3.
+  **Fixed (gaps-fixes-1, Dec 2, `701176b`):** a cast option carries its face apart from its method, so
+  the keywords static abilities give spells as they're cast are computed again with a modal
+  double-faced card's back face characteristics (`next_spell::cast_grant_keywords_as`) and their ways
+  of casting it offered for that face (`kw::cast_options`). Test:
+  `tests/rulings/henzie_blitz_back_face.rs` (Kianne // Imbraham).
 - **GI12. Tolarian Contempt: other players aren't told top or bottom.** Ruling (2023-05-12): "Every player gets to
   know whether a card is going to the top or bottom of any library." The owner's choice is a `ChooseOption` only that
   player sees; neither `Event::ZoneChange` nor mtg-api's event feed records a library position. Cards: Tolarian
-  Contempt (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+  Contempt (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3.
+  **Fixed (gaps-fixes-1, Dec 2, `199697d`):** a card put into a library at a position is followed by an
+  `Event::Custom` (`zones::PUT_ON_TOP`, `PUT_ON_BOTTOM`, `PUT_FROM_TOP`) that mtg-api's event feed
+  describes to every player ("a hidden card was put on the bottom of P1's library"), naming the card
+  only to those who could see it. Test: `crates/mtg-api/tests/hidden_info.rs`
+  (`every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library`).
 - **GI13. C1's `FirstTimeEachTurn` form** (mutation-2/triggers half 1, "Latent, not fixed"): "the first time [A] or
   [one or more B] ... each turn" wraps the `AnyOf` whole, so its batched alternative never triggers (CR 603.2c). No
   card. Open.
@@ -1327,6 +1378,28 @@ In this order (supported cards first; each needs a regression test citing its ru
    and delayed-trigger stamps.
 5. The cleanup list below, after the triggers.rs half-2 mutation run (deleting code in triggers.rs now would move the
    mutants that run is measuring).
+
+Done by gaps-fixes-1 (Dec 2): steps 0–3 (North Star `8fef869`, GI06's leftover `e33fb2f`, GI09 `7c2a8dc`, GI07
+and GI08 `a79e9cc`, GI10 `42338b8`, GI11 `701176b`, GI12 `199697d`; marked on the entries above).
+
+### Left for gaps-fixes-2 (gaps-fixes-1, Dec 2)
+
+1. Step 4 above, none of it done by gaps-fixes-1 (time went to steps 0–3): GI13 (C1's `FirstTimeEachTurn` form), GI14
+   (C5's referenced records), GI15 (triggers.rs L4), GI16 (simultaneous.rs L1–L4, L6, L7), GI17 (replacement.rs batch 4),
+   GI18–GI20, GI22, GI23 (every `OfChosen` value is compiled with the one store `vars::CHOSEN_FOR_VALUE`, so two in one
+   effect share a choice: `oracle/patterns/value_grammar.rs`), permissions.rs' two, register-sweep-2's per-player
+   required target (`stack::required_slots` leaves `per_player` slots out of `distinct_slots_possible`) and delayed-
+   trigger stamps (`Game::delayed_pending` doesn't call `seen_as_triggered`). GI13, GI15 and the stamps are in
+   triggers.rs: wait for the triggers.rs half-2 mutation run, as for step 5.
+2. Found by gaps-fixes-1: Indominus Rex, Alpha's "It enters with a flying counter on it if a card discarded this way has
+   flying. The same is true for ... hexproof ..." gives one hexproof counter for any hexproof variant (Kathril's ruling
+   on variants applies by analogy; Indominus Rex's rulings, 2023-11-10, say only "one of each kind of counter"): the
+   variant counters exist now (GI10), its "enters with" replacement doesn't use them.
+3. Found by gaps-fixes-1: a permission to spend mana as though it were mana of any type (North Star, `pay_with_any_mana`)
+   turns a colored symbol into generic mana, so "For each {B} in a cost, you may pay 2 life rather than pay that mana"
+   (K'rrik, Son of Yawgmoth) no longer applies to that symbol, though CR 609.4b says the permission "doesn't change
+   that cost". No test covers the pair.
+4. Step 5 (the cleanup list below), after the triggers.rs half-2 mutation run.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
