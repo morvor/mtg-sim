@@ -2722,7 +2722,12 @@ impl Renderer<'_> {
                 count,
                 new_targets,
             } => {
-                let w = self.sel(what, Case::Obj);
+                // "you may copy the spell countered this way" (Psychic Rebuttal).
+                let w = if matches!(what, Sel::Var(v) if *v == crate::kw::value_results::COUNTERED) {
+                    "the spell countered this way".to_string()
+                } else {
+                    self.sel(what, Case::Obj)
+                };
                 let mut s = match count {
                     Value::Const(1) => format!("copy {w}"),
                     other => {

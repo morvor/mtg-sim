@@ -874,6 +874,16 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
 /// Resolves pronoun/self references to a selection.
 pub fn object_ref(s: &str, b: &mut Builder) -> Option<(Sel, String)> {
     let s = s.trim();
+    // "Whenever a creature dies, if another creature is on the battlefield, return the
+    // first card to the battlefield ..." (Lifeline's errata wording): in a triggered
+    // ability's first sentence, the card the trigger condition named first, as "that card".
+    if let Some(rest) = s.strip_prefix("the first card").filter(|r| {
+        b.in_trigger
+            && b.sentences == 0
+            && (r.is_empty() || r.starts_with(" to ") || r.starts_with(" from "))
+    }) {
+        return object_ref(&format!("that card{rest}"), b);
+    }
     let pairs: [(&str, Sel); 11] = [
         ("~", Sel::This),
         // An Aura enchanting a card in a graveyard ("Enchant creature card in a

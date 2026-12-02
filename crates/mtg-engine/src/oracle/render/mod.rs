@@ -223,6 +223,10 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             skip = n - 1;
             continue;
         }
+        if let Some(line) = r.all_of_the_above(&abilities[..i], a) {
+            out.lines.push(line);
+            continue;
+        }
         if let Some(n) = backup_n(a, &abilities[i + 1..]) {
             out.lines.push(format!("Backup {n}"));
             continue;

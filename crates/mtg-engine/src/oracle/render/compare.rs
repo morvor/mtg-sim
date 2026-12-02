@@ -94,6 +94,18 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "Wording only (word order): the same condition, worded two ways.",
     },
     Equivalence {
+        pattern: r"\bif (another|a) creature is on the battlefield\b",
+        replacement: "if there is $1 creature on the battlefield",
+        why: "Wording only (word order): the same condition, worded two ways.",
+    },
+    Equivalence {
+        pattern: r"^(whenever [^,]+ dies, if [^,]+, return) the first card\b",
+        replacement: "$1 that card",
+        why: "Wording only (anaphora): Lifeline's errata wording \"return the first card\" \
+              names the card the trigger condition named first, the creature card that \
+              died, as \"that card\" does.",
+    },
+    Equivalence {
         pattern: r"\b(adds?) an amount of (\{[a-z0-9]\}) equal to the number of ",
         replacement: "$1 $2 for each ",
         why: "Wording only (number): \"an amount of {R} equal to the number of cards\" and \
@@ -1604,7 +1616,46 @@ pub fn equivalence_regexes() -> &'static [Option<Regex>] {
 /// Sentence-level rewrites (word order): a leading "Until end of turn, ..." or "As long
 /// as ..., ..." clause moves to the end of its sentence; "X ..., where X is V" and
 /// "equal to V" forms are made uniform.
+/// "Choose up to two. Return those cards from your graveyard to your hand.\n• Target
+/// artifact card.\n• Target creature card." (Call Damage Control) is "Choose up to two —\n•
+/// Return target artifact card from your graveyard to your hand.\n• Return target creature
+/// card ...": Wording only (CR 700.2): modes that are only target descriptions for one
+/// instruction stated once before them; each chosen mode is that instruction about its own
+/// target, "those cards" being the chosen modes' targets.
+fn target_description_modes(s: &str) -> Option<String> {
+    let mut lines = s.lines();
+    let head = lines.next()?;
+    let bullets: Vec<&str> = lines.collect();
+    if bullets.len() < 2 {
+        return None;
+    }
+    let (header, instruction) = head.split_once(". ")?;
+    if !header.starts_with("choose ") || instruction.contains(". ") {
+        return None;
+    }
+    let (before, after) = ["those cards", "them"].iter().find_map(|p| {
+        instruction.match_indices(p).find_map(|(i, _)| {
+            let b = &instruction[..i];
+            let a = &instruction[i + p.len()..];
+            let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
+            (edge(b.chars().next_back()) && edge(a.chars().next())).then_some((b, a))
+        })
+    })?;
+    let mut out = format!("{header} —");
+    for b in bullets {
+        let t = b.strip_prefix("• target ")?.strip_suffix('.')?;
+        if t.contains(['.', ',']) {
+            return None;
+        }
+        out.push_str(&format!("\n• {before}target {t}{after}"));
+    }
+    Some(out)
+}
+
 fn sentence_rewrites(s: &str) -> String {
+    if let Some(r) = target_description_modes(s) {
+        return sentence_rewrites(&r);
+    }
     static LEAD: OnceLock<Option<Regex>> = OnceLock::new();
     let lead = LEAD.get_or_init(|| {
         // A rendering's `{alt:...}` / `{opt:...}` (braces nest three deep) is one piece of

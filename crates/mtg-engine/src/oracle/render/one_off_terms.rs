@@ -106,6 +106,71 @@ impl Renderer<'_> {
                     None => format!("{t}{unless}"),
                 })
             }
+            // "Prevent all combat damage that would be dealt this turn. If ~'s additional
+            // cost was paid, this effect doesn't affect combat damage that would be dealt
+            // by red creatures." (Undergrowth)
+            Effect::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let (
+                    Effect::AddReplacement {
+                        def: t,
+                        duration: dt,
+                        uses: ut,
+                    },
+                    Effect::AddReplacement {
+                        def: o,
+                        duration: dur,
+                        uses: uo,
+                    },
+                ) = (then.as_ref(), otherwise.as_ref())
+                else {
+                    return None;
+                };
+                let (
+                    ReplacementEvent::Damage {
+                        source: ts,
+                        to_players: tp,
+                        to_objects: tob,
+                        combat_only: tc,
+                    },
+                    ReplacementEvent::Damage {
+                        source: os,
+                        to_players: op,
+                        to_objects: oob,
+                        combat_only: oc,
+                    },
+                ) = (&t.event, &o.event)
+                else {
+                    return None;
+                };
+                let Filter::And(parts) = ts else { return None };
+                let [first, Filter::Not(except)] = parts.as_slice() else {
+                    return None;
+                };
+                let same = |a: &dyn std::fmt::Debug, b: &dyn std::fmt::Debug| {
+                    format!("{a:?}") == format!("{b:?}")
+                };
+                if !same(first, os)
+                    || !same(tp, op)
+                    || !same(tob, oob)
+                    || tc != oc
+                    || !same(&t.action, &o.action)
+                    || !same(dt, dur)
+                    || ut != uo
+                {
+                    return None;
+                }
+                let shield = self.effect(otherwise);
+                let c = self.condition(cond);
+                let by = self.noun(except, Num::Many);
+                let combat = if *tc { "combat " } else { "" };
+                Some(format!(
+                    "{shield}. If {c}, this effect doesn't affect {combat}damage that would be dealt by {by}"
+                ))
+            }
             _ => None,
         }
     }
@@ -173,6 +238,52 @@ impl Renderer<'_> {
             ));
         }
         None
+    }
+}
+
+/// An earlier paragraph's instruction, without its leading condition.
+fn paragraph_instruction(a: &Ability) -> Option<Effect> {
+    let AbilityKind::Spell(s) = &a.kind else {
+        return None;
+    };
+    if !s.body.targets.is_empty() || s.body.modal.is_some() {
+        return None;
+    }
+    Some(crate::oracle::patterns::all_of_the_above::without_leading_condition(&s.body.effect))
+}
+
+impl Renderer<'_> {
+    /// "If X is 4 or more, do all of the above." (Multiple Choice): a spell ability whose
+    /// instruction is, under a condition, those of the face's earlier spell abilities in
+    /// order.
+    pub(crate) fn all_of_the_above(&mut self, earlier: &[Ability], a: &Ability) -> Option<String> {
+        let AbilityKind::Spell(s) = &a.kind else {
+            return None;
+        };
+        let Effect::If {
+            cond,
+            then,
+            otherwise,
+        } = &s.body.effect
+        else {
+            return None;
+        };
+        let Effect::Seq(v) = then.as_ref() else {
+            return None;
+        };
+        if !matches!(otherwise.as_ref(), Effect::Noop)
+            || earlier.is_empty()
+            || v.len() != earlier.len()
+        {
+            return None;
+        }
+        for (e, a) in v.iter().zip(earlier) {
+            if format!("{e:?}") != format!("{:?}", paragraph_instruction(a)?) {
+                return None;
+            }
+        }
+        let c = self.condition(cond);
+        Some(format!("If {c}, do all of the above."))
     }
 }
 
