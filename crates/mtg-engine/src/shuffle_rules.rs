@@ -21,11 +21,19 @@ use crate::types::{ObjectId, PlayerId};
 /// libraries at the same time, then each of those libraries and each of `libraries` is
 /// shuffled once — even if some or none of the objects could be put there, or there are
 /// none (CR 701.24c, 701.24d). Returns the objects now in a library.
+///
+/// `by`: the player who shuffles them, when the instruction names one other than each
+/// library's owner ("Shuffle Green Sun's Zenith into its owner's library" is performed by
+/// its controller, CR 608.2c, even in an opponent's library: Green Sun's Zenith's ruling,
+/// "That opponent then shuffles Green Sun's Zenith into your library. You won't shuffle any
+/// library in this case."); `None` when each owner shuffles their own ("[player] shuffles
+/// ... into their library").
 pub fn shuffle_into(
     g: &mut Game,
     objs: &[ObjectId],
     mut libraries: Vec<PlayerId>,
     ctx: &Ctx,
+    by: Option<PlayerId>,
 ) -> Vec<ObjectId> {
     for o in objs {
         let owner = g.obj(*o).owner;
@@ -48,7 +56,7 @@ pub fn shuffle_into(
         .collect();
     let moved: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
     for p in libraries {
-        g.shuffle_library(p);
+        g.shuffle_library_by(p, by.unwrap_or(p));
     }
     moved
         .into_iter()

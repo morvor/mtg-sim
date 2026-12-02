@@ -59,7 +59,7 @@ fn warp(g: &mut Game, ctx: &Ctx) {
         .collect();
     // 2) Each player shuffles them into their library.
     let perms: Vec<ObjectId> = g.permanents().map(|o| o.id).collect();
-    crate::shuffle_rules::shuffle_into(g, &perms, Vec::new(), ctx);
+    crate::shuffle_rules::shuffle_into(g, &perms, Vec::new(), ctx, None);
     // 3) Each player reveals that many cards.
     let mut revealed: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
     for (p, n) in counts {

@@ -660,6 +660,7 @@ fn sen_triplets_leaves_triggers_alone_and_gives_no_activations_from_their_hand()
 #[test]
 fn green_suns_zenith_cast_by_an_opponent_searches_their_library_and_shuffles_into_yours() {
     cr!("108.3", "400.3", "701.23a");
+    interp!("shuffle-into-owners-library-by-the-instructions-player");
     ruling!(
         "Green Sun's Zenith",
         "If you own Green Sun's Zenith, but an opponent casts it (due to Knowledge Pool's effect, for example), that opponent searches their library for an appropriate creature card, then shuffles that library. That opponent then shuffles Green Sun's Zenith into your library. You won't shuffle any library in this case."
@@ -686,6 +687,57 @@ fn green_suns_zenith_cast_by_an_opponent_searches_their_library_and_shuffles_int
     };
     assert!(in_lib(&t, P1) && !in_lib(&t, P0));
     assert!(shuffles_since(&t, P0, from) >= 1);
-    // The owner's library is shuffled only as Zenith goes into it (CR 701.24): one shuffle.
-    assert_eq!(shuffles_since(&t, P1, from), 1);
+    // The owner's library is shuffled only as Zenith goes into it (CR 701.24): one shuffle,
+    // by P0, who casts it ("That opponent then shuffles Green Sun's Zenith into your
+    // library"); P1 shuffles no library ("You won't shuffle any library in this case").
+    let by_p0 = t.g.turn_events[from..]
+        .iter()
+        .filter(|e| {
+            matches!(e, mtg_engine::events::Event::ShuffledByAnother { library, by } if *library == P1 && *by == P0)
+        })
+        .count();
+    assert_eq!(by_p0, 1);
+    assert_eq!(shuffles_since(&t, P1, from), 0);
+}
+
+#[test]
+fn green_suns_zenith_shuffled_into_its_owners_library_by_an_opponent_isnt_its_owner_shuffling() {
+    cr!("701.24a", "608.2c", "603.2");
+    interp!("shuffle-into-owners-library-by-the-instructions-player");
+    ruling!(
+        "Green Sun's Zenith",
+        "That opponent then shuffles Green Sun's Zenith into your library. You won't shuffle any library in this case."
+    );
+    ruling!(
+        "Green Sun's Zenith",
+        "effects that care about you shuffling your library (like Psychogenic Probe, for example) will see that you've shuffled twice"
+    );
+    supported("Psychogenic Probe");
+    // P0 casts P1's Green Sun's Zenith (Sen Triplets); P1 controls Psychogenic Probe
+    // ("Whenever a spell or ability causes a player to shuffle their library, this
+    // artifact deals 2 damage to that player."): P0 shuffled their own library after the
+    // search (2 damage), and P1's library, which isn't theirs (no damage to anyone).
+    let mut t = triplets();
+    t.battlefield(P1, "Psychogenic Probe");
+    t.advance_to(P0, Step::PrecombatMain);
+    let gsz = t.hand(P1, "Green Sun's Zenith");
+    let bears = t.library_top(P0, "Grizzly Bears");
+    t.lands(P0, "Forest", 3);
+    t.answer_choose(P0, &[obj(bears)]);
+    t.cast(P0, gsz).x(2).go();
+    t.resolve_all();
+    assert_eq!(n_named(&t, P0, "Grizzly Bears"), 1, "{}", t.dump_log());
+    assert_eq!(t.life(P0), 18, "{}", t.dump_log());
+    assert_eq!(t.life(P1), 20);
+    // Cast by its owner, the owner shuffles twice (the search, then Zenith): 4 damage.
+    t.battlefield(P0, "Psychogenic Probe");
+    let own = t.hand(P0, "Green Sun's Zenith");
+    let elves = t.library_top(P0, "Llanowar Elves");
+    t.lands(P0, "Forest", 2);
+    t.answer_choose(P0, &[obj(elves)]);
+    t.cast(P0, own).x(1).go();
+    t.resolve_all();
+    assert_eq!(n_named(&t, P0, "Llanowar Elves"), 1, "{}", t.dump_log());
+    // Two Probes (P0's and P1's) see each of P0's two shuffles: 2 x 2 x 2 = 8 more.
+    assert_eq!(t.life(P0), 10, "{}", t.dump_log());
 }

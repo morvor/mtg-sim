@@ -415,6 +415,35 @@ impl Game {
         self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None))
     }
 
+    /// [`Game::replace`] for the counters of one kind that a second (or later) player puts
+    /// on a permanent as it enters (CR 122.6a: tribute's opponent), when `earlier` is the
+    /// event of the same kind of counters another player puts on it then. The permanent is
+    /// given all of them in its one entering event (CR 122.6, 614.1c), so an effect that
+    /// adds to the number of counters put ("that many plus one", Hardened Scales) gets one
+    /// opportunity for all of them (CR 614.5; Hardened Scales' ruling: "If a creature you
+    /// control would enter the battlefield with a number of +1/+1 counters on it, it enters
+    /// with that many plus one instead."): one that could apply to `earlier` doesn't apply
+    /// to this part again. The parts stay apart for the effects that depend on who puts
+    /// the counters (Vorinclex, Monstrous Raider: "If an opponent would put ...").
+    pub(crate) fn replace_later_entering_counters(
+        &mut self,
+        ev: ReplEvent,
+        earlier: &ReplEvent,
+    ) -> Vec<ReplEvent> {
+        let mut applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        if self.dirty {
+            self.recompute();
+        }
+        let adders: Vec<ReplKey> = self
+            .replacement_candidates(earlier, &applied, CandScope::All)
+            .into_iter()
+            .filter(|c| matches!(c.def.action, ReplacementAction::Add(_)))
+            .map(|c| c.key)
+            .collect();
+        applied.extend(adders);
+        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+    }
+
     /// The replacement effects that would modify how the object `m` moving onto the
     /// battlefield enters, determined now from it as it would exist there (CR 614.12):
     /// for each of several objects entering at the same time, taken as that event is
@@ -2834,6 +2863,14 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
             match &d.action {
                 ReplacementAction::EnterUnderControl(_) => return 1,
                 ReplacementAction::EnterAsCopy { .. } => return 2,
+                // "As ~ enters, ... it enters as a copy of one of those cards" (The
+                // Mimeoplasm): a copy effect too (CR 616.1c).
+                ReplacementAction::AsEnters(e)
+                    if matches!(e.as_ref(), Effect::Custom(n)
+                        if crate::kw::custom_effect_enters_as_copy(n)) =>
+                {
+                    return 2
+                }
                 ReplacementAction::EnterTransformed => return 3,
                 _ => {}
             }

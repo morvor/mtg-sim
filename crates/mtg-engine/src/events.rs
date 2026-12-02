@@ -109,6 +109,10 @@ pub struct LookbackSnapshot {
     /// The "[permanents] dying don't cause abilities to trigger" effects that applied
     /// (`kw/torpor.rs`; a creature dying at the same time as Hushbringer).
     pub trigger_suppressions: Vec<(ObjectId, PlayerId, smol_str::SmolStr)>,
+    /// The objects each static ability's continuous effect was applying to (see
+    /// `ActiveStatics::continuous_affected`).
+    #[serde(skip)]
+    pub static_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -348,8 +352,17 @@ pub enum Event {
         player: PlayerId,
         library: PlayerId,
     },
+    /// `player` shuffled their library.
     Shuffled {
         player: PlayerId,
+    },
+    /// `by` shuffled the library of another player, `library` (the controller of Green
+    /// Sun's Zenith shuffling it into its owner's library: "That opponent then shuffles
+    /// Green Sun's Zenith into your library. You won't shuffle any library in this case.").
+    /// No one shuffled their own library, so "shuffles their library" doesn't see it.
+    ShuffledByAnother {
+        library: PlayerId,
+        by: PlayerId,
     },
     Sacrificed {
         obj: ObjectId,
