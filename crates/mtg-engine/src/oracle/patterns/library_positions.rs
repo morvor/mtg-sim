@@ -175,19 +175,34 @@ fn self_and(s: &str, b: &mut Builder) -> Option<Sel> {
 fn shuffle_self_and(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let saved = b.targets.len();
-    let objs = if let Some(r) = l.strip_prefix("shuffle ") {
-        r.strip_suffix(" into their owners' libraries")
-            .or_else(|| r.strip_suffix(" into their owner's library"))?
+    // "Shuffle ..." is the controller's instruction (register
+    // `shuffle-into-owners-library-by-the-instructions-player`); "then those players
+    // shuffle their libraries" has each owner shuffle their own.
+    let (objs, owners_shuffle) = if let Some(r) = l.strip_prefix("shuffle ") {
+        let o = r
+            .strip_suffix(" into their owners' libraries")
+            .or_else(|| r.strip_suffix(" into their owner's library"))?;
+        (o, false)
     } else {
         let r = l.strip_prefix("put ")?;
-        r.strip_suffix(
-            " on top of their owners' libraries, then those players shuffle their libraries",
-        )
-        .or_else(|| r.strip_suffix(" on top of their owners' libraries, then those players shuffle"))?
+        let o = r
+            .strip_suffix(
+                " on top of their owners' libraries, then those players shuffle their libraries",
+            )
+            .or_else(|| {
+                r.strip_suffix(" on top of their owners' libraries, then those players shuffle")
+            })?;
+        (o, true)
     };
     let Some(what) = self_and(objs, b) else {
         b.targets.truncate(saved);
         return None;
     };
+    if owners_shuffle {
+        return Some(Effect::ShuffleIntoLibrary {
+            library: PlayerRef::OwnerOf(Box::new(what.clone())),
+            what,
+        });
+    }
     Some(Effect::ShuffleInto { what })
 }

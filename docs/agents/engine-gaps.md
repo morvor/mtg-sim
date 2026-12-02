@@ -1212,6 +1212,21 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 - **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap). No card.
   Open.
 
+### Left for a gaps-fixes-1 item (gaps-inventory, Dec 2)
+
+In this order (supported cards first; each needs a regression test citing its rule or ruling):
+1. GI06's leftover: an Omen spell cast by another player than its owner is shuffled into its owner's library by its
+   owner (`library.rs`, the resolving spell's `LibraryPosition::Shuffled` move; Omen rulings, 2025-04-04: "its
+   controller shuffles it into its owner's library").
+2. GI09 Sacred Boon's one delayed trigger (compiled), GI07 Tempt with Bunnies' per-player part (compiled), GI08 token
+   copies of several objects (re-check first).
+3. GI10 Kathril's hexproof-variant counters, GI11 Henzie's blitz on a modal double-faced card's back face, GI12
+   Tolarian Contempt's top-or-bottom announcement (each "not a small fix" by its rulings item).
+4. The latent ones with no card: GI13 (C1's `FirstTimeEachTurn` form), GI14 (C5's referenced records), GI15 (L4),
+   GI16 (simultaneous.rs L1–L4, L6, L7), GI17 (replacement.rs batch 4), GI18–GI23.
+5. The cleanup list below, after the triggers.rs half-2 mutation run (deleting code in triggers.rs now would move the
+   mutants that run is measuring).
+
 ### Fixed since Nov 10 (marked here; details in the items)
 
 - **GI24. The payment planner and repeatable mana abilities**: fixed by small-fixes-7 and small-fixes-8 (the entry

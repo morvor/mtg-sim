@@ -30,10 +30,14 @@ fn pt(t: &mut TestGame, id: ObjectId) -> (i32, i32) {
 }
 
 /// Whether `p`'s library was shuffled this turn.
+/// Whether `p`'s library was shuffled this turn: by `p`, or by the player shuffling an
+/// object into it ("Shuffle ~ and ... into their owners' libraries" is its controller's
+/// instruction; register `shuffle-into-owners-library-by-the-instructions-player`).
 fn shuffled(t: &TestGame, p: PlayerId) -> bool {
-    t.g.turn_events
-        .iter()
-        .any(|e| matches!(e, Event::Shuffled { player } if *player == p))
+    t.g.turn_events.iter().any(|e| {
+        matches!(e, Event::Shuffled { player } if *player == p)
+            || matches!(e, Event::ShuffledByAnother { library, .. } if *library == p)
+    })
 }
 
 const FLASHBACK: CastMethod = CastMethod::Keyword(KeywordKind::Flashback);
