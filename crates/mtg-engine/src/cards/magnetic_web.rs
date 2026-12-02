@@ -28,9 +28,11 @@ inventory::submit! { ManualAbility {
                     t.body.targets.clear();
                     if let Effect::AddRestriction { restriction, .. } = &mut t.body.effect {
                         if let Restriction::MustBlockAttacker { blocker, .. } = restriction {
-                            // The creatures with magnet counters as it resolves
-                            // (locked in then, CR 608.2h).
-                            *blocker = Filter::In(Box::new(Sel::All(magnetized())));
+                            // The class, not the creatures in it as it resolves: a
+                            // block requirement modifies the rules of the game (CR
+                            // 613.11), so it applies to whichever creatures have magnet
+                            // counters as blockers are declared (CR 611.2c, 509.1c).
+                            *blocker = magnetized();
                         }
                     }
                 }
