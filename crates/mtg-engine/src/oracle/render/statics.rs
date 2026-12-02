@@ -546,6 +546,9 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn static_effect(&mut self, e: &StaticEffect) -> String {
+        if let Some(s) = self.one_off_static(e) {
+            return s;
+        }
         match e {
             StaticEffect::Continuous { affected, mods } => {
                 if let Some(s) = self.spent_some_static(affected, mods) {
@@ -1119,6 +1122,10 @@ impl Renderer<'_> {
         {
             // "spells from anywhere other than your hand" (no type named).
             format!("spells {r}")
+        } else if let Some((head, rel)) = n.split_once(" with ") {
+            // "Aura spells with enchant creature": the noun, then its qualifier.
+            let one = super::singular(head);
+            format!("{one} spells with {rel}")
         } else {
             // "sorcery spells" (not "sorcerie spells").
             let one = super::singular(&n);
@@ -3210,6 +3217,9 @@ impl Renderer<'_> {
         if let Some(s) = self.qualified_replacement(def) {
             return s;
         }
+        if let Some(s) = self.one_off_replacement(def) {
+            return s;
+        }
         if let Some(s) = self.enter_only_if_done(def) {
             return s;
         }
@@ -3701,6 +3711,11 @@ impl Renderer<'_> {
                     other => self.replacement_then(other, ""),
                 };
                 format!("if {w} would lose life, {then}")
+            }
+            // "Damage doesn't cause you to lose life." (CR 120.3a)
+            (E::LifeLossFromDamage(p), A::Prevent) => {
+                let w = self.player_filter_subject(p);
+                format!("damage doesn't cause {w} to lose life")
             }
             (E::LifeLossFromDamage(p), A::LifeFloor(v)) => {
                 let w = self.player_filter_subject(p);

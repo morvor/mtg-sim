@@ -476,6 +476,7 @@ Akroma's Vengeance
 Akroma's Will
 Akroma, Angel of Fury
 Akroma, Angel of Wrath
+Akroma, Vision of Ixidor
 Akul the Unrepentant
 Akuta, Born of Ash
 Al Bhed Salvagers
@@ -1066,6 +1067,7 @@ Archmage of Runes
 Archmage's Charm
 Archmage's Newt
 Archon of Absolution
+Archon of Coronation
 Archon of Cruelty
 Archon of Emeria
 Archon of Falling Stars
@@ -2619,6 +2621,7 @@ Blossoming Wreath
 Blot Out
 Blot Out the Sky
 Blowfly Infestation
+Bludgeon Brawl
 Blue Elemental Blast
 Blue Mage's Cane
 Blue Marvel, Adam Brashear
@@ -3381,6 +3384,7 @@ Caldera Pyremaw
 Caligo Skin-Witch
 Calix, Destiny's Hand
 Calix, Guided by Fate
+Call Damage Control
 Call In a Professional
 Call a Surprise Witness
 Call for Blood
@@ -3719,6 +3723,7 @@ Cease-Fire
 Ceaseless Searblades
 Cecil, Dark Knight // Cecil, Redeemed Paladin
 Celeborn the Wise
+Celebr-8000
 Celebrate the Harvest
 Celebrate the Mountain-king
 Celebrity Fencer
@@ -3770,6 +3775,7 @@ Centaur Rootcaster
 Centaur Safeguard
 Centaur Veteran
 Centaur Vinecrasher
+Centaur of Attention
 Centaur's Herald
 Center Soul
 Cephalid Aristocrat
@@ -4493,6 +4499,7 @@ Commissar Severina Raine
 Commit // Memory
 Commodore Guff
 Common Bond
+Common Cause
 Common Crook
 Commune with Beavers
 Commune with Dinosaurs
@@ -5550,6 +5557,7 @@ Dead Drop
 Dead Reckoning
 Dead Reveler
 Dead Revels
+Dead Ringers
 Dead Weight
 Dead of Winter
 Deadapult
@@ -10542,6 +10550,7 @@ Grindstone
 Grinning Demon
 Grinning Ignus
 Grip of Amnesia
+Grip of Chaos
 Grip of Desolation
 Grip of Phyresis
 Grip of the Roil
@@ -10871,6 +10880,7 @@ Hand of Emrakul
 Hand of Honor
 Hand of Justice
 Hand of Silumgar
+Hand of Vecna
 Hand of the Praetors
 Hands of Binding
 Hangar Scrounger
@@ -12629,6 +12639,7 @@ Jangling Automaton
 Janjeet Sentry
 Jarad's Orders
 Jarad, Golgari Lich Lord
+Jared Carthalion, True Heir
 Jareth, Leonine Titan
 Jarl of the Forsaken
 Jarvis, Earth's Mightiest Butler
@@ -13041,6 +13052,7 @@ Kaya's Guile
 Kaya's Onslaught
 Kaya, Bane of the Dead
 Kaya, Geist Hunter
+Kaya, Ghost Assassin
 Kaya, Intangible Slayer
 Kaya, Orzhov Usurper
 Kayla's Command
@@ -13987,6 +13999,7 @@ Lifecreed Duo
 Lifeforce
 Lifegift
 Lifelace
+Lifeline
 Lifelink
 Lifesmith
 Lifespark Spellbomb
@@ -15015,6 +15028,7 @@ Masumaro, First to Live
 Matca Rioters
 Match the Odds
 Mathas, Fiend Seeker
+Mathemagics
 Mathise, Surge Channeler
 Matopi Golem
 Matoya, Archon Elder
@@ -15538,6 +15552,7 @@ Mirror Universe
 Mirror Wall
 Mirror of Galadriel
 Mirror of the Forebears
+Mirror-Mad Phantasm
 Mirror-Shield Hoplite
 Mirror-Sigil Sergeant
 Mirrorform
@@ -17867,6 +17882,7 @@ Phyrexian Scuta
 Phyrexian Slayer
 Phyrexian Snowcrusher
 Phyrexian Soulgorger
+Phyrexian Splicer
 Phyrexian Totem
 Phyrexian Tower
 Phyrexian Tribute
@@ -18169,6 +18185,7 @@ Possessed Nomad
 Possessed Portal
 Possessed Skaab
 Possession Engine
+Possibility Storm
 Postmortem Lunge
 Postmortem Professor
 Pothole Mole
@@ -18525,6 +18542,7 @@ Psychic Overload
 Psychic Pickpocket
 Psychic Puppetry
 Psychic Purge
+Psychic Rebuttal
 Psychic Spear
 Psychic Spiral
 Psychic Strike
@@ -18639,6 +18657,7 @@ Pyknite
 Pym Particles
 Pym Technologies
 Pyramid of the Pantheon
+Pyramids
 Pyre Charger
 Pyre Hound
 Pyre Spawn
@@ -18682,6 +18701,7 @@ Pyrrhic Blast
 Pyrrhic Revival
 Pyrrhic Strike
 Python
+Pyxis of Pandemonium
 Qal Sisma Behemoth
 Qala, Ajani's Pridemate
 Qarsi Deceiver
@@ -18699,6 +18719,7 @@ Quagmire Druid
 Quagmire Lamprey
 Quagnoth
 Quake, Agent of S.H.I.E.L.D.
+Quakebringer
 Quakefoot Cyclops
 Quakestrider Ceratops
 Quaketusk Boar
@@ -20174,6 +20195,7 @@ Rootwater Diver
 Rootwater Hunter
 Rootwater Matriarch
 Rootwater Mystic
+Rootwater Shaman
 Rootwater Thief
 Rootwire Amalgam
 Rootwise Survivor
@@ -22522,6 +22544,7 @@ Snow-Covered Mountain
 Snow-Covered Plains
 Snow-Covered Swamp
 Snow-Covered Wastes
+Snowblind
 Snowfield Sinkhole
 Snowhorn Rider
 Snowmelt Stag
@@ -22687,6 +22710,7 @@ Soul Channeling
 Soul Charmer
 Soul Collector
 Soul Diviner
+Soul Echo
 Soul Enervation
 Soul Exchange
 Soul Feast
@@ -25398,6 +25422,7 @@ Ticketomaton
 Ticking Gnomes
 Tidal Barracuda
 Tidal Bore
+Tidal Control
 Tidal Courier
 Tidal Flats
 Tidal Force
@@ -25655,6 +25680,7 @@ Tormentor's Trident
 Tormod's Crypt
 Tormod's Cryptkeeper
 Tormod, the Desecrator
+Tornado
 Tornado Elemental
 Torpid Moloch
 Torpor Dust
@@ -26301,6 +26327,7 @@ Underfoot Underdogs
 Underground Mortuary
 Underground River
 Underground Sea
+Undergrowth
 Undergrowth Champion
 Undergrowth Leopard
 Undergrowth Recon
@@ -27213,6 +27240,7 @@ Volcanic Upheaval
 Volcanic Villain
 Volcanic Vision
 Volcanic Wind
+Volcano Hellion
 Volcano Imp
 Voldaren Ambusher
 Voldaren Bloodcaster // Bloodbat Summoner
@@ -27229,6 +27257,7 @@ Volo, Itinerant Scholar
 Volrath the Fallen
 Volrath's Gardens
 Volrath's Laboratory
+Volrath's Shapeshifter
 Volrath's Stronghold
 Volrath, the Shapestealer
 Volshe Tideturner
@@ -28478,6 +28507,7 @@ Yuriko, Hope from the Shadows
 Yuriko, the Tiger's Shadow
 Yurlok of Scorch Thrash
 Yuyan Archers
+Zabaz, the Glimmerwasp
 Zacama, Primal Calamity
 Zada's Commando
 Zada, Hedron Grinder

@@ -9,6 +9,7 @@ pub(crate) fn custom_player_mod_more(name: &str, subj: &str) -> Option<String> {
     let you_like = subj == "you" || subj.ends_with('s');
     Some(match name {
         "can't get poison counters" => format!("{subj} can't get poison counters"),
+        crate::designations::CANT_BECOME_MONARCH => format!("{subj} can't become the monarch"),
         "don't lose the game for having 0 or less life" => {
             let dont = if you_like { "don't" } else { "doesn't" };
             format!("{subj} {dont} lose the game for having 0 or less life")

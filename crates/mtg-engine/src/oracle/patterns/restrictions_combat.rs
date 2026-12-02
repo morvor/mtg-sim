@@ -41,8 +41,22 @@ fn subject_filter(what: &Sel) -> Option<Filter> {
         }),
         _ => false,
     };
+    // "all creatures with magnet counters on them block that creature this turn if able"
+    // (Magnetic Web): a requirement modifies the rules, so it applies to whatever has the
+    // counters at the time (CR 611.2c; interpretation
+    // `rule-modifying-requirement-follows-its-description`).
+    let counter_class = |f: &Filter| match f {
+        Filter::And(v) => {
+            v.iter().any(|x| matches!(x, Filter::HasCounter(Some(_))))
+                && v.iter()
+                    .all(|x| is_class_filter(x) || matches!(x, Filter::HasCounter(Some(_))))
+        }
+        _ => false,
+    };
     match what {
-        Sel::All(f) if is_class_filter(f) || target_players_class(f) => Some(f.clone()),
+        Sel::All(f) if is_class_filter(f) || target_players_class(f) || counter_class(f) => {
+            Some(f.clone())
+        }
         Sel::All(_) | Sel::None | Sel::Players(_) => None,
         _ => Some(Filter::In(Box::new(what.clone()))),
     }
@@ -125,7 +139,10 @@ fn predicate_with_it(
             // this combat if able." (the source); "Whenever a creature you control
             // attacks, up to one target creature blocks it this combat if able." (the
             // trigger object).
-            "blocks it" | "block it" => match it {
+            // "Whenever a creature with a magnet counter on it attacks, all creatures
+            // with magnet counters on them block that creature this turn if able."
+            // (Magnetic Web).
+            "blocks it" | "block it" | "blocks that creature" | "block that creature" => match it {
                 Some(s @ (Sel::Target(_) | Sel::TriggerObject)) => Restriction::MustBlockAttacker {
                     blocker: f.clone(),
                     attacker: Filter::In(Box::new(s.clone())),

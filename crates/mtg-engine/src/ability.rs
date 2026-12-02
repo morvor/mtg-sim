@@ -2023,6 +2023,10 @@ pub enum Value {
     DivBy(Box<Value>, Box<Value>),
     Min(Box<Value>, Box<Value>),
     Max(Box<Value>, Box<Value>),
+    /// The first value raised to the power of the second ("2ˣ", Mathemagics); a negative
+    /// exponent counts as 0. The result is capped at [`POW_CAP`] (interpretation
+    /// `power-value-capped`).
+    Pow(Box<Value>, Box<Value>),
     /// The first value if the condition holds, otherwise the second ("choose one. If you
     /// control a commander as you cast this spell, you may choose both instead").
     If(Box<Condition>, Box<Value>, Box<Value>),
@@ -2058,6 +2062,11 @@ pub enum Value {
     /// Custom computed values implemented in code.
     Custom(SmolStr),
 }
+
+/// The greatest value [`Value::Pow`] evaluates to (2¹⁶): more than any number of cards,
+/// counters or life an exponential instruction can meaningfully count (interpretation
+/// `power-value-capped`).
+pub const POW_CAP: i64 = 1 << 16;
 
 /// A stretch of the game whose events a history condition looks at (besides "this turn",
 /// [`Value::EventsThisTurn`]).
@@ -2157,6 +2166,10 @@ pub enum Among {
     /// Plains, Island, Swamp, Mountain, Forest (CR 205.3i).
     BasicLandTypes,
     Colors,
+    /// The colors all of them have (CR 105.2): "as long as they all share a color" is one
+    /// or more, "unless either one is a color the other isn't" is as many as the colors
+    /// among them. None share a color when there are none.
+    SharedColors,
     ManaValues,
     /// Mana costs as printed symbol sequences (CR 202.1); no mana cost doesn't count.
     ManaCosts,

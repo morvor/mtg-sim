@@ -1,4 +1,4 @@
-//! Jared Carthalion, True Heir (hand-written, `src/cards/jared_carthalion_true_heir.rs`).
+//! Jared Carthalion, True Heir (formerly hand-written; compiled by `src/oracle/patterns/cant_become_monarch.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
