@@ -120,8 +120,11 @@ was described and judged the same way.
 - The engine's own `fix_restriction` already follows that general rule. The hand-written
   definition opted out of it.
 
-**Fixed** in this commit series: the definition uses the class itself, and the test now asserts 20
-and the Bears dead, citing 509.1c, 611.2c and 613.11. A converse regression test was added.
+**Fixed** in this commit series: the definition uses the class itself, and the test, renamed
+`a_creature_given_a_magnet_counter_after_it_resolves_must_block`, now asserts 20 and the Bears
+dead, citing 509.1c, 611.2c and 613.11. A converse regression test was added
+(`a_creature_whose_magnet_counter_is_removed_before_blocks_neednt_block`). The old test fails on
+the fixed engine, and both new tests fail on the old one (checked).
 
 This error came from a test the census didn't pick: one test per `m_` file, with the describer
 choosing the most representative. The other tests of those files, 231 tests in 117 files,
