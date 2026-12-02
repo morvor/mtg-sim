@@ -1,7 +1,8 @@
 //! "Whenever a spell or ability is put onto the stack, if it has a single target,
 //! reselect its target at random." (Grip of Chaos): a trigger on any spell or ability
 //! being put onto the stack (CR 601.2a, 602.2a, 603.3: cast, copied, activated or
-//! triggered; not a mana ability, which doesn't use the stack, CR 605.3a). "It" is that
+//! triggered; not a mana ability, which doesn't use the stack, CR 605.3a; a copy of an
+//! ability isn't seen yet, see `kw/put_onto_stack.rs`). "It" is that
 //! spell or ability (`Sel::TriggerSpell`), as the intervening "if" and the instruction
 //! read it (`copy_spell_grammar_2`, `spell_targets_6`).
 

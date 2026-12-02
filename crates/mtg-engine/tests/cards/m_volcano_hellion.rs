@@ -78,20 +78,29 @@ fn only_that_damage_cant_be_prevented() {
 
 #[test]
 fn the_amount_has_the_engines_ceiling_for_unbounded_numbers() {
-    // "An amount of your choice" has no upper limit; the decision offers numbers up to the
-    // engine's ceiling, and an answer beyond it is invalid (the least number, 0, is used).
-    cr!("107.1b");
+    // "An amount of your choice" has no upper limit; the decision offers numbers from 0 (a
+    // player can't choose a negative number, CR 107.1b) up to the engine's ceiling, and an
+    // answer outside that range is invalid (the least number, 0, is used).
+    cr!("107.1b", "608.2d");
     interp!("unbounded-number-ceiling");
-    let mut t = TestGame::new(2);
-    let giant = t.battlefield(P1, "Hill Giant");
-    t.answer_targets(P0, &[Entity::Object(giant)]);
-    t.answer(
-        P0,
-        DecisionKind::Number,
-        Answer::Number(mtg_engine::choices::MAX_CHOSEN_NUMBER as i64 + 1),
-    );
-    t.enter(P0, "Volcano Hellion");
-    t.resolve_all();
-    assert!(t.on_battlefield(giant));
-    assert_eq!(t.life(P0), 20);
+    let max = mtg_engine::choices::MAX_CHOSEN_NUMBER as i64;
+    for answer in [-3, max + 1] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.answer_targets(P0, &[Entity::Object(giant)]);
+        t.answer(P0, DecisionKind::Number, Answer::Number(answer));
+        t.enter(P0, "Volcano Hellion");
+        t.resolve_all();
+        let range: Vec<(i64, i64)> = t
+            .asked()
+            .into_iter()
+            .filter_map(|(_, d)| match d {
+                mtg_engine::decision::Decision::ChooseNumber { min, max, .. } => Some((min, max)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(range, [(0, max)], "answer {answer}");
+        assert!(t.on_battlefield(giant), "answer {answer}");
+        assert_eq!(t.life(P0), 20, "answer {answer}");
+    }
 }

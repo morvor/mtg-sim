@@ -1341,6 +1341,12 @@ impl<'a> Renderer<'a> {
 
     /// A body: targets + effect, or modes.
     pub(crate) fn body(&mut self, b: &Body) -> String {
+        // Modes that are only target descriptions for one instruction (Call Damage
+        // Control): worded as that instruction about each mode's target, as compare.rs
+        // words the card's text.
+        if let Some(m) = crate::oracle::patterns::target_description_modes::instruction_modes(b) {
+            return self.modal(&m);
+        }
         if let Some(m) = &b.modal {
             let head = self.with_targets(&b.targets, |r| {
                 let e = r.effect_sentences(&b.effect);

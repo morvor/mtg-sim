@@ -1618,9 +1618,6 @@ pub fn equivalence_regexes() -> &'static [Option<Regex>] {
     })
 }
 
-/// Sentence-level rewrites (word order): a leading "Until end of turn, ..." or "As long
-/// as ..., ..." clause moves to the end of its sentence; "X ..., where X is V" and
-/// "equal to V" forms are made uniform.
 /// "Choose up to two. Return those cards from your graveyard to your hand.\n• Target
 /// artifact card.\n• Target creature card." (Call Damage Control) is "Choose up to two —\n•
 /// Return target artifact card from your graveyard to your hand.\n• Return target creature
@@ -1657,6 +1654,10 @@ fn target_description_modes(s: &str) -> Option<String> {
     Some(out)
 }
 
+/// Sentence-level rewrites (word order): a leading "Until end of turn, ..." or "As long
+/// as ..., ..." clause moves to the end of its sentence; "X ..., where X is V" and
+/// "equal to V" forms are made uniform; modes that are only target descriptions become
+/// modes stating the instruction (`target_description_modes`).
 fn sentence_rewrites(s: &str) -> String {
     if let Some(r) = target_description_modes(s) {
         return sentence_rewrites(&r);

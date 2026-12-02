@@ -1,7 +1,10 @@
 //! "Whenever a spell or ability is put onto the stack" (Grip of Chaos): the events that
-//! put a spell or ability onto the stack (CR 601.2a casting, 707.10 copying, 602.2a
-//! activating, 603.3 a triggered ability put on the stack); mana abilities don't use the
-//! stack (CR 605.3a). See `oracle::patterns::put_onto_stack`.
+//! put a spell or ability onto the stack (CR 601.2a casting, 707.10 copying a spell,
+//! 602.2a activating, 603.3 a triggered ability put on the stack); mana abilities don't
+//! use the stack (CR 605.3a). A copy of an activated or triggered ability is put onto the
+//! stack too (CR 707.10), but no event marks it (`copy.rs` emits `SpellCopied` for spells
+//! only), so it isn't seen: a gap the hand-written definition had as well. See
+//! `oracle::patterns::put_onto_stack`.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::events::Event;

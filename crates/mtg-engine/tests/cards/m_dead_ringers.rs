@@ -41,6 +41,7 @@ fn an_illegal_target_means_nothing_is_destroyed() {
     // The colors of a target that became illegal can't be determined, so the destruction,
     // which depends on comparing them, doesn't happen.
     cr!("608.2b");
+    interp!("comparison-with-an-illegal-target-fails");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Grizzly Bears");
     let b = t.battlefield(P1, "Llanowar Elves");
@@ -59,7 +60,7 @@ fn an_illegal_target_means_nothing_is_destroyed() {
 
 #[test]
 fn two_colorless_creatures_are_the_same_colors() {
-    cr!("105.2c", "608.2b");
+    cr!("105.2c", "701.8a");
     ruling!("Dead Ringers", "Both being colorless is also okay");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Ulamog's Crusher");

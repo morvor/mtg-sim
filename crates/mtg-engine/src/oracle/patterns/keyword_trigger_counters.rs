@@ -18,7 +18,7 @@ use crate::oracle::phrases::*;
 use crate::oracle::CompileContext;
 
 /// `Condition::Custom` prefix, followed by the keyword's name: the spell or ability
-/// resolving is a triggered ability of that keyword (`kw/keyword_trigger_resolving.rs`).
+/// resolving is a triggered ability of that keyword (`kw/resolving_object.rs`).
 pub const KEYWORD_TRIGGER_RESOLVING: &str = "resolving: a triggered ability of the keyword ";
 
 /// "a modular triggered ability" → modular.

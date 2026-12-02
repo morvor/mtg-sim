@@ -28,7 +28,7 @@ fn damage_of_your_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let before = b.targets.len();
     let e = crate::oracle::effects::parse_clause(&format!("{subject} deals 1 damage to {rest}"), b);
-    let Some(mut e) = e.filter(|_| true) else {
+    let Some(mut e) = e else {
         b.targets.truncate(before);
         return None;
     };
@@ -50,10 +50,11 @@ fn damage_of_your_choice(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "[source] deals an amount of damage of your choice to [recipients]", priority: 100, parse: damage_of_your_choice } }
 
-/// "The damage can't be prevented." after a permanent's triggered or activated ability
-/// deals damage (CR 615.12): the source's damage can't be prevented while that ability
-/// resolves, so only the damage the instruction deals is affected. (An instant's or
-/// sorcery's form is `damage_removal_prevention`.)
+/// "The damage can't be prevented." after a permanent's triggered ability deals damage
+/// (CR 615.12): the source's damage can't be prevented while that ability resolves, so
+/// only the damage the instruction deals is affected (interpretation
+/// `ability-damage-cant-be-prevented-while-it-resolves`). (An instant's or sorcery's form
+/// is `damage_removal_prevention`; an activated ability's isn't compiled.)
 fn ability_damage_cant_be_prevented(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if l != "the damage can't be prevented" || b.ctx.is_spell() || !b.in_trigger {
         return false;

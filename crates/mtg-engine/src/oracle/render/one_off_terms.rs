@@ -353,6 +353,24 @@ impl Renderer<'_> {
                     "{shield}. If {c}, this effect doesn't affect {combat}damage that would be dealt by {by}"
                 ))
             }
+            // "Then they put all cards exiled with ~ on the bottom of their library in a
+            // random order." (Possibility Storm): the cards go to their owners' libraries
+            // (CR 400.3) whoever puts them, so the text may name the player or not.
+            Effect::Move {
+                what: what @ Sel::All(Filter::And(fs)),
+                to,
+            } if to.zone == ZoneKind::Library
+                && to.position == LibraryPosition::BottomRandom
+                && fs
+                    .iter()
+                    .any(|x| matches!(x, Filter::In(s) if matches!(s.as_ref(), Sel::Linked)))
+                && fs
+                    .iter()
+                    .any(|x| matches!(x, Filter::InZone(ZoneKind::Exile))) =>
+            {
+                let put = self.move_effect(what, to);
+                Some(format!("{{opt:{{alt:they|that player}}}} {put}"))
+            }
             // "each other creature you control gets +1/+1 if it has flying, +1/+1 if it has
             // first strike, and so on for ..." (Akroma, Vision of Ixidor).
             Effect::Modify {

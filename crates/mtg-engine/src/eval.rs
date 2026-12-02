@@ -364,7 +364,8 @@ impl Game {
         }
         // So does a continuous effect on an attacking creature ("If that creature is
         // attacking, X is the number of snow lands defending player controls"): the player
-        // the creature it's applied to is attacking.
+        // the creature it's applied to is attacking, determined for each attacking
+        // creature it applies to (CR 508.5, 508.5a).
         if let Some(obj) = ctx.var_objects(vars::AFFECTED).first().copied() {
             if let Some(p) = combat.defending_player_of(self, obj) {
                 return Some(p);

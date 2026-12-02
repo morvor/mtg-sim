@@ -22,7 +22,7 @@ fn pays_life_when_it_cant_pay_mana() {
 
 #[test]
 fn may_pay_mana_instead() {
-    cr!("118.3", "601.2h");
+    cr!("601.2h", "602.2b");
     let mut t = TestGame::new(2);
     let tc = t.battlefield(P0, "Tidal Control");
     t.lands(P0, "Island", 2);
