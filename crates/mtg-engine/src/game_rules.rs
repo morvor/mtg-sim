@@ -75,7 +75,9 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
             f(what);
             f(by);
         }
-        GameRule::CantBeTargetedByOnly { what, .. } => f(what),
+        GameRule::CantBeTargetedByOnly { what, .. } | GameRule::MinimumSpellCost { what, .. } => {
+            f(what)
+        }
         GameRule::DamageAsThoughInfect(x) | GameRule::DrawFromBottom(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),
         GameRule::CommanderTaxInLife { .. } => {}

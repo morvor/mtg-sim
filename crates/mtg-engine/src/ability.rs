@@ -4095,6 +4095,12 @@ pub enum GameRule {
     /// all of whose target slots, in all its modes, can target only such objects can't
     /// target them (CR 115.1, 601.2c).
     CantBeTargetedByOnly { what: Filter, only: Filter },
+    /// "Each [spell] that would cost less than N mana to cast costs N mana to cast"
+    /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
+    /// counted as chosen), applied after every other cost increase and reduction with
+    /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
+    /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
+    MinimumSpellCost { what: Filter, mana: u32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

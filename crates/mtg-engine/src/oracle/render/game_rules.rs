@@ -155,6 +155,13 @@ impl Renderer<'_> {
                     "{s} can't be the target of spells that can target only {o} or of abilities that can target only {o}"
                 )
             }
+            GameRule::MinimumSpellCost { what, mana } => {
+                let n = self.spell_noun_one(what);
+                let m = super::number_word(*mana as i32);
+                format!(
+                    "each {n} that would cost less than {m} mana to cast costs {m} mana to cast"
+                )
+            }
         }
     }
 

@@ -486,7 +486,7 @@ impl Renderer<'_> {
     }
 
     /// "instant or sorcery spell" (singular, no article).
-    fn spell_noun_one(&mut self, f: &Filter) -> String {
+    pub(crate) fn spell_noun_one(&mut self, f: &Filter) -> String {
         let n = self.noun(f, Num::One);
         let n = n.trim_end_matches(" you control").to_string();
         if n.contains("spell") {

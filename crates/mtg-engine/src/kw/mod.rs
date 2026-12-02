@@ -244,8 +244,10 @@ pub trait KeywordRules: Sync + Send {
     ) {
     }
     /// Changes to the total cost of `card` cast by `p` applied after every other cost
-    /// increase and reduction (CR 601.2f), e.g. a minimum total cost. Called for every
-    /// registered implementation.
+    /// increase and reduction (CR 601.2f), e.g. the reduction a card about to be cast
+    /// would gain as it's put on the stack (a minimum total cost,
+    /// [`GameRule::MinimumSpellCost`], applies after these). Called for every registered
+    /// implementation.
     fn global_spell_cost(&self, g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost) {}
     /// Where a resolved instant/sorcery goes, if the keyword changes it.
     fn resolved_destination(

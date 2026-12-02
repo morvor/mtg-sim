@@ -2756,6 +2756,15 @@ impl Game {
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
         // Changes applied after all others (e.g. a minimum total cost).
         crate::kw::global_spell_cost(self, p, card, &mut cost);
+        // A minimum total cost, after all of them (CR 601.2f).
+        crate::cast_rules::raise_to_minimum(
+            self,
+            p,
+            card,
+            chars,
+            matches!(opt.method, CastMethod::FaceDown(_)),
+            &mut cost,
+        );
         (cost, x_left)
     }
 
