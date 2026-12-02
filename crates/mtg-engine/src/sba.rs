@@ -274,8 +274,13 @@ impl Game {
                     // unattached (704.5p), then is put into its owner's graveyard (704.5m).
                     Some(_) if o.is_creature() || o.is(CardType::Battle) => unattach.push(id),
                     Some(t) => {
-                        if !crate::attach::legal_attachment(self, id, t) {
+                        if !crate::attach::legal_aura_attachment(self, id, t) {
                             to_graveyard.push(id);
+                        } else if !crate::attach::legal_attachment(self, id, t) {
+                            // 704.5n: an Aura that's also an Equipment or Fortification,
+                            // attached to a player or a permanent it can't equip or fortify,
+                            // becomes unattached (then 704.5m puts it into the graveyard).
+                            unattach.push(id);
                         }
                     }
                 }

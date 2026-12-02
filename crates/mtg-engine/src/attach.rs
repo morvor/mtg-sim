@@ -249,6 +249,27 @@ pub fn legal_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
 }
 
 fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -> bool {
+    legal_attachment_by(g, obj, to, as_creature, false)
+}
+
+/// Whether `obj`, an Aura, attached to `to` is legal as an Aura (CR 303.4c, 704.5m), whatever
+/// other attachment subtypes it has: an Aura that's also an Equipment or Fortification legal
+/// as an Aura but not as the other becomes unattached instead (CR 704.5n).
+pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
+    legal_attachment_by(g, obj, to, false, true)
+}
+
+/// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
+/// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
+/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// as each. `aura_only` checks an Aura only as an Aura.
+fn legal_attachment_by(
+    g: &Game,
+    obj: ObjectId,
+    to: Entity,
+    as_creature: bool,
+    aura_only: bool,
+) -> bool {
     let o = g.obj(obj);
     let chars = &o.chars;
     if Entity::Object(obj) == to {
@@ -264,12 +285,18 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
     if !crate::multiplayer::range::attachment_in_range(g, obj, to) {
         return false;
     }
+    let is_aura = chars.has_subtype("Aura");
+    let others = !(aura_only && is_aura);
+    let is_equipment = others && chars.has_subtype("Equipment");
+    let is_fortification = others && chars.has_subtype("Fortification");
     match to {
         Entity::Player(p) => {
             if !g.player(p).in_game() {
                 return false;
             }
-            if chars.has_subtype("Aura") && !o.is_creature() {
+            // CR 301.5, 301.6, 704.5n: Equipment and Fortifications attach only to
+            // permanents.
+            if is_aura && !o.is_creature() && !is_equipment && !is_fortification {
                 let ok = enchant_player(chars).is_some_and(|pf| {
                     g.player_filter_matches(&pf, p, &Ctx::new(Some(obj), o.controller))
                 });
@@ -289,7 +316,10 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
             if target.phased_out && !o.phased_out {
                 return false;
             }
-            if chars.has_subtype("Aura") {
+            if !(is_aura || is_equipment || is_fortification) {
+                return false;
+            }
+            if is_aura {
                 // CR 303.4d: an Aura that's also a creature can't enchant anything.
                 if o.is_creature() {
                     return false;
@@ -308,27 +338,31 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
                 }
                 // CR 702.16c: can't be enchanted by Auras with the protected quality —
                 // protection functions only on the battlefield (Animate Dead's rulings).
-                !(on_battlefield && aura_protection_applies(g, t, obj))
-            } else if !on_battlefield {
-                false
-            } else if chars.has_subtype("Equipment") {
-                // CR 301.5c: Equipment can be attached only to creatures, and an Equipment
-                // that's also a creature can't equip one unless it has reconfigure;
-                // 702.16d protection.
-                (target.is_creature() || as_creature)
+                if on_battlefield && aura_protection_applies(g, t, obj) {
+                    return false;
+                }
+            }
+            if (is_equipment || is_fortification) && !on_battlefield {
+                return false;
+            }
+            // CR 301.5c: Equipment can be attached only to creatures, and an Equipment
+            // that's also a creature can't equip one unless it has reconfigure; 702.16d
+            // protection.
+            if is_equipment
+                && !((target.is_creature() || as_creature)
                     && (!o.is_creature() || o.has_keyword(KeywordKind::Reconfigure))
                     && !crate::kw::protection::prevents_attachment(g, t, obj)
                     && crate::keyword_impls::equip_restriction_ok(g, obj, t)
-                    && !crate::prohibitions::object_cant(g, t, ObjectAction::Equipped)
-            } else if chars.has_subtype("Fortification") {
-                // CR 301.6: Fortifications attach to lands; one that's also a creature can't
-                // fortify a land.
-                target.chars.is_land()
-                    && !o.is_creature()
-                    && !crate::kw::protection::prevents_attachment(g, t, obj)
-            } else {
-                false
+                    && !crate::prohibitions::object_cant(g, t, ObjectAction::Equipped))
+            {
+                return false;
             }
+            // CR 301.6: Fortifications attach to lands; one that's also a creature can't
+            // fortify a land.
+            !is_fortification
+                || (target.chars.is_land()
+                    && !o.is_creature()
+                    && !crate::kw::protection::prevents_attachment(g, t, obj))
         }
     }
 }
