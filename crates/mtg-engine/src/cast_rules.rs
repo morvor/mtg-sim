@@ -79,3 +79,71 @@ pub fn raise_to_minimum(
             .add(&ManaCost::generic(min - have));
     }
 }
+
+/// The zone `card` is being cast from by `p` (on the stack while its proposal is checked:
+/// where it was cast from), and whether that zone is `p`'s own.
+fn cast_from(g: &Game, p: PlayerId, card: ObjectId) -> (Option<ZoneKind>, bool) {
+    let o = g.obj(card);
+    match o.zone {
+        Zone::Stack => {
+            let from = o.stack.as_deref().and_then(|si| si.cast.from);
+            // A card in a graveyard, library or hand is in its owner's.
+            (from, o.owner == p)
+        }
+        z => (
+            z.kind(),
+            match z {
+                Zone::Hand(q) | Zone::Library(q) | Zone::Graveyard(q) => q == p,
+                _ => o.owner == p,
+            },
+        ),
+    }
+}
+
+/// Whether `card` may be cast by `p` only from a zone it isn't being cast from
+/// ([`GameRule::CastOnlyFromOwn`]: "from your graveyard, but not from anywhere else").
+fn not_from_own(g: &Game, p: PlayerId, card: ObjectId, zone: ZoneKind) -> bool {
+    let (from, own) = cast_from(g, p, card);
+    !(from == Some(zone) && own)
+}
+
+/// Rule-modifying effects that prohibit `p` from casting `card` with the characteristics
+/// `chars` (CR 601.3): checked with the other prohibitions as the spell is proposed and
+/// once the proposal is complete (`Game::cast_prohibited_by_effects`).
+pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteristics) -> bool {
+    // The card's own rules about where it may be cast from, wherever it is (CR 113.6).
+    let own = chars.abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Static(s) => matches!(&s.effect,
+            StaticEffect::Rule(GameRule::CastOnlyFromOwn { what: Filter::Source, zone })
+                if not_from_own(g, p, card, *zone)),
+        _ => false,
+    });
+    if own {
+        return true;
+    }
+    let face_down = g.obj(card).face_down;
+    crate::game_rules::active(g).any(|r| match &r.rule {
+        GameRule::CastOnlyFromOwn { what, zone } => {
+            !matches!(what, Filter::Source)
+                && spell_matches(g, r, p, card, chars, face_down, what)
+                && not_from_own(g, p, card, *zone)
+        }
+        GameRule::CantCastSharingColorWithLastSpell(who) => {
+            g.player_filter_matches(who, p, &r.ctx())
+                && g.history
+                    .last_spell_colors
+                    .is_some_and(|c| c.0 & chars.colors.0 != 0)
+        }
+        GameRule::OnlyMoreSpellsThisTurn { n, after } => {
+            r.player == p
+                && g.history
+                    .spells_cast
+                    .iter()
+                    .skip(*after as usize)
+                    .filter(|(q, _)| *q == p)
+                    .count() as u32
+                    >= *n
+        }
+        _ => false,
+    })
+}

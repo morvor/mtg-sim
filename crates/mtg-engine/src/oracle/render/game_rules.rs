@@ -162,6 +162,26 @@ impl Renderer<'_> {
                     "each {n} that would cost less than {m} mana to cast costs {m} mana to cast"
                 )
             }
+            GameRule::CastOnlyFromOwn { what, zone } => {
+                if !matches!(what, Filter::Source) {
+                    return self.gap(format!("GameRule::CastOnlyFromOwn({what:?})"));
+                }
+                let z = match zone {
+                    ZoneKind::Graveyard => "graveyard",
+                    _ => return self.gap(format!("GameRule::CastOnlyFromOwn({zone:?})")),
+                };
+                let me = self.me();
+                format!("{me} can't be cast from anywhere other than your {z}")
+            }
+            GameRule::CantCastSharingColorWithLastSpell(who) => {
+                let (p, _) = self.rule_players(who);
+                format!(
+                    "{p} can't cast spells that share a color with the spell most recently cast this turn"
+                )
+            }
+            GameRule::OnlyMoreSpellsThisTurn { .. } => {
+                self.gap("GameRule::OnlyMoreSpellsThisTurn as a static ability".to_string())
+            }
         }
     }
 
@@ -189,6 +209,13 @@ impl Renderer<'_> {
         });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
+            (GameRule::OnlyMoreSpellsThisTurn { n, .. }, false, Duration::EndOfTurn)
+                if cond.is_empty() =>
+            {
+                let w = super::number_word(*n as i32);
+                let s = if *n == 1 { "spell" } else { "spells" };
+                format!("you can cast only {w} more {s} this turn")
+            }
             (GameRule::AttacksWithoutTapping(f), false, Duration::EndOfCombat) => {
                 let n = self.noun(f, Num::Many);
                 format!("attacking doesn't cause {n} to tap this combat{cond}")
@@ -381,6 +408,18 @@ impl Renderer<'_> {
 /// "[ability]"." = "As long as [condition], ~ can't be attacked and has "[ability]"."
 /// (one ability on the card, The Aetherspark).
 pub(super) fn join_cant_be_attacked(a: &str, b: &str) -> Option<String> {
+    // "You may cast ~ from your graveyard." + "~ can't be cast from anywhere other than
+    // your graveyard." = "You may cast ~ from your graveyard, but not from anywhere else."
+    // (one ability on the card, Haakon, Stromgald Scourge).
+    if let Some(z) = b
+        .strip_prefix("~ can't be cast from anywhere other than your ")
+        .map(|z| z.trim_end_matches('.'))
+    {
+        let permission = format!("You may cast ~ from your {z}");
+        if a.trim_end_matches('.') == permission {
+            return Some(format!("{permission}, but not from anywhere else."));
+        }
+    }
     let head = a.strip_suffix(" can't be attacked")?;
     let rest = b.strip_prefix(head)?.strip_prefix(" has \"")?;
     Some(format!("{head} can't be attacked and has \"{rest}."))

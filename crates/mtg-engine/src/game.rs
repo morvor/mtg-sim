@@ -433,6 +433,10 @@ pub struct TurnHistory {
     /// creature entered ..."). They may have changed or left since.
     #[serde(default)]
     pub permanents_entered: Vec<EnteredPermanent>,
+    /// The colors of the spell most recently cast this turn, as it was cast ("spells that
+    /// share a color with the spell most recently cast this turn", Mana Maze's ruling).
+    #[serde(default)]
+    pub last_spell_colors: Option<crate::types::ColorSet>,
     pub cards_drawn: BTreeMap<PlayerId, u32>,
     /// The cards drawn this turn, in order, including those drawn because a replacement
     /// effect replaced a draw ("draw two cards instead").

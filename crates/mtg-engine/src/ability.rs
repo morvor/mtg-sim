@@ -4101,6 +4101,23 @@ pub enum GameRule {
     /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
     /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
     MinimumSpellCost { what: Filter, mana: u32 },
+    /// "You may cast ~ from your graveyard, but not from anywhere else." (Haakon,
+    /// Stromgald Scourge): cards matching `what` can't be cast from anywhere but their
+    /// caster's own `zone` (CR 601.3), even with another effect's permission (Haakon's
+    /// ruling). A rule about the card itself (`what` is `Filter::Source`) is read from the
+    /// card's own abilities, wherever it is (CR 113.6). See `cast_rules::cast_prohibited`.
+    CastOnlyFromOwn { what: Filter, zone: ZoneKind },
+    /// "[Players] can't cast spells that share a color with the spell most recently cast
+    /// this turn" (Mana Maze, CR 601.3): the colors that spell had as it was cast
+    /// (`TurnHistory::last_spell_colors`; Mana Maze's ruling), so the first spell each
+    /// turn is never affected.
+    CantCastSharingColorWithLastSpell(PlayerFilter),
+    /// "You can cast only N more spells this turn" (Irencrag Feat), as a resolved effect
+    /// for the player it affects: they can't cast a spell once they've cast `n` spells
+    /// this turn after the effect began (CR 601.3; Irencrag Feat's rulings: spells cast
+    /// before don't count, and it overrides permissions to cast more). `after` is the
+    /// number of spells cast this turn (by anyone) as the effect began (`game_rules::lock`).
+    OnlyMoreSpellsThisTurn { n: u32, after: u32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

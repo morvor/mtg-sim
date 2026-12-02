@@ -1,4 +1,5 @@
-//! Haakon, Stromgald Scourge (hand-written, `src/cards/haakon_stromgald_scourge.rs`).
+//! Haakon, Stromgald Scourge (compiled; was hand-written): a permission to cast it from
+//! your graveyard and `GameRule::CastOnlyFromOwn` (CR 601.3).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

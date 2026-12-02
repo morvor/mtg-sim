@@ -75,8 +75,13 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
             f(what);
             f(by);
         }
-        GameRule::CantBeTargetedByOnly { what, .. } | GameRule::MinimumSpellCost { what, .. } => {
-            f(what)
+        GameRule::CantBeTargetedByOnly { what, .. }
+        | GameRule::MinimumSpellCost { what, .. }
+        | GameRule::CastOnlyFromOwn { what, .. } => f(what),
+        GameRule::CantCastSharingColorWithLastSpell(x) => pf(x),
+        // "Only one more": counted from the spells cast so far this turn.
+        GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
+            *after = g.history.spells_cast.len() as u32;
         }
         GameRule::DamageAsThoughInfect(x) | GameRule::DrawFromBottom(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),

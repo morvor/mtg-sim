@@ -674,7 +674,8 @@ impl Game {
         crate::game_terms::on_event(self, ev);
         match ev {
             Event::SpellCast { spell, player, .. } => {
-                self.history.spells_cast.push((*player, *spell))
+                self.history.spells_cast.push((*player, *spell));
+                self.history.last_spell_colors = Some(self.obj(*spell).chars.colors);
             }
             Event::AttackersDeclared { attackers, .. } => {
                 for (a, t) in attackers {

@@ -1,5 +1,6 @@
-//! Trinisphere (hand-written, `src/cards/trinisphere.rs`): a minimum total cost of three
-//! mana, applied after reductions (CR 601.2f).
+//! Trinisphere (compiled; was hand-written): `GameRule::MinimumSpellCost` with the
+//! condition "as long as ~ is untapped": a minimum total cost of three mana, applied
+//! after reductions (CR 601.2f).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

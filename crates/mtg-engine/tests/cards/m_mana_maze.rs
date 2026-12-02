@@ -1,5 +1,6 @@
-//! Mana Maze (hand-written, `src/cards/mana_maze.rs`): players can't cast spells that
-//! share a color with the spell most recently cast this turn.
+//! Mana Maze (compiled; was hand-written): `GameRule::CantCastSharingColorWithLastSpell`:
+//! players can't cast spells that share a color with the spell most recently cast this
+//! turn.
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

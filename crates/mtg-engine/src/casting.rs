@@ -1381,6 +1381,10 @@ impl Game {
         if crate::kw::cast_prohibited(self, p, card, chars) {
             return true;
         }
+        // Rule-modifying effects about casting (`cast_rules`).
+        if crate::cast_rules::cast_prohibited(self, p, card, chars) {
+            return true;
+        }
         let spells_cast = self
             .history
             .spells_cast

@@ -1,4 +1,6 @@
-//! Damping Engine (hand-written, `src/cards/damping_engine.rs`).
+//! Damping Engine (compiled; was hand-written): restrictions on the player who controls
+//! more permanents than each other player, and the special action that ignores them
+//! until end of turn (CR 116.2d).
 
 use mtg_engine::decision::SpecialAction;
 use mtg_engine::testing::*;
@@ -43,13 +45,11 @@ fn sacrificing_a_permanent_ignores_it_until_end_of_turn() {
     let bears = t.hand(P0, "Grizzly Bears");
     // The other player isn't affected and can't take the action.
     assert!(specials(&mut t, P1).is_empty());
+    // The compiled special action granted by the Engine's static ability (CR 116.2d).
     let sa = specials(&mut t, P0);
-    assert_eq!(
-        sa,
-        vec![SpecialAction::Other {
-            name: "card:Damping Engine:sacrifice a permanent to ignore it".into(),
-            obj: Some(engine),
-        }]
+    assert!(
+        matches!(sa.as_slice(), [SpecialAction::Static { source, .. }] if *source == engine),
+        "{sa:?}"
     );
     t.g.take_action(P0, Action::Special(sa[0].clone()));
     assert_eq!(t.graveyard_size(P0), 1);
