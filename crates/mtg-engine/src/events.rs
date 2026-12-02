@@ -348,8 +348,17 @@ pub enum Event {
         player: PlayerId,
         library: PlayerId,
     },
+    /// `player` shuffled their library.
     Shuffled {
         player: PlayerId,
+    },
+    /// `by` shuffled the library of another player, `library` (the controller of Green
+    /// Sun's Zenith shuffling it into its owner's library: "That opponent then shuffles
+    /// Green Sun's Zenith into your library. You won't shuffle any library in this case.").
+    /// No one shuffled their own library, so "shuffles their library" doesn't see it.
+    ShuffledByAnother {
+        library: PlayerId,
+        by: PlayerId,
     },
     Sacrificed {
         obj: ObjectId,

@@ -1569,6 +1569,13 @@ impl Game {
     }
 
     pub fn shuffle_library(&mut self, p: PlayerId) {
+        self.shuffle_library_by(p, p);
+    }
+
+    /// `by` shuffles `p`'s library: its owner, or the player an instruction has shuffle an
+    /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
+    /// library", performed by its controller: [`Event::ShuffledByAnother`]).
+    pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
         use rand::seq::SliceRandom;
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
@@ -1579,7 +1586,11 @@ impl Game {
         crate::reveal::library_reordered(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
-        self.emit(Event::Shuffled { player: p });
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {

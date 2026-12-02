@@ -37,6 +37,18 @@ fn is_played(c: &Condition) -> bool {
             if matches!(n.as_ref(), Condition::Custom(x) if x == crate::kw::trigger_event_causes::NOT_PLAYED)))
 }
 
+/// "Played by [you | your opponents]": the player who played it (the event's player) and
+/// that it was played ([`is_played`]).
+fn played_by(c: &Condition) -> Option<&PlayerFilter> {
+    match c {
+        Condition::And(v) if v.len() == 2 && is_played(&v[1]) => match &v[0] {
+            Condition::PlayerMatches(PlayerRef::TriggerPlayer, pf) => Some(pf),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 impl Renderer<'_> {
     /// The replacement effect, if it's one this module words.
     pub(crate) fn qualified_replacement(&mut self, def: &ReplacementDef) -> Option<String> {
@@ -266,26 +278,13 @@ impl Renderer<'_> {
                 ))
             }
             // "Creatures played by your opponents enter tapped."
-            (E::EntersBattlefield(f), c, A::EnterTapped) if is_played(c) => {
-                let Filter::And(v) = f else {
-                    return None;
+            (E::EntersBattlefield(f), c, A::EnterTapped) if played_by(c).is_some() => {
+                let p = match played_by(c)? {
+                    PlayerFilter::Opponent => "your opponents",
+                    PlayerFilter::You => "you",
+                    _ => return None,
                 };
-                let by = v.iter().find_map(|x| match x {
-                    Filter::ControlledBy(r) => Some(*r),
-                    _ => None,
-                })?;
-                let rest = Filter::and(
-                    v.iter()
-                        .filter(|x| !matches!(x, Filter::ControlledBy(_)))
-                        .cloned()
-                        .collect(),
-                );
-                let n = self.noun(&rest, Num::Many);
-                let p = match by {
-                    PlayerRel::Opponent => "your opponents".to_string(),
-                    PlayerRel::You => "you".to_string(),
-                    r => self.rel_object(r),
-                };
+                let n = self.noun(f, Num::Many);
                 Some(format!("{n} played by {p} enter tapped"))
             }
             // "The first time you would draw a card each turn, instead ...".

@@ -704,6 +704,12 @@ pub trait KeywordRules: Sync + Send {
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         false
     }
+    /// Whether a named [`Effect::Custom`] this implementation defines, used as an "as this
+    /// enters" replacement effect, makes the permanent enter as a copy of another object
+    /// (The Mimeoplasm): such an effect is chosen with the copy effects (CR 616.1c).
+    fn custom_effect_enters_as_copy(&self, name: &str) -> bool {
+        false
+    }
     /// Whether the player (`ctx.controller`) could perform a named [`Effect::Custom`] this
     /// implementation defines when it's a cost or an optional action (CR 118.3), e.g.
     /// exiling a craft ability's materials: `None` if it isn't one of its effects.
@@ -1761,6 +1767,13 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
 
 pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     registry().iter().any(|r| r.custom_effect(g, name, ctx))
+}
+
+/// See [`KeywordRules::custom_effect_enters_as_copy`].
+pub fn custom_effect_enters_as_copy(name: &str) -> bool {
+    registry()
+        .iter()
+        .any(|r| r.custom_effect_enters_as_copy(name))
 }
 
 /// See [`KeywordRules::custom_effect_possible`].

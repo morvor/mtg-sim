@@ -198,10 +198,13 @@ fn word_of_command_controller_makes_the_forced_spells_search() {
     let seen = watch(
         &mut t,
         P0,
-        |d| matches!(d, Decision::ChooseEntities { prompt, .. } if !prompt.contains("that player's hand")),
+        |d| matches!(d, Decision::ChooseEntities { prompt, .. }
+            if !prompt.contains("that player's hand") && !prompt.contains("land to tap")),
         |_| (),
     );
     t.answer_choose(P0, &[obj(tutor)]);
+    // No land chosen to tap: P1's Swamps pay automatically.
+    t.answer_choose(P0, &[]);
     t.answer_choose(P0, &[obj(giant)]);
     word_of_command(&mut t, None);
     t.resolve_all();
@@ -240,4 +243,61 @@ fn word_of_command_can_require_a_pitch_spells_alternative_cost() {
             .count();
     assert_eq!(mountains, 4);
     assert_eq!(t.life(P1), 16);
+}
+
+#[test]
+fn word_of_commands_controller_chooses_the_lands_and_their_mana_abilities() {
+    cr!("723.5", "601.2g", "605.3a");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    ruling!(
+        "Word of Command",
+        "You do get to choose which lands get tapped. You can make them choose an optional mana generating ability of the land that they tap, such as making them tap and sacrifice the land instead of just tap it."
+    );
+    supported("Crystal Vein");
+    // P1 has Crystal Vein ("{T}: Add {C}." / "{T}, Sacrifice this land: Add {C}{C}.") and
+    // a Forest; P0 makes P1 cast Grizzly Bears ({1}{G}) and has them sacrifice the Vein.
+    let mut t = TestGame::new(2);
+    let vein = t.battlefield(P1, "Crystal Vein");
+    let forest = t.battlefield(P1, "Forest");
+    let bears = t.hand(P1, "Grizzly Bears");
+    t.answer_choose(P0, &[obj(bears)]);
+    t.answer_choose(P0, &[obj(vein)]);
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.answer_choose(P0, &[obj(forest)]);
+    t.answer_choose(P0, &[]);
+    word_of_command(&mut t, None);
+    assert!(t.in_graveyard(P1, "Crystal Vein"), "{}", t.dump_log());
+    assert!(t.g.obj(forest).tapped);
+    let spell = t.g.current(bears);
+    assert_eq!(t.g.obj(spell).zone, Zone::Stack, "{}", t.dump_log());
+    // P1's decisions, answered from P0's script (CR 723.5): the Vein, then the Forest
+    // (none left after it).
+    let asked_lands = t
+        .asked()
+        .iter()
+        .filter(|(_, d)| {
+            matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("land to tap"))
+        })
+        .count();
+    assert_eq!(asked_lands, 2);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn word_of_commands_controller_choosing_no_land_leaves_the_payment_automatic() {
+    cr!("601.2g", "723.7");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    // P0 picks none: the automatic payment taps P1's lands, never sacrificing the Vein.
+    let mut t = TestGame::new(2);
+    let vein = t.battlefield(P1, "Crystal Vein");
+    let forest = t.battlefield(P1, "Forest");
+    let bears = t.hand(P1, "Grizzly Bears");
+    t.answer_choose(P0, &[obj(bears)]);
+    t.answer_choose(P0, &[]);
+    word_of_command(&mut t, None);
+    assert!(t.on_battlefield(vein));
+    assert!(t.g.obj(vein).tapped && t.g.obj(forest).tapped);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }

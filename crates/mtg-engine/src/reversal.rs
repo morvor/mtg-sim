@@ -177,6 +177,18 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 crate::search_rules::library_shuffled(g, *player);
                 g.emit(Event::Shuffled { player: *player });
             }
+            Event::ShuffledByAnother { library, by } => {
+                r.libraries.insert(*library);
+                r.shuffled = true;
+                r.kept += 1;
+                crate::zones::library_shuffled(g, *library);
+                crate::reveal::library_reordered(g, *library);
+                crate::search_rules::library_shuffled(g, *library);
+                g.emit(Event::ShuffledByAnother {
+                    library: *library,
+                    by: *by,
+                });
+            }
             Event::Drew { player, card, .. } => {
                 // The draw's move was performed again just before (a draw is a library
                 // action, so it's counted as one).

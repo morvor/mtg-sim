@@ -1051,6 +1051,10 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   controls Uphill Battle; P0 casts Xantcha choosing P1: it enters untapped under P1 (expected tapped: P0 played it).
   Cards: Uphill Battle (verified); Gather Specimens, Xantcha (compiled). Source: engine-audit-1/replacement's
   "Remaining" (yield row, Nov 12); C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** the condition is on the entering event's player (`PlayerMatches(TriggerPlayer,
+  ..)`: the resolving spell's controller or the player playing the land), not the entering controller. Register
+  `played-by-is-the-spells-controller-as-it-resolves` (provisional: a creature spell whose control changed on the
+  stack, Aethersnatch, counts as played by its new controller). Tests: `tests/cr/r701_018b_played_by.rs`.
 - **GI02. The Mimeoplasm's "enters as a copy" is ordered as an ordinary replacement (616.1e), not a copy effect
   (616.1c).** CR 616.1c: "If any of the replacement and/or prevention effects would cause an object to become a copy
   of another object as it enters the battlefield, one of them must be chosen. If not, proceed to rule 616.1d."
@@ -1064,6 +1068,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   Essence of the Wild's copy effect always comes first, so The Mimeoplasm can't exile two cards and get the counters
   before becoming an Essence. Cards: The Mimeoplasm (verified). Source: engine-audit-1/replacement's "Remaining";
   C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** `KeywordRules::custom_effect_enters_as_copy` (The Mimeoplasm's custom effect
+  says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c). Test:
+  `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
 - **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
   `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
   (CR 122.6a: "If an object enters the battlefield with counters on it, the effect causing the object to be given
@@ -1078,6 +1085,11 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   "Counters of one kind that different players put (tribute's opponent, CR 122.6a) are separate events, so Hardened
   Scales adds one to each." Cards: Hardened Scales (verified), every tribute creature with another "enters with"
   +1/+1 effect. Source: engine-audit-1/replacement's "Remaining"; C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** a later player's part of a kind already proposed is replaced with the effects
+  that add to the number ("that many plus one") which could apply to the first part left out
+  (`Game::replace_later_entering_counters`), so Hardened Scales adds one in all; the parts stay apart for the effects
+  that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
+  `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
 - **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
   Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
   while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
@@ -1090,6 +1102,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   Thorn Elemental (verified), and every other "as though it weren't blocked" source
   (`kw/assign_as_though_unblocked.rs`). Source: engine-audit-1/combat's "Remaining"
   (Nov 13); C9 item 6.
+  **Fixed (gaps-inventory, Dec 2):** asked while it's blocked and either attacks something or a creature still blocks
+  it (with neither, both answers assign nothing: no question, register `questions-only-for-a-choice`). Tests:
+  `tests/cr/r510_001b_as_though_unblocked_attacking_nothing.rs`.
 - **GI05. Word of Command: the controller can't choose which lands get tapped.** Ruling (2009-10-01): "You do get
   to choose which lands get tapped. You can make them choose an optional mana generating ability of the land that
   they tap, such as making them tap and sacrifice the land instead of just tap it." The card played during the
@@ -1097,6 +1112,12 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   abilities only by activating them with priority, which no one has during the resolution. CR 601.2g: "If the total
   cost includes a mana payment, the player then has a chance to activate mana abilities (see rule 605, "Mana
   Abilities")." Cards: Word of Command (verified). Source: docs/rulings-uncovered.tsv (rulings-P115); C9 item 3.
+  **Fixed (gaps-inventory, Dec 2):** before the chosen card (not a land) is played, the controller picks the player's
+  lands one at a time and which mana ability of each (`player_control::choose_lands_to_tap`); none picked pays the
+  rest automatically. The lands-only mana restriction now follows the card onto the stack (`CARD_BEING_PLAYED`).
+  Register `word-of-command-lands-chosen-before-the-card-is-played` (provisional: the activations come just before
+  the cast rather than at 601.2g). Tests: `tests/rulings/r_p115_word_of_command.rs`; the ruling is now cited and
+  removed from docs/rulings-uncovered.tsv.
 - **GI06. Green Sun's Zenith: no record of who shuffles.** Ruling (2016-06-08): "If you own Green Sun's Zenith, but
   an opponent casts it (due to Knowledge Pool's effect, for example), that opponent searches their library for an
   appropriate creature card, then shuffles that library. That opponent then shuffles Green Sun's Zenith into your
@@ -1110,6 +1131,12 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   Probe (verified), Cosi's Trickster, Psychic Surgery, Widespread Panic. Source: docs/rulings-uncovered.tsv
   (rulings-P168; its ruling is cited by `tests/rulings/r_residue_misc_2b_control.rs`, which can't check the last
   sentence); C9 item 4.
+  **Fixed (gaps-inventory, Dec 2):** "shuffle [object] into its owner's library" (`Effect::ShuffleInto`) is shuffled by
+  its controller (`shuffle_rules::shuffle_into`'s `by`, `Game::shuffle_library_by`); another player's library shuffled
+  so is `Event::ShuffledByAnother`, which no "shuffles their library" trigger sees. Register
+  `shuffle-into-owners-library-by-the-instructions-player`. Tests: `tests/rulings/r_residue_misc_2b_control.rs`. Left
+  (open): an Omen spell cast by a player other than its owner is still shuffled by its owner (the resolving
+  spell's `LibraryPosition::Shuffled` move, `library.rs`).
 
 ### Confirmed gaps on compiled and round-trip cards
 

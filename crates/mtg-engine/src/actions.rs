@@ -841,6 +841,8 @@ impl Game {
                         None => merged.push((k, n, p)),
                     }
                 }
+                // The first part of each kind proposed, for the other players' parts of it.
+                let mut first_part: Vec<ReplEvent> = Vec::new();
                 for (k, n, putter) in merged {
                     // A destination's "with X counters" for X = 0 gives it none: no event,
                     // and no kind of counter it has none of (CR 122.1, 122.5).
@@ -849,14 +851,28 @@ impl Game {
                     }
                     // Counters placed as it enters are part of the ETB event; replacement
                     // effects on counters still apply (CR 614.16).
-                    for e in self.replace(ReplEvent::AddCounters {
+                    let ev = ReplEvent::AddCounters {
                         target: Entity::Object(new_id),
                         kind: k.clone(),
                         n,
                         source: None,
                         by: Some(putter),
                         origin: crate::events::CounterOrigin::Effect,
-                    }) {
+                    };
+                    let earlier = first_part
+                        .iter()
+                        .find(|e| matches!(e, ReplEvent::AddCounters { kind, .. } if *kind == k));
+                    // Another player's counters of a kind already proposed: the same
+                    // entering event, so "that many plus one" applies once in all
+                    // (`replace_later_entering_counters`).
+                    let replaced = match earlier.cloned() {
+                        Some(first) => self.replace_later_entering_counters(ev, &first),
+                        None => {
+                            first_part.push(ev.clone());
+                            self.replace(ev)
+                        }
+                    };
+                    for e in replaced {
                         if let ReplEvent::AddCounters {
                             target: Entity::Object(t),
                             kind,

@@ -441,6 +441,14 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             "shuffle",
             format!("{} shuffled their library", player_name(*player)),
         ),
+        Event::ShuffledByAnother { library, by } => ev(
+            "shuffle",
+            format!(
+                "{} shuffled {}'s library",
+                player_name(*by),
+                player_name(*library)
+            ),
+        ),
         Event::Sacrificed { obj, player } => ev(
             "sacrifice",
             format!("{} sacrificed {}", player_name(*player), name(*obj)),

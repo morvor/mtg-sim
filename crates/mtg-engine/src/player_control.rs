@@ -306,20 +306,21 @@ pub fn lands_only_mana_restriction(
     if !(o.is(CardType::Land) && o.controller == p) {
         return None;
     }
-    let spell: Vec<ObjectId> = g
-        .player_control
-        .lands_only_card
-        .map(|c| g.current(c))
-        .into_iter()
-        .collect();
     Some(ManaRestriction::AnyOf(vec![
-        ManaRestriction::CastSpell(SpendFilter::new(Filter::Objects(spell))),
+        // The card being played, followed onto the stack: mana its controller has the
+        // player add just before it's cast (`choose_lands_to_tap`) pays for the spell
+        // that card becomes (CR 400.7).
+        ManaRestriction::CastSpell(SpendFilter::new(Filter::Custom(CARD_BEING_PLAYED.into()))),
         ManaRestriction::ActivateManaAbilityOf(SpendFilter::new(Filter::and(vec![
             Filter::Type(CardType::Land),
             Filter::ControlledBy(crate::ability::PlayerRel::You),
         ]))),
     ]))
 }
+
+/// `Filter::Custom`: the card Word of Command's player is playing (`lands_only_card`), or
+/// the spell it has become.
+const CARD_BEING_PLAYED: &str = "word of command:the card being played";
 
 /// `controller` controls `player` for a limited duration, starting now.
 fn control_now(g: &mut Game, controller: PlayerId, player: PlayerId, span: ControlSpan) {
@@ -374,6 +375,11 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
                     .get(&CHOSEN)
                     .and_then(|v| v.iter().find_map(|e| e.object()));
             }
+            if step == "play-lands" {
+                if let Some(card) = g.player_control.lands_only_card {
+                    choose_lands_to_tap(g, p, card, ctx);
+                }
+            }
             let play = Effect::PlayCard {
                 who: PlayerRef::Player(p),
                 what: Sel::Var(CHOSEN),
@@ -411,6 +417,82 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
 }
 
 /// Whether `p` is controlled by another player.
+/// Word of Command's controller chooses which of the player's lands are tapped to pay for
+/// the card, and which of a land's mana abilities is activated (its ruling: "You do get
+/// to choose which lands get tapped. You can make them choose an optional mana generating
+/// ability of the land that they tap, such as making them tap and sacrifice the land
+/// instead of just tap it."). The player has a chance to activate mana abilities as the
+/// card is cast (CR 601.2g, 605.3a), and their decisions are made by the player who
+/// controls them (CR 723.5): before the card is played, the controller picks lands one at
+/// a time (none: the rest is paid automatically, as for any spell, register
+/// `automatic-mana-payment`), each activation restricted as Word of Command says
+/// (`lands_only_mana_restriction`). A land is played without mana: nothing is asked.
+fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) {
+    if g.obj(card).chars.is_land() {
+        return;
+    }
+    let prev_hint = g.mana_hint.replace(vec![]);
+    // Each activation taps or sacrifices a land, or uses up an ability: bounded anyway.
+    for _ in 0..64 {
+        if g.dirty {
+            g.recompute();
+        }
+        let usable = |g: &Game, perm: ObjectId| -> Vec<Ability> {
+            g.obj(perm)
+                .chars
+                .abilities
+                .iter()
+                .filter(|a| match &a.kind {
+                    AbilityKind::Activated(act) => {
+                        act.is_mana_ability && g.can_activate(p, perm, a, act)
+                    }
+                    _ => false,
+                })
+                .cloned()
+                .collect()
+        };
+        let lands: Vec<ObjectId> = g
+            .permanents()
+            .filter(|o| o.controller == p && o.chars.is_land())
+            .map(|o| o.id)
+            .filter(|l| mana_source_allowed(g, p, *l) && !usable(g, *l).is_empty())
+            .collect();
+        if lands.is_empty() {
+            break;
+        }
+        let Some(land) = g
+            .ask_objects(
+                p,
+                ctx.source,
+                "Choose a land to tap for mana (none: pay the rest automatically)",
+                lands,
+                0,
+                1,
+            )
+            .first()
+            .copied()
+        else {
+            break;
+        };
+        let abilities = usable(g, land);
+        let i = if abilities.len() == 1 {
+            0
+        } else {
+            g.ask_option(
+                p,
+                Some(land),
+                "Choose a mana ability to activate",
+                abilities.iter().map(|a| a.text.clone()).collect(),
+            )
+            .min(abilities.len() - 1)
+        };
+        if g.activate_ability(p, land, abilities[i].uid).is_err() {
+            break;
+        }
+    }
+    g.mana_hint = prev_hint;
+}
+
 pub fn is_controlled(g: &Game, p: PlayerId) -> bool {
     decider(g, p) != p
 }
@@ -531,6 +613,13 @@ impl KeywordRules for PlayerControlRules {
         &[]
     }
 
+    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
+        (name == CARD_BEING_PLAYED).then(|| {
+            g.player_control
+                .lands_only_card
+                .is_some_and(|c| g.current(c) == id)
+        })
+    }
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         if let Some(rest) = name.strip_prefix(WORD_OF_COMMAND) {
             if let Some((step, slot)) = rest.split_once(':') {
