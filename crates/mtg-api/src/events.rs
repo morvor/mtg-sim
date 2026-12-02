@@ -525,6 +525,25 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             amount,
         } => {
             let n = n.as_str();
+            // Where a card put into a library went: every player knows (Tolarian
+            // Contempt's ruling: "Every player gets to know whether a card is going to the
+            // top or bottom of any library."), not which card unless they could see it.
+            let at = match n {
+                mtg_engine::zones::PUT_ON_TOP => Some("the top".to_string()),
+                mtg_engine::zones::PUT_ON_BOTTOM => Some("the bottom".to_string()),
+                mtg_engine::zones::PUT_FROM_TOP => Some(format!("position {amount} from the top")),
+                _ => None,
+            };
+            if let (Some(at), Some(p)) = (at, player) {
+                let what = obj.map_or_else(|| "a card".to_string(), name);
+                let mut x = ev(
+                    "library_position",
+                    format!("{what} was put on {at} of {}'s library", player_name(*p)),
+                );
+                x.players = vec![p.0];
+                x.objects = obj.map(|o| obj_ids(&[o])).unwrap_or_default();
+                return Some(x);
+            }
             // Reveals show the card to every player (CR 701.20a).
             let reveal = n == mtg_engine::reveal::REVEALED
                 || n == mtg_engine::facedown::REVEALED

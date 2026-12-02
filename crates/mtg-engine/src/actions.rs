@@ -1042,6 +1042,13 @@ impl Game {
             by: m.by,
             lookback,
         });
+        // Where in the library it went, for every player to know (Tolarian Contempt's
+        // ruling; `zones::library_position_event`).
+        if let Zone::Library(p) = m.to {
+            if let Some(e) = crate::zones::library_position_event(p, new_id, m.pos) {
+                self.emit(e);
+            }
+        }
         if m.to == Zone::Battlefield {
             // A permanent entering the battlefield attached to an object or player becomes
             // attached to it (CR 303.4a, 603.2e): "whenever an Aura becomes attached"
@@ -2410,12 +2417,29 @@ impl Game {
                 continue;
             }
             let start = moves.len();
-            for e in self.replace(ReplEvent::CreateTokens {
+            let group = parts
+                .first()
+                .and_then(|(i, _)| groups.get(*i))
+                .copied()
+                .unwrap_or(0);
+            let ev = ReplEvent::CreateTokens {
                 controller,
                 spec: Box::new(spec),
                 count,
                 source,
-            }) {
+            };
+            let earlier = first_kinds
+                .iter()
+                .find(|(p, s, g, _)| *p == controller && *s == source && *g == group)
+                .map(|(_, _, _, e)| e.clone());
+            let replaced = match earlier {
+                Some(earlier) => self.replace_later_token_kind(ev, &earlier),
+                None => {
+                    first_kinds.push((controller, source, group, ev.clone()));
+                    self.replace(ev)
+                }
+            };
+            for e in replaced {
                 match e {
                     ReplEvent::CreateTokens {
                         controller,

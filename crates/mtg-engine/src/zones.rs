@@ -131,6 +131,32 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
 
 /// `Event::Custom` name: the top card of a player's library became revealed (CR 401.5).
 pub const TOP_REVEALED: &str = "top card revealed";
+/// `Event::Custom` names, emitted after a card is put into a library (`player`) at a
+/// position other than shuffled in (`obj`, the card in the library; `amount`, for
+/// [`PUT_FROM_TOP`], its position from the top, 1 for the top): every player knows where
+/// it went (Tolarian Contempt's ruling, 2023-05-12: "Every player gets to know whether a
+/// card is going to the top or bottom of any library."), though not which card, unless
+/// they could see it (CR 401.4: the order of several cards put there at once isn't
+/// revealed).
+pub const PUT_ON_TOP: &str = "put on top of a library";
+pub const PUT_ON_BOTTOM: &str = "put on the bottom of a library";
+pub const PUT_FROM_TOP: &str = "put into a library from the top";
+
+/// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
+pub fn library_position_event(p: PlayerId, obj: ObjectId, pos: LibraryPosition) -> Option<Event> {
+    let (name, amount) = match pos {
+        LibraryPosition::Top => (PUT_ON_TOP, 1),
+        LibraryPosition::Bottom | LibraryPosition::BottomRandom => (PUT_ON_BOTTOM, 0),
+        LibraryPosition::FromTop(n) => (PUT_FROM_TOP, n as i32 + 1),
+        LibraryPosition::Shuffled => return None,
+    };
+    Some(Event::Custom {
+        name: name.into(),
+        player: Some(p),
+        obj: Some(obj),
+        amount,
+    })
+}
 /// `Effect::Custom` name: the controller may look at the face-down exiled cards the
 /// preceding part of the effect exiled ("it") for as long as they remain exiled (CR 406.3).
 pub const MAY_LOOK_AT_EXILED: &str = "zones:may look at exiled";

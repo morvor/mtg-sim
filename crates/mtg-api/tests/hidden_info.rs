@@ -887,3 +887,51 @@ fn emissary_of_grudges_chosen_opponent_is_secret_until_revealed() {
         assert_eq!(view(&t, v), vec!["P0 chose P2".to_string()], "{v:?}");
     }
 }
+
+#[test]
+fn every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library() {
+    cr!("401.4");
+    ruling!(
+        "Tolarian Contempt",
+        "Every player gets to know whether a card is going to the top or bottom of any library."
+    );
+    ruling!(
+        "Tolarian Contempt",
+        "Each affected creature's owner chooses whether to put it on the top or bottom of their library."
+    );
+    // Tolarian Contempt: "At the beginning of your end step, for each opponent, choose up
+    // to one target creature they control with a rejection counter on it. That creature's
+    // owner puts it on their choice of the top or bottom of their library." P1 chooses the
+    // bottom; P0 (and P2) are told.
+    let mut t = TestGame::new(3);
+    t.g.event_feed.enable();
+    t.battlefield(P0, "Tolarian Contempt");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.obj_mut(bears).counters.insert("rejection".into(), 1);
+    t.library_top(P1, "Island");
+    t.set_step(P0, mtg_engine::turn::Step::PostcombatMain);
+    let before = t.g.event_feed.len();
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.answer(
+        P1,
+        mtg_engine::testing::DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(1),
+    );
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    let lib = &t.g.players[P1.idx()].library;
+    assert_eq!(
+        t.g.obj(lib[0]).chars.name.as_str(),
+        "Grizzly Bears",
+        "on the bottom: {}",
+        t.dump_log()
+    );
+    let events = t.g.event_feed.since(before);
+    for viewer in [P0, P2] {
+        let feed = json(&describe_events(&t.g, Some(viewer), &events));
+        assert!(
+            feed.contains("was put on the bottom of P1's library"),
+            "{feed}"
+        );
+    }
+}
