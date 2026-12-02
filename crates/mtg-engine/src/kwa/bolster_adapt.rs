@@ -74,7 +74,7 @@ pub fn adapt(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) -> b
         return false;
     }
     // "It adapts as though it had no +1/+1 counters on it."
-    let ignoring = crate::kw::adapts_ignoring_counters(g, obj);
+    let ignoring = crate::game_rules::adapts_ignoring_counters(g, obj);
     if !ignoring && g.obj(obj).counter(counters::PLUS1) > 0 {
         return false;
     }

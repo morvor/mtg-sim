@@ -655,7 +655,7 @@ impl Game {
                 if !self.is_live(o)
                     || ob.zone != Zone::Battlefield
                     || ob.phased_out
-                    || crate::kw::cant_be_attacked(self, o)
+                    || crate::game_rules::cant_be_attacked(self, o)
                 {
                     return false;
                 }
@@ -752,7 +752,7 @@ pub fn attack_targets(g: &Game) -> Vec<Entity> {
         }
         out.push(Entity::Player(*p));
         for o in g.permanents() {
-            if crate::kw::cant_be_attacked(g, o.id) {
+            if crate::game_rules::cant_be_attacked(g, o.id) {
                 continue;
             }
             if o.is(CardType::Planeswalker) && o.controller == *p {
@@ -1755,7 +1755,7 @@ fn perform_attack_declaration(
     // CR 508.1f: tap attackers (vigilance: 702.20b).
     for (a, _) in &declared {
         if !g.obj(*a).has_keyword(KeywordKind::Vigilance)
-            && !crate::kw::attacks_without_tapping(g, *a)
+            && !crate::game_rules::attacks_without_tapping(g, *a)
         {
             g.tap_with(*a, false, Some(ap), true);
         }
@@ -2872,7 +2872,8 @@ pub fn any_first_strike(g: &Game) -> bool {
 /// already marked, or at most 1 if the source has deathtouch.
 pub fn lethal_damage(g: &Game, source: ObjectId, creature: ObjectId) -> u32 {
     let o = g.obj(creature);
-    let lethal = (crate::kw::lethal_damage_basis(g, creature) - o.damage as i32).max(0) as u32;
+    let lethal =
+        (crate::game_rules::lethal_damage_basis(g, creature) - o.damage as i32).max(0) as u32;
     if g.obj(source).has_keyword(KeywordKind::Deathtouch) {
         // Any nonzero amount is lethal (and none is needed if it already has lethal
         // damage marked, CR 702.19b).
@@ -3062,7 +3063,7 @@ fn lethal_assigned(
                     .any(|(s, _, _)| g.obj(*s).has_keyword(KeywordKind::Deathtouch));
                 let total: i32 = to_it.iter().map(|(_, _, n)| *n as i32).sum();
                 deathtouch
-                    || g.obj(*b).damage as i32 + total >= crate::kw::lethal_damage_basis(g, *b)
+                    || g.obj(*b).damage as i32 + total >= crate::game_rules::lethal_damage_basis(g, *b)
             })
             // CR 702.19c: damage to the planeswalker's controller only once the planeswalker
             // is assigned damage at least equal to its loyalty.

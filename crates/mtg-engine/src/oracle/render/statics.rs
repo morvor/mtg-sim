@@ -583,6 +583,7 @@ impl Renderer<'_> {
                 self.player_modification(&who, effect)
             }
             StaticEffect::Restriction(r) => self.restriction(r),
+            StaticEffect::Rule(r) => self.game_rule(r),
             StaticEffect::CostModifier(cm) => self.cost_modifier(cm),
             StaticEffect::Replacement(def) => self.replacement(def, None),
             StaticEffect::PlayPermission(pp) => self.play_permission(pp),
@@ -1081,6 +1082,11 @@ impl Renderer<'_> {
                 format!("{subj} may look at the top card of {whose} library any time")
             }
             PlayerModification::Custom(name) => self.custom_player_mod(name, &subj, &poss),
+            PlayerModification::Rule {
+                rule,
+                condition,
+                once,
+            } => self.game_rule_effect(who, rule, condition.as_ref(), *once, &Duration::Permanent),
         }
     }
 
@@ -3976,10 +3982,10 @@ impl Renderer<'_> {
                 let s = self.affected_subject(f);
                 format!("{s} doesn't untap during its controller's untap step")
             }
-            (E::Countered(f), action) => {
-                let n = self.noun_det(f, Det::A);
-                let then = self.replacement_then(action, "it");
-                format!("if {n} would be countered, {then}")
+            (E::Countered { what, by }, action) => self.countered_replacement(what, by, action),
+            (E::CopySpell(who), action) => self.copy_spell_replacement(who, action),
+            (E::DamageCausedByTargeting(f), A::Prevent) => {
+                self.targeting_damage_prevention(f, &Duration::Permanent)
             }
             (E::Discard(p, f), action) => {
                 let w = self.player_filter_subject(p);
@@ -4386,7 +4392,7 @@ impl Renderer<'_> {
     }
 
     /// "exile it instead", "prevent that damage", ...
-    fn replacement_then(&mut self, a: &ReplacementAction, it: &str) -> String {
+    pub(crate) fn replacement_then(&mut self, a: &ReplacementAction, it: &str) -> String {
         use ReplacementAction as A;
         let it = if it.is_empty() { "it" } else { it };
         match a {
@@ -4837,6 +4843,7 @@ impl Renderer<'_> {
                 let w = self.rel_subject(*who);
                 format!("if {w} would roll one or more planar dice, instead roll that many planar dice plus one and ignore one")
             }
+            D::ExchangeWithBasePT { who, sides } => self.exchange_die_static(*who, *sides),
             D::FirstFlipsWin { who } => {
                 let w = self.rel_subject(*who);
                 format!("the first time {w} flip one or more coins each turn, those coins come up heads and {w} win those flips")

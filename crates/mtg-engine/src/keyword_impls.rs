@@ -406,7 +406,8 @@ pub fn before_combat_damage(g: &mut Game, assignments: &mut Vec<(ObjectId, Entit
 
 /// How much combat damage a creature assigns (CR 510.1a): normally its power.
 pub fn combat_damage_amount(g: &Game, id: ObjectId) -> u32 {
-    crate::kw::combat_damage_amount(g, id).unwrap_or_else(|| g.obj(id).power().max(0) as u32)
+    crate::game_rules::negative_power_as_positive(g, id)
+        .unwrap_or_else(|| g.obj(id).power().max(0) as u32)
 }
 
 /// "can deal combat damage as though it weren't blocked" (CR 510.1c exceptions).

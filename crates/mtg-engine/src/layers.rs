@@ -1622,6 +1622,13 @@ impl Game {
                         st.flash_permissions.push((id, ctl, *who, what.clone()))
                     }
                     StaticEffect::Custom(n) => st.customs.push((id, ctl, n.clone())),
+                    StaticEffect::Rule(r) => st.rules.push(crate::game_rules::ActiveRule {
+                        source: id,
+                        player: ctl,
+                        rule: r.clone(),
+                        effect: None,
+                        once: false,
+                    }),
                     other => {
                         if let Some(ts) = crate::rooms::door_timestamp(self, id, a.uid) {
                             st.other_ts.insert(st.other.len(), ts.max(o.timestamp));
@@ -1675,6 +1682,33 @@ impl Game {
                     for p in &e.players {
                         st.other
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
+                    }
+                }
+                // "Spells you control can't be countered by blue or black spells this
+                // turn": a rule for each affected player while its condition holds
+                // (`game_rules.rs`).
+                (
+                    PlayerModification::Rule {
+                        rule,
+                        condition,
+                        once,
+                    },
+                    Some(src),
+                ) => {
+                    for p in &e.players {
+                        if condition
+                            .as_ref()
+                            .is_some_and(|c| !self.eval_cond(c, &Ctx::new(Some(src), *p)))
+                        {
+                            continue;
+                        }
+                        st.rules.push(crate::game_rules::ActiveRule {
+                            source: src,
+                            player: *p,
+                            rule: rule.clone(),
+                            effect: Some(e.id),
+                            once: *once,
+                        });
                     }
                 }
                 _ => {}

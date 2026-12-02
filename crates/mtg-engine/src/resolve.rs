@@ -58,7 +58,7 @@ impl Game {
     /// Performs one effect (see [`Game::exec`]).
     fn exec_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
         match e {
-            Effect::Noop => {}
+            Effect::Noop | Effect::ResolvesDespiteIllegalTargets => {}
             Effect::Seq(v) => {
                 // A choice stored for counters only what can have them may get (Eye of Doom).
                 let narrowed = crate::kw::counter_choice::narrowed_stored_choices(v);
@@ -1267,6 +1267,8 @@ impl Game {
                 crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
                 // "from that player's graveyard": that player, as the effect begins.
                 crate::permissions::lock_permission_players(self, &mut effect, ctx);
+                // "The next time target creature adapts this turn": that creature.
+                crate::game_rules::lock(self, &mut effect, ctx);
                 self.player_effects.push(PlayerEffect {
                     id,
                     players,

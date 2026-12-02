@@ -1559,7 +1559,7 @@ impl Game {
                 if *amount == 0 || (*combat_only && !combat) {
                     return false;
                 }
-                if !crate::kw::damage_source_matches(self, *s, source, ctx) {
+                if !crate::game_rules::damage_source_matches(self, *s, source, ctx) {
                     return false;
                 }
                 match target {
@@ -1576,6 +1576,29 @@ impl Game {
                             && locked_ok(*o)
                     }
                 }
+            }
+            // "If a spell or ability that targets that creature would cause a source to
+            // deal damage to that creature": the spell or ability resolving (it's on the
+            // stack while it resolves, CR 608.2) targets the creature (Silhouette).
+            (
+                ReplacementEvent::DamageCausedByTargeting(f),
+                ReplEvent::Damage {
+                    target: target @ Entity::Object(o),
+                    amount,
+                    ..
+                },
+            ) => {
+                *amount > 0
+                    && self.matches(*o, f, ctx)
+                    && locked_ok(*o)
+                    && self.turn.priority.is_none()
+                    && self.stack.last().is_some_and(|s| {
+                        self.obj(*s).stack.as_deref().is_some_and(|si| {
+                            si.chosen
+                                .iter()
+                                .any(|c| c.targets.iter().flatten().any(|e| e == target))
+                        })
+                    })
             }
             // CR 120.2b: noncombat damage is any damage other than combat damage.
             (

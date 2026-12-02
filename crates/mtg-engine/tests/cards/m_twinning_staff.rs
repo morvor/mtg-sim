@@ -1,4 +1,4 @@
-//! Twinning Staff (hand-written, `src/cards/twinning_staff.rs`).
+//! Twinning Staff (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

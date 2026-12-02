@@ -1,4 +1,4 @@
-//! Vedalken Squirrel-Whacker (hand-written, `src/cards/vedalken_squirrel_whacker.rs`):
+//! Vedalken Squirrel-Whacker (compiled; was hand-written):
 //! "If you would roll one or more six-sided dice, instead roll them and you may exchange
 //! one result with this creature's base power or base toughness." Die results are loaded
 //! (`DiceState::loaded`).

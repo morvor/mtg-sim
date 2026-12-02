@@ -1,4 +1,4 @@
-//! River Song (hand-written, `src/cards/river_song.rs`).
+//! River Song (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

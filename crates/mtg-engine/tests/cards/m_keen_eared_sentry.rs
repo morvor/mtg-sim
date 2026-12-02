@@ -1,4 +1,4 @@
-//! Keen-Eared Sentry (hand-written, `src/cards/keen_eared_sentry.rs`).
+//! Keen-Eared Sentry (compiled; was hand-written).
 
 use mtg_engine::dungeons;
 use mtg_engine::testing::*;

@@ -673,6 +673,7 @@ impl Game {
                 };
                 ok && !self.object_untargetable(o, ctx.controller, source_obj)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
+                    && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
             }
         }
     }
@@ -1550,7 +1551,7 @@ impl Game {
             }
         }
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
-        if all_illegal && !crate::kw::resolves_despite_illegal_targets(self, id, &body) {
+        if all_illegal && !crate::game_rules::resolves_despite_illegal_targets(&body) {
             // CR 608.2b: doesn't resolve.
             self.remove_from_stack(id);
             self.state_triggers_active.remove(&(src, uid));
@@ -1932,13 +1933,16 @@ impl Game {
         if !self.is_live(id) || self.obj(id).zone != Zone::Stack {
             return false;
         }
-        if self.cant_be_countered(id) || crate::kw::cant_be_countered_by(self, id, cause.obj) {
+        if self.cant_be_countered(id)
+            || crate::game_rules::cant_be_countered_by(self, id, cause.obj)
+        {
             return false;
         }
         // A replacement of the counter event itself ("If a spell or ability you control
         // would counter a spell, instead exile that spell ...", CR 614.1a): the spell
         // isn't countered.
-        if self.obj(id).kind != ObjKind::StackAbility && crate::kw::replace_counter(self, id, cause)
+        if self.obj(id).kind != ObjKind::StackAbility
+            && crate::counter_replacement::replace(self, id, cause)
         {
             return false;
         }

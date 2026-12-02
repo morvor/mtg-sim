@@ -1,4 +1,4 @@
-//! Guile (hand-written, `src/cards/guile.rs`): "If a spell or ability you control would
+//! Guile (compiled; was hand-written): "If a spell or ability you control would
 //! counter a spell, instead exile that spell and you may play that card without paying
 //! its mana cost." (a replacement of countering, CR 701.6, 614.1a).
 

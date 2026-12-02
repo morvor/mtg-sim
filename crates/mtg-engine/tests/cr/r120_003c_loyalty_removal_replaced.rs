@@ -1,9 +1,9 @@
 //! CR 120.3c, 614.1: a replacement effect that changes how many loyalty counters damage
-//! removes from a planeswalker (Deification's rule, the `loyalty_removed_by_damage` hook):
+//! removes from a planeswalker (Deification's rule, `GameRule::DamageLeavesOneLoyalty`):
 //! "if damage dealt to a planeswalker you control of the chosen type would result in all
 //! loyalty counters on it being removed, instead all but one of those counters are
-//! removed." Tested with a custom permanent carrying Deification's marker (its type
-//! choice set directly) until the card itself is supported.
+//! removed." Tested with a custom permanent carrying that static ability (its type choice
+//! set directly; Deification itself: `tests/cards/m_deification.rs`).
 
 use super::r600_common::CB;
 use mtg_engine::ability::*;
@@ -13,17 +13,24 @@ use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-const LAST_LOYALTY: &str = mtg_engine::cards::deification::LAST_LOYALTY;
-
 /// A permanent with Deification's last ability, "Jace" as its chosen type.
 fn shrine(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let def = CB::new("Shrine")
         .enchantment()
-        .ability(mtg_engine::cards::marker_if(
-            LAST_LOYALTY,
-            Condition::Exists(Filter::creature().you_control()),
-            "As long as you control a creature, ...",
-        ))
+        .ability({
+            let mut s = StaticAbility::new(StaticEffect::Rule(GameRule::DamageLeavesOneLoyalty(
+                Filter::and(vec![
+                    Filter::Type(CardType::Planeswalker),
+                    Filter::ChosenType,
+                ])
+                .you_control(),
+            )));
+            s.condition = Some(Condition::Exists(Filter::creature().you_control()));
+            AbilityDef::new(
+                AbilityKind::Static(s),
+                "As long as you control a creature, ...",
+            )
+        })
         .build();
     let id = t.custom(p, def, Zone::Battlefield);
     t.g.objects[id.0 as usize].choices.creature_type = Some("Jace".into());
