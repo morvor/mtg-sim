@@ -1,4 +1,5 @@
-//! Don't Blink (hand-written, `src/cards/dont_blink.rs`).
+//! Don't Blink (compiled; was hand-written): a replacement of entering from exile or
+//! after being cast from exile (`Filter::CastFrom`), until end of turn.
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

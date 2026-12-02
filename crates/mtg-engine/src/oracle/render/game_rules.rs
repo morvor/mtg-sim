@@ -179,9 +179,9 @@ impl Renderer<'_> {
                     "{p} can't cast spells that share a color with the spell most recently cast this turn"
                 )
             }
-            GameRule::OnlyMoreSpellsThisTurn { .. } => {
-                self.gap("GameRule::OnlyMoreSpellsThisTurn as a static ability".to_string())
-            }
+            GameRule::OnlyMoreSpellsThisTurn { .. }
+            | GameRule::SpendAnyTypeForOneSpell
+            | GameRule::TapForManaOthers { .. } => self.gap(format!("{r:?} as a static ability")),
         }
     }
 
@@ -209,6 +209,19 @@ impl Renderer<'_> {
         });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
+            (GameRule::TapForManaOthers { what, spend }, false, Duration::EndOfTurn)
+                if cond.is_empty() =>
+            {
+                let n = self.noun(what, Num::Many);
+                let s = match spend {
+                    Some(r) => format!(". {}", self.mana_restriction(r)),
+                    None => String::new(),
+                };
+                format!("until end of turn, you may tap {n} for mana{s}")
+            }
+            (GameRule::SpendAnyTypeForOneSpell, false, Duration::EndOfTurn) if cond.is_empty() => {
+                "for one spell this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost".to_string()
+            }
             (GameRule::OnlyMoreSpellsThisTurn { n, .. }, false, Duration::EndOfTurn)
                 if cond.is_empty() =>
             {

@@ -92,3 +92,4 @@ fn unequal_amounts_dont_parse() {
     );
     assert!(unsupported(&def));
 }
+

@@ -1,4 +1,5 @@
-//! Piracy (hand-written, `src/cards/piracy.rs`).
+//! Piracy (compiled; was hand-written): `GameRule::TapForManaOthers` until end of turn,
+//! with the spending restriction "Spend this mana only to cast spells".
 
 use mtg_engine::mana::ManaRestriction;
 use mtg_engine::testing::*;

@@ -3823,6 +3823,15 @@ pub enum CostRule {
     /// produced by Treasures to cast it this way." after an alternative cost, Security
     /// Rhox; "If you cast ~ this way, X can't be 0." after flashback, Light Up the Night).
     CastThisWay { way: CastWay, rule: Box<CostRule> },
+    /// "For each mana in this ability's activation cost, you may tap an untapped creature
+    /// you control rather than pay that mana." (Heirloom Epic): as the ability's total cost
+    /// is paid (CR 602.1e: the modification applies to the total cost, increases and
+    /// reductions included), its activator may tap untapped permanents matching the filter
+    /// (relative to the source), each rather than pay one mana of it; no more than the
+    /// mana in that cost (Heirloom Epic's rulings). They're tapped as the total cost is
+    /// paid, after mana abilities are activated (CR 601.2g–h). See
+    /// `cast_rules::pay_activation_otherwise`.
+    TapRatherThanPayMana(Filter),
 }
 
 /// A way of casting a spell that a [`CostRule::CastThisWay`] names.
@@ -4118,6 +4127,24 @@ pub enum GameRule {
     /// before don't count, and it overrides permissions to cast more). `after` is the
     /// number of spells cast this turn (by anyone) as the effect began (`game_rules::lock`).
     OnlyMoreSpellsThisTurn { n: u32, after: u32 },
+    /// "For one spell this turn, you may spend mana as though it were mana of any type to
+    /// pay that spell's mana cost." (North Star), as a resolved effect for the player it
+    /// affects: as they cast a spell paying its mana cost (not an alternative cost, CR
+    /// 118.9), they may use it for that spell, and it ends (a use-once permission). Each
+    /// mana symbol of the spell's mana cost may then be paid with mana of any type (CR
+    /// 609.4b: how the cost is paid, not what it is); additional costs and cost increases
+    /// are paid normally. See `cast_rules::spend_permission`.
+    SpendAnyTypeForOneSpell,
+    /// "You may tap lands you don't control for mana. Spend this mana only to cast
+    /// spells." (Piracy), as a resolved effect for the player it affects: they may
+    /// activate the mana abilities with {T} in their costs of permanents matching `what`
+    /// that other players control (CR 605.3a; normally only a permanent's controller may,
+    /// CR 602.2), and the mana they add that way has the spending restriction `spend` (CR
+    /// 106.6). See `cast_rules::may_activate_others_mana_ability`.
+    TapForManaOthers {
+        what: Filter,
+        spend: Option<crate::mana::ManaRestriction>,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

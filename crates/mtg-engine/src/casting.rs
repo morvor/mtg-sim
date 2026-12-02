@@ -1174,7 +1174,7 @@ impl Game {
             .is_none()
             .then_some(chars.mana_cost.as_ref())
             .flatten();
-        crate::kw::spend_permission(self, p, card, mana_cost, &mut cost);
+        crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
         crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
         self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
     }
@@ -2332,7 +2332,7 @@ impl Game {
             .is_none()
             .then_some(chars.mana_cost.clone())
             .flatten();
-        crate::kw::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
+        crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
@@ -2819,7 +2819,7 @@ impl Game {
             && !act.only_opponents
             && !(act.is_mana_ability
                 && o.zone == Zone::Battlefield
-                && crate::kw::may_activate_others_mana_ability(self, p, src, a))
+                && crate::cast_rules::may_activate_others_mana_ability(self, p, src, a))
         {
             return false;
         }
@@ -2987,7 +2987,7 @@ impl Game {
         let chars = o.chars.clone();
         let payable_at = |x: i32, pay_ctx: &Ctx| {
             let mut cost = self.ability_total_cost_with(p, src, a, act, None, x as u32, None);
-            crate::kw::activation_payable_otherwise(self, p, src, a, &mut cost);
+            crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut cost);
             self.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, pay_ctx)
                 // CR 118.9: or an alternative cost it could be activated for.
                 || crate::activation_costs::alternative_costs(self, p, src, a, act)
@@ -3469,7 +3469,7 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
-        crate::kw::pay_activation_otherwise(self, p, src, a, &mut cost);
+        crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
         // rulings), as for convoke (`Game::paid_otherwise`).

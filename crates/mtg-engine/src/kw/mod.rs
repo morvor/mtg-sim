@@ -86,32 +86,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         true
     }
-    /// A permission to spend mana in another way to pay part of the total cost `cost` of
-    /// `card` cast by `p` (CR 609.4b: how the cost is paid, not what it is), for the
-    /// check whether it could be cast: changes `cost` as though the permission were
-    /// used. `mana_cost` is the spell's mana cost when it's cast paying it (not an
-    /// alternative cost). Called for every registered implementation.
-    fn spend_permission(
-        &self,
-        g: &Game,
-        p: PlayerId,
-        card: ObjectId,
-        mana_cost: Option<&crate::mana::ManaCost>,
-        cost: &mut Cost,
-    ) {
-    }
-    /// As [`Self::spend_permission`], as `spell` is cast and its total cost is about to
-    /// be paid (CR 601.2g-h): the player may choose to use the permission (a use-once
-    /// permission is then used up). Called for every registered implementation.
-    fn use_spend_permission(
-        &self,
-        g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
-        mana_cost: Option<&crate::mana::ManaCost>,
-        cost: &mut Cost,
-    ) {
-    }
     /// Cards `searcher` found in a search that included `owner`'s library (in any of the
     /// zones searched), before the searching effect puts them anywhere: returns true if
     /// this implementation's rule dealt with them instead (e.g. "they exile each card they
@@ -507,17 +481,6 @@ pub trait KeywordRules: Sync + Send {
     /// The permanents `active` untaps during their untap step (CR 502.3), about to be
     /// untapped: a replacement effect may take some out and do something else instead.
     fn untap_step(&self, g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) {}
-    /// Whether `p` may activate the mana ability `a` of `src`, a permanent another player
-    /// controls (CR 602.2, 605.3a: normally only its controller may).
-    fn may_activate_others_mana_ability(
-        &self,
-        g: &Game,
-        p: PlayerId,
-        src: ObjectId,
-        a: &crate::ability::Ability,
-    ) -> bool {
-        false
-    }
     /// A spending restriction (CR 106.6) on mana `p` adds to their pool with a mana
     /// ability of `src` that carries none of its own.
     fn added_mana_restriction(
@@ -535,28 +498,6 @@ pub trait KeywordRules: Sync + Send {
     /// turn (CR 606.3), on top of the usual once.
     fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
         0
-    }
-    /// For the check whether `p` could activate the ability `a` of `src`: takes out of
-    /// `cost` what this implementation's rule lets them pay other than with mana.
-    fn activation_payable_otherwise(
-        &self,
-        g: &Game,
-        p: PlayerId,
-        src: ObjectId,
-        a: &Ability,
-        cost: &mut Cost,
-    ) {
-    }
-    /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): pays part
-    /// of it other than with mana, taking what was paid out of `cost`.
-    fn pay_activation_otherwise(
-        &self,
-        g: &mut Game,
-        p: PlayerId,
-        src: ObjectId,
-        a: &Ability,
-        cost: &mut Cost,
-    ) {
     }
     /// The blocks the defending players `group` make instead of declaring blockers
     /// (CR 509.1), if a rule this implementation defines replaces their declaration.
@@ -853,32 +794,6 @@ pub fn choose_with_targets(g: &mut Game, stack_obj: ObjectId, body: &Body, ctx: 
     registry()
         .iter()
         .all(|r| r.choose_with_targets(g, stack_obj, body, ctx))
-}
-
-/// See [`KeywordRules::spend_permission`].
-pub fn spend_permission(
-    g: &Game,
-    p: PlayerId,
-    card: ObjectId,
-    mana_cost: Option<&crate::mana::ManaCost>,
-    cost: &mut Cost,
-) {
-    for r in registry() {
-        r.spend_permission(g, p, card, mana_cost, cost);
-    }
-}
-
-/// See [`KeywordRules::use_spend_permission`].
-pub fn use_spend_permission(
-    g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    mana_cost: Option<&crate::mana::ManaCost>,
-    cost: &mut Cost,
-) {
-    for r in registry() {
-        r.use_spend_permission(g, p, spell, mana_cost, cost);
-    }
 }
 
 /// See [`KeywordRules::cast_prohibited`].
@@ -1400,44 +1315,6 @@ pub fn extra_loyalty_activations(g: &Game, p: PlayerId, src: ObjectId) -> u32 {
         .sum()
 }
 
-/// See [`KeywordRules::activation_payable_otherwise`].
-pub fn activation_payable_otherwise(
-    g: &Game,
-    p: PlayerId,
-    src: ObjectId,
-    a: &Ability,
-    cost: &mut Cost,
-) {
-    for k in registry() {
-        k.activation_payable_otherwise(g, p, src, a, cost);
-    }
-}
-
-/// See [`KeywordRules::pay_activation_otherwise`].
-pub fn pay_activation_otherwise(
-    g: &mut Game,
-    p: PlayerId,
-    src: ObjectId,
-    a: &Ability,
-    cost: &mut Cost,
-) {
-    for k in registry() {
-        k.pay_activation_otherwise(g, p, src, a, cost);
-    }
-}
-
-/// See [`KeywordRules::may_activate_others_mana_ability`].
-pub fn may_activate_others_mana_ability(
-    g: &Game,
-    p: PlayerId,
-    src: ObjectId,
-    a: &crate::ability::Ability,
-) -> bool {
-    registry()
-        .iter()
-        .any(|k| k.may_activate_others_mana_ability(g, p, src, a))
-}
-
 /// See [`KeywordRules::added_mana_restriction`].
 pub fn added_mana_restriction(
     g: &Game,
@@ -1447,6 +1324,7 @@ pub fn added_mana_restriction(
     registry()
         .iter()
         .find_map(|k| k.added_mana_restriction(g, p, src))
+        .or_else(|| crate::cast_rules::added_mana_restriction(g, p, src))
 }
 
 /// See [`KeywordRules::before_planeswalk`].

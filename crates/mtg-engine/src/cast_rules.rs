@@ -7,7 +7,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::mana::ManaCost;
+use crate::mana::{ManaCost, ManaSymbol};
 use crate::object::{Characteristics, Zone};
 use crate::types::{ObjectId, PlayerId};
 
@@ -146,4 +146,319 @@ pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteri
         }
         _ => false,
     })
+}
+
+/// Whether `s` is a symbol mana of any type may pay under
+/// [`GameRule::SpendAnyTypeForOneSpell`]: colored, hybrid and colorless symbols (generic
+/// mana is paid with any type already).
+fn convertible(s: &ManaSymbol) -> bool {
+    matches!(
+        s,
+        ManaSymbol::Colored(_)
+            | ManaSymbol::Hybrid(..)
+            | ManaSymbol::TwoHybrid(_)
+            | ManaSymbol::ColorlessHybrid(_)
+            | ManaSymbol::Colorless
+    )
+}
+
+/// `cost` with each symbol of `mana_cost` mana of any type may pay turned into one generic
+/// mana (paid with mana of any type). Returns whether anything changed.
+fn any_type_for(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+    let Some(m) = cost.mana.as_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    for s in mana_cost.symbols.iter().filter(|s| convertible(s)) {
+        if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
+            *t = ManaSymbol::Generic(1);
+            changed = true;
+        }
+    }
+    if changed {
+        let generic = m.generic_amount();
+        m.symbols.retain(|s| !matches!(s, ManaSymbol::Generic(_)));
+        if generic > 0 {
+            m.symbols.insert(0, ManaSymbol::Generic(generic));
+        }
+    }
+    changed
+}
+
+/// The [`GameRule::SpendAnyTypeForOneSpell`] permissions `p` has, earliest first (their
+/// player effects' ids).
+fn one_spell_permissions(g: &Game, p: PlayerId) -> Vec<u32> {
+    let mut v: Vec<u32> = crate::game_rules::active(g)
+        .filter(|r| r.player == p && matches!(r.rule, GameRule::SpendAnyTypeForOneSpell))
+        .filter_map(|r| r.effect)
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The total cost `cost` of `card` cast by `p` as though a permission to spend mana in
+/// another way were used, for the check whether it could be cast (CR 609.4b): `mana_cost`
+/// is the spell's mana cost when it's cast paying it (not an alternative cost).
+pub fn spend_permission(g: &Game, p: PlayerId, mana_cost: Option<&ManaCost>, cost: &mut Cost) {
+    if let Some(mc) = mana_cost {
+        if !one_spell_permissions(g, p).is_empty() {
+            any_type_for(mc, cost);
+        }
+    }
+}
+
+/// As [`spend_permission`], as `spell` is cast and its total cost is about to be paid
+/// (CR 601.2g-h): the player may use a [`GameRule::SpendAnyTypeForOneSpell`] permission
+/// for it (by default only when the spell can't be paid for without it), and it ends.
+pub fn use_spend_permission(
+    g: &mut Game,
+    p: PlayerId,
+    spell: ObjectId,
+    mana_cost: Option<&ManaCost>,
+    cost: &mut Cost,
+) {
+    let Some(mc) = mana_cost else {
+        return;
+    };
+    let Some(first) = one_spell_permissions(g, p).first().copied() else {
+        return;
+    };
+    let mut with = cost.clone();
+    if !any_type_for(mc, &mut with) {
+        return; // nothing for it to do
+    }
+    let src = g
+        .player_effects
+        .iter()
+        .find(|e| e.id == first)
+        .and_then(|e| e.source);
+    let chars = g.obj(spell).chars.clone();
+    let needed = !g.can_pay_cost_optimistic(p, cost, Some(spell), &chars);
+    if !g.ask_yes_no(
+        p,
+        src,
+        "For this spell, spend mana as though it were mana of any type to pay its mana cost (using up the permission)?",
+        needed,
+    ) {
+        return;
+    }
+    crate::game_rules::end_effect(g, first);
+    *cost = with;
+    g.log(|_| format!("{p} uses a permission to spend mana as though any type"));
+}
+
+/// The [`GameRule::TapForManaOthers`] rule that lets `p` tap `src`, a permanent another
+/// player controls, for mana.
+fn tap_others_for_mana(g: &Game, p: PlayerId, src: ObjectId) -> Option<&GameRule> {
+    let o = g.try_obj(src)?;
+    if o.zone != Zone::Battlefield || o.controller == p {
+        return None;
+    }
+    crate::game_rules::active(g)
+        .find(|r| {
+            r.player == p
+                && matches!(&r.rule, GameRule::TapForManaOthers { what, .. }
+                    if g.matches(src, what, &r.ctx()))
+        })
+        .map(|r| &r.rule)
+}
+
+/// Whether `p` may activate the mana ability `a` of `src`, a permanent another player
+/// controls ([`GameRule::TapForManaOthers`]: "tap ... for mana" is a mana ability with
+/// {T} in its cost).
+pub fn may_activate_others_mana_ability(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
+    matches!(&a.kind, AbilityKind::Activated(act) if act.cost.has_tap())
+        && tap_others_for_mana(g, p, src).is_some()
+}
+
+/// The spending restriction (CR 106.6) on mana `p` adds with a mana ability of `src`, a
+/// permanent another player controls, that a [`GameRule::TapForManaOthers`] rule lets them
+/// tap for mana. (No land has a mana ability any player may activate, so such mana is
+/// always mana the rule let them make.)
+pub fn added_mana_restriction(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+) -> Option<crate::mana::ManaRestriction> {
+    match tap_others_for_mana(g, p, src)? {
+        GameRule::TapForManaOthers { spend, .. } => spend.clone(),
+        _ => None,
+    }
+}
+
+/// The filter of the permanents that may be tapped rather than pay mana of the activation
+/// cost of `a` ([`CostRule::TapRatherThanPayMana`]), if its text says so.
+fn tap_rather_than_pay(a: &Ability) -> Option<Filter> {
+    let AbilityKind::Activated(act) = &a.kind else {
+        return None;
+    };
+    crate::payment_rules::ability_rules(act)
+        .into_iter()
+        .find_map(|r| match r {
+            CostRule::TapRatherThanPayMana(f) => Some(f),
+            _ => None,
+        })
+}
+
+/// The untapped permanents matching `f` (relative to `src` and `p`) that `p` could tap.
+fn tappable(g: &Game, p: PlayerId, src: ObjectId, f: &Filter) -> Vec<ObjectId> {
+    let ctx = Ctx::new(Some(src), p);
+    g.permanents_controlled_by(p)
+        .into_iter()
+        .filter(|o| !g.obj(*o).tapped && g.matches(*o, f, &ctx))
+        .collect()
+}
+
+/// The mana in `cost` (one for each mana symbol, generic mana by its amount).
+fn mana_count(cost: &Cost) -> u32 {
+    cost.mana.as_ref().map_or(0, |m| {
+        m.symbols
+            .iter()
+            .map(|s| match s {
+                ManaSymbol::Generic(n) => *n,
+                _ => 1,
+            })
+            .sum()
+    })
+}
+
+/// Takes `n` mana out of `cost`, the hardest to pay first: colored, hybrid and colorless
+/// symbols, then generic mana, then symbols that could be paid with life.
+fn take_mana(cost: &mut Cost, n: u32) {
+    let Some(m) = cost.mana.as_mut() else {
+        return;
+    };
+    let rank = |s: &ManaSymbol| match s {
+        ManaSymbol::Generic(_) => 1,
+        ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(..) => 2,
+        _ => 0,
+    };
+    let mut left = n;
+    let mut syms: Vec<ManaSymbol> = m.symbols.to_vec();
+    syms.sort_by_key(rank);
+    let mut out = Vec::new();
+    for s in syms {
+        match s {
+            _ if left == 0 => out.push(s),
+            ManaSymbol::Generic(k) => {
+                let take = k.min(left);
+                left -= take;
+                if k > take {
+                    out.push(ManaSymbol::Generic(k - take));
+                }
+            }
+            _ => left -= 1,
+        }
+    }
+    let mut kept = ManaCost::default();
+    // Generic first, as costs are written.
+    kept.symbols.extend(
+        out.iter()
+            .filter(|s| matches!(s, ManaSymbol::Generic(_)))
+            .cloned(),
+    );
+    kept.symbols.extend(
+        out.into_iter()
+            .filter(|s| !matches!(s, ManaSymbol::Generic(_))),
+    );
+    *m = kept;
+}
+
+/// For the check whether `p` could activate the ability `a` of `src`: takes out of `cost`
+/// the mana they could pay by tapping permanents instead
+/// ([`CostRule::TapRatherThanPayMana`]).
+pub fn activation_payable_otherwise(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+    cost: &mut Cost,
+) {
+    if let Some(f) = tap_rather_than_pay(a) {
+        take_mana(cost, tappable(g, p, src, &f).len() as u32);
+    }
+}
+
+/// Whether `id` has a mana ability (it could pay for the cost another way).
+fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
+    g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
+}
+
+/// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
+/// as for convoke): none if the cost can be paid otherwise; else permanents (preferring
+/// ones without mana abilities, which can't pay for it another way) until the rest can be
+/// paid.
+fn default_taps(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    cost: &Cost,
+    cands: &[ObjectId],
+) -> Vec<ObjectId> {
+    let chars = g.obj(src).chars.clone();
+    let mut ctx = Ctx::new(Some(src), p);
+    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+    let payable = |n: usize| {
+        let mut c = cost.clone();
+        take_mana(&mut c, n as u32);
+        g.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
+    };
+    let mut order = cands.to_vec();
+    order.sort_by_key(|c| has_mana_ability(g, *c));
+    let max = (mana_count(cost) as usize).min(order.len());
+    let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
+    order.truncate(n);
+    order
+}
+
+/// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
+/// permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]), at most one
+/// for each mana in the total cost (CR 602.1e); what they pay that way is taken out of
+/// `cost`.
+pub fn pay_activation_otherwise(
+    g: &mut Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+    cost: &mut Cost,
+) {
+    let Some(f) = tap_rather_than_pay(a) else {
+        return;
+    };
+    let mana = mana_count(cost);
+    let cands = tappable(g, p, src, &f);
+    if mana == 0 || cands.is_empty() {
+        return;
+    }
+    let entities: Vec<crate::types::Entity> = cands
+        .iter()
+        .map(|c| crate::types::Entity::Object(*c))
+        .collect();
+    let max = mana.min(cands.len() as u32);
+    let chosen: Vec<ObjectId> = match g.ask(
+        p,
+        crate::decision::Decision::ChooseEntities {
+            source: Some(src),
+            prompt: "Tap permanents rather than pay mana".into(),
+            candidates: entities.clone(),
+            min: 0,
+            max,
+        },
+    ) {
+        crate::decision::Answer::Entities(v)
+            if v.len() as u32 <= max
+                && v.iter().all(|e| entities.contains(e))
+                && v.iter().collect::<std::collections::BTreeSet<_>>().len() == v.len() =>
+        {
+            v.iter().filter_map(|e| e.object()).collect()
+        }
+        _ => default_taps(g, p, src, cost, &cands),
+    };
+    let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
+    take_mana(cost, tapped);
 }

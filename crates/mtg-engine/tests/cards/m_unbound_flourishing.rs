@@ -1,4 +1,5 @@
-//! Unbound Flourishing (hand-written, `src/cards/unbound_flourishing.rs`).
+//! Unbound Flourishing (compiled; was hand-written): "double the value of X" of the
+//! triggering spell (`kw/double_x.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

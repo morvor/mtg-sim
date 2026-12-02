@@ -1676,7 +1676,7 @@ fn sources_inner(
             } else if o.controller != p
                 && !act.any_player
                 && !act.only_opponents
-                && !crate::kw::may_activate_others_mana_ability(g, p, o.id, a)
+                && !crate::cast_rules::may_activate_others_mana_ability(g, p, o.id, a)
             {
                 continue;
             }

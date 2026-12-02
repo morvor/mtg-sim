@@ -4956,6 +4956,10 @@ pub(crate) fn cost_rule_text(r: &CostRule) -> String {
         CostRule::OnlyChosenColor => {
             "spend only mana of the chosen color to activate this ability".into()
         }
+        // (Rendered with its filter where a renderer is at hand, `render/costs.rs`.)
+        CostRule::TapRatherThanPayMana(_) => {
+            "for each mana in this ability's activation cost, you may tap an untapped permanent rather than pay that mana".into()
+        }
         CostRule::CastThisWay { rule, .. } => match &**rule {
             CostRule::XAtLeast(1) => "if you cast ~ this way, X can't be 0".into(),
             r => format!("{} if you cast ~ this way", cost_rule_text(r)),

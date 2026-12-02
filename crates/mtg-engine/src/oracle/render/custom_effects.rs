@@ -43,6 +43,9 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_effect_more(&mut self, name: &str) -> Option<String> {
+        if name == crate::kw::double_x::DOUBLE_X {
+            return Some("double the value of X".into());
+        }
         // "You choose the name of a nonland card revealed this way." (cards revealed
         // from the opponents' hands just before).
         if let Some(Sel::All(f)) = crate::kw::choices_5_filters::name_among_cards(name) {

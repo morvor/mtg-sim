@@ -79,6 +79,8 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::MinimumSpellCost { what, .. }
         | GameRule::CastOnlyFromOwn { what, .. } => f(what),
         GameRule::CantCastSharingColorWithLastSpell(x) => pf(x),
+        GameRule::SpendAnyTypeForOneSpell => {}
+        GameRule::TapForManaOthers { what, .. } => f(what),
         // "Only one more": counted from the spells cast so far this turn.
         GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
             *after = g.history.spells_cast.len() as u32;
@@ -306,7 +308,7 @@ pub fn adapts_ignoring_counters(g: &mut Game, obj: ObjectId) -> bool {
 }
 
 /// Ends the resolved player effect `id` and the rules it gave.
-fn end_effect(g: &mut Game, id: u32) {
+pub(crate) fn end_effect(g: &mut Game, id: u32) {
     g.player_effects.retain(|e| e.id != id);
     g.statics.rules.retain(|x| x.effect != Some(id));
     g.dirty = true;
