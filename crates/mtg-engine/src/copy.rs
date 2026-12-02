@@ -45,11 +45,13 @@ fn additional_spell_copies(g: &Game, controller: PlayerId) -> u32 {
     g.statics
         .replacements
         .iter()
-        .filter_map(|(s, c, _, _, d)| match (&d.event, &d.action) {
+        .filter_map(|(s, c, _, a, d)| match (&d.event, &d.action) {
             (ReplacementEvent::CopySpell(who), ReplacementAction::Add(v)) => {
                 let ctx = crate::eval::Ctx::new(Some(*s), *c);
-                g.player_filter_matches(who, controller, &ctx)
-                    .then(|| g.eval_value(v, &ctx).max(0) as u32)
+                g.player_filter_matches(who, controller, &ctx).then(|| {
+                    crate::structure::record(a, &g.obj(*s).chars.name, "static");
+                    g.eval_value(v, &ctx).max(0) as u32
+                })
             }
             _ => None,
         })

@@ -324,6 +324,52 @@ impl Renderer<'_> {
     }
 }
 
+impl Renderer<'_> {
+    /// "Roll a six-sided die twice. Its base power becomes the first result and its base
+    /// toughness becomes the second result." (as Vedalken Squirrel-Whacker enters): two
+    /// rolls whose results are kept and the power and toughness it enters with.
+    pub(crate) fn rolled_base_pt(&mut self, v: &[Effect]) -> Option<String> {
+        use crate::oracle::patterns::dice_coins_5::{FIRST_RESULT, SECOND_RESULT};
+        let [Effect::RollDice(a), Effect::StoreValue {
+            var: va,
+            value: Value::Custom(ra),
+        }, Effect::RollDice(b), Effect::StoreValue {
+            var: vb,
+            value: Value::Custom(rb),
+        }, Effect::EnterAs(mods)] = v
+        else {
+            return None;
+        };
+        let plain = |d: &crate::dice::DieRoll| {
+            matches!(d.who, PlayerRef::You)
+                && matches!(d.count, Value::Const(1))
+                && d.bonus.is_none()
+                && d.table.is_empty()
+        };
+        let result = |r: &str| r == crate::dice::THE_RESULT;
+        if !(plain(a) && plain(b) && a.sides == b.sides && result(ra) && result(rb))
+            || (*va, *vb) != (FIRST_RESULT, SECOND_RESULT)
+        {
+            return None;
+        }
+        let [Modification::SetPT(Some(Value::Var(p)), Some(Value::Var(t)))] = mods.as_slice()
+        else {
+            return None;
+        };
+        if (*p, *t) != (FIRST_RESULT, SECOND_RESULT) {
+            return None;
+        }
+        let kind = match a.sides {
+            6 => "six-sided".to_string(),
+            20 => "twenty-sided".into(),
+            n => format!("{n}-sided"),
+        };
+        Some(format!(
+            "roll a {kind} die twice. Its base power becomes the first result and its base toughness becomes the second result"
+        ))
+    }
+}
+
 /// "As long as [condition], ~ can't be attacked." + "As long as [condition], ~ has
 /// "[ability]"." = "As long as [condition], ~ can't be attacked and has "[ability]"."
 /// (one ability on the card, The Aetherspark).

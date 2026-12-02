@@ -42,3 +42,18 @@ fn effects_cant_remove_them_either() {
     assert_eq!(t.g.remove_counters(Entity::Object(bear), "stun", 2), 0);
     assert_eq!(t.counters(bear, "stun"), 2);
 }
+
+#[test]
+fn eerie_taps_a_creature_and_stuns_it_which_then_stays_tapped() {
+    cr!("122.1d", "603.2");
+    let mut t = TestGame::new(2);
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.answer_targets(P0, &[Entity::Object(bear)]);
+    t.enter(P0, "Fear of Sleep Paralysis");
+    t.resolve_all();
+    assert!(t.obj_now(bear).tapped);
+    assert_eq!(t.counters(bear, "stun"), 1);
+    t.advance_to(P1, Step::Upkeep);
+    assert!(t.obj_now(bear).tapped);
+    assert_eq!(t.counters(bear, "stun"), 1);
+}

@@ -4986,6 +4986,7 @@ impl Renderer<'_> {
         if let Some(s) = self
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))
+            .or_else(|| self.rolled_base_pt(v))
         {
             return s;
         }

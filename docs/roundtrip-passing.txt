@@ -24848,6 +24848,7 @@ The Cauldron of Eternity
 The Cave of Two Lovers
 The Caves of Androzani
 The Celestus
+The Chain Veil
 The Chase Is On
 The Chief Warg
 The Circle of Loyalty
@@ -26729,6 +26730,7 @@ Vedalken Orrery
 Vedalken Outlander
 Vedalken Plotter
 Vedalken Shackles
+Vedalken Squirrel-Whacker
 Vega, the Watcher
 Vegetation Abomination
 Veil of Assimilation

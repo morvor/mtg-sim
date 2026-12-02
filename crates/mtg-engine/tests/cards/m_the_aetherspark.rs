@@ -48,3 +48,25 @@ fn can_be_attacked_again_once_unattached() {
     t.g.recompute();
     assert!(attack_targets(&t.g).contains(&Entity::Object(spark)));
 }
+
+#[test]
+fn plus_one_attaches_it_and_minus_ten_adds_ten_mana() {
+    cr!("606.3", "701.3a");
+    let mut t = TestGame::new(2);
+    let spark = t.battlefield(P0, "The Aetherspark");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    let before = t.counters(spark, "loyalty");
+    t.activate(P0, spark, 0, &[Entity::Object(bear)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.obj_now(spark).attached_to, Some(Entity::Object(bear)));
+    assert_eq!(t.counters(bear, "+1/+1"), 1);
+    assert_eq!(t.counters(spark, "loyalty"), before + 1);
+    // Next turn, with ten loyalty: ten mana of one color.
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    let spark = t.g.current(spark);
+    t.g.objects[spark.0 as usize].counters.insert("loyalty".into(), 10);
+    t.activate(P0, spark, 2, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.g.player(P0).mana_pool.total(), 10);
+}

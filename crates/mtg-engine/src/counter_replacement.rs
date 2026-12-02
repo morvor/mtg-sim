@@ -31,18 +31,19 @@ pub fn replace(g: &mut Game, spell: ObjectId, cause: Cause) -> bool {
         .statics
         .replacements
         .iter()
-        .filter_map(|(s, c, _, _, d)| match (&d.event, &d.action) {
+        .filter_map(|(s, c, _, a, d)| match (&d.event, &d.action) {
             (ReplacementEvent::Countered { what, by: who }, ReplacementAction::Instead(e)) => {
                 let ctx = Ctx::new(Some(*s), *c);
                 (g.matches(spell, what, &ctx) && g.player_filter_matches(who, by, &ctx))
-                    .then(|| (*s, *c, (**e).clone()))
+                    .then(|| (*s, *c, (**e).clone(), a.clone()))
             }
             _ => None,
         })
         .next();
-    let Some((src, ctl, effect)) = found else {
+    let Some((src, ctl, effect, ability)) = found else {
         return false;
     };
+    crate::structure::record(&ability, &g.obj(src).chars.name, "static");
     g.log(|g| {
         format!(
             "{} replaces countering {}",
