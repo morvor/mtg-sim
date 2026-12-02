@@ -1033,7 +1033,11 @@ own entries. The latent ones from docs/MUTATION.md's "Latent, not fixed" lists a
 (simultaneous.rs L1–L4, L6, L7; permissions.rs' static permission identified by its source and
 `choose_cast_permission`'s default; triggers.rs L4, C1's `FirstTimeEachTurn` form and C5's
 referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with Bunnies and Sacred
-Boon) are gaps-inventory's own sweep and aren't repeated here.
+Boon) are gaps-inventory's own sweep and aren't repeated here. Not gaps: triggers.rs L1 and L3,
+which gaps-inventory's brief lists with L4, are judgment calls (docs/MUTATION.md calls them so),
+registered by register-sweep-2 as provisional readings of the engine as it is,
+`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`;
+they wait for the user, not for a fix (their tests pin today's behavior).
 
 - **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
   "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were

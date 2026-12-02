@@ -159,7 +159,9 @@ fn zemo(t: &mut TestGame) -> (ObjectId, Vec<ObjectId>) {
 /// for a card that left a hand).
 #[test]
 fn baron_helmut_zemo_doesnt_copy_an_exiled_card_that_left_exile() {
-    cr!("707.12", "400.7");
+    // The ability finds the cards its cost exiled (CR 400.7j); the one that left exile is
+    // a new object (CR 400.7).
+    cr!("400.7j", "400.7");
     interp!("exiled-cards-copied-only-while-in-exile");
     supported("Baron Helmut Zemo");
     let mut t = TestGame::new(2);
