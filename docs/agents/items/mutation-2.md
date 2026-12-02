@@ -124,4 +124,21 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   (`copy-effect-doesnt-see-an-original-out-of-range`, provisional; `questions-only-for-a-choice`,
   `replacement-question-names-the-card-as-it-is`, `parts-of-one-modified-event-unordered`,
   decided); `2885:9`/`2889:13` re-checked by running one (only the event feed's order changes).
-- Next: `triggers.rs` half 2 (`FULL=1 SHARD=1/2`, above).
+- `mana.rs` fresh sample (Dec 2, branch `wip/mutation-2-mana`; run at `28d51e9`, fix and tests
+  in `acec0ed`): `REV=28d51e9 SAMPLE_SHARD=1 scripts/mutants.sh mana`, round-robin shard 1/10
+  (October's was 0/10), 26 of 256 mutants in 80 minutes: 19 caught, 5 missed, 2 unviable,
+  79.2% (19/24) → 79.2% after (83.3%, 20/24, counting the engine problem as killed); every
+  survivor left is equivalent. One engine bug (CR 609.4b, from `588:34`): under spend-as-though
+  rules the payment planner dropped Gilded Lotus's one-color constraint and asked sources for
+  the type the mana would be spent as, so with Sunglasses of Urza Lightning Helix was offered
+  and then reversed (the Lotus made {R}{R}{R}) and a Guildgate could be told to make {U} for
+  {R}; units now record what each type they could be made as may be spent as. Two regression
+  tests (`r609_004b_spend_as_though_one_type_mana.rs`); `automatic-mana-payment` extended (no
+  new entry). Dead code deleted: `SpendRules::is_empty` (its caller gone) and
+  `ManaCost::reduce_colored` (`354:30`). The {∞}/{H*} parse arms (`156:13`, `159:20`) are out of
+  scope (Un-set cards not legal anywhere, checked against the card data); `223:56` is
+  equivalent (braces trimmed). `scripts/mutants.sh` gained `SAMPLE_SHARD=i` (`28d51e9`).
+  Report: docs/MUTATION.md, "mana.rs (fresh sample)".
+- Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
+  (`SAMPLE_SHARD=1`): sba, turn, eval, stack, resolve, actions, layers, casting, combat and
+  `multiplayer/range.rs`.
