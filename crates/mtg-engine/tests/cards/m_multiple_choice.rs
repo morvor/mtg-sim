@@ -1,4 +1,4 @@
-//! Multiple Choice (hand-written, `src/cards/multiple_choice.rs`).
+//! Multiple Choice (formerly hand-written; compiled by `src/oracle/patterns/all_of_the_above.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

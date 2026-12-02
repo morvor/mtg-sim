@@ -113,8 +113,20 @@ impl Renderer<'_> {
                         } else {
                             ""
                         };
+                        // "Pay 1 life for each card in your hand", "Pay 3 life for each
+                        // velocity counter on ~": so much life for each thing counted.
+                        let per = def
+                            .strip_prefix("the number of ")
+                            .map(|r| (1, r))
+                            .or_else(|| {
+                                let (k, r) = def.split_once(" times the number of ")?;
+                                let k = (1..=20).find(|n| number_word(*n) == k)?;
+                                Some((k, r))
+                            })
+                            .map(|(k, r)| format!("|pay {k} life for each {r}"))
+                            .unwrap_or_default();
                         return format!(
-                            "{{alt:pay X life, where X is {def}|pay life equal to {def}{again}}}"
+                            "{{alt:pay X life, where X is {def}|pay life equal to {def}{again}{per}}}"
                         );
                     }
                 }
@@ -339,12 +351,21 @@ impl Renderer<'_> {
             CostPart::OneOf(costs) => {
                 let items: Vec<String> = costs.iter().map(|c| self.cost(c)).collect();
                 let mut s = items.join(" or ");
-                // "pay {2}" rather than a bare "{2}" in a list of costs.
+                // "pay {2}" rather than a bare "{2}" in a list of costs; after another
+                // payment ("Pay 2 life or {2}", Tidal Control) the verb is shared.
+                let shared_pay = items
+                    .first()
+                    .is_some_and(|f| f.to_lowercase().starts_with("pay "));
                 for c in costs {
                     if c.parts.is_empty() {
                         if let Some(m) = &c.mana {
                             let m = m.to_string();
-                            s = s.replacen(&m, &format!("pay {m}"), 1);
+                            let pay = if shared_pay {
+                                format!("{{alt:pay {m}|{m}}}")
+                            } else {
+                                format!("pay {m}")
+                            };
+                            s = s.replacen(&m, &pay, 1);
                         }
                     }
                 }

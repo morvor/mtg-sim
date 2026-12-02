@@ -344,21 +344,6 @@ impl ManaCost {
             self.symbols.insert(0, ManaSymbol::Generic(g));
         }
     }
-
-    /// Removes one colored symbol of the given color if present (for effects like
-    /// "costs {W} less"). Returns true if one was removed.
-    pub fn reduce_colored(&mut self, c: Color) -> bool {
-        if let Some(i) = self
-            .symbols
-            .iter()
-            .position(|s| *s == ManaSymbol::Colored(c))
-        {
-            self.symbols.remove(i);
-            true
-        } else {
-            false
-        }
-    }
 }
 
 impl fmt::Display for ManaCost {
@@ -581,12 +566,6 @@ pub struct SpendRules {
     pub as_color: Vec<(ManaType, Color)>,
     pub colorless_only: Vec<ManaType>,
     pub snow_any_color: bool,
-}
-
-impl SpendRules {
-    pub fn is_empty(&self) -> bool {
-        self.as_color.is_empty() && self.colorless_only.is_empty() && !self.snow_any_color
-    }
 }
 
 /// The part of a cost's generic mana that X represents, which only mana of `colors` may pay

@@ -1,4 +1,4 @@
-//! Pyxis of Pandemonium (hand-written, `src/cards/pyxis_of_pandemonium.rs`).
+//! Pyxis of Pandemonium (formerly hand-written; compiled by `src/oracle/patterns/turn_face_up_exiled.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

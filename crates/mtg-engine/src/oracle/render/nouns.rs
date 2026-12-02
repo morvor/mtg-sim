@@ -1858,8 +1858,9 @@ impl Renderer<'_> {
                 "{opt:cast} from exile".to_string()
             } else if z == "hand" || z == "library" {
                 // A spell cast from a hand or library is cast from its caster's (CR 601.2a:
-                // a player casts the cards they may).
-                format!("{{alt:{{opt:cast}} from your {z}|cast from a {z}}}")
+                // a player casts the cards they may): "from their hand" after "a player
+                // casts" (Possibility Storm).
+                format!("{{alt:{{opt:cast}} from your {z}|{{opt:cast}} from their {z}|cast from a {z}}}")
             } else {
                 format!("cast from a {z}")
             };

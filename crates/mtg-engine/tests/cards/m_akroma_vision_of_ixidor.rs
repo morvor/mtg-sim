@@ -1,4 +1,4 @@
-//! Akroma, Vision of Ixidor (hand-written, `src/cards/akroma_vision_of_ixidor.rs`).
+//! Akroma, Vision of Ixidor (formerly hand-written; compiled by `src/oracle/patterns/bonus_per_keyword.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -38,4 +38,20 @@ fn bonus_is_locked_in_on_resolution() {
     t.cast(P0, wings).target(bears).go();
     t.resolve();
     assert_eq!(t.pt(bears), (2, 2));
+}
+
+#[test]
+fn partner_counts_partner_text_variants() {
+    // "partner" without a variant's name is partner, partner—[text] and partner with
+    // [name] (CR 702.124n): a "Partner—Friends forever" creature gets +1/+1 for it. (The
+    // 2020 ruling excluding "friends forever" predates friends forever becoming a
+    // partner—[text] ability: docs/RULING_DISCREPANCIES.md.)
+    cr!("702.124i", "702.124n");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Akroma, Vision of Ixidor");
+    // Elmar, Ulvenwald Informant: 3/2, haste, partner—Friends forever.
+    let elmar = t.battlefield(P0, "Elmar, Ulvenwald Informant");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(t.pt(elmar), (5, 4));
 }

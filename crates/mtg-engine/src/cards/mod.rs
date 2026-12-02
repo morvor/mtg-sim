@@ -1,16 +1,26 @@
-//! Hand-written ("manual") card abilities.
+//! Hand-written ("manual") card abilities: a staging area to be emptied.
 //!
-//! The Oracle compiler ([`crate::oracle`]) covers every construct that two or more cards
-//! share. A genuinely unique ability — one no other card's text shares — may instead be
-//! written directly in the ability AST here, with engine hooks where the AST can't express
-//! its rule.
+//! The Oracle compiler ([`crate::oracle`]) is meant to compile every card. Some abilities
+//! are still written directly in the ability AST here, with engine hooks where the AST
+//! can't express their rule; the user's standing decision (Nov 4, 2026) is that every
+//! [`ManualAbility`] becomes compiler-supported and the rules hooks these definitions
+//! added become constructs any card can use. `docs/agents/compile-manual-plan.md` groups
+//! the remaining ones by the construct they need and orders the work items that compile
+//! them; `docs/agents/items/MANUAL.texts.tsv` (`mtg-tools manual-list --write`) lists them
+//! with their group.
 //!
 //! # Policy
 //!
-//! * **Compile first.** Hand-written definitions are only for genuine one-offs. Any
-//!   construct shared by two or more cards must be compiled (an oracle pattern, a keyword,
-//!   an AST node). `manual-check` fails when the compiler can parse a block on its own,
-//!   so the definition must then be deleted.
+//! * **Compile first, also for one-offs.** An ability is compiled as grammar (subject,
+//!   verb, object phrases and qualifiers from `oracle/phrases.rs`, the value and condition
+//!   parsers, patterns in `oracle/patterns/`), with a new AST node, named custom behavior
+//!   or hook where the engine lacks one, even if only one card uses it: a construct is
+//!   compiled whether one card or many share it, so other wordings and later cards get it
+//!   too. `manual-check` fails when the compiler can parse a block on its own, so the
+//!   definition must then be deleted (and its test kept as the card's behaviour test).
+//! * **A new hand-written ability is temporary.** One may still be added when compiling it
+//!   needs an engine construct beyond the work at hand, with a reason saying which, but each
+//!   needs a follow-up work item that compiles it (add it to the plan's groups).
 //! * **Per ability, not per card.** A [`ManualAbility`] replaces exactly one normalized
 //!   ability block of one face (the text the compiler reports in `FaceDef::unsupported`
 //!   without it: reminder text stripped, self-references `~`, numbers as printed; print it
@@ -21,7 +31,8 @@
 //!   manual card has a test** in `tests/cards/m_<card>.rs` that loads the card by name and
 //!   checks the hand-written behavior in a game.
 //! * Hand-written abilities are verified by their tests, not by the Oracle round-trip
-//!   renderer: it reports them as "manual", not as mismatches.
+//!   renderer: it reports them as "manual", not as mismatches. A compiled ability must
+//!   render back to its Oracle text like any other.
 //!
 //! # Adding one
 //!

@@ -1,4 +1,4 @@
-//! Pyramids (hand-written, `src/cards/pyramids.rs`).
+//! Pyramids (formerly hand-written; compiled by `src/oracle/patterns/next_time_destroyed.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

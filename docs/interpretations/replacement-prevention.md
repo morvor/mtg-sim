@@ -279,3 +279,15 @@ index: `docs/INTERPRETATIONS.md`.
 - Affects: no realistic game; a game in which a loop has made thousands of replacement effects that apply to one event.
 - Code: `crates/mtg-engine/src/replacement.rs` (`MAX_REPLACEMENT_STEPS`, `Game::replace_rec`).
 - Tests: `tests/cr/r616_001_long_replacement_chains.rs` (`three_hundred_hardened_scales_each_add_a_counter`: it pins that the bound is far above any chain a game makes, a chain of 300 applied in full; the cut itself isn't tested, as 4,098 effects on one event would take minutes in a debug test).
+
+## ability-damage-cant-be-prevented-while-it-resolves: "The damage can't be prevented" after a permanent's ability deals damage is about that damage only
+- Kind: interpretation
+- Status: decided
+- Rules: 615.12 "Some effects state that damage “can’t be prevented.” If unpreventable damage would be dealt, any applicable prevention effects are still applied to it. Those effects won’t prevent any damage, but any additional effects they have will take place. Existing damage prevention shields won’t be reduced by damage that can’t be prevented." / 608.2c "The controller of the spell or ability follows its instructions in the order written. ..." Volcano Hellion's rulings: "As Volcano Hellion's "enters" ability resolves, you choose a number. Volcano Hellion deals that amount of damage to you and to the targeted creature. You may choose 0." (2007-02-01) and "Volcano Hellion's echo cost constantly changes; it's not locked in when it enters. ..." (2007-02-01) — neither about later damage.
+- Question: "When this creature enters, it deals an amount of damage of your choice to you and target creature. The damage can't be prevented." (Volcano Hellion): is all damage the Hellion deals that turn unpreventable, or only the damage this ability deals?
+- Decision: Only the damage the ability deals: the engine makes the source's damage unpreventable for as long as an ability of that source is resolving, so damage the Hellion deals later in the turn (in combat, in a fight) can be prevented. (An instant's or sorcery's "The damage can't be prevented." keeps its until-end-of-turn rule about the spell, which deals no other damage.)
+- Alternatives: Until end of turn for the source (what the Hellion's hand-written definition did before compile-manual-grammar): its later damage that turn couldn't be prevented either.
+- Why: "The damage" refers back to the damage the sentence before it deals; nothing in the text extends it to the source's other damage.
+- Affects: Volcano Hellion (the only permanent with that sentence in a triggered or activated ability).
+- Code: `crates/mtg-engine/src/oracle/patterns/damage_of_your_choice.rs` (`ability_damage_cant_be_prevented`); `crates/mtg-engine/src/kw/resolving_object.rs` (`SOURCE_ABILITY_RESOLVING`).
+- Tests: `tests/cards/m_volcano_hellion.rs` (`only_that_damage_cant_be_prevented`).

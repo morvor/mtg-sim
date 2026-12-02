@@ -402,6 +402,7 @@ impl Renderer<'_> {
                     Among::PlaneswalkerTypes => "planeswalker types",
                     Among::BasicLandTypes => "basic land types",
                     Among::Colors => "colors",
+                    Among::SharedColors => "colors shared",
                     // "five or more mana values among cards in your graveyard": distinct
                     // values, said with or without "different".
                     Among::ManaValues => "{opt:different} mana values",
@@ -598,6 +599,14 @@ impl Renderer<'_> {
                 let b = self.value(b);
                 format!("the lesser of {a} and {b}")
             }
+            Value::Pow(a, b) => match (a.as_ref(), b.as_ref()) {
+                (Value::Const(n), Value::X) => format!("{n}ˣ"),
+                (a, b) => {
+                    let a = self.value(a);
+                    let b = self.value(b);
+                    format!("{a} to the power of {b}")
+                }
+            },
             // "X can't be negative": a count clamped at zero (CR 107.1b) reads as the count.
             Value::Max(a, b) if matches!(b.as_ref(), Value::Const(0)) => self.value(a),
             Value::Max(a, b) if self.greatest_across_zones(a, b).is_some() => {
@@ -856,6 +865,9 @@ impl Renderer<'_> {
 
     pub(crate) fn condition(&mut self, c: &Condition) -> String {
         self.new_clause();
+        if let Some(s) = self.one_off_condition(c) {
+            return s;
+        }
         if let Some(s) = self.all_actions_done(c) {
             return s;
         }
@@ -2617,6 +2629,11 @@ fn x_arithmetic(v: &Value) -> Option<String> {
         },
         Value::Sum(v) => match v.as_slice() {
             [Value::X, Value::Const(n)] => Some(format!("X plus {n}")),
+            _ => None,
+        },
+        // "2ˣ" (Mathemagics).
+        Value::Pow(a, b) => match (a.as_ref(), b.as_ref()) {
+            (Value::Const(n), Value::X) => Some(format!("{n}ˣ")),
             _ => None,
         },
         _ => None,

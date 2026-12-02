@@ -1,5 +1,5 @@
-//! Magnetic Web (its block requirement is hand-written, `src/cards/magnetic_web.rs`; its
-//! attack requirement is compiled).
+//! Magnetic Web (both requirements compiled; its block requirement was hand-written, now
+//! `src/oracle/patterns/restrictions_combat.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -66,6 +66,7 @@ fn a_creature_given_a_magnet_counter_after_it_resolves_must_block() {
     // modifies the rules of the game (CR 613.11), so it can affect objects that weren't
     // affected when it began (CR 611.2c).
     cr!("509.1c", "611.2c", "613.11");
+    interp!("rule-modifying-requirement-follows-its-description");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Magnetic Web");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -92,6 +93,7 @@ fn a_creature_whose_magnet_counter_is_removed_before_blocks_neednt_block() {
     // The converse: a creature that had a magnet counter as the ability resolved but has
     // none as blockers are declared isn't in the class any more.
     cr!("509.1c", "611.2c", "613.11");
+    interp!("rule-modifying-requirement-follows-its-description");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Magnetic Web");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -111,4 +113,16 @@ fn a_creature_whose_magnet_counter_is_removed_before_blocks_neednt_block() {
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 18);
     assert!(t.on_battlefield(a));
+}
+
+#[test]
+fn puts_a_magnet_counter_on_target_creature() {
+    cr!("122.1");
+    let mut t = TestGame::new(2);
+    let web = t.battlefield(P0, "Magnetic Web");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 1);
+    t.activate(P0, web, 0, &[Entity::Object(bear)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(bear, "magnet"), 1);
 }

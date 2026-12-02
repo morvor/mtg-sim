@@ -35,6 +35,11 @@ impl Renderer<'_> {
             // (`kw/hand_graveyard_actions.rs`).
             crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => String::new(),
             "case: becomes solved" => format!("{} becomes solved", me(self)),
+            // CR 702.89a's instruction, also "the next time target land would be destroyed
+            // this turn, remove all damage marked on it instead" (Pyramids).
+            crate::kw::umbra_armor::REMOVE_DAMAGE => {
+                "{alt:remove all damage marked on it|remove all damage from it}".into()
+            }
             "flip this permanent" => format!("flip {}", me(self)),
             "end the turn" => "end the turn".into(),
             "parley:each player reveals the top card of their library" => {
@@ -734,6 +739,10 @@ impl Renderer<'_> {
                         .replace("this creature", &me)
                         .replace("this ", &format!("{me} "))
                         .replace('~', &me);
+                }
+                // "a spell or ability is put onto the stack" (Grip of Chaos).
+                if n == crate::oracle::patterns::put_onto_stack::SPELL_OR_ABILITY_PUT_ONTO_STACK {
+                    return "a spell or ability is put onto the stack".into();
                 }
                 self.gap(format!("TriggerCond::Custom({n})"))
             }
