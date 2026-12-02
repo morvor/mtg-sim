@@ -1026,6 +1026,78 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   of tapping it; "Add one mana of each of two different colors" (`ManaProduction::DistinctColors`)
   is planned as units of any colors, the same color twice included.
 
+### Handed over by register-sweep-2 (Dec 2): plain bugs its sweep found, not fixed there
+
+Work item register-sweep-2 read every "Remaining", "Noticed", "Latent" and "For the user" passage
+written since Nov 10 (report: docs/agents/reports/register-sweep-2.md). Differences the CR, the
+Oracle text or a ruling settles plainly are bugs, not readings; these were too large for that item
+or have no card to test them with, and gaps-inventory (running in parallel) may merge them with its
+own entries. The latent ones from docs/MUTATION.md's "Latent, not fixed" lists and the yield rows
+(simultaneous.rs L1–L4, L6, L7; permissions.rs' static permission identified by its source and
+`choose_cast_permission`'s default; triggers.rs L4, C1's `FirstTimeEachTurn` form and C5's
+referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with Bunnies and Sacred
+Boon) are gaps-inventory's own sweep and aren't repeated here. Not gaps: triggers.rs L1 and L3,
+which gaps-inventory's brief lists with L4, are judgment calls (docs/MUTATION.md calls them so),
+registered by register-sweep-2 as provisional readings of the engine as it is,
+`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`;
+they wait for the user, not for a fix (their tests pin today's behavior).
+
+- **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
+  "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were
+  mana of any type to pay that spell's mana cost. (Additional costs are still paid normally.)"
+  CR 107.4f: "Phyrexian mana symbols are colored mana symbols: {W/P} is white, ... A Phyrexian mana
+  symbol represents a cost that can be paid either with one mana of its color or by paying 2 life.
+  ..."; 609.4b: "If an effect allows a player to spend mana “as though it were mana of any [type or
+  color],” this affects only how the player may pay a cost. It doesn't change that cost, and it
+  doesn't change what mana was actually spent to pay that cost. ..." So with the permission any mana
+  pays a Phyrexian symbol of the spell's mana cost (as mana of its color), and 2 life still does.
+  Engine now: `cards/north_star.rs` (`convertible`) turns colored, hybrid and colorless symbols into
+  generic mana but leaves Phyrexian ones as they are ("the engine has no symbol for 'one mana of any
+  type or 2 life'", disclosed in register entry `one-spell-spend-permission`), so a {W/P} symbol can
+  be paid only with white mana or 2 life. Repro: North Star's permission, a spell with {W/P} in its
+  mana cost, only red mana and 1 life: the cast isn't offered. Needs a symbol (or a payment rule) for
+  "one mana of any type, or 2 life". Size S–M.
+- **A per-player required target that must differ from another required target** (no card; work
+  item ruling-conflicts-7's "Remaining gaps", Nov 12): `stack::required_slots` leaves per-player
+  slots out of the check that a spell's required targets can be chosen together (CR 601.2c: "... The
+  same target can't be chosen multiple times for any one instance of the word “target” on the
+  spell. ..."; 115.3), so a spell with "for each opponent, target creature that player controls"
+  and "another target creature" in the same instruction would be offered when only one creature can
+  be chosen for both, and then reversed (CR 733.1). No card has the shape.
+- **CR 510.4 for a creature with first strike joining combat after the first-strike damage step**
+  (no card; work item engine-audit-1's combat area, yield row of Nov 13): "... The only creatures that
+  assign combat damage in that step are the remaining attackers and blockers that had neither first
+  strike nor double strike as the first combat damage step began, as well as the remaining attackers
+  and blockers that currently have double strike. ..." An existing creature that had first strike as
+  the first step began and becomes an attacking or blocking creature afterwards assigns no damage in
+  the second step; the audit found the engine doesn't check that (it looks at whether the creature
+  dealt first-strike damage). No card makes an existing creature attack or block after the
+  first-strike step.
+- **State-based actions performed before the check's zone changes, and destroy replacements executed
+  before them** (no realistic case; work item engine-audit-1's sba-copy area, yield row of Nov 12).
+  CR 704.3: "... performs all applicable state-based actions simultaneously as a single event. ..."
+  The engine performs some state-based actions before the zone changes of the same check (dungeon
+  completion, daybound's day and transform, the space sculptor, battle protectors, "start your
+  engines!" speed, archenemy and planechase), which could change last known information (Gomif, Fast
+  Racer's power is its controller's speed, seen only if it dies in the check that first gives that
+  player speed), and executes destroy replacements (regeneration, umbra armor) before the check's
+  moves, so the Aura umbra armor destroys leaves as a separate event.
+- **Delayed triggered abilities aren't stamped with the events seen as they triggered** (no card;
+  work item ruling-conflicts-12's "Noticed", Nov 19): `Game::seen_as_triggered` stamps the pending
+  triggers `detect_triggers` and `check_batch_triggers` create, not `delayed_pending`'s, so a delayed
+  ability with an "if it's the first time ... this turn" condition would count this turn's events as
+  it resolves, against register entry `first-time-is-about-the-trigger-event` (decided by the user,
+  Nov 20). No delayed ability has such a condition.
+- **Two chosen values in one effect share one choice** (no card; work item user-decisions-nov10's
+  review, yield row of Nov 10: "two OfChosen values in one effect would share one choice").
+- **Grand Melee's simultaneous turns keep separate event lists, which "for as long as" periods'
+  positions don't tell apart** (work item ruling-research-1's "Remaining gaps", Nov 20; with G26).
+- **Myr Welder with two Unstable Amulets imprinted** (work item mutation-2's permissions.rs run, Nov
+  20, "found and not fixed"): ending one Amulet ability's permissions ends the other's, since grants
+  are told apart by source object only (CR 607.1c, 607.5). Fixed by small-fixes-5 before this list
+  was written (docs/MUTATION.md: `PlayTerms::given_by_link`, register `until-another-per-ability-instance`,
+  `tests/cr/r607_005_until_another_instances.rs`; gaps-inventory's GI28).
+
 ---
 
 ## Inventory since Nov 10 (gaps-inventory, Dec 2)
@@ -1210,26 +1282,34 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 - **GI19. sba-copy audit** ("Remaining", Nov 12; no realistic case found): state-based actions performed before the
   check's zone changes (dungeon completion, daybound, space sculptor, battle protectors, speed, archenemy,
   planechase) could change last known information (CR 704.3: "... then performs all applicable state-based actions
-  simultaneously as a single event."); destroy replacements run before the check's moves; legends with several names grouped
-  transitively; a copy of a spell keeps the zone the original was cast from. Open.
+  simultaneously as a single event."); destroy replacements run before the check's moves. Open (also in
+  register-sweep-2's hand-over above). Not gaps, by register-sweep-2: legends with several names grouped transitively
+  is the registered reading `legend-rule-groups-shared-names-transitively` (provisional); a copy of a spell keeping
+  the zone the original was cast from is no difference (every reader checks that it was cast).
 - **GI20. combat audit** ("Remaining", Nov 13): CR 510.4 for an existing creature gaining first strike after the
-  first-strike step (no card); the requirement-search budget for boards of many different creatures (register
-  `requirement-search-budget`, provisional). Open.
-- **GI21. ruling-conflicts-12's "Remaining"**: the player orders permanents entering together, not single effects
-  (616.1f effect by effect could interleave; no card); choices are asked when only reading or choosing effects could
-  matter; the order across permanents whose would-be controller changes meanwhile is chosen by the player they would
-  have entered under the control of before; Stalwart Successor's condition is part of its trigger (round trip only).
-  Open.
+  first-strike step (no card; also in register-sweep-2's hand-over above). Open. The requirement-search budget for
+  boards of many different creatures is the registered `requirement-search-budget` (provisional).
+- **GI21. ruling-conflicts-12's "Remaining"**, settled by register-sweep-2 as readings, not gaps: the player orders
+  permanents entering together, not single effects, and is asked only when the order can matter (the user's decided
+  `simultaneous-entries-ordered-by-controller` covers both); the order across permanents whose would-be controller an
+  effect changes is the registered `entry-order-chosen-before-control-changes` (provisional); Stalwart Successor's is
+  wording only (round trip). Its "Noticed" (delayed triggers not stamped for `first-time-is-about-the-trigger-event`,
+  no card) is a gap: in register-sweep-2's hand-over above.
 - **GI22. ruling-research-1's "Remaining"**: reflexive, delayed and state triggers start their "for as long as"
   period as they're put on the stack (their trigger time isn't recorded); conditions about other objects are checked
   at recomputations only; a copy's conditions about a new target are first checked with the original's targets;
-  Grand Melee's simultaneous turns keep separate event lists. Open.
-- **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap). No card.
-  Open.
+  Grand Melee's simultaneous turns keep separate event lists (also in register-sweep-2's hand-over above). Open.
+- **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap; also in
+  register-sweep-2's hand-over above). No card. Open.
+- **Not swept here, found by register-sweep-2** (its hand-over above, landed the same day): North Star's permission
+  can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
+  per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
+  no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open.
 
 ### Left for a gaps-fixes-1 item (gaps-inventory, Dec 2)
 
 In this order (supported cards first; each needs a regression test citing its rule or ruling):
+0. North Star and Phyrexian mana symbols (verified; register-sweep-2's hand-over above).
 1. GI06's leftover: Teferi, Temporal Pilgrim's "Then they shuffle each nonland permanent they control into its
    owner's library" (compiled), shuffled by each owner rather than by the target opponent (the Omen case is fixed).
 2. GI09 Sacred Boon's one delayed trigger (compiled), GI07 Tempt with Bunnies' per-player part (compiled), GI08 token
@@ -1237,7 +1317,9 @@ In this order (supported cards first; each needs a regression test citing its ru
 3. GI10 Kathril's hexproof-variant counters, GI11 Henzie's blitz on a modal double-faced card's back face, GI12
    Tolarian Contempt's top-or-bottom announcement (each "not a small fix" by its rulings item).
 4. The latent ones with no card: GI13 (C1's `FirstTimeEachTurn` form), GI14 (C5's referenced records), GI15 (L4),
-   GI16 (simultaneous.rs L1–L4, L6, L7), GI17 (replacement.rs batch 4), GI18–GI23.
+   GI16 (simultaneous.rs L1–L4, L6, L7), GI17 (replacement.rs batch 4), GI18–GI20, GI22, GI23, permissions.rs' two
+   (register-sweep-2 counts them as gaps: under "Readings" below), and register-sweep-2's per-player required target
+   and delayed-trigger stamps.
 5. The cleanup list below, after the triggers.rs half-2 mutation run (deleting code in triggers.rs now would move the
    mutants that run is measuring).
 
@@ -1271,18 +1353,24 @@ card sets it up).
 
 ### Readings (for register-sweep-2, not registered here)
 
+register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
+Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card).
+
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
-  permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger).
+  permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
+  `phase-out-look-back-includes-attachments`.
 - triggers.rs L3: a battle entering under limited range of influence counts its controller as a party of the event,
-  though CR 801.2d puts it in range through its protector.
+  though CR 801.2d puts it in range through its protector. Registered: `entering-event-includes-its-controller-for-range`.
 - zones-lki audit: a phased-out source's characteristics aren't frozen as it phased out (recorded limitation of
-  `phased-out-source-still-acts`, provisional).
+  `phased-out-source-still-acts`, decided; on the "Revisit later" list).
 - triggers audit: Jailbreak's reflexive "When that permanent enters" isn't caused by the ability
-  (`ability-triggered-cause-is-the-event`, provisional, recorded limitation).
+  (`ability-triggered-cause-is-the-event`, decided, recorded limitation).
 - permissions.rs: a static permission's use identified only by its source (way 0); `choose_cast_permission`'s
-  default for a group mixing the card's own way with effects' is option 0 (no card after small-fixes-5).
+  default for a group mixing the card's own way with effects' is option 0 (no card after small-fixes-5). Latent gaps
+  (register-sweep-2).
 - ruling-conflicts-12 Q2: an effect whose source an earlier-applied effect changes without leaving stops applying
-  (616.1f; Ixidron turning Grumgully face down; Rhythm of the Wild's ruling speaks only of leaving).
+  (616.1f; Ixidron turning Grumgully face down; Rhythm of the Wild's ruling speaks only of leaving). Covered by
+  `simultaneous-entries-ordered-by-controller` (decided).
 - gaps-inventory review: who shuffles for a replacement effect's "reveal ~ and shuffle it into its owner's library
   instead" (Darksteel Colossus, Blightsteel Colossus, Progenitus, Legacy Weapon, Nexus of Fate) when the effect's
   controller isn't the owner (a stolen Darksteel Colossus sacrificed or destroyed): the engine has the owner shuffle
@@ -1290,6 +1378,11 @@ card sets it up).
   `shuffle-into-owners-library-by-the-instructions-player` would have the effect's controller shuffle; no rule or
   ruling says who performs a replacement effect's modified event (614.6), and none of these cards' rulings names a
   shuffler.
+- gaps-inventory: where "that many plus one" (Hardened Scales) goes when several players put counters of one kind on
+  an entering permanent (tribute) and an effect that depends on who puts them also applies (an opponent's Vorinclex,
+  Monstrous Raider halving one part): the first part, its controller's (`Game::replace_later_entering_counters`;
+  recorded in `entering-counter-modifiers-after-enters-with`, the user's accepted deviation); with effects that add or
+  double, every choice gives the same total. No rule or ruling covers it.
 
 ### Cleanup (dead code named by mutation reports)
 

@@ -58,6 +58,7 @@ fn thirty_four_hardened_scales_each_add_a_counter() {
 #[test]
 fn three_hundred_hardened_scales_each_add_a_counter() {
     cr!("614.5", "616.1f");
+    interp!("replacement-chain-step-bound");
     ruling!(
         "Hardened Scales",
         "Each additional Hardened Scales you control will increase the number of +1/+1 counters placed on a creature you control by one."
