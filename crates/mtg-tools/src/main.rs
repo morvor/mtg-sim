@@ -1285,7 +1285,11 @@ fn manual_list(args: &[String]) {
             .filter_map(|l| {
                 let cells: Vec<&str> = l.split(" | ").collect();
                 let first = cells.first()?.strip_prefix("| ")?;
-                (first == card && cells.len() >= 3).then(|| cells[2].trim().to_string())
+                let g = cells.get(2)?.trim();
+                let is_group = g.len() >= 2
+                    && g.starts_with('G')
+                    && g[1..].chars().all(|c| c.is_ascii_digit());
+                (first == card && is_group).then(|| g.to_string())
             })
             .next()
             .unwrap_or_else(|| "?".into())
