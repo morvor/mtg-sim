@@ -37,6 +37,7 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
 | 12. `gap-rule-statics` | G14 Rule-modifying statics the engine has no representation for |
 | 13. `gap-combat` | G17 Combat declarations and as-though permissions |
 | 14. `gap-variants-misc` | G26 Grand Melee and range-of-influence fidelity, G27 Commander eligibility ignores abilities that work outside the game, G33 Ante: anteing a permanent and exchanging ownership, G32 Small rules-fidelity bugs |
+| gaps-inventory (Dec 2) | GI01–GI30: the confirmed gaps recorded since Nov 10, in "Inventory since Nov 10" below (GI01–GI06 on verified cards, fixed first) |
 
 ## 1. gap-effect-language: Effect language: open-ended repetition and tokens with value-defined power/toughness
 
@@ -736,6 +737,8 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   targets the order matters). Cards: Display of Power, Thousand-Year Storm (copies with different targets),
   Gogo, Mister Fantastic. Fix: create all copies, then ask for their relative order (the copy-for-each-target
   path already does). Size S.
+  Fixed (marked by gaps-inventory, Dec 2): the controller orders them; `tests/cr/r405_copies_order.rs`,
+  `tests/cards/copies_ordered.rs`.
 - A meld trigger on a copy of a meld card does nothing: `MELD_PAIR_CONDITION` (merge.rs:806-809) is false
   unless a real meld pair resolves, but the instruction "exile them, then meld them" should still exile both
   and leave them in exile (CR 701.42b-c: objects that can't be melded stay where they are, i.e. exiled).
@@ -1022,6 +1025,374 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   per-object source's mana is planned without the replacement effects and triggered mana abilities
   of tapping it; "Add one mana of each of two different colors" (`ManaProduction::DistinctColors`)
   is planned as units of any colors, the same color twice included.
+
+### Handed over by register-sweep-2 (Dec 2): plain bugs its sweep found, not fixed there
+
+Work item register-sweep-2 read every "Remaining", "Noticed", "Latent" and "For the user" passage
+written since Nov 10 (report: docs/agents/reports/register-sweep-2.md). Differences the CR, the
+Oracle text or a ruling settles plainly are bugs, not readings; these were too large for that item
+or have no card to test them with, and gaps-inventory (running in parallel) may merge them with its
+own entries. The latent ones from docs/MUTATION.md's "Latent, not fixed" lists and the yield rows
+(simultaneous.rs L1–L4, L6, L7; permissions.rs' static permission identified by its source and
+`choose_cast_permission`'s default; triggers.rs L4, C1's `FirstTimeEachTurn` form and C5's
+referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with Bunnies and Sacred
+Boon) are gaps-inventory's own sweep and aren't repeated here. Not gaps: triggers.rs L1 and L3,
+which gaps-inventory's brief lists with L4, are judgment calls (docs/MUTATION.md calls them so),
+registered by register-sweep-2 as provisional readings of the engine as it is,
+`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`;
+they wait for the user, not for a fix (their tests pin today's behavior).
+
+- **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
+  "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were
+  mana of any type to pay that spell's mana cost. (Additional costs are still paid normally.)"
+  CR 107.4f: "Phyrexian mana symbols are colored mana symbols: {W/P} is white, ... A Phyrexian mana
+  symbol represents a cost that can be paid either with one mana of its color or by paying 2 life.
+  ..."; 609.4b: "If an effect allows a player to spend mana “as though it were mana of any [type or
+  color],” this affects only how the player may pay a cost. It doesn't change that cost, and it
+  doesn't change what mana was actually spent to pay that cost. ..." So with the permission any mana
+  pays a Phyrexian symbol of the spell's mana cost (as mana of its color), and 2 life still does.
+  Engine now: `cards/north_star.rs` (`convertible`) turns colored, hybrid and colorless symbols into
+  generic mana but leaves Phyrexian ones as they are ("the engine has no symbol for 'one mana of any
+  type or 2 life'", disclosed in register entry `one-spell-spend-permission`), so a {W/P} symbol can
+  be paid only with white mana or 2 life. Repro: North Star's permission, a spell with {W/P} in its
+  mana cost, only red mana and 1 life: the cast isn't offered. Needs a symbol (or a payment rule) for
+  "one mana of any type, or 2 life". Size S–M.
+- **A per-player required target that must differ from another required target** (no card; work
+  item ruling-conflicts-7's "Remaining gaps", Nov 12): `stack::required_slots` leaves per-player
+  slots out of the check that a spell's required targets can be chosen together (CR 601.2c: "... The
+  same target can't be chosen multiple times for any one instance of the word “target” on the
+  spell. ..."; 115.3), so a spell with "for each opponent, target creature that player controls"
+  and "another target creature" in the same instruction would be offered when only one creature can
+  be chosen for both, and then reversed (CR 733.1). No card has the shape.
+- **CR 510.4 for a creature with first strike joining combat after the first-strike damage step**
+  (no card; work item engine-audit-1's combat area, yield row of Nov 13): "... The only creatures that
+  assign combat damage in that step are the remaining attackers and blockers that had neither first
+  strike nor double strike as the first combat damage step began, as well as the remaining attackers
+  and blockers that currently have double strike. ..." An existing creature that had first strike as
+  the first step began and becomes an attacking or blocking creature afterwards assigns no damage in
+  the second step; the audit found the engine doesn't check that (it looks at whether the creature
+  dealt first-strike damage). No card makes an existing creature attack or block after the
+  first-strike step.
+- **State-based actions performed before the check's zone changes, and destroy replacements executed
+  before them** (no realistic case; work item engine-audit-1's sba-copy area, yield row of Nov 12).
+  CR 704.3: "... performs all applicable state-based actions simultaneously as a single event. ..."
+  The engine performs some state-based actions before the zone changes of the same check (dungeon
+  completion, daybound's day and transform, the space sculptor, battle protectors, "start your
+  engines!" speed, archenemy and planechase), which could change last known information (Gomif, Fast
+  Racer's power is its controller's speed, seen only if it dies in the check that first gives that
+  player speed), and executes destroy replacements (regeneration, umbra armor) before the check's
+  moves, so the Aura umbra armor destroys leaves as a separate event.
+- **Delayed triggered abilities aren't stamped with the events seen as they triggered** (no card;
+  work item ruling-conflicts-12's "Noticed", Nov 19): `Game::seen_as_triggered` stamps the pending
+  triggers `detect_triggers` and `check_batch_triggers` create, not `delayed_pending`'s, so a delayed
+  ability with an "if it's the first time ... this turn" condition would count this turn's events as
+  it resolves, against register entry `first-time-is-about-the-trigger-event` (decided by the user,
+  Nov 20). No delayed ability has such a condition.
+- **Two chosen values in one effect share one choice** (no card; work item user-decisions-nov10's
+  review, yield row of Nov 10: "two OfChosen values in one effect would share one choice").
+- **Grand Melee's simultaneous turns keep separate event lists, which "for as long as" periods'
+  positions don't tell apart** (work item ruling-research-1's "Remaining gaps", Nov 20; with G26).
+- **Myr Welder with two Unstable Amulets imprinted** (work item mutation-2's permissions.rs run, Nov
+  20, "found and not fixed"): ending one Amulet ability's permissions ends the other's, since grants
+  are told apart by source object only (CR 607.1c, 607.5). Fixed by small-fixes-5 before this list
+  was written (docs/MUTATION.md: `PlayTerms::given_by_link`, register `until-another-per-ability-instance`,
+  `tests/cr/r607_005_until_another_instances.rs`; gaps-inventory's GI28).
+
+---
+
+## Inventory since Nov 10 (gaps-inventory, Dec 2)
+
+Swept (work item gaps-inventory): finish-line-review-1's C9 list (items 1–7 and its "Possible" paragraph), the
+"Remaining", "Left", "Not done", "Latent, not fixed", "Still not planned" and "Residual" passages of the items and
+docs/MUTATION.md sections written since Nov 10, the docs/agents/yield.tsv rows since Nov 10, and
+docs/rulings-uncovered.tsv. A **confirmed gap** is the engine doing something the CR, the Oracle text or a ruling
+settles differently; a difference that is a reading of a silent or ambiguous rule is listed under "Readings" (for
+register-sweep-2), dead code under "Cleanup". Tiers are from docs/verified-cards.tsv (base `ef540ad`). Ids GI01–GI30
+are this section's; "open" means not fixed when this inventory was written (fixes are marked on the entry).
+
+### Confirmed gaps on verified cards (fixed first)
+
+- **GI01. Uphill Battle reads the entering controller, not who played the creature.** Oracle: "Creatures played by
+  your opponents enter tapped." CR 701.18b: "To play a card means to play that card as a land or to cast that card
+  as a spell, whichever is appropriate." The compiled replacement (`etb_replacement_grammar.rs`,
+  `s_played_enter_tapped`) filters the entering creature by `ControlledBy(Opponent)` as it would exist on the
+  battlefield, so a creature an opponent cast that enters under Uphill Battle's controller (Gather Specimens: "If a
+  creature would enter the battlefield under an opponent's control this turn, it enters under your control
+  instead."; Xantcha, Sleeper Agent: "Xantcha enters under the control of an opponent of your choice.") doesn't
+  enter tapped, and one Uphill Battle's controller cast that enters under an opponent's control does. Repro: P1
+  controls Uphill Battle; P0 casts Xantcha choosing P1: it enters untapped under P1 (expected tapped: P0 played it).
+  Cards: Uphill Battle (verified); Gather Specimens, Xantcha (compiled). Source: engine-audit-1/replacement's
+  "Remaining" (yield row, Nov 12); C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** the condition is on the player who played it, not the entering controller: a
+  resolving creature spell's caster (`Filter::CastBy`, so a spell whose control changed on the stack, Aethersnatch,
+  was still played by its caster; the implementer's first fix read the spell's controller as it resolves, the review
+  made it exact and dropped its provisional deviation) or the player playing the land (the event's player). Tests:
+  `tests/cr/r701_018b_played_by.rs`; `tests/cr/r614_012_land_played_from_another_players_graveyard.rs` keeps its
+  614.12 check of the entering land's controller with Frozen Aether.
+- **GI02. The Mimeoplasm's "enters as a copy" is ordered as an ordinary replacement (616.1e), not a copy effect
+  (616.1c).** CR 616.1c: "If any of the replacement and/or prevention effects would cause an object to become a copy
+  of another object as it enters the battlefield, one of them must be chosen. If not, proceed to rule 616.1d."
+  Essence of the Wild's ruling (2011-09-22): "Replacement effects that modify how a creature enters are applied in
+  the following order: first control-changing effects (such as Gather Specimens), then copy effects (such as the
+  abilities of Essence of the Wild and Clone), then all other effects." The hand-written ability
+  (`cards/the_mimeoplasm.rs`) is an `AsEnters(Custom)` effect, which `replacement.rs` `repl_class` ranks 4 (616.1e),
+  so an "enters with" effect of another permanent can be applied first: with Metallic Mimic naming Ooze, The
+  Mimeoplasm entering as a copy of Grizzly Bears can be given the Mimic's counter (Metallic Mimic's ruling,
+  2017-02-09: "It won't get a +1/+1 counter if it enters the battlefield as a copy of a non-Shapeshifter ..."), and
+  Essence of the Wild's copy effect always comes first, so The Mimeoplasm can't exile two cards and get the counters
+  before becoming an Essence. Cards: The Mimeoplasm (verified). Source: engine-audit-1/replacement's "Remaining";
+  C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** `KeywordRules::custom_effect_enters_as_copy` (The Mimeoplasm's custom effect
+  says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c): with Essence of the Wild, its
+  controller chooses either copy effect first (The Mimeoplasm's first: an Essence with the counters). Tests:
+  `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
+- **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
+  `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
+  (CR 122.6a: "If an object enters the battlefield with counters on it, the effect causing the object to be given
+  counters may specify which player puts those counters on it. ..."), and replaces each part as its own event, so a
+  tribute creature whose tribute is paid (CR 702.104a: "That player may put an additional N +1/+1 counters on it as
+  it enters.") entering with other +1/+1 counters (Master Biomancer, riot, Metallic Mimic) gets one more counter from
+  Hardened Scales for each player. Hardened Scales' ruling (2023-09-01): "If a creature you control would enter the
+  battlefield with a number of +1/+1 counters on it, it enters with that many plus one instead."; CR 614.5: "A
+  replacement effect doesn't invoke itself repeatedly; it gets only one opportunity to affect an event or any
+  modified events that may replace that event." Recorded in the deviation
+  `entering-counter-modifiers-after-enters-with` ("accepted for now, to be fixed later", the user, Nov 12) as
+  "Counters of one kind that different players put (tribute's opponent, CR 122.6a) are separate events, so Hardened
+  Scales adds one to each." Cards: Hardened Scales (verified), every tribute creature with another "enters with"
+  +1/+1 effect. Source: engine-audit-1/replacement's "Remaining"; C9 item 5.
+  **Fixed (gaps-inventory, Dec 2):** a later player's part of a kind already proposed is replaced with the effects
+  that add to the number ("that many plus one") which could apply to the first part left out
+  (`Game::replace_later_entering_counters`), so Hardened Scales adds one in all; the parts stay apart for the effects
+  that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
+  `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
+- **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
+  Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
+  while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
+  left must assign its damage to its blockers. CR 510.1b: "An unblocked creature assigns its combat damage to the
+  player, planeswalker, or battle it's attacking. If it isn't currently attacking anything (if, for example, it was
+  attacking a planeswalker that has left the battlefield), it assigns no combat damage." Taken as though unblocked,
+  it assigns none: a choice the card gives (the blockers are dealt no damage). Thorn Elemental's ruling
+  (2018-04-27): "When assigning combat damage, you choose whether you want to assign all damage to blocking
+  creatures, or if you want to assign all of it to the player or planeswalker this creature is attacking." Cards:
+  Thorn Elemental (verified), and every other "as though it weren't blocked" source
+  (`kw/assign_as_though_unblocked.rs`). Source: engine-audit-1/combat's "Remaining"
+  (Nov 13); C9 item 6.
+  **Fixed (gaps-inventory, Dec 2):** asked whenever it's blocked, attacking something or not: as though unblocked, it
+  then assigns nothing. The implementer's fix skipped the question when no creature blocked it anymore either (both
+  answers assign nothing), against the decided policy `questions-only-for-a-choice` ("With two or more it asks, even
+  when every option leads to the same result"); the review asks then too. Tests:
+  `tests/cr/r510_001b_as_though_unblocked_attacking_nothing.rs`.
+- **GI05. Word of Command: the controller can't choose which lands get tapped.** Ruling (2009-10-01): "You do get
+  to choose which lands get tapped. You can make them choose an optional mana generating ability of the land that
+  they tap, such as making them tap and sacrifice the land instead of just tap it." The card played during the
+  resolution is paid by the automatic payment (`mana_abilities.rs`), with no decision; a player chooses mana
+  abilities only by activating them with priority, which no one has during the resolution. CR 601.2g: "If the total
+  cost includes a mana payment, the player then has a chance to activate mana abilities (see rule 605, "Mana
+  Abilities")." Cards: Word of Command (verified). Source: docs/rulings-uncovered.tsv (rulings-P115); C9 item 3.
+  **Fixed (gaps-inventory, Dec 2):** before the chosen card (not a land) is played, the controller picks the player's
+  lands one at a time and which mana ability of each (`player_control::choose_lands_to_tap`); none picked pays the
+  rest automatically. The lands-only mana restriction now follows the card onto the stack (`CARD_BEING_PLAYED`).
+  Activations that leave the card unable to be cast are reversed with the attempt and the card is paid
+  automatically (review: Karplusan Forest's {C} and a Mountain's {R} kept Grizzly Bears in hand, lands tapped, against
+  the ruling "You must order your opponent to play the chosen card if it is possible to do so."; CR 601.2, 733.1).
+  Register `word-of-command-lands-chosen-before-the-card-is-played` (provisional: the activations come just before
+  the cast rather than at 601.2g). Tests: `tests/rulings/r_p115_word_of_command.rs`; the ruling is now cited and
+  removed from docs/rulings-uncovered.tsv.
+- **GI06. Green Sun's Zenith: no record of who shuffles.** Ruling (2016-06-08): "If you own Green Sun's Zenith, but
+  an opponent casts it (due to Knowledge Pool's effect, for example), that opponent searches their library for an
+  appropriate creature card, then shuffles that library. That opponent then shuffles Green Sun's Zenith into your
+  library. You won't shuffle any library in this case." `Event::Shuffled { player }` records only whose library was
+  shuffled (`game.rs` `shuffle_library`), and "shuffle their library" triggers (Psychogenic Probe: "Whenever a spell
+  or ability causes a player to shuffle their library, this artifact deals 2 damage to that player.") read it as
+  that player shuffling: P0's Psychogenic Probe deals P0 2 damage when an opponent shuffles P0's Green Sun's Zenith
+  into P0's library. The same holds for every "shuffle [object] into its owner's library" instruction its controller
+  performs on another player's card (the Zeniths, the Beacons, Omen spells: "If a spell is cast as an Omen, its
+  controller shuffles it into its owner's library ...", 2025-04-04). Cards: Green Sun's Zenith (verified), Psychogenic
+  Probe (verified), Cosi's Trickster, Psychic Surgery, Widespread Panic. Source: docs/rulings-uncovered.tsv
+  (rulings-P168; its ruling is cited by `tests/rulings/r_residue_misc_2b_control.rs`, which can't check the last
+  sentence); C9 item 4.
+  **Fixed (gaps-inventory, Dec 2):** "shuffle [object] into its owner's library" (`Effect::ShuffleInto`) is shuffled by
+  its controller (`shuffle_rules::shuffle_into`'s `by`, `Game::shuffle_library_by`); another player's library shuffled
+  so is `Event::ShuffledByAnother`, which no "shuffles their library" trigger sees. Register
+  `shuffle-into-owners-library-by-the-instructions-player`. Tests: `tests/rulings/r_residue_misc_2b_control.rs`. A
+  resolving Omen spell another player controls is shuffled in by its controller too (review; CR 720.3d: "As an Omen
+  spell resolves, its controller shuffles it into its owner's library ..."; `actions.rs` `shuffled_by`;
+  `tests/cr/r720_omen_cards.rs`). Left: Teferi, Temporal Pilgrim's "they shuffle each nonland permanent they control
+  into its owner's library" (compiled) is each owner's shuffle, where the named player shuffles another owner's library
+  for a permanent they control but don't own (`Effect::ShuffleIntoLibrary` has no shuffler apart from the library's
+  player); the "shuffle it into its owner's library instead" replacement effects (Darksteel Colossus, ...) are a
+  reading, under "Readings" below.
+
+### Confirmed gaps on compiled and round-trip cards
+
+- **GI07. Tempt with Bunnies' "for each" part made of two actions is performed per player.** The user's decision
+  `for-each-tokens-counters-life-one-event` (Nov 20: "One event, in every shape: the same tokens one instruction
+  creates for one player are one creation", the tempting offers' part for you included, against the reading of their
+  rulings, 2024-07-26 for Tempt with Bunnies: "Then the effect happens again for you a number of times equal to the
+  number of opponents who accepted."). The part ("you draw a card and you create a 1/1 white Rabbit creature token")
+  compiles to one sequence repeated per accepting opponent, each pass its own token creation (Anointed Procession,
+  Peregrin Took apply once per pass), where a single-action part is one event (Tempt with Glory's counters, as the
+  entry says) and Seize the Spotlight's two instructions make one creation. Cards: Tempt with Bunnies (compiled). Source: G32
+  (small-fixes-3's "Left"); C9 item 7. Open.
+- **GI08. Token copies of several objects are one creation per kind.** small-fixes-3's "Left": "token copies of
+  several objects are still one creation per kind" (one instruction, one event: register
+  `for-each-tokens-counters-life-one-event`, provisional, and `copy-for-each-one-copy-event`). Not re-checked here.
+  Source: G32; C9 item 7. Open.
+- **GI09. Sacred Boon compiles one delayed trigger per point of damage prevented.** Oracle: "At the beginning of the
+  next end step, put a +0/+1 counter on that creature for each 1 damage prevented this way." One delayed triggered
+  ability puts all the counters (one event); the compiled form makes one delayed trigger per point, each putting one
+  counter (Hardened Scales adds one to each). Cards: Sacred Boon (compiled). Source: G32 (small-fixes-3's review);
+  C9 item 7. Open.
+- **GI10. Kathril, Aspect Warper: no keyword counters for hexproof variants.** Ruling (2020-06-23): "If cards in your
+  graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a
+  counter of each variant kind will be put onto a creature." Keyword counters exist only for the kinds CR 122.1b
+  lists (`layers.rs` `KEYWORD_COUNTERS`), and the compiled check `HasKeyword(Hexproof)` matches any variant, so one
+  hexproof counter is put. Cards: Kathril (compiled). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+- **GI11. Henzie "Toolbox" Torre: a modal double-faced card's back face can't be cast with the blitz Henzie grants.**
+  Ruling (2022-04-29): "If the back face of a modal double-faced card is a creature with mana value 4 or greater, you
+  may cast it using the blitz ability granted by Henzie." A spell is cast with one `CastMethod`, and the back face is
+  `CastMethod::Half`. Cards: Henzie (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+- **GI12. Tolarian Contempt: other players aren't told top or bottom.** Ruling (2023-05-12): "Every player gets to
+  know whether a card is going to the top or bottom of any library." The owner's choice is a `ChooseOption` only that
+  player sees; neither `Event::ZoneChange` nor mtg-api's event feed records a library position. Cards: Tolarian
+  Contempt (round-trip). Source: docs/rulings-uncovered.tsv; C9 item 3. Open.
+- **GI13. C1's `FirstTimeEachTurn` form** (mutation-2/triggers half 1, "Latent, not fixed"): "the first time [A] or
+  [one or more B] ... each turn" wraps the `AnyOf` whole, so its batched alternative never triggers (CR 603.2c). No
+  card. Open.
+- **GI14. C5's referenced-records case** (mutation-2/trigger_timing.rs, compiler fix C5): a damage text whose
+  pronoun records are referred to keeps them among the instructions `join_instructions` reads, so "deals A and B"
+  sentences of such a text can still be split into two damage events (or separate sentences merged), against CR
+  608.2c. No card found. Open.
+- **GI15. triggers.rs L4** (mutation-2/triggers half 1): `trigger_in_range`'s exemption for combat conditions
+  (`range-combat-trigger-events`) covers only bare `Attacks`, `Blocks`, `BecomesBlocked` and
+  `BlocksOrBecomesBlocked`, not wrapped ones ("attacks alone", "enters or attacks"), so under limited range of
+  influence (CR 801.7) those are range-checked as ordinary events. Open.
+- **GI16. simultaneous.rs L1–L4, L6, L7** (mutation-2/simultaneous, "Not engine bugs, or not fixed"; no card reaches
+  them): a part's "that many" detected by a change of value (L1, L2); two parts planning the same damage counting both
+  events (L3); the planned `Exile` skipping checks `Game::exec`'s makes (L4); a mixed instruction's first process
+  sharing the single actions' batch (L6); "dealt damage this way" and "excess damage" not combined across players
+  (L7). Open.
+- **GI17. replacement.rs latent, no card** (mutation-2/replacement, batch 4): `with_hypothetical_entry` keeps the
+  counters the object had in its previous zone (CR 122.2, 400.7); the hypothetical face-down permanent's
+  characteristics as a layer 4–7 effect rather than layer 1b; keyword counters' timestamps in the hypothetical
+  permanent; and the replacement step bound (4,097 effects on one event, against CR 616.1f). Open.
+- **GI18. replacement audit: entry effects matched as zone changes to the battlefield see the card where it is**
+  (engine-audit-1/replacement's "Remaining"), not as it would exist on the battlefield (CR 614.12). No card found.
+  Open.
+- **GI19. sba-copy audit** ("Remaining", Nov 12; no realistic case found): state-based actions performed before the
+  check's zone changes (dungeon completion, daybound, space sculptor, battle protectors, speed, archenemy,
+  planechase) could change last known information (CR 704.3: "... then performs all applicable state-based actions
+  simultaneously as a single event."); destroy replacements run before the check's moves. Open (also in
+  register-sweep-2's hand-over above). Not gaps, by register-sweep-2: legends with several names grouped transitively
+  is the registered reading `legend-rule-groups-shared-names-transitively` (provisional); a copy of a spell keeping
+  the zone the original was cast from is no difference (every reader checks that it was cast).
+- **GI20. combat audit** ("Remaining", Nov 13): CR 510.4 for an existing creature gaining first strike after the
+  first-strike step (no card; also in register-sweep-2's hand-over above). Open. The requirement-search budget for
+  boards of many different creatures is the registered `requirement-search-budget` (provisional).
+- **GI21. ruling-conflicts-12's "Remaining"**, settled by register-sweep-2 as readings, not gaps: the player orders
+  permanents entering together, not single effects, and is asked only when the order can matter (the user's decided
+  `simultaneous-entries-ordered-by-controller` covers both); the order across permanents whose would-be controller an
+  effect changes is the registered `entry-order-chosen-before-control-changes` (provisional); Stalwart Successor's is
+  wording only (round trip). Its "Noticed" (delayed triggers not stamped for `first-time-is-about-the-trigger-event`,
+  no card) is a gap: in register-sweep-2's hand-over above.
+- **GI22. ruling-research-1's "Remaining"**: reflexive, delayed and state triggers start their "for as long as"
+  period as they're put on the stack (their trigger time isn't recorded); conditions about other objects are checked
+  at recomputations only; a copy's conditions about a new target are first checked with the original's targets;
+  Grand Melee's simultaneous turns keep separate event lists (also in register-sweep-2's hand-over above). Open.
+- **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap; also in
+  register-sweep-2's hand-over above). No card. Open.
+- **Not swept here, found by register-sweep-2** (its hand-over above, landed the same day): North Star's permission
+  can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
+  per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
+  no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open.
+- **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
+  who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
+  the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
+  process-wide counters, so two runs of one game differ); and the user's call `ruling-conflicts-14` (Divergent
+  Transformations' rulings against CR 608.2e). Open.
+
+### Left for a gaps-fixes-1 item (gaps-inventory, Dec 2)
+
+In this order (supported cards first; each needs a regression test citing its rule or ruling):
+0. North Star and Phyrexian mana symbols (verified; register-sweep-2's hand-over above).
+1. GI06's leftover: Teferi, Temporal Pilgrim's "Then they shuffle each nonland permanent they control into its
+   owner's library" (compiled), shuffled by each owner rather than by the target opponent (the Omen case is fixed).
+2. GI09 Sacred Boon's one delayed trigger (compiled), GI07 Tempt with Bunnies' per-player part (compiled), GI08 token
+   copies of several objects (re-check first).
+3. GI10 Kathril's hexproof-variant counters, GI11 Henzie's blitz on a modal double-faced card's back face, GI12
+   Tolarian Contempt's top-or-bottom announcement (each "not a small fix" by its rulings item).
+4. The latent ones with no card: GI13 (C1's `FirstTimeEachTurn` form), GI14 (C5's referenced records), GI15 (L4),
+   GI16 (simultaneous.rs L1–L4, L6, L7), GI17 (replacement.rs batch 4), GI18–GI20, GI22, GI23, permissions.rs' two
+   (register-sweep-2 counts them as gaps: under "Readings" below), and register-sweep-2's per-player required target
+   and delayed-trigger stamps.
+5. The cleanup list below, after the triggers.rs half-2 mutation run (deleting code in triggers.rs now would move the
+   mutants that run is measuring).
+
+### Fixed since Nov 10 (marked here; details in the items)
+
+- **GI24. The payment planner and repeatable mana abilities**: fixed by small-fixes-7 and small-fixes-8 (the entry
+  "Residual: a repeatable mana ability is planned at most once per payment" above). What small-fixes-8 left (a chain
+  of consumers in another order than `exec_key`'s; an object tapped for one planned cost and sacrificed for a later
+  one; "Add one mana of each of two different colors" planned as any colors; per-object sources planned without the
+  replacement effects and triggered mana abilities of tapping them; the castable list's convoke and restricted-mana
+  optimism, `castability-is-optimistic`): open, under that entry.
+- **GI25. "At the beginning of the next turn's upkeep"** compiled like "the next upkeep" (57 cards, 40 verified:
+  Heal, Portent, Urza's Bauble, ...): fixed by small-fixes-7 (a delayed trigger of its own;
+  `tests/cr/r603_007b_next_turns_upkeep.rs`; register `next-turns-upkeep-is-the-next-turns-first`, provisional).
+- **GI26. G32's copy-ordering bullet** (several spell copies stacked in a fixed order, CR 405.3): fixed;
+  `tests/cr/r405_copies_order.rs`, `tests/cards/copies_ordered.rs`.
+- **GI27. Helm of Obedience's process ending on a shuffled-back card** (decision-audit-1): fixed by small-fixes-3.
+  The entering-permanents snapshot adding back a face-down source's effect (Grumgully under Ixidron with Rescuer
+  Sphinx; decision-audit-1): fixed by user-decisions-nov20b (`tests/cr/r614_012_effects_of_a_permanent_that_leaves.rs`).
+- **GI28. Omniscience with a card's own "flash if you pay {2} more"** (Rout; mutation-2/permissions) and **Myr
+  Welder with two Unstable Amulets** (CR 607.5): fixed by small-fixes-5 (`tests/cr/r607_005_until_another_instances.rs`);
+  the hashed links by gaps-residual-2.
+- **GI29. Seat-symmetry games 175 and 405** (gaps-residual-2's "Found, not fixed"): fixed by small-fixes-6.
+- **GI30. roundtrip-pairs-6's Rakdos, the Showstopper and Counterbalance**: fixed by that item.
+
+Not a fix for now: Invoke the Firemind's X announced before its modes (docs/rulings-uncovered.tsv; CR 601.2b) is the
+deviation `x-announced-before-modes`, which the user kept as documented (call 37, Nov 20, "Revisit later").
+Out of scope or not settable up: Tenacious Pup (digital-only), Clown Car's and Attempted Murder's infinite X, Drop
+Tower's Grand Marshal Macie, Lore Seeker's Agent of Acquisitions (docs/DEFERRED.md), Comet, Stellar Pup (no supported
+card sets it up).
+
+### Readings (for register-sweep-2, not registered here)
+
+register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
+Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card).
+
+- triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
+  permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
+  `phase-out-look-back-includes-attachments`.
+- triggers.rs L3: a battle entering under limited range of influence counts its controller as a party of the event,
+  though CR 801.2d puts it in range through its protector. Registered: `entering-event-includes-its-controller-for-range`.
+- zones-lki audit: a phased-out source's characteristics aren't frozen as it phased out (recorded limitation of
+  `phased-out-source-still-acts`, decided; on the "Revisit later" list).
+- triggers audit: Jailbreak's reflexive "When that permanent enters" isn't caused by the ability
+  (`ability-triggered-cause-is-the-event`, decided, recorded limitation).
+- permissions.rs: a static permission's use identified only by its source (way 0); `choose_cast_permission`'s
+  default for a group mixing the card's own way with effects' is option 0 (no card after small-fixes-5). Latent gaps
+  (register-sweep-2).
+- ruling-conflicts-12 Q2: an effect whose source an earlier-applied effect changes without leaving stops applying
+  (616.1f; Ixidron turning Grumgully face down; Rhythm of the Wild's ruling speaks only of leaving). Covered by
+  `simultaneous-entries-ordered-by-controller` (decided).
+- gaps-inventory review: who shuffles for a replacement effect's "reveal ~ and shuffle it into its owner's library
+  instead" (Darksteel Colossus, Blightsteel Colossus, Progenitus, Legacy Weapon, Nexus of Fate) when the effect's
+  controller isn't the owner (a stolen Darksteel Colossus sacrificed or destroyed): the engine has the owner shuffle
+  (`LibraryPosition::Shuffled` moves other than a resolving spell's), where
+  `shuffle-into-owners-library-by-the-instructions-player` would have the effect's controller shuffle; no rule or
+  ruling says who performs a replacement effect's modified event (614.6), and none of these cards' rulings names a
+  shuffler.
+- gaps-inventory: where "that many plus one" (Hardened Scales) goes when several players put counters of one kind on
+  an entering permanent (tribute) and an effect that depends on who puts them also applies (an opponent's Vorinclex,
+  Monstrous Raider halving one part): the first part, its controller's (`Game::replace_later_entering_counters`;
+  recorded in `entering-counter-modifiers-after-enters-with`, the user's accepted deviation); with effects that add or
+  double, every choice gives the same total. No rule or ruling covers it.
+
+### Cleanup (dead code named by mutation reports)
+
+- triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
+  `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`).
 
 ---
 

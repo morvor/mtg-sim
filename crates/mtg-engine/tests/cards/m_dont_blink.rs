@@ -5,7 +5,7 @@ use mtg_engine::*;
 
 #[test]
 fn creatures_entering_from_exile_are_shuffled_into_their_libraries() {
-    cr!("614.1c");
+    cr!("614.1a");
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Island", 2);
@@ -27,7 +27,7 @@ fn creatures_entering_from_exile_are_shuffled_into_their_libraries() {
 
 #[test]
 fn creature_spells_cast_from_exile_too() {
-    cr!("614.1c");
+    cr!("614.1a");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Don't Blink");
@@ -43,7 +43,7 @@ fn creature_spells_cast_from_exile_too() {
 
 #[test]
 fn a_creature_spell_cast_from_exile_is_shuffled_in() {
-    cr!("614.1c", "608.3");
+    cr!("614.1a", "608.3");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Don't Blink");

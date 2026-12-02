@@ -15,6 +15,7 @@ fn its_copies_keep_its_own_color_and_the_upkeep_ability() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
+    let angel = t.battlefield(P1, "Serra Angel");
     t.lands(P0, "Island", 5);
     let dopp = t.hand(P0, "Vesuvan Doppelganger");
     t.answer_yes(P0, true);
@@ -28,17 +29,21 @@ fn its_copies_keep_its_own_color_and_the_upkeep_ability() {
     assert_eq!(t.g.mana_value_of(dopp), 2);
     assert_eq!(t.pt(dopp), (2, 2));
     // At the beginning of its controller's upkeep it may become a copy of Hill Giant,
-    // still blue and still with the ability.
-    for _ in 0..2 {
+    // still blue and still with the ability; at the next one, by that ability, a copy of
+    // the white Serra Angel, still blue.
+    for (target, name, pt) in [
+        (giant, "Hill Giant", (3, 3)),
+        (angel, "Serra Angel", (4, 4)),
+    ] {
         t.answer_yes(P0, true);
-        t.answer_targets(P0, &[Entity::Object(giant)]);
+        t.answer_targets(P0, &[Entity::Object(target)]);
         t.advance_to(P1, Step::Upkeep);
         t.advance_to(P0, Step::Upkeep);
         t.resolve_all();
         let o = t.obj_now(dopp);
-        assert_eq!(o.chars.name.as_str(), "Hill Giant");
+        assert_eq!(o.chars.name.as_str(), name);
         assert_eq!(o.chars.colors, ColorSet::single(Color::Blue));
-        assert_eq!(t.pt(dopp), (3, 3));
+        assert_eq!(t.pt(dopp), pt);
     }
 }
 
