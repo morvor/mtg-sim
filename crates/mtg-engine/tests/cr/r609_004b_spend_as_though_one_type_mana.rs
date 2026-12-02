@@ -4,7 +4,10 @@
 //! be spent as though it were another (Sunglasses of Urza: "You may spend white mana as
 //! though it were red mana."): the Lotus is made as the one color that may be spent as every
 //! symbol planned for it, and a source that makes one of several types is asked for the type
-//! that pays, not the type it's spent as.
+//! that pays, not the type it's spent as. Mana is spent as though it were another type only
+//! where it has to be: a source that can make the type a symbol asks for makes that type, as
+//! it would without the as-though effect (609.4b doesn't change what mana was spent, and a
+//! spell can tell the difference).
 
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::ManaType;
@@ -79,4 +82,66 @@ fn a_dual_land_planned_to_pay_red_with_sunglasses_of_urza_is_tapped_for_white() 
         d,
         Decision::ChooseOption { prompt, .. } if prompt == "Choose mana type"
     )));
+}
+
+#[test]
+fn mana_is_spent_as_though_it_were_another_type_only_where_it_has_to_be() {
+    cr!("609.4b", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    // Under Sunglasses of Urza, Birds of Paradise ("{T}: Add one mana of any color.") pays
+    // Firespout's {R/G} with red mana, not with white spent as though it were red: Firespout
+    // ({2}{R/G}: "... deals 3 damage to each creature without flying if {R} was spent to
+    // cast this spell and 3 damage to each creature with flying if {G} was spent to cast
+    // this spell.") sees the red, and only the red.
+    let mut t = main_phase();
+    t.battlefield(P0, "Sunglasses of Urza");
+    let birds = t.battlefield(P0, "Birds of Paradise");
+    t.lands(P0, "Wastes", 2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let spout = t.hand(P0, "Firespout");
+    t.g.recompute();
+    t.cast(P0, spout).go();
+    assert!(t.g.obj(t.g.current(birds)).tapped);
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears));
+    assert!(t.on_battlefield(birds));
+    // Gilded Lotus makes {R}{R}{R} for Lightning Bolt, as it would without the Sunglasses,
+    // not {W}{W}{W}.
+    let mut t = main_phase();
+    t.battlefield(P0, "Sunglasses of Urza");
+    t.battlefield(P0, "Gilded Lotus");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.g.recompute();
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    let pool = &t.g.player(P0).mana_pool;
+    assert_eq!((pool.total(), pool.count(ManaType::R)), (2, 2));
+}
+
+#[test]
+fn gilded_lotus_makes_white_mana_for_colored_symbols_under_celestial_dawn() {
+    cr!("609.4b", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    ruling!(
+        "Celestial Dawn",
+        "However, any colored mana may be spent only on the colorless part of costs."
+    );
+    // Celestial Dawn: "You may spend white mana as though it were mana of any color. You may
+    // spend other mana only as though it were colorless mana." Gilded Lotus's one color
+    // pays Coiling Oracle's {G}{U} only as white: green or blue mana would pay only generic
+    // mana.
+    let mut t = main_phase();
+    t.battlefield(P0, "Celestial Dawn");
+    let lotus = t.battlefield(P0, "Gilded Lotus");
+    let oracle = t.hand(P0, "Coiling Oracle");
+    t.g.recompute();
+    assert!(offered(&mut t, P0, oracle));
+    t.cast(P0, oracle).go();
+    assert!(t.g.obj(t.g.current(lotus)).tapped);
+    assert!(t
+        .g
+        .stack
+        .iter()
+        .any(|id| t.g.obj(*id).chars.name.as_str() == "Coiling Oracle"));
+    let pool = &t.g.player(P0).mana_pool;
+    assert_eq!((pool.total(), pool.count(ManaType::W)), (1, 1));
 }

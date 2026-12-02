@@ -2462,8 +2462,19 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
 }
 
 impl Unit {
-    /// The type to make this unit as so that it may be spent as `t` (CR 609.4b).
+    /// The type to make this unit as so that it may be spent as `t` (CR 609.4b): `t` itself
+    /// if it can be made as `t` and spent so, otherwise the first type it could be made as
+    /// that may be spent as `t`. Mana is spent as though it were another type only where
+    /// it has to be: 609.4b doesn't change what mana was actually spent, and a spell can
+    /// tell the difference (Celestial Dawn's ruling; Firespout's "if {R} was spent").
     fn made_as(&self, t: ManaType) -> ManaType {
+        if self
+            .made
+            .iter()
+            .any(|(k, spent)| *k == t && spent.contains(&t))
+        {
+            return t;
+        }
         self.made
             .iter()
             .find(|(_, spent)| spent.contains(&t))
@@ -2795,11 +2806,12 @@ fn solve_payment(
         if planner.in_use[si] == 0 {
             continue;
         }
-        // Each unit is made as a type that may be spent as the type planned for it (CR
-        // 609.4b: white mana spent as though it were red is planned as red, made as white).
-        // Units of one type are all made as the one type that may be spent as each type
-        // planned for them (generic mana they pay takes any), listed first: the ability's
-        // one choice follows the first type (`Game::choose_mana_color`).
+        // Each unit is made as a type that may be spent as the type planned for it, that
+        // type itself where it can be (CR 609.4b: white mana spent as though it were red is
+        // planned as red, made as white; `Unit::made_as`). Units of one type are all made as
+        // the one type that may be spent as each type planned for them (generic mana they
+        // pay takes any; `Planner::one_made`), listed first: the ability's one choice
+        // follows the first type (`Game::choose_mana_color`).
         let kind = planner.one_made(si);
         let mut types: Vec<(bool, ManaType)> = planner
             .assign
@@ -3128,8 +3140,11 @@ impl<'a> Planner<'a> {
             .any(|(_, spent)| spent.contains(&t) && paid.iter().all(|p| spent.contains(p)))
     }
 
-    /// The one type source `si`'s units of one type are made as: the first that may be
-    /// spent as each type they pay as, once they pay a symbol only some types can.
+    /// The one type source `si`'s units of one type are made as, once they pay a symbol
+    /// only some types can: one that may be spent as each type they pay as, the type most
+    /// of them pay as where it can be (mana is spent as though it were another type only
+    /// where it has to be, [`Unit::made_as`]: Gilded Lotus makes {R}{R}{R} for Lightning
+    /// Bolt under Sunglasses of Urza, as without it), otherwise the first.
     fn one_made(&self, si: usize) -> Option<ManaType> {
         let paid = &self.one_paid[si];
         if paid.is_empty() {
@@ -3138,11 +3153,17 @@ impl<'a> Planner<'a> {
         let u = self.source_units[si]
             .iter()
             .find(|&&u| self.units[u].one_type)?;
-        self.units[*u]
-            .made
-            .iter()
-            .find(|(_, spent)| paid.iter().all(|p| spent.contains(p)))
-            .map(|(k, _)| *k)
+        let mut best: Option<(usize, ManaType)> = None;
+        for (k, spent) in &self.units[*u].made {
+            if !paid.iter().all(|p| spent.contains(p)) {
+                continue;
+            }
+            let n = paid.iter().filter(|p| *p == k).count();
+            if best.is_none_or(|(m, _)| n > m) {
+                best = Some((n, *k));
+            }
+        }
+        best.map(|(_, k)| k)
     }
 
     /// Pays with unit `u` as type `t`; `specific`: for a symbol only that type pays (not
@@ -3357,15 +3378,19 @@ impl<'a> Planner<'a> {
         }
         let has = |u: &Unit, t: ManaType| u.types.contains(&t);
         let col = ManaType::from_color;
+        // The types a unit may pay the symbol as: one, or either half of a hybrid symbol.
+        let one = |u: &Unit, t: ManaType| [has(u, t).then_some(t), None];
+        let either =
+            |u: &Unit, a: ManaType, b: ManaType| [has(u, a).then_some(a), has(u, b).then_some(b)];
         let req = self.reqs[i];
         let paid = match req {
-            Req::Colored(c) => self.try_each(i, &|u| has(u, col(c)).then_some(col(c))),
-            Req::Colorless => self.try_each(i, &|u| has(u, ManaType::C).then_some(ManaType::C)),
+            Req::Colored(c) => self.try_each(i, &|u| one(u, col(c))),
+            Req::Colorless => self.try_each(i, &|u| one(u, ManaType::C)),
             Req::Snow => self.try_each(i, &|u| {
                 if u.snow && u.generic_ok {
-                    u.types.first().copied()
+                    [u.types.first().copied(), None]
                 } else {
-                    None
+                    [None, None]
                 }
             }),
             Req::XOf(colors) => self.pay_x(i, colors),
@@ -3382,26 +3407,12 @@ impl<'a> Planner<'a> {
                 }
                 return false;
             }
-            Req::Hybrid(a, b) => self.try_each(i, &|u| {
-                if has(u, col(a)) {
-                    Some(col(a))
-                } else if has(u, col(b)) {
-                    Some(col(b))
-                } else {
-                    None
-                }
-            }),
-            Req::ColorlessHybrid(c) => self.try_each(i, &|u| {
-                if has(u, ManaType::C) {
-                    Some(ManaType::C)
-                } else if has(u, col(c)) {
-                    Some(col(c))
-                } else {
-                    None
-                }
-            }),
+            Req::Hybrid(a, b) | Req::PhyrexianHybrid(a, b) => {
+                self.try_each(i, &|u| either(u, col(a), col(b)))
+            }
+            Req::ColorlessHybrid(c) => self.try_each(i, &|u| either(u, ManaType::C, col(c))),
             Req::TwoHybrid(c) => {
-                if self.try_each(i, &|u| has(u, col(c)).then_some(col(c))) {
+                if self.try_each(i, &|u| one(u, col(c))) {
                     return true;
                 }
                 self.extra_generic += 2;
@@ -3411,16 +3422,7 @@ impl<'a> Planner<'a> {
                 self.extra_generic -= 2;
                 false
             }
-            Req::Phyrexian(c) => self.try_each(i, &|u| has(u, col(c)).then_some(col(c))),
-            Req::PhyrexianHybrid(a, b) => self.try_each(i, &|u| {
-                if has(u, col(a)) {
-                    Some(col(a))
-                } else if has(u, col(b)) {
-                    Some(col(b))
-                } else {
-                    None
-                }
-            }),
+            Req::Phyrexian(c) => self.try_each(i, &|u| one(u, col(c))),
         };
         paid || req
             .life(&self.life_for)
@@ -3453,7 +3455,9 @@ impl<'a> Planner<'a> {
             let t = ManaType::from_color(c);
             let before = self.x_used;
             self.x_used.insert(c);
-            let paid = self.try_each(i, &|u| (u.generic_ok && u.types.contains(&t)).then_some(t));
+            let paid = self.try_each(i, &|u| {
+                [(u.generic_ok && u.types.contains(&t)).then_some(t), None]
+            });
             self.x_used = before;
             if paid {
                 return true;
@@ -3462,14 +3466,19 @@ impl<'a> Planner<'a> {
         false
     }
 
-    /// Pays symbol `i` with each usable unit `pred` accepts in turn, until the rest of the
-    /// cost can be paid too.
-    fn try_each(&mut self, i: usize, pred: &dyn Fn(&Unit) -> Option<ManaType>) -> bool {
+    /// Pays symbol `i` with each usable unit `pred` accepts in turn, as the first type
+    /// `pred` gives for it, until the rest of the cost can be paid too. A unit of one type
+    /// ([`ManaSource::one_type`]) is tried as each type `pred` gives that fits its source's
+    /// others ([`Planner::fits`]): the half of a hybrid symbol it pays as decides what they
+    /// may pay (Gilded Lotus pays {W/U}{U}{U/B} as {U}{U}{U}, CR 107.4e). Any other unit
+    /// pays the rest of the cost the same whichever type it pays this symbol as.
+    fn try_each(&mut self, i: usize, pred: &dyn Fn(&Unit) -> [Option<ManaType>; 2]) -> bool {
         let units = self.units;
         // Snow mana of any type pays {S}; every other symbol here takes a type.
         let specific = !matches!(self.reqs[i], Req::Snow);
         for u in self.candidates() {
-            if let Some(t) = pred(&units[u]) {
+            let one_type = specific && units[u].one_type && units[u].source.is_some();
+            for t in pred(&units[u]).into_iter().flatten() {
                 if specific && !self.fits(u, t) {
                     continue;
                 }
@@ -3478,6 +3487,9 @@ impl<'a> Planner<'a> {
                     return true;
                 }
                 self.untake();
+                if !one_type {
+                    break;
+                }
             }
         }
         false

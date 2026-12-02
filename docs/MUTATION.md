@@ -2478,10 +2478,10 @@ to 19:25 UTC (80 minutes). 19 caught, 5 missed, no timeout, 2 unviable (`30:9`
 `ManaType::color` → `Some(Default::default())` and `887:5` `requirements` →
 `Some(vec![Default::default()])`: `Color` and `Req` have no `Default`): kill rate **79.2%**
 (19/24). The fix and its tests are `acec0ed`; the re-run (`RERUN=1 scripts/mutants.sh mana`
-at that commit, 19:51 to 20:15 UTC) found `354:30` and `588:34` no longer generated (their functions are gone) and
-re-ran the other three: all missed, as triaged. After: **79.2%** (19/24), all remaining
-survivors equivalent; counting the engine problem `588:34` showed as killed, as for
-simultaneous.rs, 83.3% (20/24). Line numbers below are the run's (`28d51e9`).
+at that commit, 19:51 to 20:15 UTC) found `354:30` and `588:34` no longer generated (their
+functions are gone) and re-ran the other three: all missed, as triaged. After: **79.2%**
+(19/24), all remaining survivors equivalent; counting the engine problem `588:34` showed as
+killed, as for simultaneous.rs, 83.3% (20/24). Line numbers below are the run's (`28d51e9`).
 
 - `mana.rs:588:34: replace && with || in SpendRules::is_empty`: **(c) engine bug**, CR 609.4b.
   `is_empty`'s one caller, `solve_payment` (`mana_abilities.rs`), turned off the one-type
@@ -2500,9 +2500,12 @@ simultaneous.rs, 83.3% (20/24). Line numbers below are the run's (`28d51e9`).
   the types it could be made as and what each may be spent as (`Unit::made`); a unit of one type
   fits a symbol only if one type it could be made as may be spent as that symbol's type and as
   every type its source's other units already pay as (`Planner::fits`, `one_paid` replacing
-  `one_kind`), the source's one type is the first such (`Planner::one_made`), and every other
-  unit is made as the first type that may be spent as its planned type (`Unit::made_as`).
-  Without as-though rules each type is spent only as itself, so planning is unchanged.
+  `one_kind`), the source's one type is one such, the type most of its symbols ask for where
+  it pays them all (`Planner::one_made`), and every other unit is made as its planned type where
+  its ability makes that type, otherwise as the first type that may be spent as it
+  (`Unit::made_as`): mana is spent as though it were another type only where it has to be (the
+  review's change, below). Without as-though rules each type is spent only as itself, so
+  planning is unchanged.
   `SpendRules::is_empty` lost its only caller and was deleted. Regression tests
   (`tests/cr/r609_004b_spend_as_though_one_type_mana.rs`, both fail without the fix):
   `gilded_lotus_white_mana_pays_lightning_helix_with_sunglasses_of_urza` (the Lotus makes
@@ -2530,8 +2533,44 @@ simultaneous.rs, 83.3% (20/24). Line numbers below are the run's (`28d51e9`).
   `cost_rules::unpayable`), is built directly and never parsed; "∞ — [ability]" (CR 702.186) is
   an ability word, not a mana symbol.
 
-No other engine bug was found in the neighbourhood. The pool solver's `matches_color` and
-`pays_colorless` agree with the planner's widening of unit types for the rules cards give
-(as-though colors, colorless-only, snow mana as any color); they would differ only for a type
-both spent only as colorless and spent as though it were a color, which no card makes
-(Celestial Dawn's white mana isn't "other mana").
+The implementer found no other engine bug in the neighbourhood; the review found one in the
+planner (below). The pool solver's `matches_color` and `pays_colorless` agree with the
+planner's widening of unit types for the rules cards give (as-though colors, colorless-only,
+snow mana as any color); they would differ only for a type both spent only as colorless and
+spent as though it were a color, which no card makes (Celestial Dawn's white mana isn't "other
+mana").
+
+**Review** (the reviewer of `mutation-2` for mana.rs):
+
+- Both regression tests fail with the fix reverted (`mana.rs` and `mana_abilities.rs` as at
+  `ef540ad`: their casts fail), and so does a third the review added for the other spend rules,
+  `gilded_lotus_makes_white_mana_for_colored_symbols_under_celestial_dawn` (under Celestial Dawn
+  Coiling Oracle was offered and its cast failed: the Lotus wasn't made white).
+- A problem in the fix, not counted as an engine bug (the implementer's unlanded code):
+  `Unit::made_as` and `Planner::one_made` took the first type in the ability's order that may
+  be spent as the planned type, so with Sunglasses of Urza on the battlefield Birds of Paradise
+  paid Firespout's {R/G} with {W} (Firespout then dealt no damage: no {R} was spent) and Gilded
+  Lotus made {W}{W}{W} for Lightning Bolt, where before the fix both made red. Mana is now spent
+  as though it were another type only where it has to be: a unit is made as its planned type
+  where its ability makes that type, and mana of one color as the color most of its symbols ask
+  for where that color pays them all (CR 609.4b: "it doesn’t change what mana was actually
+  spent"; Celestial Dawn's ruling of 2004-10-04: "If you do, and the spell or ability checks the
+  actual color of the mana, it can tell the difference."). Test:
+  `mana_is_spent_as_though_it_were_another_type_only_where_it_has_to_be` (both cases; it fails
+  with the first version and passes before the fix). `automatic-mana-payment` says so.
+- An engine bug, found by probing hybrid symbols (CR 107.4e; in the planner since mana of one
+  type was planned as one type, small-fixes-8's `a43cdf9`): a unit of one type paid a hybrid
+  symbol only as the first half it could be, so Gilded Lotus alone didn't pay Toluz, Clever
+  Conductor ({W/U}{U}{U/B}: the {U} fixed the Lotus's color, then {W/U} was tried only as {W}),
+  nor {W/U}{U/B} (the first symbol taken as {W} leaves no color for the second).
+  `Planner::try_each` now tries a unit of one type as each type the symbol allows that fits its
+  source's others; any other unit only as the first, as before (the half it pays doesn't change
+  what else it can pay). Tests (`r107_004e_hybrid_paid_with_mana_of_one_color.rs`, both failing
+  without the change): `gilded_lotus_pays_toluz_hybrid_symbols_as_blue` (offered, cast,
+  {U}{U}{U} all spent) and `mana_of_one_color_pays_the_hybrid_half_the_rest_of_it_pays` (a
+  custom {W/U}{U/B} creature leaves one {U}; {W/U}{B/R} isn't offered).
+- Checked: `reduce_colored` and `SpendRules::is_empty` have no callers left in the workspace
+  (it builds without warnings); `ManaSymbol::parse` trims the brace `223:56` keeps; {∞}, {H*}
+  and {½} appear only on the six Un-set cards named, none legal in any format, and the engine's
+  {∞} is built by `cost_rules::unpayable`, never parsed; the counts above match
+  `target/mutants/mana/` and `mana-rerun/`.

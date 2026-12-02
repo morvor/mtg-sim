@@ -138,7 +138,13 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   `ManaCost::reduce_colored` (`354:30`). The {∞}/{H*} parse arms (`156:13`, `159:20`) are out of
   scope (Un-set cards not legal anywhere, checked against the card data); `223:56` is
   equivalent (braces trimmed). `scripts/mutants.sh` gained `SAMPLE_SHARD=i` (`28d51e9`).
-  Report: docs/MUTATION.md, "mana.rs (fresh sample)".
+  Review: a problem in the fix (not counted: the first type in the ability's order was made
+  where the planned type could be, so under Sunglasses of Urza Birds of Paradise paid
+  Firespout's {R/G} with {W} and Firespout dealt no damage; mana is now spent as though it were
+  another type only where it has to be) and one more engine bug (CR 107.4e: a unit of one type
+  paid a hybrid symbol only as its first half, so Gilded Lotus alone didn't pay Toluz, Clever
+  Conductor's {W/U}{U}{U/B}; `Planner::try_each` tries each half), 4 review tests (one for
+  Celestial Dawn with Gilded Lotus). Report: docs/MUTATION.md, "mana.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
   (`SAMPLE_SHARD=1`): sba, turn, eval, stack, resolve, actions, layers, casting, combat and
   `multiplayer/range.rs`.
