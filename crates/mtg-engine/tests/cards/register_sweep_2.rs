@@ -1,0 +1,223 @@
+//! Checks from the register sweep of Dec 2026 (docs/agents/items/register-sweep-2.md,
+//! report docs/agents/reports/register-sweep-2.md): behaviors that items, mutation runs and
+//! yield rows written since Nov 10 named as readings, "noticed, not investigated" or "not
+//! checked against the engine", pinned here with the register entries the sweep added.
+
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::MoveCause;
+use mtg_engine::object::{ObjKind, Zone};
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::*;
+use mtg_engine::*;
+
+fn supported(name: &str) {
+    let c = card(name);
+    assert!(
+        c.is_fully_supported(),
+        "{name}: unsupported {:?}",
+        c.unsupported_text()
+    );
+}
+
+/// The copies of spells on the stack, bottom first, with their controllers.
+fn spell_copy_controllers(t: &TestGame) -> Vec<PlayerId> {
+    t.g.stack
+        .iter()
+        .filter(|id| t.g.obj(**id).kind == ObjKind::SpellCopy)
+        .map(|id| t.g.obj(*id).controller)
+        .collect()
+}
+
+/// Tempt with Mayhem's ruling (2024-06-07) on the order of the copies, which ruling-conflicts-11
+/// noticed but didn't check against the engine: each opponent in turn order decides and,
+/// copying, puts their copy onto the stack; then the caster copies the spell once plus once
+/// for each opponent who copied. So the caster's copies resolve first, then the opponents'
+/// in the opposite order of their creation (the last opponent's first), not one APNAP
+/// placement of all the copies at once (CR 405.3 would put the active player's lowest).
+#[test]
+fn tempt_with_mayhem_your_copies_resolve_first_then_the_opponents_last_made_first() {
+    cr!("707.10", "405.2");
+    ruling!(
+        "Tempt with Mayhem",
+        "This means that your copies of the spell will resolve first, followed by the copies created by your opponents in the opposite order in which they were created."
+    );
+    supported("Tempt with Mayhem");
+    supported("Divination");
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Island", 3);
+    let div = t.hand(P0, "Divination");
+    let spell = t.cast(P0, div).go();
+    t.lands(P0, "Mountain", 3);
+    let tm = t.hand(P0, "Tempt with Mayhem");
+    t.answer_yes(P1, true);
+    t.answer_yes(P2, true);
+    t.cast(P0, tm).target(spell).go();
+    t.resolve();
+    // Bottom first: P1's copy, P2's copy, then P0's three (once, plus once for each of
+    // P1 and P2).
+    assert_eq!(
+        spell_copy_controllers(&t),
+        vec![P1, P2, P0, P0, P0],
+        "{}",
+        t.dump_log()
+    );
+}
+
+/// Chaotic Transformation exiling permanents of two players: the players' reveal-until
+/// processes are performed one after the other, in APNAP order, each whole (reveal, put
+/// onto the battlefield, shuffle) before the next begins, as Divergent Transformations'
+/// rulings have it for its two players. So the Grafdigger's Cage the active player's
+/// process puts onto the battlefield stops the creature card the other player reveals
+/// afterwards; with the other player active, their creature enters first.
+#[test]
+fn chaotic_transformation_two_players_processes_one_after_the_other_in_apnap_order() {
+    cr!("608.2f", "101.4");
+    interp!("processes-of-several-players-one-after-another");
+    supported("Chaotic Transformation");
+    supported("Grafdigger's Cage");
+    for p0_active in [true, false] {
+        // The active player casts it (a sorcery), on P0's Sol Ring and P1's Grizzly Bears.
+        let caster = if p0_active { P0 } else { P1 };
+        let mut t = TestGame::new(2);
+        t.set_step(caster, Step::PrecombatMain);
+        let ring = t.battlefield(P0, "Sol Ring");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.library_top(P0, "Grafdigger's Cage");
+        t.library_top(P1, "Hill Giant");
+        t.lands(caster, "Mountain", 6);
+        let c = t.hand(caster, "Chaotic Transformation");
+        t.cast(caster, c).target(ring).target(bears).go();
+        t.resolve();
+        assert_eq!(t.named_on_battlefield("Grafdigger's Cage").len(), 1);
+        assert_eq!(
+            t.named_on_battlefield("Hill Giant").len(),
+            usize::from(!p0_active),
+            "P0 active: {p0_active}\n{}",
+            t.dump_log()
+        );
+    }
+}
+
+/// Vampire Nocturnus's "As long as the top card of your library is black" while the top
+/// card is one that isn't revealed yet: Fling cast from the top of the library with Future
+/// Sight leaves a black card on top, unrevealed until Fling is cast (CR 401.5), and Fling's
+/// additional cost sacrifices Vampire Nocturnus while it is.
+#[test]
+fn vampire_nocturnus_counts_a_black_top_card_not_yet_revealed() {
+    cr!("401.5", "601.2h", "608.2h");
+    interp!("top-card-conditions-read-an-unrevealed-card");
+    ruling!(
+        "Fling",
+        "Use the sacrificed creature's power as it last existed on the battlefield to determine how much damage Fling deals."
+    );
+    supported("Vampire Nocturnus");
+    supported("Future Sight");
+    supported("Fling");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Future Sight");
+    let noct = t.battlefield(P0, "Vampire Nocturnus");
+    t.library_top(P0, "Dark Ritual");
+    let fling = t.library_top(P0, "Fling");
+    t.lands(P0, "Mountain", 2);
+    t.recompute();
+    // Fling (red) on top: no bonus.
+    assert_eq!(t.pt(noct), (3, 3));
+    t.answer_choose(P0, &[Entity::Object(noct)]);
+    t.cast(P0, fling).target(Entity::Player(P1)).go();
+    t.resolve();
+    assert_eq!(t.life(P1), 20 - 5, "{}", t.dump_log());
+}
+
+/// Baron Helmut Zemo on the battlefield, having attacked this turn, with fifteen black
+/// mana symbols among six cards in P0's graveyard. Returns Zemo and the cards.
+fn zemo(t: &mut TestGame) -> (ObjectId, Vec<ObjectId>) {
+    let zemo = t.battlefield(P0, "Baron Helmut Zemo");
+    let cards: Vec<ObjectId> = [
+        "Phyrexian Obliterator",
+        "Necropotence",
+        "Dread Shade",
+        "Sign in Blood",
+        "Hypnotic Specter",
+        "Dark Ritual",
+    ]
+    .iter()
+    .map(|c| t.graveyard(P0, c))
+    .collect();
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(zemo, Entity::Player(P1))], &[]);
+    t.advance_to(P0, Step::PostcombatMain);
+    (zemo, cards)
+}
+
+/// Baron Helmut Zemo's boast, "Copy those exiled cards.", when one of the cards its cost
+/// exiled has left exile before the ability resolves: the cards still in exile are copied,
+/// the one that left isn't (as Isochron Scepter's ruling has it for its imprinted card),
+/// rather than a copy made from its last known information (God-Eternal Kefnet's ruling
+/// for a card that left a hand).
+#[test]
+fn baron_helmut_zemo_doesnt_copy_an_exiled_card_that_left_exile() {
+    cr!("707.12", "400.7");
+    interp!("exiled-cards-copied-only-while-in-exile");
+    supported("Baron Helmut Zemo");
+    let mut t = TestGame::new(2);
+    let (zemo, cards) = self::zemo(&mut t);
+    t.answer(P0, DecisionKind::X, Answer::Number(6));
+    let all: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+    t.answer_choose(P0, &all);
+    assert!(t.activate(P0, zemo, 0, &[]).is_ok());
+    // Necropotence leaves exile while the ability waits.
+    let necro = t.g.current(cards[1]);
+    assert_eq!(t.zone(necro), Zone::Exile);
+    t.g.move_object(necro, Zone::Graveyard(P0), MoveCause::Effect, None);
+    t.settle();
+    t.resolve();
+    let made: Vec<String> =
+        t.g.objects
+            .iter()
+            .filter(|o| o.kind == ObjKind::CardCopy)
+            .map(|o| o.chars.name.to_string())
+            .collect();
+    assert_eq!(made.len(), 5, "{made:?}");
+    assert!(!made.iter().any(|n| n == "Necropotence"), "{made:?}");
+}
+
+/// The legend rule with a permanent that has several names: Spy Kit's equipped creature
+/// has every nonlegendary creature card's name, and under Leyline of Singularity every
+/// nonland permanent is legendary. Memnite with Spy Kit shares a name with Grizzly Bears
+/// and with Hill Giant, which share none with each other: the three are one group, and
+/// their controller keeps one of them.
+#[test]
+fn legend_rule_groups_permanents_sharing_names_through_one_with_several_names() {
+    cr!("704.5j", "201.2a", "612.7");
+    interp!("legend-rule-groups-shared-names-transitively");
+    supported("Leyline of Singularity");
+    supported("Spy Kit");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Leyline of Singularity");
+    let kit = t.battlefield(P0, "Spy Kit");
+    let memnite = t.battlefield(P0, "Memnite");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.settle();
+    assert!([memnite, bears, giant].iter().all(|c| t.on_battlefield(*c)));
+    assert!(t.g.attach(kit, memnite.into()));
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    let from = t.asked().len();
+    t.settle();
+    let asked: Vec<Vec<Entity>> = t.asked()[from..]
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].len(), 3, "{asked:?}");
+    assert!(t.on_battlefield(bears));
+    assert!(!t.on_battlefield(memnite));
+    assert!(!t.on_battlefield(giant));
+}

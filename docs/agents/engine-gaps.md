@@ -1023,6 +1023,72 @@ items (`gap-items.json`, briefs in `items/<slug>.md`). Sections below are in wor
   of tapping it; "Add one mana of each of two different colors" (`ManaProduction::DistinctColors`)
   is planned as units of any colors, the same color twice included.
 
+### Handed over by register-sweep-2 (Dec 2): plain bugs its sweep found, not fixed there
+
+Work item register-sweep-2 read every "Remaining", "Noticed", "Latent" and "For the user" passage
+written since Nov 10 (report: docs/agents/reports/register-sweep-2.md). Differences the CR, the
+Oracle text or a ruling settles plainly are bugs, not readings; these were too large for that item
+or have no card to test them with, and gaps-inventory (running in parallel) may merge them with its
+own entries. The latent ones from docs/MUTATION.md's "Latent, not fixed" lists and the yield rows
+(simultaneous.rs L1–L4, L6, L7; permissions.rs' static permission identified by its source and
+`choose_cast_permission`'s default; triggers.rs L4, C1's `FirstTimeEachTurn` form and C5's
+referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with Bunnies and Sacred
+Boon) are gaps-inventory's own sweep and aren't repeated here.
+
+- **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
+  "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were
+  mana of any type to pay that spell's mana cost. (Additional costs are still paid normally.)"
+  CR 107.4f: "Phyrexian mana symbols are colored mana symbols: {W/P} is white, ... A Phyrexian mana
+  symbol represents a cost that can be paid either with one mana of its color or by paying 2 life.
+  ..."; 609.4b: "If an effect allows a player to spend mana “as though it were mana of any [type or
+  color],” this affects only how the player may pay a cost. It doesn't change that cost, and it
+  doesn't change what mana was actually spent to pay that cost. ..." So with the permission any mana
+  pays a Phyrexian symbol of the spell's mana cost (as mana of its color), and 2 life still does.
+  Engine now: `cards/north_star.rs` (`convertible`) turns colored, hybrid and colorless symbols into
+  generic mana but leaves Phyrexian ones as they are ("the engine has no symbol for 'one mana of any
+  type or 2 life'", disclosed in register entry `one-spell-spend-permission`), so a {W/P} symbol can
+  be paid only with white mana or 2 life. Repro: North Star's permission, a spell with {W/P} in its
+  mana cost, only red mana and 1 life: the cast isn't offered. Needs a symbol (or a payment rule) for
+  "one mana of any type, or 2 life". Size S–M.
+- **A per-player required target that must differ from another required target** (no card; work
+  item ruling-conflicts-7's "Remaining gaps", Nov 12): `stack::required_slots` leaves per-player
+  slots out of the check that a spell's required targets can be chosen together (CR 601.2c: "... The
+  same target can't be chosen multiple times for any one instance of the word “target” on the
+  spell. ..."; 115.3), so a spell with "for each opponent, target creature that player controls"
+  and "another target creature" in the same instruction would be offered when only one creature can
+  be chosen for both, and then reversed (CR 733.1). No card has the shape.
+- **CR 510.4 for a creature with first strike joining combat after the first-strike damage step**
+  (no card; work item engine-audit-1's combat area, yield row of Nov 13): "... The only creatures that
+  assign combat damage in that step are the remaining attackers and blockers that had neither first
+  strike nor double strike as the first combat damage step began, as well as the remaining attackers
+  and blockers that currently have double strike. ..." An existing creature that had first strike as
+  the first step began and becomes an attacking or blocking creature afterwards assigns no damage in
+  the second step; the audit found the engine doesn't check that (it looks at whether the creature
+  dealt first-strike damage). No card makes an existing creature attack or block after the
+  first-strike step.
+- **State-based actions performed before the check's zone changes, and destroy replacements executed
+  before them** (no realistic case; work item engine-audit-1's sba-copy area, yield row of Nov 12).
+  CR 704.3: "... performs all applicable state-based actions simultaneously as a single event. ..."
+  The engine performs some state-based actions before the zone changes of the same check (dungeon
+  completion, daybound's day and transform, the space sculptor, battle protectors, "start your
+  engines!" speed, archenemy and planechase), which could change last known information (Gomif, Fast
+  Racer's power is its controller's speed, seen only if it dies in the check that first gives that
+  player speed), and executes destroy replacements (regeneration, umbra armor) before the check's
+  moves, so the Aura umbra armor destroys leaves as a separate event.
+- **Delayed triggered abilities aren't stamped with the events seen as they triggered** (no card;
+  work item ruling-conflicts-12's "Noticed", Nov 19): `Game::seen_as_triggered` stamps the pending
+  triggers `detect_triggers` and `check_batch_triggers` create, not `delayed_pending`'s, so a delayed
+  ability with an "if it's the first time ... this turn" condition would count this turn's events as
+  it resolves, against register entry `first-time-is-about-the-trigger-event` (decided by the user,
+  Nov 20). No delayed ability has such a condition.
+- **Two chosen values in one effect share one choice** (no card; work item user-decisions-nov10's
+  review, yield row of Nov 10: "two OfChosen values in one effect would share one choice").
+- **Grand Melee's simultaneous turns keep separate event lists, which "for as long as" periods'
+  positions don't tell apart** (work item ruling-research-1's "Remaining gaps", Nov 20; with G26).
+- **Myr Welder with two Unstable Amulets imprinted** (work item mutation-2's permissions.rs run, Nov
+  20, "found and not fixed"): ending one Amulet ability's permissions ends the other's, since grants
+  are told apart by source object only (CR 607.1c, 607.5).
+
 ---
 
 ## Known gaps from the owner's list: status
