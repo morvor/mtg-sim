@@ -395,6 +395,18 @@ this item, so whatever it lists is for the next register sweep. The user's readi
 deviations (D5: the four the finish-line review named, and now `replacement-chain-step-bound`)
 and the 17 provisional entries await the user.
 
+**Checks** (Dec 2, on the committed state): `cargo build --workspace --all-targets` with no
+warnings; `cargo test --workspace` passes (cards 6,679, cr 3,099, rulings 22,037, keywords 1,678,
+actions 259, properties 19, engine unit 158, and mtg-api, mtg-data, mtg-sim, mtg-tools);
+`mtg-tools interpretations --check` (225 entries, 17 provisional, docs/INTERPRETATIONS.md and
+docs/DECISIONS.md current); `rulings-coverage --check` (`rulings: texts=33955 cited=31880
+exempt=200 open=11 deferred=1864 excluded=45`, unchanged); `roundtrip --check` (28,620 of 32,076
+pass, unchanged: no printed card has the phase-out text the compiler fix touches).
+
+**For the yield row** (the reviewer's): units: the passages of 44 item files, docs/MUTATION.md's
+Nov 10–22 runs, 8 reports, 98 yield rows and three docs (141 outcomes), and 73 deciders; engine
+bugs 0; compiler fixes 1 (latent: "Whenever enchanted creature phases out"); test errors 0.
+
 ## The new entries, in full (copied from the register)
 
 All eight are provisional, for the user. Each quotes its CR rules verbatim and every ruling of the cards it involves, with dates (from data/: CR effective 2026-09-25, Scryfall rulings of 2026-09-24), and gives the alternatives. Kind: seven interpretations and one deviation (`replacement-chain-step-bound`).
