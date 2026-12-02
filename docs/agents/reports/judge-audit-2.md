@@ -36,14 +36,21 @@ adjudicators and 4 refuters ran: 49 agent runs.
     more than one test. For those, the describer picked the test that best exercises the
     hand-written block in a played game, and recorded why (`test_choice_reason` in the record).
   - **Fresh tests:** 47 drawn with `random.Random(20261109)` from test functions in files added
-    since Nov 5 (`git diff --diff-filter=A` from the first commit dated Nov 4 to ef540ad), leaving
-    out audit 1's 60 tests:
-    - 25 from `tests/rulings/`. To prefer interaction rulings over restatements, the draw skipped
-      table-driven tests with three or more `ruling!` lines: 4,997 of 5,524 tests remained.
+    since Nov 5 (`git diff --diff-filter=A` from 8f52b7e2 to ef540ad), leaving out audit 1's 60
+    tests. The script found that boundary with `git log --since=2026-11-05 --reverse`, which on
+    this merge-heavy history began at an evening commit (c145ac35, 18:30 UTC), so files already on
+    the PR branch at 8f52b7e2 (Nov 5, 18:21 UTC) weren't in the pool. That listing has changed
+    since, so the script now pins the two commits; it reproduces the draw (checked at review: all
+    200 tests).
+    - 25 from `tests/rulings/`. To prefer interaction rulings over restatements, the draw kept
+      tests with one or two `ruling!` lines, skipping table-driven tests with three or more (370)
+      and tests citing none (157): 4,997 of 5,524 tests remained.
     - 12 from `tests/cr/`.
     - 10 from the test functions the `engine-audit-1/*` commits added (431).
-  - No hand-written card or its test changed between ef540ad and the last pull before landing:
-    `git diff ef540ad origin -- crates/mtg-engine/src/cards tests/cards` was empty when checked.
+  - No hand-written card or its test changed under the audit: between ef540ad and the landing,
+    other items' commits changed nothing in `crates/mtg-engine/src/cards` and no
+    `tests/cards/m_*.rs` file (register-sweep-2 added `tests/cards/register_sweep_2.rs`, which
+    sets up no hand-written card). Checked at the last pull before landing, Dec 2.
 - **Describe:** each describer read its tests in a frozen worktree at ef540ad. For each test it
   wrote the game situation with every relevant card's verbatim Oracle text and every scripted or
   default choice, stated as the player's choice. It turned each outcome assertion into a question
@@ -52,7 +59,9 @@ adjudicators and 4 refuters ran: 49 agent runs.
   rulings), a lookup helper, and the questions without the answers. It was forbidden to read
   anything else. The lookup helper first returned art-series entries for a few names; it was fixed
   to skip them before any judge ran.
-- **Transcript check:** all 688 tool calls of the 21 judges read only judge-room files. One judge
+- **Transcript check:** all 703 tool calls of the 21 judges read only judge-room files: 688 of the
+  20 judges of the sample, checked by script, and 15 of the supplementary case's judge, checked at
+  review. One judge
   wrote its answer-building script to a sibling scratch directory, which held only its own answers.
 - **Compare, adjudicate, refute:**
   - 34 answers didn't match textually. 32 of them differed only in format (lists vs comma strings,
@@ -163,6 +172,13 @@ reading: Titania's Song applied before a later March of the Machines.
   look-back snapshot of a move, and the Song's continuing effect takes its objects from there.
   Regression test `an_artifact_it_affected_stays_affected_after_it_leaves_though_a_later_effect_animates_it`
   (failed before the fix).
+- *Review.* Each set is keyed by a (source, ability uid) pair, which the whole-game comparisons
+  of the determinism and snapshot properties rename (`properties::agent::rename_uids`). As first
+  written, with the uid bare, a game in which the Ring tempts a player failed the determinism
+  property: the Ring's emblem gets new ability uids each time the game is played. Regression test
+  `ability_ids_created_during_a_game_are_renamed_in_the_whole_games_text`. Collecting the sets
+  costs about 0.2% of a characteristic computation (release build, 40 permanents with 16 static
+  effects: 0.8 µs of 508 µs).
 
 **m-140, Unbound Flourishing** (`x_of_0_stays_0_and_the_doubled_x_changes_the_mana_value_on_the_stack`, q2).
 
@@ -201,7 +217,9 @@ No low. Five medium, all agreeing with the test except m-135 q4:
 **2 of 153** cards have a question where the card's text has no ruling and the CR is silent:
 **Titania's Song** and **Unbound Flourishing**. Both have provisional register entries, and
 `compile-manual-plan.md` §6 has a note on each row. Every other hand-written card's chosen test was
-settled by the CR, the Oracle text and the rulings, in the judge's own assessment ("settled: yes").
+settled by the CR, the Oracle text and the rulings: 150 in the judge's own assessment ("settled:
+yes"), and The Book of Vile Darkness ("partly" for the judge) by its Oracle text, as the
+adjudicator found (above).
 
 ## Test-quality notes (not errors; found by describers)
 
@@ -228,6 +246,19 @@ exercise. All are fixed (the fix follows each note):
     and `interp!` of the new entry.
 - **Inferno of the Star Mounts:** the chosen test cites a ruling about power above 20 that only
   the file's other test reaches. *Fixed:* each test cites the part of the ruling it reaches.
+
+## Review
+
+- The engine fix for Titania's Song, as first written, broke the determinism property for a game
+  in which the Ring tempts a player (above). Fixed, with a regression test.
+- Properties 2–4 (determinism, snapshot, rollback) on 120 random games (seed 41) found one
+  violation, in determinism and snapshot (game 18), and the base commit ef540ad has it too. Only
+  the loop watch's hashed game states differ (`ShortcutState::seen`); the transcripts agree. It
+  is item `loop-watch-determinism`.
+- The sample script no longer reproduced the draw (see Method). It now pins the pool's boundary
+  commits.
+- Checked by breaking the engine: the Magnetic Web and Titania's Song regression tests fail with
+  the old definitions, and Volcano Hellion's test fails without its no-prevention clause.
 
 ## Limits
 

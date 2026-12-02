@@ -1,5 +1,5 @@
 import subprocess, re, json, random, os
-os.chdir('/home/user/mtg-sim')
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))  # the repo root
 START='ef540ad'
 def sh(c): return subprocess.run(c,shell=True,capture_output=True,text=True).stdout
 a1=json.load(open('docs/agents/reports/judge-audit-1.json'))
@@ -18,9 +18,12 @@ def body(lines,start):
     for k in range(start+1,len(lines)):
         if lines[k].strip().startswith('#[test]'): return '\n'.join(lines[start:k])
     return '\n'.join(lines[start:])
-# boundary: first commit dated >= Nov 5
-base=sh(f"git log --format=%h --since=2026-11-05 --reverse {START} | head -1").strip()
-basep=sh(f"git rev-parse {base}^").strip()
+# Boundary, pinned: at the draw, `git log --format=%h --since=2026-11-05 --reverse ef540ad | head -1`
+# gave c145ac35 (Nov 5, 18:30 UTC) and the pool started at its parent, 8f52b7e2 (18:21). On this
+# merge-heavy history the --since walk doesn't start at midnight, and its first commit has changed
+# since (62a37bc3 at the review), which changes the pool; the pinned commits reproduce the draw.
+base='c145ac35'
+basep='8f52b7e2'
 added=sh(f"git diff --diff-filter=A --name-only {basep} {START}").split()
 def pool(dirn):
     res=[]
@@ -69,5 +72,5 @@ out=[]
 for i,(f,ns) in enumerate(man): out.append({'id':f'm-{i+1:03d}','stratum':'manual','file':f,'tests':ns})
 for st,s in (('rulings',s_r),('cr',s_c),('engine-audit',s_e)):
     for i,(f,n,_) in enumerate(s): out.append({'id':f'{st}-{i+1:02d}','stratum':st,'file':f,'tests':[n]})
-json.dump(out,open('/tmp/claude-0/-home-user-mtg-sim/808b6da4-7d31-5b46-89a7-c0de8915f34a/scratchpad/ja2/sample.json','w'),indent=1)
+json.dump(out,open('target/judge-audit-2.sample.json','w'),indent=1)
 print(len(out), sum(1 for x in man if len(x[1])>1),'manual files with >1 test')
