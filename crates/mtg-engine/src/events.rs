@@ -112,7 +112,7 @@ pub struct LookbackSnapshot {
     /// The objects each static ability's continuous effect was applying to (see
     /// `ActiveStatics::continuous_affected`).
     #[serde(skip)]
-    pub static_affected: std::sync::Arc<Vec<(ObjectId, u64, Vec<ObjectId>)>>,
+    pub static_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

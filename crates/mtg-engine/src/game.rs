@@ -636,8 +636,11 @@ pub struct ActiveStatics {
     /// The objects each static ability's continuous effect applied to in this computation
     /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
     /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
-    /// effect that outlives its source (Titania's Song).
-    pub continuous_affected: std::sync::Arc<Vec<(ObjectId, u64, Vec<ObjectId>)>>,
+    /// effect that outlives its source (Titania's Song). The key is a pair so that debug
+    /// output shows it as `(ObjectId(n), uid)`, which `properties::agent::rename_uids`
+    /// renames: an ability created during a game (the Ring's emblem) has another uid each
+    /// time the game is played.
+    pub continuous_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]

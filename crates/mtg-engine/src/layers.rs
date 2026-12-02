@@ -608,11 +608,11 @@ impl Game {
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
         self.collect_statics();
-        let mut affected: Vec<(ObjectId, u64, Vec<ObjectId>)> = st
+        let mut affected: Vec<((ObjectId, u64), Vec<ObjectId>)> = st
             .started
             .into_iter()
             .filter_map(|(k, v)| match k {
-                EffKey::Static(src, uid) => Some((src, uid, v)),
+                EffKey::Static(src, uid) => Some(((src, uid), v)),
                 _ => None,
             })
             .collect();

@@ -100,8 +100,8 @@ impl KeywordRules for Rules {
             } => lb
                 .static_affected
                 .iter()
-                .find(|(src, u, _)| src == old && *u == uid)
-                .map(|(_, _, objs)| objs.clone()),
+                .find(|((src, u), _)| src == old && *u == uid)
+                .map(|(_, objs)| objs.clone()),
             _ => None,
         };
         let affected = match was_affecting {
