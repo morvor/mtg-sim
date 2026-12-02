@@ -1109,6 +1109,38 @@ decides whether they become a conflict case.
   `two_target_destruction_with_one_target_left_affects_it`). Whether the Journey into Nyx
   release notes (2014; ormos mirror) have the same spelling wasn't checked. No kind fits a
   misspelled name.
+- **Rootweaver Druid** (work item ruling-conflicts-14's review, Dec 2): "When the triggered
+  ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the
+  opponent whose turn it is) decides whether or not to search their library and puts the land
+  cards onto the battlefield as instructed. Each opponent will know what players before them
+  did when deciding what they are going to do. Then each player who searched their library
+  shuffles it." (2020-11-10; the Commander Legends Release Notes, compiled by Eli Shiffrin and
+  Matt Tabak) has each opponent search and put lands onto the battlefield one at a time,
+  where Pir's Whim's ruling on "Each friend searches their library for a land card, puts it
+  onto the battlefield tapped, then shuffles." has the friends' lands enter together: "When
+  Pir’s Whim resolves and your friends perform their actions, first the next friend in turn
+  order (or, if it’s a friend’s turn, that friend) searches their library for a land without
+  revealing the card they choose, then each other friend in turn order does the same. Then all
+  the lands are put onto the battlefield at the same time." (2018-06-08; the Battlebond
+  Release Notes, compiled by Eli Shiffrin, whose general notes add "Friends perform their
+  actions simultaneously with other friends, and foes with other foes. However, if choices
+  have to be made, these are made in turn order before those actions are performed."), as
+  CR 608.2e has each step of an instruction that involves several players processed
+  simultaneously once their choices are made. The engine follows each card's ruling
+  (Rootweaver Druid's `Effect::InTurnOrder`, `src/oracle/patterns/per_player_results_6.rs`;
+  both rulings are cited). Not investigated; not an entry.
+- **Círdan the Shipwright** (work item ruling-conflicts-14's review, Dec 2): "After the votes
+  are revealed, first the player whose turn it is draws a card for each vote they received,
+  then each other player in turn order does so. Then, if the first player received no votes,
+  they may put a permanent card from their hand onto the battlefield. Then each other player
+  in turn order does the same." (2023-06-16) reads as the players who received no votes
+  putting their permanents onto the battlefield one at a time, against CR 608.2e and 101.4
+  ("Then the actions happen simultaneously."). The engine puts them onto the battlefield at
+  once (a scratch probe: P1's Soul Warden saw P0's Grizzly Bears enter); the ruling is cited
+  by a test of the draws and of one player's put, which can't tell the order of several puts
+  (`tests/cards/choices_votes.rs`,
+  `cirdan_each_player_draws_for_votes_received_and_the_others_may_put_a_permanent`). Not
+  investigated; not an entry.
 - Work item ruling-conflicts-3 took up the craft copy ruling (now an
   outdated entry above), Run Out of Town and Sanguine Spy (copying errors), Caller of
   the Untamed (the ruling agrees with CR 601.2b; the engine was changed), and Araumi of the
@@ -1167,4 +1199,8 @@ decides whether they become a conflict case.
   other reading (608.2f's "can’t be processed simultaneously" taken to mean one library only,
   so that two players' processes would be performed at once, step by step) is the
   alternative of the provisional register entry `processes-of-several-players-one-after-another`,
-  which the investigation updated, for the user.
+  which the investigation updated, for the user. The item's skeptic upheld conclusion C but
+  found the line between the two kinds of instruction weaker than that: Rootweaver Druid's and
+  Círdan the Shipwright's rulings have "each opponent" and "each player" instructions performed
+  one player at a time (both noted above), so Wizards' rulings on several players' processes
+  don't all agree with one another.

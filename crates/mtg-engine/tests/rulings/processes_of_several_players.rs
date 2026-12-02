@@ -24,21 +24,21 @@ fn gained(t: &TestGame, p: PlayerId) -> i32 {
     t.life(p) - 20
 }
 
-/// Each player's Hill Giant is exiled by `spell`, cast by the active player `active`; P0
-/// reveals Soul Warden and P1 Grizzly Bears. Returns the life P0 gained.
-fn replace_both_hill_giants(spell: &str, active: PlayerId) -> i32 {
+/// Each player's Hill Giant is exiled by `spell` (an instant), cast by `caster` on the turn
+/// of `active`; P0 reveals Soul Warden and P1 Grizzly Bears. Returns the life P0 gained.
+fn replace_both_hill_giants(spell: &str, active: PlayerId, caster: PlayerId) -> i32 {
     let mut t = TestGame::new(2);
     t.set_step(active, Step::PrecombatMain);
     let mine = t.battlefield(P0, "Hill Giant");
     let theirs = t.battlefield(P1, "Hill Giant");
     t.library_top(P0, "Soul Warden");
     t.library_top(P1, "Grizzly Bears");
-    t.lands(active, "Island", 3);
-    t.lands(active, "Mountain", 4);
-    let s = t.hand(active, spell);
+    t.lands(caster, "Island", 3);
+    t.lands(caster, "Mountain", 4);
+    let s = t.hand(caster, spell);
     // P1's creature is the first target: the order the targets were chosen in doesn't
     // decide which player goes first.
-    t.cast(active, s)
+    t.cast(caster, s)
         .targets(&[Entity::Object(theirs), Entity::Object(mine)])
         .go();
     t.resolve();
@@ -66,9 +66,16 @@ fn divergent_transformations_two_players_creatures_enter_one_after_the_other_in_
     supported("Soul Warden");
     // On P0's turn P0's Soul Warden enters first and sees P1's Grizzly Bears enter after it;
     // on P1's turn the Bears enter first, so Soul Warden, entering second, doesn't see them.
-    // (Entering at the same time, Soul Warden would see the Bears on either turn.)
-    assert_eq!(replace_both_hill_giants("Divergent Transformations", P0), 1);
-    assert_eq!(replace_both_hill_giants("Divergent Transformations", P1), 0);
+    // (Entering at the same time, Soul Warden would see the Bears on either turn.) The
+    // player whose turn it is goes first whoever casts the instant, and whichever creature
+    // was the first target (P1's).
+    for (active, caster, gained) in [(P0, P1, 1), (P1, P0, 0), (P0, P0, 1), (P1, P1, 0)] {
+        assert_eq!(
+            replace_both_hill_giants("Divergent Transformations", active, caster),
+            gained,
+            "{active:?}'s turn, cast by {caster:?}"
+        );
+    }
 }
 
 #[test]
@@ -81,9 +88,15 @@ fn chaos_mutation_two_players_creatures_enter_one_after_the_other_in_turn_order(
     // library until they reveal a creature card, puts that card onto the battlefield, then
     // puts the rest on the bottom of their library in a random order.": read as Divergent
     // Transformations' rulings read its "for each" (one player at a time, starting with the
-    // player whose turn it is), though each player has only one process here.
-    assert_eq!(replace_both_hill_giants("Chaos Mutation", P0), 1);
-    assert_eq!(replace_both_hill_giants("Chaos Mutation", P1), 0);
+    // player whose turn it is, whoever casts the instant), though each player has only one
+    // process here.
+    for (active, caster, gained) in [(P0, P1, 1), (P1, P0, 0), (P0, P0, 1), (P1, P1, 0)] {
+        assert_eq!(
+            replace_both_hill_giants("Chaos Mutation", active, caster),
+            gained,
+            "{active:?}'s turn, cast by {caster:?}"
+        );
+    }
 }
 
 #[test]
