@@ -726,7 +726,9 @@ impl Renderer<'_> {
                 .replace(&format!("with {w}"), "with the chosen ability")
                 .replace(&format!("loses {w}"), "loses it")
                 .replace(&format!("gains {w}"), "gains it");
-            if g.contains(&w) {
+            // Only modes whose instruction is about a creature "with the chosen ability":
+            // plain modes granting different keywords are said mode by mode.
+            if g.contains(&w) || !g.contains("with the chosen ability") {
                 return None;
             }
             match &generic {

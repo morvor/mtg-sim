@@ -260,8 +260,20 @@ fn parse_cost_part_core(p: &str) -> Option<CostPart> {
             _ => {}
         }
         if let Some((n, r2)) = parse_number(r) {
-            if strip(r2, "life").is_some() {
-                return Some(CostPart::PayLife(n));
+            if let Some(rest) = strip(r2, "life") {
+                let rest = end(rest).trim();
+                if rest.is_empty() {
+                    return Some(CostPart::PayLife(n));
+                }
+                // "Pay 1 life for each card in your hand" (Hand of Vecna's equip cost),
+                // "Pay 3 life for each velocity counter on this enchantment" (Tornado): the
+                // amount is determined as the cost is paid (CR 601.2f, 602.2b).
+                let each = rest.strip_prefix("for each ")?;
+                let per = super::patterns::statics::parse_for_each(each, Some(&Sel::This))?;
+                return Some(CostPart::PayLife(match n {
+                    Value::Const(1) => per,
+                    n => Value::Mul(Box::new(n), Box::new(per)),
+                }));
             }
         }
         return None;
