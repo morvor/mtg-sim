@@ -942,7 +942,7 @@ impl Game {
             // never revealed, drawn or counted as one (the library is still shuffled).
             Zone::Library(p) if self.objects[new_id.0 as usize].kind == ObjKind::Token => {
                 if m.pos == LibraryPosition::Shuffled {
-                    self.shuffle_library(p);
+                    self.shuffle_library_by(p, shuffled_by(&m, p));
                 }
             }
             Zone::Library(p) => {
@@ -958,7 +958,7 @@ impl Game {
                     }
                     LibraryPosition::Shuffled => {
                         lib.push(new_id);
-                        self.shuffle_library(p);
+                        self.shuffle_library_by(p, shuffled_by(&m, p));
                     }
                 }
             }
@@ -2615,6 +2615,20 @@ impl Game {
         self.emit(Event::ManaAdded { player: p, source });
         // CR 106.12a: "tapped for mana" is reported once the whole mana ability has
         // resolved, with all the mana it produced (see `Game::activate_ability`).
+    }
+}
+
+/// The player who shuffles `library` as `m` shuffles an object into it: a resolving spell
+/// shuffled into its owner's library is shuffled in by its controller, who performs its
+/// move (CR 720.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
+/// library instead of putting it into its owner's graveyard as it resolves."; register
+/// `shuffle-into-owners-library-by-the-instructions-player`), so another player's library
+/// is then not shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's
+/// owner.
+fn shuffled_by(m: &MoveEv, library: PlayerId) -> PlayerId {
+    match (m.cause, m.by) {
+        (MoveCause::Resolve, Some(by)) => by,
+        _ => library,
     }
 }
 

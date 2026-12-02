@@ -29,7 +29,6 @@ fn pt(t: &mut TestGame, id: ObjectId) -> (i32, i32) {
     t.pt(id)
 }
 
-/// Whether `p`'s library was shuffled this turn.
 /// Whether `p`'s library was shuffled this turn: by `p`, or by the player shuffling an
 /// object into it ("Shuffle ~ and ... into their owners' libraries" is its controller's
 /// instruction; register `shuffle-into-owners-library-by-the-instructions-player`).

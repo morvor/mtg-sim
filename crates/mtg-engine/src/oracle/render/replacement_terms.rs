@@ -30,21 +30,32 @@ fn is_cast(c: &Condition) -> bool {
             if matches!(n.as_ref(), Filter::Custom(x) if x == crate::kw::spell_not_cast::NOT_CAST)))
 }
 
-/// "it was played": cast, or played as a land (CR 305.1).
-fn is_played(c: &Condition) -> bool {
-    matches!(c, Condition::Or(v) if v.len() == 2 && is_cast(&v[0])
-        && matches!(&v[1], Condition::Not(n)
-            if matches!(n.as_ref(), Condition::Custom(x) if x == crate::kw::trigger_event_causes::NOT_PLAYED)))
-}
-
-/// "Played by [you | your opponents]": the player who played it (the event's player) and
-/// that it was played ([`is_played`]).
-fn played_by(c: &Condition) -> Option<&PlayerFilter> {
-    match c {
-        Condition::And(v) if v.len() == 2 && is_played(&v[1]) => match &v[0] {
-            Condition::PlayerMatches(PlayerRef::TriggerPlayer, pf) => Some(pf),
-            _ => None,
-        },
+/// "Played by [you | your opponents]" (CR 701.18b): cast as a spell by that player (its
+/// caster, `Filter::CastBy`), or played as a land by that player (the event's player).
+fn played_by(c: &Condition) -> Option<&'static str> {
+    let Condition::Or(v) = c else {
+        return None;
+    };
+    let [Condition::SelMatches(Sel::TriggerObject, Filter::And(cast)), Condition::And(land)] =
+        v.as_slice()
+    else {
+        return None;
+    };
+    let rel = match cast.as_slice() {
+        [Filter::InZone(ZoneKind::Stack), Filter::Not(n), Filter::CastBy(rel)] if matches!(n.as_ref(), Filter::Custom(x) if x == crate::kw::spell_not_cast::NOT_CAST) => {
+            rel
+        }
+        _ => return None,
+    };
+    let pf = match land.as_slice() {
+        [Condition::Not(n), Condition::PlayerMatches(PlayerRef::TriggerPlayer, pf)] if matches!(n.as_ref(), Condition::Custom(x) if x == crate::kw::trigger_event_causes::NOT_PLAYED) => {
+            pf
+        }
+        _ => return None,
+    };
+    match (rel, pf) {
+        (PlayerRel::Opponent, PlayerFilter::Opponent) => Some("your opponents"),
+        (PlayerRel::You, PlayerFilter::You) => Some("you"),
         _ => None,
     }
 }
@@ -279,11 +290,7 @@ impl Renderer<'_> {
             }
             // "Creatures played by your opponents enter tapped."
             (E::EntersBattlefield(f), c, A::EnterTapped) if played_by(c).is_some() => {
-                let p = match played_by(c)? {
-                    PlayerFilter::Opponent => "your opponents",
-                    PlayerFilter::You => "you",
-                    _ => return None,
-                };
+                let p = played_by(c)?;
                 let n = self.noun(f, Num::Many);
                 Some(format!("{n} played by {p} enter tapped"))
             }

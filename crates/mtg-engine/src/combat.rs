@@ -3162,10 +3162,10 @@ fn assign_attacker_damage(
     // Elemental): assigned all to what it's attacking as though unblocked (CR 510.1b), even
     // if no creatures are blocking it anymore (rather than none, CR 510.1c). If it isn't
     // attacking anything anymore (the planeswalker it attacked left), that's assigning no
-    // combat damage (CR 510.1b), still a choice while creatures block it.
-    let as_though_unblocked = ai.blocked
-        && (target.is_some() || !blockers_gone)
-        && crate::keyword_impls::assigns_as_though_unblocked(g, id);
+    // combat damage (CR 510.1b): still a choice, asked even when no creature blocks it
+    // anymore either and both answers assign nothing (`questions-only-for-a-choice`).
+    let as_though_unblocked =
+        ai.blocked && crate::keyword_impls::assigns_as_though_unblocked(g, id);
     if !ai.blocked || as_though_unblocked {
         // CR 510.1b
         return match (target, spill) {

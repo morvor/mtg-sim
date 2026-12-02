@@ -61,6 +61,9 @@ fn a_lone_dismisser_or_colossus_must_target_itself() {
 #[test]
 fn void_stalker_gone_still_shuffles_the_target_away_and_stays_where_it_is() {
     cr!("608.2b", "701.24c");
+    // "then those players shuffle their libraries": each owner shuffles their own (P1's
+    // shuffle is P1's, not the ability's controller's).
+    interp!("shuffle-into-owners-library-by-the-instructions-player");
     ruling!(
         "Void Stalker",
         "If Void Stalker leaves the battlefield before its ability resolves, the target creature will be shuffled into its owner’s library but Void Stalker will remain wherever it is."

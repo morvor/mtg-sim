@@ -1051,10 +1051,12 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   controls Uphill Battle; P0 casts Xantcha choosing P1: it enters untapped under P1 (expected tapped: P0 played it).
   Cards: Uphill Battle (verified); Gather Specimens, Xantcha (compiled). Source: engine-audit-1/replacement's
   "Remaining" (yield row, Nov 12); C9 item 5.
-  **Fixed (gaps-inventory, Dec 2):** the condition is on the entering event's player (`PlayerMatches(TriggerPlayer,
-  ..)`: the resolving spell's controller or the player playing the land), not the entering controller. Register
-  `played-by-is-the-spells-controller-as-it-resolves` (provisional: a creature spell whose control changed on the
-  stack, Aethersnatch, counts as played by its new controller). Tests: `tests/cr/r701_018b_played_by.rs`.
+  **Fixed (gaps-inventory, Dec 2):** the condition is on the player who played it, not the entering controller: a
+  resolving creature spell's caster (`Filter::CastBy`, so a spell whose control changed on the stack, Aethersnatch,
+  was still played by its caster; the implementer's first fix read the spell's controller as it resolves, the review
+  made it exact and dropped its provisional deviation) or the player playing the land (the event's player). Tests:
+  `tests/cr/r701_018b_played_by.rs`; `tests/cr/r614_012_land_played_from_another_players_graveyard.rs` keeps its
+  614.12 check of the entering land's controller with Frozen Aether.
 - **GI02. The Mimeoplasm's "enters as a copy" is ordered as an ordinary replacement (616.1e), not a copy effect
   (616.1c).** CR 616.1c: "If any of the replacement and/or prevention effects would cause an object to become a copy
   of another object as it enters the battlefield, one of them must be chosen. If not, proceed to rule 616.1d."
@@ -1069,7 +1071,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   before becoming an Essence. Cards: The Mimeoplasm (verified). Source: engine-audit-1/replacement's "Remaining";
   C9 item 5.
   **Fixed (gaps-inventory, Dec 2):** `KeywordRules::custom_effect_enters_as_copy` (The Mimeoplasm's custom effect
-  says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c). Test:
+  says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c): with Essence of the Wild, its
+  controller chooses either copy effect first (The Mimeoplasm's first: an Essence with the counters). Tests:
   `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
 - **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
   `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
@@ -1102,8 +1105,10 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   Thorn Elemental (verified), and every other "as though it weren't blocked" source
   (`kw/assign_as_though_unblocked.rs`). Source: engine-audit-1/combat's "Remaining"
   (Nov 13); C9 item 6.
-  **Fixed (gaps-inventory, Dec 2):** asked while it's blocked and either attacks something or a creature still blocks
-  it (with neither, both answers assign nothing: no question, register `questions-only-for-a-choice`). Tests:
+  **Fixed (gaps-inventory, Dec 2):** asked whenever it's blocked, attacking something or not: as though unblocked, it
+  then assigns nothing. The implementer's fix skipped the question when no creature blocked it anymore either (both
+  answers assign nothing), against the decided policy `questions-only-for-a-choice` ("With two or more it asks, even
+  when every option leads to the same result"); the review asks then too. Tests:
   `tests/cr/r510_001b_as_though_unblocked_attacking_nothing.rs`.
 - **GI05. Word of Command: the controller can't choose which lands get tapped.** Ruling (2009-10-01): "You do get
   to choose which lands get tapped. You can make them choose an optional mana generating ability of the land that
@@ -1115,6 +1120,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   **Fixed (gaps-inventory, Dec 2):** before the chosen card (not a land) is played, the controller picks the player's
   lands one at a time and which mana ability of each (`player_control::choose_lands_to_tap`); none picked pays the
   rest automatically. The lands-only mana restriction now follows the card onto the stack (`CARD_BEING_PLAYED`).
+  Activations that leave the card unable to be cast are reversed with the attempt and the card is paid
+  automatically (review: Karplusan Forest's {C} and a Mountain's {R} kept Grizzly Bears in hand, lands tapped, against
+  the ruling "You must order your opponent to play the chosen card if it is possible to do so."; CR 601.2, 733.1).
   Register `word-of-command-lands-chosen-before-the-card-is-played` (provisional: the activations come just before
   the cast rather than at 601.2g). Tests: `tests/rulings/r_p115_word_of_command.rs`; the ruling is now cited and
   removed from docs/rulings-uncovered.tsv.
@@ -1134,9 +1142,14 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   **Fixed (gaps-inventory, Dec 2):** "shuffle [object] into its owner's library" (`Effect::ShuffleInto`) is shuffled by
   its controller (`shuffle_rules::shuffle_into`'s `by`, `Game::shuffle_library_by`); another player's library shuffled
   so is `Event::ShuffledByAnother`, which no "shuffles their library" trigger sees. Register
-  `shuffle-into-owners-library-by-the-instructions-player`. Tests: `tests/rulings/r_residue_misc_2b_control.rs`. Left
-  (open): an Omen spell cast by a player other than its owner is still shuffled by its owner (the resolving
-  spell's `LibraryPosition::Shuffled` move, `library.rs`).
+  `shuffle-into-owners-library-by-the-instructions-player`. Tests: `tests/rulings/r_residue_misc_2b_control.rs`. A
+  resolving Omen spell another player controls is shuffled in by its controller too (review; CR 720.3d: "As an Omen
+  spell resolves, its controller shuffles it into its owner's library ..."; `actions.rs` `shuffled_by`;
+  `tests/cr/r720_omen_cards.rs`). Left: Teferi, Temporal Pilgrim's "they shuffle each nonland permanent they control
+  into its owner's library" (compiled) is each owner's shuffle, where the named player shuffles another owner's library
+  for a permanent they control but don't own (`Effect::ShuffleIntoLibrary` has no shuffler apart from the library's
+  player); the "shuffle it into its owner's library instead" replacement effects (Darksteel Colossus, ...) are a
+  reading, under "Readings" below.
 
 ### Confirmed gaps on compiled and round-trip cards
 
@@ -1215,9 +1228,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 ### Left for a gaps-fixes-1 item (gaps-inventory, Dec 2)
 
 In this order (supported cards first; each needs a regression test citing its rule or ruling):
-1. GI06's leftover: an Omen spell cast by another player than its owner is shuffled into its owner's library by its
-   owner (`library.rs`, the resolving spell's `LibraryPosition::Shuffled` move; Omen rulings, 2025-04-04: "its
-   controller shuffles it into its owner's library").
+1. GI06's leftover: Teferi, Temporal Pilgrim's "Then they shuffle each nonland permanent they control into its
+   owner's library" (compiled), shuffled by each owner rather than by the target opponent (the Omen case is fixed).
 2. GI09 Sacred Boon's one delayed trigger (compiled), GI07 Tempt with Bunnies' per-player part (compiled), GI08 token
    copies of several objects (re-check first).
 3. GI10 Kathril's hexproof-variant counters, GI11 Henzie's blitz on a modal double-faced card's back face, GI12
@@ -1269,6 +1281,13 @@ card sets it up).
   default for a group mixing the card's own way with effects' is option 0 (no card after small-fixes-5).
 - ruling-conflicts-12 Q2: an effect whose source an earlier-applied effect changes without leaving stops applying
   (616.1f; Ixidron turning Grumgully face down; Rhythm of the Wild's ruling speaks only of leaving).
+- gaps-inventory review: who shuffles for a replacement effect's "reveal ~ and shuffle it into its owner's library
+  instead" (Darksteel Colossus, Blightsteel Colossus, Progenitus, Legacy Weapon, Nexus of Fate) when the effect's
+  controller isn't the owner (a stolen Darksteel Colossus sacrificed or destroyed): the engine has the owner shuffle
+  (`LibraryPosition::Shuffled` moves other than a resolving spell's), where
+  `shuffle-into-owners-library-by-the-instructions-player` would have the effect's controller shuffle; no rule or
+  ruling says who performs a replacement effect's modified event (614.6), and none of these cards' rulings names a
+  shuffler.
 
 ### Cleanup (dead code named by mutation reports)
 

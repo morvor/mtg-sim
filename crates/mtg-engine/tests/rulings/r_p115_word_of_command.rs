@@ -301,3 +301,43 @@ fn word_of_commands_controller_choosing_no_land_leaves_the_payment_automatic() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }
+
+#[test]
+fn word_of_commands_controller_cant_make_the_card_unplayable_by_the_lands_it_taps() {
+    cr!("723.7", "601.2", "733.1");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    ruling!(
+        "Word of Command",
+        "You must order your opponent to play the chosen card if it is possible to do so."
+    );
+    supported("Karplusan Forest");
+    // P1 has Karplusan Forest ("{T}: Add {C}." / "{T}: Add {R} or {G}. ...") and a Mountain;
+    // P0 makes P1 cast Grizzly Bears ({1}{G}) and has them tap the Forest for {C} and the
+    // Mountain for {R}, which can't pay {G}. "The player plays that card if able": the
+    // activations are reversed with the cast (CR 733.1) and the Bears are cast anyway,
+    // paid automatically.
+    let mut t = TestGame::new(2);
+    let forest = t.battlefield(P1, "Karplusan Forest");
+    let mountain = t.battlefield(P1, "Mountain");
+    let bears = t.hand(P1, "Grizzly Bears");
+    t.answer_choose(P0, &[obj(bears)]);
+    t.answer_choose(P0, &[obj(forest)]);
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.answer_choose(P0, &[obj(mountain)]);
+    word_of_command(&mut t, None);
+    // Both lands were offered and the Forest's abilities asked: the activations happened.
+    let asked_lands = t
+        .asked()
+        .iter()
+        .filter(|(_, d)| {
+            matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("land to tap"))
+        })
+        .count();
+    assert_eq!(asked_lands, 2);
+    let spell = t.g.current(bears);
+    assert_eq!(t.g.obj(spell).zone, Zone::Stack, "{}", t.dump_log());
+    assert!(t.g.obj(forest).tapped && t.g.obj(mountain).tapped);
+    assert!(t.g.player(P1).mana_pool.mana.is_empty());
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+}

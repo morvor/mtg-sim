@@ -492,15 +492,16 @@ inventory::submit! { StaticPattern { name: "etb replacement grammar: permanents 
 
 /// "Creatures played by your opponents enter tapped." (Uphill Battle): creature spells
 /// they cast (CR 601.1) and creature lands they play (CR 305.1). "Played by" is about the
-/// player who played it (CR 701.18b), the entering event's player (the resolving spell's
-/// controller, or the player playing the land), not the controller it enters under
-/// (Gather Specimens, Xantcha).
+/// player who played it (CR 701.18b: "To play a card means to play that card as a land or
+/// to cast that card as a spell"), not the controller it enters under (Gather Specimens,
+/// Xantcha): the spell's caster, even if another player gained control of the spell
+/// (Aethersnatch), or the player playing the land.
 fn s_played_enter_tapped(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l.trim()).strip_suffix(" enter tapped")?;
     let (subj, who) = r.split_once(" played by ")?;
-    let by = match who {
-        "your opponents" => PlayerFilter::Opponent,
-        "you" => PlayerFilter::You,
+    let (rel, by) = match who {
+        "your opponents" => (PlayerRel::Opponent, PlayerFilter::Opponent),
+        "you" => (PlayerRel::You, PlayerFilter::You),
         _ => return None,
     };
     let (f, plural, rest) = parse_object_phrase(subj)?;
@@ -511,18 +512,21 @@ fn s_played_enter_tapped(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
         StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::Where {
                 event: Box::new(ReplacementEvent::EntersBattlefield(f)),
-                // Played: cast as a spell (CR 601.1) or played as a land (CR 305.1), by
-                // that player.
-                cond: Condition::And(vec![
-                    Condition::PlayerMatches(PlayerRef::TriggerPlayer, by),
-                    Condition::Or(vec![
-                        Condition::SelMatches(
-                            Sel::TriggerObject,
+                cond: Condition::Or(vec![
+                    // Cast as a spell (CR 601.1) by that player.
+                    Condition::SelMatches(
+                        Sel::TriggerObject,
+                        Filter::and(vec![
                             super::replacement_grammar_zones::cast_spell(),
-                        ),
+                            Filter::CastBy(rel),
+                        ]),
+                    ),
+                    // Played as a land (CR 305.1) by that player.
+                    Condition::And(vec![
                         Condition::Not(Box::new(Condition::Custom(
                             crate::kw::trigger_event_causes::NOT_PLAYED.into(),
                         ))),
+                        Condition::PlayerMatches(PlayerRef::TriggerPlayer, by),
                     ]),
                 ]),
             },

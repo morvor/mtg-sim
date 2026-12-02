@@ -1,7 +1,8 @@
 //! CR 616.1c: The Mimeoplasm's "As ~ enters, you may exile two creature cards from
 //! graveyards. If you do, it enters as a copy of one of those cards ..." is a replacement
 //! effect that makes it enter as a copy of another object, so it's applied before the
-//! effects that modify how it enters otherwise (616.1e), such as Metallic Mimic's.
+//! effects that modify how it enters otherwise (616.1e), such as Metallic Mimic's, and is
+//! chosen among the other copy effects, such as Essence of the Wild's.
 
 use crate::r614_audit_common::*;
 use mtg_engine::testing::*;
@@ -10,10 +11,6 @@ use mtg_engine::*;
 #[test]
 fn the_mimeoplasm_copying_a_bear_gets_no_counter_from_a_mimic_naming_ooze() {
     cr!("616.1c", "616.1e", "616.1f", "614.12");
-    ruling!(
-        "Essence of the Wild",
-        "first control-changing effects (such as Gather Specimens), then copy effects (such as the abilities of Essence of the Wild and Clone), then all other effects"
-    );
     ruling!(
         "Metallic Mimic",
         "It won't get a +1/+1 counter if it enters the battlefield as a copy of a non-Shapeshifter"
@@ -49,4 +46,69 @@ fn the_mimeoplasm_copying_a_bear_gets_no_counter_from_a_mimic_naming_ooze() {
     );
     assert_eq!(t.counters(m, "+1/+1"), 3);
     assert_eq!(t.pt(m), (5, 5));
+}
+
+/// The Mimeoplasm entering under Essence of the Wild ("Creatures you control enter as a
+/// copy of this creature."), with Grizzly Bears and Hill Giant in graveyards; P0 answers
+/// `pick` to the choice between the two copy effects and, if The Mimeoplasm's applies,
+/// exiles both cards and copies the Bears. Returns (name, +1/+1 counters, power and
+/// toughness, whether the two cards were exiled) and the options P0 was offered.
+fn the_mimeoplasm_under_essence_of_the_wild(
+    pick: usize,
+) -> ((String, u32, (i32, i32), bool), Vec<(PlayerId, Vec<String>)>) {
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Essence of the Wild");
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    let giant = t.graveyard(P0, "Hill Giant");
+    t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(bears), obj(giant)]);
+    t.answer_choose(P0, &[obj(bears)]);
+    let m = t.enter(P0, "The Mimeoplasm");
+    t.resolve_all();
+    let m = t.g.current(m);
+    let exiled = t.in_exile("Grizzly Bears") && t.in_exile("Hill Giant");
+    let outcome = (
+        t.obj_now(m).chars.name.to_string(),
+        t.counters(m, "+1/+1"),
+        t.pt(m),
+        exiled,
+    );
+    (outcome, replacement_choices(&t))
+}
+
+#[test]
+fn the_mimeoplasm_and_essence_of_the_wild_are_copy_effects_applied_in_either_order() {
+    cr!("616.1c", "616.1f");
+    ruling!(
+        "Essence of the Wild",
+        "first control-changing effects (such as Gather Specimens), then copy effects (such as the abilities of Essence of the Wild and Clone), then all other effects"
+    );
+    ruling!(
+        "Essence of the Wild",
+        "If a creature such as Clone is entering under your control, there will be two copy effects to apply: the creature's own and Essence of the Wild's. No matter what order these effects are applied, the creature will be a copy of Essence of the Wild when it enters."
+    );
+    supported("Essence of the Wild");
+    let mut outcomes = Vec::new();
+    for pick in [0, 1] {
+        let (outcome, asked) = the_mimeoplasm_under_essence_of_the_wild(pick);
+        // Both copy effects are offered together (CR 616.1c).
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0].1.len(), 2, "{asked:?}");
+        assert!(asked[0].1.iter().any(|o| o.contains("Essence of the Wild")));
+        assert!(asked[0].1.iter().any(|o| o.contains("The Mimeoplasm")));
+        outcomes.push(outcome);
+    }
+    outcomes.sort();
+    let essence = "Essence of the Wild".to_string();
+    assert_eq!(
+        outcomes,
+        vec![
+            // Essence of the Wild's first: an Essence, without The Mimeoplasm's ability.
+            (essence.clone(), 0, (6, 6), false),
+            // The Mimeoplasm's first: it exiles the two cards and gets the Hill Giant's
+            // power in counters, then Essence of the Wild's still applies (616.1f).
+            (essence, 3, (9, 9), true),
+        ]
+    );
 }

@@ -375,11 +375,11 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
                     .get(&CHOSEN)
                     .and_then(|v| v.iter().find_map(|e| e.object()));
             }
-            if step == "play-lands" {
-                if let Some(card) = g.player_control.lands_only_card {
-                    choose_lands_to_tap(g, p, card, ctx);
-                }
-            }
+            // The game before the first land the controller has the player tap, if any.
+            let before_taps = match (step, g.player_control.lands_only_card) {
+                ("play-lands", Some(card)) => choose_lands_to_tap(g, p, card, ctx),
+                _ => None,
+            };
             let play = Effect::PlayCard {
                 who: PlayerRef::Player(p),
                 what: Sel::Var(CHOSEN),
@@ -387,6 +387,18 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
                 optional: false,
             };
             g.exec(&play, ctx);
+            // "The player plays that card if able": mana abilities the controller had them
+            // activate that leave the card unable to be cast are, like those activated while
+            // casting a spell that can't be completed, reversed with it (CR 601.2, 733.1:
+            // "Each player may also reverse any legal mana abilities that player activated
+            // while making the illegal play"), and the card is played with its cost paid
+            // automatically.
+            if let Some(snapshot) = before_taps {
+                if !ctx.prev_happened {
+                    g.roll_back(snapshot);
+                    g.exec(&play, ctx);
+                }
+            }
             g.player_control.lands_only_mana = before;
             g.player_control.lands_only_card = before_card;
             // The spell it was cast as, if it was.
@@ -416,7 +428,6 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
     }
 }
 
-/// Whether `p` is controlled by another player.
 /// Word of Command's controller chooses which of the player's lands are tapped to pay for
 /// the card, and which of a land's mana abilities is activated (its ruling: "You do get
 /// to choose which lands get tapped. You can make them choose an optional mana generating
@@ -427,10 +438,13 @@ fn word_of_command_step(g: &mut Game, step: &str, slot: u8, ctx: &mut Ctx) {
 /// a time (none: the rest is paid automatically, as for any spell, register
 /// `automatic-mana-payment`), each activation restricted as Word of Command says
 /// (`lands_only_mana_restriction`). A land is played without mana: nothing is asked.
-fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) {
+/// Returns the game as it was before the first activation, if there was one, for
+/// reversing the activations if the card then can't be cast (`word_of_command_step`).
+fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) -> Option<Game> {
     if g.obj(card).chars.is_land() {
-        return;
+        return None;
     }
+    let mut before_taps: Option<Game> = None;
     let prev_hint = g.mana_hint.replace(vec![]);
     // Each activation taps or sacrifices a land, or uses up an ability: bounded anyway.
     for _ in 0..64 {
@@ -486,13 +500,20 @@ fn choose_lands_to_tap(g: &mut Game, p: PlayerId, card: ObjectId, ctx: &Ctx) {
             )
             .min(abilities.len() - 1)
         };
+        if before_taps.is_none() {
+            let mut snapshot = g.clone();
+            snapshot.mana_hint = prev_hint.clone();
+            before_taps = Some(snapshot);
+        }
         if g.activate_ability(p, land, abilities[i].uid).is_err() {
             break;
         }
     }
     g.mana_hint = prev_hint;
+    before_taps
 }
 
+/// Whether `p` is controlled by another player.
 pub fn is_controlled(g: &Game, p: PlayerId) -> bool {
     decider(g, p) != p
 }
