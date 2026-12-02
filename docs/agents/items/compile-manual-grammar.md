@@ -94,4 +94,65 @@ FILES THIS ITEM OWNS: the 30 card files (deleted), their tests/cards/m_*.rs, new
 docs/agents/items/MANUAL.texts.tsv. Item 2 (`compile-manual-rule-statics`, G2) may run in parallel: it owns
 `StaticEffect::Rule(GameRule)`, layers.rs statics and the G2 cards; don't touch those.
 
-STATUS: (filled in by the reviewer when it lands)
+STATUS (review, Dec 2, landed): done. All 30 G1 texts compile as grammar and their 30 files in `src/cards/` are
+deleted: `manual-check` reports 126 hand-written abilities (123 cards), 0 problems; no card was left manual. The
+`m_<card>.rs` tests stay as the behaviour tests.
+
+What landed:
+- Patterns (`src/oracle/patterns/`): damage_doesnt_cause_life_loss, poison_counter_limit, keyword_trigger_counters (on
+  counters_resources_replace), enchant_qualifier (and the "[kind] spells [qualifier]" form in spells_phrase),
+  share_a_color_groups, full_text_of (and the "top card of your graveyard is a [quality] card" condition),
+  becomes_type_with_x, conditional_x_y, target_description_modes, all_of_the_above, effect_doesnt_affect,
+  copy_spell_grammar ("the spell countered this way") with the spell-mastery follow-up join, damage_of_your_choice,
+  cant_become_monarch, bonus_per_keyword, die_result_table, put_onto_stack, either_subject, restrictions_combat
+  ("block that creature"; groups described by counters), exiled_with_to_bottom, triggers_only_if_zones,
+  choose_damage_replacement, source_or_target, owner_shuffles_and_reveals, keyword_chosen_as_cost,
+  next_time_destroyed, turn_face_up_exiled; "the first card" in `effects::object_ref`; "Nˣ" in
+  `phrases::parse_number`; "Pay N life for each [thing]" and "Pay N life or {M}" costs in `oracle/costs.rs` (this
+  also fixed Tornado and Tidal Control, compiled wrongly before). A pool-wide comparison of every card's compiled AST
+  before and after (review) found no other card changed.
+- Constructs: `Value::Pow` (capped at 2¹⁶, register `power-value-capped`), `Among::SharedColors`,
+  `kw/put_onto_stack.rs` (trigger), `kw/resolving_object.rs` (conditions "a triggered ability of keyword K is
+  resolving", "an ability of this source is resolving"), "defending player" in a continuous effect on an attacking
+  creature = the player that creature attacks (CR 508.5, 508.5a; `Game::defending_player_for`). Review: the
+  target-description modes now gather their targets (`MODE_TARGETS`) and perform the instruction once, so Call
+  Damage Control returns its cards together (one event, CR 608.2f), as the hand-written definition didn't.
+- Renderer: `render/one_off_terms.rs` and small hooks; every compiled G1 ability renders back to its Oracle text
+  (review: Possibility Storm's, via "from their hand" and the optional "they" of its last instruction).
+- Register: `rule-modifying-requirement-follows-its-description` (decided in review: CR 611.2c and the Predatory
+  Rampage and Awe for the Guilds rulings), `choice-in-an-activation-cost-is-made-with-the-modes` (provisional),
+  `comparison-with-an-illegal-target-fails` (provisional, added in review: Dead Ringers with one illegal target
+  destroys nothing), `power-value-capped`, `ability-damage-cant-be-prevented-while-it-resolves`;
+  `unbounded-number-ceiling` extended. Akroma's partner ruling is logged as outdated in part (the CR effective
+  2026-01-16 made friends forever a partner—[text] ability) and its friends-forever part exempt
+  (`docs/rulings-exemptions/partner-variants.tsv`).
+- Tools and policy: `mtg-tools manual-list [--write]` regenerates `MANUAL.texts.tsv` (126 texts; groups from the
+  plan's section 6: G2 22, G3 20, G4 18, G5 39, G6 17, G7 5, G8 5). The policy in `cards/mod.rs` and CLAUDE.md is
+  rewritten (a staging area to be emptied; a new one-off only temporarily, with a reason and a follow-up item; compile
+  first, one-offs included).
+
+Tiers (docs/verified-cards.tsv, before → after): verified before and after: Akroma, Common Cause, Dead Ringers, Grip
+of Chaos, Mathemagics, Psychic Rebuttal, Pyramids, Snowblind; round-trip → verified: Magnetic Web; compiled →
+verified: Archon of Coronation, Bludgeon Brawl, Call Damage Control, Celebr-8000, Hand of Vecna, Jared Carthalion,
+Kaya, Lifeline, Mirror-Mad Phantasm, Phyrexian Splicer, Possibility Storm, Pyxis of Pandemonium, Quakebringer,
+Rootwater Shaman, Soul Echo, Undergrowth, Volcano Hellion, Volrath's Shapeshifter, Zabaz, and outside G1 Tornado and
+Tidal Control; compiled before and after: Melira, Multiple Choice (round-trip gaps in their other abilities, below).
+28 of the 30 verified. Coverage: verified 19,839 → 19,864; round trip 28,620 → 28,650; hand-written 153 → 123 cards,
+156 → 126 texts.
+
+Left, and where it goes:
+- Round trip of the cards' other, already compiled abilities: Melira's "Exile Melira: Choose another target creature
+  or artifact. When it's put into a graveyard this turn, return that card ..." renders as "Whenever ... dies this
+  turn"; Multiple Choice's "scry 1, then draw a card" and "They return a creature they control" render as two
+  sentences and "the chosen player returns". Round-trip work (gaps-inventory).
+- Grip of Chaos doesn't see a copy of an activated or triggered ability put onto the stack (no event marks it;
+  `copy.rs` emits `SpellCopied` for spells only). The hand-written definition had the same gap. Item 5
+  (`compile-manual-triggers-memory`), which adds the "put onto the stack / targets chosen" triggers.
+- Lifeline when every creature dies at once: the engine checks a dies trigger's intervening "if" against the game
+  after the event, so the ability doesn't trigger, where its 2010 ruling has it trigger (looking back) and do nothing
+  on resolution; the outcome is the same (nothing returns). Engine-wide (look-back of intervening-"if" conditions
+  about the game state, CR 603.10a, 603.4): gaps-inventory.
+- Found by the review's AST comparison, not this item's: Wonderscape Sage's compiled condition lists the nonbasic land
+  types in hash-set order, different in every process (`referents_values_5.rs`, `subtype_lists().land`); the same
+  condition, but its AST and anything fingerprinting it differ between runs (gaps-inventory).
+
