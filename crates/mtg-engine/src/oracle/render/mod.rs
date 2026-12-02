@@ -58,6 +58,7 @@ mod nouns;
 mod object_counts;
 mod off_battlefield;
 mod once_each_turn;
+mod one_off_terms;
 mod opt_in;
 mod outcomes;
 mod pairs5_terms;
