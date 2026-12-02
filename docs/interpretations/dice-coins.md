@@ -10,7 +10,7 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Status: decided
 - Rules: 706.2 "After the roll, the number indicated on the top face of the die before any modifiers is the natural result. ... After considering all applicable modifiers, the final number is the result of the die roll." / Chaos Dragon ruling: "You roll a d20 as well as your opponents. If you had a higher result than all of your opponents, Chaos Dragon won't have any restrictions on who it may attack."
 - Question: "Each player rolls a d20. If one or more opponents had the highest result, ~ can't attack those players ..." (Chaos Dragon): when several players tie for the greatest result, which of them "had the highest result" — and does a tie with you count?
-- Decision: Every player whose result no other player's result exceeds had the highest result. An opponent tied with you (or with another opponent) had it, so the creature can't attack that opponent or planeswalkers they control this combat.
+- Decision: Decided by the worker of item cards5-game-rules-dice (Oct 29), accepted by its review; checked by decision-audit-1 (Nov 20). Every player whose result no other player's result exceeds had the highest result. An opponent tied with you (or with another opponent) had it, so the creature can't attack that opponent or planeswalkers they control this combat.
 - Alternatives: Only a unique greatest result is "the highest result": a tie would leave no restriction, contradicting the ruling, which frees the creature only if your result was higher than all of your opponents'.
 - Why: The ruling: only a result higher than every opponent's lifts the restriction.
 - Affects: Chaos Dragon.
@@ -34,7 +34,7 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Status: decided
 - Rules: 905.2a "During a draft, there is no active player or system of priority. If multiple players wish to take an action at the same time during the draft and can’t agree on an order, those actions are taken in a random order." / Canal Dredger ruling: "If multiple players have drafted a card named Canal Dredger, each player chooses which of those players to pass the last card to."
 - Question: Each player chooses which Canal Dredger drafter gets the last card of a booster pack they pass. What happens when the player makes no choice (`Draft::choose_last_card_recipient`)?
-- Decision: The card goes to the first player who drafted a card named Canal Dredger, counting from the passing player in the round's passing direction; a player who drafted one passes it to themselves (the card's ruling).
+- Decision: Decided by the worker of item cards5-game-rules-dice (Oct 29), accepted by its review; checked by decision-audit-1 (Nov 20). The card goes to the first player who drafted a card named Canal Dredger, counting from the passing player in the round's passing direction; a player who drafted one passes it to themselves (the card's ruling).
 - Alternatives: A random drafter, or the passing player's usual neighbor if they drafted one: both are allowed choices; the nearest drafter in the direction the packs go is the closest to an ordinary pass.
 - Why: A deterministic default is needed for drafts run without the choice.
 - Affects: Canal Dredger.
