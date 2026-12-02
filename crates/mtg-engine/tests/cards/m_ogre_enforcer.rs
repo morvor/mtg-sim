@@ -62,3 +62,16 @@ fn toughness_zero_still_dies() {
     t.resolve();
     assert!(!t.on_battlefield(ogre));
 }
+
+#[test]
+fn one_sources_first_strike_and_regular_damage_add_up() {
+    cr!("704.5g", "702.4b");
+    interp!("single-source-lethal-damage-from-this-turns-damage");
+    let mut t = TestGame::new(2);
+    let ogre = t.battlefield(P1, "Ogre Enforcer");
+    // Ridgetop Raptor: a 2/1 with double strike, dealing 2 damage twice.
+    let raptor = t.battlefield(P0, "Ridgetop Raptor");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(raptor, Entity::Player(P1))], &[(ogre, raptor)]);
+    assert!(!t.on_battlefield(ogre));
+}

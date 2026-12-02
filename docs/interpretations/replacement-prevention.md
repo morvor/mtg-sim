@@ -290,7 +290,7 @@ index: `docs/INTERPRETATIONS.md`.
 - Why: What's marked is what was dealt since the last cleanup step (120.6, 514.2), whoever controlled the ability then; a per-source record across turns would be needed only for the rare combination with an exception to 514.2.
 - Affects: Ogre Enforcer (`GameRule::LethalDamageOnlyFromOneSource`).
 - Code: `crates/mtg-engine/src/game_rules.rs` (`survives_lethal_damage`); `crates/mtg-engine/src/sba.rs`.
-- Tests: `tests/cards/m_ogre_enforcer.rs`.
+- Tests: `tests/cards/m_ogre_enforcer.rs` (`one_sources_first_strike_and_regular_damage_add_up`).
 
 ## as-though-infect-checked-once-for-simultaneous-damage: "As long as you have 0 or less life, all damage is dealt to you as though its source had infect" looks at the life total before simultaneous damage
 - Kind: interpretation

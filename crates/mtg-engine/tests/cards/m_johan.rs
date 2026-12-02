@@ -46,6 +46,7 @@ fn creatures_tap_if_you_dont() {
 #[test]
 fn creatures_tap_if_johan_is_tapped_as_they_attack() {
     cr!("508.1f", "611.3a");
+    interp!("rule-condition-source-left-battlefield");
     let mut t = TestGame::new(2);
     let johan = t.battlefield(P0, "Johan");
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -60,6 +61,7 @@ fn creatures_tap_if_johan_is_tapped_as_they_attack() {
 #[test]
 fn creatures_tap_once_johan_has_left_the_battlefield() {
     cr!("508.1f", "400.7");
+    interp!("rule-condition-source-left-battlefield");
     let mut t = TestGame::new(2);
     let johan = t.battlefield(P0, "Johan");
     let bear = t.battlefield(P0, "Grizzly Bears");

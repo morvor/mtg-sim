@@ -45,6 +45,7 @@ fn only_its_controller_is_affected() {
 #[test]
 fn simultaneous_combat_damage_from_positive_life_is_all_dealt_normally() {
     cr!("120.3a", "510.2");
+    interp!("as-though-infect-checked-once-for-simultaneous-damage");
     ruling!(
         "Phyrexian Unlife",
         "won't affect damage that reduces your life total from a positive number to 0 or less"
