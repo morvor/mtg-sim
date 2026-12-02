@@ -2979,6 +2979,10 @@ impl Renderer<'_> {
                         let e = one(self, e);
                         format!("reselect the targets at random for {w}. the new targets can't be {e}")
                     }
+                    // "reselect its target at random" (Grip of Chaos).
+                    None if w == "it" => {
+                        "{alt:reselect the targets at random for it|reselect its target at random|reselect its targets at random}".to_string()
+                    }
                     None => format!("reselect the targets at random for {w}"),
                 }
             }

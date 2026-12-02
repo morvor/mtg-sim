@@ -84,6 +84,11 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "CR 706.1a: a d6 is a six-sided die.",
     },
     Equivalence {
+        pattern: r"\b(two|three|four|five|x|\d+) six-sided dice\b",
+        replacement: "$1 d6s",
+        why: "CR 706.1a: a d6 is a six-sided die.",
+    },
+    Equivalence {
         pattern: r"\bthe owner of ~",
         replacement: "~'s owner",
         why: "Wording only (grammar): \"the owner of ~\" is \"~'s owner\".",
