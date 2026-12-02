@@ -1155,7 +1155,7 @@ decides whether they become a conflict case.
   sequentially. Triggered abilities of the second won't see the first enter the battlefield."
   and "If two players' creatures are exiled this way, start with the player whose turn it is.
   ..." (2016-11-08), set against CR 608.2e (in these words since the CR effective 2009-10-01)
-  and 608.2f (since the CR effective 2020-11-20) by the note that was here. Conclusion C: no
+  and 608.2f (since the CR effective 2020-11-20) by its note in this list. Conclusion C: no
   source settles it, and the best-supported reading agrees with the rulings. 608.2f processes
   a process of several steps performed for each of several objects object by object, the
   players in APNAP order (as the CR's own connive and explore rules, 701.50c and 701.44d, do

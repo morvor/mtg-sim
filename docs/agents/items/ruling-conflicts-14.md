@@ -189,7 +189,16 @@ Existing tests unchanged: `tests/cards/register_sweep_2.rs`, `tests/cards/iterat
 
 ### Checks run
 
-See "Checks" at the end of this section (filled in after the last commit).
+Dec 2, in this worktree (branch wip/ruling-conflicts-14, on be373a7 with this item's commits):
+- `cargo fmt --all -- --check`: clean. The new test file is rustfmt-clean (`rustfmt --edition 2021 --check`; `cargo fmt` doesn't reach the auto-included test files).
+- `cargo build --workspace --all-targets`: exit 0, no warnings.
+- `cargo test --workspace`: exit 0.
+  - mtg-engine: rulings 22,042 passed (the five new tests among them), cards 6,682, cr 3,100, keywords 1,678, actions 259, properties 20, smoke 10, and 158 unit tests.
+  - mtg-api, mtg-data (with the register's and the discrepancy log's checks), mtg-sim and mtg-tools passed.
+- `cargo run --release -q -p mtg-tools -- interpretations --check`: 227 entries (19 provisional), 0 problems. `interpretations --write` regenerated docs/INTERPRETATIONS.md; docs/DECISIONS.md came out unchanged.
+- `cargo run --release -q -p mtg-tools -- rulings-coverage --check`: exit 0. Of 33,955 texts, 31,880 cited, 200 exempt, 11 open, 1,864 deferred, 45 excluded; 0 citations and 0 exemptions unmatched. No change: the new tests cite texts already cited.
+  - Every ruling the survey found on several players' order is cited, but for two that were already uncovered: Morphic Tide's (a phenomenon) and I Call on the Ancient Magics' (a scheme). Both are on player-based instructions.
+- Quotations checked by script: every quotation of the CR, a ruling, an Oracle text, a release note, a rules-change note or a judge's answer in the register entry, the discrepancy log's note and this STATUS. They were checked against `data/`, the archived CRs, the ormos files and the saved pages, and are verbatim (curly and straight quotes and whitespace normalized).
 
 ### For the user
 
