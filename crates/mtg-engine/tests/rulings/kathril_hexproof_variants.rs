@@ -1,0 +1,69 @@
+//! Kathril, Aspect Warper: "When Kathril enters, put a flying counter on any creature you
+//! control if a creature card in your graveyard has flying. Repeat this process for first
+//! strike, double strike, deathtouch, hexproof, indestructible, lifelink, menace, reach,
+//! trample, and vigilance. Then put a +1/+1 counter on Kathril for each counter put on a
+//! creature this way." With variants of hexproof in the graveyard, a counter of each
+//! variant (CR 122.1b: "... as well as any variants of those keywords.").
+
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::testing::*;
+use mtg_engine::*;
+
+#[test]
+fn kathril_puts_a_counter_of_each_hexproof_variant() {
+    cr!("122.1b", "702.11d", "613.1f");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "If cards in your graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a counter of each variant kind will be put onto a creature."
+    );
+    let mut t = TestGame::new(2);
+    // Hexproof from black and from white (and first strike from both), and hexproof.
+    t.graveyard(P0, "Knight of Grace");
+    t.graveyard(P0, "Knight of Malice");
+    t.graveyard(P0, "Gladecover Scout");
+    let k = t.enter(P0, "Kathril, Aspect Warper");
+    t.resolve_all();
+    assert_eq!(t.counters(k, "first strike"), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(k, "hexproof"), 1);
+    assert_eq!(t.counters(k, "hexproof from black"), 1);
+    assert_eq!(t.counters(k, "hexproof from white"), 1);
+    // Four counters were put on creatures this way.
+    assert_eq!(t.counters(k, "+1/+1"), 4);
+    // The variant counters give their keywords (CR 122.1b).
+    let hexproofs: Vec<_> = t
+        .obj_now(k)
+        .chars
+        .keywords_of(KeywordKind::Hexproof)
+        .map(|kw| kw.filter.is_some())
+        .collect();
+    assert_eq!(hexproofs.len(), 3, "{hexproofs:?}");
+    assert_eq!(hexproofs.iter().filter(|f| **f).count(), 2);
+}
+
+#[test]
+fn a_hexproof_from_counter_protects_only_from_its_quality() {
+    cr!("122.1b", "702.11d");
+    // A creature with a hexproof from white counter can't be the target of a white spell
+    // an opponent controls; a red one can target it.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.g.obj_mut(bears)
+        .counters
+        .insert("hexproof from white".into(), 1);
+    t.g.dirty = true;
+    t.g.recompute();
+    assert!(t.obj_now(bears).has_keyword(KeywordKind::Hexproof));
+    t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+    t.lands(P1, "Plains", 2);
+    let swords = t.hand(P1, "Swords to Plowshares");
+    assert!(t
+        .cast(P1, swords)
+        .target(Entity::Object(bears))
+        .try_go()
+        .is_err());
+    t.lands(P1, "Mountain", 1);
+    let shock = t.hand(P1, "Shock");
+    t.cast(P1, shock).target(Entity::Object(bears)).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Grizzly Bears"));
+}
