@@ -3,41 +3,19 @@
 //! during a game (a mana rider, an ability compiled or granted anew) come from a counter
 //! shared by the whole process.
 
+use super::common::{artifact_with, compile_artifact};
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::card::CardDef;
 use mtg_engine::decision::Decision;
-use mtg_engine::object::{Characteristics, Zone};
-use mtg_engine::oracle::{self, CompileContext};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
-use smol_str::SmolStr;
-use std::sync::Arc;
 
-/// An artifact compiled from `text` with the real oracle compiler (anew each time, so its
-/// abilities get new ids).
+/// An artifact with rules text `text`, compiled anew (see [`compile_artifact`]).
 fn artifact(name: &str, text: &str) -> CardDef {
-    let tl = TypeLine::parse("Artifact");
-    let ctx = CompileContext {
-        card_name: name,
-        full_name: name,
-        type_line: &tl,
-        layout: mtg_engine::card::Layout::Normal,
-        face_index: 0,
-        keywords: &[],
-        power: None,
-        toughness: None,
-    };
-    let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{name}: {text}");
-    CardDef::custom(Characteristics {
-        name: SmolStr::new(name),
-        card_types: tl.card_types,
-        abilities: compiled.abilities,
-        rules_text: Arc::from(text),
-        ..Default::default()
-    })
+    artifact_with(name, text, compile_artifact(name, text))
 }
 
 fn first_activated(t: &TestGame, src: ObjectId) -> u64 {
@@ -84,10 +62,10 @@ impl Agent for Looper {
 }
 
 /// A fragmented loop watched in a game with a granted ability (with `grant`: the Bears
-/// gained "{T}: You gain 1 life." from an artifact compiled anew) or a mana rider (with `rider`: Scaled
-/// Nurturer's "When you spend this mana to cast a Dragon creature spell, you gain 2 life."
-/// in P0's mana pool): the loop watch's bookkeeping once the loop was broken, with ability
-/// ids renamed (the actions players chose hold the rods' ability ids).
+/// gained "{T}: You gain 1 life." from an artifact compiled anew) or a mana rider (with
+/// `rider`: Scaled Nurturer's "When you spend this mana to cast a Dragon creature spell,
+/// you gain 2 life." in P0's mana pool): the loop watch's bookkeeping once the loop was
+/// broken, with ability ids renamed (the actions players chose hold the rods' ability ids).
 fn loop_watch(grant: bool, rider: bool) -> String {
     let mut t = TestGame::new(2);
     let tap_rod = t.custom(
@@ -111,13 +89,20 @@ fn loop_watch(grant: bool, rider: bool) -> String {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let nurturer = t.battlefield(P0, "Scaled Nurturer");
     if grant {
-        t.activate(P0, wind_rod, 0, &[Entity::Object(bears)]).unwrap();
+        t.activate(P0, wind_rod, 0, &[Entity::Object(bears)])
+            .unwrap();
         t.resolve_all();
         assert!(format!("{:?}", t.g.effects).contains("AddAbility"));
     }
     if rider {
         t.activate(P0, nurturer, 0, &[]).unwrap();
-        assert!(t.g.player(P0).mana_pool.mana.iter().any(|m| m.rider.is_some()));
+        assert!(t
+            .g
+            .player(P0)
+            .mana_pool
+            .mana
+            .iter()
+            .any(|m| m.rider.is_some()));
     }
     let (u0, u1) = (first_activated(&t, tap_rod), first_activated(&t, untap_rod));
     t.g.set_agent(
@@ -160,7 +145,56 @@ fn the_loop_watch_sees_the_same_states_with_a_granted_ability_in_two_runs_of_a_g
 
 #[test]
 fn the_loop_watch_sees_the_same_states_with_a_mana_rider_in_two_runs_of_a_game() {
-    cr!("732.3", "106.6a");
+    cr!("732.3");
     interp!("mandatory-loop-detection");
     assert_eq!(loop_watch(false, true), loop_watch(false, true));
+}
+
+/// Outside `without_ability_uids`, an ability's debug output is the derived one, uid
+/// included (the properties compare debug text up to renaming the uids, `rename_uids`);
+/// inside it, also after a nested call has returned, the uid is left out.
+#[test]
+fn an_abilitys_debug_output_leaves_out_its_uid_only_inside_without_ability_uids() {
+    use mtg_engine::ability::without_ability_uids;
+    /// The fields of `mtg_engine::ability::AbilityDef`, with the derived `Debug`.
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    struct AbilityDef {
+        uid: u64,
+        kind: AbilityKind,
+        text: String,
+        link: u16,
+    }
+    let compiled = &compile_artifact(
+        "Wind Rod",
+        "{0}: Target creature gains \"{T}: You gain 1 life.\" until end of turn.",
+    )[0];
+    let a = mtg_engine::ability::AbilityDef::with_link(compiled.kind.clone(), "Wind", 7);
+    let derived = AbilityDef {
+        uid: a.uid,
+        kind: a.kind.clone(),
+        text: a.text.clone(),
+        link: a.link,
+    };
+    // The granted ability inside the activated one has a uid of its own.
+    let derived_text = format!("{derived:?}");
+    assert_eq!(derived_text.matches("uid: ").count(), 2, "{derived_text}");
+    assert_eq!(format!("{a:?}"), derived_text);
+    assert_eq!(format!("{a:#?}"), format!("{derived:#?}"));
+    let hidden = |s: String| {
+        let re = regex::Regex::new(r"\buid: \d+").unwrap();
+        re.replace_all(&s, "uid: _").into_owned()
+    };
+    let inside = without_ability_uids(|| {
+        let nested = without_ability_uids(|| format!("{a:#?}"));
+        (nested, format!("{:?}", [&a]))
+    });
+    assert_eq!(
+        inside,
+        (
+            hidden(format!("{derived:#?}")),
+            hidden(format!("{:?}", [&derived]))
+        )
+    );
+    assert_eq!(format!("{a:?}"), derived_text);
 }

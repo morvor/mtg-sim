@@ -557,8 +557,8 @@ impl Game {
     /// It depends only on the game, so two runs of one game, or a game and its clone, see
     /// the same states: abilities are described by their text or contents without their
     /// uids, and mana riders without their ids, which come from a counter shared by the
-    /// whole process (`next_ability_uid`). An ability granted or a mana rider created anew
-    /// each time around is the same game state (CR 732.3).
+    /// whole process (`next_ability_uid`). An ability or a mana rider created anew each time
+    /// around with the same contents leaves the same game state (CR 732.3).
     pub(crate) fn loop_fingerprint(&self) -> u64 {
         crate::ability::without_ability_uids(|| self.loop_fingerprint_inner())
     }
