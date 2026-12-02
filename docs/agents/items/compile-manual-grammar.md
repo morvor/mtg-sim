@@ -119,8 +119,9 @@ What landed:
   Damage Control returns its cards together (one event, CR 608.2f), as the hand-written definition didn't.
 - Renderer: `render/one_off_terms.rs` and small hooks; every compiled G1 ability renders back to its Oracle text
   (review: Possibility Storm's, via "from their hand" and the optional "they" of its last instruction).
-- Register: `rule-modifying-requirement-follows-its-description` (decided in review: CR 611.2c and the Predatory
-  Rampage and Awe for the Guilds rulings), `choice-in-an-activation-cost-is-made-with-the-modes` (provisional),
+- Register: `rule-modifying-requirement-follows-its-description` (decided in review: CR 611.2c, 613.11 and the
+  Predatory Rampage and Awe for the Guilds rulings; judge-audit-2 fixed the same error in the hand-written definition
+  meanwhile, and the landing merge kept the compiled card with judge-audit-2's two tests), `choice-in-an-activation-cost-is-made-with-the-modes` (provisional),
   `comparison-with-an-illegal-target-fails` (provisional, added in review: Dead Ringers with one illegal target
   destroys nothing), `power-value-capped`, `ability-damage-cant-be-prevented-while-it-resolves`;
   `unbounded-number-ceiling` extended. Akroma's partner ruling is logged as outdated in part (the CR effective
