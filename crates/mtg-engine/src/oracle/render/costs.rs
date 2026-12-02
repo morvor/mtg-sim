@@ -351,12 +351,21 @@ impl Renderer<'_> {
             CostPart::OneOf(costs) => {
                 let items: Vec<String> = costs.iter().map(|c| self.cost(c)).collect();
                 let mut s = items.join(" or ");
-                // "pay {2}" rather than a bare "{2}" in a list of costs.
+                // "pay {2}" rather than a bare "{2}" in a list of costs; after another
+                // payment ("Pay 2 life or {2}", Tidal Control) the verb is shared.
+                let shared_pay = items
+                    .first()
+                    .is_some_and(|f| f.to_lowercase().starts_with("pay "));
                 for c in costs {
                     if c.parts.is_empty() {
                         if let Some(m) = &c.mana {
                             let m = m.to_string();
-                            s = s.replacen(&m, &format!("pay {m}"), 1);
+                            let pay = if shared_pay {
+                                format!("{{alt:pay {m}|{m}}}")
+                            } else {
+                                format!("pay {m}")
+                            };
+                            s = s.replacen(&m, &pay, 1);
                         }
                     }
                 }

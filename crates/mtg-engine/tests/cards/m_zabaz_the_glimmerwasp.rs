@@ -44,3 +44,15 @@ fn its_own_modular_isnt_affected() {
     t.resolve_all();
     assert_eq!(t.counters(thopter, "+1/+1"), 1);
 }
+
+#[test]
+fn destroys_an_artifact_you_control() {
+    cr!("701.8a");
+    let mut t = TestGame::new(2);
+    let zabaz = t.battlefield(P0, "Zabaz, the Glimmerwasp");
+    let stone = t.battlefield(P0, "Mind Stone");
+    t.lands(P0, "Mountain", 1);
+    t.activate(P0, zabaz, 0, &[Entity::Object(stone)]).unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(stone));
+}

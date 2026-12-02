@@ -101,3 +101,15 @@ fn a_creature_that_loses_its_magnet_counter_needn_t_block() {
     assert_eq!(t.life(P1), 18);
     assert!(t.on_battlefield(a));
 }
+
+#[test]
+fn puts_a_magnet_counter_on_target_creature() {
+    cr!("122.1");
+    let mut t = TestGame::new(2);
+    let web = t.battlefield(P0, "Magnetic Web");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 1);
+    t.activate(P0, web, 0, &[Entity::Object(bear)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(bear, "magnet"), 1);
+}

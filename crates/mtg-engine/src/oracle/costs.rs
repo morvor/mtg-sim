@@ -265,6 +265,18 @@ fn parse_cost_part_core(p: &str) -> Option<CostPart> {
                 if rest.is_empty() {
                     return Some(CostPart::PayLife(n));
                 }
+                // "Pay 2 life or {2}" (Tidal Control): either, the player choosing as the
+                // cost is paid (CR 118.3, 601.2h).
+                if let Some(sym) = rest
+                    .strip_prefix("or ")
+                    .filter(|m| m.starts_with('{') && m.ends_with('}'))
+                {
+                    let mana = ManaCost::parse(&sym.to_uppercase())?;
+                    return Some(CostPart::OneOf(vec![
+                        Cost::free().with(CostPart::PayLife(n)),
+                        Cost::mana(mana),
+                    ]));
+                }
                 // "Pay 1 life for each card in your hand" (Hand of Vecna's equip cost),
                 // "Pay 3 life for each velocity counter on this enchantment" (Tornado): the
                 // amount is determined as the cost is paid (CR 601.2f, 602.2b).

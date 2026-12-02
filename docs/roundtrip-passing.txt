@@ -10873,6 +10873,7 @@ Hand of Emrakul
 Hand of Honor
 Hand of Justice
 Hand of Silumgar
+Hand of Vecna
 Hand of the Praetors
 Hands of Binding
 Hangar Scrounger
@@ -25659,6 +25660,7 @@ Tormentor's Trident
 Tormod's Crypt
 Tormod's Cryptkeeper
 Tormod, the Desecrator
+Tornado
 Tornado Elemental
 Torpid Moloch
 Torpor Dust
