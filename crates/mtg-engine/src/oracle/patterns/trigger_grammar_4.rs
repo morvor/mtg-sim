@@ -459,7 +459,9 @@ fn plays_qualified_card(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 inventory::submit! { TriggerPattern { name: "trigger grammar 4: you play a card [with qualities]", priority: 100, parse: plays_qualified_card } }
 
 /// "one or more [other] permanents [you control] phase out", "[another] permanent phases
-/// out" (CR 702.26b; such abilities look back in time, CR 603.10b).
+/// out", "enchanted creature phases out" (CR 702.26b; such abilities look back in time, CR
+/// 603.10b; an attachment phasing out with the creature sees it phase out, interpretation
+/// `phase-out-look-back-includes-attachments`).
 fn phase_out(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let t = end(t);
     let (batch, np) = if let Some(r) = t.strip_prefix("one or more ") {
@@ -474,6 +476,23 @@ fn phase_out(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         .strip_prefix("a ")
         .or_else(|| np.strip_prefix("an "))
         .unwrap_or(np);
+    // "Enchanted creature" / "equipped creature" is the creature this permanent is attached
+    // to (CR 303.4b, 301.5a), not any creature an Aura or Equipment is attached to (the
+    // object phrase's reading), as in the other trigger conditions (oracle/triggers.rs).
+    if ["enchanted ", "equipped ", "fortified "]
+        .iter()
+        .any(|p| np.starts_with(p))
+    {
+        if batch || !matches!(np, "enchanted creature" | "equipped creature") {
+            return None;
+        }
+        let f = Filter::and(vec![Filter::AttachedToSource, Filter::creature()]);
+        return Some((
+            TriggerCond::PhasesOut(f),
+            Sel::TriggerObject,
+            PlayerRef::TriggerPlayer,
+        ));
+    }
     let (f, plural, tail) = parse_object_phrase(np)?;
     if plural != batch
         || !end(tail).is_empty()
