@@ -170,7 +170,16 @@ impl Renderer<'_> {
         if !matches!(who, PlayerRef::You) {
             return self.gap(format!("PlayerModification::Rule for {who:?}"));
         }
-        let cond = condition.map(|c| self.condition(c));
+        let cond = condition.map(|c| match c {
+            // "if ~ is untapped" (only a permanent is: CR 110.5).
+            Condition::SelMatches(Sel::This, Filter::And(v))
+                if matches!(v.as_slice(), [Filter::Permanent, Filter::Untapped]) =>
+            {
+                let me = self.me();
+                format!("{me} is untapped")
+            }
+            c => self.condition(c),
+        });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
             (GameRule::AttacksWithoutTapping(f), false, Duration::EndOfCombat) => {

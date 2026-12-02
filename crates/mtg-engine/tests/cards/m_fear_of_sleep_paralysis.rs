@@ -1,4 +1,4 @@
-//! Fear of Sleep Paralysis (hand-written, `src/cards/fear_of_sleep_paralysis.rs`).
+//! Fear of Sleep Paralysis (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

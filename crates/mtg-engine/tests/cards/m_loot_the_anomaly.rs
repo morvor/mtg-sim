@@ -1,4 +1,4 @@
-//! Loot, the Anomaly (hand-written, `src/cards/loot_the_anomaly.rs`): with negative power
+//! Loot, the Anomaly (compiled; was hand-written): with negative power
 //! he assigns combat damage as though his power were positive (CR 510.1a).
 
 use mtg_engine::testing::*;

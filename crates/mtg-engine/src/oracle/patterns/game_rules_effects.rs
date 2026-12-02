@@ -47,7 +47,12 @@ fn attack_without_tapping(l: &str, _b: &mut Builder) -> Option<Effect> {
     ]);
     let condition = match r {
         "" => None,
-        " if ~ is untapped" => Some(Condition::SelMatches(Sel::This, Filter::Untapped)),
+        // Untapped is a permanent's status (CR 110.5): once ~ has left the battlefield it
+        // isn't untapped (register `rule-condition-source-left-battlefield`).
+        " if ~ is untapped" => Some(Condition::SelMatches(
+            Sel::This,
+            Filter::And(vec![Filter::Permanent, Filter::Untapped]),
+        )),
         _ => return None,
     };
     Some(rule_effect(

@@ -1,4 +1,4 @@
-//! Liesa, Shroud of Dusk (hand-written, `src/cards/liesa_shroud_of_dusk.rs`).
+//! Liesa, Shroud of Dusk (compiled; was hand-written).
 
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::Zone;

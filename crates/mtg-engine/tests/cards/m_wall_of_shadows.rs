@@ -1,4 +1,4 @@
-//! Wall of Shadows (hand-written, `src/cards/wall_of_shadows.rs`).
+//! Wall of Shadows (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

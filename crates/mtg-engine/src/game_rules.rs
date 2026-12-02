@@ -99,7 +99,7 @@ pub fn attacks_without_tapping(g: &Game, attacker: ObjectId) -> bool {
     })
 }
 
-/// The number damage marked on `creature` is checked against for lethal damage (CR 120.4a,
+/// The number damage marked on `creature` is checked against for lethal damage (CR 120.6,
 /// 704.5g, 702.19b): its toughness, or its power under [`GameRule::LethalDamageByPower`].
 pub fn lethal_damage_basis(g: &Game, creature: ObjectId) -> i32 {
     let by_power = any_matches(g, creature, |r| match r {
@@ -275,30 +275,34 @@ pub fn venture_prohibited(g: &Game, p: PlayerId) -> bool {
 }
 
 /// Whether `obj` adapts now as though it had no +1/+1 counters on it
-/// ([`GameRule::AdaptsAsThoughNoCounters`], CR 701.46a). A "the next time" rule that
-/// applies ends.
+/// ([`GameRule::AdaptsAsThoughNoCounters`], CR 701.46a). The "the next time" rules that
+/// apply to it end: this is the next time for each of them.
 pub fn adapts_ignoring_counters(g: &mut Game, obj: ObjectId) -> bool {
-    let found = g.statics.rules.iter().position(
-        |r| matches!(&r.rule, GameRule::AdaptsAsThoughNoCounters(f) if g.matches(obj, f, &r.ctx())),
-    );
-    let Some(i) = found else {
+    let applying: Vec<(bool, Option<u32>)> = g
+        .statics
+        .rules
+        .iter()
+        .filter(|r| {
+            matches!(&r.rule, GameRule::AdaptsAsThoughNoCounters(f) if g.matches(obj, f, &r.ctx()))
+        })
+        .map(|r| (r.once, r.effect))
+        .collect();
+    if applying.is_empty() {
         return false;
-    };
-    use_up(g, i);
+    }
+    for (once, effect) in applying {
+        if let (true, Some(id)) = (once, effect) {
+            end_effect(g, id);
+        }
+    }
     true
 }
 
-/// Ends the rule at `i` in `g.statics.rules` if it applies only the next time.
-fn use_up(g: &mut Game, i: usize) {
-    let r = &g.statics.rules[i];
-    if !r.once {
-        return;
-    }
-    if let Some(id) = r.effect {
-        g.player_effects.retain(|e| e.id != id);
-        g.statics.rules.retain(|x| x.effect != Some(id));
-        g.dirty = true;
-    }
+/// Ends the resolved player effect `id` and the rules it gave.
+fn end_effect(g: &mut Game, id: u32) {
+    g.player_effects.retain(|e| e.id != id);
+    g.statics.rules.retain(|x| x.effect != Some(id));
+    g.dirty = true;
 }
 
 /// How many more times `p` may activate a loyalty ability of the planeswalker `src` this

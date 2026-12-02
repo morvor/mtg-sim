@@ -1,4 +1,4 @@
-//! Gilded Drake (hand-written, `src/cards/gilded_drake.rs`).
+//! Gilded Drake (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

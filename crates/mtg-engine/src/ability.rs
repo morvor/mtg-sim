@@ -4017,8 +4017,7 @@ pub enum GameRule {
     AttacksWithoutTapping(Filter),
     /// "Lethal damage dealt to [creatures] is determined by their power rather than their
     /// toughness" (Zilortha): lethal damage for the state-based action (CR 704.5g),
-    /// trample and every other "lethal damage" (CR 120.4a, 702.19b) is their power
-    /// (at least 1).
+    /// trample and every other "lethal damage" (CR 120.6, 702.19b) is their power.
     LethalDamageByPower(Filter),
     /// "[Creatures] can't be destroyed by lethal damage unless lethal damage dealt by a
     /// single source is marked on [them]" (Ogre Enforcer): an exception to CR 704.5g.
@@ -4069,7 +4068,7 @@ pub enum GameRule {
     /// "[Objects] can't be the target of spells or abilities that can target only
     /// [`only`]" (Wall of Shadows, "... that can target only Walls"): a spell or ability
     /// all of whose target slots, in all its modes, can target only such objects can't
-    /// target them (CR 115.4).
+    /// target them (CR 115.1, 601.2c).
     CantBeTargetedByOnly { what: Filter, only: Filter },
 }
 

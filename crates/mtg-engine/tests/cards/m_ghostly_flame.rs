@@ -1,4 +1,4 @@
-//! Ghostly Flame (hand-written, `src/cards/ghostly_flame.rs`): black and/or red
+//! Ghostly Flame (compiled; was hand-written): black and/or red
 //! permanents and spells are colorless sources of damage.
 
 use mtg_engine::testing::*;

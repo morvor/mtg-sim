@@ -1,4 +1,4 @@
-//! Phyrexian Unlife (hand-written, `src/cards/phyrexian_unlife.rs`): at 0 or less life,
+//! Phyrexian Unlife (compiled; was hand-written): at 0 or less life,
 //! damage is dealt to its controller as though its source had infect (CR 120.3b).
 
 use mtg_engine::testing::*;
@@ -40,4 +40,22 @@ fn only_its_controller_is_affected() {
     t.resolve();
     assert_eq!(t.g.player(P1).poison(), 0);
     assert_eq!(t.life(P1), -1);
+}
+
+#[test]
+fn simultaneous_combat_damage_from_positive_life_is_all_dealt_normally() {
+    cr!("120.3a", "510.2");
+    ruling!(
+        "Phyrexian Unlife",
+        "won't affect damage that reduces your life total from a positive number to 0 or less"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Phyrexian Unlife");
+    t.g.players[0].life = 1;
+    let a = t.battlefield(P1, "Grizzly Bears");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P0)), (b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), -3);
+    assert_eq!(t.g.player(P0).poison(), 0);
 }

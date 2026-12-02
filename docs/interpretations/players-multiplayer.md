@@ -49,7 +49,7 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Alternatives: Count only the ventures made while the Sentry was on the battlefield: would let an opponent venture again in the turn the Sentry arrives, unlike the rulings for the analogous "can't cast more than one spell each turn" (Rule of Law, Deafening Silence, Arcane Laboratory).
 - Why: The "each turn" limit is worded like Rule of Law's, whose rulings look at the whole turn; venturing into Undercity is venturing into the dungeon (CR 701.49d).
 - Affects: Keen-Eared Sentry.
-- Code: `crates/mtg-engine/src/cards/keen_eared_sentry.rs` (`venture_prohibited`); `crates/mtg-engine/src/dungeons.rs` (`venture_into`).
+- Code: `crates/mtg-engine/src/game_rules.rs` (`venture_prohibited`, `GameRule::MaxVenturesPerTurn`); `crates/mtg-engine/src/dungeons.rs` (`venture_into`).
 - Tests: `tests/cards/m_keen_eared_sentry.rs` (`an_opponent_ventures_only_once_each_turn`, `ventures_before_it_entered_count_and_without_it_there_is_no_limit`).
 
 ## history-counts-players-who-left: "For each opponent who [did something] this turn" counts opponents who have since left the game

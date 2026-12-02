@@ -1,4 +1,4 @@
-//! Sanctum Lurker (hand-written, `src/cards/sanctum_lurker.rs`).
+//! Sanctum Lurker (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

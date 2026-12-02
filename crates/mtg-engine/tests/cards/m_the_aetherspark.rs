@@ -1,4 +1,5 @@
-//! The Aetherspark (hand-written, `src/cards/the_aetherspark.rs`).
+//! The Aetherspark (compiled; was hand-written): `GameRule::CantBeAttacked` with the
+//! condition "as long as ~ is attached to a creature".
 
 use mtg_engine::combat::attack_targets;
 use mtg_engine::testing::*;
@@ -30,4 +31,20 @@ fn gains_loyalty_from_the_equipped_creatures_combat_damage() {
     t.attack(&[(bear, Entity::Player(P1))], &[]);
     t.resolve_all();
     assert_eq!(t.counters(spark, "loyalty"), before + 2);
+}
+
+#[test]
+fn can_be_attacked_again_once_unattached() {
+    cr!("508.1b", "506.3c", "704.5n");
+    let mut t = TestGame::new(2);
+    let spark = t.battlefield(P1, "The Aetherspark");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.g.attach(spark, Entity::Object(bear));
+    t.g.recompute();
+    t.set_step(P0, Step::BeginningOfCombat);
+    assert!(!attack_targets(&t.g).contains(&Entity::Object(spark)));
+    t.g.destroy(bear, None);
+    t.settle();
+    t.g.recompute();
+    assert!(attack_targets(&t.g).contains(&Entity::Object(spark)));
 }

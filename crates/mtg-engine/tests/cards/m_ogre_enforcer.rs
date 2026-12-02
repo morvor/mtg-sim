@@ -1,4 +1,4 @@
-//! Ogre Enforcer (hand-written, `src/cards/ogre_enforcer.rs`): it isn't destroyed by
+//! Ogre Enforcer (compiled; was hand-written): it isn't destroyed by
 //! lethal damage unless lethal damage from a single source is marked on it (an exception
 //! to CR 704.5g).
 
