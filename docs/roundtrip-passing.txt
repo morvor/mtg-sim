@@ -25403,6 +25403,7 @@ Ticketomaton
 Ticking Gnomes
 Tidal Barracuda
 Tidal Bore
+Tidal Control
 Tidal Courier
 Tidal Flats
 Tidal Force
