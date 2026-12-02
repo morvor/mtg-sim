@@ -3992,20 +3992,32 @@ pub enum StaticEffect {
 ///
 /// `layers.rs` (`collect_statics`) gathers the active ones into `g.statics.rules`
 /// ([`crate::game_rules::ActiveRule`]: the rule, its source and the player it's relative
-/// to). Every filter and player filter in a rule is evaluated relative to that source and
-/// player (`Ctx::new(Some(source), player)`): "you" is the static ability's controller, or
-/// the player a resolved effect affects.
+/// to), with no change needed there for a new variant; both kinds of conditions are
+/// checked there, so an active rule's condition holds. Every filter and player filter in
+/// a rule is evaluated relative to that source and player (`ActiveRule::ctx`,
+/// `Ctx::new(Some(source), player)`): "you" is the static ability's controller, or the
+/// player a resolved effect affects. The collection is as of the last `recompute`.
 ///
 /// # Adding a variant
 ///
 /// 1. Add the variant here, with the rule it changes (cite the CR) and its scope as a
 ///    [`Filter`] (objects) or [`PlayerFilter`] (players).
-/// 2. Read it where the engine applies that rule, through the query helpers of
-///    `crate::game_rules` (add one there): never by card name.
+/// 2. Read it where the engine applies that rule, through a query helper in
+///    `crate::game_rules` (add one there, next to the others): never by card name. A rule
+///    a resolved effect can give "the next time" (`once`) ends that effect in the query
+///    that applies it (`end_effect`; see `adapts_ignoring_counters`). A rule about events
+///    that happen at the same time is read once for all of them (see
+///    `ZoneState::damage_batch_as_infect`).
 /// 3. Lock references to chosen objects or players of a resolved effect in
-///    `game_rules::lock` (targets become `Filter::Objects`).
-/// 4. Parse the wording in an `oracle/patterns/game_rules*.rs` file and render it in
-///    `oracle/render/game_rules.rs` (the round trip).
+///    `game_rules::lock` (targets become `Filter::Objects`; class phrases such as "spells
+///    you control" stay as they are, CR 611.2c).
+/// 4. Parse the wording in an `oracle/patterns/game_rules*.rs` file (a `StaticPattern` for
+///    a static ability; an `EffectPattern` producing [`Effect::AddPlayerEffect`] with
+///    [`PlayerModification::Rule`] for a resolved effect), and render it in
+///    `oracle/render/game_rules.rs` (`game_rule`, and `game_rule_effect` for a resolved
+///    effect's wording) so the card round-trips.
+/// 5. Test it on the card (`tests/cards/`) and on a neutral wording of each scope the
+///    pattern accepts (`tests/cr/r613_011_game_rule_grammar.rs`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum GameRule {
     /// "[Permanents] can't be attacked" (The Aetherspark): they aren't among the
@@ -4824,10 +4836,11 @@ pub enum Effect {
     #[default]
     Noop,
     /// "This ability still resolves if its target becomes illegal." (Gilded Drake): a
-    /// marker at the start of a body (in a [`Effect::Seq`]) making it an exception to
-    /// CR 608.2b: with all its targets illegal, the spell or ability still resolves, and
-    /// the parts of its effect that need the illegal target do nothing. Does nothing as
-    /// it resolves.
+    /// marker in a body's effect (the last part of its [`Effect::Seq`], where the sentence
+    /// is) making it an exception to CR 608.2b: with all its targets illegal, the spell or
+    /// ability still resolves, and the parts of its effect that need the illegal target do
+    /// nothing (`game_rules::resolves_despite_illegal_targets`). Does nothing as it
+    /// resolves.
     ResolvesDespiteIllegalTargets,
     Seq(Vec<Effect>),
     If {

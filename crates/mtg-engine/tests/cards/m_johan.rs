@@ -45,7 +45,7 @@ fn creatures_tap_if_you_dont() {
 
 #[test]
 fn creatures_tap_if_johan_is_tapped_as_they_attack() {
-    cr!("508.1f", "611.3a");
+    cr!("508.1f", "110.5");
     interp!("rule-condition-source-left-battlefield");
     let mut t = TestGame::new(2);
     let johan = t.battlefield(P0, "Johan");

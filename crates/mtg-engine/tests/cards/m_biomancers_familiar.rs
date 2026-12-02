@@ -69,6 +69,7 @@ fn only_the_target_creature_is_affected() {
 #[test]
 fn two_familiars_next_time_is_the_same_adapt() {
     cr!("701.46a");
+    interp!("next-adapt-effects-all-used-by-that-adapt");
     let mut t = TestGame::new(2);
     let f1 = t.battlefield(P0, "Biomancer's Familiar");
     let f2 = t.battlefield(P0, "Biomancer's Familiar");
@@ -87,4 +88,23 @@ fn two_familiars_next_time_is_the_same_adapt() {
     t.activate(P0, g, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.counters(g, "+1/+1"), 3);
+}
+
+#[test]
+fn an_adapt_without_counters_is_the_next_time_too() {
+    cr!("701.46a");
+    interp!("next-adapt-effects-all-used-by-that-adapt");
+    let mut t = TestGame::new(2);
+    let fam = t.battlefield(P0, "Biomancer's Familiar");
+    let g = t.battlefield(P0, "Growth-Chamber Guardian");
+    t.activate(P0, fam, 0, &[Entity::Object(g)]).unwrap();
+    t.resolve_all();
+    // It has no counters: it adapts as usual, and that was the next time.
+    t.lands(P0, "Forest", 3);
+    t.activate(P0, g, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(g, "+1/+1"), 2);
+    t.activate(P0, g, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(g, "+1/+1"), 2);
 }

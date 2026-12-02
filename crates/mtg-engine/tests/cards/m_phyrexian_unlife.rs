@@ -53,10 +53,14 @@ fn simultaneous_combat_damage_from_positive_life_is_all_dealt_normally() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Phyrexian Unlife");
     t.g.players[0].life = 1;
-    let a = t.battlefield(P1, "Grizzly Bears");
-    let b = t.battlefield(P1, "Grizzly Bears");
+    // Three attackers: the life total goes from 1 to -1 with the first one's damage, and
+    // neither the second's nor the third's (dealt at the same time) is dealt as though its
+    // source had infect.
+    let attackers: Vec<(ObjectId, Entity)> = (0..3)
+        .map(|_| (t.battlefield(P1, "Grizzly Bears"), Entity::Player(P0)))
+        .collect();
     t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
-    t.attack(&[(a, Entity::Player(P0)), (b, Entity::Player(P0))], &[]);
-    assert_eq!(t.life(P0), -3);
+    t.attack(&attackers, &[]);
+    assert_eq!(t.life(P0), -5);
     assert_eq!(t.g.player(P0).poison(), 0);
 }

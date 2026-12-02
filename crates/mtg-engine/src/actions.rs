@@ -2108,6 +2108,17 @@ impl Game {
         let mut lifelink_gains: Vec<(ObjectId, PlayerId, u32)> = Vec::new();
         // The counters this damage causes to be put (infect, wither), put afterwards.
         let mut damage_counters = Some(Vec::new());
+        // "As long as you have 0 or less life, all damage is dealt to you as though its
+        // source had infect": all of this damage is dealt at once, so whether it applies is
+        // determined from the life totals before any of it is dealt (register
+        // `as-though-infect-checked-once-for-simultaneous-damage`), not again after each
+        // recipient's part (a life loss marks the rules for recomputing).
+        let as_infect: Vec<PlayerId> = self
+            .player_ids()
+            .into_iter()
+            .filter(|p| crate::game_rules::damage_as_though_infect(self, *p))
+            .collect();
+        let outer_as_infect = self.zones.damage_batch_as_infect.replace(as_infect);
         for e in finals {
             match e {
                 ReplEvent::Damage {
@@ -2136,6 +2147,7 @@ impl Game {
                 other => self.execute_repl_event(other),
             }
         }
+        self.zones.damage_batch_as_infect = outer_as_infect;
         self.damage_event_gains = outer_gains;
         self.put_batched_damage_counters(damage_counters.unwrap_or_default());
         crate::excess_damage::record_excess(self, &excess_before, &dealt, combat);
@@ -2166,7 +2178,13 @@ impl Game {
         let deathtouch = src.has_keyword(KeywordKind::Deathtouch);
         match target {
             Entity::Player(p) => {
-                if infect || crate::game_rules::damage_as_though_infect(self, p) {
+                // As determined for all the damage dealt at the same time (see
+                // `Game::deal_damage_batch`).
+                let as_infect = match &self.zones.damage_batch_as_infect {
+                    Some(v) => v.contains(&p),
+                    None => crate::game_rules::damage_as_though_infect(self, p),
+                };
+                if infect || as_infect {
                     // CR 120.3b; the counters can be modified by replacement effects
                     // (CR 120.4c).
                     self.damage_counters(
