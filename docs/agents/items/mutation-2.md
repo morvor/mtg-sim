@@ -145,6 +145,20 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   paid a hybrid symbol only as its first half, so Gilded Lotus alone didn't pay Toluz, Clever
   Conductor's {W/U}{U}{U/B}; `Planner::try_each` tries each half), 4 review tests (one for
   Celestial Dawn with Gilded Lotus). Report: docs/MUTATION.md, "mana.rs (fresh sample)".
+- `sba.rs` fresh sample (Dec 2, branch `wip/mutation-2-sba`; run at `5ec4cd1`, fix and tests
+  in `3850b0c`): `REV=5ec4cd1 SAMPLE_SHARD=1 scripts/mutants.sh sba`, round-robin shard 1/10
+  (October's was 0/10), 17 of 168 mutants in 47 minutes: 16 caught, 1 missed, 94.1% (16/17) →
+  94.1% after; the survivor (`296:50`, the second `||` of 704.5p's
+  `!(is_aura || is_equipment || is_fortification)`) is equivalent by the code path: an
+  Equipment or Fortification reaches that branch only as a creature or a battle, which the
+  condition's first disjuncts already cover. One engine bug found next to it (CR 701.3a,
+  704.5n): an attachment was judged only by the first of its attachment subtypes, so under
+  Mycosynth Lattice and Bludgeon Brawl an Aura Equipment stayed on a land (Wild Growth) or a
+  player (Curse of the Pierced Heart), and Darksteel Garrison made an Equipment could equip a
+  creature that isn't a land; `legal_attachment` now checks each subtype, and an Aura legal
+  only as an Aura becomes unattached (704.5n) before going to the graveyard. Two regression
+  tests (`tests/cr/r704_005n_several_attachment_subtypes.rs`); no register entry (701.3a reads
+  the same for one subtype or several). Report: docs/MUTATION.md, "sba.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
-  (`SAMPLE_SHARD=1`): sba, turn, eval, stack, resolve, actions, layers, casting, combat and
+  (`SAMPLE_SHARD=1`): turn, eval, stack, resolve, actions, layers, casting, combat and
   `multiplayer/range.rs`.
