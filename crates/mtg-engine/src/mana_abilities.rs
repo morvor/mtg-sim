@@ -2334,6 +2334,7 @@ pub fn potential_mana_count(g: &Game, p: PlayerId, reserve: Option<ObjectId>) ->
         .flat_map(|(si, s)| {
             s.units.iter().map(move |u| Unit {
                 types: u.clone(),
+                made: u.iter().map(|t| (*t, vec![*t])).collect(),
                 snow: false,
                 source: Some(si),
                 pool_index: None,
@@ -2460,10 +2461,23 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
     Some(v)
 }
 
+impl Unit {
+    /// The type to make this unit as so that it may be spent as `t` (CR 609.4b).
+    fn made_as(&self, t: ManaType) -> ManaType {
+        self.made
+            .iter()
+            .find(|(_, spent)| spent.contains(&t))
+            .map_or(t, |(k, _)| *k)
+    }
+}
+
 /// A unit of mana available for planning: from the pool or from a source.
 #[derive(Clone, Debug)]
 struct Unit {
     types: Vec<ManaType>,
+    /// Each type of mana it could be made as, with the types that mana may be spent as
+    /// (CR 609.4b): their union is `types`.
+    made: Vec<(ManaType, Vec<ManaType>)>,
     snow: bool,
     /// Index into sources, or None for pool mana (with pool index).
     source: Option<usize>,
@@ -2729,8 +2743,10 @@ fn solve_payment(
         if skip_pool.contains(&i) {
             continue;
         }
+        let types = widen_snow(vec![m.ty], m.snow);
         units.push(Unit {
-            types: widen_snow(vec![m.ty], m.snow),
+            made: vec![(m.ty, types.clone())],
+            types,
             snow: m.snow,
             source: None,
             pool_index: Some(i),
@@ -2740,22 +2756,22 @@ fn solve_payment(
             one_type: false,
         });
     }
-    // Mana spent as though it were mana of another type pays requirements its own type
-    // doesn't (CR 609.4b): units of one type are then planned each on its own.
-    let as_though = !spend.any_color.is_empty() || !rules.is_empty();
     for (si, s) in sources.iter().enumerate() {
         let snow = g.obj(s.obj).chars.has_supertype(Supertype::Snow);
         let ok = source_restriction_ok(g, p, s, spend);
         let generic_ok = source_pays_generic(s);
         for (k, u) in s.units.iter().enumerate() {
+            // Mana spent as though it were mana of another type pays requirements its own
+            // type doesn't (CR 609.4b): what each type it could be made as may be spent as.
             units.push(Unit {
                 types: widen_snow(u.clone(), snow),
+                made: u.iter().map(|t| (*t, widen_snow(vec![*t], snow))).collect(),
                 snow,
                 source: Some(si),
                 pool_index: None,
                 restriction_ok: ok,
                 generic_ok,
-                one_type: k < s.one_type && !as_though,
+                one_type: k < s.one_type,
             });
         }
     }
@@ -2779,17 +2795,19 @@ fn solve_payment(
         if planner.in_use[si] == 0 {
             continue;
         }
-        // Units of one type are all of the type planned for them (generic mana they pay
-        // takes any), listed first: the ability's one choice follows the first type
-        // (`Game::choose_mana_color`).
-        let kind = planner.one_kind[si].map(|(t, _)| t);
+        // Each unit is made as a type that may be spent as the type planned for it (CR
+        // 609.4b: white mana spent as though it were red is planned as red, made as white).
+        // Units of one type are all made as the one type that may be spent as each type
+        // planned for them (generic mana they pay takes any), listed first: the ability's
+        // one choice follows the first type (`Game::choose_mana_color`).
+        let kind = planner.one_made(si);
         let mut types: Vec<(bool, ManaType)> = planner
             .assign
             .iter()
             .filter(|(u, _)| units[*u].source == Some(si))
             .map(|(u, t)| match (units[*u].one_type, kind) {
                 (true, Some(k)) => (true, k),
-                (one, _) => (one, *t),
+                (one, _) => (one, units[*u].made_as(*t)),
             })
             .collect();
         types.sort_by_key(|(one, _)| !*one);
@@ -2843,10 +2861,11 @@ struct Planner<'a> {
     /// of those paying it so far.
     x_distinct: bool,
     x_used: ColorSet,
-    /// For each source with units of one type ([`ManaSource::one_type`]): the type they
-    /// pay as, once one of them pays a symbol only that type can, and how many do.
-    one_kind: Vec<Option<(ManaType, u32)>>,
-    /// For each entry of `assign`: it set or counted toward its source's `one_kind`.
+    /// For each source with units of one type ([`ManaSource::one_type`]): the types they
+    /// pay symbols only those types can pay as, in the order taken. They're all made as one
+    /// type that may be spent as each of them ([`Planner::fits`]).
+    one_paid: Vec<Vec<ManaType>>,
+    /// For each entry of `assign`: it added to its source's `one_paid`.
     kind_set: Vec<bool>,
     /// For each source, the previous activation of its ability (`ManaSource::repeat`):
     /// activations of one ability are used in order, so a failing search doesn't try
@@ -2974,7 +2993,7 @@ impl<'a> Planner<'a> {
             life_for: Vec::new(),
             x_distinct: false,
             x_used: ColorSet::NONE,
-            one_kind: vec![None; n],
+            one_paid: vec![Vec::new(); n],
             kind_set: Vec::new(),
             prev_copy,
             sac,
@@ -3095,13 +3114,35 @@ impl<'a> Planner<'a> {
     }
 
     /// Whether unit `u` may pay a symbol only type `t` pays: a unit of one type
-    /// ([`ManaSource::one_type`]) only as the type its source's others already pay as.
+    /// ([`ManaSource::one_type`]) only if one type it could be made as may be spent as `t`
+    /// and as each type its source's others already pay as (without mana spent as though
+    /// it were another type, CR 609.4b: only as the type they pay as).
     fn fits(&self, u: usize, t: ManaType) -> bool {
         let unit = &self.units[u];
-        !unit.one_type
-            || unit
-                .source
-                .is_none_or(|s| self.one_kind[s].is_none_or(|(k, _)| k == t))
+        let Some(s) = unit.source.filter(|_| unit.one_type) else {
+            return true;
+        };
+        let paid = &self.one_paid[s];
+        unit.made
+            .iter()
+            .any(|(_, spent)| spent.contains(&t) && paid.iter().all(|p| spent.contains(p)))
+    }
+
+    /// The one type source `si`'s units of one type are made as: the first that may be
+    /// spent as each type they pay as, once they pay a symbol only some types can.
+    fn one_made(&self, si: usize) -> Option<ManaType> {
+        let paid = &self.one_paid[si];
+        if paid.is_empty() {
+            return None;
+        }
+        let u = self.source_units[si]
+            .iter()
+            .find(|&&u| self.units[u].one_type)?;
+        self.units[*u]
+            .made
+            .iter()
+            .find(|(_, spent)| paid.iter().all(|p| spent.contains(p)))
+            .map(|(k, _)| *k)
     }
 
     /// Pays with unit `u` as type `t`; `specific`: for a symbol only that type pays (not
@@ -3117,7 +3158,7 @@ impl<'a> Planner<'a> {
         }
         let sets = specific && self.units[u].one_type;
         if let (true, Some(s)) = (sets, self.units[u].source) {
-            self.one_kind[s].get_or_insert((t, 0)).1 += 1;
+            self.one_paid[s].push(t);
         }
         self.kind_set.push(sets);
         self.assign.push((u, t));
@@ -3133,12 +3174,7 @@ impl<'a> Planner<'a> {
                     *self.sac_blocked_cache.get_mut() = None;
                 }
                 if self.kind_set.pop() == Some(true) {
-                    if let Some((_, n)) = self.one_kind[s].as_mut() {
-                        *n -= 1;
-                        if *n == 0 {
-                            self.one_kind[s] = None;
-                        }
-                    }
+                    self.one_paid[s].pop();
                 }
             } else {
                 self.kind_set.pop();
