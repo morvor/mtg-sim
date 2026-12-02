@@ -58,6 +58,7 @@ mod nouns;
 mod object_counts;
 mod off_battlefield;
 mod once_each_turn;
+mod one_off_terms;
 mod opt_in;
 mod outcomes;
 mod pairs5_terms;
@@ -217,9 +218,18 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.exactly_one_static(&abilities[i..]))
             .or_else(|| r.cast_or_activate_group(&abilities[i..]))
             .or_else(|| r.once_each_turn_zones_group(&abilities[i..]))
+            .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
         {
             out.lines.push(line);
             skip = n - 1;
+            continue;
+        }
+        if let Some(line) = r.chosen_keyword_modes(a) {
+            out.lines.push(line);
+            continue;
+        }
+        if let Some(line) = r.all_of_the_above(&abilities[..i], a) {
+            out.lines.push(line);
             continue;
         }
         if let Some(n) = backup_n(a, &abilities[i + 1..]) {
@@ -1331,6 +1341,12 @@ impl<'a> Renderer<'a> {
 
     /// A body: targets + effect, or modes.
     pub(crate) fn body(&mut self, b: &Body) -> String {
+        // Modes that are only target descriptions for one instruction (Call Damage
+        // Control): worded as that instruction about each mode's target, as compare.rs
+        // words the card's text.
+        if let Some(m) = crate::oracle::patterns::target_description_modes::instruction_modes(b) {
+            return self.modal(&m);
+        }
         if let Some(m) = &b.modal {
             let head = self.with_targets(&b.targets, |r| {
                 let e = r.effect_sentences(&b.effect);

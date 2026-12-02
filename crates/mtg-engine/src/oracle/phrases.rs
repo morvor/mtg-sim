@@ -82,6 +82,11 @@ pub fn parse_number(s: &str) -> Option<(Value, &str)> {
             ));
         }
         other => {
+            // "2ˣ": a number raised to the power of X (Mathemagics).
+            if let Some(n) = other.strip_suffix('ˣ').and_then(|b| b.parse::<i32>().ok()) {
+                let v = Value::Pow(Box::new(Value::Const(n)), Box::new(Value::X));
+                return Some((v, rest));
+            }
             if let Ok(n) = other.parse::<i32>() {
                 n
             } else if let Some(n) = hyphenated_number(other) {

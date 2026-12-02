@@ -42,6 +42,11 @@ impl KeywordRules for Rules {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[]
     }
+    // Its effect makes it enter as a copy: it's chosen with the copy effects, before the
+    // effects that modify how it enters otherwise (CR 616.1c; Essence of the Wild's ruling).
+    fn custom_effect_enters_as_copy(&self, name: &str) -> bool {
+        name == MIMIC
+    }
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         if name != MIMIC {
             return false;

@@ -842,6 +842,8 @@ impl Game {
                         None => merged.push((k, n, p)),
                     }
                 }
+                // The first part of each kind proposed, for the other players' parts of it.
+                let mut first_part: Vec<ReplEvent> = Vec::new();
                 for (k, n, putter) in merged {
                     // A destination's "with X counters" for X = 0 gives it none: no event,
                     // and no kind of counter it has none of (CR 122.1, 122.5).
@@ -850,14 +852,28 @@ impl Game {
                     }
                     // Counters placed as it enters are part of the ETB event; replacement
                     // effects on counters still apply (CR 614.16).
-                    for e in self.replace(ReplEvent::AddCounters {
+                    let ev = ReplEvent::AddCounters {
                         target: Entity::Object(new_id),
                         kind: k.clone(),
                         n,
                         source: None,
                         by: Some(putter),
                         origin: crate::events::CounterOrigin::Effect,
-                    }) {
+                    };
+                    let earlier = first_part
+                        .iter()
+                        .find(|e| matches!(e, ReplEvent::AddCounters { kind, .. } if *kind == k));
+                    // Another player's counters of a kind already proposed: the same
+                    // entering event, so "that many plus one" applies once in all
+                    // (`replace_later_entering_counters`).
+                    let replaced = match earlier.cloned() {
+                        Some(first) => self.replace_later_entering_counters(ev, &first),
+                        None => {
+                            first_part.push(ev.clone());
+                            self.replace(ev)
+                        }
+                    };
+                    for e in replaced {
                         if let ReplEvent::AddCounters {
                             target: Entity::Object(t),
                             kind,
@@ -927,7 +943,7 @@ impl Game {
             // never revealed, drawn or counted as one (the library is still shuffled).
             Zone::Library(p) if self.objects[new_id.0 as usize].kind == ObjKind::Token => {
                 if m.pos == LibraryPosition::Shuffled {
-                    self.shuffle_library(p);
+                    self.shuffle_library_by(p, shuffled_by(&m, p));
                 }
             }
             Zone::Library(p) => {
@@ -943,7 +959,7 @@ impl Game {
                     }
                     LibraryPosition::Shuffled => {
                         lib.push(new_id);
-                        self.shuffle_library(p);
+                        self.shuffle_library_by(p, shuffled_by(&m, p));
                     }
                 }
             }
@@ -2600,6 +2616,20 @@ impl Game {
         self.emit(Event::ManaAdded { player: p, source });
         // CR 106.12a: "tapped for mana" is reported once the whole mana ability has
         // resolved, with all the mana it produced (see `Game::activate_ability`).
+    }
+}
+
+/// The player who shuffles `library` as `m` shuffles an object into it: a resolving spell
+/// shuffled into its owner's library is shuffled in by its controller, who performs its
+/// move (CR 720.3d: "As an Omen spell resolves, its controller shuffles it into its owner's
+/// library instead of putting it into its owner's graveyard as it resolves."; register
+/// `shuffle-into-owners-library-by-the-instructions-player`), so another player's library
+/// is then not shuffled by its owner (`Event::ShuffledByAnother`). Otherwise the library's
+/// owner.
+fn shuffled_by(m: &MoveEv, library: PlayerId) -> PlayerId {
+    match (m.cause, m.by) {
+        (MoveCause::Resolve, Some(by)) => by,
+        _ => library,
     }
 }
 

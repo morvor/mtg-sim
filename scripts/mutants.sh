@@ -6,6 +6,7 @@
 #                                                # mutants, into <stem>-rerun
 #   RERUN=1 ONLY='mana.rs:1019' scripts/mutants.sh mana   # only the survivors matching
 #   SAMPLE=1 scripts/mutants.sh trigger_timing   # every mutant instead of a 1-in-N sample
+#   SAMPLE_SHARD=1 scripts/mutants.sh mana       # a different 1-in-10 sample (shard 1/10, not 0/10)
 #   FULL=1 scripts/mutants.sh simultaneous       # the same: a full run (every mutant, no shard)
 #   FULL=1 RESUME=1 scripts/mutants.sh simultaneous   # continue an interrupted run of the same
 #                                                # commit (same SAMPLE/FULL), skipping what it tested
@@ -157,7 +158,9 @@ PY
     echo "== $stem: caught $(c caught) missed $(c missed) timeout $(c timeout) unviable $(c unviable)"
     continue
   fi
-  ((k > 1)) && args+=(--shard "0/$k" --sharding round-robin)
+  # SAMPLE_SHARD=i: take round-robin shard i/SAMPLE instead of 0 (a fresh sample of a file
+  # sampled before; mutation-2 used 1/10 for the files sampled 0/10 in October).
+  ((k > 1)) && args+=(--shard "${SAMPLE_SHARD:-0}/$k" --sharding round-robin)
   if [[ -n "${SHARD:-}" ]]; then
     # SHARD=k/n: one contiguous slice of the mutants in list order. RESUME can't use
     # --iterate/-E here (cargo-mutants shards after those filters, which would shift the

@@ -1,4 +1,4 @@
-//! Undergrowth (hand-written, `src/cards/undergrowth.rs`).
+//! Undergrowth (formerly hand-written; compiled by `src/oracle/patterns/effect_doesnt_affect.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

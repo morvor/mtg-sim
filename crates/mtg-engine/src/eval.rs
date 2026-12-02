@@ -362,6 +362,15 @@ impl Game {
                 return Some(p);
             }
         }
+        // So does a continuous effect on an attacking creature ("If that creature is
+        // attacking, X is the number of snow lands defending player controls"): the player
+        // the creature it's applied to is attacking, determined for each attacking
+        // creature it applies to (CR 508.5, 508.5a).
+        if let Some(obj) = ctx.var_objects(vars::AFFECTED).first().copied() {
+            if let Some(p) = combat.defending_player_of(self, obj) {
+                return Some(p);
+            }
+        }
         if let Some(src) = ctx.source {
             if let Some(p) = combat.defending_player_of(self, src) {
                 return Some(p);
@@ -1996,6 +2005,17 @@ impl Game {
             }
             Value::Min(a, b) => self.eval_value(a, ctx).min(self.eval_value(b, ctx)),
             Value::Max(a, b) => self.eval_value(a, ctx).max(self.eval_value(b, ctx)),
+            Value::Pow(a, b) => {
+                let base = self.eval_value(a, ctx);
+                let exp = self.eval_value(b, ctx).clamp(0, 64) as u32;
+                let cap = if base < 0 && exp % 2 == 1 {
+                    -POW_CAP
+                } else {
+                    POW_CAP
+                };
+                base.checked_pow(exp)
+                    .map_or(cap, |v| v.clamp(-POW_CAP, POW_CAP))
+            }
             Value::If(c, a, b) => {
                 if self.eval_cond(c, ctx) {
                     self.eval_value(a, ctx)

@@ -1,4 +1,4 @@
-//! Celebr-8000 (hand-written, `src/cards/celebr_8000.rs`).
+//! Celebr-8000 (formerly hand-written; compiled by `src/oracle/patterns/die_result_table.rs`).
 
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;

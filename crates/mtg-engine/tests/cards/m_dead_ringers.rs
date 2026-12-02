@@ -1,4 +1,4 @@
-//! Dead Ringers (hand-written, `src/cards/dead_ringers.rs`): destroys the two targets
+//! Dead Ringers (formerly hand-written; compiled by `src/oracle/patterns/share_a_color_groups.rs`): destroys the two targets
 //! only if they're exactly the same colors.
 
 use mtg_engine::testing::*;
@@ -34,4 +34,38 @@ fn different_colors_do_nothing() {
     ringers(&mut t, a, b);
     assert!(t.on_battlefield(a));
     assert!(t.on_battlefield(b));
+}
+
+#[test]
+fn an_illegal_target_means_nothing_is_destroyed() {
+    // The colors of a target that became illegal can't be determined, so the destruction,
+    // which depends on comparing them, doesn't happen.
+    cr!("608.2b");
+    interp!("comparison-with-an-illegal-target-fails");
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P1, "Grizzly Bears");
+    let b = t.battlefield(P1, "Llanowar Elves");
+    t.lands(P0, "Swamp", 5);
+    let s = t.hand(P0, "Dead Ringers");
+    t.cast(P0, s).targets(&[a.into(), b.into()]).go();
+    // The Elves leave before Dead Ringers resolves.
+    t.lands(P1, "Island", 1);
+    let bounce = t.hand(P1, "Unsummon");
+    t.cast(P1, bounce).target(b).go();
+    t.resolve();
+    assert!(t.in_hand(P1, "Llanowar Elves"));
+    t.resolve();
+    assert!(t.on_battlefield(a));
+}
+
+#[test]
+fn two_colorless_creatures_are_the_same_colors() {
+    cr!("105.2c", "701.8a");
+    ruling!("Dead Ringers", "Both being colorless is also okay");
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P1, "Ulamog's Crusher");
+    let b = t.battlefield(P1, "Ulamog's Crusher");
+    ringers(&mut t, a, b);
+    assert!(!t.on_battlefield(a));
+    assert!(!t.on_battlefield(b));
 }

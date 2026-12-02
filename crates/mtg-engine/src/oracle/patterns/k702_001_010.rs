@@ -697,6 +697,16 @@ pub(crate) fn spells_phrase(s: &str) -> Option<Filter> {
     if s == "spells" {
         return Some(Filter::Any);
     }
+    // "Aura spells with enchant creature": a qualifier after "spells".
+    if let Some((head, q)) = s.rsplit_once(" spells ") {
+        let qualified = spells_phrase(&format!("{head} spells")).and_then(|f| {
+            let q = super::enchant_qualifier::spells_qualifier(q, &f)?;
+            Some(Filter::And(vec![f, q]))
+        });
+        if qualified.is_some() {
+            return qualified;
+        }
+    }
     let s = s.strip_suffix(" spells")?;
     let mut fs = Vec::new();
     for part in s.split(" and ").flat_map(|p| p.split(" or ")) {

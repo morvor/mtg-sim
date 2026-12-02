@@ -1,4 +1,4 @@
-//! Rootwater Shaman (hand-written, `src/cards/rootwater_shaman.rs`).
+//! Rootwater Shaman (formerly hand-written; compiled by `src/oracle/patterns/enchant_qualifier.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

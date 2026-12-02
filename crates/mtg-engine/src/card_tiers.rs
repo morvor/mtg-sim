@@ -658,20 +658,20 @@ mod tests {
     #[test]
     fn a_hand_written_card_round_trips_when_only_its_hand_written_blocks_differ() {
         let db = crate::card::CardDb::global();
-        // Trinisphere's one ability is hand-written; Akroma's keywords render back and its
-        // hand-written trigger doesn't.
-        for name in ["Trinisphere", "Akroma, Vision of Ixidor"] {
+        // Trinisphere's one ability is hand-written; Niv-Mizzet Reborn's flying renders back
+        // and its hand-written trigger doesn't.
+        for name in ["Trinisphere", "Niv-Mizzet Reborn"] {
             let def = db.get(name).unwrap();
             assert!(!def.manual_text().is_empty(), "{name}");
             assert!(!crate::oracle::render::compare::check_card(&def).pass);
             assert!(round_trip_passes(&def), "{name}");
         }
         // Another of its abilities stops rendering back: no longer passes.
-        let mut def = (*db.get("Akroma, Vision of Ixidor").unwrap()).clone();
+        let mut def = (*db.get("Niv-Mizzet Reborn").unwrap()).clone();
         let text = def.faces[0]
             .chars
             .rules_text
-            .replace("Partner", "Partner\nHexproof");
+            .replace("Flying", "Flying\nHexproof");
         def.faces[0].chars.rules_text = text.into();
         assert!(!round_trip_passes(&def));
         // A card without hand-written abilities needs the plain round trip.

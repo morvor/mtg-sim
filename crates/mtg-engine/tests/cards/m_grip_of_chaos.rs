@@ -1,4 +1,4 @@
-//! Grip of Chaos (hand-written, `src/cards/grip_of_chaos.rs`).
+//! Grip of Chaos (formerly hand-written; compiled by `src/oracle/patterns/put_onto_stack.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

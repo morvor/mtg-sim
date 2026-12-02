@@ -11,7 +11,7 @@ use crate::types::*;
 
 /// `Effect::Custom`: removes all damage marked on the permanent that would have been
 /// destroyed (the replaced event's object).
-const REMOVE_DAMAGE: &str = "umbra armor:remove all damage from it";
+pub const REMOVE_DAMAGE: &str = "umbra armor:remove all damage from it";
 
 /// `Filter::Custom`: attached to a permanent controlled by the controller of the ability
 /// being evaluated ("Auras attached to permanents you control").
