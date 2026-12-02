@@ -1153,13 +1153,15 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 
 ### Confirmed gaps on compiled and round-trip cards
 
-- **GI07. Tempt with Bunnies' "for each" part made of two actions is performed per player.** Ruling (2024-07-26):
-  "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer. Then the
-  effect happens again for you a number of times equal to the number of opponents who accepted." The part ("you draw
-  a card and you create a 1/1 white Rabbit creature token") compiles to one sequence repeated per accepting opponent,
-  each pass its own token creation (Anointed Procession, Peregrin Took apply once per pass). Seize the Spotlight's
-  two instructions make one creation. Cards: Tempt with Bunnies (compiled). Source: G32 (small-fixes-3's "Left"); C9
-  item 7. Open.
+- **GI07. Tempt with Bunnies' "for each" part made of two actions is performed per player.** The user's decision
+  `for-each-tokens-counters-life-one-event` (Nov 20: "One event, in every shape: the same tokens one instruction
+  creates for one player are one creation", the tempting offers' part for you included, against the reading of their
+  rulings, 2024-07-26 for Tempt with Bunnies: "Then the effect happens again for you a number of times equal to the
+  number of opponents who accepted."). The part ("you draw a card and you create a 1/1 white Rabbit creature token")
+  compiles to one sequence repeated per accepting opponent, each pass its own token creation (Anointed Procession,
+  Peregrin Took apply once per pass), where a single-action part is one event (Tempt with Glory's counters, as the
+  entry says) and Seize the Spotlight's two instructions make one creation. Cards: Tempt with Bunnies (compiled). Source: G32
+  (small-fixes-3's "Left"); C9 item 7. Open.
 - **GI08. Token copies of several objects are one creation per kind.** small-fixes-3's "Left": "token copies of
   several objects are still one creation per kind" (one instruction, one event: register
   `for-each-tokens-counters-life-one-event`, provisional, and `copy-for-each-one-copy-event`). Not re-checked here.
