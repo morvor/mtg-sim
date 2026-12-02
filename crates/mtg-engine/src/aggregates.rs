@@ -101,6 +101,13 @@ pub fn distinct_among(g: &Game, what: Among, sel: &Sel, ctx: &Ctx) -> i64 {
             }
             set.len() as i64
         }
+        // CR 105.2: a color every one of them has (none when there are none).
+        Among::SharedColors => {
+            let mut it = chars();
+            let Some(first) = it.next() else { return 0 };
+            it.fold(first.colors, |acc, c| ColorSet(acc.0 & c.colors.0))
+                .count() as i64
+        }
         Among::Colors => {
             let mut set = ColorSet::NONE;
             for c in chars() {

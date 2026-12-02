@@ -506,6 +506,9 @@ impl Renderer<'_> {
 
     fn effect_inner(&mut self, e: &Effect) -> String {
         self.new_clause();
+        if let Some(s) = self.one_off_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -2719,7 +2722,12 @@ impl Renderer<'_> {
                 count,
                 new_targets,
             } => {
-                let w = self.sel(what, Case::Obj);
+                // "you may copy the spell countered this way" (Psychic Rebuttal).
+                let w = if matches!(what, Sel::Var(v) if *v == crate::kw::value_results::COUNTERED) {
+                    "the spell countered this way".to_string()
+                } else {
+                    self.sel(what, Case::Obj)
+                };
                 let mut s = match count {
                     Value::Const(1) => format!("copy {w}"),
                     other => {
@@ -2970,6 +2978,10 @@ impl Renderer<'_> {
                     Some(e) => {
                         let e = one(self, e);
                         format!("reselect the targets at random for {w}. the new targets can't be {e}")
+                    }
+                    // "reselect its target at random" (Grip of Chaos).
+                    None if w == "it" => {
+                        "{alt:reselect the targets at random for it|reselect its target at random|reselect its targets at random}".to_string()
                     }
                     None => format!("reselect the targets at random for {w}"),
                 }
@@ -8942,13 +8954,16 @@ impl Renderer<'_> {
                     let s = self.sel(s, Case::Obj);
                     parts.push(format!("is a copy of {s}"));
                 }
+                // "~ has the full text of that card" (that card: the one a condition
+                // named, Volrath's Shapeshifter).
                 Modification::FullTextOf(s) => {
                     let s = self.sel(s, Case::Poss);
-                    parts.push(format!("has the full text of {s}"));
+                    parts.push(format!("has the full text of {{alt:{s}|that card}}"));
                 }
-                Modification::AddText { .. } => {
-                    let g = self.gap("Modification::AddText");
-                    parts.push(g)
+                // "has the text "{2}: Discard a card."" (CR 612.6).
+                Modification::AddText { abilities: added, .. } => {
+                    let a: Vec<String> = added.iter().map(|a| self.nested_ability(a)).collect();
+                    parts.push(format!("has the text \"{}\"", a.join(" ")));
                 }
                 Modification::AllCreatureNames => parts.push(
                     "has all names of nonlegendary creature cards in addition to its name".into(),

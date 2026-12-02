@@ -31,6 +31,9 @@ const BACK_REFERENCES: &[&str] = &[
     // "Search your library for a basic land card, ... Morbid — You may put that card onto
     // the battlefield instead of putting it into your hand if ..." (Caravan Vigil).
     "that card",
+    // "Counter target instant or sorcery spell ... Spell mastery — If ..., you may copy
+    // the spell countered this way." (Psychic Rebuttal).
+    "the spell countered this way",
 ];
 
 fn refers_back(effect: &str) -> bool {
@@ -57,6 +60,11 @@ fn is_followup(text: &str) -> bool {
     let body = ["It", "They", "Creatures destroyed this way", "The creature"]
         .iter()
         .find_map(|s| body.strip_suffix(&format!(". {s} can't be regenerated")))
+        .unwrap_or(body);
+    // "... you may copy the spell countered this way. You may choose new targets for the
+    // copy.": a rider about the copy (CR 707.10c).
+    let body = body
+        .strip_suffix(". You may choose new targets for the copy")
         .unwrap_or(body);
     if body.contains(". ") || body.contains('"') {
         return false;

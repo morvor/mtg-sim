@@ -103,7 +103,7 @@ fn counter_recipients(s: &str) -> Option<Filter> {
 
 /// "If one or more [kind] counters would be put on [permanent], [change] [kind] counters
 /// are put on [it] instead", and the kind-less "of each of those kinds of counters" form.
-fn counters_replacement(l: &str) -> Option<(ReplacementEvent, ReplacementAction)> {
+pub(crate) fn counters_replacement(l: &str) -> Option<(ReplacementEvent, ReplacementAction)> {
     let r = l.strip_prefix("if one or more ")?;
     let (kind, r) = if let Some(r) = r.strip_prefix("counters would be put on ") {
         (None, r)

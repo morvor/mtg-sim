@@ -1,4 +1,4 @@
-//! Quakebringer (hand-written, `src/cards/quakebringer.rs`).
+//! Quakebringer (formerly hand-written; compiled by `src/oracle/patterns/triggers_only_if_zones.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

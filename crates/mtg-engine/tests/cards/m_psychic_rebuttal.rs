@@ -1,4 +1,4 @@
-//! Psychic Rebuttal (hand-written, `src/cards/psychic_rebuttal.rs`).
+//! Psychic Rebuttal (formerly hand-written; compiled by `src/oracle/patterns/copy_spell_grammar.rs, joined by r113_spell_ability_word_followup.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

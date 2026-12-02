@@ -47,9 +47,17 @@ fn spell_ref(w: &str, b: &Builder) -> Option<Sel> {
     match w {
         "~" | "this spell" => about_spell_itself(b).then_some(Sel::This),
         // "Counter target instant or sorcery spell ... you may copy the spell countered
-        // this way" (Psychic Rebuttal): copied as it last existed on the stack (CR 707.10,
-        // 608.2h).
-        "it" | "that spell" | "the spell countered this way" => {
+        // this way" (Psychic Rebuttal): the spell the counter instruction countered, copied
+        // as it last existed on the stack (CR 707.10, 608.2h); nothing if it wasn't
+        // countered (a spell that can't be countered, the ruling).
+        "the spell countered this way" => {
+            let countered = matches!(b.it, Sel::Target(n) if matches!(
+                b.targets.get(n as usize).map(|t| &t.what),
+                Some(TargetKind::Spell(_))
+            ));
+            countered.then_some(Sel::Var(crate::kw::value_results::COUNTERED))
+        }
+        "it" | "that spell" => {
             if matches!(b.it, Sel::TriggerSpell) {
                 return Some(Sel::TriggerSpell);
             }

@@ -351,7 +351,7 @@ fn capture_refs(e: &Effect, outer_targets: u8, what: Capture) -> Option<(Vec<Eff
 }
 
 /// Replaces every `from` selection in `e` with `to`.
-fn replace_sel(e: &Effect, from: &Sel, to: &Sel) -> Option<Effect> {
+pub(crate) fn replace_sel(e: &Effect, from: &Sel, to: &Sel) -> Option<Effect> {
     use serde_json::Value as J;
     fn walk(v: J, from: &J, to: &J) -> J {
         if &v == from {

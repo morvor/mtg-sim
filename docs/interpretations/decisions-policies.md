@@ -242,9 +242,9 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Decision: Decided by the worker of item cards2-open-issues (Oct 21, unreviewed: no review of the item is on record); checked by decision-audit-1 (Nov 20). From the least number the text allows to `choices::MAX_CHOSEN_NUMBER` (1,000,000), shown to agents as the decision's `max` (mtg-api `number` spec). An answer outside the range is invalid and the least number is chosen (`default-numbers`). The same ceiling bounds life bids (`bidding.rs`) and "any number of counters" moved.
 - Alternatives: No maximum at all (the protocol can express it: a `number` spec without `max`), which needs every arithmetic path that a chosen number reaches (life totals, damage, counters, all 32-bit) to saturate; the former ceiling of 1000, which a player could want to exceed (losing more life than 1000 is never needed, but numbers are also compared and matched against mana values and card counts).
 - Why: A million is beyond every life total, library, card count or mana value of a real game (outside the un-cards not supported), so no choice a player could want is excluded, while the engine's 32-bit game arithmetic stays exact.
-- Affects: Void, Menacing Ogre, Wheel of Misfortune, Mindblaze, Goblin Game, "As ~ enters, choose a number", bidding (Illicit Auction, Pain's Reward, ...), "move any number of counters".
-- Code: `crates/mtg-engine/src/choices.rs` (`MAX_CHOSEN_NUMBER`); `crates/mtg-engine/src/oracle/patterns/choice_grammar_secret_numbers.rs`, `choice_grammar_multi.rs`, `etb_choices.rs`, `r122_move_counters.rs`; `crates/mtg-engine/src/bidding.rs`.
-- Tests: `tests/cards/choices_number_ceiling.rs`.
+- Affects: Void, Menacing Ogre, Wheel of Misfortune, Mindblaze, Goblin Game, "As ~ enters, choose a number", bidding (Illicit Auction, Pain's Reward, ...), "move any number of counters", Volcano Hellion ("an amount of damage of your choice").
+- Code: `crates/mtg-engine/src/choices.rs` (`MAX_CHOSEN_NUMBER`); `crates/mtg-engine/src/oracle/patterns/choice_grammar_secret_numbers.rs`, `choice_grammar_multi.rs`, `etb_choices.rs`, `r122_move_counters.rs`, `damage_of_your_choice.rs`; `crates/mtg-engine/src/bidding.rs`.
+- Tests: `tests/cards/choices_number_ceiling.rs`; `tests/cards/m_volcano_hellion.rs` (`the_amount_has_the_engines_ceiling_for_unbounded_numbers`).
 
 ## deck-order-ids-before-shuffle: Until the decks are shuffled, cards' ids follow the order the decks were given in
 - Kind: policy
@@ -449,3 +449,15 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Affects: optional replacement effects on moves: a commander's command zone option (CR 903.9b), Library of Leng, Nephalia Academy, and the like.
 - Code: `crates/mtg-engine/src/replacement.rs` (`replace_rec`: the optional effect's question, `about`).
 - Tests: `tests/cr/r614_optional_replacement_prompts.rs` (`the_question_names_a_face_up_commander_put_into_its_owners_hand`, `the_question_about_a_face_down_commander_names_nothing`).
+
+## power-value-capped: A number raised to a power ("2ˣ") is capped at 2¹⁶
+- Kind: deviation
+- Status: decided
+- Rules: 107.1 "The only numbers the Magic game uses are integers." / 121.4 "A player who attempts to draw a card from a library with no cards in it loses the game the next time a player would receive priority. ..." Mathemagics has no rulings.
+- Question: Mathemagics's "Target player draws 2ˣ cards" grows exponentially with X; a large enough X overflows the engine's arithmetic, and drawing billions of cards one at a time would never end. What does the engine do?
+- Decision: `Value::Pow` evaluates to at most `POW_CAP` (65,536 = 2¹⁶; a negative exponent counts as 0): Mathemagics with X of 16 or more draws 65,536 cards.
+- Alternatives: Exact powers with saturating arithmetic (a draw loop of up to 2⁶³ iterations); a per-instruction cap on draws instead.
+- Why: No library has anywhere near 65,536 cards, and each draw beyond the library is only an attempted draw (121.4): the target loses the game (or wins it once, with Laboratory Maniac), and abilities that trigger on drawing don't trigger for a draw that doesn't happen. Replacement effects that turn each draw into something else do see every attempt (Hullbreacher: "If an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token."; Notion Thief), so with X of 17 or more they apply 65,536 times instead of 2ˣ times: that is the deviation, and 65,536 Treasures or cards are more than any game can use. The cap keeps the engine's arithmetic exact and the instruction finite.
+- Affects: Mathemagics (the only exponential value).
+- Code: `crates/mtg-engine/src/ability.rs` (`POW_CAP`, `Value::Pow`); `crates/mtg-engine/src/eval.rs` (`eval_value`).
+- Tests: `tests/cards/m_mathemagics.rs` (`the_power_is_capped`).

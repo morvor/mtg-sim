@@ -465,6 +465,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 
 ## Outdated rulings
 
+### Akroma, Vision of Ixidor: "not creatures with any other partner variant (such as choose a Background or friends forever)"
+- Kind: outdated
+- Status: open for review
+- Ruling, Akroma, Vision of Ixidor (2020-11-10): "Akroma's ability refers only to creatures with partner or "partner with" abilities, not creatures with any other partner variant (such as choose a Background or friends forever)."
+- Conflicts with: CR 702.124i: "“Partner—[text]” means “You may designate two legendary cards as your commander rather than one if each of them has the same ‘partner—[text]’ ability.” The “partner—[text]” abilities are “partner—Character select,” “partner—Father & son,” “partner—Friends forever,” and “partner—Survivors.”" and CR 702.124n: "If an effect refers to a partner ability by name, it means only that partner ability and not any others. If an effect refers to the partner ability or cards with partner and doesn’t mention a specific variant of the partner ability by name, it is referring only to partner, partner—[text], partner with [name], or cards with any of those abilities, and it does not refer to any other partner variant." Akroma's "+1/+1 if it has ... partner" names no variant.
+- Evidence: the ruling's "choose a Background" part still holds (702.124k is "any other partner variant"). Its "friends forever" part predates friends forever's becoming a partner—[text] ability: the cards now say "Partner—Friends forever" (Oracle text, e.g. Elmar, Ulvenwald Informant) and the CR in `data/comprehensive-rules.txt` (effective 2026-09-25) lists it among the partner—[text] abilities that "partner" refers to. The change is dated by the archived CR texts (checked in the review of compile-manual-grammar, Dec 2): the CR effective 2025-11-14 still had friends forever as a partner ability of its own, listed apart from partner—[text] (702.124a "The partner abilities are: partner, partner—[text], partner with [name], friends forever, choose a Background, and Doctor’s companion."; 702.124k "“Friends forever” means ..."; 702.124i's partner—[text] abilities were “partner—Father & son” and “partner—Survivors.”), which 702.124p left out of "partner"; the CR effective 2026-01-16 is the first to list “partner—Friends forever” among the partner—[text] abilities (702.124i) and drops friends forever from 702.124a's list, with 702.124n saying "partner" refers to "partner, partner—[text], partner with [name], or cards with any of those abilities". (The ruling's date, 2020-11-10, predates choose a Background and friends forever too, which entered the CR effective 2022-06-10 and 2022-04-29: its wording was revised later without a new date.)
+- Engine: a "Partner—Friends forever" creature gets +1/+1 from Akroma for partner (CR 702.124n); "Choose a Background" and "Doctor's companion" don't count.
+- Recorded: exemption `docs/rulings-exemptions/partner-variants.tsv` (its "or friends forever"); tests `tests/cards/m_akroma_vision_of_ixidor.rs` (`partner_counts_partner_text_variants`); the ruling stays cited for its Background part by `tests/rulings/r_p220_misc.rs` (`akroma_counts_partner_and_partner_with_but_not_other_partner_variants`).
+
 ### Souls of the Faultless: "you may choose either member of the attacking team"
 - Kind: outdated
 - Status: open for review
@@ -1101,36 +1110,6 @@ decides whether they become a conflict case.
   chooses each next target of a group as the spell resolves, and the sentence is cited
   (`tests/rulings/per_object_order.rs`, `kaboom_the_caster_chooses_the_next_target_as_it_resolves`).
   The template error in its fourth sentence is still not an entry.
-- **Divergent Transformations** (ruling-conflicts-10): "The two creatures that are put onto
-  the battlefield are put onto the battlefield sequentially. Triggered abilities of the second
-  won't see the first enter the battlefield." and "If two players' creatures are exiled this
-  way, start with the player whose turn it is. ..." (2016-11-08; the Commander 2016 Release
-  Notes, Eli Shiffrin, 2016-10-28, have both; ormos mirror) are older than CR 608.2f (first in
-  the CR effective 2020-11-20): "In most cases, each such action is processed simultaneously.
-  If the action can’t be processed simultaneously, it’s instead processed considering each
-  affected player or object individually." Its Soulfire Eruption example names one library as
-  what keeps a process from being simultaneous ("the player can’t exile the top card of their
-  library multiple times at the same time"); two players' reveal-until processes use two
-  libraries. If those can be processed simultaneously, the rulings are outdated for two
-  players' creatures (for one player's two, from one library, they agree with the rule). Not
-  investigated. The rulings are cited (`tests/rulings/r_p162_misc.rs`,
-  `divergent_transformations_enters_sequentially_and_triggers_wait`;
-  `tests/cards/iteration_for_each.rs`, `divergent_transformations_the_active_player_replaces_first`),
-  and the engine performs different players' processes one after another in APNAP order, for
-  Chaotic Transformation too, whose ruling says nothing about different players. Found since
-  (work item register-sweep-2's review, Dec 2, from the same archived texts): the rulings
-  aren't older than the rule they contradict for two players. CR 608.2e, in the same words in
-  every CR since the one effective 2009-10-01 (those effective 2016-09-30 and 2016-11-11
-  among them), says "Some spells and abilities have multiple steps or actions, denoted by
-  separate sentences or clauses, that involve multiple players. In these cases, the choices
-  for the first action are made in APNAP order, and then the first action is processed
-  simultaneously. Then the choices for the second action are made in APNAP order, and then
-  that action is processed simultaneously, and so on. See rule 101.4.", and Warp World's
-  rulings apply it to an "each player" instruction ("4) Each player puts all artifact, land,
-  and creature cards revealed this way onto the battlefield. All of these cards enter at the
-  same time.", 2009-10-01). So for two players' creatures the rulings would be inconsistent
-  with the CR, not outdated. The engine's reading is registered as provisional
-  `processes-of-several-players-one-after-another`, for the user.
 - **Spiteful Blow** (rulings-P135): "You can't cast Spiteful Blow without a legal creature
   and land to target. If one of those targets is illegal when Spiteful Below tries to
   resolve, the other one will still be destroyed." (2014-04-26) spells the card's name
@@ -1139,6 +1118,38 @@ decides whether they become a conflict case.
   `two_target_destruction_with_one_target_left_affects_it`). Whether the Journey into Nyx
   release notes (2014; ormos mirror) have the same spelling wasn't checked. No kind fits a
   misspelled name.
+- **Rootweaver Druid** (work item ruling-conflicts-14's review, Dec 2): "When the triggered
+  ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the
+  opponent whose turn it is) decides whether or not to search their library and puts the land
+  cards onto the battlefield as instructed. Each opponent will know what players before them
+  did when deciding what they are going to do. Then each player who searched their library
+  shuffles it." (2020-11-10; the Commander Legends Release Notes, compiled by Eli Shiffrin and
+  Matt Tabak) has each opponent search and put lands onto the battlefield one at a time,
+  where Pir's Whim's ruling on "Each friend searches their library for a land card, puts it
+  onto the battlefield tapped, then shuffles." has the friends' lands enter together: "When
+  Pir’s Whim resolves and your friends perform their actions, first the next friend in turn
+  order (or, if it’s a friend’s turn, that friend) searches their library for a land without
+  revealing the card they choose, then each other friend in turn order does the same. Then all
+  the lands are put onto the battlefield at the same time." (2018-06-08; the Battlebond
+  Release Notes, compiled by Eli Shiffrin, whose general notes add "Friends perform their
+  actions simultaneously with other friends, and foes with other foes. However, if choices
+  have to be made, these are made in turn order before those actions are performed."), as
+  CR 608.2e has each step of an instruction that involves several players processed
+  simultaneously once their choices are made. The engine follows each card's ruling
+  (Rootweaver Druid's `Effect::InTurnOrder`, `src/oracle/patterns/per_player_results_6.rs`;
+  both rulings are cited). Not investigated; not an entry.
+- **Círdan the Shipwright** (work item ruling-conflicts-14's review, Dec 2): "After the votes
+  are revealed, first the player whose turn it is draws a card for each vote they received,
+  then each other player in turn order does so. Then, if the first player received no votes,
+  they may put a permanent card from their hand onto the battlefield. Then each other player
+  in turn order does the same." (2023-06-16) reads as the players who received no votes
+  putting their permanents onto the battlefield one at a time, against CR 608.2e and 101.4
+  ("Then the actions happen simultaneously."). The engine puts them onto the battlefield at
+  once (a scratch probe: P1's Soul Warden saw P0's Grizzly Bears enter); the ruling is cited
+  by a test of the draws and of one player's put, which can't tell the order of several puts
+  (`tests/cards/choices_votes.rs`,
+  `cirdan_each_player_draws_for_votes_received_and_the_others_may_put_a_permanent`). Not
+  investigated; not an entry.
 - Work item ruling-conflicts-3 took up the craft copy ruling (now an
   outdated entry above), Run Out of Town and Sanguine Spy (copying errors), Caller of
   the Untamed (the ruling agrees with CR 601.2b; the engine was changed), and Araumi of the
@@ -1171,11 +1182,34 @@ decides whether they become a conflict case.
   rulings-P135 beside CR 608.2f: an inconsistent entry above (conclusion D). The user
   decided on Nov 19 (work item user-decisions-nov19) that the ruling and the CR genuinely
   disagree and that the engine follows the ruling: the deviation
-  `per-object-actions-in-given-order` is decided, and the ruling is cited. Kaboom!'s and
-  Divergent Transformations' rulings, found on the way, are listed above.
+  `per-object-actions-in-given-order` is decided, and the ruling is cited. Kaboom!'s ruling,
+  found on the way, is listed above; Divergent Transformations', also found on the way, was
+  listed above until work item ruling-conflicts-14 took it up (below).
 - Work item ruling-conflicts-13 took up Swift Reckoning's ruling on casting it from a graveyard, left
   uncited by rulings-residue-misc-1 beside Graveyard Shift's: an outdated entry above (the CR
   effective 2022-04-29 added 601.4a, now 601.6a; the CR effective 2019-10-04 had moved, not
   removed, the sentence the ruling rests on), and the general spell mastery note on the same
   card a template-error entry above (logged as narrower than stated by the investigation,
   reclassified by its review).
+- Work item ruling-conflicts-14 took up Divergent Transformations' rulings on two players'
+  creatures, "The two creatures that are put onto the battlefield are put onto the battlefield
+  sequentially. Triggered abilities of the second won't see the first enter the battlefield."
+  and "If two players' creatures are exiled this way, start with the player whose turn it is.
+  ..." (2016-11-08), set against CR 608.2e (in these words since the CR effective 2009-10-01)
+  and 608.2f (since the CR effective 2020-11-20) by its note in this list. Conclusion C: no
+  source settles it, and the best-supported reading agrees with the rulings. 608.2f processes
+  a process of several steps performed for each of several objects object by object, the
+  players in APNAP order (as the CR's own connive and explore rules, 701.50c and 701.44d, do
+  for permanents of different players, and as Wizards published the rulings again, under
+  today's 608.2f, in the Commander Masters Release Notes, 2023), while 608.2e has each step of
+  an instruction to several players performed by all of them at once (Collision of Realms',
+  Warp World's and Indomitable Creativity's rulings). Under that reading the rulings are
+  neither inconsistent nor outdated, so there is no entry; they stay cited and followed. The
+  other reading (608.2f's "can’t be processed simultaneously" taken to mean one library only,
+  so that two players' processes would be performed at once, step by step) is the
+  alternative of the provisional register entry `processes-of-several-players-one-after-another`,
+  which the investigation updated, for the user. The item's skeptic upheld conclusion C but
+  found the line between the two kinds of instruction weaker than that: Rootweaver Druid's and
+  Círdan the Shipwright's rulings have "each opponent" and "each player" instructions performed
+  one player at a time (both noted above), so Wizards' rulings on several players' processes
+  don't all agree with one another.

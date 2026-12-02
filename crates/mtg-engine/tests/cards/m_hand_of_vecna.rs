@@ -1,4 +1,4 @@
-//! Hand of Vecna (hand-written, `src/cards/hand_of_vecna.rs`).
+//! Hand of Vecna (formerly hand-written; compiled by `src/oracle/patterns/either_subject.rs`).
 
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::testing::*;
@@ -58,4 +58,41 @@ fn unattached_it_can_still_pump_vecna() {
     t.resolve_all();
     assert_eq!(t.pt(v), (3, 3));
     assert_eq!(t.pt(bear), (2, 2));
+}
+
+/// The index among the activated abilities of the equip ability that costs life.
+fn life_equip_index(t: &TestGame, id: ObjectId) -> usize {
+    t.g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .filter_map(|a| match &a.kind {
+            mtg_engine::ability::AbilityKind::Activated(act) => Some(act),
+            _ => None,
+        })
+        .position(|act| {
+            act.cost
+                .parts
+                .iter()
+                .any(|p| matches!(p, mtg_engine::ability::CostPart::PayLife(_)))
+        })
+        .expect("the equip ability that costs life")
+}
+
+#[test]
+fn equip_costs_a_life_for_each_card_in_hand() {
+    // "Equip—Pay 1 life for each card in your hand.": the amount is the number of cards
+    // in hand as the cost is paid (the compiler once read it as "Pay 1 life").
+    cr!("601.2f", "602.2b", "702.6a");
+    let mut t = TestGame::new(2);
+    let hand = t.battlefield(P0, "Hand of Vecna");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    for _ in 0..3 {
+        t.hand(P0, "Island");
+    }
+    let equip = life_equip_index(&t, hand);
+    t.activate(P0, hand, equip, &[Entity::Object(bear)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 17);
+    assert_eq!(t.obj_now(hand).attached_to, Some(Entity::Object(bear)));
 }

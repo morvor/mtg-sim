@@ -14,6 +14,7 @@ impl Renderer<'_> {
             .or_else(|| self.does_the_same(v, i).map(|s| (2, s)))
             .or_else(|| self.any_player_may(v, i).map(|s| (2, s)))
             .or_else(|| self.unpreventable_damage(v, i).map(|s| (2, s)))
+            .or_else(|| self.unpreventable_chosen_damage(v, i).map(|s| (3, s)))
             .or_else(|| self.any_player_may_have(v, i).map(|s| (3, s)))
             .or_else(|| self.any_opponent_may_have_you(v, i))
     }
@@ -186,6 +187,45 @@ impl Renderer<'_> {
             return None;
         }
         let d = self.effect(dd);
+        Some(format!("{d}. The damage can't be prevented"))
+    }
+
+    /// "When ~ enters, it deals an amount of damage of your choice to you and target
+    /// creature. The damage can't be prevented." (Volcano Hellion): the source's damage
+    /// can't be prevented while the ability resolves, a number is chosen, and that much
+    /// damage is dealt.
+    fn unpreventable_chosen_damage(&mut self, v: &[Effect], i: usize) -> Option<String> {
+        let (
+            Effect::AddRestriction {
+                restriction: Restriction::SourceDamageCantBePrevented(f),
+                duration: Duration::WhileCondition(Condition::Custom(c)),
+            },
+            Some(Effect::Choose {
+                who: PlayerRef::You,
+                kind: ChoiceKind::Number { min: 0, max },
+            }),
+            Some(Effect::DealDamage {
+                source,
+                amount: Value::Chosen,
+                to,
+            }),
+        ) = (&v[i], v.get(i + 1), v.get(i + 2))
+        else {
+            return None;
+        };
+        if c != crate::kw::resolving_object::SOURCE_ABILITY_RESOLVING
+            || *max != crate::choices::MAX_CHOSEN_NUMBER
+            || !matches!(f, Filter::In(s) if matches!(s.as_ref(), Sel::This))
+        {
+            return None;
+        }
+        let one = Effect::DealDamage {
+            source: source.clone(),
+            amount: Value::Const(1),
+            to: to.clone(),
+        };
+        let d = self.effect(&one);
+        let d = d.replacen(" 1 damage", " an amount of damage of your choice", 1);
         Some(format!("{d}. The damage can't be prevented"))
     }
 

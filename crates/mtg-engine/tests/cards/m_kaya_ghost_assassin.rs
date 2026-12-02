@@ -1,4 +1,4 @@
-//! Kaya, Ghost Assassin (hand-written, `src/cards/kaya_ghost_assassin.rs`).
+//! Kaya, Ghost Assassin (formerly hand-written; compiled by `src/oracle/patterns/source_or_target.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -65,4 +65,16 @@ fn an_illegal_target_means_nothing_happens() {
     t.resolve_all();
     assert!(t.on_battlefield(kaya));
     assert_eq!(t.life(P0), 20);
+}
+
+#[test]
+fn minus_one_drains_each_opponent() {
+    cr!("606.3");
+    let mut t = TestGame::new(3);
+    let kaya = t.battlefield(P0, "Kaya, Ghost Assassin");
+    t.activate(P0, kaya, 1, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    assert_eq!(t.life(P2), 18);
+    assert_eq!(t.life(P0), 22);
 }

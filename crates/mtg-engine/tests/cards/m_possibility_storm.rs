@@ -1,4 +1,4 @@
-//! Possibility Storm (hand-written, `src/cards/possibility_storm.rs`).
+//! Possibility Storm (formerly hand-written; compiled by `src/oracle/patterns/exiled_with_to_bottom.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

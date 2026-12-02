@@ -696,22 +696,23 @@ fn winged_hive_tyrant_long_flavor_word_before_a_static_ability() {
 
 #[test]
 fn divergent_transformations_the_active_player_replaces_first() {
-    cr!("101.4", "608.2c");
+    cr!("101.4", "608.2f");
     ruling!(
         "Divergent Transformations",
         "start with the player whose turn it is"
     );
     // "If two players' creatures are exiled this way, start with the player whose turn it
-    // is." P1's creature is the first target, but P0 (the active player) goes first.
+    // is." P1's creature is the first target and P1 casts the instant, but P0 (the active
+    // player) goes first.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let theirs = t.battlefield(P1, "Grizzly Bears");
     let mine = t.battlefield(P0, "Grizzly Bears");
     t.library_top(P1, "Hill Giant");
     t.library_top(P0, "Hill Giant");
-    t.lands(P0, "Mountain", 6);
-    let spell = t.hand(P0, "Divergent Transformations");
-    t.cast(P0, spell)
+    t.lands(P1, "Mountain", 6);
+    let spell = t.hand(P1, "Divergent Transformations");
+    t.cast(P1, spell)
         .targets(&[Entity::Object(theirs), Entity::Object(mine)])
         .go();
     t.resolve();
