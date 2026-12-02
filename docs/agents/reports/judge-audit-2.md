@@ -148,8 +148,18 @@ in characteristics-layers. The test now cites it with `interp!` instead of `cr!(
 it didn't exercise.
 
 The adjudicator also reported, from reading the code, a suspected bug that is wrong under either
-reading: Titania's Song applied before a later March of the Machines. Its outcome is in the landing
-commit's notes below.
+reading: Titania's Song applied before a later March of the Machines.
+- *The case.* Both make noncreature artifacts creatures, so their layer-4 effects form a
+  dependency loop applied in timestamp order (613.8b): the Song's applies to a Mind Stone and
+  March's doesn't. When the Song leaves, the Stone should stay a 2/2 with no abilities until end
+  of turn under either reading.
+- *Confirmed and fixed.* The engine built the continuing effect's set by re-checking "noncreature
+  artifact" without the Song, so the Stone (a creature through March by then) dropped out and got
+  its abilities back. The objects each static ability's continuous effect applied to (613.6) are
+  now kept with the computed characteristics (`ActiveStatics::continuous_affected`) and in the
+  look-back snapshot of a move, and the Song's continuing effect takes its objects from there.
+  Regression test `an_artifact_it_affected_stays_affected_after_it_leaves_though_a_later_effect_animates_it`
+  (failed before the fix).
 
 **m-140, Unbound Flourishing** (`x_of_0_stays_0_and_the_doubled_x_changes_the_mana_value_on_the_stack`, q2).
 
@@ -193,20 +203,28 @@ settled by the CR, the Oracle text and the rulings, in the judge's own assessmen
 ## Test-quality notes (not errors; found by describers)
 
 These tests assert nothing wrong but exercise less than they claim, or cite a rule they don't
-exercise. The fixes made are in the landing commit:
+exercise. All are fixed (the fix follows each note):
 - **Volcano Hellion,** `the_damage_cant_be_prevented`: it uses Holy Day, whose Oracle text prevents
   only combat damage. The test never exercises "can't be prevented".
+  *Fixed:* it uses Ethereal Haze ("Prevent all damage that would be dealt by creatures this
+  turn."), and fails when the card's no-prevention clause is removed (checked).
 - **Vesuvan Doppelganger,** `its_copies_keep_its_own_color_and_the_upkeep_ability`: the turn-5 checks
   repeat the turn-3 ones. They would pass if the upkeep ability didn't trigger a second time.
+  *Fixed:* the second upkeep copies Serra Angel, so its checks need a second trigger.
 - **Shambling Swarm:** the cited ruling "don't have to be the same counters" isn't what the test
-  exercises.
+  exercises. *Fixed:* new test `the_counters_removed_need_not_be_the_ones_it_put` (the Swarm's
+  counters cancel with +1/+1 counters under 704.5q, and its ability removes two -1/-1 counters
+  put later by something else); the ruling is cited there.
 - **Loose `cr!` citations:**
-  - Soul Sculptor cites 611.2b, which is about "for as long as" durations.
-  - Wall of Shadows cites 115.4, which is about "any target" wording.
-  - Don't Blink cites 614.1c, which is about "enters with" effects.
-  - Titania's Song cites 611.2c, which covers only resolving spells and abilities.
+  - Soul Sculptor cites 611.2b, which is about "for as long as" durations. *Fixed:* 611.2a,
+    205.1a, 613.1d, 613.1f; the test now also checks that the effect lasts into the next turn.
+  - Wall of Shadows cites 115.4, which is about "any target" wording. *Fixed:* 601.2c (and 602.2b
+    for the activated ability).
+  - Don't Blink cites 614.1c, which is about "enters with" effects. *Fixed:* 614.1a.
+  - Titania's Song cites 611.2c, which covers only resolving spells and abilities. *Fixed:* 514.2
+    and `interp!` of the new entry.
 - **Inferno of the Star Mounts:** the chosen test cites a ruling about power above 20 that only
-  the file's other test reaches.
+  the file's other test reaches. *Fixed:* each test cites the part of the ruling it reaches.
 
 ## Limits
 
