@@ -6,7 +6,9 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn magnet(t: &mut TestGame, id: ObjectId) {
-    t.g.objects[id.0 as usize].counters.insert("magnet".into(), 1);
+    t.g.objects[id.0 as usize]
+        .counters
+        .insert("magnet".into(), 1);
 }
 
 #[test]
@@ -58,19 +60,53 @@ fn magnetized_creatures_block_a_magnetized_attacker() {
 }
 
 #[test]
-fn the_blockers_are_the_creatures_with_magnet_counters_as_it_resolves() {
-    cr!("509.1c", "608.2h");
+fn a_creature_given_a_magnet_counter_after_it_resolves_must_block() {
+    // The requirement applies to the class "creatures with magnet counters on them" as
+    // blockers are declared, not to the creatures in it as the ability resolves: it
+    // modifies the rules of the game (CR 613.11), so it can affect objects that weren't
+    // affected when it began (CR 611.2c).
+    cr!("509.1c", "611.2c", "613.11");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Magnetic Web");
     let a = t.battlefield(P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     magnet(&mut t, a);
     t.set_step(P0, Step::BeginningOfCombat);
-    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(vec![(a, Entity::Player(P1))]));
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(a, Entity::Player(P1))]),
+    );
     t.advance_to(P0, Step::DeclareAttackers);
     t.resolve_all();
-    // A magnet counter put on the Giant after the ability resolved doesn't make it block.
+    // The Giant gets a magnet counter after the ability resolved: it must still block.
     magnet(&mut t, giant);
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 20);
+    assert!(!t.on_battlefield(a));
+}
+
+#[test]
+fn a_creature_whose_magnet_counter_is_removed_before_blocks_neednt_block() {
+    // The converse: a creature that had a magnet counter as the ability resolved but has
+    // none as blockers are declared isn't in the class any more.
+    cr!("509.1c", "611.2c", "613.11");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Magnetic Web");
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    magnet(&mut t, a);
+    magnet(&mut t, giant);
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(a, Entity::Player(P1))]),
+    );
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.resolve_all();
+    t.g.objects[giant.0 as usize].counters.remove("magnet");
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 18);

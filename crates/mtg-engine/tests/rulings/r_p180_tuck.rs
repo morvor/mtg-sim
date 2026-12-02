@@ -133,6 +133,11 @@ fn elixir_of_immortality_shuffles_itself_only_from_where_it_is_and_into_its_owne
         "Elixir of Immortality",
         "Paying the activation cost of Elixir of Immortality’s ability doesn’t cause it to leave the battlefield."
     );
+    ruling!(
+        "Elixir of Immortality",
+        "You are considered to have shuffled each affected library (even if, as a shortcut, each player physically shuffles their own library)."
+    );
+    interp!("shuffle-into-owners-library-by-the-instructions-player");
     supported("Elixir of Immortality");
     // Destroyed in response: it's in your graveyard, so it's shuffled in with it.
     let mut t = TestGame::new(2);
@@ -169,8 +174,14 @@ fn elixir_of_immortality_shuffles_itself_only_from_where_it_is_and_into_its_owne
     assert_eq!(t.zone(t.g.current(elixir)), Zone::Library(P1));
     assert_eq!(t.zone(t.g.current(mine)), Zone::Library(P0));
     assert_eq!(t.zone(t.g.current(theirs)), Zone::Graveyard(P1));
+    // "You are considered to have shuffled each affected library (even if, as a shortcut,
+    // each player physically shuffles their own library).": P0 shuffled both, P1 none.
     let s = shuffled(&t);
-    assert!(s.contains(&P0) && s.contains(&P1), "{s:?}");
+    assert!(s.contains(&P0) && !s.contains(&P1), "{s:?}");
+    assert!(t.g.turn_events.iter().any(|e| matches!(
+        e,
+        Event::ShuffledByAnother { library, by } if *library == P1 && *by == P0
+    )));
     // Another player's Elixir in that player's graveyard by resolution: it stays.
     let mut t = TestGame::new(2);
     let elixir = t.battlefield(P1, "Elixir of Immortality");

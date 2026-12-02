@@ -2349,7 +2349,14 @@ impl Game {
             Effect::ShuffleInto { what } => {
                 // Into their owners' libraries (CR 701.24c).
                 let objs = self.resolve_objects(what, ctx);
-                crate::shuffle_rules::shuffle_into(self, &objs, Vec::new(), ctx);
+                // No player named: the instruction's player, its controller (CR 608.2c).
+                crate::shuffle_rules::shuffle_into(
+                    self,
+                    &objs,
+                    Vec::new(),
+                    ctx,
+                    Some(ctx.controller),
+                );
             }
             Effect::ShuffleIntoLibrary { what, library } => {
                 let libraries = self.eval_players(library, ctx);
@@ -2360,7 +2367,7 @@ impl Game {
                         Vec::new()
                     } else {
                         let objs = self.resolve_objects(what, ctx);
-                        crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx)
+                        crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
                             .into_iter()
                             .map(Entity::Object)
                             .collect()

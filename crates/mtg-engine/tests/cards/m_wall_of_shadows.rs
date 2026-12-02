@@ -5,7 +5,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_spell_that_can_target_only_walls_cant_target_it() {
-    cr!("115.4");
+    cr!("601.2c");
     let mut t = TestGame::new(2);
     let ws = t.battlefield(P1, "Wall of Shadows");
     let stone = t.battlefield(P1, "Wall of Stone");
@@ -22,7 +22,7 @@ fn a_spell_that_can_target_only_walls_cant_target_it() {
 
 #[test]
 fn an_ability_that_can_target_only_walls_cant_target_it() {
-    cr!("115.4");
+    cr!("602.2b", "601.2c");
     let mut t = TestGame::new(2);
     let ws = t.battlefield(P1, "Wall of Shadows");
     let team = t.battlefield(P0, "Dwarven Demolition Team");
@@ -34,8 +34,11 @@ fn an_ability_that_can_target_only_walls_cant_target_it() {
 
 #[test]
 fn a_modal_spell_with_another_mode_can_target_it() {
-    cr!("115.4", "700.2");
-    ruling!("Wall of Shadows", "Can be targeted by a modal spell that can target a non-Wall in one of its modes");
+    cr!("601.2c", "700.2");
+    ruling!(
+        "Wall of Shadows",
+        "Can be targeted by a modal spell that can target a non-Wall in one of its modes"
+    );
     let mut t = TestGame::new(2);
     let ws = t.battlefield(P1, "Wall of Shadows");
     t.lands(P0, "Mountain", 1);

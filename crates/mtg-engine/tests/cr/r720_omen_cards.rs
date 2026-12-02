@@ -201,6 +201,55 @@ fn a_resolving_omen_is_shuffled_into_its_owners_library() {
 }
 
 #[test]
+fn an_omen_spell_another_player_controls_is_shuffled_in_by_that_player() {
+    cr!("720.3d", "701.24a");
+    ruling!(
+        "Dirgur Island Dragon // Skimming Strike",
+        "its controller shuffles it into its owner’s library instead of putting it into its owner’s graveyard"
+    );
+    interp!("shuffle-into-owners-library-by-the-instructions-player");
+    supported("Aethersnatch");
+    // P0 casts Skimming Strike; P1 gains control of it (Aethersnatch: "Gain control of
+    // target spell."). As it resolves, P1, its controller, shuffles it into P0's library:
+    // P0 shuffles no library.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let spell = cast_strike(&mut t, bears);
+    t.lands(P1, "Island", 6);
+    let snatch = t.hand(P1, "Aethersnatch");
+    t.answer_yes(P1, false);
+    t.cast(P1, snatch).target(spell).go();
+    let from = t.g.turn_events.len();
+    let hand = t.hand_size(P1);
+    t.resolve_all();
+    assert!(t.obj(bears).tapped);
+    assert_eq!(t.hand_size(P1), hand + 1, "P1 drew the card");
+    let found = t.g.find_in_zone(Zone::Library(P0), "Dirgur Island Dragon");
+    assert_eq!(found.len(), 1, "{}", t.dump_log());
+    let shuffles: Vec<&mtg_engine::events::Event> = t.g.turn_events[from..]
+        .iter()
+        .chain(t.g.events.iter())
+        .filter(|e| {
+            matches!(
+                e,
+                mtg_engine::events::Event::Shuffled { .. }
+                    | mtg_engine::events::Event::ShuffledByAnother { .. }
+            )
+        })
+        .collect();
+    assert_eq!(
+        format!("{shuffles:?}"),
+        format!(
+            "{:?}",
+            vec![&mtg_engine::events::Event::ShuffledByAnother {
+                library: P0,
+                by: P1
+            }]
+        )
+    );
+}
+
+#[test]
 fn outside_the_stack_it_has_only_its_normal_characteristics() {
     cr!("720.4");
     ruling!(

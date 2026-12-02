@@ -636,6 +636,14 @@ pub struct ActiveStatics {
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
     pub offered_alt_costs: Vec<crate::kw::offered_costs::OfferedAltCost>,
+    /// The objects each static ability's continuous effect applied to in this computation
+    /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
+    /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
+    /// effect that outlives its source (Titania's Song). The key is a pair so that debug
+    /// output shows it as `(ObjectId(n), uid)`, which `properties::agent::rename_uids`
+    /// renames: an ability created during a game (the Ring's emblem) has another uid each
+    /// time the game is played.
+    pub continuous_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1572,6 +1580,13 @@ impl Game {
     }
 
     pub fn shuffle_library(&mut self, p: PlayerId) {
+        self.shuffle_library_by(p, p);
+    }
+
+    /// `by` shuffles `p`'s library: its owner, or the player an instruction has shuffle an
+    /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
+    /// library", performed by its controller: [`Event::ShuffledByAnother`]).
+    pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
         use rand::seq::SliceRandom;
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
@@ -1582,7 +1597,11 @@ impl Game {
         crate::reveal::library_reordered(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
-        self.emit(Event::Shuffled { player: p });
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {

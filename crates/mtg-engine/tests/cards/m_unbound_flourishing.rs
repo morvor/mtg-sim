@@ -35,6 +35,7 @@ fn two_of_them_multiply_x_by_four() {
 #[test]
 fn x_of_0_stays_0_and_the_doubled_x_changes_the_mana_value_on_the_stack() {
     cr!("202.3e");
+    interp!("changed-x-on-the-stack-counts-in-mana-value");
     ruling!("Unbound Flourishing", "will double the value to 0 for permanent spells");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Unbound Flourishing");
