@@ -31,8 +31,31 @@ pub fn next_ability_uid() -> u64 {
     NEXT_ABILITY_UID.fetch_add(1, Ordering::Relaxed)
 }
 
+std::thread_local! {
+    /// While set, an [`AbilityDef`]'s debug output leaves out its uid (see
+    /// [`without_ability_uids`]).
+    static UIDS_HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with every [`AbilityDef`] formatted by `{:?}` without its uid (`uid: _`),
+/// however deeply it's nested (a granted ability, the abilities of a token an effect
+/// creates, a copy effect's copiable values). For text that must depend only on the game:
+/// the uids come from a counter shared by the whole process, so two runs of one game (or a
+/// game and its clone played on) give the abilities created during the game other uids
+/// (see `Game::loop_fingerprint`).
+pub fn without_ability_uids<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            UIDS_HIDDEN.with(|h| h.set(self.0));
+        }
+    }
+    let _restore = Restore(UIDS_HIDDEN.with(|h| h.replace(true)));
+    f()
+}
+
 /// One ability (CR 113).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AbilityDef {
     pub uid: u64,
     pub kind: AbilityKind,
@@ -41,6 +64,28 @@ pub struct AbilityDef {
     /// For abilities linked by CR 607: abilities on the same object with the same
     /// non-zero `link` share data (e.g. "exiled with this").
     pub link: u16,
+}
+
+/// As derived, except that the uid is left out inside [`without_ability_uids`].
+impl std::fmt::Debug for AbilityDef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let AbilityDef {
+            uid,
+            kind,
+            text,
+            link,
+        } = self;
+        let mut d = f.debug_struct("AbilityDef");
+        if UIDS_HIDDEN.with(|h| h.get()) {
+            d.field("uid", &format_args!("_"));
+        } else {
+            d.field("uid", uid);
+        }
+        d.field("kind", kind)
+            .field("text", text)
+            .field("link", link)
+            .finish()
+    }
 }
 
 impl AbilityDef {
