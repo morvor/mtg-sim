@@ -202,6 +202,41 @@ fn a_permission_may_let_mana_be_spent_as_though_it_were_mana_of_any_type_or_colo
 }
 
 #[test]
+fn a_phyrexian_symbol_is_paid_with_mana_of_any_type_or_2_life_under_such_a_permission() {
+    cr!("107.4f", "609.4b", "118.14");
+    // Gitaxian Probe ({U/P}) from exile with a Mountain and 1 life: its {U/P} is a blue
+    // mana symbol, so mana spent as though it were mana of any type or color pays it.
+    for (any_type, any_color) in [(false, false), (false, true), (true, false)] {
+        let terms = PlayTerms {
+            spend_any_type: any_type,
+            spend_as_any_color: any_color,
+            ..Default::default()
+        };
+        let mut t = TestGame::new(2);
+        let probe = t.exile(P0, "Gitaxian Probe");
+        grant(&mut t, "Mana Permission", terms);
+        t.lands(P0, "Mountain", 1);
+        t.g.players[P0.idx()].life = 1;
+        let ok = t.cast(P0, probe).target(Entity::Player(P1)).try_go().is_ok();
+        assert_eq!(ok, any_type || any_color, "{any_type} {any_color}");
+        assert_eq!(t.life(P0), 1);
+    }
+    // 2 life still pays it.
+    let mut t = TestGame::new(2);
+    let probe = t.exile(P0, "Gitaxian Probe");
+    grant(
+        &mut t,
+        "Mana Permission",
+        PlayTerms {
+            spend_any_type: true,
+            ..Default::default()
+        },
+    );
+    t.cast(P0, probe).target(Entity::Player(P1)).go();
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
 fn a_permission_may_let_spells_be_cast_as_though_they_had_flash() {
     cr!("702.8a", "601.3", "307.1", "601.2");
     let flash = PlayTerms {
