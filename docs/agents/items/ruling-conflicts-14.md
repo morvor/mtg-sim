@@ -253,6 +253,7 @@ A separate adversarial skeptic re-derived the question and tried to refute the c
   - The changed and related tests pass (`--test rulings processes_of_several_players divergent rootweaver cirdan pir`, `--test cards divergent chaotic_transformation rootweaver cirdan`), as does `cargo test -p mtg-data`.
   - `mtg-tools interpretations --write` left docs/INTERPRETATIONS.md and docs/DECISIONS.md unchanged; `--check`: 227 entries (19 provisional), 0 problems.
   - `mtg-tools rulings-coverage --check`: exit 0, the counts unchanged (31,880 cited, 200 exempt, 11 open).
+  - After merging origin (the gaps-inventory, mutation-2 and compile-manual-grammar landings): `interpretations --check` 234 entries (22 provisional), 0 problems; `rulings-coverage --check` exit 0 (31,881 cited, 200 exempt, 10 open).
   - `scripts/land.sh` runs the whole suite.
 
 ## For the user (skeptic)
