@@ -785,7 +785,15 @@ fn owners_shuffle(l: &str, b: &mut Builder) -> Option<Effect> {
         let r = l.strip_prefix("their owners shuffle ")?;
         r.strip_suffix(" into their libraries")?
     };
-    parse_sentence(&format!("shuffle {what} into their owners' libraries"), b)
+    // Each owner shuffles their own library, not the instruction's player (register
+    // `shuffle-into-owners-library-by-the-instructions-player`).
+    match parse_sentence(&format!("shuffle {what} into their owners' libraries"), b)? {
+        Effect::ShuffleInto { what } => Some(Effect::ShuffleIntoLibrary {
+            library: PlayerRef::OwnerOf(Box::new(what.clone())),
+            what,
+        }),
+        e => Some(e),
+    }
 }
 
 inventory::submit! { EffectPattern { name: "choice grammar: their owners shuffle them into their libraries", priority: 118, parse: owners_shuffle } }
