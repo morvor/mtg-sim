@@ -2152,6 +2152,7 @@ Betrayer's Bargain
 Betrothed of Fire
 Bewilder
 Bewildering Blizzard
+Bewitching Leechcraft
 Beyeen Veil // Beyeen Coast
 Beyond the Quiet
 Beza, the Bounding Spring
@@ -2722,6 +2723,7 @@ Boltwave
 Boltwing Marauder
 Bomat Bazaar Barge
 Bomat Courier
+Bomb Squad
 Bombadil's Song
 Bombard
 Bomber Corps
@@ -2782,6 +2784,7 @@ Bonfire of the Damned
 Bontu the Glorified
 Bontu's Last Reckoning
 Bontu's Monument
+Booby Trap
 Book Burning
 Book Devourer
 Book of Mazarbul
@@ -6081,6 +6084,7 @@ Diligent Excavator
 Diligent Farmhand
 Dimension X
 Dimension X Pizzasaur
+Dimensional Breach
 Dimensional Exile
 Dimensional Infiltrator
 Diminish
@@ -7571,6 +7575,7 @@ Equal Treatment
 Equestrian Skill
 Equilibrium
 Equilibrium Adept
+Equinox
 Era of Enlightenment // Hand of Enlightenment
 Era of Innovation
 Eradicate
@@ -9075,6 +9080,7 @@ Freya Crescent
 Freyalise Supplicant
 Freyalise's Charm
 Freyalise's Radiance
+Freyalise's Winds
 Freyalise, Llanowar's Fury
 Friendly Fire
 Friendly Ghost
@@ -10131,6 +10137,7 @@ Goblin War Wagon
 Goblin Warchief
 Goblin Wardriver
 Goblin Warrens
+Goblin Welder
 Goblin Wizard
 Goblin Wizardry
 Goblin-town
@@ -11148,6 +11155,7 @@ Hedge Shredder
 Hedge Troll
 Hedge Whisperer
 Hedgewitch's Mask
+Hedron Alignment
 Hedron Archive
 Hedron Blade
 Hedron Crab
@@ -11505,6 +11513,7 @@ Homicidal Seclusion
 Homicide Investigator
 Homing Lightning
 Homunculus Horde
+Homura, Human Ascendant // Homura's Essence
 Honden of Cleansing Fire
 Honden of Infinite Rage
 Honden of Life's Web
@@ -12143,6 +12152,7 @@ Inferno Jet
 Inferno Project
 Inferno Titan
 Inferno Trap
+Inferno of the Star Mounts
 Infest
 Infestation Expert // Infested Werewolf
 Infestation Sage
@@ -12370,6 +12380,7 @@ Invasion of Mercadia // Kyren Flamewright
 Invasion of Moag // Bloomwielder Dryads
 Invasion of Muraganda // Primordial Plasm
 Invasion of New Capenna // Holy Frazzle-Cannon
+Invasion of New Phyrexia // Teferi Akosa of Zhalfir
 Invasion of Pyrulea // Gargantuan Slabhorn
 Invasion of Segovia // Caetus, Sea Tyrant of Segovia
 Invasion of Shandalar // Leyline Surge
@@ -12634,6 +12645,7 @@ James, Wandering Dad // Follow Him
 Jamie McCrimmon
 Jamuraan Lion
 Jan Jansen, Chaos Crafter
+Jandor's Ring
 Jandor's Saddlebags
 Jangling Automaton
 Janjeet Sentry
@@ -13413,6 +13425,7 @@ Kobold Overlord
 Kobold Taskmaster
 Kobolds of Kher Keep
 Kodama of the Center Tree
+Kodama of the East Tree
 Kodama of the North Tree
 Kodama of the South Tree
 Kodama of the West Tree
@@ -13662,6 +13675,7 @@ Lagonna-Band Elder
 Lagonna-Band Storyteller
 Lagonna-Band Trailblazer
 Lagorin, Soul of Alacria
+Lagrella, the Magpie
 Laid to Rest
 Lair of the Hydra
 Lairwatch Giant
@@ -14231,6 +14245,7 @@ Locthwain Paladin
 Locust Miser
 Locust Spray
 Locust Swarm
+Lodestone Bauble
 Lodestone Golem
 Lodestone Myr
 Lodestone Needle // Guidestone Compass
@@ -14753,6 +14768,7 @@ Mana Tithe
 Mana Vapors
 Mana Vault
 Mana Vortex
+Mana Web
 Manabarbs
 Manacles of Decay
 Manaforce Mace
@@ -14887,6 +14903,7 @@ Mark of the Vampire
 Marked by Honor
 Marker Beetles
 Market Festival
+Market Gnome
 Marketback Walker
 Marketwatch Phantom
 Markov Baron
@@ -15386,6 +15403,7 @@ Miming Slime
 Mina and Denn, Wildborn
 Minamo Scrollkeeper
 Minamo Sightbender
+Minamo's Meddling
 Minamo, School at Water's Edge
 Minas Morgul, Dark Fortress
 Minas Tirith
@@ -16073,6 +16091,7 @@ Muse Vessel
 Muse's Encouragement
 Museum Nightwatch
 Mushroom Watchdogs
+Musician
 Muster the Departed
 Mutable Explorer
 Mutagen Connoisseur
@@ -17303,6 +17322,7 @@ Otherworldly Outburst
 Otrimi, the Ever-Playful
 Otter-Penguin
 Otterball Antics
+Oubliette
 Ouphe Vandals
 Ouroboroid
 Oust
@@ -18531,6 +18551,7 @@ Psionic Snoop
 Psychatog
 Psychic Allergy
 Psychic Barrier
+Psychic Battle
 Psychic Corrosion
 Psychic Drain
 Psychic Frog
@@ -19963,6 +19984,7 @@ Rishadan Brigand
 Rishadan Cutpurse
 Rishadan Dockhand
 Rishadan Footpad
+Rishadan Pawnshop
 Rishadan Port
 Rishkar's Expertise
 Rishkar, Peema Renegade
@@ -21544,6 +21566,7 @@ Shambling Remains
 Shambling Shell
 Shambling Strider
 Shambling Suit
+Shambling Swarm
 Shambling Vent
 Shameless Charlatan
 Shang-Chi and the Ten Rings
@@ -22186,6 +22209,7 @@ Skizzik
 Skizzik Surger
 Skoa, Embermage
 Skola Grovedancer
+Skophos Maze-Warden
 Skophos Reaver
 Skophos Warleader
 Skorpekh Destroyer
@@ -22728,6 +22752,7 @@ Soul Reap
 Soul Rend
 Soul Salvage
 Soul Scourge
+Soul Sculptor
 Soul Sear
 Soul Search
 Soul Seizer // Ghastly Haunting
@@ -23866,6 +23891,7 @@ Sudden Strike
 Sudden Substitution
 Suffocating Blast
 Suffocating Fumes
+Suffocation
 Sugar Coat
 Sugar Rush
 Suicidal Charge
@@ -25047,6 +25073,7 @@ The Swarmlord
 The Swarmweaver
 The Tabernacle at Pendrell Vale
 The Tale of Tamiyo
+The Temporal Anchor
 The Ten Rings
 The Tenth Doctor
 The Terror of Serpent's Pass
@@ -26183,6 +26210,7 @@ Tyrranax
 Tyrranax Atrocity
 Tyrranax Rex
 Tyvar Kell
+Tyvar the Bellicose
 Tyvar's Stand
 Tyvar, Jubilant Brawler
 Tyvar, the Pummeler
@@ -26350,6 +26378,7 @@ Underworld Fires
 Underworld Hermit
 Underworld Rage-Hound
 Underworld Sentinel
+Undiscovered Paradise
 Undo
 Undulating Witness
 Undying Beast

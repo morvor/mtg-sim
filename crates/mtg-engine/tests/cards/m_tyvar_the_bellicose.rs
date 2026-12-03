@@ -42,3 +42,18 @@ fn an_opponents_creature_doesnt_have_it() {
     t.resolve_all();
     assert_eq!(t.counters(elf, "+1/+1"), 0);
 }
+
+#[test]
+fn attacking_elves_gain_deathtouch() {
+    cr!("702.2b", "508.1");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tyvar the Bellicose");
+    let elf = t.battlefield(P0, "Llanowar Elves");
+    t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+    t.attack(&[(elf, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert!(t
+        .obj_now(elf)
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Deathtouch));
+}

@@ -81,3 +81,19 @@ fn it_triggers_once_for_each_creature_and_not_again_while_on_the_stack() {
     assert_eq!(t.life(P1), 16);
     assert_eq!(t.life(P0), 16);
 }
+
+#[test]
+fn it_puts_fuse_counters_and_they_grow_each_upkeep() {
+    cr!("602.2", "503.1a");
+    let mut t = TestGame::new(2);
+    let squad = t.battlefield(P0, "Bomb Squad");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.activate(P0, squad, 0, &[Entity::Object(wurm)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(wurm, "fuse"), 1);
+    // At the beginning of P0's upkeep: one more on each creature with a fuse counter.
+    t.set_step(P1, mtg_engine::turn::Step::End);
+    t.advance_to(P0, mtg_engine::turn::Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(wurm, "fuse"), 2);
+}
