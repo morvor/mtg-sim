@@ -600,25 +600,37 @@ fn a_player_who_left_doesnt_begin_a_turn() {
 #[test]
 fn until_your_next_turn_effects_last_until_that_turn_would_have_begun() {
     cr!("800.4m");
-    // Hag of Inner Weakness (P1): "At the beginning of your upkeep, target creature an
-    // opponent controls gets -2/-1 until your next turn."
+    ruling!(
+        "Mass Diminish",
+        "In a multiplayer game, if you leave the game after Mass Diminish resolves but before your next turn begins, its effect lasts until your next turn would have begun."
+    );
+    // Mass Diminish (P1): "Until your next turn, creatures target player controls have base
+    // power and toughness 1/1."
     let mut t = ffa(4);
+    for p in [P0, P1, P2, P3] {
+        for _ in 0..6 {
+            t.library_top(p, "Island");
+        }
+    }
     let giant = t.battlefield(P0, "Hill Giant");
-    t.battlefield(P1, "Hag of Inner Weakness");
-    t.set_step(P0, Step::End);
-    t.answer_targets(P1, &[Entity::Object(giant)]);
-    to_step(&mut t, P1, Step::Upkeep);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Island", 2);
+    let diminish = t.hand(P1, "Mass Diminish");
+    t.cast(P1, diminish).target(P0).go();
     t.resolve_all();
-    assert_eq!(t.pt(giant), (1, 2));
+    t.g.recompute();
+    assert_eq!(t.pt(giant), (1, 1));
     // P1 leaves during P2's turn. The effect doesn't end immediately...
     to_turn_of(&mut t, P2);
     concede(&mut t, P1);
     t.g.recompute();
-    assert_eq!(t.pt(giant), (1, 2));
+    assert_eq!(t.pt(giant), (1, 1));
     to_turn_of(&mut t, P3);
-    assert_eq!(t.pt(giant), (1, 2));
+    t.g.recompute();
+    assert_eq!(t.pt(giant), (1, 1));
     to_turn_of(&mut t, P0);
-    assert_eq!(t.pt(giant), (1, 2));
+    t.g.recompute();
+    assert_eq!(t.pt(giant), (1, 1));
     // ...nor last indefinitely: it ends when P1's turn would have begun.
     to_turn_of(&mut t, P2);
     t.g.recompute();

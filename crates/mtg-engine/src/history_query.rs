@@ -41,6 +41,13 @@ fn players_last_turn(g: &Game, p: PlayerId) -> Option<usize> {
     g.past_turns.iter().rposition(|t| t.active.contains(&p))
 }
 
+/// Whether what `p` did during their "last turn" can be found: for a player who has left
+/// the game, "only until that player's next turn after leaving the game would have begun"
+/// (CR 800.4i).
+fn last_turn_findable(g: &Game, p: PlayerId) -> bool {
+    !g.player(p).next_turn_after_leaving_begun
+}
+
 /// The events of this turn so far, including those of the current action not yet
 /// processed (CR 608.2h).
 fn this_turn(g: &Game) -> impl Iterator<Item = &Event> {
@@ -83,6 +90,7 @@ pub fn window_events<'a>(g: &'a Game, w: &HistoryWindow, ctx: &Ctx) -> Vec<&'a E
             .map(|t| t.events.iter().collect())
             .unwrap_or_default(),
         HistoryWindow::PlayersLastTurn(r) => player(r)
+            .filter(|p| last_turn_findable(g, *p))
             .and_then(|p| players_last_turn(g, p))
             .map(|i| g.past_turns[i].events.iter().collect())
             .unwrap_or_default(),
@@ -98,6 +106,7 @@ pub fn window_events<'a>(g: &'a Game, w: &HistoryWindow, ctx: &Ctx) -> Vec<&'a E
                 .collect()
         }
         HistoryWindow::PlayersLastCombat(r) => player(r)
+            .filter(|p| last_turn_findable(g, *p))
             .map(|p| players_last_combat(g, p))
             .unwrap_or_default(),
         HistoryWindow::SinceLastUpkeep(r) => {

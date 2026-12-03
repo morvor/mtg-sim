@@ -67,6 +67,10 @@ pub struct TurnMarker {
     /// `skip::queue_extra_turn`).
     #[serde(default)]
     pub extra_actions: Vec<(Ctx, Effect)>,
+    /// Players who left the game whose turns would have begun as the marker passed over
+    /// them, before its holder's turn begins (`departed_passed`).
+    #[serde(default)]
+    pub departed_begun: Vec<PlayerId>,
 }
 
 /// Grand Melee bookkeeping.
@@ -180,6 +184,7 @@ pub fn ensure(g: &mut Game) {
             then_normal_turn: false,
             ctx: None,
             extra_actions: vec![],
+            departed_begun: vec![],
         });
     }
     let turns = g.turn.number;
@@ -521,6 +526,7 @@ fn pass_marker(g: &mut Game, i: usize) {
             m.taking_turn = false;
             m.keep_for_extra = false;
         }
+        departed_passed(g, i, holder, next);
         if !can_begin(g, i) {
             return;
         }
@@ -533,6 +539,60 @@ fn pass_marker(g: &mut Game, i: usize) {
         begin_marker_turn(g, i, false);
         return;
     }
+}
+
+/// Marker `i` passed from `from` to `to` over players who left the game (CR 807.4c): had
+/// one of them been in the game, the marker would have come to them, and their turn would
+/// have begun (CR 800.4k) at once unless another marker's holder sat within the three seats
+/// to their left (CR 807.4d), which are `to`'s seat and the two after it. Their turns that
+/// could have begun now would have begun now (CR 800.4m: their "until your next turn"
+/// effects end; CR 800.4i), not as `to`'s turn begins, which may wait; the others would have
+/// begun no later than `to`'s, and are found as it begins (`departed_turns_beginning`).
+/// Register `grand-melee-departed-turn-as-the-marker-passes`.
+fn departed_passed(g: &mut Game, i: usize, from: PlayerId, to: PlayerId) {
+    let passed = super::left_players_seated_between(g, from, to);
+    if passed.is_empty() {
+        return;
+    }
+    let blocked = (0..3).any(|k| {
+        let q = seat_left(g, to, k);
+        gm(g)
+            .markers
+            .iter()
+            .enumerate()
+            .any(|(j, m)| j != i && m.holder == q)
+    });
+    if blocked {
+        return;
+    }
+    let mut begun = Vec::new();
+    for q in passed {
+        // A turn that would have been skipped isn't their next turn (register
+        // `departed-players-next-turn`).
+        if !crate::skip::consume_turn_skip(g, q) {
+            super::departed_players_turn_would_have_begun(g, q);
+            begun.push(q);
+        }
+        gm_mut(g).markers[i].departed_begun.push(q);
+    }
+    // Their phased-out permanents phase in during the untap step of the marker's next turn
+    // (CR 702.26n).
+    crate::kw::phasing::turns_would_have_begun(g, &begun, to);
+}
+
+/// The players who left the game whose turns would have begun as the current marker passed
+/// over them (`departed_passed`), now that its holder's turn begins; they aren't found again
+/// by seat.
+pub(crate) fn take_departed_begun(g: &mut Game) -> Vec<PlayerId> {
+    if !is_grand_melee(g) || !markers_set(g) {
+        return Vec::new();
+    }
+    let i = gm(g).current;
+    gm_mut(g)
+        .markers
+        .get_mut(i)
+        .map(|m| std::mem::take(&mut m.departed_begun))
+        .unwrap_or_default()
 }
 
 /// Removes marker `i` (CR 807.4g); if it was designated for removal more than once, the

@@ -224,6 +224,10 @@ pub struct Player {
     /// first ("since the beginning of your last upkeep", CR 702.30a).
     #[serde(default)]
     pub upkeeps_begun: Vec<Timestamp>,
+    /// Left the game, and their next turn after leaving would have begun (CR 800.4k): what
+    /// they did during their "last turn" can no longer be found (CR 800.4i).
+    #[serde(default)]
+    pub next_turn_after_leaving_begun: bool,
 }
 
 impl Player {
@@ -264,6 +268,7 @@ impl Player {
             mods: vec![],
             mana_spent_this_turn: 0,
             upkeeps_begun: vec![],
+            next_turn_after_leaving_begun: false,
         }
     }
     pub fn counter(&self, k: &str) -> u32 {

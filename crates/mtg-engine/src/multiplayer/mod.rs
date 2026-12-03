@@ -94,10 +94,14 @@ pub fn departed_turns_beginning(
     active: PlayerId,
     extra: bool,
 ) -> Vec<PlayerId> {
-    let between = match previous.filter(|_| !extra) {
+    let mut between = match previous.filter(|_| !extra) {
         Some(prev) => left_players_seated_between(g, prev, active),
         None => Vec::new(),
     };
+    // In Grand Melee, those whose turns would have begun as the marker passed over them
+    // (CR 807.4c, 807.4d).
+    let begun = grand_melee::take_departed_begun(g);
+    between.retain(|q| !begun.contains(q));
     if g.uses_shared_team_turns() {
         let team = g.player(active).team;
         let previous_team = previous.map(|p| g.player(p).team);
@@ -137,10 +141,12 @@ pub(crate) fn departed_extra_turn_would_have_begun(g: &mut Game, p: PlayerId) ->
 
 /// CR 800.4k, 800.4m: a turn of `q`, who left the game, would have begun (a normal turn in
 /// the turn order, or an extra turn): their effects lasting until their next turn, or a point
-/// in it, end.
-fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
+/// in it, end, and what they did during their last turn can no longer be found (CR 800.4i).
+pub(crate) fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
     end_at_departed_players_turn(g, q);
     g.expire_until_next_turn(q);
+    // CR 800.4i: their "last turn" can no longer be found.
+    g.players[q.idx()].next_turn_after_leaving_begun = true;
 }
 
 /// CR 800.4m: the effects of a player who left the game that last until a specific point
