@@ -98,8 +98,10 @@ for stem in "$@"; do
     # in the same function whose diff (the mutated line and the lines around it, from the
     # earlier run's mutants.out/diff/, whitespace aside) matches best, then the same column
     # and the nearest line (edits elsewhere in the file may have moved it; line distance
-    # alone can pick a neighbouring identical mutation). A best match whose diff is less than
-    # half the same is reported as a weak match: usually the survivor's code is gone.
+    # alone can pick a neighbouring identical mutation). A best match whose diff is at most
+    # half the same is reported as a weak match: usually the survivor's code is gone (at
+    # exactly 0.50 too: the triggers.rs half-2 re-run matched a survivor whose code a fix
+    # removed to an unrelated mutant of the same kind at 0.50).
     cat "$prev/missed.txt" "$prev/timeout.txt" 2>/dev/null >"$OUT/$stem.survivors"
     (cd "$MS" && cargo mutants --list --json --diff -f "$file") >"$OUT/$stem.list.json"
     names=()
@@ -135,7 +137,7 @@ for line in open(sys.argv[1]).read().splitlines():
         return (-sim, c[2] != col, abs(int(c[1]) - int(ln)))
     best = min(cands, key=score)
     sim = -score(best)[0]
-    if ob is not None and sim < 0.5:
+    if ob is not None and sim <= 0.5:
         # Most likely the survivor's code is gone and this is another mutant of the same kind.
         print(f"weak match (diff similarity {sim:.2f}): {line} -> {best[1]}:{best[2]}", file=sys.stderr)
     print(f"{best[0]}:{best[1]}:{best[2]}: {best[3]}")

@@ -104,8 +104,14 @@ fn mesmeric_orbs_ability_mills_the_untapped_permanents_controller() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.g.tap(bears);
     t.advance_to(P1, Step::Upkeep);
-    t.resolve_all();
+    // The ability triggered in the untap step, where no player gets priority, and waited:
+    // as the upkeep begins the Bears are untapped and nothing has been milled; the ability
+    // is put on the stack now.
     assert!(!t.obj_now(bears).tapped);
+    assert_eq!((t.stack_len(), t.graveyard_size(P1)), (0, 0));
+    t.settle();
+    assert_eq!(triggers_of(&t, "Mesmeric Orb"), 1, "{}", t.dump_log());
+    t.resolve_all();
     assert_eq!((t.graveyard_size(P1), t.graveyard_size(P0)), (1, 0));
 }
 

@@ -175,7 +175,7 @@ fn is_dealt_damage_ignores_a_source_out_of_range() {
 
 #[test]
 fn narci_sees_the_final_chapter_of_a_saga_owned_outside_range_resolve() {
-    cr!("801.7", "801.2", "113.8", "608.2n", "714.2d");
+    cr!("801.7", "801.2", "113.8", "608.2n", "714.2d", "801.10");
     supported("Narci, Fable Singer");
     // P0's Narci ("Whenever the final chapter ability of a Saga you control resolves, each
     // opponent loses X life and you gain X life, where X is that Saga's mana value.")
@@ -200,6 +200,61 @@ fn narci_sees_the_final_chapter_of_a_saga_owned_outside_range_resolve() {
     t.resolve_all();
     assert_eq!(t.life(P0), 23, "{}", t.dump_log());
     // The opponents within P0's range lost 3 (CR 801.10); P2 didn't.
+    assert_eq!((t.life(P1), t.life(P4), t.life(P2)), (17, 17, 20));
+}
+
+#[test]
+fn narci_sees_the_final_chapter_of_a_saga_that_left_resolve_as_the_saga_last_existed() {
+    cr!("801.7", "801.2d", "113.7a", "714.2d", "801.10");
+    ruling!(
+        "History of Benalia",
+        "if the Saga gains or loses counters, or if it leaves the battlefield"
+    );
+    supported("Narci, Fable Singer");
+    supported("History of Benalia");
+    // As above, but the Saga is exiled while its final chapter ability is on the stack.
+    // The ability still resolves, and the Saga of the event is the Saga as it last existed
+    // on the battlefield, under P0's control, not the card in exile, which P2 (out of P0's
+    // range) owns: Narci's ability triggers.
+    let mut t = ranged(5, 1);
+    t.battlefield(P0, "Narci, Fable Singer");
+    let saga = t.battlefield(P2, "History of Benalia");
+    apply(
+        &mut t,
+        P1,
+        Effect::GainControl {
+            what: Sel::Target(0),
+            who: PlayerRef::Player(P0),
+            duration: Duration::Permanent,
+        },
+        &[saga],
+    );
+    // Chapters I and II: two Knights for P0.
+    t.g.objects[saga.0 as usize].counters.clear();
+    t.g.add_counters(Entity::Object(saga), "lore", 2, None);
+    t.resolve_all();
+    let knights = t.named_on_battlefield("Knight Token");
+    assert_eq!(knights.len(), 2, "{}", t.dump_log());
+    // Chapter III triggers; the Saga leaves before it resolves.
+    t.g.add_counters(Entity::Object(saga), "lore", 1, None);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    t.g.move_object(
+        saga,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    )
+    .unwrap();
+    t.g.flush_events();
+    assert!(t.in_exile("History of Benalia"));
+    t.resolve_all();
+    // Chapter III resolved all the same (History of Benalia's ruling): +2/+1.
+    for k in knights {
+        assert_eq!(t.pt(k), (4, 3));
+    }
+    // Narci's ability triggered: X is the Saga's mana value, 3.
+    assert_eq!(t.life(P0), 23, "{}", t.dump_log());
     assert_eq!((t.life(P1), t.life(P4), t.life(P2)), (17, 17, 20));
 }
 
