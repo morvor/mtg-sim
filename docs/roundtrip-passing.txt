@@ -10785,6 +10785,7 @@ HYDRA Assault Robot
 HYDRA Disintegrator
 HYDRA Infiltration
 HYDRA Troopers
+Haakon, Stromgald Scourge
 Haazda Exonerator
 Haazda Marshal
 Haazda Officer
