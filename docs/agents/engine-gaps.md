@@ -1735,7 +1735,12 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
   outgoing turn did to their sources (`duration_windows::note_while_away`, `Window::away`), so a source untapped
   during another marker's turn ends the waiting period (CR 611.2b). Register
   `for-as-long-as-checked-continually-from-activation` (decided) cited. Test
-  `a_source_untapped_during_another_grand_melee_turn_ends_the_waiting_period`.
+  `a_source_untapped_during_another_grand_melee_turn_ends_the_waiting_period`. The review (Dec 3) found the position
+  the outgoing turn's events were counted from (`GrandMelee::entered_at`) kept when that marker's next turn began
+  (`Game::begin_turn` sets the turn's events aside) or the marker was removed, so a change early in the next turn
+  went unseen and the outgoing turn's last events weren't noted: now noted before the events are set aside and
+  counted from the new turn's first (`grand_melee::note_for_waiting`; unit test
+  `a_source_changed_early_in_another_markers_next_turn_ends_the_waiting_period`).
 - **Step 6** (`f26d1dc`): `GameRule::PlayersCantBeAttacked { who, except }` ("You can't be attacked [except by
   creatures with ...]"), a restriction on the declaration of attackers (CR 508.1c: "The active player checks each
   creature they control to see whether it's affected by any restrictions (effects that say a creature can't attack,
