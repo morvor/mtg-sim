@@ -76,7 +76,9 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
             f(by);
         }
         GameRule::CantBeTargetedByOnly { what, .. } => f(what),
-        GameRule::DamageAsThoughInfect(x) | GameRule::DrawFromBottom(x) => pf(x),
+        GameRule::DamageAsThoughInfect(x)
+        | GameRule::DrawFromBottom(x)
+        | GameRule::RevealsDrawnCards(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),
         GameRule::CommanderTaxInLife { .. } => {}
     }
@@ -227,6 +229,15 @@ pub fn commander_tax_in_life(g: &Game, card: ObjectId) -> Option<u32> {
 pub fn draws_from_bottom(g: &Game, p: PlayerId) -> bool {
     any_player(g, p, |r| match r {
         GameRule::DrawFromBottom(f) => Some(f),
+        _ => None,
+    })
+}
+
+/// The source of a rule that has `p` reveal each card they draw
+/// ([`GameRule::RevealsDrawnCards`]), if any applies.
+pub fn reveals_drawn_cards(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    active(g).find_map(|r| match &r.rule {
+        GameRule::RevealsDrawnCards(f) if g.player_filter_matches(f, p, &r.ctx()) => Some(r.source),
         _ => None,
     })
 }

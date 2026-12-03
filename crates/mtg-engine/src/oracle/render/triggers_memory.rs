@@ -11,6 +11,19 @@ impl Renderer<'_> {
         let TriggerCond::Where { trigger, cond } = t else {
             return None;
         };
+        // "When the chosen player draws a card with the chosen name"
+        // (`oracle/patterns/chosen_player_draws.rs`).
+        if let (
+            TriggerCond::Draws { who },
+            Condition::SelMatches(Sel::TriggerLki, Filter::ChosenName),
+        ) = (trigger.as_ref(), cond)
+        {
+            let w = match who {
+                PlayerRel::Chosen => "the chosen player".to_string(),
+                other => self.rel_subject(*other),
+            };
+            return Some((w, "draws a card with the chosen name".into()));
+        }
         // "When ~ is exiled from the battlefield while you're activating a craft ability"
         // (`oracle/patterns/while_activating_craft.rs`).
         if matches!(cond, Condition::Custom(n)

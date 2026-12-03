@@ -4166,6 +4166,10 @@ pub enum GameRule {
     /// all of whose target slots, in all its modes, can target only such objects can't
     /// target them (CR 115.1, 601.2c).
     CantBeTargetedByOnly { what: Filter, only: Filter },
+    /// "[Players] reveal each card they draw" (Booby Trap: "The chosen player reveals each
+    /// card they draw."): each card a matching player draws is revealed as it's drawn
+    /// (CR 121.1, 701.20a; see `kw/reveal_drawn.rs`).
+    RevealsDrawnCards(PlayerFilter),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
