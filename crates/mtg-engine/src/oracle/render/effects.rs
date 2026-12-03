@@ -9805,6 +9805,9 @@ impl Renderer<'_> {
                     .collect();
                 join_list(&parts, "or")
             }
+            M::CastSpell(f) if matches!(f.0.as_ref(), Filter::Custom(n) if n == crate::kw::last_exiled_with::LAST_EXILED_WITH) => {
+                "to cast the last card exiled with ~".to_string()
+            }
             // "to cast Dragon spells" / "to cast a Dragon spell".
             M::CastSpell(f) => {
                 let many = self.noun(&f.0, Num::Many);
