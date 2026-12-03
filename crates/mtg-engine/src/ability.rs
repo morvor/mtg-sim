@@ -2692,6 +2692,19 @@ pub enum Modification {
     /// that object's copiable values, or its leaving the battlefield, don't change them).
     /// Applied in layer 1 with the copy effects (see `static_copy.rs`).
     CopyOf(Box<Sel>),
+    /// "All instances of color words in the text of [objects] are changed to the chosen
+    /// color word" (CR 612.2): every other color word becomes the color word the effect's
+    /// source chose ("As ~ enters, choose a color word."); with none chosen, nothing
+    /// changes.
+    ColorWordsToChosen,
+    /// A copy exception: "except it doesn't copy that creature's color" (CR 707.9b, 707.9c):
+    /// the object keeps the color its copiable values have as the copy effect is created
+    /// (as it enters, or as it becomes a copy). Replaced by a [`SetColors`] of that color
+    /// as the effect is created (`EnterCopyExceptions`, `copy::become_copy`); on its own
+    /// it changes nothing.
+    ///
+    /// [`SetColors`]: Modification::SetColors
+    KeepsOwnColor,
 }
 
 impl Modification {
@@ -2708,6 +2721,7 @@ impl Modification {
             | AddText { .. }
             | AllCreatureNames
             | NameSticker { .. }
+            | ColorWordsToChosen
             | NoManaCost => Layer::L3Text,
             AddTypes(_)
             | RemoveTypes(_)
@@ -2722,7 +2736,7 @@ impl Modification {
             | AddChosenType
             | SetChosenBasicLandType => Layer::L4Type,
             SetColors(_) | AddColors(_) | SetLinkedChosenColor | SetChosenColor
-            | SetChosenColors | AddChosenColor => Layer::L5Color,
+            | SetChosenColors | AddChosenColor | KeepsOwnColor => Layer::L5Color,
             AddAbility(_)
             | AddThisAbility
             | AddKeyword(_)

@@ -9061,6 +9061,13 @@ impl Renderer<'_> {
                     let s = self.sel(s, Case::Obj);
                     parts.push(format!("is a copy of {s}"));
                 }
+                Modification::ColorWordsToChosen => parts.push(
+                    "has all instances of color words in its text changed to the chosen color word"
+                        .into(),
+                ),
+                Modification::KeepsOwnColor => {
+                    parts.push("doesn't copy that creature's color".into())
+                }
                 // "~ has the full text of that card" (that card: the one a condition
                 // named, Volrath's Shapeshifter).
                 Modification::FullTextOf(s) => {
@@ -9467,6 +9474,19 @@ impl Renderer<'_> {
 
     /// Copy exceptions ("it's 1/1", "it has haste", "it isn't legendary").
     pub(crate) fn exceptions(&mut self, mods: &[Modification]) -> String {
+        // "except it doesn't copy that creature's color and it has ..." (CR 707.9b).
+        if let Some(i) = mods
+            .iter()
+            .position(|m| matches!(m, Modification::KeepsOwnColor))
+        {
+            let mut rest = mods.to_vec();
+            rest.remove(i);
+            let keep = "it doesn't copy that creature's color";
+            if rest.is_empty() {
+                return keep.into();
+            }
+            return format!("{keep} and {}", self.exceptions(&rest));
+        }
         let old = self.exceptions_vp(mods);
         // Cards list the exceptions one clause each ("it's 4/3, it's a Vehicle artifact
         // ..., and it has flying"); the AST is the same.
@@ -9518,6 +9538,9 @@ impl Renderer<'_> {
             }
             // CR 205.3i: every land type.
             ChoiceKind::OneOf(v) if *v == crate::types::land_types() => "a land type".into(),
+            ChoiceKind::OneOf(v) if *v == crate::text_change::color_words() => {
+                "a color word".into()
+            }
             ChoiceKind::OneOf(v) if *v == crate::types::planeswalker_types() => {
                 "a planeswalker type".into()
             }

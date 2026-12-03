@@ -161,6 +161,12 @@ impl Renderer<'_> {
                 }
                 s
             }
+            Procedure::EnterAsCopyOfOneExiled { what, counter } => {
+                let n = self.noun(what, Num::Many);
+                format!("you may exile two {n} from graveyards. If you do, it enters as a copy of one of those cards with a number of additional {counter} counters on it equal to the power of the other card")
+            }
+            // Worded with the copy effect it belongs to.
+            Procedure::CopyEffectLasts(_) => return None,
             Procedure::PlanarTopTwo => "look at the top two cards of your planar deck, put one on the bottom of your planar deck and the other on top".into(),
             Procedure::Redeal { first, then } => {
                 let a = type_list(first);
@@ -206,6 +212,27 @@ impl Renderer<'_> {
         let l = join_list(&words, "or");
         Some(format!(
             "{p} chooses {l}. The player skips each instance of the chosen step or phase this turn"
+        ))
+    }
+
+    /// Static abilities of the procedures' grammar: "All instances of color words in the
+    /// text of spells and permanents are changed to the chosen color word."
+    pub(crate) fn procedure_static(&mut self, e: &StaticEffect) -> Option<String> {
+        let StaticEffect::Continuous { affected, mods } = e else {
+            return None;
+        };
+        let [Modification::ColorWordsToChosen] = mods.as_slice() else {
+            return None;
+        };
+        let what = match affected {
+            Filter::Or(v) if matches!(v.as_slice(), [Filter::Permanent, Filter::SpellOnStack]) => {
+                "spells and permanents"
+            }
+            Filter::Permanent => "permanents",
+            _ => return None,
+        };
+        Some(format!(
+            "all instances of color words in the text of {what} are changed to the chosen color word"
         ))
     }
 }

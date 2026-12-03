@@ -549,6 +549,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_static(e) {
             return s;
         }
+        if let Some(s) = self.procedure_static(e) {
+            return s;
+        }
         match e {
             StaticEffect::Continuous { affected, mods } => {
                 if let Some(s) = self.spent_some_static(affected, mods) {

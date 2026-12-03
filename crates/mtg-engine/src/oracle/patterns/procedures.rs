@@ -43,7 +43,7 @@
 //! - "Each player shuffles all permanents they own into their library, then reveals that
 //!   many cards ..." ([`Procedure::Redeal`]).
 
-use super::{AbilityPattern, EffectPattern, FollowupPattern};
+use super::{AbilityPattern, EffectPattern, FollowupPattern, StaticPattern};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::{end, parse_number, parse_object_phrase};
@@ -681,3 +681,75 @@ fn f_skips_each_instance(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
 }
 
 inventory::submit! { FollowupPattern { name: "procedures: the player skips each instance of the chosen step or phase this turn", priority: 100, apply: f_skips_each_instance } }
+
+// ---------------------------------------------------------------------------------------
+// Copies and text changes.
+// ---------------------------------------------------------------------------------------
+
+fn static_ability(e: StaticEffect, text: &str) -> Vec<Ability> {
+    vec![AbilityDef::new(
+        AbilityKind::Static(StaticAbility::new(e)),
+        text,
+    )]
+}
+
+/// "All instances of color words in the text of spells and permanents are changed to the
+/// chosen color word." (CR 612.2; the word chosen as the source entered).
+fn s_color_words_to_chosen(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if ctx.is_spell() {
+        return None;
+    }
+    let what = end(l)
+        .strip_prefix("all instances of color words in the text of ")?
+        .strip_suffix(" are changed to the chosen color word")?;
+    let affected = match what {
+        "spells and permanents" => Filter::Or(vec![Filter::Permanent, Filter::SpellOnStack]),
+        "permanents" => Filter::Permanent,
+        _ => return None,
+    };
+    Some(static_ability(
+        StaticEffect::Continuous {
+            affected,
+            mods: vec![Modification::ColorWordsToChosen],
+        },
+        text,
+    ))
+}
+
+inventory::submit! { StaticPattern { name: "procedures: all instances of color words in the text of [objects] are changed to the chosen color word", priority: 100, parse: s_color_words_to_chosen } }
+
+/// "As ~ enters, you may exile two creature cards from graveyards. If you do, it enters as
+/// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
+/// the power of the other card."
+fn s_enter_as_copy_of_one_exiled(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if !ctx.is_permanent() {
+        return None;
+    }
+    let rest = end(l).strip_prefix("as ~ enters, you may exile two ")?;
+    let (noun, rest) = rest.split_once(" cards from graveyards. if you do, it enters as a copy of one of those cards with a number of additional ")?;
+    let counter = rest.strip_suffix(" counters on it equal to the power of the other card")?;
+    if counter != "+1/+1" {
+        return None;
+    }
+    let what = Filter::and(vec![
+        crate::oracle::phrases::parse_object_phrase(noun)
+            .filter(|(_, _, r)| r.is_empty())?
+            .0,
+        Filter::Card,
+    ]);
+    let e = proc(Procedure::EnterAsCopyOfOneExiled {
+        what,
+        counter: counter.into(),
+    });
+    Some(static_ability(
+        StaticEffect::Replacement(ReplacementDef {
+            event: ReplacementEvent::EntersBattlefield(Filter::Source),
+            action: ReplacementAction::AsEnters(Box::new(e)),
+            self_replacement: false,
+            optional: false,
+        }),
+        text,
+    ))
+}
+
+inventory::submit! { StaticPattern { name: "procedures: as ~ enters, you may exile two [cards] from graveyards; it enters as a copy of one with counters equal to the other's power", priority: 100, parse: s_enter_as_copy_of_one_exiled } }

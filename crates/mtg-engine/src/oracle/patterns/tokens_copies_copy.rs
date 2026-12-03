@@ -378,6 +378,12 @@ pub(crate) fn copy_exceptions(
             }
             continue;
         }
+        // "it doesn't copy that creature's color" (Vesuvan Doppelganger): it keeps its
+        // own color (CR 707.9b).
+        if c == "it doesn't copy that creature's color" {
+            out.push(Modification::KeepsOwnColor);
+            continue;
+        }
         // "it loses soulbond" (Mirage Phalanx): the copy doesn't have that keyword.
         if let Some(kw) = c.strip_prefix("it loses ") {
             let mods = crate::oracle::effects::keyword_mods(kw)?;

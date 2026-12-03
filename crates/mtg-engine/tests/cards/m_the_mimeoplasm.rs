@@ -1,4 +1,4 @@
-//! The Mimeoplasm (hand-written, `src/cards/the_mimeoplasm.rs`).
+//! The Mimeoplasm (compiled: `Procedure::EnterAsCopyOfOneExiled`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

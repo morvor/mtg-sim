@@ -1921,6 +1921,12 @@ impl Game {
                 let mods: Vec<Modification> = mods
                     .iter()
                     .map(|m| match m {
+                        // "except it doesn't copy that creature's color": the entering
+                        // object's own (CR 707.9b).
+                        Modification::KeepsOwnColor => match ctx.source {
+                            Some(s) => Modification::SetColors(self.obj(s).copiable.colors),
+                            None => m.clone(),
+                        },
                         Modification::SetPT(..) => self
                             .fix_mods(std::slice::from_ref(m), ctx)
                             .into_iter()

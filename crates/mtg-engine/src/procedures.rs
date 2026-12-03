@@ -14,7 +14,7 @@ use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::object::Zone;
 use crate::replacement::{EtbInfo, MoveEv};
-use crate::types::{CardType, Color, ColorSet, Entity, ObjectId, PlayerId};
+use crate::types::{CardType, Color, ColorSet, CounterKind, Entity, ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
 
 /// "for each creature chosen before it": the number of objects a
@@ -131,9 +131,26 @@ pub enum Procedure {
     /// "look at the top two cards of your planar deck, put one on the bottom of your
     /// planar deck and the other on top" (CR 901): with fewer than two cards, nothing.
     PlanarTopTwo,
+    /// "As ~ enters, you may exile [n] [what] cards from graveyards. If you do, it enters
+    /// as a copy of one of those cards with a number of additional [counter] counters on
+    /// it equal to the power of the other card." (inside an "as enters" replacement: a copy
+    /// effect, applied with the other copy effects, CR 616.1c). Exactly two cards, from
+    /// any graveyards; the controller chooses which is copied (The Mimeoplasm's rulings).
+    EnterAsCopyOfOneExiled { what: Filter, counter: CounterKind },
+    /// "[the copy effect it enters with lasts] until ~ is turned face down": a copy
+    /// exception's additional part (CR 707.9e) giving the copy effect the permanent enters
+    /// with this duration (`copy_rules::apply_copy_extras`); elsewhere it does nothing.
+    CopyEffectLasts(Duration),
 }
 
 impl Procedure {
+    /// Whether the procedure makes the permanent it's performed for as it enters enter as
+    /// a copy (a copy effect, CR 616.1c: applied before the other effects that modify how
+    /// it enters).
+    pub fn enters_as_copy(&self) -> bool {
+        matches!(self, Procedure::EnterAsCopyOfOneExiled { .. })
+    }
+
     /// The zone the cards the procedure leaves as `vars::IT` were moved to ("the exiled
     /// cards"), if it leaves any.
     pub fn moved_cards(&self) -> Option<ZoneKind> {
@@ -194,6 +211,11 @@ pub fn perform(g: &mut Game, p: &Procedure, ctx: &mut Ctx) {
             highest_life_total_wins(g, *tie_is_draw, ctx)
         }
         Procedure::PlanarTopTwo => planar_top_two(g, ctx),
+        Procedure::EnterAsCopyOfOneExiled { what, counter } => {
+            enter_as_copy_of_one_exiled(g, what, counter, ctx)
+        }
+        // Applied by `copy_rules::apply_copy_extras`, which knows the copy effect.
+        Procedure::CopyEffectLasts(_) => {}
     }
 }
 
@@ -1011,4 +1033,69 @@ fn planar_top_two(g: &mut Game, ctx: &Ctx) {
     g.command.retain(|c| *c != bottom);
     g.command.push(bottom);
     g.dirty = true;
+}
+
+fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKind, ctx: &mut Ctx) {
+    let you = ctx.controller;
+    let cands: Vec<ObjectId> = g
+        .players
+        .iter()
+        .flat_map(|p| p.graveyard.iter().copied())
+        .filter(|c| g.matches(*c, what, ctx))
+        .collect();
+    // Exactly two (The Mimeoplasm's rulings): with fewer, none.
+    if cands.len() < 2 || !g.ask_yes_no(you, ctx.source, "Exile two cards from graveyards?", true) {
+        return;
+    }
+    let two = g.ask_objects(you, ctx.source, "Choose two cards", cands.clone(), 2, 2);
+    let two: Vec<ObjectId> = if two.len() == 2 && two.iter().all(|c| cands.contains(c)) {
+        two
+    } else {
+        cands[..2].to_vec()
+    };
+    let moves = two
+        .iter()
+        .map(|c| MoveEv {
+            obj: *c,
+            to: Zone::Exile,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Exile,
+            by: Some(you),
+            etb: EtbInfo::default(),
+            source: ctx.source,
+        })
+        .collect();
+    let exiled: Vec<ObjectId> = g
+        .move_objects(moves)
+        .into_iter()
+        .flatten()
+        .filter(|c| g.obj(*c).zone == Zone::Exile)
+        .collect();
+    if exiled.len() != 2 {
+        return;
+    }
+    if g.dirty {
+        g.recompute();
+    }
+    let copy = g
+        .ask_objects(
+            you,
+            ctx.source,
+            "Choose the card to copy",
+            exiled.clone(),
+            1,
+            1,
+        )
+        .first()
+        .copied()
+        .filter(|c| exiled.contains(c))
+        .unwrap_or(exiled[0]);
+    let other = exiled.into_iter().find(|c| *c != copy).unwrap_or(copy);
+    let power = g.obj(other).power().max(0) as u32;
+    if let Some(em) = ctx.entering.as_mut() {
+        em.copy_of = Some(copy);
+        if power > 0 {
+            em.counters.push((counter.clone(), power));
+        }
+    }
 }
