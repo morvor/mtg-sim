@@ -215,3 +215,6 @@ Left (not fixed, for a later item):
 - Sylvan Library puts the cards it puts back on top in the order they were chosen (no separate
   order question).
 - Spy Network and "look at" effects only log what the controller sees (as `LookAtHand` does).
+- Ezuri's Predation pairs each noted creature, in order, with a token its controller chooses:
+  with fewer tokens than creatures (a replacement effect creating fewer), the controller can't
+  choose which creatures go unfought.
