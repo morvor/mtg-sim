@@ -79,7 +79,7 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   `cargo mutants --list` order, saved in `target/mutants/<stem>.shard`; `RESUME=1` with it
   tests the slice's untested mutants itself, since cargo-mutants shards after
   `--iterate`/`-E`).
-  - **Half 2**, 288 mutants (289–576 at `45bb684`). At `8199d6d` (the merge this report landed
+  - **Half 2** (done Dec 3, below), 288 mutants (289–576 at `45bb684`). At `8199d6d` (the merge this report landed
     with) the file has 586 mutants and upstream renamed `trigger_matches_ctx`'s body
     `Game::trigger_event_infos`: half 1's last is the 298th (`triggers.rs:1554:33: delete field
     amount from struct EventInfo expression in Game::trigger_event_infos`, in the
@@ -216,6 +216,21 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   known blocks (Baneclaw Marauder's "Whenever a creature blocking this creature dies" never
   triggered while it survived; `Game::left_block`). No judgment call. Report: docs/MUTATION.md,
   "eval.rs (fresh sample)".
-- Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
-  (`SAMPLE_SHARD=1`): stack, resolve, actions, layers, casting, combat and
-  `multiplayer/range.rs`.
+- `triggers.rs` half 2 (Dec 3, branch `wip/mutation-2-triggers-half-2`; run at `ef540ad`, tests
+  and fixes in `c78e743`): the 288 mutants after half 1's last (299–586 at `ef540ad`) and the
+  ten of half 1's region added since, `FULL=1 SHARD=1/2 RESUME=1 REV=ef540ad` over a slice made
+  by hand (docs/MUTATION.md gives the commands): 216 caught, 76 missed, 2 timeouts, 4 unviable,
+  74.1% (218/294) before the re-run (pending). The 76 survivors: 34 (b), killed by 29 new tests
+  (17 on custom cards with compiled text, where no pool card has the wording), each checked by
+  hand with its mutant applied; 37 equivalent (a); 5 engine bugs (D1–D5), fixed with regression
+  tests that fail before the fixes: under the limited range of influence option, "attacks and
+  isn't blocked" and "attacks alone" counted the defending player (D1), alternatives and
+  qualifiers of the combat conditions weren't exempt (D2, half 1's L4: Luminous Wake), the
+  source of "is dealt damage" was part of the event (D3: Binding Agony), and an ability that had
+  left the stack was judged by its source's owner (D4: Narci, Fable Singer); a batched "become
+  blocked ... that many" counted the blockers (D5); 7 regression tests. Two provisional register
+  entries, `range-combat-conditions-combined` and `range-damage-received-events`. Latent, not
+  fixed: M1–M5 (M1, M2 the triage's L6, L7). Report: docs/MUTATION.md, "triggers.rs, half 2
+  (mutants 299–586)".
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): stack, resolve, actions, layers,
+  casting, combat and `multiplayer/range.rs`.

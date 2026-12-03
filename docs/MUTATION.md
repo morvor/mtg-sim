@@ -1776,37 +1776,282 @@ Line numbers below are the run's (`45bb684`). At `6b08efb` the code from line 36
   arm of `looks_back`, and the no-op filter of the initiative pre-check (`319:36`). Deleting it
   removes five of the equivalent survivors.
 
-**Half 2** (next session): 288 mutants, mutants 289–576 at `45bb684`, from `triggers.rs:1492:33:
-delete field objects from struct EventInfo expression in Game::trigger_matches_ctx` to
-`triggers.rs:2913:9: delete match arm TriggerCond::AnyOf(ts) in on_sacrifice`. The code has
-moved since: at `8199d6d` (this report's merge of the upstream branch) the file has 586 mutants,
-and upstream moved the body of `trigger_matches_ctx` into `Game::trigger_event_infos`, which
-renamed its mutants. Half 1's last mutant (`1491:33` at `45bb684`, the `amount` field of the
-`EventInfo` that the `(PlayerAttacked, AttackersDeclared)` arm pushes) is the 298th,
-`triggers.rs:1554:33: delete field amount from struct EventInfo expression in
-Game::trigger_event_infos`, and half 2 is the 299th to the 586th, from `triggers.rs:1555:33:
-delete field objects from struct EventInfo expression in Game::trigger_event_infos` to
-`triggers.rs:2976:9: delete match arm TriggerCond::AnyOf(ts) in on_sacrifice`. A plain
-`SHARD=1/2` (the 294th to the 586th) would start five mutants early. So run it from a slice
-made by hand, at the commit to be measured, found from that arm (its line moves with the code):
+**Half 2**: run and triaged in December, see "triggers.rs, half 2 (mutants 299–586)" below.
+
+### triggers.rs, half 2 (mutants 299–586)
+
+**The slice and the run.** `triggers.rs` had 586 mutants at `ef540ad` (the commit measured, Dec
+2), and upstream had renamed `trigger_matches_ctx`'s body `Game::trigger_event_infos`. Half 1's
+last mutant (`1491:33` at `45bb684`, the `amount` field of the `EventInfo` that the
+`(PlayerAttacked, AttackersDeclared)` arm pushes) is the 298th at `ef540ad`, so half 2 is the
+299th to the 586th, from `triggers.rs:1555:33: delete field objects from struct EventInfo
+expression in Game::trigger_event_infos` to `triggers.rs:2976:9: delete match arm
+TriggerCond::AnyOf(ts) in on_sacrifice` (288 mutants). A plain `SHARD=1/2` (the 294th on) would
+have started five early, so the slice was made by hand and run with `RESUME=1`, which tests the
+slice's mutants that have no outcome yet:
 
 ```sh
-L=$(grep -n 'if n >= (\*min).max(1) {' crates/mtg-engine/src/triggers.rs | cut -d: -f1)  # 1551 at 8199d6d
+L=$(grep -n 'if n >= (\*min).max(1) {' crates/mtg-engine/src/triggers.rs | cut -d: -f1)
 mkdir -p target/mutants && cargo mutants --list -f crates/mtg-engine/src/triggers.rs > target/mutants/triggers.all
 first=$(grep -nF "triggers.rs:$((L + 4)):33: delete field objects from struct EventInfo expression in Game::trigger_event_infos" target/mutants/triggers.all | cut -d: -f1)  # 299
-tail -n +"$first" target/mutants/triggers.all > target/mutants/triggers.shard  # 288 at 8199d6d
-FULL=1 SHARD=1/2 RESUME=1 scripts/mutants.sh triggers
+tail -n +"$first" target/mutants/triggers.all > target/mutants/triggers.shard
+sed -n '58,60p;70p;73p;94,95p;124p;229,230p' target/mutants/triggers.all >> target/mutants/triggers.shard
+FULL=1 SHARD=1/2 RESUME=1 REV=ef540ad scripts/mutants.sh triggers
 ```
 
-`RESUME=1` tests the slice's mutants that have no outcome in `target/mutants/triggers/` (half 1's
-outcomes there were removed with the worktree). Ten mutants of half 1's region have never been
-tested, because the code was added after half 1's run: the two match arms C1 added to
-`check_batch_triggers`' alternatives (`383:17`, `400:29` at `8199d6d`) and eight in code
-upstream added since `45bb684` (`seen_as_triggered`, `295:9` and `295:61` twice; the
-`ObjectController` grouping, `554:25` and `555:25`; `record_history`'s `ExcessDamage` arm,
-`694:13`; `trigger_matches_ctx`'s new wrapper, `1246:9` twice). To cover them in the same run,
-append them to the slice before running it (their positions at `8199d6d`; check the names):
-`sed -n '58,60p;70p;73p;94,95p;124p;229,230p' target/mutants/triggers.all >> target/mutants/triggers.shard`.
+The `sed` line appends the ten mutants of half 1's region that had never been tested (code added
+after half 1's run: `295:9`, `295:61` twice, `383:17`, `400:29`, `554:25`, `555:25`, `694:13`,
+`1246:9` twice), so the slice had 298 mutants. The run went from Dec 2 to Dec 3; two container
+restarts interrupted it, and it was resumed with the same command each time. 216 caught, 76
+missed, 2 timeouts (`1246:9` `Game::trigger_matches_ctx -> Vec<EventInfo>` and `2870:9`
+`Game::tag_triggering_event -> Vec<EventInfo>`, both with `vec![Default::default()]`), 4
+unviable (`1656:37`, `2830:5` twice, `2840:5`): kill rate **74.1%** (218/294). Of the ten
+half-1-region mutants only `1246:9` → `vec![Default::default()]` wasn't caught (it timed out,
+which counts as a detection); the other nine were caught. The unmutated suite took 306 s.
+
+**Triage.** The 76 survivors were classified from the code in three batches (32, 26 and 18), then
+re-checked against the code at the final commit, which reversed none of the first two batches'
+classes but replaced their engine-bug numbering (below). 34 are (b), killed by new tests; 5 show
+engine bugs (D1–D5), fixed; 37 are equivalent (a). Every killing test was checked by hand: the
+mutant applied alone to the final code (`delete field` and operator mutants by their position,
+the match-arm and function-body mutants by hand), the test run and failing, the file restored,
+the test passing. Every regression test of a fix fails without the fixes (`git stash` of
+`range.rs` and `triggers.rs`) and passes with them. Tests and fixes: `c78e743`. Line numbers
+below are the run's (`ef540ad`); merges since have moved most of them.
+
+The re-run (`RERUN=1 scripts/mutants.sh triggers`, the 76 survivors and the two timeouts) is pending.
+
+**Survivors killed by new tests (b)** (all in `tests/cr/r603_trigger_event_infos.rs` unless
+another file is named; "custom" = compiled text on a custom card, because no pool card has the
+wording, as half 1's `162:9` and `1298:40`):
+
+- `1555:33` delete `objects` (`PlayerAttacked`): "those creatures" of "whenever two or more
+  creatures you control attack a player" found nothing. Custom:
+  `creatures_attacking_a_player_together_are_those_creatures`.
+- `1636:25` delete `object` (`BlocksOrBecomesBlocked` with an attacker made blocked by an effect,
+  CR 509.1h): Gift of the Woods' "it" found nothing after Curtain of Light.
+  `an_enchanted_creature_blocked_by_an_effect_is_it` (Curtain of Light's ruling "Curtain of
+  Light does trigger bushido abilities.").
+- `1673:29` `&&`→`||` (`DealsDamage` to a player or planeswalker, an object recipient): Psychic
+  Frog drew a card for combat damage to a blocking creature.
+  `deals_combat_damage_to_a_player_or_planeswalker_ignores_damage_to_a_creature`.
+- `1848:29` delete `counter_kind` (`CountersPut`): "put the same number and kind of counters"
+  put none. Custom (every pool card with that body triggers on "you put", `CountersPutBy`):
+  `the_same_number_and_kind_of_counters_as_were_put_on_another_creature`.
+- `1871:29` delete `object` (`CountersRemoved`): custom
+  `a_creature_a_counter_is_removed_from_is_it`.
+- `1903:25` delete `object` (`BecomesUntapped`): Mesmeric Orb's "that permanent's controller"
+  milled nothing. `mesmeric_orbs_ability_mills_the_untapped_permanents_controller` (its ruling,
+  the abilities of the untap step wait for the upkeep).
+- `1947:25` delete `lki` (`Sacrificed`): under limited range, a creature P1 controls and P2
+  (out of P0's range) owns, sacrificed, was judged by its owner (the card in the graveyard), so
+  Merchant of Venom didn't trigger (CR 801.7a, 603.10a; C4 of half 1 for sacrifice abilities).
+  `merchant_of_venom_a_stolen_creature_sacrificed_is_judged_by_its_controller`
+  (`tests/cr/r801_trigger_event_parties.rs`).
+- `1984:25` delete `player` (`SpellCopied`): Mage Hunter's "they" of a copy was no one.
+  `mage_hunter_makes_an_opponent_who_copies_a_spell_lose_life` (Twincast).
+- `2021:21` delete the arm `Event::TookInitiative { .. } => "initiative"`: taking the initiative
+  fell to the `"shuffle"` default and triggered Cosi's Trickster.
+  `taking_the_initiative_isnt_shuffling_a_library` (its ruling, "that specifically contains the
+  word “shuffle”").
+- `2048:25` delete `player` (`Expend`): custom `an_opponent_who_expends_is_that_player`.
+- `2059:25` delete `object` (`TokenCreated`): custom `a_token_you_create_is_it`.
+- `2104:25`, `2105:25`, `2107:25` delete `object`, `player`, `mana` (`TappedForManaOfType`):
+  "its controller adds one mana of any type that land produced" and "that player adds an
+  additional {G}" added nothing. Custom (the pool's "tapped for {C}" cards add {C} to "you"):
+  `a_land_tapped_for_a_type_of_mana_names_the_land_its_mana_and_the_player`.
+- `2118:25`, `2119:25` delete `object`, `player` (`Cycled`): custom
+  `the_card_cycled_is_it_and_its_cycler_is_that_player`.
+- `2179:25` delete `player` (`RollDie`): custom `a_player_who_rolls_a_die_is_that_player`.
+- `2204:25` delete `player` (`FlipCoin`): under limited range a coin flip won by a player out of
+  range triggered Okaun, Eye of Chaos (CR 801.7, 705.2).
+  `a_coin_flip_won_outside_range_doesnt_trigger_okaun` (`r801_trigger_event_parties.rs`,
+  Zndrsplt's and Okaun's ruling "only the player who flipped the coin wins or loses the flip").
+- `2215:25` delete `player` (`Mills`, only in Lo and Li's "an opponent discards a card or mills
+  one or more cards"): custom `an_opponent_who_mills_is_that_player`.
+- `2227:25` delete `player` (`CommitCrime`): a crime out of range triggered Patrolling
+  Peacemaker. `a_crime_committed_outside_range_doesnt_trigger_patrolling_peacemaker`
+  (`r801_trigger_event_parties.rs`).
+- `2240:25`, `2241:25` delete `object`, `player` (`PhasesOut`): custom
+  `a_creature_phasing_out_is_it_and_its_controller_is_that_player`.
+- `2272:53` `&&`→`||` (`LoseControl` on a zone change): Khârn the Betrayer's "When you lose
+  control of Khârn" triggered on any permanent of its controller leaving.
+  `a_lose_control_of_itself_ability_ignores_another_permanent_leaving` (its ruling "You lose
+  control of Khârn the Betrayer when it leaves the battlefield or another player gains control
+  of it.").
+- `2274:25` delete `object` (`LoseControl` on a zone change): Stolen Uniform's intervening "if
+  it's attached to a creature you control" didn't look back at the Equipment destroyed while
+  attached (CR 603.10a, 603.4). `stolen_uniform_looks_back_at_the_equipment_destroyed_while_attached`
+  (the visible difference is an ability that then does nothing).
+- `2333:66` `&&`→`||` (`SpellCountered`): Multani's Presence drew for an opponent's countered
+  spell. `multanis_presence_ignores_an_opponents_spell_being_countered`.
+- `2335:25` delete `object` (`SpellCountered`): custom `a_spell_youve_cast_that_is_countered_is_it`.
+- `2427:21` `player_event` → `true` (`FirstTimeEachTurn` judged per player for every event):
+  Angelic Cub targeted by one player and then by another got a second counter.
+  `angelic_cub_isnt_targeted_for_the_first_time_by_a_second_player` (its ruling "Angelic Cub's
+  first ability will trigger as long as it hasn't yet been the target of a spell or ability this
+  turn.", with Twincast's copy as the second targeting).
+- `2428:25` delete the `Where` arm of `player_event`: "Whenever an opponent gains life for the
+  first time during each of your turns" (`FirstTimeEachTurn(Where { GainsLife, YourTurn })`)
+  stopped counting each opponent's first time. Valgavoth's "for the first time during each of
+  their turns" can't tell the difference (only the active player matches). Custom:
+  `the_first_time_each_turn_an_opponent_does_something_is_counted_for_each_opponent`.
+- `2482:25` delete `player` (`AttachChanged`): custom
+  `an_aura_becoming_attached_to_an_opponents_creature_names_that_player`.
+- `2527:25` delete `object` (`Phases`): custom `a_creature_phasing_in_is_it`.
+- `2549:25` delete `player` (`DealtExcessDamage`): custom
+  `a_creature_dealt_excess_damage_names_its_controller`.
+- `2945:9`, `2946:9` delete the `AnyOf` and wrapper arms of `names_zone_left` (the fast path of
+  `matched_zone_left` then missed a leaving condition inside an alternative or a qualifier):
+  "Whenever a creature card leaves your graveyard or a Goblin enters under your control during
+  your turn or ~ attacks" (`AnyOf([Where { AnyOf([leaves, enters]) }, Attacks])`) matched only
+  by a card leaving the graveyard as it is reanimated was taken for a permanent entering, so
+  Strict Proctor triggered (`ability-triggered-cause-is-the-event`). Custom:
+  `a_qualified_leaving_alternative_isnt_a_permanent_entering`.
+- `2976:9` delete the `AnyOf` arm of `on_sacrifice`: Hushbringer stopped "Whenever you sacrifice a
+  creature or an opponent sacrifices a creature" (Hushbringer's ruling "An ability that triggers
+  on an event that causes a creature to die will still trigger."). Custom (Kingpin, Wilson
+  Fisk's "you sacrifice Kingpin or another creature" is one condition with an `Or` filter):
+  `a_sacrifice_ability_with_alternatives_isnt_stopped_by_hushbringer`.
+
+**Engine bugs (c)**, each fixed generally, with a regression test that fails before the fix
+(numbered D, after half 1's C1–C5; the batch-2 triage's "C5" is D4):
+
+- D1 (`1569:25`, delete `player` of `AttacksUnblocked`; CR 801.7, 509.3g, 506.5): the range
+  exemption of `range-combat-trigger-events` covered only the bare "attacks", "blocks", "becomes
+  blocked" and "blocks or becomes blocked", so a third player's "Whenever enchanted creature
+  attacks and isn't blocked" (Cloak of Confusion, Farrel's Mantle) or "attacks alone" (Bilbo's
+  Ring) counted the defending player. `trigger_in_range` now asks `names_only_its_object`, which
+  also accepts those two. Register `range-combat-conditions-combined` (provisional).
+  `attacks_and_isnt_blocked_and_attacks_alone_ignore_the_defending_player_out_of_range`
+  (`tests/cr/r801_trigger_event_parties.rs`, with "attacks a player and isn't blocked", which
+  names the player, as the control).
+- D2 (`1583:25`, delete `other` of `Blocks`; half 1's L4): the exemption didn't reach
+  alternatives or qualifiers, so Luminous Wake ("Whenever enchanted creature attacks or blocks")
+  on another player's creature didn't trigger when it blocked, or attacked, a player out of the
+  Wake controller's range. `names_only_its_object` accepts `AnyOf` of accepted conditions, the
+  wrappers `Batched`, `FirstTimeEachTurn`, `ThisTurn`, `UntilYourNextTurn`, `ThisCombat`,
+  `ForAsLongAs`, `Noncombat`, and `Where` only with "during your turn" / "during an opponent's
+  turn"; any other `Where` condition may name another party and keeps it (Godsend's "blocks or
+  becomes blocked by one or more creatures"). Same entry.
+  `attacks_or_blocks_ignores_the_other_party_out_of_range` (Luminous Wake, and "attacks or
+  blocks for the first time each turn"), `barreling_attacks_delayed_ability_ignores_blockers_out_of_range`
+  (Barreling Attack's `ThisTurn(BecomesBlocked)`; it triggers, and as it resolves it doesn't see
+  the blockers out of range, CR 801.11, so +0/+0) and, unchanged by the fix,
+  `a_qualifier_naming_the_blocking_creatures_keeps_them_in_the_event`.
+- D3 (`1706:25`, delete `other` of `IsDealtDamage`; CR 801.7, 120.1): the source of the damage
+  was part of the event of "is dealt damage", and for a "one or more" batch only its first source
+  was checked. Binding Agony on a creature within range blocking an attacker of a player out of
+  range didn't trigger. `IsDealtDamage` is now in `names_only_its_object`. Register
+  `range-damage-received-events` (provisional). `is_dealt_damage_ignores_a_source_out_of_range`.
+- D4 (`2324:25`, delete `other` of `AbilityResolved`; CR 801.2, 113.8, 608.2n): an ability that
+  had resolved (zone `Nowhere`, no last known information) was judged by the owner of its source
+  (`event_object_in_range`'s last fallback, and `object_in_range`'s holder), though an ability
+  isn't a card and has a controller. Narci, Fable Singer didn't see the final chapter of a Saga
+  its controller controls but a player out of range owns. Both functions now judge an ability by
+  its controller wherever it is. `narci_sees_the_final_chapter_of_a_saga_owned_outside_range_resolve`
+  (and the opponents within range lose life, P2 doesn't, CR 801.10). No judgment call: 801.2
+  ("Objects controlled by players within a player’s range of influence are also within that
+  player’s range of influence.") with 113.8's controller of an ability.
+- D5 (`1594:25`, delete `amount` of `BecomesBlocked`; CR 509.3c, 603.2c): each "becomes
+  blocked" event carried its number of blockers as its amount, which nothing reads but a batch's
+  sum, so "Whenever one or more creatures you control become blocked, draw that many cards" drew
+  one card per blocker. The amount is gone (the batch then counts its events, as for
+  `Attacks`), also in `delayed_batches`. No pool card reads it (Big Spender, Hezrou, Neyith).
+  `that_many_creatures_become_blocked_counts_the_creatures_not_their_blockers` (custom). The
+  mutant's code is gone with the fix.
+
+After D1–D4 the survivors `1569:25`, `1583:25`, `1706:25` and `2324:25` are equivalent (the
+fields they delete are cleared or judged by the same player), and `2325:25` is equivalent
+outright.
+
+**Equivalent (a)**:
+
+- Range checks a `Game::matches` already makes (the filter's object is range-checked by
+  `sees_object`, and the deleted field holds that object or its controller): `1970:25`
+  (`YouSacrifice` `player`), `2060:25` (`TokenCreated` `player`), `2164:25` (`ControlChanged`
+  `object`: Risky Move reads `player`, the history clauses count events), `2528:25` (`Phases`
+  `player`: "that player" compiles to `ControllerAsTriggered(TriggerObject)`), `2252:25`,
+  `2253:25` (`BecomesUnattached` `other`, `player`: the Equipment itself, and `None` whenever
+  the Equipment was attached to a permanent), `2216:25`, `2217:25` (`Mills` `objects`,
+  `amount`: no referent; "that many" can't compile for Lo and Li's alternatives).
+- Fields that hold the same thing as another (`1982:25` `SpellCopied` `object` = `spell`, as
+  half 1's `1345:25`; `2275:25` `LoseControl` `lki` = `object`; `2323:25` `AbilityResolved`
+  `lki`, for which `object` = its current object stands in; `2336:25`, `2337:25`, `2338:25`
+  `SpellCountered` `lki`, `spell`, `player`: no referent reads `spell` for this condition, the
+  player is "you", and the card's owner is in range whenever its caster could cast it; `2390:25`,
+  `2392:25` `AbilityTriggered` `object`, `player`: the bodies read `TriggerSpell`, and the cause
+  was matched with range).
+- No reader of an amount or a kind: `2049:25` (`Expend`), `2088:25` (`TappedForMana`), `2106:25`
+  (`TappedForManaOfType`), `2504:25` (`CounterThreshold`: "the Nth counter is put on ~" has no
+  "that many"); `2503:25` (`CounterThreshold` `object`: the condition is the source's own and
+  its body says `This`).
+- Combat infos no referent reads, and whose range check is cleared or redundant: `1592:25`,
+  `1593:25` (`BecomesBlocked` `other`, `objects`: the bare condition is exempt, and since D2
+  Barreling Attack's `ThisTurn` form and Neyith's batch too), `1608:29`, `1618:29`
+  (`BlocksOrBecomesBlocked` `other`, both loops: Godsend's `Where` keeps the partners, which
+  `Exists` has already range-checked; they differ only if the first partner is out of range and
+  another within it, which needs shared team turns with a limited range, equivalent in
+  practice).
+- Dead code: `1737:65` (`!=`→`==` in the first-strike exception of `BeginningOf`: no condition
+  is "the beginning of the combat damage step"), `1739:94` `>`→`<` (`main_ok`: every check of
+  the precombat main phase's beginning sees `main_phases == 1`), `1766:25` (`TriggerStep::Turn`
+  is never made), `2386:57` (the catch-all cause arm of `AbilityTriggered`: every compiled
+  cause has its own arm).
+- `2325:25` delete `player` (`AbilityResolved`): since D4 the ability (`other`) is judged by this
+  same player, and no pool body reads it.
+- `2614:36` `+=`→`*=` (the order number of state triggers): equivalent in practice, as half 1's
+  `601:44` and the others (ties keep push order in the stable sort).
+- `2648:39` `>`→`>=` in `put_triggers_on_stack`: `ask_order` returns `[0]` for one item without
+  asking.
+- `2709:20` (the guard of `cast_self_x`, "When you cast this spell, ... X", → `false`): the stack
+  context of such an ability reads the spell's X as it resolves (`Game::stack_ctx`), also from
+  the spell's last information once it has left the stack (Old Stickfingers' ruling; Hydroid
+  Krasis countered in `r_p013_resolve_first.rs` gains 2 under the mutant), so the value set as the
+  ability is put on the stack matters only for targets that depend on X, and no "When you cast"
+  ability has those (Oracle scan: Old Stickfingers, Gluttonous Hellkite, Genesis Hydra, Naya
+  Soulbeast, Hydroid Krasis, Prossh, Photon Blast Barrage).
+- `2732:45` `&&`→`||` (`t.saved.is_none() && !x_known` before `choose_before_targets`): that
+  function acts only on an ability whose targets mention X and that pays {X} as it resolves, and
+  the pool's one such ability, Relentless Dead's dies ability, is neither delayed (`saved`) nor
+  one with a known X.
+- `2819:38` `|`→`^` (the resolution count key of a triggered mana ability): bit 62 of a uid is
+  clear, as half 1's `580:42`.
+- `2915:38` (the `AnyOf` fast path of `matched_zone_left` → `false`) and `2944:5`
+  (`names_zone_left` → `true`): the fast path only skips the full computation, which gives the
+  same `false` when no alternative names a leaving.
+
+**Latent, not fixed:**
+
+- M1 (the batch-2 triage's L6; CR 801.7a, 603.10a): the dies cause of "[a creature] dying causes
+  a triggered ability to trigger" copies the other ability's `object` (the card in the
+  graveyard) but not its `lki`, so the range check judges the dead creature by its owner. No
+  pool card: Strict Proctor, Aboleth Spawn and Firebender Ascension name entering or attacking.
+  Fix: copy `info.lki`.
+- M2 (L7): "~ becomes unattached from a permanent" doesn't require the object it left to be a
+  permanent; an Aura (a Curse) with the text would trigger on leaving a player. Only Equipment
+  have it.
+- M3: `delayed_batches::triggered_by_batch` lacks `check_batch_triggers`' special case for
+  `Attacks` amounts (each attack event reports the size of the whole declaration); no card
+  creates a delayed "one or more creatures attack ... that many" ability. (D5 removed the other
+  such amount.)
+- M4 (rest of half 1's L4): `names_only_its_object` keeps conservative limits: an alternative
+  that isn't a combat or damage condition ("enters or attacks") keeps every party of the event,
+  and so does a qualifier other than the two turn conditions (a combat condition under "while
+  saddled", say).
+- M5: compiled referents with no antecedent: the player referent of "the final chapter ability
+  of a Saga you control resolves" (`2325:25`) and of "[a permanent] entering causes a triggered
+  ability to trigger" (`2392:25`) is `TriggerPlayer`; no natural text uses it. They could be
+  `ControllerOf(TriggerSpell)`.
+- Dead code to delete later (four of this half's equivalent survivors): the `main_phases > 1`
+  guard (`1739`), `TriggerStep::Turn` and its `TurnBegan` arm (`1766`), the first-strike
+  exception's second conjunct (`1737`), the catch-all cause arm of `AbilityTriggered`
+  (`2386`).
+- `scripts/mutants.sh` saves one diff per position (`mutants.out/diff/<file>_line_L_col_C.diff`),
+  so when several mutants share a position the saved diff is the last one tested (`1739:94`'s is
+  the caught `>=`, `2427:21`'s the caught `false`). The re-run's matching isn't affected: it
+  compares the saved diff only with today's mutants of the same mutation, whose lines around
+  the change are the same, so the sibling's diff picks the same one. Left as is.
 
 ### replacement.rs (full run)
 
