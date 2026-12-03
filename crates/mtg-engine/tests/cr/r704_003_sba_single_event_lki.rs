@@ -1,7 +1,9 @@
 //! CR 704.3: the state-based actions of one check are performed "simultaneously as a single
 //! event", so a permanent that leaves the battlefield in the check has the last known
-//! information it had before any of them (GI19): not after a player's speed became 1
-//! (704.5aa) or after another permanent was regenerated (701.19) in the same check.
+//! information it had before any of them (CR 704.8: "that permanent's last known
+//! information is derived from the game state before any of those state-based actions were
+//! performed"; GI19): not after a player's speed became 1 (704.5aa) or after another
+//! permanent was regenerated (701.19a) in the same check.
 //! Custom cards: no printed card's characteristics show the difference.
 
 use crate::r105_util::card_from_text;
@@ -23,7 +25,7 @@ fn watcher(t: &mut TestGame) {
 
 #[test]
 fn a_creature_dying_as_its_controllers_speed_starts_has_its_power_from_before() {
-    cr!("704.3", "704.5aa", "704.5g");
+    cr!("704.3", "704.8", "704.5aa", "704.5g");
     // A */2 "Start your engines! ~'s power is equal to your speed." with 2 damage dies in
     // the check that starts P0's speed: its power as it died was 0 (no speed yet), so P0
     // gains no life (not 1).
@@ -64,7 +66,7 @@ fn a_creature_dying_as_its_controllers_speed_starts_has_its_power_from_before() 
 
 #[test]
 fn a_creature_dying_as_another_is_regenerated_has_its_power_from_before() {
-    cr!("704.3", "704.5g", "701.19c");
+    cr!("704.3", "704.8", "704.5g", "701.19a");
     let mut t = TestGame::new(2);
     watcher(&mut t);
     // A 0/1 "As long as this creature is untapped, other creatures you control get +2/+0."

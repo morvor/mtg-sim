@@ -219,10 +219,15 @@ pub const PERMISSION_LINK: u16 = 0x3e00;
 
 /// A static permission and the "When you cast a spell this way" rider of the same block
 /// (Galea, Kindler of Hope): the rider refers to that permission, not to another static
-/// permission of the same source, so the two share a link (a permission's use records
-/// it, `permissions::PermissionUse`). A permission that has a link already (cards exiled
-/// with the source) keeps it and the rider takes it; otherwise both get one of their own,
-/// numbered by the block (`block`).
+/// permission of the same source (CR 607.2h: "If an object has both a static ability and
+/// one or more triggered abilities printed on it in the same paragraph, each of those
+/// triggered abilities is linked to the static ability. Each triggered ability refers only
+/// to actions taken as a result of the static ability."), so the two share a link (a
+/// permission's use records it, `permissions::PermissionUse`). A permission that has a link
+/// already (cards exiled with the source) keeps it and the rider takes it; otherwise both
+/// get one of their own, numbered by the block (`block`), unless the permission or the
+/// rider reads something kept under link 0 (cards linked to the source, a chosen value),
+/// which a new link would lose: then both keep 0, enough for a source with one permission.
 pub(crate) fn link_riders(abilities: &mut [Ability], block: usize) {
     let is_permission = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::PlayPermission(_)))
@@ -239,7 +244,14 @@ pub(crate) fn link_riders(abilities: &mut [Ability], block: usize) {
     let (Some(first), None) = (perms.next(), perms.next()) else {
         return;
     };
+    // Cards linked to the source, a chosen value: kept under the ability's link.
+    let reads_linked = |a: &Ability| {
+        serde_json::to_string(&a.kind).is_ok_and(|j| j.contains("Linked") || j.contains("Chosen"))
+    };
     let link = match first.link {
+        0 if reads_linked(first) || abilities.iter().filter(|a| is_rider(a)).any(reads_linked) => {
+            return
+        }
         0 => PERMISSION_LINK.saturating_add(block as u16),
         l => l,
     };

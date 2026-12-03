@@ -53,8 +53,8 @@ pub enum PermissionKind {
 /// creature spell this way" (CR 400.7h, 400.7i). `way` identifies the effect that gave
 /// an effect's permission (a [`crate::casting::PlayGrant`]); 0 for a static ability's
 /// permission, identified by its source and the ability's `link`, which its "this way"
-/// rider shares (`oracle::patterns::played_this_way::link_riders`), so two static
-/// permissions of one source are told apart.
+/// rider shares (CR 607.2h; `oracle::patterns::played_this_way::link_riders`), so two
+/// static permissions of one source are told apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PermissionUse {
     pub source: Option<ObjectId>,

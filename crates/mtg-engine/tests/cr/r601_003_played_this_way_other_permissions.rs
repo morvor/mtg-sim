@@ -90,12 +90,13 @@ fn enchantment(name: &str, text: &str) -> mtg_engine::card::CardDef {
 }
 
 /// Two static permissions of one source (a custom card: no printed card has two with a
-/// "this way" rider): the rider of the first refers to that permission only, so a creature
-/// spell cast from the graveyard with the second doesn't trigger it, and one cast from the
-/// top of the library with the first does.
+/// "this way" rider): the rider of the first, printed in its paragraph, is linked to it and
+/// refers only to spells cast with it (CR 607.2h, 603.11), so a creature spell cast from the
+/// graveyard with the second doesn't trigger it, and one cast from the top of the library
+/// with the first does.
 #[test]
 fn a_static_permissions_rider_ignores_another_static_permission_of_the_same_source() {
-    cr!("400.7h", "601.3", "603.2");
+    cr!("607.2h", "603.11", "601.3", "603.2");
     let text = "You may cast creature spells from the top of your library. When you cast a creature spell this way, you gain 3 life.\nYou may cast creature spells from your graveyard.";
     let mut t = TestGame::new(2);
     t.custom(

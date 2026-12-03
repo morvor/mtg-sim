@@ -1,7 +1,8 @@
 //! "Each player exiles ..." performed as one simultaneous move (simultaneous.rs, CR 608.2f)
 //! makes the same checks as a single "exile": The Master, Multiplied's "Triggered abilities
 //! you control can't cause you to sacrifice or exile creature tokens you control." stops
-//! the part of it that would exile its controller's creature tokens (CR 701.21a; GI16 L4).
+//! the part of it that would exile its controller's creature tokens (CR 101.2: the "can't"
+//! effect takes precedence; GI16 L4).
 
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -54,7 +55,7 @@ fn soldiers(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn your_triggered_abilitys_each_player_exile_spares_your_creature_tokens() {
-    cr!("701.21a", "608.2f");
+    cr!("101.2", "701.13a", "608.2f");
     ruling!("The Master, Multiplied", "the part of myriad that makes you exile the creature tokens at end of combat is a triggered ability");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Master, Multiplied");

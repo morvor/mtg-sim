@@ -146,7 +146,7 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
         });
         match parsed {
             Some(mut abilities) => {
-                // A static permission and its "this way" rider (CR 400.7h).
+                // A static permission and its "this way" rider (CR 607.2h).
                 patterns::played_this_way::link_riders(&mut abilities, bi);
                 out.abilities.append(&mut abilities)
             }

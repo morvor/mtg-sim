@@ -1082,7 +1082,7 @@ fn plan(
             }
             // As `Game::exec` exiles them: what an earlier part of the effect or the cost
             // moved (CR 400.7j), and not what the spell or ability can't cause its player to
-            // exile (CR 701.21a; The Master, Multiplied).
+            // exile (CR 101.2; The Master, Multiplied).
             let objs: Vec<ObjectId> = objs
                 .into_iter()
                 .filter_map(|o| {
