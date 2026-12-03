@@ -2,7 +2,7 @@
 
 Work item `decisions-brief-1` (brief: `docs/agents/items/decisions-brief-1.md`). This document is
 for the user, and for anyone the user wants to show it to. It changes no engine behavior and no
-decision. Its only change to the register is to the "Rules" fields of 24 provisional entries:
+decision. Its only change to the register is to the "Rules" fields of 25 provisional entries:
 they now quote rulings of their cards that they had missed (listed in "The Rules fields
 corrected", near the end).
 
