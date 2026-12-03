@@ -310,11 +310,14 @@ fn tap_rather_than_pay(a: &Ability) -> Option<Filter> {
         })
 }
 
-/// The untapped permanents matching `f` (relative to `src` and `p`) that `p` could tap.
-fn tappable(g: &Game, p: PlayerId, src: ObjectId, f: &Filter) -> Vec<ObjectId> {
+/// The untapped permanents matching `f` (relative to `src` and `p`) that `p` could tap
+/// rather than pay mana of `cost`: not the source if the cost taps it ({T}).
+fn tappable(g: &Game, p: PlayerId, src: ObjectId, f: &Filter, cost: &Cost) -> Vec<ObjectId> {
     let ctx = Ctx::new(Some(src), p);
+    let taps_source = cost.has_tap();
     g.permanents_controlled_by(p)
         .into_iter()
+        .filter(|o| !(taps_source && *o == src))
         .filter(|o| !g.obj(*o).tapped && g.matches(*o, f, &ctx))
         .collect()
 }
@@ -385,7 +388,8 @@ pub fn activation_payable_otherwise(
     cost: &mut Cost,
 ) {
     if let Some(f) = tap_rather_than_pay(a) {
-        take_mana(cost, tappable(g, p, src, &f).len() as u32);
+        let n = tappable(g, p, src, &f, cost).len() as u32;
+        take_mana(cost, n);
     }
 }
 
@@ -440,7 +444,7 @@ pub fn pay_activation_otherwise(
         return;
     };
     let mana = mana_count(cost);
-    let cands = tappable(g, p, src, &f);
+    let cands = tappable(g, p, src, &f, cost);
     if mana == 0 || cands.is_empty() {
         return;
     }

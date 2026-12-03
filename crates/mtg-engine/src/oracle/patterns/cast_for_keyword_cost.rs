@@ -32,6 +32,13 @@ fn pay_keyword_cost(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(k) = chosen_keyword(prev) else {
         return false;
     };
+    // Only a keyword whose cost is a cost to cast the card from the hand that doesn't
+    // depend on how it was cast: suspend's (CR 702.62a; cast this way it isn't
+    // suspended). An alternative cost keyword such as evoke has rules about being cast
+    // for it that this instruction doesn't give.
+    if k != KeywordKind::Suspend {
+        return false;
+    }
     let want = format!(
         "if you do, pay its {} cost rather than its mana cost",
         k.name().to_lowercase()

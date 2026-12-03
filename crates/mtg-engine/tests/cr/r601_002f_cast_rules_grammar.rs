@@ -5,6 +5,7 @@
 
 use super::r600_common::compile_def;
 use mtg_engine::ability::*;
+use mtg_engine::types::*;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -93,3 +94,215 @@ fn unequal_amounts_dont_parse() {
     assert!(unsupported(&def));
 }
 
+
+/// The kind of every ability of a compiled definition, as text.
+fn kinds(def: &mtg_engine::card::CardDef) -> String {
+    format!("{:?}", def.faces[0].chars.abilities)
+}
+
+#[test]
+fn each_player_cant_cast_spells_sharing_a_color_with_the_last_spell() {
+    cr!("601.3");
+    let def = compiled(
+        "Color Lock",
+        "Enchantment",
+        "Each player can't cast spells that share a color with the spell most recently cast this turn.",
+    );
+    assert!(matches!(
+        rule_of(&def),
+        GameRule::CantCastSharingColorWithLastSpell(PlayerFilter::Any)
+    ));
+    let mut t = TestGame::new(2);
+    t.custom(P1, def, Zone::Battlefield);
+    t.g.recompute();
+    t.lands(P0, "Mountain", 2);
+    let a = t.hand(P0, "Lightning Bolt");
+    let b = t.hand(P0, "Shock");
+    t.cast(P0, a).target(P1).go();
+    t.resolve();
+    assert!(t.cast(P0, b).target(P1).try_go().is_err());
+}
+
+#[test]
+fn you_can_cast_only_two_more_spells_this_turn() {
+    cr!("601.3");
+    let def = compiled(
+        "Two More",
+        "Sorcery",
+        "You can cast only two more spells this turn.",
+    );
+    assert!(kinds(&def).contains("OnlyMoreSpellsThisTurn { n: 2"));
+    let mut t = TestGame::new(2);
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    t.lands(P0, "Mountain", 4);
+    t.cast(P0, s).go();
+    t.resolve();
+    for name in ["Lightning Bolt", "Shock"] {
+        let c = t.hand(P0, name);
+        t.cast(P0, c).target(P1).go();
+        t.resolve();
+    }
+    let c = t.hand(P0, "Lightning Bolt");
+    assert!(t.cast(P0, c).target(P1).try_go().is_err());
+}
+
+#[test]
+fn the_player_with_the_most_permanents_cant_cast_creature_spells() {
+    cr!("601.3");
+    let def = compiled(
+        "Damper",
+        "Artifact",
+        "A player who controls more permanents than each other player can't cast creature spells.",
+    );
+    // Only the casting restriction: lands may still be played.
+    assert!(!kinds(&def).contains("CantPlayLands"));
+    let mut t = TestGame::new(2);
+    t.custom(P1, def, Zone::Battlefield);
+    t.lands(P0, "Forest", 3);
+    let bears = t.hand(P0, "Grizzly Bears");
+    let land = t.hand(P0, "Forest");
+    t.g.recompute();
+    assert!(t.cast(P0, bears).try_go().is_err());
+    assert!(t.play_land(P0, land).is_ok());
+}
+
+#[test]
+fn tapping_only_permanents_you_dont_control() {
+    cr!("605.3a");
+    let def = compiled(
+        "Borrow Mana",
+        "Instant",
+        "Until end of turn, you may tap creatures you don't control for mana. Spend this mana only to cast spells.",
+    );
+    assert!(kinds(&def).contains("TapForManaOthers"));
+    // Permanents you control are yours to tap already: not this rule.
+    let def = compile_def(
+        "Own Mana",
+        "Instant",
+        "{1}",
+        "Until end of turn, you may tap lands you control for mana.",
+    );
+    assert!(!kinds(&def).contains("TapForManaOthers"));
+}
+
+#[test]
+fn artifacts_tapped_rather_than_paying_mana() {
+    cr!("602.1e");
+    let def = compiled(
+        "Clockwork Well",
+        "Artifact",
+        "{2}, {T}: You gain 2 life. For each mana in this ability's activation cost, you may tap an untapped artifact you control rather than pay that mana.",
+    );
+    assert!(kinds(&def).contains("TapRatherThanPayMana"));
+    let mut t = TestGame::new(2);
+    let well = t.custom(P0, def, Zone::Battlefield);
+    let a = t.battlefield(P0, "Ornithopter");
+    let b = t.battlefield(P0, "Ornithopter");
+    t.g.recompute();
+    t.activate(P0, well, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    assert!(t.g.obj(a).tapped && t.g.obj(b).tapped);
+}
+
+#[test]
+fn double_x_only_of_a_triggering_spell() {
+    cr!("107.3m");
+    let def = compiled(
+        "X Doubler",
+        "Enchantment",
+        "Whenever you cast a permanent spell with a mana cost that contains {X}, double the value of X.",
+    );
+    assert!(kinds(&def).contains("double the value of X"));
+    // Not in a spell: there's no triggering spell whose X it would be.
+    let def = compile_def("X Spell", "Instant", "{1}", "Double the value of X.");
+    assert!(unsupported(&def));
+}
+
+#[test]
+fn artifacts_entering_from_exile_are_shuffled_in() {
+    cr!("614.1c");
+    let def = compiled(
+        "No Return",
+        "Instant",
+        "Until end of turn, if one or more artifacts would enter from exile or after being cast from exile, their owners shuffle them into their libraries instead.",
+    );
+    assert!(kinds(&def).contains("CastFrom(Exile)"));
+}
+
+#[test]
+fn cast_a_spell_for_its_suspend_cost_only() {
+    cr!("118.9");
+    let def = compiled(
+        "Time Gate",
+        "Artifact",
+        "{1}, {T}: You may cast a spell with suspend from your hand. If you do, pay its suspend cost rather than its mana cost.",
+    );
+    assert!(kinds(&def).contains("keyword cost:Suspend"));
+    // Evoke's cost comes with rules about being evoked this instruction doesn't give.
+    let def = compile_def(
+        "Evoke Gate",
+        "Artifact",
+        "{1}",
+        "{1}, {T}: You may cast a spell with evoke from your hand. If you do, pay its evoke cost rather than its mana cost.",
+    );
+    assert!(!kinds(&def).contains("keyword cost"));
+}
+
+#[test]
+fn neutral_wordings_of_the_other_casting_patterns_compile() {
+    cr!("601.3");
+    for (name, ty, text, needle) in [
+        (
+            "Graveyard Lich",
+            "Creature — Zombie",
+            "You may cast ~ from your graveyard, but not from anywhere else.",
+            "CastOnlyFromOwn",
+        ),
+        (
+            "Deep Diver",
+            "Creature — Fish",
+            "While you're searching your library, you may cast ~ from your library.",
+            "CastWhileSearching",
+        ),
+        (
+            "Wizard of Both",
+            "Creature — Human Wizard",
+            "Whenever you cast an instant or sorcery spell, you may cast up to one target card of the other type from your graveyard. If a spell cast from your graveyard this way would be put into your graveyard, exile it instead.",
+            "of the other type",
+        ),
+        (
+            "Top Deck",
+            "Artifact",
+            "{3}, {T}: Shuffle your library, then reveal the top card. Until end of turn, for as long as that card remains on top of your library, play with the top card of your library revealed and you may play that card without paying its mana cost.",
+            "while_on_top: true",
+        ),
+        (
+            "Flip Contest",
+            "Sorcery",
+            "Each player exiles the top card of their library. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs.",
+            "ManaValue(Lt",
+        ),
+        (
+            "Ember Bird",
+            "Creature — Bird",
+            "If ~ would die, return it to its owner's hand instead. Until that player's next turn, that player plays with that card revealed in their hand and can't play it.",
+            "RevealedAndUnplayable",
+        ),
+        (
+            "Charged Urn",
+            "Artifact",
+            "{T}: Add {C}. Spend this mana only to cast the last card exiled with ~.",
+            "last card exiled",
+        ),
+        (
+            "Mana Star",
+            "Artifact",
+            "{2}, {T}: For one spell this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost.",
+            "SpendAnyTypeForOneSpell",
+        ),
+    ] {
+        let def = compiled(name, ty, text);
+        assert!(kinds(&def).contains(needle), "{text}: {}", kinds(&def));
+    }
+}
