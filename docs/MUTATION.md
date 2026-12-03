@@ -1005,6 +1005,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | permissions.rs (full run) | 238 | 153 | 74 | 0 | 11 | 67.4% (153/227) | 81.9% (186/227): the 41 survivors not killed are equivalent (three, `514:17`–`516:17`, only since the `attach` fix) |
 | trigger_timing.rs (full run) | 35 | 30 | 4 | 0 | 1 | 88.2% (30/34) | 91.2% (31/34): the 3 survivors not killed are equivalent (`123:13` since the L1 fix) |
 | triggers.rs, half 1 (mutants 1–288 of 576) | 288 | 228 | 53 | 1 | 6 | 81.2% (229/282) | 88.3% (249/282): the 33 survivors not killed are equivalent (`361:24` since the C1 fix; `1245:25`, classified (b) in the triage, was equivalent all along) |
+| triggers.rs, half 2 (mutants 299–586 of 586, and ten of half 1's region never tested) | 298 | 216 | 76 | 2 | 4 | 74.1% (218/294) | 86.1% (253/294): of the 41 survivors not killed, 40 are equivalent (three only since the fixes) and 1 is gone with code a fix removed (87.4%, 257/294, counting the four engine problems among them as killed) |
 | replacement.rs (full run) | 536 | 404 | 112 | 2 | 18 | 78.4% (406/518) | 88.2% (457/518): of the 61 survivors not killed, 55 are equivalent and 6 are gone with code the fixes removed (89.2%, 462/518, counting the five engine problems among them as killed, as for simultaneous.rs) |
 | mana.rs (fresh sample, shard 1/10) | 26 of 256 | 19 | 5 | 0 | 2 | 79.2% (19/24) | 79.2% (19/24): the 3 survivors re-run are equivalent, 2 are gone with code the fix removed (83.3%, 20/24, counting the engine problem among them as killed, as for simultaneous.rs) |
 | sba.rs (fresh sample, shard 1/10) | 17 of 168 | 16 | 1 | 0 | 0 | 94.1% (16/17) | 94.1% (16/17): the survivor re-run is equivalent |
@@ -1820,7 +1821,18 @@ the test passing. Every regression test of a fix fails without the fixes (`git s
 `range.rs` and `triggers.rs`) and passes with them. Tests and fixes: `c78e743`. Line numbers
 below are the run's (`ef540ad`); merges since have moved most of them.
 
-The re-run (`RERUN=1 scripts/mutants.sh triggers`, the 76 survivors and the two timeouts) is pending.
+The re-run (`RERUN=1 scripts/mutants.sh triggers` at `6ea8f51`, the merge of the upstream branch
+on top of the tests and fixes; the 76 survivors and the two timeouts, Dec 3–4, about six hours):
+36 caught, 40 missed, the two timeouts again. The caught are the 34 (b), `1569:25` (D1's test
+kills it: its control, "attacks a player and isn't blocked", keeps the defending player in the
+event, so deleting the field makes it trigger), and the mutant the re-run matched `1594:25` to,
+whose code D5 removed: `1778:25` (the `Draws` arm's `amount`, caught in the first run too; the
+match's diff similarity was exactly 0.50, the threshold below which the script reports a weak
+match), which isn't counted. The 40 missed are the 37 (a) and `1583:25`, `1706:25` and
+`2324:25`, equivalent since D2–D4. Final: **86.1%** (253/294: 216 + 35 caught, 2 timeouts), with
+40 equivalent survivors and one gone with the code D5 removed (87.4%, 257/294, counting the four
+engine problems among the survivors not caught, `1583:25`, `1594:25`, `1706:25` and `2324:25`, as
+killed, as for simultaneous.rs).
 
 **Survivors killed by new tests (b)** (all in `tests/cr/r603_trigger_event_infos.rs` unless
 another file is named; "custom" = compiled text on a custom card, because no pool card has the
@@ -1962,9 +1974,9 @@ wording, as half 1's `162:9` and `1298:40`):
   `that_many_creatures_become_blocked_counts_the_creatures_not_their_blockers` (custom). The
   mutant's code is gone with the fix.
 
-After D1–D4 the survivors `1569:25`, `1583:25`, `1706:25` and `2324:25` are equivalent (the
-fields they delete are cleared or judged by the same player), and `2325:25` is equivalent
-outright.
+After D2–D4 the survivors `1583:25`, `1706:25` and `2324:25` are equivalent (the fields they
+delete are cleared or judged by the same player), and `2325:25` is equivalent outright. `1569:25`
+isn't: D1's test catches it through "attacks a player and isn't blocked", which keeps the player.
 
 **Equivalent (a)**:
 
