@@ -177,6 +177,12 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_static_more(&mut self, name: &str) -> Option<String> {
+        // `player_control.rs` (CR 723).
+        if name == crate::player_control::CONTROL_WHILE_SEARCHING {
+            return Some(
+                "you control your opponents while they're searching their libraries".into(),
+            );
+        }
         // `kw/reveal_first_draw.rs` (CR 701.20a).
         if name == crate::kw::reveal_first_draw::EACH_TURN {
             return Some("reveal the first card you draw each turn".into());
