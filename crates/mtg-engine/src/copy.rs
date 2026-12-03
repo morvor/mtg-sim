@@ -159,6 +159,11 @@ pub fn announce_unchanged_targets(g: &mut Game, copy: ObjectId, before: &[Entity
     }
 }
 
+/// `Event::Custom` name: a copy of an activated or triggered ability was put onto the
+/// stack (CR 707.10); `obj` is the copy, `player` its controller. (A copy of a spell is
+/// reported by `Event::SpellCopied`.)
+pub const ABILITY_COPIED: &str = "ability copied";
+
 /// [`copy_spell`] without announcing the copy's targets: for a caller that changes them
 /// itself afterwards (and then calls [`announce_unchanged_targets`] or announces them).
 pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Option<ObjectId> {
@@ -233,6 +238,15 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
         g.emit(crate::events::Event::SpellCopied {
             spell: id,
             player: controller,
+        });
+    } else {
+        // A copy of an activated or triggered ability is put onto the stack too (CR 707.10):
+        // "whenever a spell or ability is put onto the stack" sees it.
+        g.emit(crate::events::Event::Custom {
+            name: ABILITY_COPIED.into(),
+            player: Some(controller),
+            obj: Some(id),
+            amount: 0,
         });
     }
     Some(id)

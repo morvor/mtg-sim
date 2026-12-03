@@ -686,6 +686,19 @@ impl Renderer<'_> {
     /// [`Sel::ThisTurn`]: the objects of this turn's events ("spells you've cast this
     /// turn", "permanents you've sacrificed this turn").
     pub(crate) fn this_turn_objects(&mut self, c: &TriggerCond) -> Option<String> {
+        // "spells or abilities that caused one or more players to guess or to group cards
+        // or permanents into a pile this turn" (CR 700.3).
+        if let Some((guess, group)) = crate::oracle::patterns::history_piles_guesses::verbs_of(c) {
+            let piles = "group cards or permanents into a pile";
+            let verbs = match (guess, group) {
+                (true, true) => format!("guess or to {piles}"),
+                (true, false) => "guess".to_string(),
+                _ => piles.to_string(),
+            };
+            return Some(format!(
+                "spells or abilities that caused one or more players to {verbs} this turn"
+            ));
+        }
         if let TriggerCond::DealsDamage {
             source,
             to: DamageRecipient::Player(PlayerRel::Any),

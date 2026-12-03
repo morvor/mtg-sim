@@ -1403,6 +1403,12 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect(),
+            Sel::Last(inner) => self
+                .eval_sel(inner, ctx)
+                .into_iter()
+                .last()
+                .into_iter()
+                .collect(),
             Sel::ThisTurn(cond) => {
                 crate::kw::value_results::event_objects_this_turn(self, cond, ctx)
                     .into_iter()

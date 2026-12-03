@@ -1,4 +1,4 @@
-//! The Celestial Toymaker (hand-written, `src/cards/the_celestial_toymaker.rs`).
+//! The Celestial Toymaker (formerly hand-written; compiled by `src/oracle/patterns/history_piles_guesses.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

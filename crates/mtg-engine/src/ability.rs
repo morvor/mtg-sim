@@ -1282,6 +1282,11 @@ pub enum Sel {
     /// game were about ("~ and at least two other creatures attacked this combat"), like
     /// [`Sel::ThisTurn`] (see `history_query.rs`).
     EventsDuring(HistoryWindow, Box<TriggerCond>),
+    /// The last of the selected objects, in the order the selection gives them (the order
+    /// of the events for [`Sel::ThisTurn`]): "the last card you drew this turn" (Jandor's
+    /// Ring), "the last red instant or sorcery spell that dealt damage to you this turn"
+    /// (Suffocation). Nothing if the selection is empty.
+    Last(Box<Sel>),
 }
 
 /// Where an [`Effect::InTurnOrder`] instruction starts.

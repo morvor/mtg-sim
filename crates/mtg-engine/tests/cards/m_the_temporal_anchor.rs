@@ -1,4 +1,4 @@
-//! The Temporal Anchor (hand-written, `src/cards/the_temporal_anchor.rs`).
+//! The Temporal Anchor (formerly hand-written; compiled by `src/oracle/patterns/scry_bottom.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -29,4 +29,17 @@ fn keeping_them_on_top_exiles_nothing() {
     mtg_engine::library::scry(&mut t.g, P0, 1);
     t.resolve_all();
     assert_eq!(t.library_size(P0), 31);
+}
+
+#[test]
+fn an_opponent_scrying_doesnt_trigger_it() {
+    cr!("701.22a", "603.2");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "The Temporal Anchor");
+    let a = t.library_top(P1, "Island");
+    t.answer(P1, DecisionKind::Scry, Answer::Split(vec![], vec![a]));
+    mtg_engine::library::scry(&mut t.g, P1, 1);
+    t.resolve_all();
+    assert_eq!(t.library_size(P1), 31, "the Island is on the bottom, not exiled");
+    assert_eq!(t.library_size(P0), 30);
 }

@@ -1950,6 +1950,10 @@ impl Renderer<'_> {
                 // (`Event::BecameMonarch`, CR 725.1).
                 let vp = if name == "monarch" {
                     "become the monarch".to_string()
+                } else if name == crate::scry_rules::SCRIED_TO_BOTTOM {
+                    // CR 701.22a (`oracle/patterns/scry_bottom.rs`).
+                    let lib = if *who == PlayerRel::You { "your" } else { "their" };
+                    format!("choose to put one or more cards on the bottom of {lib} library while scrying")
                 } else {
                     name.to_string()
                 };
