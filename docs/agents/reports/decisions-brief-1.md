@@ -18,9 +18,10 @@ corrected", near the end).
   the yes/no questions (rows 46–61): *yes* or *no*, or the option named.
 - **Confidence.** *High*: a rule or ruling nearly settles it. *Medium*: the recommended reading
   is the better-supported one. *Low*: the sources are close to evenly split.
-- **Rows 1–45** are the 45 provisional entries of the interpretation register
+- **Rows 1–45 and row 62** are the 46 provisional entries of the interpretation register
   (`docs/interpretations/*.md`). Each one is something the engine already does and that a
-  reasonable judge could rule the other way. **Rows 46–61** are the other open questions.
+  reasonable judge could rule the other way. **Rows 46–61** are the other open questions. Row 62
+  landed (from work item gaps-fixes-3) while this brief was being reviewed, so it comes last.
 - **Where each recommendation comes from** is said in its section: the register entry itself,
   the report or item that wrote it (`docs/agents/reports/`, `docs/agents/items/`), or "this
   brief" when the sources give no leaning and the brief adds its own.
@@ -109,6 +110,7 @@ corrected", near the end).
 | 59 | Reword the mutation criterion (C5) to count only mutants that aren't equivalent? | yes | high |
 | 60 | D2: review the ruling discrepancy log and report to Wizards | keep it for the end, as decided | high |
 | 61 | The "Revisit later" list | no action now; revisit before "done" | high |
+| 62 | `grand-melee-departed-turn-as-the-marker-passes`: in Grand Melee, a departed player's next turn "would have begun" as a turn marker passes their seat (or once another marker stops making them wait), not only when the marker's new holder starts? | keep | medium |
 
 ## Part 1: the 45 provisional register entries
 
@@ -2790,7 +2792,73 @@ are in `docs/agents/finish-line-plan.md` §5 and `docs/DECISIONS.md` ("Revisit l
 row 55). Confidence: high.** Rows 14 and 22 of this brief touch two of them (Ixidron's entering
 effects; counter modifiers on an entering permanent).
 
-## The Rules fields corrected (24 of the 45 entries)
+## Part 3: the entry that landed during the review (row 62)
+
+#### 62. `grand-melee-departed-turn-as-the-marker-passes`
+
+**Question.** Grand Melee is the variant for ten or more players in which several players take their
+turns at the same time; a turn marker marks each turn being taken (CR 807.4). When a turn ends, its
+marker passes to the next player on the left who is still in the game, over the seats of players who
+have left. A player who has left still has effects lasting "until your next turn" (Mass Diminish,
+Teferi's Protection): they last until that turn "would have begun" (800.4m). In Grand Melee, when is
+that: as the marker passes over the departed player's seat, or only when the player who takes the
+marker begins their turn, which may have to wait for another marker (807.4d)?
+
+**The engine now.** As the marker passes over their seat, if they could have begun their turn then (no
+other turn marker held within the three seats to their left). Otherwise as soon as none is: when the
+player four seats to their left takes the other marker (807.4d), which is no later than the new holder
+of the marker begins their turn. Their phased-out permanents phase in during the untap step of that
+marker's next turn, close to but not exactly 702.26n's "next untap step" (a known approximation, listed
+for gaps-fixes-4).
+
+**The alternatives.** (1) Only as the marker's new holder begins their turn (the engine before
+gaps-fixes-3): the effects can outlast the moment the turn would have begun by that player's whole
+wait. (2) No further turns at all for a departed player, since the marker never comes to them: their
+effects would last forever, which 800.4m rules out.
+
+**Rules.**
+
+> CR 807.4c: "After a player ends their turn, that player passes the turn marker to the player on their left. If a player with a turn marker leaves the game during their turn, the player to their left takes the turn marker after that turn ends. If a player with a turn marker leaves the game before their turn begins, the player to their left takes the turn marker immediately."
+>
+> CR 807.4d: "A player who receives a turn marker can’t begin their turn if any player in the three seats to their left has a turn marker. If this is the case, that player waits until the player four seats to their left takes the other turn marker."
+>
+> CR 800.4m: "When a player leaves the game, any continuous effects with durations that last until that player’s next turn or until a specific point in that turn will last until that turn would have begun. They neither expire immediately nor last indefinitely."
+>
+> CR 800.4k: "If a player who has left the game would begin a turn, that turn doesn’t begin."
+>
+> CR 800.4i: "If an effect requires information from the game about actions players have taken during their “last turn,” it can find the actions that were taken by a player who has left the game only until that player’s next turn after leaving the game would have begun."
+>
+> CR 702.26n: "If a phased-out permanent phased out under the control of a player who has left the game, that permanent phases in during the next untap step after that player’s next turn would have begun."
+
+**Rulings.** None speaks of Grand Melee's turn markers: the only rulings that name Grand Melee (Blood
+Tyrant's and Elbrus, the Binding Blade's) are about winning the game under the limited range of
+influence option, and the card named Grand Melee has none. On a departed player's next turn (about
+twenty other cards have rulings in nearly the same words; none of them speaks of Grand Melee):
+
+> Mass Diminish (2019-08-23): "In a multiplayer game, if you leave the game after Mass Diminish resolves but before your next turn begins, its effect lasts until your next turn would have begun. It neither expires immediately nor lasts indefinitely."
+>
+> Blink Dog (2021-07-23): "If an opponent gains control of your Blink Dog, activates its Teleport ability, and the duration of the control-change effect expires before it phases in, Blink Dog phases in under your control as that opponent's next untap step begins. If they leave the game before their next untap step, Blink Dog phases in as the next untap step begins after their turn would have begun."
+>
+> Teferi's Protection (2017-08-25): "If you gain control of another player's permanent and it phases out, if the duration of the control-change effect expires before it phases in, that permanent phases in under that other player's control as your next untap step begins. If you leave the game before your next untap step, it phases in as the next untap step begins after your turn would have begun."
+
+(Teferi's Protection's was missing from the entry, which names the card in its Affects; added by this
+brief's review. Its other rulings are about phasing, protection from everything and a life total that
+can't change; one of them ("If your untap step is somehow skipped as your next turn begins, ...") has
+its "until your next turn" end as that turn begins while its permanents phase in at the next untap step
+the player actually has, as 702.26n separates the two for a departed player. Blink Dog's seven others
+are about phasing; Mass Diminish's eleven others are about its power and toughness and flashback.)
+
+**Recommendation: keep. Confidence: medium.** 800.4m asks when the turn "would have begun" had the
+player stayed in their seat; the marker would then have come to them, and 807.4d alone says whether
+they begin at once or wait. It is row 13's reading (the turn that would have begun had they stayed)
+applied to Grand Melee's markers. Source: the entry's Why; registered by gaps-fixes-3, whose review
+added the waiting case and gave no other leaning.
+
+**Cards affected.** Grand Melee games in which a player leaves with an effect lasting until their next
+turn or a point in it (Mass Diminish, Teferi's Protection), with permanents phased out under them, or
+with "last turn" information about them.
+
+## The Rules fields corrected (25 of the 46 entries)
 
 **How they were found.** `python3 scripts/check_brief_quotes.py rules-fields` lists, for every
 provisional entry, the cards it names anywhere in its text and every ruling of those cards (all
@@ -2801,10 +2869,10 @@ missing here:)". No Decision, Status or other field was changed, except that one
 Rules field said the cards' rulings "say nothing more about it", which was no longer true; it now names
 the six rulings that were missing. Rulings about other parts of a card (its other abilities, Two-Headed Giant,
 foretell, kicker and the like) were not added; the sections above say what they are about. The review
-of this item added two more, each after a marker beginning "(Added by the review of work item
+of this item added three more, each after a marker beginning "(Added by the review of work item
 decisions-brief-1, Dec 3, which found it missing here:": Solemnity's ruling on cumulative upkeep (row
-9) and Chatterfang's (row 21), a card the entry names only as "Chatterfang", which the script's name
-search doesn't find.
+9), Chatterfang's (row 21), a card the entry names only as "Chatterfang", which the script's name
+search doesn't find, and Teferi's Protection's (row 62, the entry that landed during the review).
 
 | Row | Entry | Rulings added | Cards (dates) |
 |---:|---|---:|---|
@@ -2832,8 +2900,9 @@ search doesn't find.
 | 42 | `legend-rule-groups-shared-names-transitively` | 3 | Kamahl, Pit Fighter (2004-10-04); Pia Nalaar (2016-09-20); Oath of Nissa (2016-01-22) |
 | 43 | `aura-equipment-legal-as-each-subtype` | 3 | March of the Machines (2004-12-01); Dance of the Dead (2008-04-01); Spellweaver Volute (2007-05-01) |
 | 45 | `shuffle-instead-shuffled-by-the-owner` | 2 | Green Sun's Zenith (2016-06-08) ×2 |
+| 62 | `grand-melee-departed-turn-as-the-marker-passes` | 1 | Teferi's Protection (2017-08-25) (by the review) |
 
-69 rulings in all (67 by the item, 2 by its review). Also corrected, in the same entries: two quotations that weren't word for word
+70 rulings in all (67 by the item, 3 by its review). Also corrected, in the same entries: two quotations that weren't word for word
 (row 34's Paradox Haze ruling and row 37's Lagrella ruling had their inner quote marks written with
 backslashes), and two quoted rulings that had no date (row 33's Elesh Norn ruling, 2023-02-04; row
 32's Norn's Decree ruling, 2023-02-04, quoted there from the release notes).
@@ -2844,8 +2913,10 @@ alternative A), row 39 (Golden Guardian's "if it dies for any reason in that tur
 alternative), row 29 (Gitaxian Probe's ruling that the way of paying a Phyrexian symbol is chosen with
 the modes, before the total cost), row 13 (Magosi's "The turn you skip is the next one you would
 take") and row 11 (Soulfire Eruption's ruling, the source of 608.2f's own example, ordering a
-per-object process by APNAP). Several others were already cited in the entries' Why lines but not
-quoted (rows 9, 32, 42, 45).
+per-object process by APNAP). The review adds row 9 (Solemnity's ruling that a counter that can't be
+put is skipped and the rest of the instruction goes on, the alternative's mechanism, though with no
+creature to choose). Several others were already cited in the entries' Why lines but not quoted
+(rows 9, 32, 42, 45).
 
 **The 21 entries left unchanged**, where every unquoted ruling of the named cards is about something
 else: rows 2, 7, 8, 10, 12, 14, 17, 18, 19, 20, 22, 23, 24, 27, 28, 30, 31, 35, 36, 40 and 44 (rows
@@ -2864,21 +2935,24 @@ Whitespace runs (including markdown line wraps) count as one space; nothing else
 result on the final text of this brief:
 
 ```
-514 quotations checked (cr 153, file 43, oracle 60, register 20, ruling 238); 0 problems
+523 quotations checked (cr 159, file 43, oracle 60, register 20, ruling 241); 0 problems
 ```
 
 (No quotation of this brief leaves text out: each is a whole rule, ruling, Oracle text or passage, or
-a run of words found whole in it; every ruling is quoted whole.) The 24 corrected Rules fields were
-checked the same way after the edit: each of the 69 added rulings is found word for word, with its
+a run of words found whole in it; every ruling is quoted whole.) The 25 corrected Rules fields were
+checked the same way after the edit: each of the 70 added rulings is found word for word, with its
 date, in `data/rulings.jsonl.gz`, and `rules-fields` marks each one as quoted (all but Chatterfang's,
 whose card it doesn't find). `cargo test -p mtg-data` and `mtg-tools interpretations --check` pass.
 
 ## Entries that landed while this brief was written
 
-None. Before finishing, this item ran `git fetch -q origin claude/mtg-rules-engine-lkr27h && git
-merge --no-edit origin/claude/mtg-rules-engine-lkr27h` (Dec 3). The main branch had not moved since
-the item was filed (it was still at ef9e682c, "items: decisions-brief-1"), so the merge brought
-nothing. The register still has 263 entries, 45 of them provisional, and all 45 are above.
+One. When the item was written, the main branch had not moved since the item was filed (it was still
+at ef9e682c, "items: decisions-brief-1"), and the register had 263 entries, 45 of them provisional.
+When its review merged the main branch again (Dec 3), work item gaps-fixes-3 had landed with two
+entries: `keyword-cost-instruction-casts-that-way` (decided) and
+`grand-melee-departed-turn-as-the-marker-passes` (provisional), which is row 62. The register now has
+265 entries, 46 of them provisional, and all 46 are above. None of the 45 entries in rows 1–45
+changed in that merge.
 
 Sessions still running as this brief was written (compile-manual-procedures,
 compile-manual-triggers-memory-2, gaps-fixes-3 and the mutation runs) may add provisional entries
@@ -2891,14 +2965,15 @@ entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional e
 **What the review checked.**
 - Completeness: `mtg-tools interpretations --check` (263 entries, 45 provisional, 0 problems)
   against the table: the 45 provisional entries are rows 1–45, and every other question the item
-  lists is one of rows 46–61.
+  lists is one of rows 46–61. After merging the main branch (265 entries, 46 provisional, 0
+  problems), the one new provisional entry is row 62, written and checked the same way.
 - Each section's "the engine now", alternatives, source and registrant against the entry's
   Decision, Alternatives and Why, the item reports and the commit that added the entry.
 - The quotations: the script read, run again, and tried on a corrupted copy of the brief (a changed
   word, date, rule number, quote mark, Oracle word, register field and report passage: each caught).
   Two ways it could pass a quote it shouldn't were closed: a quote naming the checked file itself as
   its source, and a quote cut with "..." into a few short words. A second checker, written apart
-  from the script and allowing no "...", agrees: 514 quotations, every ruling quoted whole. The 69
+  from the script and allowing no "...", agrees: 523 quotations, every ruling quoted whole. The 70
   rulings added to the register were checked by text and date the same way.
 - Missing rulings: every ruling of every card each section names, read against its question, and
   every "has none" or "no ruling" claim checked against the data (no ruling for Otherworldly Escort,
@@ -2906,7 +2981,7 @@ entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional e
   Zethi, Invasion of Belenon, Sacred Boon, Scars of the Veteran, Johan, Bestial Menace, Make Your
   Mark, Hunted Wumpus or Tempting Wurm; no other card has Titania's Song's wording; no ruling names a
   range of influence together with a battle or a protector).
-- The register: only "- Rules:" lines changed (24), by additions, but for row 5's one sentence and
+- The register: only "- Rules:" lines changed (25), by additions, but for row 5's one sentence and
   the four quotes made word for word.
 - Your standing policies: no row turns on "an opponent chooses", on a ruling older than battles or
   than the Dominaria Oracle changes, or on a ruling contradicting its card's Oracle text.
@@ -2916,8 +2991,9 @@ entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional e
    reading; the section now says the lean is this brief's and quotes the engine's argument and the
    review's.
 2. Rows 6 (menace), 52, 56 and 57 gave no source; they now say whose recommendation it is.
-3. Rulings: Solemnity's cumulative upkeep ruling (row 9, the nearest one for the alternative) and
-   Chatterfang's (row 21) were missing from both the brief and the entries, and are added to both;
+3. Rulings: Solemnity's cumulative upkeep ruling (row 9, the nearest one for the alternative),
+   Chatterfang's (row 21) and Teferi's Protection's (row 62) were missing from both the brief and the
+   entries, and are added to both;
    Divergent Transformations' ruling on triggers (row 11) and Danitha's second ruling (row 43), in the
    entries already, are now quoted here too.
 4. Notes on the "other rulings" that said the wrong thing: row 1 (one of The Master's is about power
@@ -2925,3 +3001,5 @@ entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional e
    39 (Golden Guardian's); rows 9 and 21 now summarize every card's other rulings.
 5. The script: the two loopholes above closed; its help says that a card named only in part is not
    found by `rules-fields`.
+6. Row 62 (`grand-melee-departed-turn-as-the-marker-passes`, from gaps-fixes-3) added to the table and
+   as Part 3; every ruling that names Grand Melee or a departed player's next turn was searched for.
