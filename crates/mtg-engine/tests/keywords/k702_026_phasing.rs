@@ -524,6 +524,35 @@ fn phased_out_under_a_player_who_left_the_game() {
 }
 
 #[test]
+fn phased_out_under_a_player_whose_extra_turn_would_have_begun() {
+    cr!("702.26n", "800.4k", "500.7");
+    ruling!(
+        "Spectral Adversary",
+        "If they leave the game before their next untap step, it phases in as the next untap step begins after their turn would have begun"
+    );
+    // P2 steals P0's Gray Ogre and phases it out. In P0's turn, P0 gives P2 an extra turn
+    // (Time Warp: "Target player takes an extra turn after this one."), and P2 leaves the
+    // game. P2's next turn was that extra turn, which would have begun after P0's turn: the
+    // Ogre phases in during the next untap step after that, P1's.
+    let mut t = TestGame::new(3);
+    let ogre = t.battlefield(P0, "Gray Ogre");
+    steal(&mut t, P2, ogre);
+    ripple(&mut t, P2, ogre);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Island", 5);
+    let warp = t.hand(P0, "Time Warp");
+    t.cast(P0, warp).target(P2).go();
+    t.resolve();
+    t.g.player_loses(P2);
+    t.g.recompute();
+    assert_eq!(t.obj_now(ogre).controller, P0);
+    assert!(phased_out(&t, ogre));
+    next_turn(&mut t, P1);
+    assert!(!phased_out(&t, ogre));
+    assert_eq!(t.obj_now(ogre).controller, P0);
+}
+
+#[test]
 fn multiple_instances_of_phasing_are_redundant() {
     cr!("702.26p");
     let def = custom_card(
