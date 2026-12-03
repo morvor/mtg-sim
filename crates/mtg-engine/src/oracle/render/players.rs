@@ -984,6 +984,7 @@ impl Renderer<'_> {
                 ),
             },
             Sel::LinkedNotedLastKnown => decline("those sacrificed as ~it entered".into(), case),
+            Sel::NotedCard => decline("the card with the noted name".into(), case),
             Sel::Before(inner) => self.sel(inner, case),
             // "a card spliced onto that spell" (Minamo's Meddling).
             Sel::SplicedOnto(spell) => {

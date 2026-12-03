@@ -125,6 +125,39 @@ pub fn token_characteristics_in(
         chars.power = Some(g.eval_value(&pt.0, ctx) as i32);
         chars.toughness = Some(g.eval_value(&pt.1, ctx) as i32);
     }
+    // "a ... token with ... all triggered abilities of the exiled cards": a grant from
+    // the creating effect's own objects (a variable of the resolving effect) is part of
+    // the token's definition, those abilities as the objects have them now (CR 111.3;
+    // `patterns/token_abilities_of_exiled.rs`).
+    let mut abilities = Vec::with_capacity(chars.abilities.len());
+    for a in std::mem::take(&mut chars.abilities) {
+        let from = match &a.kind {
+            AbilityKind::Static(StaticAbility {
+                effect:
+                    StaticEffect::Continuous {
+                        affected: Filter::Source,
+                        mods,
+                    },
+                condition: None,
+                ..
+            }) => match mods.as_slice() {
+                [Modification::AddAbilitiesOf { from, which, .. }] if of_effect_vars(from) => {
+                    Some((from.clone(), which.clone()))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        match from {
+            Some((from, which)) => {
+                for o in g.eval_sel_objects(&from, ctx) {
+                    abilities.extend(crate::ability_grants::gained_from(g, &which, o));
+                }
+            }
+            None => abilities.push(a),
+        }
+    }
+    chars.abilities = abilities;
     chars
 }
 
@@ -236,4 +269,15 @@ pub fn enter_with_counters(
     let prev = std::mem::replace(&mut g.token_counters, with);
     g.exec(effect, ctx);
     g.token_counters = prev;
+}
+
+/// Whether `s` selects only among the resolving effect's variables (objects the effect or
+/// its cost moved), which exist only as the effect resolves.
+fn of_effect_vars(s: &Sel) -> bool {
+    match s {
+        Sel::Var(_) => true,
+        Sel::Union(v) => v.iter().all(of_effect_vars),
+        Sel::Matching(s, _) => of_effect_vars(s),
+        _ => false,
+    }
 }

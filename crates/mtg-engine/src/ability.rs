@@ -413,6 +413,7 @@ pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
             }
             TriggerCond::ThisTurn(t)
             | TriggerCond::UntilYourNextTurn(t)
+            | TriggerCond::ForRestOfGame(t)
             | TriggerCond::ThisCombat(t)
             | TriggerCond::ForAsLongAs(t, _)
             | TriggerCond::Where { trigger: t, .. } => from_mana_ability(t),
@@ -474,6 +475,11 @@ pub struct StaticAbility {
     /// that applies only while its source still applies to the spell (CR 611.3a-b).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_cast: bool,
+    /// "If ~ leaves the battlefield, this effect continues until end of turn" (Titania's
+    /// Song): as the source leaves the battlefield, its continuous effect goes on for this
+    /// long for the objects it was affecting (see `kw/lingering_statics.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lingers: Option<Duration>,
 }
 
 impl StaticAbility {
@@ -484,6 +490,7 @@ impl StaticAbility {
             zone: FunctionZone::Battlefield,
             is_cda: false,
             as_cast: false,
+            lingers: None,
         }
     }
 }
@@ -1275,6 +1282,11 @@ pub enum Sel {
     /// CR 607.1, 607.2e): "the last chosen card" (Koh, the Face Stealer). An object that
     /// has since changed zones is a new object the note doesn't find (CR 400.7).
     LinkedNoted,
+    /// "the card with the noted name" (Magar of the Magic Strings): the card a "note the
+    /// name of [card] and put it onto the battlefield" instruction noted, that became the
+    /// source, as it last existed where it was noted (CR 707.14; `linked_notes.rs`,
+    /// [`crate::linked_notes::NOTED_CARDS`]).
+    NotedCard,
     /// The objects the linked abilities of the source noted, as they last existed, even if
     /// they have since changed zones (last known information, CR 608.2h): "~'s power and
     /// toughness are each equal to the number of Forests sacrificed as it entered" (Wood
@@ -2589,6 +2601,9 @@ pub enum Modification {
     /// "is every creature type" (changeling, CR 702.73).
     AllCreatureTypes,
     RemoveAllCreatureTypes,
+    /// "has the creature types of [object]" (Duplicant): its creature types are replaced
+    /// by those the selected object has now (every creature type if it has them all).
+    CreatureTypesOf(Box<Sel>),
     /// Lands become a basic land type, losing other land types (CR 305.7).
     SetBasicLandType(Vec<Subtype>),
     /// "is the chosen type in addition to its other types": adds the creature type or
@@ -2735,6 +2750,7 @@ impl Modification {
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
+            | CreatureTypesOf(_)
             | SetBasicLandType(_)
             | AddChosenType
             | SetChosenBasicLandType => Layer::L4Type,
@@ -5040,6 +5056,11 @@ pub enum TriggerCond {
     /// next turn, whenever …", CR 603.7b): removed as that turn begins, even if its untap
     /// step is skipped.
     UntilYourNextTurn(Box<TriggerCond>),
+    /// A delayed triggered ability that triggers each time for the rest of the game ("at the
+    /// beginning of each of your upkeeps for the rest of the game, ...", Cyclopean Tomb;
+    /// CR 603.7b: its stated duration). [`Effect::DelayedTrigger`] creates it with the
+    /// inner condition, lasting for the rest of the game.
+    ForRestOfGame(Box<TriggerCond>),
     /// A delayed triggered ability that lasts for as long as the condition holds ("For as
     /// long as ~ remains tapped, ... at the beginning of each of your draw steps, ...",
     /// Giant Oyster; CR 603.7b, 611.2b): it's removed for good once the condition is false

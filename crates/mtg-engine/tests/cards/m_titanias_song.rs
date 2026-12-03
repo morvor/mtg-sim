@@ -1,4 +1,5 @@
-//! Titania's Song (hand-written, `src/cards/titanias_song.rs`): noncreature artifacts lose
+//! Titania's Song (formerly hand-written; compiled by `src/oracle/patterns/lingering_statics.rs`,
+//! rules in `src/kw/lingering_statics.rs`): noncreature artifacts lose
 //! all abilities and are artifact creatures with P/T equal to their mana value; when it
 //! leaves the battlefield the effect continues until end of turn.
 

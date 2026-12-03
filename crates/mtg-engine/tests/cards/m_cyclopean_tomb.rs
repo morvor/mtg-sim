@@ -1,4 +1,5 @@
-//! Cyclopean Tomb (hand-written, `src/cards/cyclopean_tomb.rs`): once it's put into a
+//! Cyclopean Tomb (formerly hand-written; compiled by
+//! `src/oracle/patterns/counters_with_source.rs`): once it's put into a
 //! graveyard, at the beginning of each of its controller's upkeeps for the rest of the
 //! game, all mire counters are removed from one land the Tomb put a mire counter on.
 

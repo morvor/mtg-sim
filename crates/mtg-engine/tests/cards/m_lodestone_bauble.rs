@@ -187,3 +187,55 @@ fn its_controller_arranges_the_cards_on_the_players_library() {
     }
     assert_ne!(tops[0], tops[1]);
 }
+
+#[test]
+fn the_default_player_has_the_most_cards_the_targets_filter_allows() {
+    interp!("player-chosen-before-targets");
+    cr!("601.2c");
+    // The same wording with creature cards: with no answer, the player with the most
+    // creature cards in their graveyard (P1) is chosen, not the one with the most basic
+    // land cards (P0), and the targets are announced among P1's creature cards.
+    let text = "{1}, {T}: Put up to two target creature cards from a player's graveyard on top of their library in any order. That player draws a card at the beginning of the next turn's upkeep.";
+    let tl = mtg_engine::types::TypeLine::parse("Artifact");
+    let ctx = mtg_engine::oracle::CompileContext {
+        card_name: "Relic",
+        full_name: "Relic",
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = mtg_engine::oracle::compile(text, &ctx);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
+    let def = mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
+        name: "Relic".into(),
+        card_types: tl.card_types,
+        abilities: compiled.abilities,
+        rules_text: std::sync::Arc::from(text),
+        ..Default::default()
+    });
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Plains", 1);
+    let relic = t.custom(P0, def, Zone::Battlefield);
+    for _ in 0..3 {
+        t.graveyard(P0, "Plains");
+    }
+    let mine = t.graveyard(P0, "Grizzly Bears");
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    let giant = t.graveyard(P1, "Hill Giant");
+    t.activate(P0, relic, 0, &[]).unwrap();
+    let (players, targets) = offered(&t);
+    assert_eq!(players.first(), Some(&Entity::Player(P1)), "{players:?}");
+    assert!(
+        targets.contains(&Entity::Object(bears)) && targets.contains(&Entity::Object(giant)),
+        "{targets:?}"
+    );
+    assert!(!targets.contains(&Entity::Object(mine)), "{targets:?}");
+}

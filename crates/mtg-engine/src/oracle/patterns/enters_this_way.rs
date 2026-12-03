@@ -3,7 +3,9 @@
 //! triggered ability (CR 603.7) set up as the exile instruction resolves, for the cards it
 //! exiled coming back to the battlefield under your control (CR 610.3c: they return under
 //! their owners' control; Lagrella's rulings: "This way refers to cards entering the
-//! battlefield as a result of Lagrella leaving the battlefield"). Like any delayed
+//! battlefield as a result of Lagrella leaving the battlefield": the "until" effect's
+//! return, `kw/until_returns.rs`, not another effect putting one of those cards onto the
+//! battlefield). Like any delayed
 //! triggered ability without a stated duration, it triggers only once (CR 603.7b).
 
 use super::FollowupPattern;
@@ -23,9 +25,14 @@ pub fn enters_this_way() -> TriggerCond {
             from: Some(ZoneKind::Exile),
             to: Some(ZoneKind::Battlefield),
         }),
+        // One of the cards exiled this way that the "until" effect returned (not another
+        // effect putting it onto the battlefield, see `kw/until_returns.rs`).
         cond: Condition::SelMatches(
             Sel::TriggerLki,
-            Filter::In(Box::new(Sel::Var(EXILED_THIS_WAY))),
+            Filter::And(vec![
+                Filter::In(Box::new(Sel::Var(EXILED_THIS_WAY))),
+                Filter::Custom(crate::until::RETURNED_BY_UNTIL.into()),
+            ]),
         ),
     }
 }

@@ -1916,6 +1916,18 @@ impl Renderer<'_> {
             (_, Some(PlayerRel::NotYou)) if s.ends_with(" you control") => {
                 s.push_str(" {alt:but don't own|you don't own}");
             }
+            // "each land you control that player owns" or "each land they own that you
+            // control" (Herald of Leshrac): the owner said either side of the controller.
+            (_, Some(o))
+                if !ctrl.is_empty()
+                    && s.ends_with(ctrl.as_str())
+                    && matches!(o, PlayerRel::Iterated) =>
+            {
+                let c = ctrl.trim_start().to_string();
+                s.truncate(s.len() - ctrl.len());
+                let own = self.owns_phrase(o);
+                s.push_str(&format!(" {{alt:{c} {own}|they own that {c}}}"));
+            }
             (_, Some(o)) => {
                 s.push(' ');
                 s.push_str(&self.owns_phrase(o));

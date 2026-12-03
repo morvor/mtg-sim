@@ -198,6 +198,10 @@ impl Renderer<'_> {
                 )
             }
             Effect::LoseLife { who, n } => {
+                // "loses 2 life for each ..." (`life_for_each.rs`).
+                if let Some(s) = self.life_for_each("lose", n) {
+                    return Some((who.clone(), s, true));
+                }
                 let (a, w) = self.amount(n);
                 (
                     who.clone(),
@@ -1077,6 +1081,13 @@ impl Renderer<'_> {
             }
             Effect::AsPlayer { who, effect } => {
                 let w = self.player(who, Case::Subj);
+                // "At the beginning of enchanted player's upkeep, they lose 1 life" / "...,
+                // that player loses 1 life".
+                let w = if w == "that player" && matches!(who, PlayerRef::ActivePlayer) {
+                    "{alt:that player|they}".to_string()
+                } else {
+                    w
+                };
                 // Performed as that player: "you" in the instruction is that player
                 // ("target player loses 4 life").
                 let saved = std::mem::replace(&mut self.in_as_player, true);
@@ -3123,6 +3134,10 @@ impl Renderer<'_> {
                         }
                     }
                 }
+                // "attach it to a player": one its controller chooses (`r303_auras.rs`).
+                if matches!(to, Sel::Players(PlayerRef::EachPlayer)) {
+                    return format!("attach {w} to a player");
+                }
                 // "attach target Equipment to it": "it" isn't the object being attached.
                 let saved = self.other_salient;
                 if matches!(to, Sel::This) && !matches!(what, Sel::This) {
@@ -5163,6 +5178,16 @@ impl Renderer<'_> {
                 continue;
             }
             if let Some((s, used)) = self.guess_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
+            if let Some((s, used)) = self.noted_name_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
+            if let Some((s, used)) = self.piles_seq(&v[i..]) {
                 parts.push(s);
                 i += used;
                 continue;
@@ -8544,6 +8569,14 @@ impl Renderer<'_> {
         for a in &spec.abilities {
             match &a.kind {
                 AbilityKind::Keyword(k) => kws.push(self.keyword_lower(k)),
+                // "all triggered abilities of the exiled cards"
+                // (`patterns/token_abilities_of_exiled.rs`).
+                _ if crate::oracle::patterns::token_abilities_of_exiled::is_abilities_of_exiled(
+                    a,
+                ) =>
+                {
+                    kws.push("all triggered abilities of the exiled cards".into())
+                }
                 // The characteristic-defining ability the changeling keyword implies.
                 _ if changeling && super::is_changeling_cda(a) => {}
                 _ => {
@@ -9147,6 +9180,10 @@ impl Renderer<'_> {
                     if mods.iter().any(|m| matches!(m, Modification::AddChosenType)) => {}
                 Modification::RemoveAllCreatureTypes => {
                     parts.push("loses all creature types".into())
+                }
+                Modification::CreatureTypesOf(sel) => {
+                    let w = self.sel(sel, Case::Obj);
+                    parts.push(format!("has the creature types of {w}"))
                 }
                 Modification::SetBasicLandType(s) => {
                     becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
