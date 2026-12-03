@@ -30,6 +30,64 @@ impl Renderer<'_> {
         None
     }
 
+    /// The replacement effect, if it's one this module words: "If ~ would untap during
+    /// your untap step, [instructions] instead. If you do, [instructions]."
+    /// (`oracle/patterns/untap_instead_if_you_do.rs`), "If [a permanent] would untap during
+    /// its controller's untap step, [instructions] instead." (`replacements_5`).
+    pub(crate) fn triggers_memory_replacement(&mut self, def: &ReplacementDef) -> Option<String> {
+        let (ReplacementEvent::UntapDuringUntapStep(f), ReplacementAction::Instead(e)) =
+            (&def.event, &def.action)
+        else {
+            return None;
+        };
+        let saved = self.other_salient;
+        // "it" in the instructions is the permanent (another one than the source, unless
+        // it's the source itself).
+        self.other_salient = !matches!(f, Filter::Source);
+        let out = if matches!(f, Filter::Source) {
+            let me = self.me();
+            match e.as_ref() {
+                Effect::Seq(v) => match v.as_slice() {
+                    [first, Effect::If {
+                        cond: Condition::PrevHappened,
+                        then,
+                        otherwise,
+                    }] if matches!(otherwise.as_ref(), Effect::Noop) => {
+                        let a = self.effect(first);
+                        let b = self.effect(then);
+                        Some(format!(
+                            "if {me} would untap during your untap step, {a} instead. If you do, {b}"
+                        ))
+                    }
+                    _ => None,
+                },
+                e => {
+                    let a = self.effect(e);
+                    Some(format!(
+                        "if {me} would untap during your untap step, {a} instead"
+                    ))
+                }
+            }
+        } else {
+            let f = match f {
+                Filter::And(v) => Filter::and(
+                    v.iter()
+                        .filter(|x| !matches!(x, Filter::Permanent))
+                        .cloned()
+                        .collect(),
+                ),
+                other => other.clone(),
+            };
+            let n = self.noun_det(&f, super::nouns::Det::A);
+            let a = self.effect(e);
+            Some(format!(
+                "if {n} would untap during its controller's untap step, {a} instead"
+            ))
+        };
+        self.other_salient = saved;
+        out
+    }
+
     /// The instruction, if it's one this module words.
     pub(crate) fn triggers_memory_effect(&mut self, e: &Effect) -> Option<String> {
         // "If it doesn't have \"[ability],\" it gains that ability."

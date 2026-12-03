@@ -3220,6 +3220,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_replacement(def) {
             return s;
         }
+        if let Some(s) = self.triggers_memory_replacement(def) {
+            return s;
+        }
         if let Some(s) = self.enter_only_if_done(def) {
             return s;
         }
