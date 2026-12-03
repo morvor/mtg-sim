@@ -1599,14 +1599,18 @@ the controller choosing the part could have 5).
 Work item register-sweep-3 read every "Remaining", "Left", "Not done", "Not pursued", "Noted", "deviation",
 "approximation", "reading" and "equivalent" passage written since Dec 2 18:00 (report:
 docs/agents/reports/register-sweep-3.md). It fixed the two plain bugs it found that were small (CR 800.4i: a departed
-player's "last turn" was found after their next turn would have begun, Avenge; CR 702.29c: Abandoned Sarcophagus's "it
-wasn't cycled" counted a discard for any ability of the card, latent) and the pool payment's disagreement with the
-payment planner under Celestial Dawn (latent; register `only-as-colorless-before-other-spend-permissions`). Every other
-plain bug the passages name is already on a list: gaps-fixes-2's brief (Lifeline, Wonderscape Sage, the loop
-fingerprint, Krenko's Buzzcrusher, Squirrel-Whackers, Liesa, Island Sanctuary, Show and Tell, K'rrik, Bestial Menace,
-GI13–GI23), item `if-you-do-replaced-action` (held for the user) and compile-manual-triggers-memory-2 (Lagrella, the
-Magpie's "this way", whose ruling of 2022-04-29 limits it to the cards returning because Lagrella left: "This way"
-refers to cards entering the battlefield as a result of Lagrella leaving the battlefield.). New here:
+player's "last turn" was found after their next turn would have begun, Avenge, `2886e0c`, which also settles that part
+of gaps-fixes-3's brief, step 2; CR 702.29c: Abandoned Sarcophagus's "it wasn't cycled" counted a discard for any
+ability of the card, latent, `61f6753`) and the pool payment's disagreement with the payment planner under Celestial
+Dawn (latent, `2886e0c`; register `only-as-colorless-before-other-spend-permissions`). Every other plain bug the
+passages name was already on a list: gaps-fixes-2's brief (Lifeline, Wonderscape Sage, the loop fingerprint, Krenko's
+Buzzcrusher, Squirrel-Whackers, Liesa, Island Sanctuary, Show and Tell, K'rrik, Bestial Menace, GI13–GI23), item
+`if-you-do-replaced-action` (held for the user) and compile-manual-triggers-memory-2 (Lagrella, the Magpie's "this
+way", whose ruling of 2022-04-29 limits it to the cards returning because Lagrella left: "This way" refers to cards
+entering the battlefield as a result of Lagrella leaving the battlefield.). gaps-fixes-2, landed during the item, fixed
+most of its list; what it left (Lifeline, the loop fingerprint's remaining ids, Krenko's Buzzcrusher for the user, the
+latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed players and delve under a
+spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading for the next register sweep** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not in a
   swept passage): "Whenever a spell or ability causes a player to shuffle their library" (Psychogenic Probe; Widespread

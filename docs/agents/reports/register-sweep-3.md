@@ -23,7 +23,12 @@ register-sweep-3.md themselves left out:
 - docs/agents/yield.tsv: 12 rows (Dec 2 and 3).
 
 compile-manual-triggers-memory landed during this item (merged at `6a0c940`): its "Done in this
-item (Dec 3)" section and yield row were read too (13 rows in all).
+item (Dec 3)" section and yield row were read too. gaps-fixes-2 landed as well (merged at
+`c4f7b72`; the brief of gaps-fixes-3 was added after it, `3ff725a`, Dec 3 04:48 UTC), and these were
+read: its item's "Status" section, its marks and lists in engine-gaps.md ("Fixed (gaps-fixes-2
+...)", "Done by gaps-fixes-2", "Left for gaps-fixes-3"), the brief of gaps-fixes-3 and its yield row
+(14 rows in all). Outcomes are as of that merge: a gap gaps-fixes-2 fixed counts as fixed, one it
+left as on gaps-fixes-3's list.
 
 Each added line with "Remaining", "Not done", "unless noted", "deviation", "approximation",
 "reading", "we chose", "equivalent", "today's cards", "Left", "Not pursued", "Noted", "not fixed",
@@ -38,8 +43,8 @@ it. Outcomes, as register-sweep-2's:
 - **cited**: an existing entry already registers the behavior and a test pins it;
 - **fixed**: a plain bug, fixed here with a regression test, or by the item itself or a later one;
 - **gaps**: a plain bug (the CR, Oracle text or a ruling settles it) not fixed here because it is
-  already on a fix list (gaps-fixes-2's brief, an item of its own, compile-manual-triggers-memory-2)
-  or in docs/agents/engine-gaps.md;
+  already on a fix list (gaps-fixes-3's brief and engine-gaps.md's "Left for gaps-fixes-3", an item
+  of its own, compile-manual-triggers-memory-2) or in docs/agents/engine-gaps.md;
 - **none**: no difference: a plan or brief, wording or rendering, tooling, a compile scope, or a
   behavior the CR settles and the engine follows (the reason is given).
 
@@ -80,14 +85,17 @@ it. Outcomes, as register-sweep-2's:
    restrictions on the mana" may suggest), and **fixed** the pool's payment to read it as the
    planner does (latent: an activation is offered only when the planner finds a payment, so no game
    reached it; commit `2886e0c`).
-4. **Indominus Rex, Alpha's hexproof counters** (gaps-fixes-1; gaps-fixes-2's step 3). gaps-fixes-2
-   hadn't landed when this was written (last fetched Dec 3), and no entry existed. Probed: discarding
-   Knight of Grace (first strike, hexproof from black) gives a first strike counter and a full
-   hexproof counter; with Gladecover Scout too, still one hexproof counter. → **registered**
-   `enters-with-one-hexproof-counter-for-any-hexproof-ability` (replacement-prevention,
-   provisional; alternative: Kathril, Aspect Warper's ruling of 2020-06-23 read by analogy, "a
-   counter of each variant kind"). If gaps-fixes-2 changes the engine, it should decide or revise
-   this entry rather than add another.
+4. **Indominus Rex, Alpha's hexproof counters** (gaps-fixes-1; gaps-fixes-2's step 3). When this
+   was first done gaps-fixes-2 hadn't landed and no entry existed: a probe found one hexproof
+   counter for Knight of Grace (first strike, hexproof from black), and one for Knight of Grace and
+   Gladecover Scout together, and this item registered that as a provisional entry with a test
+   (`abd940e`). gaps-fixes-2 then landed (`2574319`): Indominus Rex now enters with a counter of
+   each hexproof variant the discarded cards have, by Kathril, Aspect Warper's ruling of
+   2020-06-23 ("a counter of each variant kind"), registered as `keyword-counter-of-each-variant`
+   (characteristics-layers, provisional; alternative: one hexproof counter for any variant, the
+   engine before) and pinned by `tests/rulings/kathril_hexproof_variants.rs`. → **cited**
+   `keyword-counter-of-each-variant`; this item's entry and test registered the old behavior and
+   were dropped in the merge (`c4f7b72`).
 5. **Opposition Agent's and Panglacial Wurm's exact-wording patterns, and "it wasn't cycled"**
    (compile-manual-casting-costs).
    - The two patterns (`oracle/patterns/cast_from_zone_grants.rs`) take only the two cards' exact
@@ -130,9 +138,9 @@ it. Outcomes, as register-sweep-2's:
   part → **none** (dated by the archived CRs, logged and exempt). "Left": Melira's and Multiple
   Choice's other abilities' renders → **none** (wording); Grip of Chaos and copies of abilities →
   **fixed** by compile-manual-triggers-memory (Dec 3, `ABILITY_COPIED`); Lifeline when every
-  creature dies at once (its ruling: it triggers, then does nothing) → **gaps** (gaps-fixes-2's
-  brief, step 4); Wonderscape Sage's land-type list in hash order → **gaps** (gaps-fixes-2's brief;
-  determinism, not a rules difference).
+  creature dies at once (its ruling: it triggers, then does nothing) → **gaps** (engine-gaps.md,
+  "Left for gaps-fixes-3", 1: the check is in triggers.rs, which waits for its half-2 mutation
+  run); Wonderscape Sage's land-type list in hash order → **fixed** by gaps-fixes-2 (`07dd893`).
 - compile-manual-rule-statics: the brief → **none** (its results are in its yield row).
 - compile-manual-triggers-memory: the brief's Grip of Chaos assignment → **fixed** by the item.
   Its "Done in this item (Dec 3)", landed during this item: nine cards left hand-written → **none**
@@ -153,7 +161,14 @@ it. Outcomes, as register-sweep-2's:
 - gaps-fixes-1, gaps-inventory → **none** (briefs; their results are in engine-gaps.md and their
   yield rows, below).
 - gaps-fixes-2 (brief) → **none** (a plan; each gap it lists is classified under its source here,
-  and its step 3, Indominus Rex, under Part 1).
+  and its step 3, Indominus Rex, under Part 1). Its "Status (gaps-fixes-2, Dec 3)", landed during
+  this item → **none** (a summary: each fix and each gap left is classified under its source here,
+  and its review's corrections of test citations were to the item's own unlanded tests).
+- gaps-fixes-3 (brief, Dec 3) → **none** (a plan). Its step 2 names three leftovers of turn.rs's
+  mutation sample: 800.4i's "last turn" of a departed player, fixed here before the brief was
+  written (`2886e0c`; the brief now says so); the older 800.4m test with the digital-only Hag of
+  Inner Weakness (a test's card, no rules difference); and Grand Melee (under docs/MUTATION.md,
+  below).
 - if-you-do-replaced-action: "Each player who does" after a move a replacement effect sent
   elsewhere counts no player, where CR 118.12 counts the player who started the action (judge
   audit 2's cr-09), and the register conflict with `reflexive-trigger-per-specified-token` →
@@ -162,10 +177,12 @@ it. Outcomes, as register-sweep-2's:
 - loop-watch-determinism: the fix → **fixed** (the item); `mandatory-loop-detection`'s extension →
   **cited**. "Remaining gaps": object ids inside effects and mana, so a loop whose source changes
   zones each time around never repeats and runs to the action limit (CR 400.7), and abilities
-  gained anew get new links (607.5, which the entry discloses) → **gaps** (gaps-fixes-2's brief);
-  the command zone, the monarch and the initiative left out of the fingerprint, so a loop that
-  changes only them looks repeated → **gaps** (gaps-fixes-2's brief); the properties' sets ordered by
-  raw id → **none** (tooling).
+  gained anew get new links (607.5, which the entry discloses) → **gaps** (gaps-fixes-2 keyed the
+  continuous effects by object, `78cc78a`; the ids inside an effect's modifications and in mana and
+  the fresh links are on gaps-fixes-3's brief, step 4); the command zone, the monarch and the
+  initiative left out of the fingerprint, so a loop that changes only them looks repeated →
+  **fixed** by gaps-fixes-2 (`78cc78a`); the properties' sets ordered by raw id → **none** (tooling;
+  ordered since gaps-fixes-2, `53d8f6a`).
 - mutation-2: its three progress bullets → as docs/MUTATION.md, below.
 - ruling-conflicts-14: conclusion C → **cited** `processes-of-several-players-one-after-another`
   (provisional, for the user); the skeptic's two "each player" rulings performed one player at a
@@ -176,9 +193,12 @@ it. Outcomes, as register-sweep-2's:
   → **cited** (the entry's Why) and now pinned by a new test (`tests/cards/register_sweep_3.rs`: P1's
   Soul Warden sees P0's Grizzly Bears enter with it; the ruling stays in docs/RULING_DISCREPANCIES.md,
   "Not yet investigated"); Krenko's Buzzcrusher's per-object search performed at once (one
-  `Effect::Search`) → **cited** (the entry's Affects) and **gaps** (gaps-fixes-2's brief); the
-  test error (the active player cast every Divergent Transformations test) → **fixed** (the item);
-  sources it couldn't reach → **none**.
+  `Effect::Search`) → **cited** (the entry's Affects names it; gaps-fixes-2 changed it to one land's
+  process after another and reverted that, `fc5cf6c`, `9f3d298`, because the user's decided
+  `choices-for-each-player-made-in-turn` names the card and pins one search, which the engine
+  follows: the two entries conflict for this card, held for the user, engine-gaps.md, "Left for
+  gaps-fixes-3", 7); the test error (the active player cast every
+  Divergent Transformations test) → **fixed** (the item); sources it couldn't reach → **none**.
 - MANUAL.texts.tsv → **none** (the generated list of hand-written texts and reasons).
 
 ### docs/agents/reports
@@ -212,17 +232,21 @@ it. Outcomes, as register-sweep-2's:
   the review's two problems in its fix → **fixed** (the run); its reading → **cited**
   `aura-equipment-legal-as-each-subtype` (provisional); "Also checked, no bug" → **none** (303.4d,
   704.5m–n and the rulings settle each); Show and Tell offering an Aura with nothing it could enchant
-  → **gaps** (gaps-fixes-2's brief).
+  → **fixed** by gaps-fixes-2 (`7a5f9a3`; its reading registered as `unenterable-aura-not-chosen`,
+  provisional, which discloses Thieves' Auction's 2005 ruling read literally the other way).
 - turn.rs (fresh sample): `503:30`, `943:51` and `1179:87` → **fixed** (tests; the last two
   hand-built for texts no card prints); C1–C3 and R1–R4 → **fixed** (the run); its reading →
   **cited** `departed-players-next-turn` (provisional); "None is a judgment call" → **none** (500.7,
   800.4c, 800.4k, 800.4m, 514.3a, 805.4 and 805.8 settle them); "Also checked, no bug" (a skipped
   untap step isn't one of the "next untap steps", 614.10; 702.26f; 723.3; an extra turn of the
-  controller is their next turn, 500.7) → **none** (settled). "Not pursued": 800.4i's "last turn"
-  of a departed player found past their next turn → **fixed** here (commit `2886e0c`; Avenge, a
-  verified card, kept costing {2} less for a player who attacked in their last turn and then left,
-  for as long as the game kept that turn's events); "this turn" delayed abilities and the cleanup
-  step after 514.2 → **registered**
+  controller is their next turn, 500.7) → **none** (settled), but for the review's "Grand Melee's
+  turns (807) take the same path as before but for the skip check" → **gaps** (gaps-fixes-3's
+  brief, step 2, has it as a leftover: "a departed player's turns still found by seat", as R2 was
+  for shared team turns). "Not pursued": 800.4i's "last turn" of a departed player found past their
+  next turn → **fixed** here (commit `2886e0c`; Avenge, a verified card, kept costing {2} less for a
+  player who attacked in their last turn and then left, for as long as the game kept that turn's
+  events; gaps-fixes-3's brief, written later, lists it in its step 2 and now notes the fix); "this
+  turn" delayed abilities and the cleanup step after 514.2 → **registered**
   `this-turn-delayed-triggers-end-with-until-end-of-turn-effects` (triggers-durations, provisional:
   Graceful Reprieve doesn't return a creature that dies in the cleanup step as Giant Growth ends;
   alternative: the ability lasts through the cleanup step; Stolen Uniform's ruling, the nearest,
@@ -231,7 +255,8 @@ it. Outcomes, as register-sweep-2's:
 ### docs/agents/engine-gaps.md
 
 - "Handed over by register-sweep-2" → **none** here (that item's own list, classified in its
-  report; North Star since fixed by gaps-fixes-1, the rest on gaps-fixes-2's list).
+  report; North Star since fixed by gaps-fixes-1, the rest on gaps-fixes-2's list, then partly
+  fixed by it and partly carried to "Left for gaps-fixes-3").
 - GI01–GI06 (verified cards) → **fixed** (gaps-inventory; GI06's leftover by gaps-fixes-1), the
   register changes they made → **cited** (`shuffle-into-owners-library-by-the-instructions-player`,
   `word-of-command-lands-chosen-before-the-card-is-played` (provisional), `entering-counters-one-event`,
@@ -239,24 +264,50 @@ it. Outcomes, as register-sweep-2's:
   effects' shuffler) → Part 1.
 - GI07–GI12 → **fixed** (gaps-fixes-1), GI09's reading → **cited**
   `delayed-counters-for-damage-prevented-this-way` (provisional); GI08's "Still open" (Bestial
-  Menace's three kinds of tokens, three creations) → **gaps** (gaps-fixes-2, step 2); GI10's "Not
-  done" (Indominus Rex) → Part 1.
-- GI13–GI23 → **gaps** (gaps-fixes-2, step 5), the readings they name → **cited**
-  (`legend-rule-groups-shared-names-transitively`, `requirement-search-budget`,
-  `simultaneous-entries-ordered-by-controller`, `entry-order-chosen-before-control-changes`).
+  Menace's three kinds of tokens, three creations) → **fixed** by gaps-fixes-2 (`705ab06`); GI10's
+  "Not done" (Indominus Rex) → Part 1.
+- GI13–GI23 → **gaps** (gaps-fixes-2 fixed GI20, `83d489d`, and GI17's counters, `0dd088e`; the
+  rest are on gaps-fixes-3's brief, step 4, GI13 and GI15 after the triggers.rs half-2 mutation
+  run), the readings they name → **cited** (`legend-rule-groups-shared-names-transitively`,
+  `requirement-search-budget`, `simultaneous-entries-ordered-by-controller`,
+  `entry-order-chosen-before-control-changes`).
 - GI24–GI30 → **fixed** (marked there).
 - "Not a fix for now", Invoke the Firemind → **cited** `x-announced-before-modes` (the user's,
   "Revisit later"); "Out of scope or not settable up" (Tenacious Pup, Clown Car's and Attempted
   Murder's infinite X, Drop Tower's Grand Marshal Macie, Lore Seeker's Agent of Acquisitions, Comet,
   Stellar Pup) → **none** (digital-only or docs/DEFERRED.md, or no supported card sets it up).
 - G32's copy-ordering bullet, marked fixed by gaps-inventory → **fixed** (`tests/cr/r405_copies_order.rs`).
-- "Left for gaps-fixes-1" and "Left for gaps-fixes-2" → **gaps** (the lists themselves; K'rrik under
-  spend-as-any-type permissions is gaps-fixes-2's step 1).
+- "Left for gaps-fixes-1" and "Left for gaps-fixes-2" → **gaps** (the lists themselves: what
+  gaps-fixes-2 fixed is marked in them and classified under its source here, the rest is in "Left
+  for gaps-fixes-3").
+- gaps-fixes-2's marks in "Left for gaps-fixes-2" (landed during this item): Indominus Rex (2) →
+  Part 1; K'rrik's life no longer paying a {B} under a spend-as-any-type or spend-as-any-color
+  permission (3; CR 609.4b) → **fixed** by gaps-fixes-2 (`7665c81`, and its review, `fde33e9`, on
+  the path the item missed); several kinds of tokens (5) → GI08 above; the review's reading that
+  Frost Fair Lure Fish's two "create"s in one sentence are two creations → **cited**
+  `create-verbs-of-one-sentence-separate-instructions` (provisional; it also covers one "create"
+  naming several kinds as one creation, which the user's `for-each-tokens-counters-life-one-event`
+  says it extends by analogy); its "Not covered" (an instruction of several kinds compiled with
+  another instruction in its sequence, a part that's attacking, attached or a copy, parts for
+  different players, which stay separate creations) → **none** (no card in scope: a text scan finds
+  such a part only on The Companion of the Wilds and Saga of Krark Losing His Thumb, legal in no
+  format, docs/DEFERRED.md, and by the item's own text search none of the ~20 cards with several
+  kinds in one instruction has the first shape).
+- "Done by gaps-fixes-2" → each fix under its source here (Wonderscape Sage under
+  compile-manual-grammar, the loop fingerprint and the properties' sets under
+  loop-watch-determinism, the Squirrel-Whackers and Liesa under the yield rows, Show and Tell under
+  docs/MUTATION.md, GI17 and GI20 above).
+- "Left for gaps-fixes-3" (gaps-fixes-2, Dec 3): 1, 4, 5 and 7 → as above (Lifeline, the loop
+  fingerprint's remaining ids, the latent ones, Krenko's Buzzcrusher); 2 and 3 → as the
+  compile-manual-rule-statics row below; 6 → as the cleanup list; 8, a colored symbol under a
+  spend-as-any-type permission for one spell becoming generic mana that delve, improvise and
+  convoke pay (CR 609.4b, 702.66a, 702.51a; North Star and Treasure Cruise cast by delve alone) →
+  **gaps** (gaps-fixes-3's brief, step 1).
 - "Readings": the first six were register-sweep-2's; the last two → Part 1, items 1 and 2
   (registered; the section now says so).
 - Cleanup → **none** (dead code, after the triggers.rs half-2 mutation run).
 
-### docs/agents/yield.tsv (13 rows, Dec 2 and 3)
+### docs/agents/yield.tsv (14 rows, Dec 2 and 3)
 
 Every row's note was read; each row's item is above, and these passages are only in the rows:
 
@@ -266,11 +317,15 @@ Every row's note was read; each row's item is above, and these passages are only
   Decision); `rule-condition-source-left-battlefield` and
   `as-though-infect-checked-once-for-simultaneous-damage` (provisional),
   `next-adapt-effects-all-used-by-that-adapt` (decided) → **cited**; "Left": Island Sanctuary's and
-  Personal Decoy's player-level "can't be attacked" → **none** (support scope: not compiled, on
-  gaps-fixes-2's brief as a construct); resolved rules rendering only for "you" → **none**
-  (wording); several Vedalken Squirrel-Whackers' exchanges in source order, not the order the
-  rolling player chooses (CR 616.1) → **gaps** (gaps-fixes-2's brief); Liesa's tax paid in life as
-  one payment → **gaps** (gaps-fixes-2's brief, "only if a card's behavior differs").
+  Personal Decoy's player-level "can't be attacked" → **none** (no in-scope card's behavior
+  differs: Island Sanctuary's is compiled as "creatures without flying or islandwalk can't attack
+  you", which allows and forbids the same attacks, and Personal Decoy is legal in no format;
+  engine-gaps.md, "Left for gaps-fixes-3", 2); resolved rules rendering only for "you" → **none**
+  (wording; "Left for gaps-fixes-3", 3); several Vedalken Squirrel-Whackers' exchanges in source
+  order, not the order the rolling player chooses (CR 616.1) → **fixed** by gaps-fixes-2
+  (`f6594c8`); Liesa's tax paid in life as one payment → **fixed** by gaps-fixes-2 (`655f19e`:
+  Ashiok, Wicked Manipulator and Font of Agonies see each payment of 2 life; registered as
+  `commander-tax-in-life-separate-payments`, provisional).
 - compile-manual-casting-costs: the review's fixes (Mana Maze's colors as announced, Temporal
   Aperture ended by a shuffle, "the last card exiled with ~" taking tokens, Don't Blink judging
   creatures as they'd enter, the suspend cast pattern) → **fixed** (the item); its register entries,
@@ -280,26 +335,32 @@ Every row's note was read; each row's item is above, and these passages are only
   (provisional) → **cited**; Haakon's Knight permission rendered through a 113.6 equivalence →
   **none** (wording); "Left": Illusionary Mask → **none** (above); keyword-cost casts taking suspend
   only → **none** (a compile scope: The Face of Boe's pattern takes "a spell with suspend", its one
-  ruling cited); the two exact-wording patterns → Part 1.
+  ruling cited; widening it is gaps-fixes-3's brief, step 3); the two exact-wording patterns → Part 1.
 - gaps-fixes-1: `one-spell-spend-permission`'s disclosed limitation removed (North Star's
   Phyrexian symbols) and the event feed's order of cards put into one library position (CR 401.4)
   → **fixed** (the item); `shuffle-into-owners-library-by-the-instructions-player` and
-  `for-each-tokens-counters-life-one-event` extended → **cited**; "Left" → **gaps** (gaps-fixes-2's
-  brief).
+  `for-each-tokens-counters-life-one-event` extended → **cited**; "Left" → **gaps** (engine-gaps.md's
+  "Left for gaps-fixes-2": partly fixed by gaps-fixes-2, the rest in "Left for gaps-fixes-3").
 - gaps-inventory: Uphill Battle's provisional deviation (a spell taken with Aethersnatch) dropped,
   the caster now exact → **fixed** (the item).
 - loop-watch-determinism: "Not counted (property tooling)" → **none**.
 - compile-manual-triggers-memory: Equinox's modes, Grip of Chaos's ability copies, Homura's return →
   **fixed** (the item).
+- gaps-fixes-2 (landed during this item): its engine bugs, compiler fixes, register entries and
+  "Left" → as engine-gaps.md above (each fix under its source, the two provisional entries of its
+  review, `unenterable-aura-not-chosen` and `create-verbs-of-one-sentence-separate-instructions`,
+  and the list left for gaps-fixes-3); "Not counted": the properties' id-ordered sets → as
+  loop-watch-determinism's (tooling).
 
 ## Summary
 
 **Counts** (one outcome per tag in Parts 1 and 2; a tag may cover several behaviors of one passage,
-as "C1–C3 and R1–R4 → fixed" does): 5 registered (the five new entries), 24 cited, 24 fixed (3 here:
-CR 702.29c, CR 800.4i and the pool's payment under Celestial Dawn; 21 by the items themselves or
-by later items), 15 already on a fix list (gaps), 36 not a difference; 104 outcomes. The register
-goes from 249 entries (33 provisional; 245 and 31 at this item's base, plus the 4 and 2 that
-compile-manual-triggers-memory added) to 254 (38 provisional).
+as "C1–C3 and R1–R4 → fixed" does): 4 registered (the four new entries), 26 cited, 31 fixed (3 here:
+CR 702.29c, CR 800.4i and the pool's payment under Celestial Dawn; 28 by the items themselves or
+by later items, 7 of them by gaps-fixes-2, which landed during this item), 10 already on a fix list
+(gaps), 39 not a difference; 110 outcomes. The register had 245 entries (31 provisional) at this
+item's base; compile-manual-triggers-memory added 4 (2 provisional), gaps-fixes-2 4 (all
+provisional) and this item 4 (all provisional): 257 entries (41 provisional).
 
 **New register entries** (all provisional, each the engine's existing behavior; in full below):
 
@@ -318,13 +379,16 @@ compile-manual-triggers-memory added) to 254 (38 provisional).
 - `this-turn-delayed-triggers-end-with-until-end-of-turn-effects` (triggers-durations): Graceful
   Reprieve's "When target creature dies this turn" doesn't see a death in the cleanup step after
   514.2; the alternative lasts through the cleanup step.
-- `enters-with-one-hexproof-counter-for-any-hexproof-ability` (replacement-prevention): Indominus
-  Rex, Alpha gets one hexproof counter for a card with hexproof or "hexproof from black"; the
-  alternative is Kathril, Aspect Warper's ruling by analogy (a counter of each variant kind).
 
-**Judgment calls this item made**: the five entries (each registers what the engine does; none
-changes behavior), the scope boundary (passages written by Dec 3 ~06:00 UTC, compile-manual-triggers-memory's
-landing included), and calling the two exact-wording patterns a compile scope rather than a reading.
+A fifth, `enters-with-one-hexproof-counter-for-any-hexproof-ability` (Indominus Rex, Alpha's one
+hexproof counter for any hexproof variant), was registered while gaps-fixes-2 hadn't landed and
+dropped when it did: gaps-fixes-2 changed the engine to a counter of each variant and registered
+that as `keyword-counter-of-each-variant` (Part 1, item 4).
+
+**Judgment calls this item made**: the four entries (each registers what the engine does; none
+changes behavior), the scope boundary (passages written by Dec 3 04:48 UTC, the landings of
+compile-manual-triggers-memory and gaps-fixes-2 included), calling the two exact-wording patterns a
+compile scope rather than a reading, and dropping its Indominus Rex entry for gaps-fixes-2's.
 
 **Fixed here** (3, each with a regression test that fails with the fix reverted, checked in one
 build for the last two):
@@ -336,64 +400,67 @@ build for the last two):
 - commit `2886e0c`, CR 800.4i (Avenge, verified): a departed player's "last turn" was found after
   their next turn would have begun (`DepartedPlayer::next_turn_would_have_begun`,
   `history_query::last_turn_findable`; `tests/cr/register_sweep_3.rs`,
-  `a_departed_players_last_turn_can_be_found_only_until_their_next_turn_would_have_begun`).
+  `a_departed_players_last_turn_can_be_found_only_until_their_next_turn_would_have_begun`). The
+  brief of gaps-fixes-3, written after it, has it in its step 2; the brief now notes the fix.
 - commit `2886e0c` (latent): the payment from the mana pool let a permission for the mana's own type
   reach mana spent only as though it were colorless, unlike the planner (`mana::matches_color`;
   `the_pool_payment_reads_mana_spent_only_as_colorless_as_the_planner_does`).
 
 **Handed over**: nothing new to gaps-fixes-3: every other plain bug the passages name is on a list
-already (gaps-fixes-2's brief, item `if-you-do-replaced-action`, compile-manual-triggers-memory-2;
-engine-gaps.md's "Handed over by register-sweep-3" lists them). One reading noticed outside the
-swept passages, while pinning the shuffler entry, is left there for the next register sweep:
-"Whenever a spell or ability causes a player to shuffle their library" (Psychogenic Probe, Widespread
-Panic) looks for a resolving spell or ability, so a Darksteel Colossus sacrificed as a cost or
-dying to a state-based action is shuffled in by its own static ability without triggering them
-(probed: 20 life after Ashnod's Altar, 18 after Glimpse the Unthinkable).
+already (gaps-fixes-3's brief and engine-gaps.md's "Left for gaps-fixes-3", item
+`if-you-do-replaced-action`, compile-manual-triggers-memory-2; engine-gaps.md's "Handed over by
+register-sweep-3" lists them). One reading noticed outside the swept passages, while pinning the
+shuffler entry, is left there for the next register sweep: "Whenever a spell or ability causes a
+player to shuffle their library" (Psychogenic Probe, Widespread Panic) looks for a resolving spell
+or ability, so a Darksteel Colossus sacrificed as a cost or dying to a state-based action is
+shuffled in by its own static ability without triggering them (probed: 20 life after Ashnod's
+Altar, 18 after Glimpse the Unthinkable).
 
 **Tests added**: `tests/cr/register_sweep_3.rs` (5: Celestial Dawn with Quicksilver Elemental and
 Mycosynth Lattice, the pool's payment, Graceful Reprieve in the cleanup step, Hardened Scales with
-tribute and Vorinclex, Avenge and a departed player), `tests/cards/register_sweep_3.rs` (3: the
-stolen Darksteel Colossus, Círdan the Shipwright's players at once, Indominus Rex's hexproof
-counter), `tests/cards/m_abandoned_sarcophagus.rs` (1: the custom card with cycling and another
-discard ability); `interp!("processes-of-several-players-one-after-another")` added to
+tribute and Vorinclex, Avenge and a departed player), `tests/cards/register_sweep_3.rs` (2: the
+stolen Darksteel Colossus, Círdan the Shipwright's players at once),
+`tests/cards/m_abandoned_sarcophagus.rs` (1: the custom card with cycling and another discard
+ability); `interp!("processes-of-several-players-one-after-another")` added to
 `rootweaver_druid_each_opponent_splits_the_lands_they_find`. Each new entry's test passes on the
 engine as it is and asserts against its alternative (Cosi's Trickster's counter, 3 counters with
-Hardened Scales applied first, the Mox's {U} refused, the Bears in the graveyard, two counters,
-P1's life 21).
+Hardened Scales applied first, the Mox's {U} refused, the Bears in the graveyard); the two tests
+pinning a cited reading's disclosed exceptions assert them (P1's life 21: Círdan's players at once;
+P1 splitting its lands before P2 decides: Rootweaver Druid's opponents in turn).
 
-**Remaining**: gaps-fixes-2 (step 3) may change Indominus Rex to Kathril's analogy, and should then
-decide or revise `enters-with-one-hexproof-counter-for-any-hexproof-ability` rather than add an
-entry; the Psychogenic Probe reading above waits for a register sweep; the 38 provisional entries
-and the deviations await the user.
+**Remaining**: the Psychogenic Probe reading above waits for a register sweep; Krenko's
+Buzzcrusher, where two entries conflict, and the 41 provisional entries and the deviations await
+the user.
 
 **Checks**: see "Checks" below.
 
 ## Checks
 
-Dec 3, in this worktree (branch wip/register-sweep-3, origin merged at `6a0c940`):
+Dec 3, in this worktree (branch wip/register-sweep-3, origin merged at `c4f7b72`: gaps-fixes-2 and
+the brief of gaps-fixes-3 included), on the merged code:
 
 - `cargo fmt --all -- --check`: clean; the touched test files (auto-included, which `cargo fmt`
-  doesn't reach) formatted with `rustfmt --edition 2021`.
+  doesn't reach) checked with `rustfmt --edition 2021 --check`.
 - `cargo build --workspace --all-targets`: no warnings.
-- `cargo test --workspace`: passes. mtg-engine: cards 6,785, cr 3,186, rulings 22,055, keywords
-  1,679, actions 259, properties 25, smoke 10, unit 161; mtg-api, mtg-data (the register's and the
+- `cargo test --workspace`: passes. mtg-engine: cards 6,789, cr 3,189, rulings 22,061, keywords
+  1,679, actions 259, properties 26, smoke 10, unit 162; mtg-api, mtg-data (the register's and the
   discrepancy log's checks), mtg-sim and mtg-tools.
-- `mtg-tools interpretations --check`: 254 entries (38 provisional), 0 problems;
+- `mtg-tools interpretations --check`: 257 entries (41 provisional), 0 problems;
   docs/INTERPRETATIONS.md and docs/DECISIONS.md current.
 - `mtg-tools rulings-coverage --check`: `rulings: texts=33955 cited=31884 exempt=200 open=7
-  deferred=1864 excluded=45` (unchanged: the new tests cite texts already cited).
+  deferred=1864 excluded=45` (the new tests cite texts already cited).
 - `mtg-tools manual-check`: 56 hand-written abilities, 0 problems.
-- Each new entry's quotes checked by script against data/: every CR quote a substring of its rule,
-  and every ruling of every card an entry names present verbatim with its date (17, 13, 27, 5 and 10
-  rulings).
-- Deliberate breaks (two builds): with the 800.4i fix, the pool payment's fix and the cleanup step's
-  removal of "this turn" delayed abilities each reverted, their three tests fail; with
-  `kw/cycled_event.rs` as before, the Abandoned Sarcophagus test fails (the custom card goes to the
-  graveyard).
+- Each new entry's quotes checked by script against data/ (again after the merge): every CR quote
+  a substring of its rule, and every ruling of every card an entry names present verbatim with its
+  date (17, 13, 27 and 5 rulings).
+- Deliberate breaks (two builds, before the merge): with the 800.4i fix, the pool payment's fix and
+  the cleanup step's removal of "this turn" delayed abilities each reverted, their three tests
+  fail; with `kw/cycled_event.rs` as before, the Abandoned Sarcophagus test fails (the custom card
+  goes to the graveyard).
 
 ## The new entries, in full (copied from the register)
 
-All five are provisional, for the user. Each quotes its CR rules verbatim and every ruling of the
+All four are provisional, for the user. Each quotes its CR rules verbatim and every ruling of the
 cards it involves, with dates (from data/: CR effective 2026-09-25, Scryfall rulings of
 2026-09-24), and gives the alternatives.
 
@@ -452,17 +519,3 @@ cards it involves, with dates (from data/: CR effective 2026-09-25, Scryfall rul
 - Affects: "this turn" delayed triggered abilities (Graceful Reprieve, Fatal Fissure, Make Your Mark, Searing Blood, Kelsien, the Plague, Golden Guardian, and every "whenever ... this turn" delayed ability) whose event happens in the cleanup step after 514.2: a creature dying as an "until end of turn" bonus ends, an object an ending control effect exiles (800.4c), a trigger's result in a second cleanup step. Not events at 514.1 (discarding to hand size) or of 514.2 itself.
 - Code: `crates/mtg-engine/src/turn.rs` (`cleanup_actions`: `flush_events`, then `delayed_triggers.retain`).
 - Tests: `tests/cr/register_sweep_3.rs` (`a_this_turn_delayed_trigger_doesnt_see_a_creature_die_in_cleanup_once_its_pump_ends`).
-
-(`docs/interpretations/replacement-prevention.md`)
-
-### enters-with-one-hexproof-counter-for-any-hexproof-ability: Indominus Rex, Alpha enters with a hexproof counter if a card discarded this way has hexproof or a "hexproof from" ability, and with no counter of a variant kind
-- Kind: interpretation
-- Status: provisional
-- Rules: 702.11d "“Hexproof from [quality]” is a variant of the hexproof ability. “Hexproof from [quality]” on a permanent means “This permanent can’t be the target of [quality] spells your opponents control or abilities your opponents control from [quality] sources.” A “hexproof from [quality]” ability is a hexproof ability." / 702.11e "Any effect that causes an object to lose hexproof will cause an object to lose all “hexproof from [quality]” abilities. Any effect that allows a player to choose a creature with hexproof as a target as though it didn’t have hexproof will allow a player to choose a creature with a “hexproof from [quality]” ability. Any effect that looks for a card with hexproof will find a card with a “hexproof from [quality]” ability." / 122.1b "A keyword counter on a permanent or on a card in a zone other than the battlefield causes that object to gain that keyword. The keywords that a keyword counter can be are flying, first strike, double strike, deathtouch, decayed, exalted, haste, hexproof, indestructible, lifelink, menace, reach, shadow, trample, and vigilance, as well as any variants of those keywords. See rule 613.1f." / 614.1c "Effects that read “[This permanent] enters with . . . ,” “As [this permanent] enters . . . ,” or “[This permanent] enters as . . . “ are replacement effects." / Indominus Rex, Alpha: "As Indominus Rex enters, discard any number of creature cards. It enters with a flying counter on it if a card discarded this way has flying. The same is true for first strike, double strike, deathtouch, hexproof, haste, indestructible, lifelink, menace, reach, trample, and vigilance. When Indominus Rex enters, draw a card for each counter on it." / Indominus Rex, Alpha's rulings (2023-11-10): "If Indominus Rex isn't on the battlefield as its last ability resolves, use the number of counters that were on it when it was last on the battlefield to determine how many cards to draw." "Indominus Rex's first ability will give it only one of each kind of counter, even if you discard more than one creature card with the relevant ability." "If you put counters on Indominus Rex before its last ability resolves, those counters will count." / Kathril, Aspect Warper: "When Kathril enters, put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat this process for first strike, double strike, deathtouch, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance. Then put a +1/+1 counter on Kathril for each counter put on a creature this way." / Kathril, Aspect Warper's rulings (2020-04-17): "Once Kathril's ability begins resolving, no player may take other actions until it's done and you've put +1/+1 counters on Kathril." "For each applicable keyword, the appropriate counter may be put on any creature you control, including Kathril. The counters don't need to all be put on the same creature." "You check once for each keyword. If you have two creature cards with flying in your graveyard, you put just one flying counter on a creature you control, not two."; (2020-06-23): "If cards in your graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a counter of each variant kind will be put onto a creature." / Knight of Grace (hexproof from black, the test's): rulings (2018-04-27): "Knight of Grace only gets +1/+0 if any player controls a black permanent, no matter how many black permanents players control." "If an effect says that a creature loses hexproof or can be targeted as though it didn't have hexproof, this applies to hexproof from black as well." ""Hexproof from [quality]" is a variant of the hexproof ability. "Hexproof from black" means "This permanent can't be the target of black spells your opponents control or abilities of black sources your opponents control."" / Gladecover Scout (hexproof) has no rulings.
-- Question: Indominus Rex, Alpha "enters with a flying counter on it if a card discarded this way has flying. The same is true for ... hexproof ...". A card discarded this way may have a variant of hexproof ("hexproof from black", Knight of Grace), which 702.11e makes a card with hexproof for an effect that looks for one, and which a keyword counter can be (122.1b). Does Indominus Rex get a hexproof counter for it, a "hexproof from black" counter, and with a card with hexproof discarded too, one counter or one of each?
-- Decision: Decided by the worker of item register-sweep-3 (Dec 3), registering the engine's existing behavior. As written: "a hexproof counter" if a card discarded this way has hexproof or a "hexproof from" ability (702.11e), one in all (its ruling: "only one of each kind of counter"); never a counter of a variant kind. Discarding Knight of Grace (first strike, hexproof from black) and Gladecover Scout (hexproof) gives a first strike counter and a hexproof counter, and its enters ability draws two cards; Knight of Grace alone gives the same two counters.
-- Alternatives: (A) As Kathril, Aspect Warper's ruling (2020-06-23) has it for Kathril's "put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat this process for ... hexproof ...", worded the same way: "a counter of each variant kind": Knight of Grace gives a "hexproof from black" counter, and with Gladecover Scout a hexproof counter too (three counters, three cards drawn; Knight of Grace alone: first strike and hexproof from black). The engine does so for Kathril since work item gaps-fixes-1 (`kw/keyword_variant_counters.rs`, engine-gaps.md GI10).
-- Why: The text names "a hexproof counter", and 702.11e lets the condition "has hexproof" find a "hexproof from" ability; Indominus Rex's own rulings say only "one of each kind of counter". Kathril's ruling reads the same structure the other way, for its card; applying it to Indominus Rex is an analogy no ruling of Indominus Rex's makes (engine-gaps.md: "A reading by analogy, so it needs a register entry (provisional: no ruling of Indominus Rex's speaks of variants)", found by gaps-fixes-1, Dec 2). Registered by work item register-sweep-3 because gaps-fixes-2, whose brief has it as its step 3 ("register entry if it's a reading"), hadn't landed; that item may change the engine to (A) and decide this entry.
-- Affects: Indominus Rex, Alpha with a discarded creature card that has a "hexproof from" ability (15 creature cards legal in some format, among them Knight of Grace, Knight of Malice, Niv-Mizzet, Supreme and Breaker of Creation's "hexproof from each color").
-- Code: `crates/mtg-engine/src/oracle/patterns/keyword_repetition.rs` (`repeat_this_process`: "The same is true for"), `crates/mtg-engine/src/oracle/patterns/etb_choices.rs` ("it enters with a flying counter on it if ..."): `Filter::HasKeyword(Hexproof)` matches the variants.
-- Tests: `tests/cards/register_sweep_3.rs` (`indominus_rex_gets_one_hexproof_counter_for_hexproof_from_black_and_hexproof`).
