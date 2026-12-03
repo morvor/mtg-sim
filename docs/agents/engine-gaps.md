@@ -1529,6 +1529,71 @@ counters (`0dd088e`).
    paid by a creature of that color) treats such a symbol, and `ManaSymbol::PhyrexianAny` and `ManaSymbol::AnyType`,
    as generic. Older than gaps-fixes-1 and -2. A fix: always make such a symbol `ManaSymbol::AnyType` (one mana of any
    type), never generic, and have convoke pay it only with a creature of one of its colors.
+   **Fixed (gaps-fixes-3, Dec 3, `372d6c2`):** every colored or hybrid symbol mana of any type may pay becomes
+   `ManaSymbol::AnyType` (keeping its colors), {C} the new `ManaSymbol::AnyTypeColorless`, never generic mana: delve and
+   improvise can't pay them, convoke pays a colored one only with a creature of one of its colors (an unpaid one stays
+   in the cost rather than turning generic). Test `tests/cr/r609_004b_spend_permission_keeps_the_cost.rs` (North Star
+   with Treasure Cruise, Reverse Engineer and Stoke the Flames). Also (`c9d713c`): a cost's {C} that mana of any type
+   may pay still counts as {C} for "Spend this mana only to ... pay a cost that contains {C}" (Cultivator Drone). And
+   (gaps-fixes-3's review, `89f55c6`): such a symbol (or a Phyrexian one) whose payer chose to pay it with mana
+   rather than life (K'rrik, Son of Yawgmoth's, or 2 life) still became generic mana (`choose_payment_ways_for`): it
+   stays `ManaSymbol::AnyType` (test: K'rrik, North Star and Murderous Cut, delve paying only the {4}).
+
+Also fixed by gaps-fixes-3 (from its brief, Dec 3):
+- turn.rs mutation-sample leftovers (`7c772b3`): a departed player's "last turn" information can't be found once
+  their next turn after leaving would have begun (CR 800.4i). register-sweep-3 landed the same fix first (`2886e0c`,
+  `DepartedPlayer::next_turn_would_have_begun`, `history_query::last_turn_findable`); merging it, gaps-fixes-3 kept
+  that mechanism, dropped its own `Player` field, and added "last combat" (`HistoryWindow::PlayersLastCombat`, no card
+  reaches it) and the Grand Melee path below; its test (`tests/cr/r800_004i_a_departed_players_last_turn.rs`, Avenge,
+  the player leaving during their own turn) stays beside register-sweep-3's (leaving during another's). Grand
+  Melee: a marker passing over a departed player's seat begins their would-be turn then unless another marker within
+  the three seats to their left would have made them wait (CR 807.4c-d, 800.4k-m; register
+  `grand-melee-departed-turn-as-the-marker-passes`, provisional; test
+  `tests/cr/r807_004c_a_departed_players_turn_passed_over.rs`), and (the review, `2ba18ce`) one that would have waited
+  begins as soon as no other marker is within those seats, as the player four seats to their left takes it, rather
+  than only as the marker's new holder begins (`TurnMarker::departed_waiting`); the 800.4m test in
+  `tests/cr/r800_multiplayer_general.rs` uses Mass Diminish (with its ruling) instead of the digital-only Hag of Inner
+  Weakness.
+- compile-manual-casting-costs' leftover (`5420293`): "You may cast a spell with [keyword] from your hand. If you do,
+  pay its [keyword] cost rather than its mana cost." compiles for suspend and for the alternative-cost keywords cast
+  from the hand with no condition (evoke, overload, bestow, dash, awaken, mutate, cleave, blitz), the card cast that
+  way so "if its [keyword] cost was paid" applies (CR 118.9, 608.2g, 702.74a; test
+  `tests/cr/r118_009_cast_for_a_keyword_cost.rs`, one test for each keyword since the review; register
+  `keyword-cost-instruction-casts-that-way`, added by the review, which also took emerge off the list: whether "its
+  emerge cost" includes the creature sacrificed is open, CR 702.119a and 702.119c against the reminder text's "the
+  emerge cost"). Only The Face of Boe prints the phrase.
+
+### Left for gaps-fixes-4 (gaps-fixes-3, Dec 3)
+
+1. Everything in triggers.rs (Lifeline, GI13, GI15, the delayed-trigger stamps, the cleanup list): after the
+   triggers.rs half-2 mutation run.
+2. Held for the user: Krenko's Buzzcrusher's per-object search process; Thieves' Auction; `if-you-do-replaced-action`.
+3. GI23, wider than recorded: an `OfChosen` value ("the power of a creature you control") is chosen only by an
+   instruction that defines X (`Effect::StoreValue`, `Effect::SetX`). The compiler also puts it inline ("Draw X cards,
+   where X is the power of a creature you control. Then you gain X life, where X is the toughness of a creature you
+   control." compiles each value into its instruction, and "the power of a creature you control plus the toughness of
+   an artifact you control" two into one sum): those are never asked and take the first candidate, and every value
+   shares `vars::CHOSEN_FOR_VALUE` (14_050 in the compiled AST). No printed card (Stinging Study's shape goes through
+   `StoreValue`). A fix needs the choice made by whatever instruction evaluates the value (a walk of each executed
+   effect is costly: `chosen_object_value::of_chosen` serializes it) and a store per value numbered by position in
+   the ability (a post-pass over the compiled ability, since a `Builder` counter would count dropped parse attempts).
+4. The per-player required target (`stack::required_slots` leaves `per_player` slots out of `distinct_slots_possible`):
+   each player's part needs to be a slot of its own with that player's candidates, so `target_groups` sees them; no
+   card has a per-player slot that must differ from another required one. Not reached.
+5. The loop fingerprint's remaining ids (object ids inside effects and mana, fresh links of gained abilities;
+   loop-watch-determinism's "Remaining gaps"): such loops run to the action limit (`growing-loops-run-to-the-limit`).
+   Needs the fingerprint to rename object ids by a canonical order, as `rename_uids` does for ability ids. Not reached.
+6. permissions.rs' two (a static permission's use identified only by its source, way 0; the mixed-group default of
+   `choose_cast_permission`): no card; not reached.
+7. GI14, GI16 (simultaneous.rs L1–L4, L6, L7), GI17's other three parts, GI18, GI19, GI22: no card; not reached.
+8. Grand Melee's approximation left by `grand-melee-departed-turn-as-the-marker-passes`: a departed player's
+   phased-out permanents phase in during the untap step of the next turn of the marker that passed over them, not
+   the next untap step of any marker's turn (CR 702.26n: "the next untap step after that player's next turn would
+   have begun"), which comes first when that marker's holder waits; `GameObject::phased_out_under` names one player
+   whose untap step phases them in. Only Grand Melee games reach it.
+9. Carried over from gaps-fixes-2's list, not in gaps-fixes-3's brief: its 2 (player-level "can't be attacked" as a
+   `GameRule`: no in-scope card's behavior differs) and 3 (rules a resolved effect creates render only for "you": do
+   it with the first pattern that produces another player).
 
 ### Fixed since Nov 10 (marked here; details in the items)
 

@@ -2452,6 +2452,8 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::PhyrexianHybrid(a, b) => v.push(Req::PhyrexianHybrid(a, b)),
             ManaSymbol::PhyrexianAny(..) => v.push(Req::PhyrexianAny),
             ManaSymbol::AnyType(a, b) => v.push(Req::AnyType(a, b)),
+            // One mana of any type (no life pays it).
+            ManaSymbol::AnyTypeColorless => v.push(Req::Generic),
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
