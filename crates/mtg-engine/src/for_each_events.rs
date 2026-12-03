@@ -49,6 +49,8 @@
 //! tokens are one creation.
 
 use crate::ability::{Effect, Value};
+use crate::eval::Ctx;
+use crate::game::Game;
 use crate::replacement::TokenCreate;
 use crate::types::*;
 
@@ -160,4 +162,83 @@ pub(crate) fn credit(parts: &[(usize, u32)], made: usize) -> Vec<usize> {
         out.push(first);
     }
     out
+}
+
+/// "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3
+/// green Elephant creature token." (Bestial Menace): one instruction naming several kinds
+/// of tokens, which the compiler splits into one creation effect per kind (a sequence made
+/// only of creations, `trigger_timing::creates_tokens_together`). It's one creation, as
+/// "create N tokens" is (register `for-each-tokens-counters-life-one-event`): an effect
+/// that adds a number of tokens to a creation applies once (Peregrin Took: one Food, not
+/// three), and the tokens enter at the same time (CR 608.2f; `Game::create_tokens_together`).
+/// Performs `v` that way if each part is a plain creation (not attacking, not attached, not
+/// a copy) for the same player; returns false (doing nothing) otherwise.
+pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -> bool {
+    if !crate::trigger_timing::creates_tokens_together(v) {
+        return false;
+    }
+    // Each part: the token, how many, its controller and whether it enters tapped.
+    let mut parts = Vec::new();
+    for e in v {
+        let (spec, count, controller, tapped) = match e {
+            Effect::CreateToken {
+                spec,
+                count,
+                controller,
+                tapped,
+                attacking: false,
+            } => (spec.clone(), count, controller, *tapped),
+            Effect::CreateTokenWithPT {
+                spec,
+                power,
+                toughness,
+                count,
+                controller,
+                tapped,
+                attacking: false,
+            } => {
+                // CR 107.3c: the numbers are determined as the tokens are created.
+                let mut spec = spec.clone();
+                spec.power = Some(g.eval_value(power, ctx) as i32);
+                spec.toughness = Some(g.eval_value(toughness, ctx) as i32);
+                (spec, count, controller, *tapped)
+            }
+            _ => return false,
+        };
+        let players = g.eval_players(controller, ctx);
+        let [p] = players.as_slice() else {
+            return false;
+        };
+        parts.push((spec, count, *p, tapped));
+    }
+    if parts.windows(2).any(|w| w[0].2 != w[1].2) {
+        return false;
+    }
+    let mut batch = Vec::new();
+    for (spec, count, p, tapped) in &parts {
+        let n = g.eval_value(count, ctx).max(0) as u32;
+        let tc = TokenCreate {
+            chars: crate::tokens::token_characteristics_in(g, spec, ctx),
+            card: crate::tokens::predefined_card(spec),
+            tapped: *tapped,
+            attacking: None,
+            copy_of: None,
+            copy_exceptions: vec![],
+        };
+        batch.push((*p, tc, n, ctx.source));
+    }
+    let created: Vec<ObjectId> = g
+        .create_tokens_together(batch)
+        .into_iter()
+        .flatten()
+        .collect();
+    g.link_to_creator(ctx, &created);
+    ctx.prev_value = created.len() as i64;
+    ctx.prev_happened = !created.is_empty();
+    ctx.reflexive_times = None;
+    ctx.set_var(
+        crate::ability::vars::CREATED,
+        created.into_iter().map(Entity::Object).collect(),
+    );
+    true
 }

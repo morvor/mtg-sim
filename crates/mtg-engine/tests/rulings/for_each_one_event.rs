@@ -400,3 +400,32 @@ fn clone_legions_copies_get_one_thopter_from_stridehangar_whichever_kind_is_firs
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
     assert_eq!(with_subtype(&t, P0, "Thopter").len(), 1, "{}", t.dump_log());
 }
+
+#[test]
+fn bestial_menaces_three_kinds_of_tokens_are_one_creation() {
+    // "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3
+    // green Elephant creature token.": one instruction, one creation of three kinds of
+    // tokens (compiled as one creation effect per kind). With Peregrin Took ("If one or
+    // more tokens would be created under your control, those tokens plus an additional
+    // Food token are created instead."), one Food, not three (engine-gaps, gaps-fixes-1's
+    // review).
+    cr!("608.2f", "614.1a", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Peregrin Took",
+        "Peregrin Took's first ability applies to all kinds of tokens that its controller creates, not just Food tokens."
+    );
+    supported("Bestial Menace");
+    supported("Peregrin Took");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Peregrin Took");
+    t.lands(P0, "Forest", 5);
+    let s = t.hand(P0, "Bestial Menace");
+    t.cast(P0, s).go();
+    t.resolve_all();
+    for kind in ["Snake", "Wolf", "Elephant"] {
+        assert_eq!(with_subtype(&t, P0, kind).len(), 1, "{}", t.dump_log());
+    }
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}

@@ -77,7 +77,9 @@ impl Game {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                for (i, x) in v.iter().enumerate() {
+                // Several kinds of tokens are one creation (`for_each_events`).
+                let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                for (i, x) in v.iter().enumerate().filter(|_| !created) {
                     self.exec(x, ctx);
                     // CR 727.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
