@@ -39,7 +39,7 @@ pub struct DepartedPlayer {
     pub library: usize,
     pub graveyard: usize,
     /// Their next turn after leaving would have begun: what they did during their "last
-    /// turn" can no longer be found (CR 800.4i; `history_query::players_last_turn`).
+    /// turn" can no longer be found (CR 800.4i; `history_query::last_turn_findable`).
     #[serde(default)]
     pub next_turn_would_have_begun: bool,
 }
