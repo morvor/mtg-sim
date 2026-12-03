@@ -7,33 +7,46 @@ use mtg_engine::card::card;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 #[test]
 fn alternatives_under_a_shared_qualifier_each_apply_in_their_own_zone() {
     cr!("109.2", "109.2b", "611.3a");
-    // Hand-built: Lo and Li, Twin Tutors' static ability with "you control" shared by
-    // both alternatives, `And([ControlledBy(You), Or([Noble creature, Lesson spell])])`
-    // ("Noble creatures and Lesson spells you control have lifelink"). The compiler
-    // distributes a shared qualifier into each alternative (Lo and Li's own text compiles
-    // to a plain `Or`), and no card in the pool compiles to a static or continuous effect
-    // with such alternatives inside an `And` (checked by compiling every paper card).
+    // Hand-built: Lo and Li, Twin Tutors' static ability with "you control" shared by both
+    // alternatives, `And([ControlledBy(You), Or([Noble creature, Lesson spell])])` ("Noble
+    // creatures and Lesson spells you control have lifelink"). The compiler distributes a
+    // shared qualifier into each alternative (Lo and Li's own text compiles to
+    // `Or([And([Noble, creature, you control]), And([Lesson, spell, you control])])`), and no
+    // card in the pool compiles to a static ability with alternatives in different zones
+    // inside an `And` (checked by compiling every paper card).
+    let shared = Filter::And(vec![
+        Filter::ControlledBy(PlayerRel::You),
+        Filter::Or(vec![
+            Filter::And(vec![
+                Filter::Subtype("Noble".into()),
+                Filter::Type(CardType::Creature),
+            ]),
+            Filter::And(vec![
+                Filter::Subtype("Lesson".into()),
+                Filter::SpellOnStack,
+            ]),
+        ]),
+    ]);
     let mut def = (*card("Lo and Li, Twin Tutors")).clone();
-    let mut wrapped = 0;
+    let mut replaced = 0;
     for a in def.faces[0].chars.abilities.iter_mut() {
         let mut x = (**a).clone();
         if let AbilityKind::Static(s) = &mut x.kind {
             if let StaticEffect::Continuous { affected, .. } = &mut s.effect {
-                if matches!(affected, Filter::Or(_)) {
-                    *affected =
-                        Filter::And(vec![Filter::ControlledBy(PlayerRel::You), affected.clone()]);
-                    wrapped += 1;
-                }
+                assert!(matches!(affected, Filter::Or(_)), "{affected:?}");
+                *affected = shared.clone();
+                replaced += 1;
             }
         }
         *a = std::sync::Arc::new(x);
     }
-    assert_eq!(wrapped, 1);
+    assert_eq!(replaced, 1);
     let mut t = TestGame::new(2);
     t.custom(P0, def, Zone::Battlefield);
     let lifelink = |t: &TestGame, id: ObjectId| t.obj_now(id).has_keyword(KeywordKind::Lifelink);
@@ -48,13 +61,15 @@ fn alternatives_under_a_shared_qualifier_each_apply_in_their_own_zone() {
     let arwen = t.g.current(arwen);
     assert!(t.on_battlefield(arwen));
     assert!(lifelink(&t, arwen), "a Noble creature");
-    // A Lesson spell has it on the stack.
+    // A Lesson spell has it on the stack; the Lesson card in hand doesn't.
     let c = t.hand(P0, "Start from Scratch");
+    let other = t.hand(P0, "Start from Scratch");
     t.lands(P0, "Mountain", 3);
     let lesson = t.cast(P0, c).modes(&[0]).target(Entity::Player(P1)).go();
     assert_eq!(t.zone(lesson), Zone::Stack);
     assert!(lifelink(&t, lesson), "a Lesson spell");
-    // An opponent's Noble creature: the shared qualifier.
+    assert!(!lifelink(&t, other), "a Lesson card in hand");
+    // An opponent's Noble creature: the shared qualifier (the only "you control" now).
     let theirs = t.battlefield(P1, "Arwen, Mortal Queen");
     assert!(!lifelink(&t, theirs));
 }
