@@ -2709,8 +2709,9 @@ After: **100%** (26/26). Line numbers below are the run's (`35a296e`).
   !self.stack.is_empty()` in the cleanup step): **(b) missing test**. With `&&` the cleanup step
   gave priority only when `settle` did something *and* the stack wasn't empty, i.e. only when
   an ability triggered: a state-based action alone gave no one priority and no second cleanup
-  step followed. The only 514.3a test (`triggers_during_cleanup_give_priority_and_another_cleanup_step`)
-  has a discard trigger. Killed by `a_creature_dying_in_cleanup_gives_priority_without_a_trigger`
+  step followed. Every earlier 514.3a test (14, from
+  `triggers_during_cleanup_give_priority_and_another_cleanup_step` to the rulings tests of
+  discards and delayed triggers in cleanup) has an ability trigger there. Killed by `a_creature_dying_in_cleanup_gives_priority_without_a_trigger`
   (`tests/cr/r514_003a_state_based_actions_in_cleanup.rs`: Giant Growth, then Black Sun's
   Zenith for two -1/-1 counters, on Grizzly Bears; as Giant Growth ends the Bears are 0/0, die
   (704.5f), the active player gets priority with an empty stack, another cleanup step begins,
@@ -2765,9 +2766,9 @@ fixed generally with regression tests that fail without the fix:
   the player's normal turn's place in the turn order came round. With three players, P0 giving
   P2 an extra turn and P2 leaving, P2's Mass Diminish effect now ends before P1's turn
   (`multiplayer::departed_extra_turn_would_have_begun` since the review, which also passes
-  over an extra turn that would have been skipped and phases in the player's phased-out
-  permanents after it). Test: `a_departed_players_extra_turn_would_have_been_their_next_turn`
-  (same file).
+  over an extra turn that would have been skipped; `next_step` then phases in the player's
+  phased-out permanents after it). Test:
+  `a_departed_players_extra_turn_would_have_been_their_next_turn` (same file).
 - C3 (CR 514.3, 514.3a, 800.4c; `02eb67b`): an object exiled because the effect giving another
   player control of it ended in the cleanup step and its default controller had left the game
   gave the active player priority and another cleanup step. 800.4c: "This is not a state-based
