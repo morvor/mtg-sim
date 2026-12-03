@@ -3861,6 +3861,11 @@ impl Renderer<'_> {
                     NextTurnPart::Turn => format!("during {p} next turn"),
                     NextTurnPart::CombatPhase => format!("during {p} next combat phase"),
                     NextTurnPart::AddedCombatPhase => "during that combat phase".to_string(),
+                    // "During your next untap step, as you untap your permanents, ..."
+                    NextTurnPart::UntapStep => {
+                        let s = self.player(who, super::players::Case::Subj);
+                        format!("during {p} next untap step, as {s} untap {p} permanents")
+                    }
                 };
                 // "Target opponent skips all combat phases of their next turn."
                 if let Effect::AddReplacement { def, .. } = &**effect {

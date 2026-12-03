@@ -2482,6 +2482,11 @@ pub enum NextTurnPart {
     /// Nothing waits if it added none; the effect is dropped if that combat phase doesn't
     /// begin this turn.
     AddedCombatPhase,
+    /// "during [player]'s next untap step, as [they] untap [their] permanents": performed
+    /// once, during that player's next untap step, as their permanents untap (CR 502.3; no
+    /// player gets priority then, CR 502.4, so it isn't a triggered ability): Undiscovered
+    /// Paradise's rulings. See `next_turn::untap_step`.
+    UntapStep,
 }
 
 /// A phase or step an effect adds to a turn (CR 500.8–500.10).
