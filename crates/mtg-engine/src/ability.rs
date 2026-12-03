@@ -4197,6 +4197,14 @@ pub enum GameRule {
     /// cast (rulings). A rule about the card itself (`Filter::Source`), read from the
     /// abilities of the cards in the library. See `cast_rules::searching_library`.
     CastWhileSearching(Filter),
+    /// "Until that player's next turn, that player plays with that card revealed in their
+    /// hand and can't play it." (Firestorm Phoenix), as a resolved effect for the player
+    /// whose hand the cards matching `what` are in: while they're in that hand, before
+    /// that player's next turn begins (`turns`: the turns they had taken as it began, set
+    /// by `game_rules::lock`), the cards are revealed and can't be played (CR 601.3,
+    /// 305.2; rulings: only that card, which other effects can still put onto the
+    /// battlefield). See `cast_rules::revealed_and_unplayable`.
+    RevealedAndUnplayable { what: Filter, turns: u32 },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

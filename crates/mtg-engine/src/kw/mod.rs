@@ -99,11 +99,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         false
     }
-    /// Whether a rule this implementation defines prohibits `p` from playing the land
-    /// card `card` (CR 305.2). Called for every registered implementation.
-    fn land_play_prohibited(&self, g: &Game, p: PlayerId, card: ObjectId) -> bool {
-        false
-    }
     /// Whether a rule this implementation defines keeps `card` revealed to all players
     /// ("plays with that card revealed in their hand"). Called for every registered
     /// implementation.
@@ -758,6 +753,7 @@ pub fn cast_options_with_any_cost(g: &Game, p: PlayerId, card: ObjectId) -> Vec<
 /// See [`KeywordRules::card_revealed`].
 pub fn card_revealed(g: &Game, card: ObjectId) -> bool {
     registry().iter().any(|r| r.card_revealed(g, card))
+        || crate::cast_rules::revealed_and_unplayable(g, card)
 }
 
 /// See [`KeywordRules::before_tap`].
@@ -1211,13 +1207,6 @@ pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[
     registry()
         .iter()
         .any(|r| r.search_found(g, searcher, owner, found))
-}
-
-/// See [`KeywordRules::land_play_prohibited`].
-pub fn land_play_prohibited(g: &Game, p: PlayerId, card: ObjectId) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.land_play_prohibited(g, p, card))
 }
 
 /// See [`KeywordRules::target_forbidden`].

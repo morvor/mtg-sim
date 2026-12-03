@@ -223,6 +223,34 @@ impl Renderer<'_> {
     /// usual, that instruction in its own words.
     pub(crate) fn cast_rules_line(&mut self, abilities: &[Ability]) -> Option<(usize, String)> {
         let a = abilities.first()?;
+        // Firestorm Phoenix: the replacement, then the rule about the card it returned.
+        if let AbilityKind::Static(s) = &a.kind {
+            if let StaticEffect::Replacement(def) = &s.effect {
+                if let ReplacementAction::Then(inner, e) = &def.action {
+                    if let Effect::AddPlayerEffect {
+                        effect:
+                            PlayerModification::Rule {
+                                rule: GameRule::RevealedAndUnplayable { .. },
+                                ..
+                            },
+                        ..
+                    } = e.as_ref()
+                    {
+                        let mut s2 = s.clone();
+                        if let StaticEffect::Replacement(d) = &mut s2.effect {
+                            d.action = (**inner).clone();
+                        }
+                        let plain = AbilityDef::new(AbilityKind::Static(s2), &a.text);
+                        let line = self.ability(&plain);
+                        let line = line.trim_end_matches('.');
+                        return Some((
+                            1,
+                            format!("{line}. Until that player's next turn, that player plays with that card revealed in their hand and can't play it."),
+                        ));
+                    }
+                }
+            }
+        }
         let body = match &a.kind {
             AbilityKind::Activated(act) => &act.body,
             AbilityKind::Triggered(t) => &t.body,

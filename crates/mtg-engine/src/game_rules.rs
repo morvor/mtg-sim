@@ -81,6 +81,18 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         GameRule::CantCastSharingColorWithLastSpell(x) => pf(x),
         GameRule::SpendAnyTypeForOneSpell => {}
         GameRule::TapForManaOthers { what, .. } | GameRule::CastWhileSearching(what) => f(what),
+        // "Until that player's next turn": counted from the turns the player whose hand
+        // the card is in had taken as the effect began.
+        GameRule::RevealedAndUnplayable { what, turns } => {
+            f(what);
+            if let Filter::Objects(v) = what {
+                if let Some(crate::object::Zone::Hand(p)) =
+                    v.first().and_then(|o| g.try_obj(*o)).map(|o| o.zone)
+                {
+                    *turns = g.player(p).turns_taken;
+                }
+            }
+        }
         // "Only one more": counted from the spells cast so far this turn.
         GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
             *after = g.history.spells_cast.len() as u32;

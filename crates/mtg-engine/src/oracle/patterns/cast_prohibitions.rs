@@ -161,3 +161,49 @@ inventory::submit! { StaticPattern { name: "cast rules: cast ~ from your graveya
 inventory::submit! { StaticPattern { name: "cast rules: can't cast spells sharing a color with the last spell", priority: 100, parse: cant_cast_sharing_color } }
 inventory::submit! { StaticPattern { name: "cast rules: the player with the most permanents can't play lands or cast spells", priority: 100, parse: most_permanents_cant_play } }
 inventory::submit! { EffectPattern { name: "cast rules: you can cast only N more spells this turn", priority: 100, parse: only_more_spells } }
+
+const REVEALED_UNPLAYABLE: &str = ". Until that player's next turn, that player plays with that card revealed in their hand and can't play it.";
+
+/// "If ~ would die, return it to its owner's hand instead. Until that player's next turn,
+/// that player plays with that card revealed in their hand and can't play it." (Firestorm
+/// Phoenix): the compiled replacement, then a rule for the card's owner about the card it
+/// returned ([`GameRule::RevealedAndUnplayable`], locked onto that card).
+fn returned_revealed_unplayable(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    let block = block.trim();
+    if block.contains('\n') {
+        return None;
+    }
+    let head = block.strip_suffix(REVEALED_UNPLAYABLE)?;
+    if !head.ends_with("return it to its owner's hand instead") {
+        return None;
+    }
+    let v = crate::oracle::parse_ability(&format!("{head}."), ctx)?;
+    let [a] = v.as_slice() else {
+        return None;
+    };
+    let mut kind = a.kind.clone();
+    let AbilityKind::Static(StaticAbility {
+        effect: StaticEffect::Replacement(def),
+        ..
+    }) = &mut kind
+    else {
+        return None;
+    };
+    let it = || Box::new(Sel::Var(vars::IT));
+    let rule = Effect::AddPlayerEffect {
+        who: PlayerRef::OwnerOf(it()),
+        effect: PlayerModification::Rule {
+            rule: GameRule::RevealedAndUnplayable {
+                what: Filter::In(it()),
+                turns: 0,
+            },
+            condition: None,
+            once: false,
+        },
+        duration: Duration::Permanent,
+    };
+    def.action = ReplacementAction::Then(Box::new(def.action.clone()), Box::new(rule));
+    Some(vec![AbilityDef::new(kind, block)])
+}
+
+inventory::submit! { super::AbilityPattern { name: "until that player's next turn, that player plays with that card revealed in their hand and can't play it", priority: 60, parse: returned_revealed_unplayable } }

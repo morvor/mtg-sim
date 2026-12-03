@@ -184,6 +184,7 @@ impl Renderer<'_> {
                 format!("while you're searching your library, you may cast {me} from your library")
             }
             GameRule::CastWhileSearching(_)
+            | GameRule::RevealedAndUnplayable { .. }
             | GameRule::OnlyMoreSpellsThisTurn { .. }
             | GameRule::SpendAnyTypeForOneSpell
             | GameRule::TapForManaOthers { .. } => self.gap(format!("{r:?} as a static ability")),

@@ -121,6 +121,15 @@ pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteri
     if own {
         return true;
     }
+    // A card that can't be played (on the stack while its proposal is checked: as the
+    // card it was).
+    if revealed_and_unplayable(g, card)
+        || g.obj(card)
+            .prev
+            .is_some_and(|c| g.obj(card).zone == Zone::Stack && was_revealed_and_unplayable(g, c))
+    {
+        return true;
+    }
     let face_down = g.obj(card).face_down;
     crate::game_rules::active(g).any(|r| match &r.rule {
         GameRule::CastOnlyFromOwn { what, zone } => {
@@ -508,4 +517,31 @@ pub fn searching_library(g: &mut Game, searcher: PlayerId) {
 pub fn still_on_top(g: &Game, card: ObjectId) -> bool {
     g.is_live(card)
         && matches!(g.obj(card).zone, Zone::Library(p) if g.player(p).library.last() == Some(&card))
+}
+
+/// Whether `card` is a card in a hand that a [`GameRule::RevealedAndUnplayable`] rule
+/// keeps revealed and unplayable ("Until that player's next turn, that player plays with
+/// that card revealed in their hand and can't play it").
+pub fn revealed_and_unplayable(g: &Game, card: ObjectId) -> bool {
+    let Some(Zone::Hand(p)) = g.try_obj(card).filter(|_| g.is_live(card)).map(|o| o.zone) else {
+        return false;
+    };
+    crate::game_rules::active(g).any(|r| {
+        matches!(&r.rule, GameRule::RevealedAndUnplayable { what, turns }
+            if r.player == p
+                && g.player(p).turns_taken == *turns
+                && g.matches(card, what, &r.ctx()))
+    })
+}
+
+/// [`revealed_and_unplayable`] for `card` as it last existed (it has just left the hand to
+/// be cast).
+fn was_revealed_and_unplayable(g: &Game, card: ObjectId) -> bool {
+    let Some(Zone::Hand(p)) = g.try_obj(card).map(|o| o.zone) else {
+        return false;
+    };
+    crate::game_rules::active(g).any(|r| {
+        matches!(&r.rule, GameRule::RevealedAndUnplayable { what: Filter::Objects(v), turns }
+            if r.player == p && g.player(p).turns_taken == *turns && v.contains(&card))
+    })
 }
