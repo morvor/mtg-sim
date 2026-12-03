@@ -777,6 +777,14 @@ impl Renderer<'_> {
                 (format!("{w} {}", plural(noun)), None)
             }
             Value::X => (format!("X {}", plural(noun)), None),
+            Value::EventAmount
+                if self.extra.event_amount == Some(super::more_terms::MANA_PRODUCED) =>
+            {
+                (
+                    format!("X {}", plural(noun)),
+                    Some(format!(", where X is {}", super::more_terms::MANA_PRODUCED)),
+                )
+            }
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }
@@ -866,6 +874,9 @@ impl Renderer<'_> {
     pub(crate) fn condition(&mut self, c: &Condition) -> String {
         self.new_clause();
         if let Some(s) = self.one_off_condition(c) {
+            return s;
+        }
+        if let Some(s) = self.triggers_memory_condition(c) {
             return s;
         }
         if let Some(s) = self.all_actions_done(c) {
@@ -2492,6 +2503,10 @@ impl Renderer<'_> {
         match d {
             Duration::EndOfTurn => "until end of turn".into(),
             Duration::EndOfCombat => "until end of combat".into(),
+            Duration::UntilSpellCast(f) => {
+                let n = self.noun_det(f, super::nouns::Det::A);
+                format!("until a player casts {n}")
+            }
             Duration::UntilEndOfTurnOrRoll(n) => {
                 format!("until end of turn, or until any player rolls a {n}, whichever comes first")
             }

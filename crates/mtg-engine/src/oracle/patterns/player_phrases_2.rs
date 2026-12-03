@@ -7,7 +7,9 @@
 //! - "each player who controls a white creature", "each opponent who doesn't control an
 //!   Elf" ([`PlayerFilter::Controls`]);
 //! - "target opponent whose turn it is" (a target: the opponent who is the active player);
-//! - "another target player" (a player target other than the earlier player targets).
+//! - "another target player" (a player target other than the earlier player targets);
+//! - "the controller of the last [spells] that dealt damage to you this turn"
+//!   (`history_last`).
 
 use crate::ability::*;
 use crate::oracle::effects::Builder;
@@ -19,6 +21,13 @@ fn ends(r: &str) -> bool {
 }
 
 pub fn player_phrase(s: &str, b: &mut Builder) -> Option<(PlayerRef, String)> {
+    // "the controller of the last red instant or sorcery spell that dealt damage to you
+    // this turn" (`history_last`).
+    if let Some(r) = s.strip_prefix("the controller of ") {
+        if let Some((sel, rest)) = super::history_last::last_this_turn(r) {
+            return Some((PlayerRef::ControllerOf(Box::new(sel)), rest.to_string()));
+        }
+    }
     if let Some(r) = s.strip_prefix("each of your opponents") {
         return ends(r).then(|| (PlayerRef::EachOpponent, r.to_string()));
     }

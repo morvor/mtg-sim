@@ -1689,14 +1689,27 @@ impl Game {
                     None => None,
                 };
                 let mut changed = false;
+                let quiet = ctx
+                    .nums
+                    .get(&crate::kw::put_onto_stack::QUIET_TARGET_CHANGES)
+                    .is_some_and(|n| *n != 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::change_targets_among(
+                    let this = crate::target_rules::change_targets_among(
                         self,
                         p,
                         o,
                         *how,
                         forced.as_deref(),
                     );
+                    // A player chose new targets for it (CR 115.7): "whenever a player
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Not when the
+                    // effect names the new target itself ("change the target of target
+                    // spell or ability to ~"): the player chooses nothing.
+                    let named = forced.as_ref().is_some_and(|v| v.len() == 1);
+                    if this && !quiet && !named {
+                        crate::kw::put_onto_stack::report_new_targets(self, p, o);
+                    }
+                    changed |= this;
                 }
                 ctx.prev_happened = changed;
             }
@@ -2961,10 +2974,14 @@ impl Game {
                 let objs = self.resolve_objects(what, ctx);
                 crate::until::exec_exile_until(self, objs, until, ctx);
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let objs = self.resolve_objects(what, ctx);
                 let before = self.phased_in_permanents();
-                crate::until::exec_phase_out_until(self, objs, until, ctx);
+                crate::until::exec_phase_out_until(self, objs, until, *tapped, ctx);
                 self.record_phased_out(before, ctx);
             }
             Effect::SelfReplace {

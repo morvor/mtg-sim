@@ -1,4 +1,4 @@
-//! Suffocation (hand-written, `src/cards/suffocation.rs`).
+//! Suffocation (formerly hand-written; compiled by `src/oracle/patterns/history_last.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

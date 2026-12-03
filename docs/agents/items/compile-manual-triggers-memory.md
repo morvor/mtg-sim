@@ -95,6 +95,70 @@ Every G5 card compiled with faithful tested behaviour (or listed below with reas
 copies, `manual-check` clean, `cargo test --workspace` green, round trip renders them, tiers refreshed, yield row
 written.
 
+## Done in this item (Dec 3)
+
+28 of the 37 cards compiled (their `src/cards/` files deleted, `tests/cards/m_<card>.rs` kept and
+strengthened), and Grip of Chaos sees copies of abilities (`copy.rs` reports `ABILITY_COPIED`):
+Jandor's Ring, Suffocation (`Sel::Last` over this turn's events, `history_last.rs`), The Celestial
+Toymaker (`history_piles_guesses.rs`), The Temporal Anchor (`scry_bottom.rs`), Tyvar the Bellicose
+(`TriggerCond::ManaAbilityResolves`), Inferno of the Star Mounts (`power_becomes_this_way.rs`),
+Kodama of the East Tree (`with_this_ability.rs`: the ability's own link, `Effect::NoteLinked`),
+Market Gnome (`while_activating_craft.rs`), Mana Web (`Filter::CouldProduceManaTypeOf`), Hedron
+Alignment (`own_named_in_zones.rs`), Musician (`Filter::HasAbilityText`), Soul Sculptor
+(`Duration::UntilSpellCast`, `kw/until_spell_cast.rs`), Homura (`Destination::flipped`), Oubliette
+(`Effect::PhaseOutUntil` `tapped`), Bewitching Leechcraft (`untap_instead_if_you_do.rs`), Booby Trap
+(`GameRule::RevealsDrawnCards`, `chosen_player_draws.rs`), Bomb Squad (`TriggerCond::StateOf`),
+Skophos Maze-Warden (`target_of_ability_of.rs`), Psychic Battle (`put_onto_stack.rs`
+`TARGETS_CHOSEN`, `change_chosen_targets.rs`; target changes by effects report `TARGETS_CHANGED`),
+Minamo's Meddling (`Sel::SplicedOnto`), Shambling Swarm (Bounty of the Hunt's followup at the end
+step), Lagrella (`enters_this_way.rs`), Undiscovered Paradise (`NextTurnPart::UntapStep`), Lodestone
+Bauble (`player_chosen_with_targets.rs`), Goblin Welder (`swap_artifact_with_card.rs`), Herald of
+Leshrac (`gain_control_of_one.rs`, a scaled cumulative upkeep action cost), Dimensional Breach
+(`remain_exiled_upkeeps.rs`), Equinox (`counter_if_it_would_destroy.rs`). Renderer support is in
+`oracle/render/triggers_memory.rs` and next to the constructs; neutral-wording tests in
+`tests/cr/r603_triggers_memory_grammar.rs`.
+
 ## Left for compile-manual-triggers-memory-2
 
-(filled in by the session that lands this item)
+Nine cards stay hand-written. `CardState` (`cards/mod.rs`) stays too: Cyclopean Tomb, Ertai's
+Meddling and Magar here, and thirteen cards of other groups (Arboria, Camouflage, Fatespinner, Firestorm
+Phoenix, Ice Cauldron, Illusionary Mask, Irencrag Feat, Mana Maze, Peace Talks, Piracy, Raging River,
+Season of the Witch, Vodalian War Machine) still use it.
+
+| Card | What's missing |
+|---|---|
+| Ertai's Meddling | exiling a spell "with X delay counters on it" and, at each of that player's upkeeps, removing one and putting the card onto the stack "as a copy of the original spell" (the original's choices kept with the exiled card, CR 707.10): a per-card delayed trigger and a recast-as-copy instruction |
+| Cyclopean Tomb | "a land that a mire counter was put onto with ~ but that a mire counter has not been removed from with ~", read after the Tomb has died, by a delayed triggered ability for the rest of the game: counters put and removed by the Tomb's abilities (across its zone change) as linked memory; the first ability (compiled) would have to note the lands |
+| Duplicant | the imprint exile isn't linked to "a card exiled with this creature" (the condition doesn't parse), and "the power, toughness, and creature types of the last creature card exiled with it" needs `Sel::Last` over the linked cards in exile order, `SetPT` from it and a layer-4 "creature types of [object]" modification (no AST node yet) |
+| Titania's Song | "Each noncreature artifact loses all abilities and becomes an artifact creature with power and toughness each equal to its mana value" doesn't parse as one static ability, and "If ~ leaves the battlefield, this effect continues until end of turn" needs a rider turning a static ability's effect into a resolved effect for the objects it affected as its source leaves (register entry `static-effect-continuing-after-its-source-leaves-keeps-its-objects`, provisional) |
+| Takklemaggot | "that creature's controller chooses a creature that ~ could enchant ... return ~ attached to that creature ... If they don't, return ~ as a non-Aura enchantment. It loses \"enchant creature\" and gains \"At the beginning of that player's upkeep, ...\"": a return with a choice by another player, a return as a non-Aura (type change on entry) and a granted trigger aimed at a noted player |
+| Tawnos's Coffin | "Note the number and kind of counters that were on that creature" and returning it tapped with them, then its exiled Auras attached to it, when ~ leaves the battlefield or becomes untapped: noted counters, a linked return of several exiled cards with attachments |
+| Curse of Leeches // Leeching Lurker | "As ~ transforms into ~, attach it to a player": a choice made as a permanent transforms into an Aura (an as-transforms replacement attaching to a player, CR 303.4, 712) |
+| Magar of the Magic Strings | a face-down permanent made from a graveyard card whose name is noted, with granted abilities ("create a copy of the card with the noted name", "If ~ would leave the battlefield, exile it instead"): a noted-name store and face-down characteristics with abilities (CR 708) |
+| The Book of Vile Darkness | a token "with indestructible and all triggered abilities of the exiled cards", the cards exiled by the activation's cost: the cost's exiled cards linked to the ability and a token definition gaining abilities of objects |
+
+Gaps in the compiled cards, found by the review (Dec 3):
+
+- **Lagrella, the Magpie**: "When an exiled card enters under your control this way" triggers for any of
+  the cards its first sentence exiled entering the battlefield from exile under your control. Its ruling
+  limits "this way" to the cards returning because Lagrella left; the engine can't tell the "until" return
+  (`until.rs`, `MoveCause::Return`, no source on the event) from another effect putting one of those cards
+  onto the battlefield from exile (an effect putting another player's exiled card onto the battlefield
+  under your control, like Oblivion Sower's). Fix: mark the moves of `check_untils`' returns with the
+  "until" effect's id (or source) and qualify the delayed trigger with it. Register
+  `delayed-this-way-triggers-once` (provisional) names the gap.
+- **The Celestial Toymaker**, **Herald of Leshrac**: compiled, not round-trip, for their other abilities'
+  renders: "Exile any number of them in a face-down pile and the rest in a face-up pile" renders as
+  "separate it into two piles ..." (piles renderer); "each player gains control of each land they own
+  that you control" renders the filter order "each land you control [that player] owns".
+- **Suffocation**: round-trip, not verified: the every-card sweep never casts it (it needs damage dealt to
+  its caster by a red instant or sorcery spell that turn).
+- **Lodestone Bauble**: the default answer for the player chosen with the targets
+  (`player_chosen_with_targets.rs`) prefers the player with the most basic land cards in their graveyard,
+  Lodestone Bauble's own filter; a second card with "target [cards] from a player's graveyard ... That
+  player" would need the default to count the cards its targets' filter allows.
+- **Psychic Battle**: "Changing targets this way doesn't trigger abilities of permanents named ~" is
+  compiled as its own target changes reporting no "targets chosen" event at all; the two readings differ
+  only for a permanent not named Psychic Battle that triggers on a player choosing targets, of which there
+  is none (register `choosing-targets-includes-changing-them`).
+

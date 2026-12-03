@@ -1,4 +1,4 @@
-//! Soul Sculptor (hand-written, `src/cards/soul_sculptor.rs`).
+//! Soul Sculptor (formerly hand-written; compiled by `src/oracle/patterns/until_spell_cast.rs` and `src/kw/until_spell_cast.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -35,4 +35,29 @@ fn an_enchantment_until_a_player_casts_a_creature_spell() {
     let bear = t.hand(P0, "Grizzly Bears");
     t.cast(P0, bear).go();
     assert!(t.obj_now(angel).is_creature());
+}
+
+#[test]
+fn any_players_creature_spell_ends_it_even_an_artifact_creature() {
+    cr!("611.2a", "601.2i");
+    ruling!(
+        "Soul Sculptor",
+        "A “creature spell” is any spell with the type Creature, even if it has other types such as Artifact or Enchantment."
+    );
+    let mut t = TestGame::new(2);
+    let sculptor = t.battlefield(P0, "Soul Sculptor");
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.lands(P0, "Plains", 2);
+    t.activate(P0, sculptor, 0, &[Entity::Object(angel)])
+        .unwrap();
+    t.resolve_all();
+    assert!(!t.obj_now(angel).is_creature());
+    // The opponent casts Ornithopter (an artifact creature spell): the effect ends as it's
+    // cast, before it resolves.
+    t.advance_to(P1, Step::PrecombatMain);
+    let thopter = t.hand(P1, "Ornithopter");
+    t.cast(P1, thopter).go();
+    assert_eq!(t.stack_len(), 1);
+    assert!(t.obj_now(angel).is_creature());
+    assert!(!t.obj_now(angel).chars.abilities.is_empty());
 }

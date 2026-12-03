@@ -985,6 +985,18 @@ impl Renderer<'_> {
             },
             Sel::LinkedNotedLastKnown => decline("those sacrificed as ~it entered".into(), case),
             Sel::Before(inner) => self.sel(inner, case),
+            // "a card spliced onto that spell" (Minamo's Meddling).
+            Sel::SplicedOnto(spell) => {
+                let s = self.sel(spell, Case::Obj);
+                decline(format!("{{alt:a card|cards}} spliced onto {s}"), case)
+            }
+            Sel::Last(inner) => {
+                let s = match self.last_this_turn(inner) {
+                    Some(s) => s,
+                    None => self.gap(format!("Sel::Last({inner:?})")),
+                };
+                decline(s, case)
+            }
             Sel::ThisTurn(c) => {
                 let s = match self.this_turn_objects(c) {
                     Some(s) => s,
@@ -1175,6 +1187,11 @@ impl Renderer<'_> {
                 let p = self.player(p, Case::Poss);
                 let s = match n {
                     Value::Const(1) => format!("the bottom card of {p} library"),
+                    // "that many cards from the bottom of your library" (the trigger
+                    // event's amount).
+                    Value::EventAmount => {
+                        format!("that many cards from the bottom of {p} library")
+                    }
                     other => {
                         let v = self.value(other);
                         format!("the bottom {v} cards of {p} library")
@@ -1390,6 +1407,12 @@ impl Renderer<'_> {
             PlayerRef::ControllerOf(sel) if matches!(sel.as_ref(), Sel::TriggerSpell) => {
                 let s = self.sel(sel, Case::Poss);
                 format!("{{alt:{s} controller|that spell's controller|that spell or ability's controller|that ability's controller}}")
+            }
+            // "the controller of the last red instant or sorcery spell that dealt damage
+            // to you this turn" (a selection worded with a qualifier after its noun).
+            PlayerRef::ControllerOf(sel) if matches!(sel.as_ref(), Sel::Last(_)) => {
+                let s = self.sel(sel, Case::Obj);
+                format!("the controller of {s}")
             }
             PlayerRef::ControllerOf(sel) => {
                 let s = self.sel(sel, Case::Poss);

@@ -1,4 +1,4 @@
-//! Bewitching Leechcraft (hand-written, `src/cards/bewitching_leechcraft.rs`).
+//! Bewitching Leechcraft (formerly hand-written; compiled by `src/oracle/patterns/untap_instead_if_you_do.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

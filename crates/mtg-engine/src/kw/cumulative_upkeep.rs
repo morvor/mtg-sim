@@ -146,6 +146,31 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
                 what: Sel::TopOfLibrary(who.clone(), m(k)),
                 to: to.clone(),
             })),
+            // "Gain control of a land you don't control" (Herald of Leshrac): a different
+            // one for each repetition, all chosen at once (its rulings), so payable only
+            // with that many such lands.
+            Effect::GainControl {
+                what:
+                    Sel::Choose {
+                        chooser,
+                        filter,
+                        count,
+                        up_to: false,
+                        store,
+                    },
+                who,
+                duration,
+            } => CostPart::Effect(Box::new(Effect::GainControl {
+                what: Sel::Choose {
+                    chooser: chooser.clone(),
+                    filter: filter.clone(),
+                    count: m(count),
+                    up_to: false,
+                    store: *store,
+                },
+                who: who.clone(),
+                duration: duration.clone(),
+            })),
             _ => return None,
         },
         _ => return None,

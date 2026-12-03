@@ -116,6 +116,29 @@ pub fn offer_splices(
     chosen.into_iter().map(|(_, c)| c).collect()
 }
 
+/// The cards spliced onto any of `spells` (CR 702.47a), from this turn's events (each
+/// once, in the order they were spliced).
+pub fn spliced_onto(g: &Game, spells: &[ObjectId]) -> Vec<ObjectId> {
+    let mut out = Vec::new();
+    for ev in g.turn_events.iter().chain(g.events.iter()) {
+        if let crate::events::Event::Custom {
+            name,
+            obj: Some(card),
+            amount,
+            ..
+        } = ev
+        {
+            if name == SPLICED
+                && spells.iter().any(|s| s.0 as i32 == *amount)
+                && !out.contains(card)
+            {
+                out.push(*card);
+            }
+        }
+    }
+    out
+}
+
 /// CR 702.47c: `spell` gains the rules text of each of `cards` (spliced onto it), after
 /// its own; the main spell's effects happen first (CR 702.47b). The effect ends when the
 /// spell leaves the stack (CR 702.47e), as it then becomes a new object.

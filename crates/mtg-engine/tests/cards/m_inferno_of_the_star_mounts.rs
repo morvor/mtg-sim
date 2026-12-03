@@ -1,4 +1,4 @@
-//! Inferno of the Star Mounts (hand-written, `src/cards/inferno_of_the_star_mounts.rs`).
+//! Inferno of the Star Mounts (formerly hand-written; compiled by `src/oracle/patterns/power_becomes_this_way.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -45,4 +45,52 @@ fn not_at_21() {
     pump(&mut t, inferno, 1);
     assert_eq!(t.pt(inferno).0, 21);
     assert_eq!(t.life(P1), 20);
+}
+
+#[test]
+fn becoming_20_another_way_doesnt_trigger_it() {
+    cr!("603.12");
+    ruling!(
+        "Inferno of the Star Mounts",
+        "If its power becomes 20 in any other way, the ability won't trigger."
+    );
+    let mut t = TestGame::new(2);
+    let inferno = t.battlefield(P0, "Inferno of the Star Mounts");
+    t.lands(P0, "Mountain", 1);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    // 6 power and fourteen +1/+1 counters: 20, not by the ability; the ability then makes
+    // it 21.
+    t.g.add_counters(Entity::Object(inferno), "+1/+1", 14, None);
+    t.g.flush_events();
+    t.resolve_all();
+    assert_eq!(t.pt(inferno).0, 20);
+    assert_eq!(t.life(P1), 20);
+    pump(&mut t, inferno, 1);
+    assert_eq!(t.life(P1), 20);
+}
+
+#[test]
+fn it_can_trigger_again_once_its_power_went_down() {
+    cr!("603.12");
+    ruling!(
+        "Inferno of the Star Mounts",
+        "if you have a way to decrease its power, you can cause the triggered ability to trigger multiple times in a single turn"
+    );
+    let mut t = TestGame::new(2);
+    let inferno = t.battlefield(P0, "Inferno of the Star Mounts");
+    t.lands(P0, "Mountain", 2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.add_counters(Entity::Object(inferno), "+1/+1", 13, None);
+    t.g.flush_events();
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    pump(&mut t, inferno, 1);
+    assert!(!t.on_battlefield(bears));
+    // A -1/-1 counter brings it back to 19; pumping again makes it 20 again.
+    t.g.add_counters(Entity::Object(inferno), "-1/-1", 1, None);
+    t.g.flush_events();
+    t.resolve_all();
+    assert_eq!(t.pt(inferno).0, 19);
+    t.answer_targets(P0, &[Entity::Object(inferno)]);
+    pump(&mut t, inferno, 1);
+    assert!(!t.on_battlefield(inferno), "20 damage to itself");
 }

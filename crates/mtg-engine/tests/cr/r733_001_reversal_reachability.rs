@@ -263,7 +263,9 @@ fn sel_in_library(s: &Sel) -> bool {
             mentions_library(f)
         }
         Sel::Matching(s, f) => sel_in_library(s) || mentions_library(f),
-        Sel::AttachedAsItLeft(s) | Sel::HostOf(s) | Sel::Before(s) => sel_in_library(s),
+        Sel::AttachedAsItLeft(s) | Sel::HostOf(s) | Sel::Before(s) | Sel::Last(s) => {
+            sel_in_library(s)
+        }
         Sel::Union(v) => v.iter().any(sel_in_library),
         Sel::ThisTurn(t) | Sel::EventsDuring(_, t) => mentions_library(&**t),
         // Permanents, spells, players, targets (never in a hidden zone, CR 115.1),
@@ -288,7 +290,9 @@ fn sel_in_library(s: &Sel) -> bool {
         | Sel::TriggerSpellTargets
         | Sel::TopOfGraveyard(_)
         | Sel::LinkedNoted
-        | Sel::LinkedNotedLastKnown => false,
+        | Sel::LinkedNotedLastKnown
+        // Cards spliced onto a spell: in a hand (revealed, CR 702.47a).
+        | Sel::SplicedOnto(_) => false,
     }
 }
 

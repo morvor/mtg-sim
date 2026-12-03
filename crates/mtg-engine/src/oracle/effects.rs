@@ -1262,6 +1262,10 @@ pub fn duration_suffix(s: &str) -> (Duration, &str) {
     if let Some(x) = super::patterns::dice_coins_5::end_of_turn_or_roll(t) {
         return x;
     }
+    // "until a player casts a creature spell" (Soul Sculptor; `until_spell_cast`).
+    if let Some(x) = super::patterns::until_spell_cast::duration(t) {
+        return x;
+    }
     for (p, d) in [
         (" until end of turn", Duration::EndOfTurn),
         (" this turn", Duration::EndOfTurn),

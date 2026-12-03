@@ -504,11 +504,18 @@ impl Renderer<'_> {
             return None;
         };
         let player = |k: &ChoiceKind| matches!(k, ChoiceKind::Opponent | ChoiceKind::Player);
-        if player(a) || player(b) {
+        // "Choose an opponent and a card name other than a basic land card name." (Booby
+        // Trap): a player choice first, then a word choice.
+        let opponent_then_name =
+            matches!(a, ChoiceKind::Opponent) && matches!(b, ChoiceKind::CardNameFiltered(_));
+        if (player(a) || player(b)) && !opponent_then_name {
             return None;
         }
         let x = self.choice(a);
         let y = self.choice(b);
+        if opponent_then_name && (x.contains('{') || y.contains('{')) {
+            return None;
+        }
         Some((
             format!("{{alt:choose {x}. choose {y}|choose {x} and {y}}}"),
             2,
