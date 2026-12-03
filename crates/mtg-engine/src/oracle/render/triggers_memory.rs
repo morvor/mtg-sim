@@ -35,6 +35,20 @@ impl Renderer<'_> {
         let TriggerCond::Where { trigger, cond } = t else {
             return None;
         };
+        // "Whenever another creature becomes the target of an ability of a land you control
+        // named Labyrinth of Skophos" (`oracle/patterns/target_of_ability_of.rs`).
+        if let (
+            TriggerCond::BecomesTarget {
+                filter,
+                by: PlayerRel::Any,
+            },
+            Condition::SelMatches(Sel::TriggerSpell, Filter::AbilityFrom(sf)),
+        ) = (trigger.as_ref(), cond)
+        {
+            let o = self.noun_det(filter, super::nouns::Det::A);
+            let s = self.noun_det(sf, super::nouns::Det::A);
+            return Some((o, format!("becomes the target of an ability of {s}")));
+        }
         // "When the chosen player draws a card with the chosen name"
         // (`oracle/patterns/chosen_player_draws.rs`).
         if let (
