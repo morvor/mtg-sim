@@ -120,4 +120,51 @@ All 26 compile with faithful tested behaviour (or are listed under REMAINING wit
 
 ## REMAINING
 
-(to be filled in by the session that works the item)
+Written Dec 3, 2026 by the session that worked the item (branch `wip/compile-manual-procedures`).
+
+All 26 cards are compiled; none is left manual (their `src/cards/` files are deleted, their
+`tests/cards/m_<card>.rs` kept). Constructs: `Effect::Procedure(Box<procedures::Procedure>)`
+(`src/procedures.rs`), grammar in `oracle/patterns/procedures.rs`, wordings in
+`oracle/render/procedures.rs`; neutral wordings in `tests/cr/r608_procedure_grammar.rs`.
+
+| Card | Construct |
+|---|---|
+| Time and Tide | `Procedure::PhaseInAndOut { kind }` |
+| Sands of Time | `Procedure::ToggleTapped { who, kinds }` |
+| Starlight Spectacular | `Procedure::OneAtATime { chooser, what, each }` (`procedures::CHOSEN_BEFORE`) |
+| Raiding Party | `Procedure::TapToSave { tap, per, save }` |
+| Noxious Vapors | `Procedure::KeepOneOfEachColor { discard }` (the players now discard at the same time) |
+| Spy Network | `Procedure::LookAtHandTopAndFaceDown { who }` |
+| Flaming Gambit | `Procedure::DamageTheyMayRedirect { amount }` (a followup to the damage sentence) |
+| Game of Chaos | `Procedure::DoublingCoinFlips { opponent, stake }` |
+| Gluntch, the Bestower | `Procedure::DifferentPlayers(steps)` (each step a compiled instruction) |
+| Memories Returning | `Procedure::AlternatingPicks { n }` (only n = 5) |
+| Niv-Mizzet Reborn | `Procedure::ColorPairPicks { n }` |
+| Retether | `Procedure::ReturnAurasOnto { onto }` |
+| Sylvan Library | `Procedure::PayLifeOrPutBack { n, life }` after "If you do," |
+| Ezuri's Predation | `Procedure::CreateThenFightDifferent { create, prey }` (a followup to the token sentence) |
+| Soulfire Eruption | `Procedure::ExileTopThenDamageEach` ("the exiled cards" after it: `Procedure::moved_cards`) |
+| Sphinx Ambassador | `Procedure::SearchThenTheyName { who }` |
+| Warp World | `Procedure::Redeal { first, then }` |
+| Aeon Engine | `Procedure::ReverseTurnOrder` |
+| Celestial Convergence | `Procedure::HighestLifeTotalWins { tie_is_draw }` (register `highest-life-total-tie-is-part-of-the-win`, provisional) |
+| Fatespinner | `Effect::ChooseOne` whose options are one-shot `SkipStep` replacements for the turn (`AddReplacement`, unlimited uses); main phases can now be skipped (`turn.rs`) |
+| Susan Foreman | `ReplaceableAction::Planeswalk` (`planechase.rs` proposes planeswalking to replacement effects) + `Procedure::PlanarTopTwo` |
+| Time Vault | "If you would begin your turn while ~ is tapped, you may skip that turn instead. If you do, untap ~." — a `SkipStep { Turn }` replacement under `ReplacementEvent::Where` (`replacement_grammar_scopes.rs`), applied as a turn would begin (`skip::turn_begin_replaced`); the untap happens as the next turn's first step begins (CR 614.10b) |
+| Swirl the Mists | "choose a color word" (`ChoiceKind::OneOf(text_change::color_words())`) + `Modification::ColorWordsToChosen` |
+| The Mimeoplasm | `Procedure::EnterAsCopyOfOneExiled { what, counter }` (ordered with the copy effects: `Procedure::enters_as_copy`) |
+| Vesuvan Doppelganger | the copy exception `Modification::KeepsOwnColor` (fixed as a `SetColors` as the copy effect is created; refused for token and spell copies) |
+| Vesuvan Shapeshifter | the enter-as-copy replacement it amounts to + `Procedure::CopyEffectLasts(until turned face down)` as a copy exception's additional part (`copy_rules::apply_copy_extras`) + a turned-face-up `BecomeCopyExcept`; rendered as one line (`copy_until_face_down_group`) |
+
+Hooks removed (only these cards used them): `KeywordRules::replace_turn_begin`, `skips_step`,
+`before_planeswalk`, `custom_effect_enters_as_copy`.
+
+Nothing is left for a `compile-manual-procedures-2` session. Gaps a later item may take:
+
+- The wordings are accepted with their natural parameters only (see each pattern); other
+  subjects ("each opponent simultaneously untaps ..."), Memories Returning with another
+  number of cards, and a token or spell copy that "doesn't copy that creature's color" stay
+  unsupported.
+- `Modification::KeepsOwnColor` for several objects becoming copies at once gives each its own
+  copy effect (no card does that).
+

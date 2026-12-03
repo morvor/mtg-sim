@@ -658,20 +658,17 @@ mod tests {
     #[test]
     fn a_hand_written_card_round_trips_when_only_its_hand_written_blocks_differ() {
         let db = crate::card::CardDb::global();
-        // Illusionary Mask's one ability is hand-written; Niv-Mizzet Reborn's flying renders
-        // back and its hand-written trigger doesn't.
-        for name in ["Illusionary Mask", "Niv-Mizzet Reborn"] {
+        // Illusionary Mask's one ability is hand-written; Cyclopean Tomb's activated
+        // ability renders back and its hand-written trigger doesn't.
+        for name in ["Illusionary Mask", "Cyclopean Tomb"] {
             let def = db.get(name).unwrap();
             assert!(!def.manual_text().is_empty(), "{name}");
             assert!(!crate::oracle::render::compare::check_card(&def).pass);
             assert!(round_trip_passes(&def), "{name}");
         }
         // Another of its abilities stops rendering back: no longer passes.
-        let mut def = (*db.get("Niv-Mizzet Reborn").unwrap()).clone();
-        let text = def.faces[0]
-            .chars
-            .rules_text
-            .replace("Flying", "Flying\nHexproof");
+        let mut def = (*db.get("Cyclopean Tomb").unwrap()).clone();
+        let text = format!("{}\nHexproof", def.faces[0].chars.rules_text);
         def.faces[0].chars.rules_text = text.into();
         assert!(!round_trip_passes(&def));
         // A card without hand-written abilities needs the plain round trip.
