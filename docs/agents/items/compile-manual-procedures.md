@@ -210,8 +210,10 @@ Fixed by the review:
 Left (not fixed, for a later item):
 
 - The Mimeoplasm offers every creature card in a graveyard, itself included when it's being
-  put onto the battlefield from a graveyard (Reanimate): exiling the card that's entering would
-  need a reading (the hand-written card did the same).
+  put onto the battlefield from a graveyard (Reanimate): chosen (the default answer takes the
+  first two cards, so it can be), it's exiled and doesn't enter (probed by the review: no
+  panic). Whether the entering card may be chosen needs a reading (the hand-written card did
+  the same).
 - Sylvan Library puts the cards it puts back on top in the order they were chosen (no separate
   order question).
 - Spy Network and "look at" effects only log what the controller sees (as `LookAtHand` does).
