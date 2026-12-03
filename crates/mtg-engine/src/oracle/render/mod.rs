@@ -82,6 +82,7 @@ mod this_turn;
 mod token_copies;
 mod trigger_causes;
 mod triggers;
+mod triggers_memory;
 mod values;
 mod you_alone;
 

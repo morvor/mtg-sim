@@ -876,6 +876,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_condition(c) {
             return s;
         }
+        if let Some(s) = self.triggers_memory_condition(c) {
+            return s;
+        }
         if let Some(s) = self.all_actions_done(c) {
             return s;
         }
