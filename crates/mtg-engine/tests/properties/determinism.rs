@@ -119,3 +119,19 @@ fn every_map_keyed_by_ability_ids_is_compared_up_to_renaming() {
         assert_eq!(text(7, 9), text(30, 12), "{map}");
     }
 }
+
+/// A set of (object, ability id) pairs is listed in the order of the new names, whatever
+/// the order of the raw ids (the abilities of one object created in another order in
+/// another run).
+#[test]
+fn every_set_of_object_ability_pairs_is_compared_up_to_renaming() {
+    use mtg_engine::properties::agent::rename_uids;
+    let text = |a: u64, b: u64| {
+        let set: std::collections::BTreeSet<(mtg_engine::types::ObjectId, u64)> =
+            [(mtg_engine::types::ObjectId(4), a), (mtg_engine::types::ObjectId(4), b)].into();
+        rename_uids(&format!(
+            "AbilityDef {{ uid: {a} }}, AbilityDef {{ uid: {b} }}, activated: {set:?}"
+        ))
+    };
+    assert_eq!(text(7, 9), text(30, 12));
+}
