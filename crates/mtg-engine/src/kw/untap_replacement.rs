@@ -21,13 +21,13 @@ impl KeywordRules for UntapReplacement {
     }
 
     fn untap_step(&self, g: &mut Game, _active: PlayerId, to_untap: &mut Vec<ObjectId>) {
-        let effects: Vec<(ObjectId, PlayerId, Filter, Effect)> = g
+        let effects: Vec<(ObjectId, PlayerId, Filter, Effect, u64)> = g
             .statics
             .replacements
             .iter()
-            .filter_map(|(s, c, _, _, d)| match (&d.event, &d.action) {
+            .filter_map(|(s, c, _, a, d)| match (&d.event, &d.action) {
                 (ReplacementEvent::UntapDuringUntapStep(f), ReplacementAction::Instead(e)) => {
-                    Some((*s, *c, f.clone(), (**e).clone()))
+                    Some((*s, *c, f.clone(), (**e).clone(), a.uid))
                 }
                 _ => None,
             })
@@ -39,13 +39,16 @@ impl KeywordRules for UntapReplacement {
         for id in candidates {
             // The first effect that applies replaces the untap (several applying to one
             // permanent would leave it tapped either way).
-            let Some((s, c, _, e)) = effects
+            let Some((s, c, _, e, uid)) = effects
                 .iter()
-                .find(|(s, c, f, _)| g.is_live(id) && g.matches(id, f, &Ctx::new(Some(*s), *c)))
+                .find(|(s, c, f, _, _)| {
+                    g.is_live(id) && g.matches(id, f, &Ctx::new(Some(*s), *c))
+                })
                 .cloned()
             else {
                 continue;
             };
+            crate::structure::record_replacement(g, s, uid);
             to_untap.retain(|x| *x != id);
             let mut ctx = Ctx::new(Some(s), c);
             ctx.event = Some(EventInfo {

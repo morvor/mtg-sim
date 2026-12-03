@@ -1,58 +1,60 @@
-//! Lodestone Bauble: "{1}, {T}, Sacrifice this artifact: Put up to four target basic land
-//! cards from a player's graveyard on top of their library in any order. That player
-//! draws a card at the beginning of the next turn's upkeep."
+//! "Put up to four target basic land cards from a player's graveyard on top of their
+//! library in any order. That player draws a card at the beginning of the next turn's
+//! upkeep." (Lodestone Bauble's activated ability): targets "from a player's graveyard",
+//! the player chosen (not targeted) as the targets are chosen (CR 601.2c via 602.2b,
+//! 115.10), even when no targets are chosen (its ruling: "If you choose zero targets, you
+//! still choose a player. That player will draw a card at the beginning of the next turn's
+//! upkeep."); the targets must be cards in that player's graveyard, and "that player" is
+//! that player.
 //!
-//! The player is chosen, not targeted, as the targets are chosen (CR 601.2c via 602.2b,
-//! 115.10), even when no targets are chosen (ruling: "If you choose zero targets, you
-//! still choose a player. That player will draw a card at the beginning of the next
-//! turn's upkeep."); the targets must be cards in that player's graveyard, and "That
-//! player" is that player. The rest is compiled: the ability is the compiled form of the
-//! text with "target player's graveyard", with its player target replaced by the player
-//! chosen with the targets (the `choose_with_targets` hook, keyed to the marker
+//! Compiled as the text with "target player's graveyard", its player target replaced by
+//! the player chosen with the targets (the `choose_with_targets` hook, keyed to the marker
 //! [`CHOOSE`] in the ability's effect), kept on the ability on the stack as the chosen
 //! player (`stack::CHOOSER_KEY`, `PlayerRel::Chosen`; interpretation
 //! `player-chosen-before-targets`).
 
-use super::{parse, ManualAbility};
+use super::AbilityPattern;
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::oracle::CompileContext;
 use crate::types::{CardType, Entity, ObjectId, PlayerId, Supertype};
 
-/// `Effect::Custom` marking the ability whose player is chosen with its targets (it
-/// does nothing as the ability resolves).
-pub const CHOOSE: &str = "card:Lodestone Bauble:a player chosen with the targets";
+/// `Effect::Custom` marking the ability whose player is chosen with its targets (it does
+/// nothing as the ability resolves).
+pub const CHOOSE: &str = "choose: a player chosen with the targets";
 
-const TEXT: &str = "{1}, {T}, Sacrifice ~: Put up to four target basic land cards from a player's graveyard on top of their library in any order. That player draws a card at the beginning of the next turn's upkeep.";
+const FROM: &str = " cards from a player's graveyard ";
 
-/// The compiled form with a targeted player.
-const COMPILED: &str = "{1}, {T}, Sacrifice ~: Put up to four target basic land cards from target player's graveyard on top of their library in any order. That player draws a card at the beginning of the next turn's upkeep.";
-
-/// The compiled ability with its player target (slot 0) replaced by the chosen player.
-fn build(ctx: &crate::oracle::CompileContext) -> Vec<Ability> {
-    let unsupported = || vec![AbilityDef::new(AbilityKind::Unsupported(TEXT.into()), TEXT)];
-    let abilities = parse(ctx, COMPILED);
+/// The ability compiled with a targeted player, that target (slot 0) then replaced by the
+/// player chosen with the targets.
+fn from_a_players_graveyard(text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if !text.contains(FROM) || !text.contains("That player ") {
+        return None;
+    }
+    let compiled = text.replacen(FROM, " cards from target player's graveyard ", 1);
+    let abilities = crate::oracle::parse_ability(&compiled, ctx)?;
     let [a] = abilities.as_slice() else {
-        return unsupported();
+        return None;
     };
     let mut kind = a.kind.clone();
     let AbilityKind::Activated(act) = &mut kind else {
-        return unsupported();
+        return None;
     };
     let body = &mut act.body;
-    // [target player, up to four target basic land cards owned by target 0]
+    // [target player, target cards owned by target 0]
     let ok_targets = matches!(
         body.targets.as_slice(),
         [TargetSpec { what: TargetKind::Player(_), .. }, TargetSpec { what: TargetKind::Object(_), .. }]
     );
     if !ok_targets {
-        return unsupported();
+        return None;
     }
     let mut cards = body.targets.remove(1);
     let TargetKind::Object(Filter::And(parts)) = &mut cards.what else {
-        return unsupported();
+        return None;
     };
     let mut owner = false;
     for f in parts.iter_mut() {
@@ -62,17 +64,17 @@ fn build(ctx: &crate::oracle::CompileContext) -> Vec<Ability> {
         }
     }
     if !owner {
-        return unsupported();
+        return None;
     }
     body.targets = vec![cards];
-    // [move target 1 on top, as target player 0: the delayed draw]
+    // [move target 1, as target player 0: the rest]
     let Effect::Seq(steps) = std::mem::take(&mut body.effect) else {
-        return unsupported();
+        return None;
     };
     let [Effect::Move { what: Sel::Target(1), to }, Effect::AsPlayer { who: PlayerRef::Target(0), effect }] =
         steps.as_slice()
     else {
-        return unsupported();
+        return None;
     };
     body.effect = Effect::Seq(vec![
         Effect::Custom(CHOOSE.into()),
@@ -85,16 +87,10 @@ fn build(ctx: &crate::oracle::CompileContext) -> Vec<Ability> {
             effect: effect.clone(),
         },
     ]);
-    vec![AbilityDef::new(kind, TEXT)]
+    Some(vec![AbilityDef::with_link(kind, text, a.link)])
 }
 
-inventory::submit! { ManualAbility {
-    card: "Lodestone Bauble",
-    face: 0,
-    text: TEXT,
-    build,
-    reason: "a player chosen (not targeted) with the targets, even with no targets, whose graveyard they come from: the only such card",
-} }
+inventory::submit! { AbilityPattern { name: "target cards from a player's graveyard (a player chosen with the targets)", priority: 100, parse: from_a_players_graveyard } }
 
 fn marked(e: &Effect) -> bool {
     match e {
@@ -167,3 +163,4 @@ impl KeywordRules for Rules {
 }
 
 inventory::submit! { KeywordRegistration(&Rules) }
+

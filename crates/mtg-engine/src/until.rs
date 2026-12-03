@@ -39,6 +39,8 @@ pub struct UntilEffect {
     pub controller: PlayerId,
     pub until: UntilEvent,
     pub kind: UntilKind,
+    /// Permanents phased out this way are tapped as they phase in this way.
+    pub phase_in_tapped: bool,
 }
 
 /// Whether the event an "until" effect waits for has happened (or had already happened
@@ -128,11 +130,18 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
         controller: ctx.controller,
         until: until.clone(),
         kind: UntilKind::Exiled(exiled),
+        phase_in_tapped: false,
     });
 }
 
 /// "[Permanents] phase out until [event]" (CR 610.4).
-pub fn exec_phase_out_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, ctx: &mut Ctx) {
+pub fn exec_phase_out_until(
+    g: &mut Game,
+    objs: Vec<ObjectId>,
+    until: &UntilEvent,
+    phase_in_tapped: bool,
+    ctx: &mut Ctx,
+) {
     let watched = watched_object(g, until, ctx);
     if ended(g, watched, ctx.controller, until) {
         return;
@@ -155,6 +164,7 @@ pub fn exec_phase_out_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEven
         controller: ctx.controller,
         until: until.clone(),
         kind: UntilKind::PhasedOut(objs),
+        phase_in_tapped,
     });
 }
 
@@ -244,6 +254,12 @@ pub fn check_untils(g: &mut Game) {
     let mut held: Vec<UntilEffect> = Vec::new();
     for (o, u) in phase_in {
         crate::keyword_impls::phase_in(g, o);
+        // "Tap that creature as it phases in this way" (Oubliette): it phases in tapped; it
+        // doesn't become tapped (its rulings).
+        if u.phase_in_tapped && !g.obj(o).phased_out {
+            g.objects[o.0 as usize].tapped = true;
+            g.dirty = true;
+        }
         if g.obj(o).phased_out {
             // It can't phase in (CR 610.4a).
             match held.iter_mut().find(|h| h.id == u.id) {

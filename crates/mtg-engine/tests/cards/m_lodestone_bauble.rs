@@ -1,7 +1,7 @@
-//! Lodestone Bauble (hand-written, `src/cards/lodestone_bauble.rs`): "{1}, {T}, Sacrifice
-//! this artifact: Put up to four target basic land cards from a player's graveyard on top
-//! of their library in any order. That player draws a card at the beginning of the next
-//! turn's upkeep."
+//! Lodestone Bauble (formerly hand-written; compiled by
+//! `src/oracle/patterns/player_chosen_with_targets.rs`): "{1}, {T}, Sacrifice this artifact: Put
+//! up to four target basic land cards from a player's graveyard on top of their library in
+//! any order. That player draws a card at the beginning of the next turn's upkeep."
 
 use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;

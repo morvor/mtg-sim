@@ -109,13 +109,18 @@ pub fn copy_spell(
         );
         if matches!(keep, Answer::Bool(true)) {
             // CR 707.10c, 115.7d: the copy's modes stay; any of its targets may be changed.
-            crate::target_rules::change_targets(
+            let changed = crate::target_rules::change_targets(
                 g,
                 controller,
                 id,
                 crate::ability::TargetChange::ChooseNew,
                 None,
             );
+            // Its controller chose new targets for it ("whenever a player chooses one or
+            // more targets", `kw/put_onto_stack.rs`).
+            if changed {
+                crate::kw::put_onto_stack::report_new_targets(g, controller, id);
+            }
         }
     }
     announce_unchanged_targets(g, id, &before);
@@ -158,6 +163,11 @@ pub fn announce_unchanged_targets(g: &mut Game, copy: ObjectId, before: &[Entity
         }
     }
 }
+
+/// `Event::Custom` name: a copy of an activated or triggered ability was put onto the
+/// stack (CR 707.10); `obj` is the copy, `player` its controller. (A copy of a spell is
+/// reported by `Event::SpellCopied`.)
+pub const ABILITY_COPIED: &str = "ability copied";
 
 /// [`copy_spell`] without announcing the copy's targets: for a caller that changes them
 /// itself afterwards (and then calls [`announce_unchanged_targets`] or announces them).
@@ -233,6 +243,15 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
         g.emit(crate::events::Event::SpellCopied {
             spell: id,
             player: controller,
+        });
+    } else {
+        // A copy of an activated or triggered ability is put onto the stack too (CR 707.10):
+        // "whenever a spell or ability is put onto the stack" sees it.
+        g.emit(crate::events::Event::Custom {
+            name: ABILITY_COPIED.into(),
+            player: Some(controller),
+            obj: Some(id),
+            amount: 0,
         });
     }
     Some(id)

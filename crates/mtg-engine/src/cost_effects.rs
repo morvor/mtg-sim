@@ -27,6 +27,20 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
                     .all(|p| g.player(p).library.len() >= n),
             )
         }
+        // "Gain control of a land you don't control" (as a cost): enough such permanents.
+        Effect::GainControl {
+            what:
+                Sel::Choose {
+                    filter,
+                    count,
+                    up_to: false,
+                    ..
+                },
+            ..
+        } => {
+            let n = g.eval_value(count, ctx).max(0) as usize;
+            Some(g.objects_matching(filter, ctx).len() >= n)
+        }
         Effect::Move {
             what: Sel::TopOfGraveyard(who),
             ..

@@ -106,6 +106,14 @@ impl Renderer<'_> {
                     "rather than pay {{2}} for each previous time you've cast {me} from the command zone this game, pay {life} life that many times"
                 )
             }
+            GameRule::RevealsDrawnCards(pf) => {
+                let (w, you) = self.rule_players(pf);
+                if you {
+                    "you reveal each card you draw".into()
+                } else {
+                    format!("{w} reveals each card they draw")
+                }
+            }
             GameRule::DrawFromBottom(pf) => {
                 let (w, you) = self.rule_players(pf);
                 if you {

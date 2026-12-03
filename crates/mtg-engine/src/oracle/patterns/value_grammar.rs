@@ -148,6 +148,10 @@ fn term(s: &str, b: &mut Builder) -> Option<(Value, String)> {
 }
 
 fn atom(s: &str, b: &mut Builder) -> Option<(Value, String)> {
+    // "the amount of mana ~ produced" (`mana_ability_resolves`).
+    if let Some(v) = super::mana_ability_resolves::amount_produced(s, b) {
+        return Some(v);
+    }
     // Results of earlier steps and group referents (`referents_values_5`).
     if let Some(v) = super::referents_values_5::atom(s, b) {
         return Some(v);
@@ -1330,6 +1334,10 @@ fn count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
 }
 
 fn count_core(r: &str, b: &mut Builder) -> Option<(Value, String)> {
+    // "spells or abilities that caused one or more players to guess ... this turn".
+    if let Some(v) = super::history_piles_guesses::count_phrase(r) {
+        return Some(v);
+    }
     // "creature cards among those cards" after cards were dug (`dice_coins_4`).
     if let Some(v) = super::dice_coins_4::among_dug_cards(r, b) {
         return Some(v);
