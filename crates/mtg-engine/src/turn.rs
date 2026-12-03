@@ -292,14 +292,15 @@ impl Game {
 
     /// Begins a new turn for `active`.
     pub fn begin_turn(&mut self, active: PlayerId, extra: bool) {
-        // CR 702.26n: the turns of players who left the game seated before this one would
-        // have begun.
-        // The turn order resumes from the ending turn's place in it: after an extra turn,
-        // from the turn it was added after (CR 500.7).
+        // The next turns of players who left the game that would have begun before this one
+        // (seated between the ending turn's place in the turn order, after an extra turn the
+        // place of the turn it was added after, CR 500.7, and this one) or with it (their
+        // team's turn): their phased-out permanents phase in during this turn's untap step
+        // (CR 702.26n), and their "until your next turn" effects end (CR 800.4m, below).
         let previous_position = (self.turn.number > 0).then(|| self.turn.turn_order_position());
-        if let Some(from) = previous_position.filter(|_| !extra) {
-            crate::kw::phasing::turns_would_have_begun(self, from, active);
-        }
+        let departed =
+            crate::multiplayer::departed_turns_beginning(self, previous_position, active, extra);
+        crate::kw::phasing::turns_would_have_begun(self, &departed, active);
         self.turn.previous_active = if self.turn.number > 0 {
             Some(self.turn.active)
         } else {
@@ -393,9 +394,9 @@ impl Game {
         self.log(|g| format!("--- Turn {} ({}) ---", g.turn.number, active));
         // CR 723.1: player-controlling effects for this turn start (and last turn's end).
         crate::player_control::turn_began(self);
-        // CR 801.2c, 800.4m: ranges of influence; turns of players who left would have begun
-        // (seated between the ending turn's place in the turn order and this one).
-        crate::multiplayer::turn_began(self, previous_position, active, extra);
+        // CR 800.4m, 801.2c: the effects of the players who left whose turns would have begun
+        // end; ranges of influence.
+        crate::multiplayer::turn_began(self, &departed);
         self.emit(Event::TurnBegan {
             active,
             number: self.turn.number,
@@ -652,9 +653,19 @@ impl Game {
             // Next turn (CR 500.7: extra turns first, then the turn order resumes from
             // the turn they were added after). Skipped turns never begin (CR 614.10).
             let mut after = self.turn.turn_order_position();
+            // Players who left the game whose extra turns would have begun: their phased-out
+            // permanents phase in during the next untap step (CR 702.26n).
+            let mut departed: Vec<PlayerId> = Vec::new();
             for _ in 0..1000 {
-                if let Some(p) = self.extra_turns.pop() {
-                    let at_start = crate::skip::take_extra_turn_actions(self, p);
+                if let Some(given) = self.extra_turns.pop() {
+                    let at_start = crate::skip::take_extra_turn_actions(self, given);
+                    // With shared team turns the extra turn is the team's (CR 805.8): a player
+                    // of the team still in the game takes it.
+                    let p = if self.player(given).in_game() || !self.uses_shared_team_turns() {
+                        given
+                    } else {
+                        self.teammates(given).first().copied().unwrap_or(given)
+                    };
                     if self.player(p).in_game() {
                         if crate::skip::consume_turn_skip(self, p)
                             || crate::skip::extra_turn_skipped(self, p)
@@ -662,15 +673,20 @@ impl Game {
                         {
                             continue;
                         }
+                        crate::kw::phasing::turns_would_have_begun(self, &departed, p);
                         self.begin_turn(p, true);
                         for (mut ctx, e) in at_start {
                             crate::next_turn::exec_for_this_turn(self, &e, &mut ctx);
                         }
                         return;
                     }
-                    // A departed player's extra turn doesn't begin (CR 800.4k), but it
-                    // would have: it was their next turn (CR 800.4m).
-                    crate::multiplayer::departed_players_turn_would_have_begun(self, p);
+                    // A departed player's extra turn doesn't begin (CR 800.4k), though unless
+                    // it would have been skipped it was their next turn (CR 800.4m); the extra
+                    // turns added before it come next (CR 500.7).
+                    if crate::multiplayer::departed_extra_turn_would_have_begun(self, p) {
+                        departed.push(p);
+                    }
+                    continue;
                 }
                 let next = self.next_turn_player(after);
                 if crate::skip::consume_turn_skip(self, next)
@@ -679,10 +695,12 @@ impl Game {
                     after = next;
                     continue;
                 }
+                crate::kw::phasing::turns_would_have_begun(self, &departed, next);
                 self.begin_turn(next, false);
                 return;
             }
             let next = self.next_turn_player(after);
+            crate::kw::phasing::turns_would_have_begun(self, &departed, next);
             self.begin_turn(next, false);
             return;
         }
@@ -1093,16 +1111,18 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        // CR 800.4c: an object whose default controller left the game is exiled as the
-        // effect giving another player control of it ends, not as a state-based action, so
-        // that alone gives no one priority in this step (CR 514.3a).
-        crate::multiplayer::exile_orphaned_objects(self);
         self.flush_events();
         // "Until end of turn, whenever …" delayed triggered abilities (CR 603.7b).
         self.delayed_triggers.retain(|d| {
             !(matches!(d.trigger, crate::ability::TriggerCond::ThisTurn(_))
                 && this_turn.is_none_or(|n| d.created_turn == n))
         });
+        // CR 800.4c: an object whose default controller left the game is exiled as soon as
+        // the effect giving another player control of it has ended (with the "until end of
+        // turn" effects and abilities above), not as a state-based action: that alone gives
+        // no one priority in this step, though an ability it triggers does (CR 514.3a).
+        crate::multiplayer::exile_orphaned_objects(self);
+        self.flush_events();
         self.dirty = true;
     }
 
