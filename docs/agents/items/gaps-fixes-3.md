@@ -13,6 +13,7 @@ In this order, each with a regression test citing its rule or ruling:
    (CR 800.4i, `history_query::players_last_turn`); the older 800.4m test in r800_multiplayer_general.rs still uses
    the digital-only Hag of Inner Weakness (out of scope: use an in-scope card); Grand Melee: a departed player's turns
    still found by seat.
+   (The 800.4i part was done by register-sweep-3, `2886e0c`: `history_query::last_turn_findable`.)
 3. Leftovers from compile-manual-casting-costs: casting with a keyword cost accepts suspend only.
 4. GI14, GI16, the rest of GI17, GI18, GI19, GI22, GI23 (every OfChosen value shares one store, vars::CHOSEN_FOR_VALUE),
    permissions.rs' two gaps, the per-player required target, the loop fingerprint's remaining ids, as time allows.

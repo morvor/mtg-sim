@@ -2744,7 +2744,9 @@ fn solve_payment(
     // Mana that may be spent as though it were mana of any color (CR 602.1e) can meet
     // any colored requirement; white mana spent as though it were red can meet a red one;
     // mana spent only as though it were colorless meets only generic and {C} ones
-    // (CR 609.4b).
+    // (CR 609.4b), and is colorless for the other permissions: one for its own type no
+    // longer applies to it, one for any mana does (register
+    // `only-as-colorless-before-other-spend-permissions`).
     let rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
     let widen_snow = |types: Vec<ManaType>, snow: bool| {
         let mut types: Vec<ManaType> = types
