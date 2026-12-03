@@ -748,6 +748,7 @@ impl Game {
             }
             let c = crate::permissions::CastPermission {
                 way: 0,
+                link: *link,
                 kind: crate::permissions::PermissionKind::Static(i),
                 source: Some(*src),
                 free: true,

@@ -61,3 +61,56 @@ fn galea_ignores_an_equipment_cast_with_another_permission() {
     assert!(t.on_battlefield(bs));
     assert_eq!(t.obj_now(bs).attached_to, None);
 }
+
+/// A permanent compiled from oracle text with the real compiler.
+fn enchantment(name: &str, text: &str) -> mtg_engine::card::CardDef {
+    use mtg_engine::oracle::{self, CompileContext};
+    use mtg_engine::types::TypeLine;
+    let tl = TypeLine::parse("Enchantment");
+    let ctx = CompileContext {
+        card_name: name,
+        full_name: name,
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = oracle::compile(text, &ctx);
+    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
+        name: smol_str::SmolStr::new(name),
+        mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
+        card_types: tl.card_types,
+        abilities: compiled.abilities,
+        rules_text: std::sync::Arc::from(text),
+        ..Default::default()
+    })
+}
+
+/// Two static permissions of one source (a custom card: no printed card has two with a
+/// "this way" rider): the rider of the first refers to that permission only, so a creature
+/// spell cast from the graveyard with the second doesn't trigger it, and one cast from the
+/// top of the library with the first does.
+#[test]
+fn a_static_permissions_rider_ignores_another_static_permission_of_the_same_source() {
+    cr!("400.7h", "601.3", "603.2");
+    let text = "You may cast creature spells from the top of your library. When you cast a creature spell this way, you gain 3 life.\nYou may cast creature spells from your graveyard.";
+    let mut t = TestGame::new(2);
+    t.custom(
+        P0,
+        enchantment("Two Doors", text),
+        mtg_engine::object::Zone::Battlefield,
+    );
+    t.lands(P0, "Forest", 4);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(bears)));
+    assert_eq!(t.life(P0), 20, "cast with the second permission");
+    let top = t.library_top(P0, "Grizzly Bears");
+    t.cast(P0, top).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 23, "cast with the first");
+}

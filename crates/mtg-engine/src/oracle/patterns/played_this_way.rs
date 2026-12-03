@@ -213,3 +213,39 @@ pub(crate) fn static_rider(
     let tr = TriggeredAbility::new(trigger, body);
     Some(Some(AbilityDef::new(AbilityKind::Triggered(tr), text)))
 }
+
+/// The first of the links [`link_riders`] gives.
+pub const PERMISSION_LINK: u16 = 0x3e00;
+
+/// A static permission and the "When you cast a spell this way" rider of the same block
+/// (Galea, Kindler of Hope): the rider refers to that permission, not to another static
+/// permission of the same source, so the two share a link (a permission's use records
+/// it, `permissions::PermissionUse`). A permission that has a link already (cards exiled
+/// with the source) keeps it and the rider takes it; otherwise both get one of their own,
+/// numbered by the block (`block`).
+pub(crate) fn link_riders(abilities: &mut [Ability], block: usize) {
+    let is_permission = |a: &Ability| {
+        matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::PlayPermission(_)))
+    };
+    let is_rider = |a: &Ability| {
+        matches!(&a.kind, AbilityKind::Triggered(_))
+            && a.text.to_lowercase().contains(" this way")
+            && serde_json::to_string(&a.kind).is_ok_and(|j| j.contains(PLAYED_THIS_WAY))
+    };
+    if !abilities.iter().any(is_rider) {
+        return;
+    }
+    let mut perms = abilities.iter().filter(|a| is_permission(a));
+    let (Some(first), None) = (perms.next(), perms.next()) else {
+        return;
+    };
+    let link = match first.link {
+        0 => PERMISSION_LINK.saturating_add(block as u16),
+        l => l,
+    };
+    for a in abilities.iter_mut() {
+        if (is_permission(a) || is_rider(a)) && a.link != link {
+            *a = AbilityDef::with_link(a.kind.clone(), a.text.clone(), link);
+        }
+    }
+}

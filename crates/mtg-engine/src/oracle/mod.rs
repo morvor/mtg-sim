@@ -145,7 +145,11 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
                 .map(|v| v.into_iter().map(|a| with_text(a, &block)).collect())
         });
         match parsed {
-            Some(mut abilities) => out.abilities.append(&mut abilities),
+            Some(mut abilities) => {
+                // A static permission and its "this way" rider (CR 400.7h).
+                patterns::played_this_way::link_riders(&mut abilities, bi);
+                out.abilities.append(&mut abilities)
+            }
             None => {
                 out.unsupported.push(block.clone());
                 out.abilities.push(AbilityDef::new(

@@ -52,11 +52,15 @@ pub enum PermissionKind {
 /// ([`GameObject::played_with`]): "When you cast a spell this way", "If you cast a
 /// creature spell this way" (CR 400.7h, 400.7i). `way` identifies the effect that gave
 /// an effect's permission (a [`crate::casting::PlayGrant`]); 0 for a static ability's
-/// permission, identified by its source.
+/// permission, identified by its source and the ability's `link`, which its "this way"
+/// rider shares (`oracle::patterns::played_this_way::link_riders`), so two static
+/// permissions of one source are told apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PermissionUse {
     pub source: Option<ObjectId>,
     pub way: u32,
+    #[serde(default)]
+    pub link: u16,
 }
 
 /// `ctx.nums[THIS_WAY]`: the permissions the resolving effect gave ("You may play that
@@ -75,7 +79,7 @@ pub fn played_this_way(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     };
     match ctx.nums.get(&THIS_WAY) {
         Some(w) => *w != 0 && u.way as i64 == *w,
-        None => u.way == 0 && u.source.is_some() && u.source == ctx.source,
+        None => u.way == 0 && u.source.is_some() && u.source == ctx.source && u.link == ctx.link,
     }
 }
 
@@ -84,6 +88,8 @@ pub fn played_this_way(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
 pub struct CastPermission {
     /// The effect that gave it (see [`PermissionUse`]).
     pub way: u32,
+    /// The link of the static ability that gives it (0 for an effect's).
+    pub link: u16,
     pub kind: PermissionKind,
     /// The object whose ability or effect gives it.
     pub source: Option<ObjectId>,
@@ -263,6 +269,7 @@ pub fn allowing(
         };
         out.push(CastPermission {
             way: gr.terms.way,
+            link: 0,
             kind: PermissionKind::Grant(i),
             source: gr.source,
             free: gr.free,
@@ -314,6 +321,7 @@ pub fn allowing(
         let (free, terms) = static_terms(perm);
         out.push(CastPermission {
             way: 0,
+            link: *link,
             kind: PermissionKind::Static(i),
             source: Some(*src),
             free,
@@ -880,6 +888,7 @@ pub fn spell_cast_with(g: &mut Game, perm: Option<&CastPermission>, spell: Objec
     g.objects[spell.0 as usize].played_with = Some(PermissionUse {
         source: c.source,
         way: c.way,
+        link: c.link,
     });
     // "If you cast a creature spell this way, it gains haste until end of turn."
     if let Some(e) = &c.terms.on_cast {
@@ -988,6 +997,7 @@ pub fn land_played_with(g: &mut Game, perm: Option<&CastPermission>, land: Objec
         g.objects[land.0 as usize].played_with = Some(PermissionUse {
             source: c.source,
             way: c.way,
+            link: c.link,
         });
         // "If you do, it gains \"...\"" (CR 400.7i).
         if let Some(e) = &c.terms.on_land {
