@@ -105,7 +105,7 @@ section).
 | 55 | D6: when to refresh the data (now with a newer CR, effective 2026-11-06) | after the engine is settled, as decided | high |
 | 56 | The four deviations with no recorded review by you | accept all four | high |
 | 57 | Charismatic Conqueror's endless loop against "0 failures" in the final sweep (C6) | excuse it as a registered known loop | high |
-| 58 | Unpark roundtrip-probe-1 and property-tests-3? | yes, once compile-manual-* is done | medium |
+| 58 | Unpark roundtrip-probe-1 and property-tests-3? | yes, once `compile-manual-*` is done | medium |
 | 59 | Reword the mutation criterion (C5) to count only mutants that aren't equivalent? | yes | high |
 | 60 | D2: review the ruling discrepancy log and report to Wizards | keep it for the end, as decided | high |
 | 61 | The "Revisit later" list | no action now; revisit before "done" | high |
@@ -2366,9 +2366,9 @@ who does" returned, which should still count as returned).
 
 **The options** (from the item that will fix it, `docs/agents/items/if-you-do-replaced-action.md`):
 
-> docs/agents/items/if-you-do-replaced-action.md: "(A) Follow 118.12** (recommended by the audit): Turntimber Ranger gets its counter when Divine Visitation creates an Angel instead; the entry's "If you do" parenthetical is removed and the entry keeps only the "When you do" counting, which Ajani's ruling supports."
+> docs/agents/items/if-you-do-replaced-action.md: "**(A) Follow 118.12** (recommended by the audit): Turntimber Ranger gets its counter when Divine Visitation creates an Angel instead; the entry's "If you do" parenthetical is removed and the entry keeps only the "When you do" counting, which Ajani's ruling supports."
 >
-> docs/agents/items/if-you-do-replaced-action.md: "(B) Keep the Nov 12 decision for tokens**: then "If you do" after a replaced token creation is a knowing deviation from 118.12, which the entry must say (rules quoted), and the cr-09 fix must decide whether moves follow 118.12 while token creations don't. The audit found no basis for treating them differently."
+> docs/agents/items/if-you-do-replaced-action.md: "**(B) Keep the Nov 12 decision for tokens**: then "If you do" after a replaced token creation is a knowing deviation from 118.12, which the entry must say (rules quoted), and the cr-09 fix must decide whether moves follow 118.12 while token creations don't. The audit found no basis for treating them differently."
 
 Either way the reflexive "When you do" stays as decided (it is event-based, 603.12, and Ajani's
 ruling covers it).
@@ -2572,7 +2572,7 @@ skeptic's question; the yes is this brief's.
 
 **Recommendation: yes. Confidence: medium.** The one extra test looked at had an error, so the
 unaudited 231 are likely to hold a few more; judge audits are also the cheapest independent check left
-(row 53). Many of those cards have since been compiled (compile-manual-*), which makes their tests the
+(row 53). Many of those cards have since been compiled (`compile-manual-*`), which makes their tests the
 main guard on the compiled behavior. Source: judge audit 2's recommendation.
 
 ### 52. The five decided entries that name no decider
@@ -2650,7 +2650,7 @@ When should the data and the CR be refreshed?
 >
 > docs/agents/research/web-answers-nov20.md: "The rules these questions use are unchanged in wording. **Recommendation:** a data-update item, outside this one (the register's and the tests' citations of 713–733 would move with it)."
 
-**Recommendation: as decided, after the engine is settled (once compile-manual-* and the mutation
+**Recommendation: as decided, after the engine is settled (once `compile-manual-*` and the mutation
 runs have landed), the Scryfall data and the new CR together, in one data-update item. Confidence:
 high.** The renumbering touches many `cr!` citations, best done once. Source: your D6 and
 web-research-1.
@@ -2702,7 +2702,7 @@ accepted the same day include the round trip (C2) and the properties (C4), which
 >
 > docs/agents/reports/finish-line-review-1.md: "**property-tests-3** (4–5 sessions)."
 
-**Recommendation: yes, unpark both once compile-manual-* has landed (the probe first). Confidence:
+**Recommendation: yes, unpark both once `compile-manual-*` has landed (the probe first). Confidence:
 medium.** Without them C2 and C4 can't be met as worded; once the hand-written cards are compiled, the
 round trip covers them too, so the probe is worth more then. If you would rather not spend the
 sessions, say so, and C2 and C4 should be reworded instead. Source: finish-line-review-1's plan (items
@@ -2751,8 +2751,8 @@ dates), marking each as quoted in the entry's Rules field or not. Of the rulings
 read against the entry's question. Those that bear on it were added to the Rules field, word for word
 with their dates, after the marker "(Added by work item decisions-brief-1, Dec 3, which found them
 missing here:)". No Decision, Status or other field was changed, except that one sentence of row 5's
-Rules field said the cards' rulings "say nothing more about it", which was no longer true; it now says
-which ruling was missing. Rulings about other parts of a card (its other abilities, Two-Headed Giant,
+Rules field said the cards' rulings "say nothing more about it", which was no longer true; it now names
+the six rulings that were missing. Rulings about other parts of a card (its other abilities, Two-Headed Giant,
 foretell, kicker and the like) were not added; the sections above say what they are about.
 
 | Row | Entry | Rulings added | Cards (dates) |
@@ -2808,16 +2808,25 @@ against `data/rulings.jsonl.gz` (the card found by name, the ruling by text and 
 against `data/oracle_cards.jsonl.gz`, register quotes against the named entry's field, and other
 quotes against the named file. A quote may leave text out with "..."; each piece must then be found,
 in order. Whitespace runs (including markdown line wraps) count as one space; nothing else is
-normalized. The result on the final text is in the report of this item
-(`docs/agents/items/decisions-brief-1.md`, "Result"); at the time of writing:
+normalized. The result on the final text of this brief:
 
-QUOTE-CHECK-RESULT
+```
+509 quotations checked (cr 153, file 43, oracle 60, register 19, ruling 234); 0 problems
+```
 
-The 23 corrected Rules fields were checked the same way after the edit: every added ruling is found
-by `rules-fields` as quoted, and `cargo test -p mtg-data` and `mtg-tools interpretations --check`
-pass.
+The 23 corrected Rules fields were checked the same way after the edit: each of the 67 added rulings
+is found word for word, with its date, in `data/rulings.jsonl.gz`, and `rules-fields` now marks
+each one as quoted. `cargo test -p mtg-data` and `mtg-tools interpretations --check` pass.
 
 ## Entries that landed while this brief was written
 
-MERGE-RESULT
+None. Before finishing, this item ran `git fetch -q origin claude/mtg-rules-engine-lkr27h && git
+merge --no-edit origin/claude/mtg-rules-engine-lkr27h` (Dec 3). The main branch had not moved since
+the item was filed (it was still at ef9e682c, "items: decisions-brief-1"), so the merge brought
+nothing. The register still has 263 entries, 45 of them provisional, and all 45 are above.
+
+Sessions still running as this brief was written (compile-manual-procedures,
+compile-manual-triggers-memory-2, gaps-fixes-3 and the mutation runs) may add provisional entries
+after it. `cargo run --release -q -p mtg-tools -- interpretations --check` lists the provisional
+entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional entries".
 
