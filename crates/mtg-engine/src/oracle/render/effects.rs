@@ -198,6 +198,10 @@ impl Renderer<'_> {
                 )
             }
             Effect::LoseLife { who, n } => {
+                // "loses 2 life for each ..." (`life_for_each.rs`).
+                if let Some(s) = self.life_for_each("lose", n) {
+                    return Some((who.clone(), s, true));
+                }
                 let (a, w) = self.amount(n);
                 (
                     who.clone(),
@@ -5145,6 +5149,11 @@ impl Renderer<'_> {
                 continue;
             }
             if let Some((s, used)) = self.guess_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
+            if let Some((s, used)) = self.piles_seq(&v[i..]) {
                 parts.push(s);
                 i += used;
                 continue;
