@@ -26,4 +26,8 @@ pub struct KeywordState {
     /// whose added copies ("instead copy it that many times plus an additional time") are
     /// made once, as the instruction ends. `None` otherwise.
     pub copy_event: Option<Vec<(ObjectId, PlayerId)>>,
+    /// During a state-based action check: the sector designations chosen for the creatures
+    /// without one as the check began (CR 704.5u), given with the check's other actions,
+    /// after its zone changes (`kw/space_sculptor.rs`).
+    pub pending_sectors: Vec<(ObjectId, SmolStr)>,
 }

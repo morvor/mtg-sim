@@ -1725,7 +1725,12 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
   rulings have the controller choose one for a Siege copy put into the graveyard in the same check (tried and
   reverted: `a_siege_that_never_had_defense_counters_goes_to_the_graveyard_without_triggering` failed); dungeon
   completion (704.5t) changes no permanent; daybound and nightbound transforming isn't a state-based action (CR
-  702.145c: "This happens immediately and isn't a state-based action.").
+  702.145c: "This happens immediately and isn't a state-based action."). The review (Dec 3): the sector change had
+  the designations chosen after the zone changes, so a creature leaving in the check was never chosen for (and the
+  test pinned that); 704.5u applies to it as the check begins, and as the Sieges' rulings have a protector chosen for
+  a battle leaving in the same check, the choices are now made as the check begins and the designations given after
+  the zone changes (`kw/space_sculptor.rs`, `KeywordState::pending_sectors`); the test checks the dying creature's
+  last known information (CR 704.8).
 - **GI22**, copies (`e031273`): a copy's "for as long as" period, and the check of its conditions about other objects,
   start again once new targets are chosen for it (CR 707.10c: "Once the player has decided what the copy's targets
   will be, the copy is put onto the stack with those targets."; `duration_windows::copy_targets_chosen`). Register

@@ -264,10 +264,11 @@ fn a_creature_is_never_in_more_than_one_sector() {
     assert_eq!(sector(&t, theirs).as_deref(), Some("beta"));
 }
 
-/// GI19: a creature that dies in the same state-based action check that would give it a
-/// sector designation dies without one: the check's actions are one event (CR 704.3), and
-/// its last known information is from before any of them (CR 704.8). (Its controller isn't
-/// asked to choose one for it: the designations are given after the check's zone changes.)
+/// GI19: a creature that dies in the same state-based action check that gives creatures
+/// sector designations dies without one. The check's actions are one event (CR 704.3): its
+/// controller chooses a designation for each creature without one as the check begins (the
+/// dying one included, CR 704.5u), and the designations are given with the check's other
+/// actions, so the dying creature's last known information is from before them (CR 704.8).
 #[test]
 fn a_creature_dying_in_the_check_isnt_given_a_sector() {
     cr!("704.3", "704.8", "704.5u", "704.5g");
@@ -279,12 +280,23 @@ fn a_creature_dying_in_the_check_isnt_given_a_sector() {
     t.g.objects[bears.0 as usize].damage = 2;
     let from = t.asked().len();
     choose(&mut t, P1, 1);
+    choose(&mut t, P1, 1);
     t.battlefield(P0, BELEREN);
     t.settle();
     assert!(!t.on_battlefield(bears));
-    // The Bears as it last existed on the battlefield had no sector.
+    // P1 chose for both creatures (Space Beleren itself isn't a creature).
+    let asked_for: Vec<Option<ObjectId>> = t.asked()[from..]
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseOption { prompt, source, .. } if prompt.starts_with("Choose a sector for") => {
+                Some(*source)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(assigners(&t, from), vec![P1, P1]);
+    assert!(asked_for.contains(&Some(bears)) && asked_for.contains(&Some(giant)));
+    // The Bears as it last existed on the battlefield had no sector; the Giant has its own.
     assert_eq!(t.g.obj(bears).sector, None);
-    // Only the Giant was given a sector (and Space Beleren itself isn't a creature).
-    assert_eq!(assigners(&t, from), vec![P1]);
     assert_eq!(sector(&t, giant).as_deref(), Some("beta"));
 }

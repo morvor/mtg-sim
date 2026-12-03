@@ -69,9 +69,49 @@ impl KeywordRules for SpaceSculptor {
         &[KeywordKind::SpaceSculptor]
     }
 
-    // CR 704.5u, performed after the check's zone changes: a creature leaving in the same
-    // check gets no sector designation first (CR 704.3: a single event).
+    // CR 704.5u, 702.158c: the creatures without a sector designation as the check begins
+    // (one leaving the battlefield in the same check among them) get one. The choices are
+    // made now, players who don't control a permanent with space sculptor first; the
+    // designations are given with the check's other actions, after its zone changes
+    // (`state_based_actions_after_moves`), so a creature leaving in the check has its last
+    // known information from before them (CR 704.3, 704.8).
+    fn state_based_actions(&self, g: &mut Game) -> bool {
+        g.kw_state.pending_sectors.clear();
+        if !sculptor_on_battlefield(g) {
+            return false;
+        }
+        let unassigned: Vec<(ObjectId, PlayerId)> = g
+            .permanents()
+            .filter(|o| o.is(CardType::Creature) && o.sector.is_none())
+            .map(|o| (o.id, o.controller))
+            .collect();
+        if unassigned.is_empty() {
+            return false;
+        }
+        let order = g.apnap();
+        let mut chosen = Vec::new();
+        for sculptors in [false, true] {
+            for &p in &order {
+                if controls_sculptor(g, p) != sculptors {
+                    continue;
+                }
+                for &(id, _) in unassigned.iter().filter(|(_, c)| *c == p) {
+                    let name = g.obj(id).chars.name.clone();
+                    let options = SECTORS.iter().map(|s| format!("{s} sector")).collect();
+                    let i =
+                        g.ask_option(p, Some(id), &format!("Choose a sector for {name}"), options);
+                    let i = i.min(SECTORS.len() - 1);
+                    chosen.push((id, SmolStr::new(SECTORS[i])));
+                    g.log(|_| format!("{p} assigns {name} to {} sector", SECTORS[i]));
+                }
+            }
+        }
+        g.kw_state.pending_sectors = chosen;
+        true
+    }
+
     fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
+        let pending = std::mem::take(&mut g.kw_state.pending_sectors);
         if !sculptor_on_battlefield(g) {
             // CR 702.158b: a permanent keeps its sector designation only until no player
             // controls a permanent with space sculptor or an ability whose source has it.
@@ -84,33 +124,15 @@ impl KeywordRules for SpaceSculptor {
             }
             return false;
         }
-        // CR 704.5u, 702.158c: creatures without a sector designation get one. Players who
-        // don't control a permanent with space sculptor choose first, then the others.
-        let unassigned: Vec<(ObjectId, PlayerId)> = g
-            .permanents()
-            .filter(|o| o.is(CardType::Creature) && o.sector.is_none())
-            .map(|o| (o.id, o.controller))
-            .collect();
-        if unassigned.is_empty() {
-            return false;
-        }
-        let order = g.apnap();
-        for sculptors in [false, true] {
-            for &p in &order {
-                if controls_sculptor(g, p) != sculptors {
-                    continue;
-                }
-                for &(id, _) in unassigned.iter().filter(|(_, c)| *c == p) {
-                    let name = g.obj(id).chars.name.clone();
-                    let options = SECTORS.iter().map(|s| format!("{s} sector")).collect();
-                    let i =
-                        g.ask_option(p, Some(id), &format!("Choose a sector for {name}"), options);
-                    g.objects[id.0 as usize].sector = Some(SmolStr::new(SECTORS[i]));
-                    g.log(|_| format!("{p} assigns {name} to {} sector", SECTORS[i]));
-                }
+        // The designations chosen as the check began, for the creatures still there.
+        let mut given = false;
+        for (id, sector) in pending {
+            if g.is_live(id) && g.obj(id).zone == crate::object::Zone::Battlefield {
+                g.objects[id.0 as usize].sector = Some(sector);
+                given = true;
             }
         }
-        true
+        given
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
