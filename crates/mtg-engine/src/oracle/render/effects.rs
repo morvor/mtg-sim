@@ -1068,6 +1068,13 @@ impl Renderer<'_> {
             }
             Effect::AsPlayer { who, effect } => {
                 let w = self.player(who, Case::Subj);
+                // "At the beginning of enchanted player's upkeep, they lose 1 life" / "...,
+                // that player loses 1 life".
+                let w = if w == "that player" && matches!(who, PlayerRef::ActivePlayer) {
+                    "{alt:that player|they}".to_string()
+                } else {
+                    w
+                };
                 // Performed as that player: "you" in the instruction is that player
                 // ("target player loses 4 life").
                 let saved = std::mem::replace(&mut self.in_as_player, true);
@@ -3113,6 +3120,10 @@ impl Renderer<'_> {
                             return format!("attach {w} to another {t} card in a graveyard");
                         }
                     }
+                }
+                // "attach it to a player": one its controller chooses (`r303_auras.rs`).
+                if matches!(to, Sel::Players(PlayerRef::EachPlayer)) {
+                    return format!("attach {w} to a player");
                 }
                 // "attach target Equipment to it": "it" isn't the object being attached.
                 let saved = self.other_salient;

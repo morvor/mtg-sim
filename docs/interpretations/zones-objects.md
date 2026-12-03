@@ -122,7 +122,7 @@ decision listed in `docs/DEFERRED.md`, not here.
 - Alternatives: Any player may be chosen, and choosing one it can't enchant leaves it unattached (701.3b), so the controller could choose to lose it.
 - Why: 303.4f, the rule for an Aura attached without an Aura spell's target, requires a legal choice; transforming into an Aura in place is the same situation, and "attach it to a player" reads as an instruction to attach it, not an option to fail.
 - Affects: Curse of Leeches // Leeching Lurker (the only card).
-- Code: `crates/mtg-engine/src/cards/curse_of_leeches.rs` (`custom_effect`, `ATTACH`).
+- Code: `crates/mtg-engine/src/oracle/patterns/r303_auras.rs` ("attach it to a player"); `crates/mtg-engine/src/attach.rs` (`choose_recipient`: the controller chooses among the players it can be attached to).
 - Tests: `tests/cards/m_curse_of_leeches.rs` (`the_choice_is_among_players_it_can_enchant`).
 
 ## self-shuffle-gone-library-still-shuffled: "Its owner shuffles it into their library" shuffles that library even when it has left

@@ -1,4 +1,6 @@
-//! Curse of Leeches // Leeching Lurker (hand-written, `src/cards/curse_of_leeches.rs`).
+//! Curse of Leeches // Leeching Lurker (formerly hand-written; "As ~ transforms into ~,
+//! attach it to a player." is compiled by `src/oracle/patterns/r712_dfc.rs` and
+//! `r303_auras.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -76,17 +78,16 @@ fn the_choice_is_among_players_it_can_enchant() {
     t.clear_answers();
     t.g.set_day(true);
     t.settle();
+    // P1 is never offered (with P0 the only legal player, nothing is asked).
     let offered: Vec<Entity> = t
         .asked()
         .into_iter()
         .filter_map(|(p, d)| match d {
-            Decision::ChooseEntities {
-                prompt, candidates, ..
-            } if prompt == "Attach it to a player" && p == P0 => Some(candidates),
+            Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
             _ => None,
         })
         .flatten()
         .collect();
-    assert_eq!(offered, [Entity::Player(P0)]);
+    assert!(!offered.contains(&Entity::Player(P1)), "{offered:?}");
     assert_eq!(t.obj_now(id).attached_to, Some(Entity::Player(P0)));
 }
