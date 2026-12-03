@@ -1,4 +1,4 @@
-//! Soulfire Eruption (hand-written, `src/cards/soulfire_eruption.rs`).
+//! Soulfire Eruption (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::decision::Action;
 use mtg_engine::object::CastMethod;

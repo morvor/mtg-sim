@@ -104,12 +104,6 @@ pub trait KeywordRules: Sync + Send {
     /// this combat damage step (`creatures`), before damage is assigned (CR 510.1).
     /// Called for every registered implementation.
     fn before_combat_damage_assignment(&self, g: &mut Game, creatures: &[ObjectId]) {}
-    /// A replacement of beginning a turn (CR 614.10): `p` would begin a turn. Returns true
-    /// if this implementation's rule skips that turn instead. Called for every registered
-    /// implementation until one skips it.
-    fn replace_turn_begin(&self, g: &mut Game, p: PlayerId) -> bool {
-        false
-    }
     /// Ways to cast `card` that don't depend on a keyword it currently has, e.g. a
     /// foretold card face down in exile (CR 702.143a) or a plotted card (CR 702.170d).
     /// Called for every registered implementation.
@@ -370,12 +364,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         false
     }
-    /// Whether the step or phase `step` of `active`'s turn that's about to begin is
-    /// skipped (CR 614.1b, 614.10) because of a rule this implementation defines (for a
-    /// skipped combat phase, each of its steps).
-    fn skips_step(&self, g: &Game, step: crate::turn::Step, active: PlayerId) -> bool {
-        false
-    }
     /// Whether damage marked on the permanent `id` isn't removed in the cleanup step (an
     /// exception to CR 514.2).
     fn keeps_damage_in_cleanup(&self, g: &Game, id: ObjectId) -> bool {
@@ -457,9 +445,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> Option<crate::mana::ManaRestriction> {
         None
     }
-    /// `p` is about to planeswalk (CR 701.31, 901.8): "if you would planeswalk, instead
-    /// ..., then planeswalk" replacement effects do their part first.
-    fn before_planeswalk(&self, g: &mut Game, p: PlayerId) {}
     /// Additional times `p` may activate loyalty abilities of the planeswalker `src` this
     /// turn (CR 606.3), on top of the usual once.
     fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
@@ -472,12 +457,6 @@ pub trait KeywordRules: Sync + Send {
     /// Performs a named [`Effect::Custom`] this implementation defines; returns true if it
     /// was one.
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
-        false
-    }
-    /// Whether a named [`Effect::Custom`] this implementation defines, used as an "as this
-    /// enters" replacement effect, makes the permanent enter as a copy of another object
-    /// (The Mimeoplasm): such an effect is chosen with the copy effects (CR 616.1c).
-    fn custom_effect_enters_as_copy(&self, name: &str) -> bool {
         false
     }
     /// Whether the player (`ctx.controller`) could perform a named [`Effect::Custom`] this
@@ -760,11 +739,6 @@ pub fn before_combat_damage_assignment(g: &mut Game, creatures: &[ObjectId]) {
     for r in registry() {
         r.before_combat_damage_assignment(g, creatures);
     }
-}
-
-/// See [`KeywordRules::replace_turn_begin`].
-pub fn replace_turn_begin(g: &mut Game, p: PlayerId) -> bool {
-    registry().iter().any(|r| r.replace_turn_begin(g, p))
 }
 
 /// See [`KeywordRules::choose_with_targets`].
@@ -1188,11 +1162,6 @@ pub fn target_forbidden(g: &Game, spec: &TargetSpec, e: Entity, source: Option<O
         .any(|r| r.target_forbidden(g, spec, e, source))
 }
 
-/// See [`KeywordRules::skips_step`].
-pub fn skips_step(g: &Game, step: crate::turn::Step, active: PlayerId) -> bool {
-    registry().iter().any(|r| r.skips_step(g, step, active))
-}
-
 /// See [`KeywordRules::keeps_damage_in_cleanup`].
 pub fn keeps_damage_in_cleanup(g: &Game, id: ObjectId) -> bool {
     registry().iter().any(|r| r.keeps_damage_in_cleanup(g, id))
@@ -1285,13 +1254,6 @@ pub fn added_mana_restriction(
         .or_else(|| crate::cast_rules::added_mana_restriction(g, p, src))
 }
 
-/// See [`KeywordRules::before_planeswalk`].
-pub fn before_planeswalk(g: &mut Game, p: PlayerId) {
-    for k in registry() {
-        k.before_planeswalk(g, p);
-    }
-}
-
 /// See [`KeywordRules::untap_step`].
 pub fn untap_step(g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) {
     for k in registry() {
@@ -1307,13 +1269,6 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
 
 pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     registry().iter().any(|r| r.custom_effect(g, name, ctx))
-}
-
-/// See [`KeywordRules::custom_effect_enters_as_copy`].
-pub fn custom_effect_enters_as_copy(name: &str) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.custom_effect_enters_as_copy(name))
 }
 
 /// See [`KeywordRules::custom_effect_possible`].

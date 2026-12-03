@@ -213,9 +213,16 @@ fn s_skip_step_instead(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
     let l = end(l.trim());
     let r = l.strip_prefix("if you would begin your ")?;
     let (step, r) = r.split_once(", ")?;
-    let step = match step {
-        "draw step" => StepKind::Draw,
-        "upkeep step" | "upkeep" => StepKind::Upkeep,
+    // "If you would begin your turn while ~ is tapped" (Time Vault): the condition as the
+    // turn would begin (`ReplacementEvent::Where`).
+    let (step, cond) = match step.split_once(" while ") {
+        Some((s, c)) => (s, Some(crate::oracle::statics::parse_condition(c, ctx)?)),
+        None => (step, None),
+    };
+    let (step, that) = match step {
+        "draw step" => (StepKind::Draw, "that step"),
+        "upkeep step" | "upkeep" => (StepKind::Upkeep, "that step"),
+        "turn" => (StepKind::Turn, "that turn"),
         _ => return None,
     };
     let (optional, r) = match r.strip_prefix("you may ") {
@@ -226,7 +233,7 @@ fn s_skip_step_instead(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
         Some((a, m)) => (a, Some(m)),
         None => (r, None),
     };
-    if first != "skip that step instead" {
+    if first != format!("skip {that} instead") {
         return None;
     }
     let action = match more {
@@ -241,12 +248,20 @@ fn s_skip_step_instead(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
             ReplacementAction::Instead(Box::new(e))
         }
     };
+    let event = ReplacementEvent::SkipStep {
+        step,
+        whose: PlayerRel::You,
+    };
+    let event = match cond {
+        Some(cond) => ReplacementEvent::Where {
+            event: Box::new(event),
+            cond,
+        },
+        None => event,
+    };
     Some(vec![static_ability(
         StaticEffect::Replacement(ReplacementDef {
-            event: ReplacementEvent::SkipStep {
-                step,
-                whose: PlayerRel::You,
-            },
+            event,
             action,
             self_replacement: false,
             optional,

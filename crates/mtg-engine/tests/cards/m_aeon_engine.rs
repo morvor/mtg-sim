@@ -1,4 +1,4 @@
-//! Aeon Engine (hand-written, `src/cards/aeon_engine.rs`).
+//! Aeon Engine (compiled: `Procedure::ReverseTurnOrder`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

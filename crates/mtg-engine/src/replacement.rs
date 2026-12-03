@@ -2952,10 +2952,7 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
                 ReplacementAction::EnterAsCopy { .. } => return 2,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).
-                ReplacementAction::AsEnters(e)
-                    if matches!(e.as_ref(), Effect::Custom(n)
-                        if crate::kw::custom_effect_enters_as_copy(n)) =>
-                {
+                ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
                     return 2
                 }
                 ReplacementAction::EnterTransformed => return 3,

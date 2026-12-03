@@ -1,4 +1,4 @@
-//! Sands of Time (hand-written, `src/cards/sands_of_time.rs`).
+//! Sands of Time (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

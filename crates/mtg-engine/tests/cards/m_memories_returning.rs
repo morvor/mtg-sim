@@ -1,4 +1,4 @@
-//! Memories Returning (hand-written, `src/cards/memories_returning.rs`).
+//! Memories Returning (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

@@ -1,4 +1,4 @@
-//! Ezuri's Predation (hand-written, `src/cards/ezuris_predation.rs`).
+//! Ezuri's Predation (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

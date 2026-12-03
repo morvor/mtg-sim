@@ -443,7 +443,19 @@ fn planeswalk_away_and_to(
     departed: &[ObjectId],
     n: usize,
 ) -> Vec<ObjectId> {
-    crate::kw::before_planeswalk(g, p);
+    // CR 614.1a, 701.31: "If you would planeswalk, instead ..., then planeswalk." The
+    // replacement's instructions do the planeswalking (without it applying again, CR
+    // 614.5); what was planeswalked to is then the planes face up.
+    if g.replace_action(
+        crate::ability::ReplaceableAction::Planeswalk,
+        p,
+        None,
+        n as u32,
+    )
+    .is_none()
+    {
+        return face_up_controlled_by(g, pc);
+    }
     // CR 603.10g: "when you planeswalk away from" abilities look back in time.
     crate::kwa::planeswalk::planeswalking_away(g, pc, away);
     let from_plane = away

@@ -435,19 +435,52 @@ pub fn become_copy(
     let values = Box::new(g.obj(src).copiable.clone());
     // "except it has this ability": the resolving ability (CR 707.9a).
     let exceptions = g.fix_mods(exceptions, ctx);
-    let id = g.new_effect_id();
+    // "except it doesn't copy that creature's color": each object keeps the color its
+    // copiable values have now (CR 707.9b), so each gets an effect of its own.
+    let keeps_color = exceptions
+        .iter()
+        .any(|m| matches!(m, crate::ability::Modification::KeepsOwnColor));
+    if keeps_color && g.dirty {
+        g.recompute();
+    }
+    let groups: Vec<(Vec<ObjectId>, Vec<crate::ability::Modification>)> = if keeps_color {
+        targets
+            .iter()
+            .map(|t| {
+                let colors = g.obj(*t).copiable.colors;
+                let ex = exceptions
+                    .iter()
+                    .map(|m| match m {
+                        crate::ability::Modification::KeepsOwnColor => {
+                            crate::ability::Modification::SetColors(colors)
+                        }
+                        m => m.clone(),
+                    })
+                    .collect();
+                (vec![*t], ex)
+            })
+            .collect()
+    } else {
+        vec![(targets, exceptions)]
+    };
     let ts = g.new_timestamp();
-    g.effects.push(ContinuousEffect {
-        id,
-        source: ctx.source,
-        controller: ctx.controller,
-        timestamp: ts,
-        duration: duration.clone(),
-        affected: Affected::Objects(targets),
-        mods: vec![],
-        layer1: Some(Layer1::Copy { values, exceptions }),
-        created_turn: g.turn.number,
-    });
+    for (targets, exceptions) in groups {
+        let id = g.new_effect_id();
+        g.effects.push(ContinuousEffect {
+            id,
+            source: ctx.source,
+            controller: ctx.controller,
+            timestamp: ts,
+            duration: duration.clone(),
+            affected: Affected::Objects(targets),
+            mods: vec![],
+            layer1: Some(Layer1::Copy {
+                values: values.clone(),
+                exceptions,
+            }),
+            created_turn: g.turn.number,
+        });
+    }
     g.dirty = true;
 }
 

@@ -1,4 +1,4 @@
-//! Time and Tide (hand-written, `src/cards/time_and_tide.rs`).
+//! Time and Tide (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

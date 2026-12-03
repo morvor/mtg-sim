@@ -1117,6 +1117,8 @@ fn choice_kind(s: &str) -> Option<ChoiceKind> {
         "a player" => ChoiceKind::Player,
         "a basic land type" => ChoiceKind::BasicLandType,
         "a land type" => ChoiceKind::OneOf(crate::types::land_types()),
+        // A color word (CR 105.1), for a text change (Swirl the Mists).
+        "a color word" => ChoiceKind::OneOf(crate::text_change::color_words()),
         "a planeswalker type" => ChoiceKind::OneOf(crate::types::planeswalker_types()),
         "a card type" => ChoiceKind::CardType,
         "odd or even" => ChoiceKind::OddOrEven,

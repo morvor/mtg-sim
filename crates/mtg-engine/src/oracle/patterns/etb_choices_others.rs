@@ -691,6 +691,10 @@ fn copy_exceptions(s: &str, ctx: &CompileContext) -> Option<Vec<Modification>> {
                 crate::types::Supertype::Legendary,
             ]));
             rest = &rest[rest.len() - r.len()..];
+        } else if let Some(r) = lower.strip_prefix("it doesn't copy that creature's color") {
+            // Vesuvan Doppelganger: it keeps its own color (CR 707.9b).
+            out.push(Modification::KeepsOwnColor);
+            rest = &rest[rest.len() - r.len()..];
         } else if let Some(r) = lower.strip_prefix("it isn't legendary") {
             out.push(Modification::RemoveSupertypes(vec![
                 crate::types::Supertype::Legendary,

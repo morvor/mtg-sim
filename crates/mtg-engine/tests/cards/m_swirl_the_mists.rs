@@ -1,4 +1,4 @@
-//! Swirl the Mists (hand-written, `src/cards/swirl_the_mists.rs`).
+//! Swirl the Mists (compiled: "choose a color word", `Modification::ColorWordsToChosen`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

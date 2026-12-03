@@ -2043,6 +2043,17 @@ pub fn apply_mod(
     match m {
         Modification::SetController(_) => {}
         Modification::ChangeText { from, to } => crate::text_change::change_text(c, from, to),
+        Modification::ColorWordsToChosen => {
+            if let Some(to) = ctx.source.and_then(|s| g.obj(s).choices.color) {
+                for from in crate::types::Color::ALL {
+                    if from != to {
+                        crate::text_change::change_text(c, from.word(), to.word());
+                    }
+                }
+            }
+        }
+        // Replaced as the copy effect is created.
+        Modification::KeepsOwnColor => {}
         Modification::SetName(n) => {
             // CR 612.8: the object loses its other names (CR 201.3a included).
             c.name = n.clone();

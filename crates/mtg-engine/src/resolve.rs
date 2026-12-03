@@ -1921,6 +1921,12 @@ impl Game {
                 let mods: Vec<Modification> = mods
                     .iter()
                     .map(|m| match m {
+                        // "except it doesn't copy that creature's color": the entering
+                        // object's own (CR 707.9b).
+                        Modification::KeepsOwnColor => match ctx.source {
+                            Some(s) => Modification::SetColors(self.obj(s).copiable.colors),
+                            None => m.clone(),
+                        },
                         Modification::SetPT(..) => self
                             .fix_mods(std::slice::from_ref(m), ctx)
                             .into_iter()
@@ -3069,6 +3075,7 @@ impl Game {
             Effect::RollDice(spec) => crate::dice::roll(self, spec, ctx),
             Effect::Piles(action) => crate::piles::perform(self, action, ctx),
             Effect::Exchange(spec) => crate::exchange::perform(self, spec, ctx),
+            Effect::Procedure(p) => crate::procedures::perform(self, p, ctx),
             Effect::FlipCoins(spec) => crate::dice::flip(self, spec, ctx),
             Effect::Custom(name) => crate::custom::custom_effect(self, name, ctx),
             Effect::TokensEnterWithCounters { counters, effect } => {

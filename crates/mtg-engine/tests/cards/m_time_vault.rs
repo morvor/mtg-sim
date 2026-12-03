@@ -1,4 +1,4 @@
-//! Time Vault (hand-written, `src/cards/time_vault.rs`): "If you would begin your turn
+//! Time Vault (compiled: a "skip that turn instead" replacement, `oracle/patterns/replacement_grammar_scopes.rs`): "If you would begin your turn
 //! while ~ is tapped, you may skip that turn instead. If you do, untap ~." (CR 614.10).
 
 use mtg_engine::testing::*;
@@ -75,11 +75,42 @@ fn skipping_skips_one_turn_however_many_extra_turns_it_made() {
     t.activate(P0, vault, 0, &[]).unwrap();
     t.resolve_all();
     let (p0, p1) = (t.g.player(P0).turns_taken, t.g.player(P1).turns_taken);
-    // The first extra turn is skipped (untapping the vault); the second begins with it
-    // untapped and is taken.
+    // The first extra turn is skipped; the second, which P0 doesn't choose to skip, is
+    // taken, and the vault untaps as it begins (CR 614.10b).
     t.answer_yes(P0, true);
     t.advance_to(P0, Step::Upkeep);
     assert_eq!(t.g.player(P0).turns_taken, p0 + 1);
     assert_eq!(t.g.player(P1).turns_taken, p1);
+    assert!(!t.obj_now(vault).tapped);
+}
+
+/// The untap is the first thing that happens in the next turn that actually occurs (CR
+/// 614.10b), not as the turn is skipped: as P0's second extra turn would begin, the vault
+/// is still tapped, so P0 may skip that turn too; it untaps as P1's turn begins.
+#[test]
+fn the_vault_untaps_as_the_next_turn_that_actually_occurs_begins() {
+    cr!("614.10b");
+    ruling!("Time Vault", "Time Vault untaps before anything else happens in the next turn");
+    let mut t = TestGame::new(2);
+    let vault = t.battlefield(P0, "Time Vault");
+    t.set_step(P0, Step::PrecombatMain);
+    t.activate(P0, vault, 0, &[]).unwrap();
+    t.resolve_all();
+    t.g.untap(vault);
+    t.activate(P0, vault, 0, &[]).unwrap();
+    t.resolve_all();
+    let (p0, p1) = (t.g.player(P0).turns_taken, t.g.player(P1).turns_taken);
+    let from = t.asked().len();
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    t.advance_to(P1, Step::Upkeep);
+    // Both extra turns were offered and skipped.
+    let offers = t.asked()[from..]
+        .iter()
+        .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+        .count();
+    assert_eq!(offers, 2);
+    assert_eq!(t.g.player(P0).turns_taken, p0);
+    assert_eq!(t.g.player(P1).turns_taken, p1 + 1);
     assert!(!t.obj_now(vault).tapped);
 }
