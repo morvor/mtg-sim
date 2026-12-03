@@ -2611,10 +2611,15 @@ impl Game {
             self.recompute();
         }
         let mut found = Vec::new();
+        let mut of_objects = Vec::new();
         for (src, ctl, a) in self.current_trigger_sources() {
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
             };
+            if matches!(t.trigger, TriggerCond::StateOf(_)) {
+                of_objects.push((src, ctl, a.clone()));
+                continue;
+            }
             let TriggerCond::State(c) = &t.trigger else {
                 continue;
             };
@@ -2645,15 +2650,17 @@ impl Game {
             }
         }
         self.pending_triggers.extend(found);
-        self.check_state_triggers_of_objects();
+        if !of_objects.is_empty() {
+            self.check_state_triggers_of_objects(of_objects);
+        }
     }
 
     /// [`TriggerCond::StateOf`]: a state trigger for each permanent in the state (CR 603.8).
     /// It triggers again for a permanent only once its ability for that permanent has left
     /// the stack.
-    fn check_state_triggers_of_objects(&mut self) {
+    fn check_state_triggers_of_objects(&mut self, sources: Vec<(ObjectId, PlayerId, Ability)>) {
         let mut found = Vec::new();
-        for (src, ctl, a) in self.current_trigger_sources() {
+        for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
             };
