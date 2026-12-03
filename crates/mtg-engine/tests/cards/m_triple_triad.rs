@@ -61,7 +61,7 @@ fn not_a_card_with_greater_mana_value() {
 
 #[test]
 fn nothing_is_playable_if_no_card_of_yours_was_exiled() {
-    cr!("601.2");
+    cr!("601.3");
     interp!("exiled-this-way-yours-missing");
     // With a card of yours exiled, the other player's lesser instant can be cast in the
     // upkeep (timing rules still apply, ruling).

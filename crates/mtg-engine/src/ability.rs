@@ -4162,9 +4162,9 @@ pub enum GameRule {
     /// card's own abilities, wherever it is (CR 113.6). See `cast_rules::cast_prohibited`.
     CastOnlyFromOwn { what: Filter, zone: ZoneKind },
     /// "[Players] can't cast spells that share a color with the spell most recently cast
-    /// this turn" (Mana Maze, CR 601.3): the colors that spell had as it was cast
-    /// (`TurnHistory::last_spell_colors`; Mana Maze's ruling), so the first spell each
-    /// turn is never affected.
+    /// this turn" (Mana Maze, CR 601.3): the colors that spell had as it was put on the
+    /// stack (CR 601.2a, `TurnHistory::last_spell_colors`; Mana Maze's ruling), so the
+    /// first spell each turn is never affected.
     CantCastSharingColorWithLastSpell(PlayerFilter),
     /// "You can cast only N more spells this turn" (Irencrag Feat), as a resolved effect
     /// for the player it affects: they can't cast a spell once they've cast `n` spells
@@ -4461,9 +4461,10 @@ pub struct PlayTerms {
     #[serde(default)]
     pub only_keyword: Option<crate::keywords::KeywordKind>,
     /// "for as long as that card remains on top of your library" (Temporal Aperture): the
-    /// permission ends for good once the card isn't the top card of its owner's library
-    /// (Temporal Aperture's ruling: if the library is shuffled or the card otherwise
-    /// leaves the top, the effect ends; CR 611.2b). See `cast_rules::still_on_top`.
+    /// permission ends for good once the card isn't the top card of its owner's library,
+    /// or once that library is shuffled (Temporal Aperture's ruling: if the library is
+    /// shuffled or the card otherwise leaves the top, the effect ends; CR 611.2b). See
+    /// `cast_rules::still_on_top`, `cast_rules::library_shuffled`.
     #[serde(default)]
     pub while_on_top: bool,
 }

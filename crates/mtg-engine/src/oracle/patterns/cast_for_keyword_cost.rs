@@ -22,10 +22,23 @@ fn chosen_keyword(e: &Effect) -> Option<KeywordKind> {
     if !v.iter().any(|f| matches!(f, Filter::InZone(ZoneKind::Hand))) {
         return None;
     }
-    v.iter().find_map(|f| match f {
+    // "a spell with [keyword] from your hand" and nothing more: the instruction casts any
+    // card in the hand with the keyword ("a creature spell with suspend" isn't compiled).
+    let plain = v.iter().all(|f| {
+        matches!(
+            f,
+            Filter::InZone(ZoneKind::Hand)
+                | Filter::OwnedBy(PlayerRel::You)
+                | Filter::Card
+                | Filter::HasKeyword(_)
+        ) || matches!(f, Filter::Not(x) if matches!(x.as_ref(), Filter::Type(crate::types::CardType::Land)))
+    });
+    let mut kws = v.iter().filter_map(|f| match f {
         Filter::HasKeyword(k) => Some(*k),
         _ => None,
-    })
+    });
+    let k = kws.next()?;
+    (plain && kws.next().is_none()).then_some(k)
 }
 
 fn pay_keyword_cost(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {

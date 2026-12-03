@@ -1205,6 +1205,21 @@ fn has_custom_filter(f: &Filter, name: &str) -> bool {
     }
 }
 
+/// Whether `cond`, the condition of an entering event, requires the entering object to be
+/// in a zone, or a spell cast from one ("from exile or after being cast from exile"): a
+/// token being created never is.
+fn entering_from_a_zone(cond: &Condition) -> bool {
+    fn in_zone(f: &Filter) -> bool {
+        match f {
+            Filter::InZone(_) | Filter::CastFrom(_) => true,
+            Filter::Or(v) => !v.is_empty() && v.iter().all(in_zone),
+            Filter::And(v) => v.iter().any(in_zone),
+            _ => false,
+        }
+    }
+    matches!(cond, Condition::SelMatches(Sel::TriggerObject, f) if in_zone(f))
+}
+
 /// Whether the event a replacement effect watches can happen in the middle of a payment,
 /// and the [`Ev`] that decides it, if one does. `has`: whether something in the pool can
 /// cause an [`Ev`] there ([`reach`]).
@@ -1306,6 +1321,16 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
             } else {
                 (Reach::Payment, None)
             }
+        }
+        // "If one or more creatures would enter from exile or after being cast from exile"
+        // (Don't Blink): a condition that the entering object is already somewhere rules
+        // out the tokens a payment creates (they come from nowhere), so only cards put
+        // onto the battlefield there count, as for a zone change to the battlefield.
+        ReplacementEvent::Where { event, cond }
+            if matches!(event.as_ref(), ReplacementEvent::EntersBattlefield(_))
+                && entering_from_a_zone(cond) =>
+        {
+            when(Ev::Enters)
         }
         ReplacementEvent::Where { event, .. } => event_reach(event, has),
         ReplacementEvent::Destroy(_) => when(Ev::Destroy),

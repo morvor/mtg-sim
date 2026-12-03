@@ -177,30 +177,22 @@ impl Renderer<'_> {
     /// cast from exile, their owners shuffle them into their libraries instead."
     /// (`patterns/cast_enter_from_exile.rs`).
     pub(crate) fn enter_from_exile_shuffled(&mut self, def: &ReplacementDef) -> Option<String> {
-        let ReplacementEvent::ZoneChange {
-            filter: Filter::And(v),
-            from: None,
-            to: Some(ZoneKind::Battlefield),
-        } = &def.event
-        else {
+        let ReplacementEvent::Where { event, cond } = &def.event else {
             return None;
         };
+        let ReplacementEvent::EntersBattlefield(kind) = event.as_ref() else {
+            return None;
+        };
+        let from_exile = crate::oracle::patterns::cast_enter_from_exile::from_exile();
+        if !matches!(cond, Condition::SelMatches(Sel::TriggerObject, f)
+            if format!("{f:?}") == format!("{from_exile:?}"))
+        {
+            return None;
+        }
         let ReplacementAction::MoveInstead(to) = &def.action else {
             return None;
         };
         if to.zone != ZoneKind::Library || to.position != LibraryPosition::Shuffled {
-            return None;
-        }
-        let [kind, Filter::Or(zones)] = v.as_slice() else {
-            return None;
-        };
-        if !matches!(
-            zones.as_slice(),
-            [
-                Filter::InZone(ZoneKind::Exile),
-                Filter::CastFrom(ZoneKind::Exile)
-            ]
-        ) {
             return None;
         }
         let n = self.noun(kind, Num::Many);

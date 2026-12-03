@@ -1,7 +1,8 @@
 //! Casting / playing / paying rules (`GameRule`s of `cast_rules.rs`, CR 601.2f, 601.3,
 //! 305.1) compiled from neutral wordings (custom cards, not the cards the wordings come
-//! from), with the scopes the grammar accepts. Each checks the compiled ability and its
-//! behaviour in a game.
+//! from), with the scopes the grammar accepts. Most check the compiled ability and its
+//! behaviour in a game; those that only check what compiles (and what doesn't) cite no
+//! rule.
 
 use super::r600_common::compile_def;
 use mtg_engine::ability::*;
@@ -84,7 +85,6 @@ fn creature_spells_cost_at_least_four_mana() {
 
 #[test]
 fn unequal_amounts_dont_parse() {
-    cr!("601.2f");
     let def = compile_def(
         "Oddsphere",
         "Artifact",
@@ -168,13 +168,35 @@ fn the_player_with_the_most_permanents_cant_cast_creature_spells() {
 
 #[test]
 fn tapping_only_permanents_you_dont_control() {
-    cr!("605.3a");
+    cr!("605.3a", "106.6");
     let def = compiled(
         "Borrow Mana",
         "Instant",
         "Until end of turn, you may tap creatures you don't control for mana. Spend this mana only to cast spells.",
     );
     assert!(kinds(&def).contains("TapForManaOthers"));
+    // P0 pays Giant Growth's {G} by tapping P1's Llanowar Elves; that mana can't pay for
+    // an ability.
+    let mut t = TestGame::new(2);
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    t.lands(P0, "Island", 1);
+    let elves = t.battlefield(P1, "Llanowar Elves");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.cast(P0, s).go();
+    t.resolve();
+    let growth = t.hand(P0, "Giant Growth");
+    t.cast(P0, growth).target(bears).go();
+    t.resolve();
+    assert!(t.g.obj(elves).tapped);
+    assert_eq!(t.pt(bears), (5, 5));
+    let elves2 = t.battlefield(P1, "Llanowar Elves");
+    t.activate(P0, elves2, 0, &[]).unwrap();
+    let pool = &t.g.players[0].mana_pool.mana;
+    assert_eq!(pool.len(), 1);
+    assert_eq!(
+        pool[0].restriction,
+        Some(mtg_engine::mana::ManaRestriction::SpellsOnly)
+    );
     // Permanents you control are yours to tap already: not this rule.
     let def = compile_def(
         "Own Mana",
@@ -214,6 +236,16 @@ fn double_x_only_of_a_triggering_spell() {
         "Whenever you cast a permanent spell with a mana cost that contains {X}, double the value of X.",
     );
     assert!(kinds(&def).contains("double the value of X"));
+    // Endless One ("enters with X +1/+1 counters") cast with X = 2 enters with four.
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, Zone::Battlefield);
+    t.g.recompute();
+    t.lands(P0, "Wastes", 2);
+    let one = t.hand(P0, "Endless One");
+    t.cast(P0, one).x(2).go();
+    t.resolve_all();
+    let one = t.named_on_battlefield("Endless One")[0];
+    assert_eq!(t.counters(one, "+1/+1"), 4);
     // Not in a spell: there's no triggering spell whose X it would be.
     let def = compile_def("X Spell", "Instant", "{1}", "Double the value of X.");
     assert!(unsupported(&def));
@@ -221,18 +253,45 @@ fn double_x_only_of_a_triggering_spell() {
 
 #[test]
 fn artifacts_entering_from_exile_are_shuffled_in() {
-    cr!("614.1c");
+    cr!("614.1a", "614.12");
+    interp!("would-enter-checks-the-permanent-as-it-would-exist");
     let def = compiled(
         "No Return",
         "Instant",
         "Until end of turn, if one or more artifacts would enter from exile or after being cast from exile, their owners shuffle them into their libraries instead.",
     );
     assert!(kinds(&def).contains("CastFrom(Exile)"));
+    // Mind Stone, an artifact card in exile, is shuffled into its owner's library; Grizzly
+    // Bears isn't an artifact and enters.
+    let mut t = TestGame::new(2);
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    t.lands(P0, "Island", 1);
+    t.cast(P0, s).go();
+    t.resolve();
+    let lib = t.library_size(P1);
+    for name in ["Mind Stone", "Grizzly Bears"] {
+        let card = t.exile(P1, name);
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
+            obj: card,
+            to: Zone::Battlefield,
+            pos: LibraryPosition::Top,
+            cause: mtg_engine::events::MoveCause::Effect,
+            by: Some(P1),
+            etb: mtg_engine::replacement::EtbInfo {
+                controller: Some(P1),
+                ..Default::default()
+            },
+            source: None,
+        });
+        t.settle();
+    }
+    assert!(t.named_on_battlefield("Mind Stone").is_empty());
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    assert_eq!(t.library_size(P1), lib + 1);
 }
 
 #[test]
 fn cast_a_spell_for_its_suspend_cost_only() {
-    cr!("118.9");
     let def = compiled(
         "Time Gate",
         "Artifact",
@@ -247,11 +306,19 @@ fn cast_a_spell_for_its_suspend_cost_only() {
         "{1}, {T}: You may cast a spell with evoke from your hand. If you do, pay its evoke cost rather than its mana cost.",
     );
     assert!(!kinds(&def).contains("keyword cost"));
+    // Nor does a spell with another quality: the instruction casts any card with the
+    // keyword.
+    let def = compile_def(
+        "Picky Gate",
+        "Artifact",
+        "{1}",
+        "{1}, {T}: You may cast a creature spell with suspend from your hand. If you do, pay its suspend cost rather than its mana cost.",
+    );
+    assert!(!kinds(&def).contains("keyword cost"));
 }
 
 #[test]
 fn neutral_wordings_of_the_other_casting_patterns_compile() {
-    cr!("601.3");
     for (name, ty, text, needle) in [
         (
             "Graveyard Lich",
@@ -326,4 +393,34 @@ fn colored_mana_of_the_cost_paid_by_tapping_creatures() {
     t.resolve_all();
     assert_eq!(t.life(P0), 22);
     assert!(t.g.obj(a).tapped && t.g.obj(b).tapped);
+}
+
+#[test]
+fn mana_for_the_last_card_exiled_isnt_for_a_token_its_source_created_later() {
+    cr!("106.6", "607.2a");
+    let def = compiled(
+        "Charged Urn",
+        "Artifact",
+        "{T}: You may exile a nonland card from your hand. You may cast that card for as long as it remains exiled.\n{1}: Create a 1/1 colorless Thopter artifact creature token with flying.\n{T}: Add {R}. Spend this mana only to cast the last card exiled with this artifact.",
+    );
+    let mut t = TestGame::new(2);
+    let urn = t.custom(P0, def, Zone::Battlefield);
+    t.g.recompute();
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.answer_choose(P0, &[Entity::Object(bolt)]);
+    t.activate(P0, urn, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.in_exile("Lightning Bolt"));
+    // The token is linked to the Urn too (it was created with it), after the Bolt.
+    t.lands(P0, "Wastes", 1);
+    t.activate(P0, urn, 1, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Thopter Token").len(), 1);
+    // The Urn's mana pays for the Bolt, the last card exiled with it.
+    t.g.untap(urn);
+    let bolt = t.g.current(bolt);
+    t.cast(P0, bolt).target(P1).go();
+    t.resolve();
+    assert_eq!(t.life(P1), 17);
+    assert!(t.g.obj(urn).tapped);
 }

@@ -675,7 +675,10 @@ impl Game {
         match ev {
             Event::SpellCast { spell, player, .. } => {
                 self.history.spells_cast.push((*player, *spell));
-                self.history.last_spell_colors = Some(self.obj(*spell).chars.colors);
+                // Its colors as it was put on the stack (CR 601.2a; Mana Maze's ruling).
+                let o = self.obj(*spell);
+                let colors = o.stack.as_deref().and_then(|si| si.cast.announced_colors);
+                self.history.last_spell_colors = Some(colors.unwrap_or(o.chars.colors));
             }
             Event::AttackersDeclared { attackers, .. } => {
                 for (a, t) in attackers {

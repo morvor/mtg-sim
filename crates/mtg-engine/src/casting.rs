@@ -1920,6 +1920,7 @@ impl Game {
         self.recompute();
         self.keep_granted_casting_keyword(card, id, &opt.method, inset_keyword);
         let chars = self.obj(id).chars.clone();
+        cast_info.announced_colors = Some(chars.colors);
 
         // 601.2b: optional additional costs (kicker etc.) and X.
         let mut extra = Cost::free();

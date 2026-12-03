@@ -60,3 +60,32 @@ fn sacrificing_a_permanent_ignores_it_until_end_of_turn() {
     // Only once each turn.
     assert!(specials(&mut t, P0).is_empty());
 }
+
+#[test]
+fn only_a_player_with_more_permanents_than_each_other_player_is_affected() {
+    cr!("601.3", "116.2d");
+    ruling!(
+        "Damping Engine",
+        "A player can only sacrifice a permanent to end this effect if they have more permanents than any other player"
+    );
+    // Three players: P0 has three permanents, P1 two (the Engine and a land), P2 none.
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, "Damping Engine");
+    t.lands(P1, "Forest", 1);
+    t.lands(P0, "Forest", 3);
+    let bears = t.hand(P0, "Grizzly Bears");
+    assert!(t.cast(P0, bears).try_go().is_err());
+    assert_eq!(specials(&mut t, P0).len(), 1);
+    // P1 has more than P2 but not more than P0: neither restricted nor offered the action.
+    assert!(specials(&mut t, P1).is_empty());
+    assert!(specials(&mut t, P2).is_empty());
+    // P2 ties P0 at three: no player has more than each other player.
+    t.lands(P2, "Forest", 3);
+    t.g.recompute();
+    assert!(specials(&mut t, P0).is_empty());
+    let bears = t.g.current(bears);
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+}

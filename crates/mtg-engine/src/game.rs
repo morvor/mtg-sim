@@ -433,8 +433,9 @@ pub struct TurnHistory {
     /// creature entered ..."). They may have changed or left since.
     #[serde(default)]
     pub permanents_entered: Vec<EnteredPermanent>,
-    /// The colors of the spell most recently cast this turn, as it was cast ("spells that
-    /// share a color with the spell most recently cast this turn", Mana Maze's ruling).
+    /// The colors of the spell most recently cast this turn, as it was put on the stack
+    /// (CR 601.2a, `CastInfo::announced_colors`: "spells that share a color with the spell
+    /// most recently cast this turn", Mana Maze's ruling).
     #[serde(default)]
     pub last_spell_colors: Option<crate::types::ColorSet>,
     pub cards_drawn: BTreeMap<PlayerId, u32>,
@@ -1601,6 +1602,8 @@ impl Game {
         crate::reveal::library_reordered(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
+        // "For as long as that card remains on top of your library" ends.
+        crate::cast_rules::library_shuffled(self, p);
         if by == p {
             self.emit(Event::Shuffled { player: p });
         } else {

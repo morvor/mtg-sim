@@ -538,6 +538,31 @@ pub fn still_on_top(g: &Game, card: ObjectId) -> bool {
         && matches!(g.obj(card).zone, Zone::Library(p) if g.player(p).library.last() == Some(&card))
 }
 
+/// `p`'s library was shuffled: the permissions to play one of its cards "for as long as
+/// that card remains on top of your library" end, even if the card is on top again
+/// (Temporal Aperture's ruling: "If your library is shuffled or that card otherwise leaves
+/// the top of your library, the effect ends"; CR 611.2b: it doesn't begin again).
+pub fn library_shuffled(g: &mut Game, p: PlayerId) {
+    let ended: Vec<bool> = g
+        .play_grants
+        .iter()
+        .map(|gr| {
+            gr.terms.while_on_top
+                && g.try_obj(gr.object)
+                    .is_some_and(|o| o.zone == Zone::Library(p))
+        })
+        .collect();
+    if !ended.contains(&true) {
+        return;
+    }
+    let mut i = 0;
+    g.play_grants.retain(|_| {
+        i += 1;
+        !ended[i - 1]
+    });
+    g.dirty = true;
+}
+
 /// Whether `card` is a card in a hand that a [`GameRule::RevealedAndUnplayable`] rule
 /// keeps revealed and unplayable ("Until that player's next turn, that player plays with
 /// that card revealed in their hand and can't play it").

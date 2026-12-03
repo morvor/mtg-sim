@@ -88,7 +88,7 @@ fn the_permission_doesnt_return_when_the_card_is_on_top_again() {
 
 #[test]
 fn the_card_stays_revealed_while_it_is_on_top() {
-    cr!("401.5");
+    cr!("611.2a");
     let mut t = TestGame::new(2);
     let ap = t.battlefield(P0, "Temporal Aperture");
     let lib = t.g.players[0].library.clone();
@@ -106,4 +106,31 @@ fn the_card_stays_revealed_while_it_is_on_top() {
     t.g.recompute();
     assert!(!mtg_engine::reveal::is_revealed(&t.g, giant));
     assert!(!mtg_engine::reveal::is_revealed(&t.g, island));
+}
+
+#[test]
+fn shuffling_the_library_ends_the_effect_even_if_the_card_stays_on_top() {
+    cr!("611.2a");
+    ruling!("Temporal Aperture", "If your library is shuffled or that card otherwise leaves the top of your library, the effect ends");
+    let mut t = TestGame::new(2);
+    let ap = t.battlefield(P0, "Temporal Aperture");
+    let lib = t.g.players[0].library.clone();
+    for c in lib {
+        t.g.objects[c.0 as usize].zone = mtg_engine::object::Zone::Nowhere;
+    }
+    t.g.players[0].library.clear();
+    let giant = t.library_top(P0, "Hill Giant");
+    t.lands(P0, "Plains", 5);
+    t.activate(P0, ap, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(mtg_engine::reveal::is_revealed(&t.g, giant));
+    // The reveal of the activation itself is over (CR 701.20a): the Giant stays the same
+    // object as its library is shuffled. A library of one card: shuffled, the Giant is
+    // still on top, but the effect has ended.
+    mtg_engine::reveal::prune(&mut t.g);
+    t.g.shuffle_library(P0);
+    assert_eq!(t.g.players[0].library.last(), Some(&giant));
+    t.g.recompute();
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, giant));
+    assert!(cast_free(&mut t, giant).is_err());
 }
