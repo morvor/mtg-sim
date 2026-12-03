@@ -25,7 +25,16 @@ fn s_lingering(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     let AbilityKind::Static(s) = &a.kind else {
         return None;
     };
-    if !matches!(s.effect, StaticEffect::Continuous { .. }) || s.lingers.is_some() {
+    // An unconditional effect of a permanent's static ability: the rule that keeps it going
+    // (`kw/lingering_statics.rs`) applies what it was doing as its source left, with no
+    // condition to check afterwards.
+    if !matches!(s.effect, StaticEffect::Continuous { .. })
+        || s.lingers.is_some()
+        || s.condition.is_some()
+        || s.is_cda
+        || s.as_cast
+        || s.zone != FunctionZone::Battlefield
+    {
         return None;
     }
     let mut s = s.clone();

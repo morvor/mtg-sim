@@ -18,7 +18,10 @@ fn setup(t: &mut TestGame) -> ObjectId {
 #[test]
 fn the_card_becomes_a_face_down_3_3_that_casts_copies_of_itself() {
     cr!("707.14", "708.2");
-    ruling!("Magar of the Magic Strings", "It has no name, no mana cost, no creature types");
+    ruling!(
+        "Magar of the Magic Strings",
+        "It has no name, no mana cost, no creature types"
+    );
     let mut t = TestGame::new(2);
     let fd = setup(&mut t);
     assert!(t.on_battlefield(fd) && t.obj(fd).face_down);
@@ -39,7 +42,10 @@ fn the_card_becomes_a_face_down_3_3_that_casts_copies_of_itself() {
 #[test]
 fn leaving_the_battlefield_exiles_it() {
     cr!("614.1a");
-    ruling!("Magar of the Magic Strings", "the card is exiled and remains in exile");
+    ruling!(
+        "Magar of the Magic Strings",
+        "the card is exiled and remains in exile"
+    );
     let mut t = TestGame::new(2);
     let fd = setup(&mut t);
     t.g.destroy(fd, None);
@@ -49,7 +55,7 @@ fn leaving_the_battlefield_exiles_it() {
 
 #[test]
 fn each_face_down_permanent_copies_its_own_noted_card() {
-    cr!("707.14", "607.2e");
+    cr!("707.14");
     // Two activations: the face-down Lightning Bolt copies Lightning Bolt and the
     // face-down Divination copies Divination, each the card it was.
     let mut t = TestGame::new(2);

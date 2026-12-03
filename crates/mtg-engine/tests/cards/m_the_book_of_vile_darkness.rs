@@ -7,8 +7,15 @@ use mtg_engine::*;
 #[test]
 fn vecna_gets_the_triggered_abilities_of_the_exiled_cards() {
     cr!("111.1", "603.6a");
-    ruling!("The Book of Vile Darkness", "will gain the triggered ability printed on Hand of Vecna and the two triggered abilities");
-    ruling!("The Book of Vile Darkness", "any enters-the-battlefield triggered abilities it gains");
+    ruling!(
+        "The Book of Vile Darkness",
+        "will gain the triggered ability printed on Hand of Vecna and the two triggered abilities"
+    );
+    ruling!(
+        "The Book of Vile Darkness",
+        "any enters-the-battlefield triggered abilities it gains"
+    );
+    interp!("cost-exiled-cards-include-the-source");
     let mut t = TestGame::new(2);
     let book = t.battlefield(P0, "The Book of Vile Darkness");
     t.battlefield(P0, "Eye of Vecna");
@@ -35,6 +42,30 @@ fn vecna_gets_the_triggered_abilities_of_the_exiled_cards() {
 }
 
 #[test]
+fn vecna_has_the_books_own_triggered_ability_too() {
+    cr!("400.7j", "603.4");
+    interp!("cost-exiled-cards-include-the-source");
+    // The cost exiled the Book with the Eye and the Hand: "the exiled cards" are all three,
+    // so Vecna makes the Zombie at P0's end step (P0 lost 2 life to the Eye's enters
+    // trigger this turn), though the Book itself is in exile.
+    let mut t = TestGame::new(2);
+    let book = t.battlefield(P0, "The Book of Vile Darkness");
+    t.battlefield(P0, "Eye of Vecna");
+    t.battlefield(P0, "Hand of Vecna");
+    t.library_top(P0, "Island");
+    t.activate(P0, book, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 18);
+    assert!(t.in_exile("The Book of Vile Darkness"));
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    assert_eq!(
+        t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(),
+        1
+    );
+}
+
+#[test]
 fn needs_both_artifacts() {
     cr!("602.2b");
     let mut t = TestGame::new(2);
@@ -52,12 +83,18 @@ fn a_zombie_at_your_end_step_if_you_lost_two_life_this_turn() {
     t.g.lose_life(P0, 2);
     t.advance_to(P0, mtg_engine::turn::Step::End);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(),
+        1
+    );
     // Next turn, losing only 1 life: no Zombie.
     t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
     t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
     t.g.lose_life(P0, 1);
     t.advance_to(P0, mtg_engine::turn::Step::End);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(),
+        1
+    );
 }

@@ -26,8 +26,9 @@
 //! with ~") or of a named rule implemented in code that must remember what happened
 //! earlier in the game ("creatures that could have attacked this turn"). Records keyed by
 //! an ability belong to that object and move with it only as notes do ([`carry`]); a
-//! noted object is the object it was (CR 400.7), and [`followed`] finds the object it
-//! became where the rules let an effect find it (CR 400.7a–400.7j).
+//! noted object is the object it was (CR 400.7), and [`followed`] finds the permanent a
+//! noted spell became (CR 400.7a–d), the one zone change after which a noted object is
+//! still found.
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -171,27 +172,22 @@ impl LinkedNotes {
     }
 }
 
-/// The object `id` (a noted object) became where the rules let an effect find it after
-/// one zone change: the permanent a permanent spell became as it resolved (CR 400.7a–d),
-/// or the object it became moving to a public zone (CR 400.7j). `None` if it has moved
-/// again since, or moved to a hidden zone.
+/// The object `id` (a noted object) is now, for an effect that noted it: `id` itself while
+/// it hasn't moved, or the permanent a noted permanent spell became as it resolved
+/// (CR 400.7a–d: effects that applied to the spell continue to apply to that permanent,
+/// and its abilities can refer to the spell). `None` once it has moved anywhere else, or
+/// moved again since: a new object the note doesn't find (CR 400.7). (An effect that moved
+/// an object to a public zone can find it there, CR 400.7j, but only that effect, which
+/// keeps the new object itself; this doesn't follow such moves for anyone else.)
 pub fn followed(g: &Game, id: ObjectId) -> Option<ObjectId> {
     let o = g.try_obj(id)?;
     let Some(next) = o.next else {
         return Some(id);
     };
     let n = g.try_obj(next)?;
-    let from_stack =
+    let became_permanent =
         o.zone == crate::object::Zone::Stack && n.zone == crate::object::Zone::Battlefield;
-    let public = matches!(
-        n.zone,
-        crate::object::Zone::Battlefield
-            | crate::object::Zone::Graveyard(_)
-            | crate::object::Zone::Exile
-            | crate::object::Zone::Stack
-            | crate::object::Zone::Command
-    );
-    (n.next.is_none() && (from_stack || public)).then_some(next)
+    (n.next.is_none() && became_permanent).then_some(next)
 }
 
 /// [`Effect::NoteLinked`]: notes what `what` selects for the abilities linked to the

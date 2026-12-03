@@ -52,6 +52,14 @@ fn s_last_exiled_characteristics(l: &str, text: &str, _ctx: &CompileContext) -> 
     let r = r.strip_prefix("~ has the ")?;
     let (what, of) = r.split_once(" of ")?;
     let of = last_exiled(of)?;
+    // Only while such a card is exiled with it ("As long as a card exiled with ~ is a
+    // creature card, ... of the last creature card exiled with it"): without one, there's
+    // no card to take the characteristics from, and nothing to set its power and toughness
+    // to (they'd become 0).
+    match (&cond, &of) {
+        (Some(Condition::SelNonEmpty(c)), Sel::Last(l)) if format!("{c:?}") == format!("{l:?}") => {}
+        _ => return None,
+    }
     let items: Vec<&str> = what
         .split(", ")
         .flat_map(|x| x.split(" and "))

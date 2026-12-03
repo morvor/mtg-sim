@@ -30,7 +30,11 @@ fn cast_then_night(t: &mut TestGame, target: PlayerId) -> ObjectId {
 #[test]
 fn curse_of_leeches_compiles() {
     let def = mtg_engine::card::card(CURSE);
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
 }
 
 #[test]
@@ -90,4 +94,36 @@ fn the_choice_is_among_players_it_can_enchant() {
         .collect();
     assert!(!offered.contains(&Entity::Player(P1)), "{offered:?}");
     assert_eq!(t.obj_now(id).attached_to, Some(Entity::Player(P0)));
+}
+
+#[test]
+fn its_controller_is_offered_exactly_the_players_it_can_enchant() {
+    cr!("701.3a", "702.16c", "712.20");
+    interp!("attach-as-it-transforms-to-a-legal-player");
+    // Three players: P1 has protection from everything, so P0 chooses between itself and
+    // P2, and its choice (P2) is followed.
+    let mut t = TestGame::new(3);
+    let id = cast_then_night(&mut t, P1);
+    t.lands(P1, "Plains", 3);
+    let tp = t.hand(P1, "Teferi's Protection");
+    t.cast(P1, tp).go();
+    t.resolve_all();
+    t.clear_answers();
+    t.answer_choose(P0, &[Entity::Player(P2)]);
+    let before = t.asked().len();
+    t.g.set_day(true);
+    t.settle();
+    let offered: Vec<Vec<Entity>> = t.asked()[before..]
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    let mut players = offered[0].clone();
+    players.sort_by_key(|e| e.player().map(|p| p.0));
+    assert_eq!(players, [Entity::Player(P0), Entity::Player(P2)]);
+    assert_eq!(name(&t, id), "Curse of Leeches");
+    assert_eq!(t.obj_now(id).attached_to, Some(Entity::Player(P2)));
 }

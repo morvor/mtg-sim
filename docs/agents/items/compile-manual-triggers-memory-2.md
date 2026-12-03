@@ -78,8 +78,9 @@ with the reason.
   `Counters`) under a `LinkKey`: `Ability(source, link)` (an object's linked abilities, CR 607.1; carried with
   the notes as an object enters, `carry`) or `Rule(name)` (the memory of a rule implemented in code). API:
   `records`, `push`, `insert` (dedup), `retain`, `contains`, `all_records`; `followed(g, id)` finds the
-  object a noted object became where the rules let an effect find it (CR 400.7a-d spell to permanent, 400.7j
-  public zone). `CardState` and `Game::cards` are deleted; every former user is migrated (Ertai's Meddling,
+  permanent a noted spell became as it resolved (CR 400.7a-d), the only zone change after which a noted
+  object is still found (review: it also followed any move to a public zone, which CR 400.7j allows only to
+  the effect that made the move; that branch had no user and was removed). `CardState` and `Game::cards` are deleted; every former user is migrated (Ertai's Meddling,
   Fatespinner, Illusionary Mask, Takklemaggot, Tawnos's Coffin, `kw/game_rules_4.rs`; Arboria, Camouflage,
   Peace Talks, Raging River, Season of the Witch and Vodalian War Machine were compiled upstream meanwhile).
   Compiled referents reading it: `Sel::NotedCard` ("the card with the noted name", rule `NOTED_CARDS`), the
@@ -93,15 +94,22 @@ with the reason.
   `triggers.rs`).
 - **Lingering static effects** (Titania's Song): `StaticAbility::lingers: Option<Duration>`; the rule is
   `kw/lingering_statics.rs` (the hand-written rule generalized; register
-  `static-effect-continuing-after-its-source-leaves-keeps-its-objects`, provisional, kept).
+  `static-effect-continuing-after-its-source-leaves-keeps-its-objects`, provisional, kept). The pattern
+  takes only an unconditional static ability of a permanent (review: the rule doesn't check a condition after
+  the source leaves).
 - **Tokens with abilities of the cards a cost exiled** (The Book of Vile Darkness): the token spec carries a
   static `AddAbilitiesOf` from the resolving effect's variables, which `tokens::token_characteristics_in`
   replaces with those abilities as the token is created (copiable values, CR 111.3; the Book's 2021-07-23
   rulings). "The exiled cards" includes the source when "Exile ~" is part of the cost (`COST_MOVED_SELF` in
-  exile), as the hand-written version did (its test counts the Book's own trigger).
+  exile), as the hand-written version did (its test counts the Book's own trigger): register
+  `cost-exiled-cards-include-the-source` (provisional, added by the review: the release notes' list of what
+  Vecna gains leaves the Book's own ability out).
 - **Duplicant**: "the last creature card exiled with it" is `Sel::Last` over `Sel::Linked`, which now lists the
   linked cards in timestamp order (`eval.rs`; CR 613.7d, 712.21b: the cards of a melded permanent exiled in the
-  order its controller chose; `tests/cr/r712_examples.rs`).
+  order its controller chose; `tests/cr/r712_examples.rs`). Settled by Duplicant's ruling (2020-08-07): "Duplicant
+  looks at the information of the one with the latest timestamp" (cited there). The pattern takes "~ has the
+  [power/toughness/creature types] of the last [card] exiled with it" only under "As long as a card exiled with ~
+  is a [same card]": without one, power and toughness would be set from no card (0/0).
 - **Curse of Leeches**: "attach it to a player" is `Effect::Attach { to: Sel::Players(EachPlayer) }`;
   `attach::choose_recipient` asks the controller only when more than one player is legal (register
   `attach-as-it-transforms-to-a-legal-player`, code reference updated).
