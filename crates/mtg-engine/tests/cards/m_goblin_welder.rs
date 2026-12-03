@@ -1,4 +1,4 @@
-//! Goblin Welder (hand-written, `src/cards/goblin_welder.rs`).
+//! Goblin Welder (formerly hand-written; compiled by `src/oracle/patterns/swap_artifact_with_card.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -48,4 +48,25 @@ fn the_card_must_be_in_that_players_graveyard() {
     // related.
     assert!(r.is_err() || t.on_battlefield(ring));
     assert!(t.in_graveyard(P0, "Mind Stone"));
+}
+
+#[test]
+fn the_artifact_is_sacrificed() {
+    cr!("701.21a");
+    // Disciple of the Vault: "Whenever an artifact is put into a graveyard from the
+    // battlefield, you may have target opponent lose 1 life." The Sol Ring is sacrificed
+    // (put into its owner's graveyard from the battlefield) as the Mind Stone returns.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Disciple of the Vault");
+    let welder = t.battlefield(P0, "Goblin Welder");
+    let ring = t.battlefield(P0, "Sol Ring");
+    let stone = t.graveyard(P0, "Mind Stone");
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.activate(P0, welder, 0, &[Entity::Object(ring), Entity::Object(stone)])
+        .unwrap();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Sol Ring"));
+    assert_eq!(t.named_on_battlefield("Mind Stone").len(), 1);
+    assert_eq!(t.life(P1), 19);
 }

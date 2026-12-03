@@ -295,6 +295,38 @@ impl Renderer<'_> {
         Some((s, v.len()))
     }
 
+    /// "choose target artifact a player controls and target artifact card in that player's
+    /// graveyard. If both targets are still legal as this ability resolves, that player
+    /// simultaneously sacrifices the artifact and returns the artifact card to the
+    /// battlefield" (Goblin Welder; `oracle/patterns/swap_artifact_with_card.rs`).
+    pub(crate) fn swap_artifact_with_card(&mut self) -> Option<String> {
+        let [a, b] = self.targets.as_slice() else {
+            return None;
+        };
+        let (TargetKind::Object(pf), TargetKind::Object(Filter::And(cf))) = (&a.what, &b.what)
+        else {
+            return None;
+        };
+        if !matches!(b.related_to, Some((0, TargetGroup::SameController))) {
+            return None;
+        }
+        let card = Filter::and(
+            cf.iter()
+                .filter(|f| !matches!(f, Filter::InZone(ZoneKind::Graveyard)))
+                .cloned()
+                .collect(),
+        );
+        let (pf, card) = (pf.clone(), card);
+        let p = self.noun(&pf, Num::One);
+        let c = self.noun(&card, Num::One);
+        for x in self.introduced.iter_mut() {
+            *x = true;
+        }
+        Some(format!(
+            "choose target {p} a player controls and target {c} in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the {p} and returns the {c} to the battlefield"
+        ))
+    }
+
     /// "[player] reveals their hand, then discards each card with the same name as a card
     /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
     pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {
