@@ -140,3 +140,25 @@ Follow-ups for other items:
   unsupported until a card needs them.
 - Provisional register entry `could-block-judged-as-the-exchange-happens` (General
   Jarkeld judged like Sorrow's Path's rulings) awaits a decision.
+
+Review (Dec 3):
+
+- Season of the Witch's "couldn't attack" now also counts a creature whose cost to attack
+  couldn't be paid as attackers were declared (CR 508.1); one whose cost could be paid
+  could attack. Provisional entry `could-attack-if-its-cost-to-attack-could-be-paid`
+  (the alternatives: every creature with a cost to attack couldn't, by 508.1d's analogy;
+  or every one could, the hand-written reading) awaits a decision.
+- `TurnHistory::tapped_for_costs` records only the permanents the costs tapped (untapped
+  before the payment, tapped after it, including "tap rather than pay" ones), not a
+  tapped permanent a cost used otherwise ("Remove two +1/+1 counters from a Soldier you
+  control").
+- Arboria's "who put it there" is the zone change's player, the one the instruction has
+  put it there (Oath of Druids' "that player puts", Second Sunrise's "each player
+  returns", Show and Tell's "each player may put"; probed): the ruling's reading, not a
+  judgment call. Pygmy Hippo's "If you do" after "you may have defending player ..." is
+  true when you choose to, whatever was lost (CR 118.12), so the delayed mana ability is
+  created for 0 mana too: the rule's reading.
+- Blocks made by Camouflage's piles and by the exchanges of blocks are judged creature
+  by creature (`can_block`), so the limits on how many creatures block an attacker
+  (menace) aren't applied: provisional entries `camouflage-piles-judged-creature-by-creature`
+  and (extended) `could-block-judged-as-the-exchange-happens` await a decision.

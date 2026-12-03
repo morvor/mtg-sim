@@ -101,8 +101,9 @@ fn the_switched_blockers_dont_block_anew() {
 #[test]
 fn a_blocker_tapped_since_it_blocked_isnt_switched() {
     cr!("509.1a", "506.4b");
+    // Judged as Sorrow's Path's rulings judge its own exchange (its 2009-10-01 ruling "Take
+    // into account whether those creatures are tapped", tested in m_sorrows_path.rs).
     interp!("could-block-judged-as-the-exchange-happens");
-    ruling!("Sorrow's Path", "Take into account whether those creatures are tapped");
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P0, "Craw Wurm");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -125,4 +126,37 @@ fn a_blocker_tapped_since_it_blocked_isnt_switched() {
     let c = t.g.combat.as_ref().unwrap();
     assert_eq!(c.blocking(giant), vec![wurm]);
     assert_eq!(c.blocking(wall), vec![bears]);
+}
+
+#[test]
+fn how_many_creatures_block_an_attacker_isnt_judged() {
+    cr!("509.1b");
+    interp!("could-block-judged-as-the-exchange-happens");
+    let mut t = TestGame::new(2);
+    // "Menace (This creature can't be blocked except by two or more creatures.)"
+    let brute = t.battlefield(P0, "Boggart Brute");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let jarkeld = t.battlefield(P1, "General Jarkeld");
+    let w1 = t.battlefield(P1, "Wall of Stone");
+    let w2 = t.battlefield(P1, "Wall of Wood");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(brute, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(w1, brute), (w2, brute), (giant, bears)]),
+    );
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.activate(P1, jarkeld, 0, &[Entity::Object(brute), Entity::Object(bears)])
+        .unwrap();
+    t.resolve_all();
+    // Each blocker could block the other attacker: the Giant alone now blocks the Brute.
+    let c = t.g.combat.as_ref().unwrap();
+    assert_eq!(c.blocking(giant), vec![brute]);
+    assert_eq!(c.blocking(w1), vec![bears]);
+    assert_eq!(c.blocking(w2), vec![bears]);
 }

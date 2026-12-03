@@ -87,7 +87,7 @@ fn by_default_it_joins_the_attack() {
 
 #[test]
 fn in_multiplayer_it_attacks_whom_that_opponent_attacks_until_end_of_combat() {
-    cr!("508.4", "506.4", "511.2");
+    cr!("508.4", "511.2", "511.3");
     let mut t = TestGame::new(3);
     let tahn = t.battlefield(P0, "Tahngarth, First Mate");
     t.g.objects[tahn.0 as usize].tapped = true;

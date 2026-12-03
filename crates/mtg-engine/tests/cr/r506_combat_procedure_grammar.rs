@@ -69,6 +69,26 @@ fn equipped_creature_cant_be_blocked_unless_attacking_its_owner() {
         Some(Condition::Not(c)) if matches!(c.as_ref(),
             Condition::SelMatches(Sel::AttachedTo, Filter::AttackingOwner { permanents: false }))
     ) && matches!(s.effect, StaticEffect::Restriction(Restriction::CantBeBlocked(_)))));
+    // In a game: P0's own Bears wearing it can't be blocked attacking P1; P1's Bears, taken
+    // by Act of Treason, can be blocked attacking their owner. Both get +1/+0.
+    for (owner, blocked) in [(P0, false), (P1, true)] {
+        let mut t = TestGame::new(2);
+        let bear = t.battlefield(owner, "Grizzly Bears");
+        let saddle = t.custom(P0, def.clone(), Zone::Battlefield);
+        if owner == P1 {
+            t.lands(P0, "Mountain", 3);
+            let treason = t.hand(P0, "Act of Treason");
+            t.cast(P0, treason).target(bear).go();
+            t.resolve();
+        }
+        t.g.attach(saddle, Entity::Object(bear));
+        t.g.recompute();
+        let wall = t.battlefield(P1, "Wall of Stone");
+        t.attack(&[(bear, Entity::Player(P1))], &[(wall, bear)]);
+        let (life, wall_damage) = if blocked { (20, 3) } else { (17, 0) };
+        assert_eq!(t.life(P1), life, "owner {owner:?}");
+        assert_eq!(t.obj_now(wall).damage, wall_damage, "owner {owner:?}");
+    }
 }
 
 #[test]
@@ -98,7 +118,7 @@ fn source_and_another_creature_attacking_different_players() {
 
 #[test]
 fn this_turn_and_next_turn_one_restriction() {
-    cr!("611.2a", "508.1c");
+    cr!("611.2a", "601.2c");
     let def = compiled(
         "Brief Truce",
         "Instant",
@@ -126,11 +146,24 @@ fn this_turn_and_next_turn_one_restriction() {
     t.lands(P0, "Mountain", 2);
     let b1 = t.hand(P0, "Lightning Bolt");
     assert!(t.cast(P0, b1).target(P1).try_go().is_err());
+    // (The refused cast didn't ask for its target: drop the answer.)
+    t.clear_answers();
     // ... but permanents can.
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.cast(P0, b1).target(bears).go();
     t.resolve();
     assert!(!t.on_battlefield(bears));
+    // Next turn too; not the turn after.
+    t.advance_to(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let b2 = t.hand(P1, "Lightning Bolt");
+    assert!(t.cast(P1, b2).target(P0).try_go().is_err());
+    t.clear_answers();
+    t.advance_to(P0, Step::PrecombatMain);
+    let b3 = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, b3).target(P1).go();
+    t.resolve();
+    assert_eq!(t.life(P1), 17);
 }
 
 #[test]
@@ -165,19 +198,20 @@ fn objects_tapped_to_pay_for_its_abilities_of_another_type() {
     let def = compiled(
         "Drill Sergeant",
         "Creature — Human",
-        "Tap an untapped Soldier you control: This creature gets +1/+1 until end of turn.\nRemove a +1/+1 counter from a Soldier you control: This creature gets +1/+0 until end of turn.\nWhen this creature dies, destroy all Soldiers tapped this turn to pay for its abilities.",
+        "Tap an untapped Soldier you control: This creature gets +1/+1 until end of turn.\nRemove two +1/+1 counters from a Soldier you control: This creature gets +1/+0 until end of turn.\nWhen this creature dies, destroy all Soldiers tapped this turn to pay for its abilities.",
     );
     assert!(format!("{:?}", def.faces[0].chars.abilities)
         .contains("TappedToPayForAbilitiesOf(This)"));
     let mut t = TestGame::new(2);
     let sergeant = t.custom(P0, with_pt(def, 1, 1), Zone::Battlefield);
     let tapped_for_it = t.battlefield(P0, "Eager Cadet");
-    // Already tapped, with a counter the second ability removes: used, not tapped, to pay.
+    // Already tapped, with the counters the second ability removes: used, not tapped, to
+    // pay for it.
     let used = t.battlefield(P0, "Eager Cadet");
     t.g.tap(used);
-    t.g.add_counters(Entity::Object(used), "+1/+1", 1, None);
+    t.g.add_counters(Entity::Object(used), "+1/+1", 2, None);
     let idle = t.battlefield(P0, "Eager Cadet");
-    t.g.add_counters(Entity::Object(idle), "+1/+1", 1, None);
+    t.g.add_counters(Entity::Object(idle), "+1/+1", 2, None);
     t.answer_choose(P0, &[Entity::Object(tapped_for_it)]);
     t.activate(P0, sergeant, 0, &[]).unwrap();
     t.resolve_all();
@@ -185,7 +219,7 @@ fn objects_tapped_to_pay_for_its_abilities_of_another_type() {
     t.activate(P0, sergeant, 1, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.counters(used, "+1/+1"), 0);
-    assert_eq!(t.counters(idle, "+1/+1"), 1);
+    assert_eq!(t.counters(idle, "+1/+1"), 2);
     t.g.destroy(sergeant, None);
     t.resolve_all();
     assert!(!t.on_battlefield(tapped_for_it));

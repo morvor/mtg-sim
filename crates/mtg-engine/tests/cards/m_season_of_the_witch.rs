@@ -118,3 +118,19 @@ fn a_creature_whose_cost_to_attack_couldnt_be_paid_couldnt_attack() {
     t.resolve_all();
     assert!(t.on_battlefield(bears));
 }
+
+#[test]
+fn a_creature_tapped_as_attackers_were_declared_couldnt_attack() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    cr!("508.1a");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    // Tapped through the declare attackers step, untapped again before the end step.
+    t.g.tap(bears);
+    t.advance_to(P0, Step::PostcombatMain);
+    t.g.untap(bears);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(bears));
+}

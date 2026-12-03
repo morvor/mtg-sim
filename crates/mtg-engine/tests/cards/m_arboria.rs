@@ -169,3 +169,23 @@ fn the_player_who_puts_it_there_counts_not_the_abilitys_controller() {
     t.attack(&[(b, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 18);
 }
+
+#[test]
+fn in_multiplayer_each_players_own_last_turn_counts() {
+    cr!("508.1c", "802.1");
+    // P0 plays a land during their turn; P1's turn follows, in which P1 does nothing; on
+    // P2's turn P0 may be attacked (their last turn wasn't the game's last turn), P1 not.
+    for (defender, attackable) in [(P0, true), (P1, false)] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "Arboria");
+        let c = t.battlefield(P2, "Grizzly Bears");
+        t.set_step(P2, Step::End);
+        t.advance_to(P0, Step::PrecombatMain);
+        let land = t.hand(P0, "Forest");
+        t.play_land(P0, land).unwrap();
+        t.advance_to(P2, Step::BeginningOfCombat);
+        t.attack(&[(c, Entity::Player(defender))], &[]);
+        let life = if attackable { 18 } else { 20 };
+        assert_eq!(t.life(defender), life, "{defender:?}");
+    }
+}

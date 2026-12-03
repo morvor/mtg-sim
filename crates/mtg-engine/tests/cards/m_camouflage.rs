@@ -139,3 +139,19 @@ fn each_defending_player_makes_piles_for_the_creatures_attacking_them() {
     assert_eq!(t.life(P1), 20);
     assert_eq!(t.life(P2), 18);
 }
+
+#[test]
+fn a_lone_creature_in_the_pile_of_an_attacker_with_menace_blocks_it() {
+    cr!("509.1");
+    interp!("camouflage-piles-judged-creature-by-creature");
+    let mut t = TestGame::new(2);
+    // "Menace (This creature can't be blocked except by two or more creatures.)"
+    let brute = t.battlefield(P0, "Boggart Brute");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    camouflage_after(&mut t, vec![(brute, Entity::Player(P1))]);
+    t.answer(P1, DecisionKind::Option, Answer::Index(1));
+    t.advance_to(P0, Step::DeclareBlockers);
+    assert_eq!(t.g.combat.as_ref().unwrap().blocking(wall), vec![brute]);
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 20);
+}
