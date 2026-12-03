@@ -1347,7 +1347,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   them): a part's "that many" detected by a change of value (L1, L2); two parts planning the same damage counting both
   events (L3); the planned `Exile` skipping checks `Game::exec`'s makes (L4); a mixed instruction's first process
   sharing the single actions' batch (L6); "dealt damage this way" and "excess damage" not combined across players
-  (L7). Open.
+  (L7). Open. **L4 and L7 fixed (gaps-fixes-4, Dec 3):** L4 `820a5ea`, L7 `c812305`; L1-L3 and L6 open (see
+  "Left for gaps-fixes-5" below).
 - **GI17. replacement.rs latent, no card** (mutation-2/replacement, batch 4): `with_hypothetical_entry` keeps the
   counters the object had in its previous zone (CR 122.2, 400.7); the hypothetical face-down permanent's
   characteristics as a layer 4–7 effect rather than layer 1b; keyword counters' timestamps in the hypothetical
@@ -1382,11 +1383,13 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   at recomputations only; a copy's conditions about a new target are first checked with the original's targets;
   Grand Melee's simultaneous turns keep separate event lists (also in register-sweep-2's hand-over above). Open.
 - **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap; also in
-  register-sweep-2's hand-over above). No card. Open.
+  register-sweep-2's hand-over above). No card. **Fixed (gaps-fixes-4, Dec 3, `59b3b1e`)**, with the wider form
+  gaps-fixes-3 found (below).
 - **Not swept here, found by register-sweep-2** (its hand-over above, landed the same day): North Star's permission
   can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
   per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
-  no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open.
+  no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open. (North Star: fixed by
+  gaps-fixes-1. The per-player required target: fixed by gaps-fixes-4, `cc30e34`. The stamps: in triggers.rs.)
 - **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
   who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
   the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
@@ -1594,6 +1597,102 @@ Also fixed by gaps-fixes-3 (from its brief, Dec 3):
 9. Carried over from gaps-fixes-2's list, not in gaps-fixes-3's brief: its 2 (player-level "can't be attacked" as a
    `GameRule`: no in-scope card's behavior differs) and 3 (rules a resolved effect creates render only for "you": do
    it with the first pattern that produces another player).
+
+### Done by gaps-fixes-4 (Dec 3)
+
+From "Left for gaps-fixes-4" above (its points 3-9; points 1-2 weren't in the brief):
+
+- **3. GI23, wider form** (`59b3b1e`): each `Value::OfChosen` ("the power of a creature you control") gets a store of
+  its own, `vars::CHOSEN_FOR_VALUE + k` with `k` its position in the ability (16 stores; a pass over a face's compiled
+  abilities, `chosen_object_value::number_and_hoist`, run by `oracle::compile`, so the numbering is the same from one
+  compile to the next), and an instruction that holds such a value itself ("~ deals damage equal to the power of a
+  creature you control to each opponent", "the power of ... plus the toughness of ...") gets the choice put before it
+  (a `StoreValue` of the value under its own store), so it's asked as that instruction is applied. CR 608.2d: "If an
+  effect of a spell or ability offers any choices other than choices already made as part of casting the spell,
+  activating the ability, or otherwise putting the spell or ability on the stack, the player announces these while
+  applying the effect." Register `of-chosen-values-chosen-separately` (new, provisional: an extension of the decided
+  `a-commander-you-own-is-chosen` to several values; Stinging Study's two rulings, both 2021-04-16, are its only
+  rulings and speak of one value). Test `tests/cr/r608_002d_each_chosen_value_its_own_choice.rs` (custom cards; the
+  renderer words the hoisted choice as the "where X is" it amounts to). A scan of the whole pool's compiled abilities
+  found one `OfChosen` value (Stinging Study's, defined by "where X is"; its AST is unchanged).
+- **4. The per-player required target** (`cc30e34`): each player's required targets of a per-player slot are a part
+  of their own, with that player's candidates, in the search for different targets "another target" requires
+  (`stack::required_parts`, `target_groups::distinct_parts_possible`), and a per-player slot's choices aren't offered
+  a target that would leave a later required instance without one (`per_player_targets::choose`'s `keeps`). CR 115.3:
+  "The same target can't be chosen multiple times for any one instance of the word “target” on a spell or ability.
+  If the spell or ability uses the word “target” in multiple places, the same object or player can be chosen once
+  for each instance of the word “target” (as long as it fits the targeting criteria). ..."; CR 601.2c. Register
+  `per-player-required-targets` (decided) cited. Test `tests/cr/r115_003_another_target_for_each_player.rs` (custom
+  cards "Destroy target creature. For each opponent, destroy another target creature that player controls." and the
+  per-player instance first).
+- **6. permissions.rs' two:** (a) a static permission's use (`dc7b6b3`) records the link of the static ability that
+  gives it (`PermissionUse::link`, `CastPermission::link`), and a static permission and its "When you cast ... this
+  way" rider of the same block share a link (`oracle::patterns::played_this_way::link_riders`, `PERMISSION_LINK` +
+  the block's index, or the permission's own link if it has one), so the rider doesn't trigger for a spell cast with
+  another static permission of the same source. CR 400.7h: "If an effect allows a nonland card to be cast, other
+  parts of that effect can find the new object that card becomes after it moves to the stack as a result of being
+  cast this way." Test `tests/cr/r601_003_played_this_way_other_permissions.rs`
+  (`a_static_permissions_rider_ignores_another_static_permission_of_the_same_source`, a custom card). Galea, Kindler
+  of Hope is the only printed card with such a rider (its four rulings, all 2021-07-23, are about looking at the top
+  card and costs). (b) `choose_cast_permission`'s mixed-group default: already as its doc says since
+  user-decisions-nov20b (`40e41e0`, register `permission-choice-always-asked`, decided: "Default (no answer or an
+  invalid one): the card's own permission if its costs could be paid, otherwise the first permission whose costs
+  could be paid"); MUTATION.md's note predates it. Nothing to fix.
+- **7. GI16 L4** (`820a5ea`): the planned exile of an "each player" instruction finds what an earlier part of the
+  effect moved (CR 400.7j: "If an effect causes an object to move to a public zone, other parts of that effect can
+  find that object. ..."), leaves out what the spell or ability can't cause its player to exile (The Master,
+  Multiplied: "Triggered abilities you control can't cause you to sacrifice or exile creature tokens you control.";
+  its ruling of 2023-10-13 calls myriad's exile "a triggered ability"), and records the face-down cards looked at,
+  the source moved and the cards dug, as `Game::exec`'s `Exile` does. Test
+  `tests/rulings/sacrifice_causes_each_player_exile.rs` (before: P0's own Soldier token exiled). **GI16 L7**
+  (`c812305`): after an "each player" damage instruction, the objects and players dealt damage this way and the
+  excess damage are every part's together (`Frames::finish`, as "it" and the cards drawn already were; CR 608.2c),
+  and within a part its excess damage is its own recipients' (`record`; CR 120.10: "... If those sources together
+  dealt an amount of damage to a creature greater than lethal damage, excess damage equal to the difference was dealt
+  to that creature. ..."). Test `tests/cr/r608_002f_each_players_damage_this_way.rs` (hand-built bodies: no compiled
+  text reads them after a per-player damage instruction).
+- **5. The loop fingerprint's remaining ids** (`85b3873`): object ids inside an effect's modifications and in mana
+  pools are fingerprinted as the objects they name are (`Game::loop_canon_ids`, the objects' loop keys), and links
+  effects hand out (from 0x8000 on, abilities gained anew, CR 607.5: "If an object acquires a pair of linked abilities
+  as part of the same effect, the abilities will be similarly linked to one another on that object even though they
+  weren't printed on that object. ...") renamed in order of appearance. CR 400.7: "An object that moves from one zone
+  to another becomes a new object with no memory of, or relation to, its previous existence." Register
+  `mandatory-loop-detection` (decided) updated. Unit test `game_end::tests::
+  the_loop_fingerprint_names_the_objects_in_an_effect_by_what_they_are` (a Devourer loop gaining "all activated
+  abilities of that card" was tried as an integration test and was recognized as a loop before the fix too: its
+  effect's modifications name no object id).
+- **8. Grand Melee's phase-in** (`1d81f86`): once a departed player's next turn would have begun, what phased out
+  under their control phases in during the next untap step, whoever's turn it begins (`kw::phasing::untap_step`,
+  `departed_turn_begun`), not during the passing marker's holder's, who may wait. CR 702.26n: "... If a phased-out
+  permanent phased out under the control of a player who has left the game, that permanent phases in during the
+  next untap step after that player's next turn would have begun."; CR 807.4d: "A player who receives a turn marker
+  can't begin their turn if any player in the three seats to their left has a turn marker. If this is the case, that
+  player waits until the player four seats to their left takes the other turn marker." Register
+  `grand-melee-departed-turn-as-the-marker-passes` (provisional): the approximation removed. Test
+  `tests/cr/r807_004c_a_departed_players_turn_passed_over.rs`
+  (`a_departed_players_phased_out_permanent_phases_in_at_the_next_untap_step_of_any_marker`).
+
+### Left for gaps-fixes-5 (gaps-fixes-4, Dec 3)
+
+1. Everything in triggers.rs (Lifeline, GI13, GI15, GI22's first part, the delayed-trigger stamps, the cleanup list):
+   after the triggers.rs half-2 mutation run.
+2. Held for the user: Krenko's Buzzcrusher's per-object search process; Thieves' Auction; `if-you-do-replaced-action`.
+3. GI16 L1, L2 (a part's "that many" detected by a change of value): needs a "number was set" flag where
+   `ctx.prev_value` is set (36 places) or in `Ctx` (eval.rs, under a mutation run); not reached. L3 (two parts
+   planning the same damage each count both events): which part a merged or prevented event counts for is a judgment
+   call no rule or card settles; not reached. L6 (a mixed instruction's first process sharing the single actions'
+   batch): not reached.
+4. GI17's other parts: the face-down characteristics as a layer 4-7 effect rather than layer 1b (the real entry, not
+   only the hypothetical one, puts "with" characteristics in layers 4-7: a layers change); keyword counters'
+   timestamps in the hypothetical permanent; the replacement step bound (registered deviation
+   `replacement-chain-step-bound`, provisional: counting only steps that repeat an effect would make chains exact,
+   but no test can show it in reasonable time, 4,098 effects on one event; tried and reverted).
+5. GI14 (C5's referenced records, a compiler question), GI18 (entry effects matched as zone changes to the
+   battlefield seeing the card where it is: no card found), GI19 (state-based actions before the check's zone
+   changes), GI22 (its other three parts: conditions about other objects checked at recomputations only, a copy's
+   conditions about a new target, Grand Melee's separate event lists): not reached.
+6. Player-level "can't be attacked" as a `GameRule` (no in-scope card's behavior differs) and resolved-effect rules
+   rendered for scopes other than "you" (no pattern produces one): not reached; both wait for a card that needs them.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
