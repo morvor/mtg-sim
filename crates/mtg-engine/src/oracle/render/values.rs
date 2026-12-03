@@ -2503,6 +2503,10 @@ impl Renderer<'_> {
         match d {
             Duration::EndOfTurn => "until end of turn".into(),
             Duration::EndOfCombat => "until end of combat".into(),
+            Duration::UntilSpellCast(f) => {
+                let n = self.noun_det(f, super::nouns::Det::A);
+                format!("until a player casts {n}")
+            }
             Duration::UntilEndOfTurnOrRoll(n) => {
                 format!("until end of turn, or until any player rolls a {n}, whichever comes first")
             }

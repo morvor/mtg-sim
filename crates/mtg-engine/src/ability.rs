@@ -2450,6 +2450,11 @@ pub enum Duration {
     /// Tower): it also ends as soon as any player's die roll has that result (CR 611.2b,
     /// 706.2; see `dice::roll_dice`).
     UntilEndOfTurnOrRoll(u32),
+    /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
+    /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
+    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// player casting it.
+    UntilSpellCast(Filter),
 }
 
 /// Which part of a player's next turn an [`Effect::DuringNext`] effect applies during.
