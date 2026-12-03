@@ -2,9 +2,9 @@
 
 Work item `decisions-brief-1` (brief: `docs/agents/items/decisions-brief-1.md`). This document is
 for the user, and for anyone the user wants to show it to. It changes no engine behavior and no
-decision. Its only change to the register is to the "Rules" fields of 23 provisional entries:
-they now quote rulings of their cards that they had missed (listed in the second-to-last
-section).
+decision. Its only change to the register is to the "Rules" fields of 24 provisional entries:
+they now quote rulings of their cards that they had missed (listed in "The Rules fields
+corrected", near the end).
 
 ## How to answer
 
@@ -167,9 +167,10 @@ effect beats the creature's own abilities (also added by this brief):
 
 > The Master, Transcendent (2024-03-08): "The Master's last ability will override any characteristic-defining abilities the creature has that set its power and/or toughness. For example, if you put a Robobrain War Mind onto the battlefield with The Master's last ability, its base power and toughness will be 3/3, and the number of cards in your hand won't affect its power at all."
 
-(Grumgully's two other rulings and Metallic Mimic's three others are about creatures entering at
-the same time as them and about choosing a type; The Master's ten others are about rad counters
-and milling.)
+(Grumgully's two other rulings restate its ability and say that creatures entering at the same time
+as it get no counter; Metallic Mimic's three others are about choosing the type and about creatures
+entering at the same time as it. Of The Master's ten others, one says that counters and other effects
+that change power and toughness still apply to the creature; nine are about rad counters and milling.)
 
 **Recommendation: keep. Confidence: medium.** No rule dates the result of an "enters as"
 replacement effect against a 611.2e effect. The engine's reading gives Master Biomancer's words,
@@ -447,8 +448,8 @@ For tapped blockers, Sorrow's Path's ruling on the same question is the closest 
 makes being untapped a condition of blocking. For menace, the same ruling counts "evasion
 abilities" and "other blocking restrictions", and menace is an evasion ability that limits how an
 attacker can be blocked; the engine judging each blocker alone is what the hand-written abilities
-did, not a reading a source supports. Source: the compile-manual-combat item, whose review left both
-parts open:
+did, not a reading a source supports. Source: for tapped blockers, the entry's Why; the menace lean is
+this brief's. The compile-manual-combat item, whose review left both parts open, gives no leaning:
 
 > docs/agents/items/compile-manual-combat.md: "Blocks made by Camouflage's piles and by the exchanges of blocks are judged creature by creature (`can_block`), so the limits on how many creatures block an attacker (menace) aren't applied: provisional entries `camouflage-piles-judged-creature-by-creature` and (extended) `could-block-judged-as-the-exchange-happens` await a decision."
 
@@ -568,9 +569,18 @@ sacrificing only the others.
 >
 > Melira's Keepers (2011-06-01): "If Melira's Keepers would enter with a counter on it, it simply enters without that counter."
 
-(Agitator Ant's and Solemnity's were missing from the entry, which cites Agitator Ant's in its
-Why; added by this brief. Promise of Loyalty's two others are about a counter removed or moved;
-Melira's Keepers' two others about infect and copies.)
+The nearest ruling for the alternative, on an instruction to put a counter that can't be put: the
+player fails to put it and the rest of the instruction still happens (609.3). It names the permanent,
+so it says nothing about choosing one:
+
+> Solemnity (2017-07-14): "While resolving a cumulative upkeep trigger of a permanent, you’ll fail to put a counter on that permanent, then you may pay for the age counters already on it. If it has no age counters on it, you may pay {0}."
+
+(Agitator Ant's ruling and Solemnity's two were missing from the entry, which cites Agitator Ant's in
+its Why; added by this brief, the cumulative upkeep one by its review. Promise of Loyalty's two others are
+about a counter removed or moved; Melira's Keepers' two others about infect and copies; Agitator Ant's
+six others about its own choice ("if any") and goad; Solemnity's eight others about counters already
+there, replacement effects that would put counters (they may still be applied), tribute, cards off the
+battlefield, infect, wither, and permanents entering with or under it.)
 
 **Recommendation: keep. Confidence: medium.** Agitator Ant's ruling rules out choosing a creature
 that can't have the counters, and "the rest" are then all of them. Note what keeping means: under
@@ -663,6 +673,8 @@ rulings, (A) for Chaos Mutation and Chaotic Transformation, which have no ruling
 > Divergent Transformations (2016-11-08): "If two players' creatures are exiled this way, start with the player whose turn it is. If that player controlled a creature exiled this way, that player follows the process on Divergent Transformations to replace it. If not, proceed to the next player in turn order. Repeat until the players who controlled the exiled creatures have each replaced those creatures."
 >
 > Divergent Transformations (2016-11-08): "If one player's creatures are exiled this way, that player repeats this process twice."
+>
+> Divergent Transformations (2016-11-08): "Any abilities that trigger during the resolution of Divergent Transformations will wait to be put onto the stack until Divergent Transformations finishes resolving. An ability that triggers on the first creature entering the battlefield may target the second creature and vice versa."
 
 On the same wording without two players:
 
@@ -705,8 +717,14 @@ What changes between the two readings (missing from the entry; added by this bri
 > Hakbal of the Surging Soul (2023-11-10): "Each of your Merfolk creatures will explore during the resolution of Hakbal of the Surging Soul's first ability. Players won't be able to respond between the explores."
 
 (The entry quotes every ruling of Divergent Transformations, Chaotic Transformation, Chaos Mutation,
-Collision of Realms and Warp World; the others not quoted here are about costs, targets and
-tokens.)
+Collision of Realms and Warp World. Of those not quoted here, Divergent Transformations' four others
+are about its cost, its targets and a library with no creature card; Warp World's nine others spell
+out its other steps, each done by every player at once, and cover tokens, commanders and triggers
+waiting until it has finished resolving; Chaotic Transformation's and Collision of Realms' others say
+the targets are exiled at once and each player reveals one creature card at most. The other cards'
+remaining rulings are about their own details: votes, friends and foes, explore, villainous choices,
+Soulfire Eruption's exiled cards, and what Indomitable Creativity and Rootweaver Druid do when a player
+has fewer cards to find or nothing destroyed.)
 
 **Recommendation: keep. Confidence: medium.** Work item ruling-conflicts-14 investigated this with
 an investigator and a separate skeptic; both concluded that nothing settles it and recommended
@@ -1137,8 +1155,18 @@ the Treasures) and untapped (like the Fish).
 >
 > Anointed Procession (2017-04-18): "If an effect creates more than one kind of token, it’ll create twice as many of each kind. For example, if you cast Bestial Menace while controlling Anointed Procession, you’ll create two Snake tokens, two Wolf tokens, and two Elephant tokens."
 
+Chatterfang, an affected card the entry names, has the same words as Peregrin Took's (added to the
+entry by this brief's review):
+
+> Chatterfang, Squirrel General (2021-06-18): "The additional Squirrel tokens won't have any abilities the other tokens were created with. Anything else specified in the effect creating the token (such as tapped, attacking, "That token gains haste," or "Exile that token at end of combat") applies to both the original tokens and the Squirrels."
+
 (Frost Fair Lure Fish's two rulings are about foretell; Peregrin Took's other six about who creates
-the tokens and Food.)
+the tokens and Food; Chatterfang's other four about who creates or controls the tokens, the kinds it
+applies to and its forestwalk in Commander; Blaze Commando's other about spells that make other
+objects deal damage; Anointed Procession's other five, Xorn's one and Academy Manufactor's four about
+several copies of them, the tokens' own entry abilities and later instructions, and Clue tokens not
+being an investigation; one of Anointed Procession's says the doubled tokens enter together (quoted
+in row 47), and one is a story note.)
 
 **Recommendation: keep. Confidence: medium.** Blaze Commando's ruling counts events by the verb, and
 Peregrin Took's ruling gives the added Food what "the effect creating the token" specifies, which
@@ -1602,16 +1630,24 @@ Mycosynth Lattice's included.
 (The entry quotes every ruling of Celestial Dawn, Quicksilver Elemental, Grell Philosopher and
 Mycosynth Lattice; the others are about colors, land types and gaining abilities.)
 
-**Recommendation: close call, lean switch to (B). Confidence: low.** The entry itself says the rulings
-lean to (B):
+**Recommendation: close call, lean switch to (B). Confidence: low.** Celestial Dawn's "only" limits how
+the other mana may be spent, and 101.2 lets such a "can't" beat a permission like Mycosynth Lattice's.
+Under the engine's reading, red mana is spent as though it were blue, which is more than "only as
+though it were colorless". The entry says the rulings lean the same way:
 
 > Register only-as-colorless-before-other-spend-permissions, Why: "Celestial Dawn's rulings ("any colored mana may be spent only on the colorless part of costs") and Mycosynth Lattice's ("doesn’t remove restrictions on the mana") lean toward (B), 609.4a's first sentence toward (A)."
 
+For keeping the engine: the entry rests it on 609.4 and 609.4a's second sentence, and register-sweep-3's
+review found that no ruling speaks of a second permission:
+
+> Register only-as-colorless-before-other-spend-permissions, Why: "609.4 treats the game "exactly as if the stated condition were true" for that effect, and 609.4a's second sentence lets one "as though" effect satisfy another's requirements: once the mana is spent as though it were colorless, it satisfies a permission for mana (colorless mana is mana) but not one for blue mana."
+>
+> docs/agents/reports/register-sweep-3.md: "none addresses another permission, Lattice's example is a restriction of the mana itself (106.6) where Celestial Dawn's is on the player's spending, and 609.4a's second sentence supports the engine's reading. Left provisional; the entry says the rulings lean to (B)."
+
 Switching to (B) changes only the Mycosynth Lattice side (and Chromatic Orrery, Manascape Refractor,
 Oath of Nissa, Agatha's Soul Cauldron); for Quicksilver Elemental the engine already gives (B)'s
-answer. Source: the entry; register-sweep-3's review left it provisional:
-
-> docs/agents/reports/register-sweep-3.md: "Left provisional; the entry says the rulings lean to (B)."
+answer. Source: the lean is this brief's. The entry (the worker of register-sweep-3, accepted by its
+review) registers the engine's reading and names the rulings' lean; the review left it provisional.
 
 **Cards affected.** Celestial Dawn with Quicksilver Elemental, Grell Philosopher, Mycosynth Lattice,
 Chromatic Orrery, Manascape Refractor, Oath of Nissa.
@@ -2023,7 +2059,10 @@ Uniform's ruling needs).
 > Golden Guardian (2018-01-19): "Once Golden Guardian's activated ability has resolved, it will return to the battlefield transformed if it dies for any reason in that turn."
 
 (Golden Guardian's was missing from the entry; added by this brief. It leans to the alternative: "in
-that turn" includes the cleanup step. Its other two rulings are about the fight.)
+that turn" includes the cleanup step. Its other two rulings are about the fight and about Golden
+Guardian leaving the battlefield before its ability resolves. Searing Blood's one ruling ("If the
+target creature dies that turn, ...") and Kelsien's three don't speak of the cleanup step; Fatal
+Fissure's six are about earthbend; Make Your Mark has none.)
 
 **Recommendation: close call, lean keep. Confidence: low.** 514.2 ends "this turn" effects at that
 point, and the ability was created with that duration; Golden Guardian's "for any reason in that turn"
@@ -2237,6 +2276,8 @@ attached as each subtype. (d) Animate Dead falls off and the creature stays in t
 >
 > Danitha, Benalia's Hope (2022-09-09): "If you attempt to put an Aura onto the battlefield this way and Danitha is no longer on the battlefield or that Aura can't legally be attached to Danitha, that Aura does not enter the battlefield at all. Instead, it will stay in its previous zone."
 >
+> Danitha, Benalia's Hope (2022-09-09): "Conversely, if you attempt to put a non-Aura Equipment onto the battlefield this way and Danitha is no longer on the battlefield or that Equipment can't legally be attached to Danitha, that Equipment will enter the battlefield unattached."
+>
 > Animate Dead (2016-06-08): "Animate Dead is an Aura, albeit with an unusual enchant ability. You target a creature card in a graveyard when you cast it. It enters the battlefield attached to that card. Then it returns that card to the battlefield, and attaches itself to the card again (since the card is a new object on the battlefield). Animate Dead itself never moves into a graveyard during this process."
 >
 > March of the Machines (2004-12-01): "If an Equipment becomes a creature, it can no longer equip a creature. If it's currently attached to a creature, it becomes unattached (but remains on the battlefield). You can activate the Equipment's equip ability, but it won't do anything."
@@ -2250,7 +2291,8 @@ Bludgeon Brawl, Mycosynth Lattice, Encroaching Mycosynth, Animate Dead, Replenis
 Danitha, Darksteel Garrison and Dan Lewis's relevant ones.)
 
 **Recommendation: keep. Confidence: low.** 303.4d resolves the nearest overlap (an Aura that's also a
-creature) the same way: unattached, then to the graveyard. Source: the entry; registered by
+creature) the same way: unattached, then to the graveyard. For (c), Danitha's two rulings apply the
+Equipment rule only to a "non-Aura Equipment", as 301.5e does. Source: the entry; registered by
 mutation-2's sba.rs run (its review added (c) and (d)).
 
 **Cards affected.** Auras made artifacts (Mycosynth Lattice, Encroaching Mycosynth) under Bludgeon
@@ -2608,7 +2650,8 @@ Git history shows who wrote them:
 
 **Recommendation: yes, confirm all five; a worker then adds a "Decided by the worker of item ... ,
 accepted by its review" line to each (no behavior changes). Confidence: high.** Each follows its card's
-text (or, for the last, its rulings), and none was disputed by its review.
+text (or, for the last, its rulings), and none was disputed by its review. Source: this brief
+(register-sweep-3 left them for the next sweep and gives no leaning).
 
 ### 53. The rulings stopping signal (criterion C1)
 
@@ -2679,7 +2722,8 @@ your review:
 > Register division-after-cost-amount, Why: "A player announcing the division already knows which Equipment they'll unattach; dividing right after paying gives the same outcomes without reordering the payment"
 
 **Recommendation: accept all four as documented deviations. Confidence: high.** None changes an
-outcome a player could want. (Two other deviations are also yours to read, both covered elsewhere:
+outcome a player could want. Source: each entry's Why (above); finish-line-review-1 only notes that
+your review isn't recorded. (Two other deviations are also yours to read, both covered elsewhere:
 `replacement-chain-step-bound`, row 17, and `power-value-capped`, row 52.)
 
 ### 57. Charismatic Conqueror's loop against "0 failures" in the final sweep (C6)
@@ -2691,7 +2735,8 @@ post-finish work (your D4). Excuse that card's games, or do the loops work first
 > docs/agents/reports/finish-line-review-1.md: "with loops left to post-finish work (D4), Charismatic Conqueror's growing loop will make the final sweep's games fail as slow again, so C6's "0 failures" needs either that card's games excused as a registered known loop or the loops work done first."
 
 **Recommendation: excuse its games as a registered known loop (`growing-loops-run-to-the-limit`).
-Confidence: high.** It keeps D4's order (loops after "done") and the reason is on record.
+Confidence: high.** It keeps D4's order (loops after "done") and the reason is on record. Source:
+this brief (finish-line-review-1 names both options without a leaning).
 
 ### 58. Unpark roundtrip-probe-1 and property-tests-3?
 
@@ -2745,7 +2790,7 @@ are in `docs/agents/finish-line-plan.md` §5 and `docs/DECISIONS.md` ("Revisit l
 row 55). Confidence: high.** Rows 14 and 22 of this brief touch two of them (Ixidron's entering
 effects; counter modifiers on an entering permanent).
 
-## The Rules fields corrected (23 of the 45 entries)
+## The Rules fields corrected (24 of the 45 entries)
 
 **How they were found.** `python3 scripts/check_brief_quotes.py rules-fields` lists, for every
 provisional entry, the cards it names anywhere in its text and every ruling of those cards (all
@@ -2755,7 +2800,11 @@ with their dates, after the marker "(Added by work item decisions-brief-1, Dec 3
 missing here:)". No Decision, Status or other field was changed, except that one sentence of row 5's
 Rules field said the cards' rulings "say nothing more about it", which was no longer true; it now names
 the six rulings that were missing. Rulings about other parts of a card (its other abilities, Two-Headed Giant,
-foretell, kicker and the like) were not added; the sections above say what they are about.
+foretell, kicker and the like) were not added; the sections above say what they are about. The review
+of this item added two more, each after a marker beginning "(Added by the review of work item
+decisions-brief-1, Dec 3, which found it missing here:": Solemnity's ruling on cumulative upkeep (row
+9) and Chatterfang's (row 21), a card the entry names only as "Chatterfang", which the script's name
+search doesn't find.
 
 | Row | Entry | Rulings added | Cards (dates) |
 |---:|---|---:|---|
@@ -2764,11 +2813,12 @@ foretell, kicker and the like) were not added; the sections above say what they 
 | 4 | `deathtouch-lethal-for-excess-by-damage-dealt` | 2 | Aegar, the Freezing Flame (2021-02-05); Lancers en-Kor (2013-07-01) |
 | 5 | `could-attack-if-its-cost-to-attack-could-be-paid` | 6 | Season of the Witch (2013-09-20); Norn's Annex (2011-06-01) ×3; Ghostly Prison (2014-02-01); Windborn Muse (2022-12-08) |
 | 6 | `could-block-judged-as-the-exchange-happens` | 1 | Sorrow's Path (2009-10-01) |
-| 9 | `kept-for-counters-none-able-all-sacrificed` | 2 | Agitator Ant (2020-04-17); Solemnity (2017-07-14) |
+| 9 | `kept-for-counters-none-able-all-sacrificed` | 3 | Agitator Ant (2020-04-17); Solemnity (2017-07-14) ×2 (one by the review) |
 | 11 | `processes-of-several-players-one-after-another` | 5 | Soulfire Eruption (2020-11-10); Soul Warden (2025-01-24); Hakbal of the Surging Soul (2023-11-10) ×2; Pir's Whim (2018-06-08) |
 | 13 | `departed-players-next-turn` | 4 | Ugin's Nexus (2014-09-20); Stranglehold (2011-09-22); Magosi, the Waterveil (2009-10-01); Chronosavant (2006-09-25) |
 | 15 | `face-down-entry-checked-as-the-face-down-card` | 1 | Weathered Runestone (2021-02-05) |
 | 16 | `entry-order-chosen-before-control-changes` | 2 | Crafty Cutpurse (2018-01-19) ×2 |
+| 21 | `create-verbs-of-one-sentence-separate-instructions` | 1 | Chatterfang, Squirrel General (2021-06-18) (by the review) |
 | 25 | `changed-x-on-the-stack-counts-in-mana-value` | 4 | Geometer's Arthropod (2026-03-20); Void Winnower (2015-08-25); Spell Blast (2013-07-01); Hangarback Walker (2015-06-22) |
 | 26 | `word-of-command-lands-chosen-before-the-card-is-played` | 3 | Word of Command (2011-01-01) ×3 |
 | 29 | `minimum-total-cost-counts-symbols-before-the-ways-are-applied` | 4 | Dismember (2024-06-07); Mental Misstep (2011-06-01); Gitaxian Probe (2011-06-01); Wildgrowth Archaic (2026-03-20) |
@@ -2783,7 +2833,7 @@ foretell, kicker and the like) were not added; the sections above say what they 
 | 43 | `aura-equipment-legal-as-each-subtype` | 3 | March of the Machines (2004-12-01); Dance of the Dead (2008-04-01); Spellweaver Volute (2007-05-01) |
 | 45 | `shuffle-instead-shuffled-by-the-owner` | 2 | Green Sun's Zenith (2016-06-08) ×2 |
 
-67 rulings in all. Also corrected, in the same entries: two quotations that weren't word for word
+69 rulings in all (67 by the item, 2 by its review). Also corrected, in the same entries: two quotations that weren't word for word
 (row 34's Paradox Haze ruling and row 37's Lagrella ruling had their inner quote marks written with
 backslashes), and two quoted rulings that had no date (row 33's Elesh Norn ruling, 2023-02-04; row
 32's Norn's Decree ruling, 2023-02-04, quoted there from the release notes).
@@ -2797,8 +2847,8 @@ take") and row 11 (Soulfire Eruption's ruling, the source of 608.2f's own exampl
 per-object process by APNAP). Several others were already cited in the entries' Why lines but not
 quoted (rows 9, 32, 42, 45).
 
-**The 22 entries left unchanged**, where every unquoted ruling of the named cards is about something
-else: rows 2, 7, 8, 10, 12, 14, 17, 18, 19, 20, 21, 22, 23, 24, 27, 28, 30, 31, 35, 36, 40 and 44 (rows
+**The 21 entries left unchanged**, where every unquoted ruling of the named cards is about something
+else: rows 2, 7, 8, 10, 12, 14, 17, 18, 19, 20, 22, 23, 24, 27, 28, 30, 31, 35, 36, 40 and 44 (rows
 7, 12, 18, 36: the cards have no rulings at all).
 
 ## How the quotations were checked
@@ -2809,16 +2859,19 @@ CR quotes against `data/comprehensive-rules.txt` (the rule's own text and its ex
 against `data/rulings.jsonl.gz` (the card found by name, the ruling by text and date), Oracle text
 against `data/oracle_cards.jsonl.gz`, register quotes against the named entry's field, and other
 quotes against the named file. A quote may leave text out with "..."; each piece must then be found,
-in order. Whitespace runs (including markdown line wraps) count as one space; nothing else is
-normalized. The result on the final text of this brief:
+in order, and be at least 15 characters long. A quote may not name this brief as its source.
+Whitespace runs (including markdown line wraps) count as one space; nothing else is normalized. The
+result on the final text of this brief:
 
 ```
-509 quotations checked (cr 153, file 43, oracle 60, register 19, ruling 234); 0 problems
+514 quotations checked (cr 153, file 43, oracle 60, register 20, ruling 238); 0 problems
 ```
 
-The 23 corrected Rules fields were checked the same way after the edit: each of the 67 added rulings
-is found word for word, with its date, in `data/rulings.jsonl.gz`, and `rules-fields` now marks
-each one as quoted. `cargo test -p mtg-data` and `mtg-tools interpretations --check` pass.
+(No quotation of this brief leaves text out: each is a whole rule, ruling, Oracle text or passage, or
+a run of words found whole in it; every ruling is quoted whole.) The 24 corrected Rules fields were
+checked the same way after the edit: each of the 69 added rulings is found word for word, with its
+date, in `data/rulings.jsonl.gz`, and `rules-fields` marks each one as quoted (all but Chatterfang's,
+whose card it doesn't find). `cargo test -p mtg-data` and `mtg-tools interpretations --check` pass.
 
 ## Entries that landed while this brief was written
 
@@ -2832,3 +2885,43 @@ compile-manual-triggers-memory-2, gaps-fixes-3 and the mutation runs) may add pr
 after it. `cargo run --release -q -p mtg-tools -- interpretations --check` lists the provisional
 entries at any time, and `docs/INTERPRETATIONS.md` has them under "Provisional entries".
 
+
+## Review (Dec 3)
+
+**What the review checked.**
+- Completeness: `mtg-tools interpretations --check` (263 entries, 45 provisional, 0 problems)
+  against the table: the 45 provisional entries are rows 1–45, and every other question the item
+  lists is one of rows 46–61.
+- Each section's "the engine now", alternatives, source and registrant against the entry's
+  Decision, Alternatives and Why, the item reports and the commit that added the entry.
+- The quotations: the script read, run again, and tried on a corrupted copy of the brief (a changed
+  word, date, rule number, quote mark, Oracle word, register field and report passage: each caught).
+  Two ways it could pass a quote it shouldn't were closed: a quote naming the checked file itself as
+  its source, and a quote cut with "..." into a few short words. A second checker, written apart
+  from the script and allowing no "...", agrees: 514 quotations, every ruling quoted whole. The 69
+  rulings added to the register were checked by text and date the same way.
+- Missing rulings: every ruling of every card each section names, read against its question, and
+  every "has none" or "no ruling" claim checked against the data (no ruling for Otherworldly Escort,
+  Mind Stone, Gladecover Scout, Lashknife Barrier, Benevolent Unicorn, Camouflage, Baron Helmut Zemo,
+  Zethi, Invasion of Belenon, Sacred Boon, Scars of the Veteran, Johan, Bestial Menace, Make Your
+  Mark, Hunted Wumpus or Tempting Wurm; no other card has Titania's Song's wording; no ruling names a
+  range of influence together with a battle or a protector).
+- The register: only "- Rules:" lines changed (24), by additions, but for row 5's one sentence and
+  the four quotes made word for word.
+- Your standing policies: no row turns on "an opponent chooses", on a ruling older than battles or
+  than the Dominaria Oracle changes, or on a ruling contradicting its card's Oracle text.
+
+**Found and changed.**
+1. Row 31: the lean toward (B) was given as the entry's, but the entry registers the engine's
+   reading; the section now says the lean is this brief's and quotes the engine's argument and the
+   review's.
+2. Rows 6 (menace), 52, 56 and 57 gave no source; they now say whose recommendation it is.
+3. Rulings: Solemnity's cumulative upkeep ruling (row 9, the nearest one for the alternative) and
+   Chatterfang's (row 21) were missing from both the brief and the entries, and are added to both;
+   Divergent Transformations' ruling on triggers (row 11) and Danitha's second ruling (row 43), in the
+   entries already, are now quoted here too.
+4. Notes on the "other rulings" that said the wrong thing: row 1 (one of The Master's is about power
+   and toughness), row 11 (Warp World's other steps were called "costs, targets and tokens") and row
+   39 (Golden Guardian's); rows 9 and 21 now summarize every card's other rulings.
+5. The script: the two loopholes above closed; its help says that a card named only in part is not
+   found by `rules-fields`.

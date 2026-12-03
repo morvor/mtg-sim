@@ -8,7 +8,9 @@ Two modes (run from the repository root):
       lone ">", which separates two quotations of one blockquote) must be one of the forms
       below, and its quoted text must be found verbatim in the named source (whitespace runs,
       including markdown line wraps, count as one space). A quote may leave out parts of its
-      source with "..." (each piece must then be found, in order). Exit status 1 on any problem.
+      source with "..." (each piece must then be found, in order, and be at least 15 characters
+      long, so that an elision can't make a quote of a few common words pass). A quote may not
+      name the checked file itself as its source. Exit status 1 on any problem.
 
         > CR 702.2c: "..."                  rule 702.2c of data/comprehensive-rules.txt (its own
                                              text and its "Example:" lines)
@@ -26,8 +28,10 @@ Two modes (run from the repository root):
       field quotes it (a whole sentence of it, whitespace and quote marks normalized) and [NOT]
       otherwise; --missing lists only the [NOT] ones. Card names are found by the longest run of
       words that is a card's name or a face's name (a few common words that are also face names,
-      such as "Status" or "Why", are ignored). Which unquoted rulings bear on an entry's question is
-      a judgment this mode leaves to its reader.
+      such as "Status" or "Why", are ignored). A card the text names only in part ("Chatterfang" for
+      Chatterfang, Squirrel General; "Kefnet" for God-Eternal Kefnet) is not found: check such names
+      by hand. Which unquoted rulings bear on an entry's question is a judgment this mode leaves to
+      its reader.
 """
 
 import argparse
@@ -217,15 +221,30 @@ def pieces(text):
     return parts
 
 
+MIN_PIECE = 15
+ELLIPSIS = re.compile(r"\.\.\.|…")
+
+
+def short_pieces(text):
+    """The pieces of an elided quote shorter than MIN_PIECE characters (none for a quote without "...")."""
+    t = collapse(text)
+    if not ELLIPSIS.search(t):
+        return []
+    return [p for p in pieces(t) if len(p) < MIN_PIECE]
+
+
 def found_in(text, source):
-    """True if `text` (or, with "...", each of its pieces in order) is in `source`, whitespace collapsed."""
+    """True if `text` is in `source`, whitespace collapsed; or, if it leaves text out with "...", each
+    of its pieces, every one at least MIN_PIECE characters long, in order."""
     t = collapse(text)
     s = collapse(source)
     if t and t in s:
         return True
+    if not ELLIPSIS.search(t):
+        return False
     pos = 0
     ps = pieces(t)
-    if not ps:
+    if not ps or any(len(p) < MIN_PIECE for p in ps):
         return False
     for p in ps:
         k = s.find(p, pos)
@@ -329,9 +348,17 @@ def cmd_quotes(args):
             problems.append(f"{args.brief}:{n}: a quotation line not in a known form: {line[:100]!r}")
             counts["unparsed"] = counts.get("unparsed", 0) + 1
             continue
+        fm = FILE_SRC.match(m.group("src"))
+        if fm and os.path.abspath(os.path.join(data.root, fm.group("path"))) == os.path.abspath(args.brief):
+            counts["self"] = counts.get("self", 0) + 1
+            problems.append(f"{args.brief}:{n}: a quotation of the checked file itself: {m.group('text')[:120]!r}")
+            continue
         kind, problem = check_quote(data, m.group("src"), m.group("text"))
         counts[kind] = counts.get(kind, 0) + 1
         if problem:
+            short = short_pieces(m.group("text"))
+            if short:
+                problem += f" (elided pieces shorter than {MIN_PIECE} characters: {short!r})"
             problems.append(f"{args.brief}:{n}: {problem}: {m.group('text')[:120]!r}")
     total = sum(counts.values())
     summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
