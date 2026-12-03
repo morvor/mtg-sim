@@ -79,3 +79,22 @@ fn token_with_the_triggered_abilities_of_the_cards_the_cost_exiled() {
     )
     .is_err());
 }
+
+#[test]
+fn a_static_effect_that_continues_after_its_source_leaves() {
+    let a = compile(
+        "Each noncreature artifact loses all abilities and becomes an artifact creature with power and toughness each equal to its mana value. If ~ leaves the battlefield, this effect continues until end of turn.",
+        "Enchantment",
+    )
+    .expect("compiles");
+    let AbilityKind::Static(s) = &a[0].kind else {
+        panic!("{a:?}");
+    };
+    assert!(matches!(s.lingers, Some(Duration::EndOfTurn)), "{s:?}");
+    // Another wording of the rider isn't taken.
+    assert!(compile(
+        "Each noncreature artifact is an artifact creature with power and toughness each equal to its mana value. If ~ leaves the battlefield, this effect continues until your next turn.",
+        "Enchantment",
+    )
+    .is_err());
+}

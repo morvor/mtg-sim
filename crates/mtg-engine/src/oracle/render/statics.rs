@@ -142,6 +142,25 @@ impl Renderer<'_> {
         if let Some(l) = self.infinity_static(s) {
             return l;
         }
+        // "[...] loses all abilities and becomes [...]. If ~ leaves the battlefield, this
+        // effect continues until end of turn." (`patterns/lingering_statics.rs`): what
+        // the objects are while it applies, said as what they become.
+        if let Some(d) = &s.lingers {
+            let mut inner = s.clone();
+            inner.lingers = None;
+            let l = self.static_ability(&inner);
+            let l = l
+                .trim_end_matches('.')
+                .replace(" and are ", " and {alt:are|is|becomes} ")
+                .replace(" and is ", " and {alt:are|is|becomes} ");
+            let until = match d {
+                Duration::EndOfTurn => "end of turn",
+                _ => return self.gap("a static ability's effect continuing"),
+            };
+            return format!(
+                "{l}. If ~ leaves the battlefield, this effect continues until {until}."
+            );
+        }
         // "Creature spells you cast gain offspring {2} as you cast them." (CR 610.5)
         if s.as_cast {
             let mut inner = s.clone();

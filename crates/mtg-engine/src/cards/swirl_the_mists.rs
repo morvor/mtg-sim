@@ -49,6 +49,7 @@ inventory::submit! { ManualAbility {
                 zone: FunctionZone::Battlefield,
                 is_cda: false,
                 as_cast: false,
+                lingers: None,
             }),
             STATIC_TEXT,
         )]

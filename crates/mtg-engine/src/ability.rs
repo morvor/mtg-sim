@@ -474,6 +474,11 @@ pub struct StaticAbility {
     /// that applies only while its source still applies to the spell (CR 611.3a-b).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_cast: bool,
+    /// "If ~ leaves the battlefield, this effect continues until end of turn" (Titania's
+    /// Song): as the source leaves the battlefield, its continuous effect goes on for this
+    /// long for the objects it was affecting (see `kw/lingering_statics.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lingers: Option<Duration>,
 }
 
 impl StaticAbility {
@@ -484,6 +489,7 @@ impl StaticAbility {
             zone: FunctionZone::Battlefield,
             is_cda: false,
             as_cast: false,
+            lingers: None,
         }
     }
 }
