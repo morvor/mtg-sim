@@ -348,3 +348,34 @@ fn a_loop_another_order_of_its_triggers_would_end_is_not_a_draw() {
     assert!(!still_looping(&t));
     assert_eq!(t.named_on_battlefield("Hollow Husk").len(), 1);
 }
+
+#[test]
+fn a_loop_whose_sources_change_zones_each_time_around_is_still_a_loop() {
+    cr!("104.4b", "732.3", "400.7");
+    interp!("mandatory-loop-detection");
+    // Faceless Devourer's loop (above), each Devourer also giving itself flying until end
+    // of turn as it enters: each time around a new continuous effect is created, from a new
+    // object (CR 400.7), affecting a new object. The game state is the same each time
+    // around (the effects from earlier objects affect nothing on the battlefield), so the
+    // loop is recognized: the effects are fingerprinted by what their sources and the
+    // objects they affect are, not by their ids.
+    let devourer = || {
+        card_from_text(
+            "Flying Devourer",
+            "{2}{B}",
+            "Creature — Nightmare Horror",
+            Some((2, 2)),
+            "Shadow\nWhen this creature enters, exile another target creature with shadow. This creature gains flying until end of turn.\nWhen this creature leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+        )
+    };
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 9);
+    t.custom(P0, devourer(), Zone::Battlefield);
+    let second = t.custom(P0, devourer(), Zone::Hand(P0));
+    t.cast(P0, second).go();
+    t.resolve_all();
+    let third = t.custom(P0, devourer(), Zone::Hand(P0));
+    t.cast(P0, third).go();
+    t.g.run_until(4000, |g| g.is_over());
+    assert_eq!(t.g.result, Some(GameResult::Draw), "{} effects", t.g.effects.len());
+}
