@@ -98,10 +98,16 @@ pub fn departed_turns_beginning(
         Some(prev) => left_players_seated_between(g, prev, active),
         None => Vec::new(),
     };
-    // In Grand Melee, those whose turns would have begun as the marker passed over them
-    // (CR 807.4c, 807.4d).
-    let begun = grand_melee::take_departed_begun(g);
+    // In Grand Melee, those whose turns would have begun as the marker passed over them or
+    // once their wait was over aren't found again; those still waiting are (CR 807.4c,
+    // 807.4d).
+    let (begun, waiting) = grand_melee::take_departed(g);
     between.retain(|q| !begun.contains(q));
+    for q in waiting {
+        if !between.contains(&q) {
+            between.push(q);
+        }
+    }
     if g.uses_shared_team_turns() {
         let team = g.player(active).team;
         let previous_team = previous.map(|p| g.player(p).team);
