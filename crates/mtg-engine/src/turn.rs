@@ -294,8 +294,10 @@ impl Game {
     pub fn begin_turn(&mut self, active: PlayerId, extra: bool) {
         // CR 702.26n: the turns of players who left the game seated before this one would
         // have begun.
-        if self.turn.number > 0 && !extra {
-            let from = self.turn.turn_order_position();
+        // The turn order resumes from the ending turn's place in it: after an extra turn,
+        // from the turn it was added after (CR 500.7).
+        let previous_position = (self.turn.number > 0).then(|| self.turn.turn_order_position());
+        if let Some(from) = previous_position.filter(|_| !extra) {
             crate::kw::phasing::turns_would_have_begun(self, from, active);
         }
         self.turn.previous_active = if self.turn.number > 0 {
@@ -391,9 +393,9 @@ impl Game {
         self.log(|g| format!("--- Turn {} ({}) ---", g.turn.number, active));
         // CR 723.1: player-controlling effects for this turn start (and last turn's end).
         crate::player_control::turn_began(self);
-        // CR 801.2c, 800.4m: ranges of influence; turns of players who left would have begun.
-        let previous = self.turn.previous_active;
-        crate::multiplayer::turn_began(self, previous, active, extra);
+        // CR 801.2c, 800.4m: ranges of influence; turns of players who left would have begun
+        // (seated between the ending turn's place in the turn order and this one).
+        crate::multiplayer::turn_began(self, previous_position, active, extra);
         self.emit(Event::TurnBegan {
             active,
             number: self.turn.number,
@@ -1088,6 +1090,10 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
+        // CR 800.4c: an object whose default controller left the game is exiled as the
+        // effect giving another player control of it ends, not as a state-based action, so
+        // that alone gives no one priority in this step (CR 514.3a).
+        crate::multiplayer::exile_orphaned_objects(self);
         self.flush_events();
         // "Until end of turn, whenever …" delayed triggered abilities (CR 603.7b).
         self.delayed_triggers.retain(|d| {

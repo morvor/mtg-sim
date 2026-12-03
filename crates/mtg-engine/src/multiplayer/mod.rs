@@ -65,8 +65,9 @@ pub fn zone_size(g: &Game, p: PlayerId, zone: crate::ability::ZoneKind) -> usize
     }
 }
 
-/// Called as a (non-extra or extra) turn of `active` begins, after the turn of
-/// `previous`: players within each player's range of influence are determined
+/// Called as a (non-extra or extra) turn of `active` begins, after a turn at `previous`'s
+/// place in the turn order (for an extra turn, the place of the turn it was added after,
+/// CR 500.7): players within each player's range of influence are determined
 /// (CR 801.2c), and for players who left the game seated between the two, the turns
 /// that would have begun end their "until your next turn" effects (CR 800.4m).
 pub fn turn_began(g: &mut Game, previous: Option<PlayerId>, active: PlayerId, extra: bool) {

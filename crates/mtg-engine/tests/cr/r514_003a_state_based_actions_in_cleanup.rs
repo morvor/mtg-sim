@@ -43,3 +43,46 @@ fn a_creature_dying_in_cleanup_gives_priority_without_a_trigger() {
     t.g.run_until(10_000, |g| g.turn.active == P1);
     assert_eq!(t.g.turn.step, Step::Untap);
 }
+
+#[test]
+fn an_object_exiled_by_rule_in_cleanup_doesnt_give_priority() {
+    cr!("514.3", "514.3a", "800.4c");
+    ruling!(
+        "Reanimate",
+        "If you leave the game, the creature you control from Reanimate is exiled."
+    );
+    // P1 reanimates P2's Grizzly Bears under P1's control, P0 Threatens it, and P1 leaves
+    // the game. As Threaten's effect ends in the cleanup step, the Bears are exiled (no
+    // other effect gives them to a player in the game). That isn't a state-based action
+    // and nothing triggers, so no one gets priority.
+    let mut t = TestGame::with_config(3, mtg_engine::game::GameConfig::free_for_all());
+    let card = t.graveyard(P2, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Swamp", 1);
+    let reanimate = t.hand(P1, "Reanimate");
+    t.cast(P1, reanimate).target(card).go();
+    t.resolve();
+    let bears = t.g.current(card);
+    assert_eq!(t.obj_now(bears).controller, P1);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 3);
+    let threaten = t.hand(P0, "Threaten");
+    t.cast(P0, threaten).target(bears).go();
+    t.resolve();
+    assert_eq!(t.obj_now(bears).controller, P0);
+    t.g.take_action(P1, mtg_engine::decision::Action::Concede);
+    t.g.flush_events();
+    t.settle();
+    assert!(t.on_battlefield(bears), "P1 controls nothing now");
+    t.script.lock().unwrap().asked.clear();
+    t.g.run_until(10_000, |g| g.turn.step == Step::Cleanup);
+    t.script.lock().unwrap().asked.clear();
+    t.g.run_until(10_000, |g| g.turn.active != P0);
+    assert!(t.in_exile("Grizzly Bears"));
+    let priority_in_cleanup = t
+        .asked()
+        .iter()
+        .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::Priority { .. }))
+        .count();
+    assert_eq!(priority_in_cleanup, 0);
+}
