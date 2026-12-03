@@ -749,6 +749,9 @@ impl Renderer<'_> {
         if let Some(r) = self.exiled_enters_this_way(v) {
             return Some(r);
         }
+        if let Some(r) = self.player_chosen_with_targets(v) {
+            return Some(r);
+        }
         if let Some(r) = self.enters_with_if(v) {
             return Some(r);
         }

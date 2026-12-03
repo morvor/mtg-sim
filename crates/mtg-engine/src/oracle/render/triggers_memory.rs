@@ -269,6 +269,32 @@ impl Renderer<'_> {
         ))
     }
 
+    /// [a player chosen with the targets, instructions]: "Put up to four target basic land
+    /// cards from a player's graveyard on top of their library in any order. That player
+    /// draws a card ..." (`oracle/patterns/player_chosen_with_targets.rs`): the chosen
+    /// player is "a player" in the targets' description and "that player" afterwards.
+    pub(crate) fn player_chosen_with_targets(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        let [Effect::Custom(n), rest @ ..] = v else {
+            return None;
+        };
+        if n != crate::oracle::patterns::player_chosen_with_targets::CHOOSE || rest.is_empty() {
+            return None;
+        }
+        let s = self.seq(rest);
+        let s = s
+            .replacen(
+                " in the chosen player's graveyard",
+                " from a player's graveyard",
+                1,
+            )
+            .replace("the chosen {alt:opponent|player}", "that player")
+            .replace(
+                " on top of their owners' library",
+                " on top of their library",
+            );
+        Some((s, v.len()))
+    }
+
     /// "[player] reveals their hand, then discards each card with the same name as a card
     /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
     pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {

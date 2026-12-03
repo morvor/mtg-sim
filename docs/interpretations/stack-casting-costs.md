@@ -193,7 +193,7 @@ index: `docs/INTERPRETATIONS.md`.
 - Alternatives: Choosing the player after the targets (as their owner) works only with one or more targets; the ruling requires a choice with zero targets too.
 - Why: The targets' legality depends on the player, so it's chosen first, as with modes before targets.
 - Affects: Lodestone Bauble.
-- Code: `crates/mtg-engine/src/cards/lodestone_bauble.rs`; `crates/mtg-engine/src/stack.rs` (`choose_modes_and_targets`, the `choose_with_targets` hook).
+- Code: `crates/mtg-engine/src/oracle/patterns/player_chosen_with_targets.rs`; `crates/mtg-engine/src/stack.rs` (`choose_modes_and_targets`, the `choose_with_targets` hook).
 - Tests: `tests/cards/m_lodestone_bauble.rs` (`the_chosen_players_basic_lands_go_on_top_and_they_draw_next_upkeep`, `the_player_is_chosen_not_targeted`).
 
 ## one-spell-spend-permission: North Star's permission applies to the symbols of the chosen spell's mana cost, and the player chooses the spell as they pay
