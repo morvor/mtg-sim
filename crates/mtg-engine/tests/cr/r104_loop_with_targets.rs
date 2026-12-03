@@ -351,7 +351,7 @@ fn a_loop_another_order_of_its_triggers_would_end_is_not_a_draw() {
 
 #[test]
 fn a_loop_whose_sources_change_zones_each_time_around_is_still_a_loop() {
-    cr!("104.4b", "732.3", "400.7");
+    cr!("104.4b", "732.4", "400.7");
     interp!("mandatory-loop-detection");
     // Faceless Devourer's loop (above), each Devourer also giving itself flying until end
     // of turn as it enters: each time around a new continuous effect is created, from a new

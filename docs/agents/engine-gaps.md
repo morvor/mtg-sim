@@ -1446,7 +1446,12 @@ position (marked on the entries above).
    the life the payer may pay for one of its colors) when the payer has a life payment for one of its colors
    (`ManaSymbol::paid_with_any_mana_by`; North Star, `pay_with_any_mana`, the activation permission); test
    `tests/cards/m_north_star.rs` (`krrik_still_lets_life_pay_a_black_symbol_mana_of_any_type_may_pay`); register
-   `one-spell-spend-permission` notes it.
+   `one-spell-spend-permission` notes it. The review (`fde33e9`) found the same conversion on the path the item
+   missed, "You may spend mana as though it were mana of any color" for every cost (Chromatic Orrery, Mycosynth
+   Lattice: `as_though::payment_cost`; repro: K'rrik, a tapped Chromatic Orrery, Doom Blade and one Mountain: not
+   castable), fixed the same way, and added tests for it and for "mana of any type" to cast creature spells
+   (Vizier of the Menagerie): `tests/rulings/gap_mana_payment.rs`
+   (`krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay`, `..._of_any_type_may_pay`).
 4. Step 5 (the cleanup list below), after the triggers.rs half-2 mutation run.
 5. Found by gaps-fixes-1's review: a create instruction naming several kinds of tokens ("Create a 1/1 green Snake
    creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.", Bestial Menace)
@@ -1458,6 +1463,13 @@ position (marked on the entries above).
    `trigger_timing::creates_tokens_together` already took for one instruction) is performed as one creation of those
    kinds (`for_each_events::create_kinds_together`); register `for-each-tokens-counters-life-one-event` extended by
    analogy; test `tests/rulings/for_each_one_event.rs` (`bestial_menaces_three_kinds_of_tokens_are_one_creation`).
+   The implementer told Frost Fair Lure Fish's two "create"s ("create two 1/1 blue Fish creature tokens and create
+   two tapped Treasure tokens", the same compiled shape) apart by their parts' tapped status (`bb2c74b`); the review
+   (`fde33e9`) replaced that with the compiler's distinction: the second "create" of a sentence keeps a sequence of
+   its own (`oracle::effects::parse_clause`), so two instructions are two creations and two batches of entering
+   tokens (before, the engine made them two creations in one batch); register
+   `create-verbs-of-one-sentence-separate-instructions` (provisional); test
+   `each_create_of_a_sentence_is_a_creation_of_its_own` (two custom cards, both untapped).
    Not covered: such an instruction compiled with another instruction in the same sequence (none of the ~20 cards
    with several kinds in one instruction found by a text search is), a part that's attacking, attached or a copy
    (The Companion of the Wilds' Royal role), and parts for different players.
@@ -1465,7 +1477,9 @@ position (marked on the entries above).
 Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, K'rrik `7665c81`, several kinds of
 tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
 exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
-Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional),
+Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional;
+the review, `fde33e9`, made the payability check pay them in turn: each payment had been checked against the whole
+life total, so at 3 life with two payments due she was offered and the cast then failed),
 the loop fingerprint's effects by object and its command zone,
 monarch and initiative (`78cc78a`), the properties' (object, ability) sets (`53d8f6a`), Show and Tell's Aura offer
 (`7a5f9a3`; register `unenterable-aura-not-chosen`, provisional); of the latent ones GI20 (`83d489d`) and GI17's
@@ -1505,6 +1519,15 @@ counters (`0dd088e`).
    (`tests/cr/r701_023h_one_search_for_each_object.rs`,
    `tests/cr/r701_023i_each_player_searches_then_cards_move.rs`). The two entries conflict for this card; the user
    decides which applies.
+8. Found by gaps-fixes-2's review: a permission to spend mana as though it were mana of any type or color for one spell
+   (North Star, "mana of any type can be spent to cast that spell" permissions, `pay_with_any_mana`) turns each colored
+   symbol the payer can't pay with life into generic mana, though CR 609.4b says the permission "doesn't change that
+   cost": what pays only generic mana can then pay it. Repro (review probe): North Star's permission used for Treasure
+   Cruise ({7}{U}, delve) with no mana and eight cards in the graveyard: cast by exiling all eight, the {U} paid by
+   delve (CR 702.66a: delve pays generic mana only); improvise likewise, and convoke (CR 702.51a: a colored symbol is
+   paid by a creature of that color) treats such a symbol, and `ManaSymbol::PhyrexianAny` and `ManaSymbol::AnyType`,
+   as generic. Older than gaps-fixes-1 and -2. A fix: always make such a symbol `ManaSymbol::AnyType` (one mana of any
+   type), never generic, and have convoke pay it only with a creature of one of its colors.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
