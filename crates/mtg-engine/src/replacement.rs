@@ -1557,7 +1557,13 @@ impl Game {
                 from.is_none_or(|z| o.zone.kind() == Some(z))
                     && to.is_none_or(|z| m.to.kind() == Some(z))
                     && locked_ok(m.obj)
-                    && self.matches(m.obj, filter, ctx)
+                    // A move to the battlefield: the permanent as it would exist there
+                    // (CR 614.12; register `zone-change-to-battlefield-as-it-would-exist`).
+                    && if m.to == Zone::Battlefield {
+                        self.matches_entering(m, filter, ctx)
+                    } else {
+                        self.matches(m.obj, filter, ctx)
+                    }
             }
             // "If [a player] would discard [a card]" (CR 701.9): a move from a hand caused
             // by discarding, e.g. madness (CR 702.35a).
