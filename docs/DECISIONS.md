@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (9): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (81): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (25): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (26): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (81): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-238 register entries: 123 decided by the user, 9 by the sources, 81 by the coordinator or a worker (3 of them naming no decider), 25 provisional, 0 needing a source line.
+239 register entries: 123 decided by the user, 9 by the sources, 81 by the coordinator or a worker (3 of them naming no decider), 26 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -673,6 +673,9 @@ Awaiting the user.
 - **`legend-rule-groups-shared-names-transitively`**: Legendary permanents that share names only through one with several names are one group for the legend rule (interpretation, [zones-objects](interpretations/zones-objects.md#legend-rule-groups-shared-names-transitively-legendary-permanents-that-share-names-only-through-one-with-several-names-are-one-group-for-the-legend-rule))
   - Question: "The same name" (201.2a) isn't transitive once an object has several names: Memnite equipped with Spy Kit has the names of Grizzly Bears and of Hill Giant, which share no name with each other; under Leyline of Singularity all three are legendary. …
   - Reading proposed: One group: the engine joins a player's legendary permanents that share a name with any member of a group (transitively), and the player keeps one of the group; the rest are put into their owners' graveyards. …
+- **`aura-equipment-legal-as-each-subtype`**: A permanent with several attachment subtypes is attached only where it's legal as each; an Aura Equipment illegal only as an Equipment becomes unattached, then goes to the graveyard (interpretation, [zones-objects](interpretations/zones-objects.md#aura-equipment-legal-as-each-subtype-a-permanent-with-several-attachment-subtypes-is-attached-only-where-its-legal-as-each-an-aura-equipment-illegal-only-as-an-equipment-becomes-unattached-then-goes-to-the-graveyard))
+  - Question: Bludgeon Brawl or Dan Lewis makes an Aura that Mycosynth Lattice (or Encroaching Mycosynth) makes an artifact an Aura Equipment, and a Fortification a Fortification Equipment. (a) What can such a permanent be attached to? …
+  - Reading proposed: (a) Attaching it (701.3a, 701.3b: equip, fortify, "attach" effects) needs it to be legal as each of its subtypes: Darksteel Garrison under Bludgeon Brawl equips or fortifies only a land creature (Dryad Arbor). …
 
 ## Revisit later
 
