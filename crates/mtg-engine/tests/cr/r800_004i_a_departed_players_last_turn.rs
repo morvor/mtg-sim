@@ -46,6 +46,7 @@ fn a_departed_players_last_turn_is_found_until_their_next_turn_would_have_begun(
     // P1's next turn would have begun after P0's (it didn't, and P2's began): P0's next
     // turn, Avenge costs {4}{W}{W} again.
     to_turn_of(&mut t, P2);
+    assert_eq!(t.g.turn.previous_active, Some(P0));
     to_step(&mut t, P0, Step::PrecombatMain);
     assert!(!offered(&mut t, P0, avenge));
 }

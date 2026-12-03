@@ -37,6 +37,7 @@ fn offered(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
 #[test]
 fn delve_cant_pay_a_colored_symbol_mana_of_any_type_may_pay() {
     cr!("609.4b", "702.66a");
+    interp!("one-spell-spend-permission");
     ruling!(
         "Treasure Cruise",
         "You can exile cards to pay only for generic mana, and you can't exile more cards than the generic mana requirement of a spell with delve. For example, you can't exile more than seven cards from your graveyard to cast Treasure Cruise unless an effect has increased its cost."
@@ -67,6 +68,7 @@ fn delve_cant_pay_a_colored_symbol_mana_of_any_type_may_pay() {
 #[test]
 fn improvise_cant_pay_a_colored_symbol_mana_of_any_type_may_pay() {
     cr!("609.4b", "702.126a");
+    interp!("one-spell-spend-permission");
     ruling!(
         "Reverse Engineer",
         "Improvise can't pay for {W}, {U}, {B}, {R}, {G}, or {C} mana symbols in a spell's total cost."
@@ -100,6 +102,7 @@ fn improvise_cant_pay_a_colored_symbol_mana_of_any_type_may_pay() {
 #[test]
 fn convoke_pays_a_colored_symbol_mana_of_any_type_may_pay_only_with_its_color() {
     cr!("609.4b", "702.51a");
+    interp!("one-spell-spend-permission");
     ruling!(
         "Stoke the Flames",
         "Tapping a multicolored creature using convoke will pay for {1} or one mana of your choice of any of that creature's colors."
@@ -134,6 +137,7 @@ fn convoke_pays_a_colored_symbol_mana_of_any_type_may_pay_only_with_its_color() 
 #[test]
 fn convoke_and_mana_of_any_type_pay_a_colored_symbol_together() {
     cr!("609.4b", "702.51a");
+    interp!("one-spell-spend-permission");
     // Two Forests' green mana pays Stoke the Flames' {R}{R} under North Star's permission,
     // two green creatures its {2}.
     let mut t = north_star_used();
@@ -152,6 +156,7 @@ fn convoke_and_mana_of_any_type_pay_a_colored_symbol_together() {
 #[test]
 fn a_cost_with_a_colorless_symbol_mana_of_any_type_may_pay_still_contains_it() {
     cr!("609.4b", "106.6");
+    interp!("one-spell-spend-permission");
     // Cultivator Drone: "{T}: Add {C}. Spend this mana only to cast a colorless spell,
     // activate an ability of a colorless permanent, or pay a cost that contains {C}." A blue
     // spell costing {C}{U} cast with North Star's permission (a Mountain's red mana pays the
@@ -179,6 +184,7 @@ fn a_cost_with_a_colorless_symbol_mana_of_any_type_may_pay_still_contains_it() {
 #[test]
 fn a_colored_symbol_paid_with_mana_of_any_type_rather_than_life_stays_colored() {
     cr!("609.4b", "702.66a");
+    interp!("one-spell-spend-permission");
     ruling!(
         "Murderous Cut",
         "You can exile cards to pay only for generic mana, and you can't exile more cards than the generic mana requirement of a spell with delve."

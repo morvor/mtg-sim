@@ -5,10 +5,11 @@
 //! keyword's cost as an alternative cost (CR 118.9) rather than its mana cost; additional
 //! costs may still be paid. For a keyword that is itself an alternative cost to cast the card
 //! from the hand ("Evoke [cost]" means "You may cast this card by paying [cost] rather than
-//! paying its mana cost", CR 702.74a; dash, blitz, emerge, ...), the card is cast that way, so
+//! paying its mana cost", CR 702.74a; dash, blitz, bestow, ...), the card is cast that way, so
 //! the keyword's rules about its cost being paid apply ("if its evoke cost was paid"); a card
-//! that couldn't be cast that way isn't offered. Suspend's cost is only paid (CR 702.62a:
-//! cast this way the card isn't suspended). The instruction is [`effect_name`]; the oracle
+//! that couldn't be cast that way isn't offered (register
+//! `keyword-cost-instruction-casts-that-way`). Suspend's cost is only paid (CR 702.62a: cast
+//! this way the card isn't suspended). The instruction is [`effect_name`]; the oracle
 //! wording is parsed in `oracle/patterns/cast_for_keyword_cost.rs`, for the keywords
 //! [`supported`].
 
@@ -30,9 +31,12 @@ pub fn effect_name(k: KeywordKind) -> String {
 
 /// The keywords the instruction can name: suspend, whose cost is paid as an alternative cost,
 /// and the keywords that are alternative costs to cast a card from the hand with no
-/// condition of their own (CR 702.74a evoke, 702.96a overload, 702.103a bestow, 702.109a
-/// dash, 702.113a awaken, 702.119a emerge, 702.140a mutate, 702.148a cleave, 702.152a
-/// blitz), cast that way.
+/// condition or other cost of their own (CR 702.74a evoke, 702.96a overload, 702.103a bestow,
+/// 702.109a dash, 702.113a awaken, 702.140a mutate, 702.148a cleave, 702.152a blitz), cast
+/// that way. Not emerge: whether "its emerge cost" includes the creature sacrificed with it
+/// (CR 702.119a, 702.119c) or is only the mana its reminder text calls "the emerge cost" is
+/// a question for the card that prints the instruction with it (register
+/// `keyword-cost-instruction-casts-that-way`).
 pub fn supported(k: KeywordKind) -> bool {
     matches!(
         k,
@@ -42,7 +46,6 @@ pub fn supported(k: KeywordKind) -> bool {
             | KeywordKind::Bestow
             | KeywordKind::Dash
             | KeywordKind::Awaken
-            | KeywordKind::Emerge
             | KeywordKind::Mutate
             | KeywordKind::Cleave
             | KeywordKind::Blitz

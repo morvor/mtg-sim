@@ -292,6 +292,7 @@ fn artifacts_entering_from_exile_are_shuffled_in() {
 
 #[test]
 fn cast_a_spell_for_its_suspend_cost_or_an_alternative_cost_keywords() {
+    interp!("keyword-cost-instruction-casts-that-way");
     let def = compiled(
         "Time Gate",
         "Artifact",
@@ -308,14 +309,20 @@ fn cast_a_spell_for_its_suspend_cost_or_an_alternative_cost_keywords() {
     );
     assert!(kinds(&def).contains("keyword cost:Evoke"));
     // Flashback's cost is one to cast the card from a graveyard, with a rule about the cost
-    // being paid that a cast from the hand wouldn't get: not compiled.
-    let def = compile_def(
-        "Flashback Gate",
-        "Artifact",
-        "{1}",
-        "{1}, {T}: You may cast a spell with flashback from your hand. If you do, pay its flashback cost rather than its mana cost.",
-    );
-    assert!(!kinds(&def).contains("keyword cost"));
+    // being paid that a cast from the hand wouldn't get; prowl's comes with a condition of
+    // its own; whether emerge's includes the creature sacrificed with it is open: none is
+    // compiled.
+    for keyword in ["flashback", "prowl", "emerge"] {
+        let def = compile_def(
+            "Keyword Gate",
+            "Artifact",
+            "{1}",
+            &format!(
+                "{{1}}, {{T}}: You may cast a spell with {keyword} from your hand. If you do, pay its {keyword} cost rather than its mana cost."
+            ),
+        );
+        assert!(!kinds(&def).contains("keyword cost"), "{keyword}");
+    }
     // Nor does a spell with another quality: the instruction casts any card with the
     // keyword.
     let def = compile_def(

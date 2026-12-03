@@ -40,6 +40,7 @@ fn tapped_lands(t: &TestGame) -> usize {
 #[test]
 fn a_spell_cast_for_its_evoke_cost_is_evoked() {
     cr!("118.9", "608.2g", "702.74a");
+    interp!("keyword-cost-instruction-casts-that-way");
     ruling!(
         "Mulldrifter",
         "If you pay the evoke cost, you can have Mulldrifter's own triggered ability resolve before the evoke triggered ability."
@@ -90,6 +91,7 @@ fn a_card_without_the_keyword_isnt_offered() {
 #[test]
 fn a_spell_cast_for_its_overload_cost_is_overloaded() {
     cr!("118.9", "608.2g", "702.96a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Vandalblast ({R}; overload {4}{R}): "Destroy target artifact you don't control."
     let mut t = TestGame::new(2);
     let engine = engine(&mut t, "overload");
@@ -110,6 +112,7 @@ fn a_spell_cast_for_its_overload_cost_is_overloaded() {
 #[test]
 fn a_spell_cast_for_its_bestow_cost_is_cast_bestowed() {
     cr!("118.9", "608.2g", "702.103a", "702.103b");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Nimbus Naiad ({2}{U}; bestow {4}{U}): "Enchanted creature gets +2/+2 and has flying."
     let mut t = TestGame::new(2);
     let engine = engine(&mut t, "bestow");
@@ -130,6 +133,7 @@ fn a_spell_cast_for_its_bestow_cost_is_cast_bestowed() {
 #[test]
 fn a_spell_cast_for_its_dash_cost_is_dashed() {
     cr!("118.9", "608.2g", "702.109a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Mardu Scout ({R}{R}; dash {1}{R}) with a Mountain and a Forest.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -151,6 +155,7 @@ fn a_spell_cast_for_its_dash_cost_is_dashed() {
 #[test]
 fn a_spell_cast_for_its_awaken_cost_awakens_a_land() {
     cr!("118.9", "608.2g", "702.113a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Coastal Discovery ({3}{U}; awaken 4—{5}{U}): "Draw two cards."
     let mut t = TestGame::new(2);
     let engine = engine(&mut t, "awaken");
@@ -170,25 +175,9 @@ fn a_spell_cast_for_its_awaken_cost_awakens_a_land() {
 }
 
 #[test]
-fn a_spell_cast_for_its_emerge_cost_sacrifices_a_creature() {
-    cr!("118.9", "608.2g", "702.119a");
-    // Wretched Gryff ({7}; emerge {5}{U}) sacrificing Grizzly Bears (mana value 2): {3}{U}.
-    let mut t = TestGame::new(2);
-    let engine = engine(&mut t, "emerge");
-    t.library_top(P0, "Plains");
-    let gryff = t.hand(P0, "Wretched Gryff");
-    let islands = t.lands(P0, "Island", 4);
-    t.battlefield(P0, "Grizzly Bears");
-    cast_with_engine(&mut t, engine, gryff);
-    assert!(islands.iter().all(|i| t.obj_now(*i).tapped));
-    assert!(t.in_graveyard(P0, "Grizzly Bears"));
-    t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Wretched Gryff").len(), 1);
-}
-
-#[test]
 fn a_spell_cast_for_its_mutate_cost_mutates() {
     cr!("118.9", "608.2g", "702.140a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Gemrazer ({3}{G}; mutate {1}{G}{G}): "Whenever this creature mutates, destroy target
     // artifact or enchantment an opponent controls."
     let mut t = TestGame::new(2);
@@ -220,6 +209,7 @@ fn a_spell_cast_for_its_mutate_cost_mutates() {
 #[test]
 fn a_spell_cast_for_its_cleave_cost_loses_its_bracketed_words() {
     cr!("118.9", "608.2g", "702.148a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Dig Up ({G}; cleave {1}{B}{B}{G}): "Search your library for a [basic land] card,
     // [reveal it,] put it into your hand, then shuffle."
     let mut t = TestGame::new(2);
@@ -239,6 +229,7 @@ fn a_spell_cast_for_its_cleave_cost_loses_its_bracketed_words() {
 #[test]
 fn a_spell_cast_for_its_blitz_cost_is_blitzed() {
     cr!("118.9", "608.2g", "702.152a");
+    interp!("keyword-cost-instruction-casts-that-way");
     // Riveteers Requisitioner ({1}{R}; blitz {2}{R}): "When this creature dies, create a
     // Treasure token."
     let mut t = TestGame::new(2);
