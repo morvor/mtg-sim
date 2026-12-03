@@ -231,6 +231,17 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   115.1d, 701.65a): "up to one other target creature or spell" (Aang, Swift Savior), an `And`
   over the alternatives, allowed no permanent, so Aang could airbend only spells;
   `filter_allows_permanent` now judges each part of an `And` that mentions a spell (the
-  survivor's function is gone). Report: docs/MUTATION.md, "stack.rs (fresh sample)".
+  survivor's function is gone). Review: a test error (1: the companion Shadrix test, Leyline
+  of Sanctity's, also passed if the trigger never triggered; it now checks the modes were
+  asked for, and the report's "it pins the line itself" is corrected: deleting the line
+  changes nothing for a trigger); a problem in the fix, not counted (the rewritten `Or` arm
+  lost its guard, so alternatives none of which mentions a spell were read as permanents: a
+  `TargetKind::Spell(Or([artifact, enchantment]))` filter offered artifact permanents, CR
+  109.2b; no compiled card affected, every one of the 544 having `Spell` in it; guard restored,
+  hand-built Annul test); the pool counts corrected (515 of 544 spell-target slots in scope,
+  not 526; 29 slots referring to an earlier target, on 28 cards); the Aang test strengthened
+  (a land isn't offered, CR 109.2 cited); the register text reworded (the default was the
+  engine's before the item). No engine bug found by the review, no judgment call. Report:
+  docs/MUTATION.md, "stack.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
   (`SAMPLE_SHARD=1`): resolve, actions, layers, casting, combat and `multiplayer/range.rs`.

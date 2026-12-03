@@ -3084,16 +3084,18 @@ Line numbers below are the run's (`d4b70599`).
   0 and 1, P0 creates the Inkling and P1, the second mode's different player, draws and loses
   1 life), with `by_default_shadrix_silverquill_chooses_no_mode_when_two_cant_be_chosen`
   (Leyline of Sanctity gives P1 hexproof, so only one mode could be chosen and none is; the
-  mutant passes it too, it pins the line itself). Register `default-first-listed-choice`
-  extended to say so (a "you may" done at no cost, as in `default-yes-no`); no new judgment
-  call.
+  mutant passes it too, and so would deleting the line, since the check after it removes an
+  ability with fewer modes than the minimum anyway: it pins the outcome, corrected by the
+  review). Register `default-first-listed-choice` extended to say so (a "you may" done at no
+  cost, as in `default-yes-no`; the engine's default before the item); no new judgment call.
 - `stack.rs:425:50: replace && with || in Game::each_slot_possible` (`cands.len() < min &&
   ctx.targets.is_empty()`: a slot that refers to an earlier target, "target creature that
   player controls", is possible with some legal target of that slot, if it has too few
   candidates before any target is chosen): **(a) equivalent**, checked against the whole pool.
   `candidates_with_earlier_target` answers only for a slot whose description refers to an
-  earlier slot's target, and compiling every card finds 28 such slots; the 18 with a minimum
-  of 0 never get there (`min == 0 ||`). `each_slot_possible` is reached only through
+  earlier slot's target, and compiling every card finds 29 such slots (on 28 cards: Soul of
+  Shandalar's two abilities have one each); the 19 with a minimum of 0 never get there
+  (`min == 0 ||`). `each_slot_possible` is reached only through
   `targets_possible`: whether a spell can be cast or an ability activated (`casting.rs`,
   `default_x.rs`, `splice.rs`, each with a fresh context, no targets), and which modes of a
   modal spell or ability are available (`choose_modes_and_targets`, where a delayed or
@@ -3131,11 +3133,15 @@ Line numbers below are the run's (`d4b70599`).
   allowed no permanent, and Aang could airbend only a spell, never a creature (its ruling of
   2025-10-02: "To airbend one or more permanents and/or spells means to exile each of those
   objects."). The mutant, allowing permanents to every such filter, was harmless elsewhere
-  (every other "target spell" filter requires a spell) and right for Aang. Compiling every card
-  finds 526 "target spell" slots whose filter the old function said allows no permanent;
-  Aang's is the only one of them whose filter doesn't require a spell. Fixed generally:
-  each part of an `And` that mentions a spell must allow a permanent (an `Or`, by an
-  alternative that isn't a spell or allows one). Regression test
+  (every other "target spell" filter requires a spell) and right for Aang. Compiling the
+  32,079 cards in scope finds 544 "target spell" slots: 29 whose filter allows permanents ("spell
+  or permanent", "spell or creature", "spell or nonland permanent", Aether Gust's and Divide by
+  Zero's qualified ones), as before, and 515 the old function said allow none, each of them but
+  Aang's requiring a spell (the implementer's count, 526, took in cards out of scope; corrected
+  by the review). Fixed generally: each part of an `And` that mentions a
+  spell must allow a permanent (an `Or` that mentions a spell, by an alternative that isn't a
+  spell or allows one; since the review, alternatives none of which mentions a spell allow one
+  only by saying "permanent", as before the item). Regression test
   `aang_airbends_another_creature_on_the_battlefield`
   (`tests/cr/r115_001d_other_target_creature_or_spell.rs`: P1's Grizzly Bears is offered as a
   target and exiled, Aang itself isn't offered; it fails without the fix, with no target
@@ -3153,8 +3159,9 @@ Line numbers below are the run's (`d4b70599`).
   targeted in exile, and copied).
 
 Each new test fails with its mutant applied (`252:63` and `2044:9` applied together on
-`d4b70599`, the two tests touching different code: the Shadrix trigger on the stack with no
-mode, no token for the exiled Bears) and passes without; the Aang test fails at `d4b70599`.
+`d4b70599`, the two tests touching different code: the Shadrix trigger removed from the stack
+with no mode, no token for the exiled Bears) and passes without; the Aang test fails at
+`d4b70599`.
 Also checked next to the survivors, with the same compile of every card: no target filter
 has alternatives in different zones that `target_zones` misses (the only filter naming a zone
 `target_zones` doesn't give is Temporary Insanity's, in a count); no fused split card or
@@ -3163,3 +3170,74 @@ answer for modes in a 2-player game with hexproof. Rulings read: Shadrix Silverq
 2021-04-16), Aang, Swift Savior (11, 2025-10-02: airbending, waterbend), Espers to Magicite (5,
 2025-06-06; the reflexive target one cited), Leyline of Sanctity (1, opening hand), Grizzly
 Bears (none); none bears on a survivor beyond what the tests cite. No new judgment call.
+
+**Review** (the reviewer of `mutation-2` for stack.rs):
+
+- The counts above match `target/mutants/stack/` (39 caught, 6 missed; the baseline 312 s to
+  build and 371 s to test) and `stack-rerun/` (2 caught, 3 missed, `1999:9` no longer
+  generated); `cargo mutants --list` at `d4b70599` gives the file 445 mutants, and the 45 run
+  are exactly round-robin shard 1/10 (mutants 1, 11, ..., 441, counting from 0). The new tests
+  fail with their mutants applied to the reviewed tree (one build with `252:63`, `2045:9` and
+  the fix's problem below together: the Shadrix trigger removed, no token for the exiled
+  Bears, Sol Ring offered as a target), and the Aang test with the old `filter_allows_permanent`
+  (one build: no target asked for).
+- The three equivalences hold. `110:13`: `join_instructions(vec![])` is `Effect::seq(vec![])`,
+  `Effect::Noop`, `Effect`'s default. `425:50`: a probe compiling the 32,079 cards in scope
+  finds the slots that refer to an earlier target as `mentions_target` does (29, on 28 cards:
+  the report said 28 slots and 18 with a minimum of 0, now corrected); of the 10 required, the
+  7 in spells and activated abilities match nothing before a target is chosen (`PlayerRel::Target`
+  and `TargetOrController` read no target, `eval_players` of a missing target or its controller
+  is empty, `block_relation` with no other object is false), and the 3 in triggered abilities
+  without modes never reach `each_slot_possible`, whose only way in is `targets_possible`
+  (casting, `default_x`, `splice`, each with a fresh context, and the modes of
+  `choose_modes_and_targets`, where the only mode with such a slot is Quandrix Command's, with
+  a minimum of 0). `1305:35`: `choose_divisions` gives one entry for each target slot; the
+  keywords' changes to a spell's body (`adjust_spell_body`: entwine's numbers of modes,
+  mutate's target, put into a creature spell whose `stack_body` has no slot) and the
+  face-down body leave no divided slot out of step, and `divide_after_costs` runs only right
+  after the costs are paid (casting and activation).
+- Test error (1): the companion Shadrix test asserted only that nothing happened, so it also
+  passed if the trigger never triggered; it now checks that the modes were asked for (and that
+  P1 drew no card). Its description ("it pins the line itself") was wrong: with the `v.clear()`
+  line deleted, the check after it (`picks.len() < min`) removes the ability all the same, so
+  it pins the outcome, not the line (corrected above). Strengthened: the Aang test also shows
+  that P1's Forest isn't offered ("creature" alone is a creature permanent, CR 109.2, now
+  cited).
+- A problem in the fix, not counted as an engine bug (the implementer's unlanded code): the
+  rewritten `Or` arm lost its guard, so alternatives none of which mentions a spell were read
+  as permanents. A "target artifact or enchantment spell" filter written without `Spell`,
+  `TargetKind::Spell(Or([Type(Artifact), Type(Enchantment)]))` (the target kind says spell,
+  CR 109.2b; hand-built tests write "target spell" as `TargetKind::Spell(Filter::Any)`), offered
+  artifact and enchantment permanents as targets, which the old function didn't. No card in
+  the pool was affected (each of the 544 compiled "target spell" filters has `Spell` in it,
+  and the probe finds the guarded and the unguarded function agree on every one), so this
+  changes nothing for a card; it keeps the function's meaning for any other filter. The guard
+  is back: an `Or` reads its alternatives as permanents only if one of them mentions a spell,
+  and a filter mentioning no spell allows a permanent only by saying "permanent", as before
+  the item. Test: `a_spell_target_described_without_the_word_in_its_filter_is_still_only_spells`
+  (`tests/cr/r115_001d_other_target_creature_or_spell.rs`: a hand-built Annul with that
+  filter; Ornithopter's spell is the only candidate, Sol Ring isn't; it fails with the
+  implementer's version).
+- The report's pool counts were corrected: the implementer's probe counted 526 spell-target
+  slots the old function said allow no permanent, taking in 14 of cards out of scope (legal in
+  no format, Alchemy) and counting a card's identical slots once (Ghost-Lit Warder's two
+  abilities, Echo Mage's two level abilities, two of Insidious Will's modes); over the cards in
+  scope it's 515 of 544, and Aang's is still the only one whose answer the fix changes.
+- No judgment call: the "you may choose two" default was the engine's before the item (only
+  its description is new), and it follows `default-yes-no`'s rule; the register text was moved
+  out of the parenthetical about repeated modes, says the default takes the available modes in
+  order, skipping one that can't be chosen with those taken (first fit: for Shadrix, whose
+  modes all target "target player", it misses no pair), and names the item in the entry's
+  history (`docs/DECISIONS.md` regenerated). Every ruling of the cards in the tests was read:
+  Shadrix Silverquill (2, 2021-04-16), Aang, Swift Savior (11, 2025-10-02), Espers to Magicite
+  (5, 2025-06-06), Leyline of Sanctity (1, 2021-03-19, opening hand); Annul, Sol Ring,
+  Ornithopter, Grizzly Bears and Forest have none.
+- Checked, no bug: the 29 filters that allow permanents ("target spell or permanent", "spell or
+  creature", "spell or nonland permanent", Aether Gust's "that's red or green", Press the
+  Enemy's "an opponent controls", Divide by Zero's mana value) give the same answer under the
+  old, the implementer's and the guarded function; Endless Detour's "target spell, nonland
+  permanent, or card in a graveyard" is an object target judged by `target_zones`' alternatives,
+  not by this function; the other targets among the objects acted on (`In(Linked)` with exile,
+  "other than that creature") say their zone or keep the battlefield, so only Espers to
+  Magicite's takes `among_selected`. Not pursued: the resize branch of `divide_after_costs` is
+  dead code (`i < divided.len()` always), kept as a guard.

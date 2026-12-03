@@ -75,10 +75,13 @@ fn by_default_shadrix_silverquill_chooses_no_mode_when_two_cant_be_chosen() {
     // ability is removed from the stack.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Leyline of Sanctity");
-    combat_by_default(&mut t);
+    t.library_top(P1, "Island");
+    let hand = t.hand_size(P1);
+    assert!(combat_by_default(&mut t), "the trigger asked for its modes");
     assert_eq!(t.stack_len(), 0);
     t.resolve_all();
     assert_eq!(inklings(&t, P0), 0);
+    assert_eq!(t.hand_size(P1), hand);
     assert_eq!(t.life(P0), 20);
     assert_eq!(t.life(P1), 20);
 }
