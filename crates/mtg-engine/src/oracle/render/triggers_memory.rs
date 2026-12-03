@@ -361,6 +361,48 @@ impl Renderer<'_> {
         ))
     }
 
+    /// "counter target spell if it would destroy a land you control" (Equinox;
+    /// `oracle/patterns/counter_if_it_would_destroy.rs`).
+    pub(crate) fn counter_if_it_would_destroy(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        use crate::oracle::patterns::counter_if_it_would_destroy::{DESTROYED, WOULD_DESTROY};
+        let [Effect::Custom(n), Effect::If {
+            cond: Condition::Exists(Filter::And(parts)),
+            then,
+            otherwise,
+        }, ..] = v
+        else {
+            return None;
+        };
+        let slot: u8 = n.strip_prefix(WOULD_DESTROY)?.parse().ok()?;
+        let Effect::CounterSpell {
+            what: Sel::Target(t),
+        } = then.as_ref()
+        else {
+            return None;
+        };
+        if *t != slot || !matches!(otherwise.as_ref(), Effect::Noop) {
+            return None;
+        }
+        let [Filter::In(d), f @ ..] = parts.as_slice() else {
+            return None;
+        };
+        if !matches!(d.as_ref(), Sel::Var(x) if *x == DESTROYED) {
+            return None;
+        }
+        let f = Filter::and(
+            f.iter()
+                .filter(|x| !matches!(x, Filter::Permanent))
+                .cloned()
+                .collect(),
+        );
+        let target = self.target_phrase(slot);
+        if let Some(i) = self.introduced.get_mut(slot as usize) {
+            *i = true;
+        }
+        let n = self.noun_det(&f, super::nouns::Det::A);
+        Some((format!("counter {target} if it would destroy {n}"), 2))
+    }
+
     /// "[player] reveals their hand, then discards each card with the same name as a card
     /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
     pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {

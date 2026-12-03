@@ -755,6 +755,9 @@ impl Renderer<'_> {
         if let Some(r) = self.exiled_return_each_upkeep(v) {
             return Some(r);
         }
+        if let Some(r) = self.counter_if_it_would_destroy(v) {
+            return Some(r);
+        }
         if let Some(r) = self.enters_with_if(v) {
             return Some(r);
         }

@@ -1,4 +1,4 @@
-//! Equinox (hand-written, `src/cards/equinox.rs`).
+//! Equinox (formerly hand-written; compiled by `src/oracle/patterns/counter_if_it_would_destroy.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -52,4 +52,39 @@ fn a_destroy_all_lands_spell_is_countered() {
     t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
     t.resolve_all();
     assert!(t.on_battlefield(land));
+}
+
+#[test]
+fn a_spell_destroying_another_players_land_isnt_countered() {
+    cr!("608.2b");
+    let (mut t, land, _) = setup();
+    let theirs = t.battlefield(P1, "Island");
+    t.lands(P1, "Mountain", 3);
+    let rain = t.hand(P1, "Stone Rain");
+    let spell = t.cast(P1, rain).target(theirs).go();
+    t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(theirs), "Stone Rain resolved");
+}
+
+#[test]
+fn damage_that_would_destroy_an_animated_land_doesnt_count() {
+    cr!("704.5g", "608.2b");
+    ruling!(
+        "Equinox",
+        "Equinox will not counter a spell that deals damage to an animated land"
+    );
+    // The Plains is a 1/1 creature (animated); Shock would destroy it only through the
+    // state-based action for lethal damage.
+    let (mut t, land, _) = setup();
+    t.g.objects[land.0 as usize].base.card_types.insert(mtg_engine::types::CardType::Creature);
+    t.g.objects[land.0 as usize].base.power = Some(1);
+    t.g.objects[land.0 as usize].base.toughness = Some(1);
+    t.g.recompute();
+    t.lands(P1, "Mountain", 1);
+    let shock = t.hand(P1, "Shock");
+    let spell = t.cast(P1, shock).target(land).go();
+    t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(land), "Shock wasn't countered");
 }
