@@ -2573,12 +2573,16 @@ impl Game {
         if tax > 0 {
             if let Some(life) = crate::game_rules::commander_tax_in_life(self, card) {
                 // "Rather than pay {2} for each previous time ..., pay 2 life that many
-                // times."
+                // times.": that many payments of 2 life, each its own (what replaces or
+                // triggers on paying life sees each one).
                 add_cost(
                     &mut cost,
                     &Cost {
                         mana: None,
-                        parts: vec![CostPart::PayLife(Value::Const((tax / 2 * life) as i32))],
+                        parts: vec![
+                            CostPart::PayLife(Value::Const(life as i32));
+                            (tax / 2) as usize
+                        ],
                     },
                 );
             } else {
