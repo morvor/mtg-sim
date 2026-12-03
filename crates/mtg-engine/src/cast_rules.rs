@@ -462,3 +462,43 @@ pub fn pay_activation_otherwise(
     let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
     take_mana(cost, tapped);
 }
+
+/// `searcher` begins searching their own library: they may cast the cards in it that may
+/// be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
+/// found (Panglacial Wurm's rulings), during the resolution of the searching spell or
+/// ability (CR 608.2g).
+pub fn searching_library(g: &mut Game, searcher: PlayerId) {
+    let castable: Vec<ObjectId> = g
+        .player(searcher)
+        .library
+        .iter()
+        .copied()
+        .filter(|c| {
+            g.obj(*c).chars.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Static(s)
+                    if matches!(&s.effect, StaticEffect::Rule(GameRule::CastWhileSearching(Filter::Source))))
+            })
+        })
+        .collect();
+    for c in castable {
+        if !g.is_live(c) || g.obj(c).zone != Zone::Library(searcher) {
+            continue;
+        }
+        let name = g.obj(c).chars.name.clone();
+        if !g.ask_yes_no(
+            searcher,
+            Some(c),
+            &format!("Cast {name} from your library?"),
+            false,
+        ) {
+            continue;
+        }
+        let _ = crate::casting::cast_during_resolution_as(
+            g,
+            searcher,
+            c,
+            crate::object::CastMethod::Normal,
+            None,
+        );
+    }
+}

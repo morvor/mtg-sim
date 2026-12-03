@@ -475,9 +475,6 @@ pub trait KeywordRules: Sync + Send {
     fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
         false
     }
-    /// `searcher` is about to search their own library (before looking for the cards):
-    /// e.g. "While you're searching your library, you may cast ~ from your library".
-    fn searching_library(&self, g: &mut Game, searcher: PlayerId) {}
     /// The permanents `active` untaps during their untap step (CR 502.3), about to be
     /// untapped: a replacement effect may take some out and do something else instead.
     fn untap_step(&self, g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) {}
@@ -1342,13 +1339,6 @@ pub fn blocks_instead(g: &mut Game, group: &[PlayerId]) -> Option<Vec<(ObjectId,
         }
     }
     None
-}
-
-/// See [`KeywordRules::searching_library`].
-pub fn searching_library(g: &mut Game, searcher: PlayerId) {
-    for k in registry() {
-        k.searching_library(g, searcher);
-    }
 }
 
 /// See [`KeywordRules::untap_step`].

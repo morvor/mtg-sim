@@ -80,7 +80,7 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::CastOnlyFromOwn { what, .. } => f(what),
         GameRule::CantCastSharingColorWithLastSpell(x) => pf(x),
         GameRule::SpendAnyTypeForOneSpell => {}
-        GameRule::TapForManaOthers { what, .. } => f(what),
+        GameRule::TapForManaOthers { what, .. } | GameRule::CastWhileSearching(what) => f(what),
         // "Only one more": counted from the spells cast so far this turn.
         GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
             *after = g.history.spells_cast.len() as u32;

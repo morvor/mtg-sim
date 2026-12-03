@@ -179,7 +179,12 @@ impl Renderer<'_> {
                     "{p} can't cast spells that share a color with the spell most recently cast this turn"
                 )
             }
-            GameRule::OnlyMoreSpellsThisTurn { .. }
+            GameRule::CastWhileSearching(Filter::Source) => {
+                let me = self.me();
+                format!("while you're searching your library, you may cast {me} from your library")
+            }
+            GameRule::CastWhileSearching(_)
+            | GameRule::OnlyMoreSpellsThisTurn { .. }
             | GameRule::SpendAnyTypeForOneSpell
             | GameRule::TapForManaOthers { .. } => self.gap(format!("{r:?} as a static ability")),
         }

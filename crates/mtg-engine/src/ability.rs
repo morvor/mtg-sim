@@ -4190,6 +4190,13 @@ pub enum GameRule {
         what: Filter,
         spend: Option<crate::mana::ManaRestriction>,
     },
+    /// "While you're searching your library, you may cast ~ from your library." (Panglacial
+    /// Wurm): as its owner begins a search of their own library (before any card is
+    /// found), they may cast it, paying its costs, during the resolution of the searching
+    /// spell or ability (CR 608.2g); it can't be found by that search, and several may be
+    /// cast (rulings). A rule about the card itself (`Filter::Source`), read from the
+    /// abilities of the cards in the library. See `cast_rules::searching_library`.
+    CastWhileSearching(Filter),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

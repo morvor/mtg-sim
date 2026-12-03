@@ -157,7 +157,7 @@ pub fn search_excluding(
     // CR 701.23f: an effect may replace searching the library with searching its top
     // cards.
     if searcher == owner {
-        crate::kw::searching_library(g, searcher);
+        crate::cast_rules::searching_library(g, searcher);
     }
     let portion = crate::search_rules::portion(g, searcher, owner).unwrap_or(usize::MAX);
     let cands: Vec<ObjectId> = g
