@@ -218,24 +218,20 @@ impl Game {
                     })
             })
             .collect();
-        // What was attached to each permanent leaving as the moves begin: an Aura or
-        // Equipment leaving at the same time was still attached to it (CR 608.2h).
-        let attachments_before: Vec<(ObjectId, Vec<ObjectId>)> = finals
+        // Each permanent leaving as it was before any of them left (CR 603.10, 608.2h),
+        // whichever of them the moves below take first: an Aura or Equipment leaving at the
+        // same time was still attached to it (it was enchanted or equipped), and it was
+        // attacking or blocking alone (CR 506.5) and part of its blocks.
+        let status_before: Vec<(ObjectId, LeftBattlefield)> = finals
             .iter()
             .filter_map(|(_, e)| match e {
                 ReplEvent::Move(m)
                     if m.to != Zone::Battlefield && self.obj(m.obj).zone == Zone::Battlefield =>
                 {
-                    Some((m.obj, self.attachments_of(Entity::Object(m.obj))))
+                    Some((m.obj, self.battlefield_status(m.obj)))
                 }
                 _ => None,
             })
-            .collect();
-        // Whether each creature leaving combat was attacking or blocking alone, before any
-        // of the others leaving at the same time had left (CR 506.5, 608.2h).
-        let alone_before: Vec<(ObjectId, crate::combat::AloneStatus)> = attachments_before
-            .iter()
-            .map(|(o, _)| (*o, crate::combat::alone_status(self, *o)))
             .collect();
         for (i, e) in finals {
             match e {
@@ -249,19 +245,14 @@ impl Game {
             }
         }
         self.entering = prev_entering;
-        for (o, a) in attachments_before {
+        for (o, status) in status_before {
             if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
-                lb.attachments = a;
+                **lb = status;
             }
         }
         for o in still_attached {
             if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
                 lb.attached = true;
-            }
-        }
-        for (o, alone) in alone_before {
-            if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
-                lb.alone = alone;
             }
         }
         crate::zones::face_down_exiled(
@@ -495,6 +486,38 @@ impl Game {
         }
     }
 
+    /// The status of permanent `id` now, kept as its last known information when it leaves
+    /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, its blocks.
+    fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
+        let attachments = self.attachments_of(Entity::Object(id));
+        let has = |s: &str| {
+            attachments
+                .iter()
+                .any(|a| self.obj(*a).chars.has_subtype(s))
+        };
+        LeftBattlefield {
+            attacking: self.is_attacking(id),
+            blocking: self.is_blocking(id),
+            blocked: self.combat.as_ref().is_some_and(|c| c.is_blocked(id)),
+            enchanted: has("Aura"),
+            equipped: has("Equipment"),
+            attached: false,
+            alone: crate::combat::alone_status(self, id),
+            blocks: self
+                .combat
+                .as_ref()
+                .map(|c| {
+                    c.blockers
+                        .iter()
+                        .flat_map(|b| b.blocking.iter().map(move |a| (b.id, *a)))
+                        .filter(|(b, a)| *b == id || *a == id)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            attachments,
+        }
+    }
+
     /// Performs a (final, already-replaced) zone change.
     pub(crate) fn perform_move(
         &mut self,
@@ -533,30 +556,10 @@ impl Game {
             list.retain(|x| *x != old_id);
         }
         if from == Zone::Battlefield {
-            // Last known information about its status (CR 603.10a, 608.2h).
-            let attached = self.attachments_of(Entity::Object(old_id));
-            let has = |g: &Self, s: &str| attached.iter().any(|a| g.obj(*a).chars.has_subtype(s));
-            let status = crate::object::LeftBattlefield {
-                attacking: self.is_attacking(old_id),
-                blocking: self.is_blocking(old_id),
-                blocked: self.combat.as_ref().is_some_and(|c| c.is_blocked(old_id)),
-                enchanted: has(self, "Aura"),
-                equipped: has(self, "Equipment"),
-                attached: false,
-                attachments: attached.clone(),
-                alone: crate::combat::alone_status(self, old_id),
-                blocks: self
-                    .combat
-                    .as_ref()
-                    .map(|c| {
-                        c.blockers
-                            .iter()
-                            .flat_map(|b| b.blocking.iter().map(move |a| (b.id, *a)))
-                            .filter(|(b, a)| *b == old_id || *a == old_id)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            };
+            // Last known information about its status (CR 603.10a, 608.2h). Permanents
+            // leaving together get the status each had before any of them left
+            // (`move_objects`).
+            let status = self.battlefield_status(old_id);
             self.objects[old_id.0 as usize].left_battlefield = Some(Box::new(status));
             crate::combat::remove_from_combat(self, old_id);
             // Unpair soulbond partners.

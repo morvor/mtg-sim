@@ -291,21 +291,38 @@ fn artifacts_entering_from_exile_are_shuffled_in() {
 }
 
 #[test]
-fn cast_a_spell_for_its_suspend_cost_only() {
+fn cast_a_spell_for_its_suspend_cost_or_an_alternative_cost_keywords() {
+    interp!("keyword-cost-instruction-casts-that-way");
     let def = compiled(
         "Time Gate",
         "Artifact",
         "{1}, {T}: You may cast a spell with suspend from your hand. If you do, pay its suspend cost rather than its mana cost.",
     );
     assert!(kinds(&def).contains("keyword cost:Suspend"));
-    // Evoke's cost comes with rules about being evoked this instruction doesn't give.
+    // Evoke is itself an alternative cost: the card is cast that way, evoked (gaps-fixes-3;
+    // `tests/cr/r118_009_cast_for_a_keyword_cost.rs`).
     let def = compile_def(
         "Evoke Gate",
         "Artifact",
         "{1}",
         "{1}, {T}: You may cast a spell with evoke from your hand. If you do, pay its evoke cost rather than its mana cost.",
     );
-    assert!(!kinds(&def).contains("keyword cost"));
+    assert!(kinds(&def).contains("keyword cost:Evoke"));
+    // Flashback's cost is one to cast the card from a graveyard, with a rule about the cost
+    // being paid that a cast from the hand wouldn't get; prowl's comes with a condition of
+    // its own; whether emerge's includes the creature sacrificed with it is open: none is
+    // compiled.
+    for keyword in ["flashback", "prowl", "emerge"] {
+        let def = compile_def(
+            "Keyword Gate",
+            "Artifact",
+            "{1}",
+            &format!(
+                "{{1}}, {{T}}: You may cast a spell with {keyword} from your hand. If you do, pay its {keyword} cost rather than its mana cost."
+            ),
+        );
+        assert!(!kinds(&def).contains("keyword cost"), "{keyword}");
+    }
     // Nor does a spell with another quality: the instruction casts any card with the
     // keyword.
     let def = compile_def(

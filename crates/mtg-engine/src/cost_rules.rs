@@ -169,7 +169,10 @@ pub fn reduce_by(
             }
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
             // Only in a total cost being paid, never in a reduction.
-            ManaSymbol::Infinity | ManaSymbol::PhyrexianAny(..) | ManaSymbol::AnyType(..) => {}
+            ManaSymbol::Infinity
+            | ManaSymbol::PhyrexianAny(..)
+            | ManaSymbol::AnyType(..)
+            | ManaSymbol::AnyTypeColorless => {}
         }
     }
 }
@@ -282,7 +285,8 @@ fn payment_options(s: ManaSymbol) -> Option<(Vec<Half>, bool)> {
     Some(match s {
         ManaSymbol::Phyrexian(c) => (vec![Half::Color(c)], true),
         ManaSymbol::PhyrexianHybrid(..) => (halves(s)?.to_vec(), true),
-        // One mana of any type (as generic mana) or 2 life.
+        // One mana of any type (offered as "{1}"; paid as `ManaSymbol::AnyType`, which
+        // keeps its colors) or 2 life.
         ManaSymbol::PhyrexianAny(..) => (vec![Half::Generic(1)], true),
         _ => (halves(s)?.to_vec(), false),
     })
@@ -448,7 +452,15 @@ pub fn choose_payment_ways_for(
         if pick == 0 {
             out.push(s);
         } else if pick <= options.len() {
-            out.push(half_symbol(options.swap_remove(pick - 1)));
+            out.push(match s {
+                // One mana of any type: still a symbol of its colors, not generic mana
+                // (CR 609.4b), so delve, improvise and convoke pay it only as they would
+                // pay the printed symbol.
+                ManaSymbol::PhyrexianAny(a, b) | ManaSymbol::AnyType(a, b) => {
+                    ManaSymbol::AnyType(a, b)
+                }
+                _ => half_symbol(options.swap_remove(pick - 1)),
+            });
         } else if phyrexian {
             life += 2;
         } else {
@@ -684,24 +696,19 @@ pub fn spend_any_type(g: &Game, p: PlayerId, spell: ObjectId, cost: &mut Cost) {
 /// (and, if `any_type`, colorless too) to pay it: each such symbol can be paid with one
 /// mana of any type (CR 609.4b, 118.14), a Phyrexian one still with 2 life instead
 /// ([`ManaSymbol::PhyrexianAny`]), and one that `p` may pay with life rather than mana of
-/// its color still with that life ([`ManaSymbol::AnyType`]: the permission doesn't change
-/// the cost, CR 609.4b).
-pub fn pay_with_any_mana(g: &Game, p: PlayerId, cost: &mut Cost, any_type: bool) {
-    let life_for = crate::payment_rules::life_for_mana(g, p);
+/// its color still with that life ([`ManaSymbol::AnyType`]). The permission "doesn't change
+/// that cost" (CR 609.4b): no symbol becomes generic mana, so what pays only generic mana
+/// (delve, improvise, CR 702.66a, 702.126a) still can't pay it.
+pub fn pay_with_any_mana(_g: &Game, _p: PlayerId, cost: &mut Cost, any_type: bool) {
     let Some(m) = cost.mana.as_mut() else {
         return;
     };
     for s in m.symbols.iter_mut() {
-        if let Some(any) = s.paid_with_any_mana_by(&life_for) {
+        if let Some(any) = s.paid_with_any_mana_by() {
             *s = any;
         } else if any_type && matches!(s, ManaSymbol::Colorless) {
-            *s = ManaSymbol::Generic(1);
+            *s = ManaSymbol::AnyTypeColorless;
         }
-    }
-    let generic = m.generic_amount();
-    m.symbols.retain(|s| !matches!(s, ManaSymbol::Generic(_)));
-    if generic > 0 {
-        m.symbols.insert(0, ManaSymbol::Generic(generic));
     }
 }
 
