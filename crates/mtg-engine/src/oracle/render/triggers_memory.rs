@@ -6,6 +6,30 @@
 use super::*;
 
 impl Renderer<'_> {
+    /// [`TriggerCond::StateOf`]: "a creature has four or more fuse counters on it" (the
+    /// state a filter says, as a clause).
+    pub(crate) fn state_of_event(&mut self, f: &Filter) -> (String, String) {
+        let parts: Vec<Filter> = match f {
+            Filter::And(v) => v.clone(),
+            other => vec![other.clone()],
+        };
+        let (counts, rest): (Vec<Filter>, Vec<Filter>) = parts
+            .into_iter()
+            .partition(|x| matches!(x, Filter::CounterCount(Some(_), Cmp::Ge, _)));
+        if let [Filter::CounterCount(Some(k), Cmp::Ge, n)] = counts.as_slice() {
+            if let Value::Const(n) = n.as_ref() {
+                let noun = self.noun_det(&Filter::and(rest), super::nouns::Det::A);
+                let c = counter_name(k);
+                return (
+                    noun,
+                    format!("has {} or more {} on it", number_word(*n), plural(&c)),
+                );
+            }
+        }
+        let g = self.gap(format!("TriggerCond::StateOf({f:?})"));
+        (String::new(), g)
+    }
+
     /// The trigger event, if it's one this module words: (subject, verb phrase).
     pub(crate) fn triggers_memory_event(&mut self, t: &TriggerCond) -> Option<(String, String)> {
         let TriggerCond::Where { trigger, cond } = t else {

@@ -4724,6 +4724,12 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
+    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
+    /// matching the filter (one that says the state), and doesn't trigger again for that
+    /// permanent while that ability is waiting to be put on the stack or is on the stack.
+    /// Event object = the permanent.
+    StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),
     /// "Whenever a player loses the game".

@@ -1168,6 +1168,11 @@ impl Renderer<'_> {
                 let c = self.condition(c);
                 Ev::new("", c)
             }
+            // "Whenever a creature has four or more fuse counters on it" (CR 603.8).
+            TriggerCond::StateOf(f) => {
+                let (s, vp) = self.state_of_event(f);
+                Ev::new(s, vp)
+            }
             TriggerCond::ControlChanged(f) => {
                 let n = self.noun_det(f, Det::A);
                 Ev::new("you", format!("gain control of {n}"))

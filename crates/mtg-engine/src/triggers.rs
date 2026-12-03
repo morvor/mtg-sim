@@ -2645,6 +2645,58 @@ impl Game {
             }
         }
         self.pending_triggers.extend(found);
+        self.check_state_triggers_of_objects();
+    }
+
+    /// [`TriggerCond::StateOf`]: a state trigger for each permanent in the state (CR 603.8).
+    /// It triggers again for a permanent only once its ability for that permanent has left
+    /// the stack.
+    fn check_state_triggers_of_objects(&mut self) {
+        let mut found = Vec::new();
+        for (src, ctl, a) in self.current_trigger_sources() {
+            let AbilityKind::Triggered(t) = &a.kind else {
+                continue;
+            };
+            let TriggerCond::StateOf(f) = &t.trigger else {
+                continue;
+            };
+            let ctx = Ctx::new(Some(src), ctl);
+            let objs: Vec<ObjectId> = self.objects_matching(f, &ctx);
+            for o in objs {
+                let waiting = |e: &EventInfo| e.object == Some(o);
+                let pending =
+                    self.pending_triggers
+                        .iter()
+                        .chain(found.iter())
+                        .any(|p: &PendingTrigger| {
+                            p.source == src && p.ability.uid == a.uid && waiting(&p.event)
+                        });
+                let on_stack = self.stack.iter().any(|&id| {
+                    matches!(self.obj(id).stack.as_deref().map(|s| &s.kind),
+                        Some(StackKind::Triggered { source, ability })
+                            if *source == src && ability.uid == a.uid)
+                        && self.stack_ctx(id).event.as_ref().is_some_and(waiting)
+                });
+                if pending || on_stack {
+                    continue;
+                }
+                self.trigger_order += 1;
+                found.push(PendingTrigger {
+                    source: src,
+                    controller: ctl,
+                    ability: a.clone(),
+                    event: EventInfo {
+                        object: Some(o),
+                        ..Default::default()
+                    },
+                    source_lki: Some(Box::new(self.obj(src).chars.clone())),
+                    saved: None,
+                    body: None,
+                    order: self.trigger_order,
+                });
+            }
+        }
+        self.pending_triggers.extend(found);
     }
 
     /// Puts all waiting triggered abilities on the stack in APNAP order, each player
