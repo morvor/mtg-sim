@@ -50,7 +50,7 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Alternatives: Exchanging before modifiers would let a modifier change the exchanged number, against "seeing the results"; treating the exchange as changing the result only for the replacement's own purposes would leave roll triggers seeing the original number, but the exchanged number is what the roll's result is.
 - Why: The rulings put the decision after the results are seen, and a result "after these modifications" is the final one (provisional: the exchange is part of the replacement of the roll itself, so a judge could also put it before the 706.2 modifiers); the base value is a 7b characteristic (CR 208.4b).
 - Affects: Vedalken Squirrel-Whacker.
-- Code: `crates/mtg-engine/src/cards/vedalken_squirrel_whacker.rs`; `crates/mtg-engine/src/dice.rs` (`roll_dice`, the `dice_rolled` hook).
+- Code: `crates/mtg-engine/src/dice_exchange.rs` (`DiceStatic::ExchangeWithBasePT`); `crates/mtg-engine/src/dice.rs` (`roll_dice`).
 - Tests: `tests/cards/m_vedalken_squirrel_whacker.rs` (`modifiers_apply_first_and_results_can_be_impossible_numbers`, `the_new_base_power_is_a_base_value_modifications_still_apply`).
 
 ## linked-this-way-includes-copies: A card revealed by a copy of Priority Boarding's first ability is revealed "this way"

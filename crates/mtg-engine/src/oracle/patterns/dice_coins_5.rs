@@ -380,8 +380,8 @@ fn choose_a_source(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "dice coins 5: choose a source you control [and flip a coin]", priority: 100, parse: choose_a_source } }
 
 /// The results of "roll a six-sided die twice" as it enters.
-const FIRST_RESULT: Var = vars::USER + 43203;
-const SECOND_RESULT: Var = vars::USER + 43204;
+pub(crate) const FIRST_RESULT: Var = vars::USER + 43203;
+pub(crate) const SECOND_RESULT: Var = vars::USER + 43204;
 
 /// "roll a six-sided die", "roll a d6", optionally "twice": the kind of die and how many
 /// times it's rolled.

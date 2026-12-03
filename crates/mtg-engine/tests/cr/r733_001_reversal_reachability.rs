@@ -488,23 +488,10 @@ fn custom_rule(name: &str) -> CustomRule {
         "card:Butcher Orgg:divide combat damage among defending player and their creatures",
         "card:Cunning Giant:may assign its combat damage to a creature defending player controls",
         "card:Defensive Formation:you assign the combat damage of creatures attacking you",
-        "card:Loot, the Anomaly:assigns combat damage as though negative power were positive",
-        "card:Ogre Enforcer:lethal damage only from a single source",
-        "card:The Aetherspark:can't be attacked while attached to a creature",
-        "card:Zilortha, Strength Incarnate:lethal damage by power",
-        "card:Ghostly Flame:black and red sources of damage are colorless",
-        "card:Phyrexian Unlife:damage dealt to you as though its source had infect",
         "wither:all damage as though its source had wither",
         // Permanents and players: counters, loyalty, untapping, the legend rule, poison, the
         // monarch, losing for 0 life, radiation, extra turns.
         "card:Bewitching Leechcraft:remove a +1/+1 counter instead of untapping",
-        "card:Fear of Sleep Paralysis:stun counters can't be removed from opponents' permanents",
-        "card:Sanctum Lurker:planeswalkers you control survive 0 loyalty",
-        // Deification: damage removes one loyalty counter fewer (`loyalty_removed_by_damage`).
-        "card:Deification:damage can't remove the last loyalty counter",
-        // Vedalken Squirrel-Whacker: a die result exchanged with a base power or toughness
-        // (`dice_rolled`): no library.
-        "card:Vedalken Squirrel-Whacker:exchange a six-sided die result with base power or toughness",
         // North Star: how a spell's mana cost may be paid (`use_spend_permission`), the
         // permission used up as the cost is paid: no library.
         "card:North Star:for one spell this turn, spend mana as though any type for its mana cost",
@@ -515,9 +502,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "don't lose the game for having 0 or less life",
         "radiation: gain life rather than lose life",
         "skip extra turns",
-        // Keen-Eared Sentry: a venture that would exceed the limit doesn't happen
-        // (`kw::venture_prohibited`); venturing moves a marker, no library card.
-        "card:Keen-Eared Sentry:opponents venture at most once each turn",
         "opponents skip extra turns",
         // Bell Borca, Spectral Sergeant: notes a number for itself as a card is put into
         // exile (`kw/noted_info.rs`, on the zone-change event); it moves no card.
@@ -531,7 +515,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "opponents and their permanents targetable as though no hexproof",
         "opponents' creatures targetable as though no hexproof",
         "opponents' creatures targetable by any player as though no hexproof; their ward doesn't trigger",
-        "card:Wall of Shadows:can't be targeted by Wall-only spells or abilities",
         "card:Haakon, Stromgald Scourge:can't be cast from anywhere but your graveyard",
         "card:Mana Maze:can't cast spells sharing a color with the last spell",
         "card:Damping Engine:the player with the most permanents can't play lands or cast permanent spells",
@@ -548,7 +531,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "plot:the top card of your library has plot equal to its mana cost",
         "foretell:costs {1} less and can be done on any player's turn",
         "card:Trinisphere:spells cost at least three mana",
-        "card:Liesa, Shroud of Dusk:commander tax paid in life",
         "you may pay {0} rather than pay echo costs",
         // Mana: how it's spent, kept, or lost as steps end (mana burn's life loss).
         "spend mana as though any color",
@@ -559,7 +541,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "put this spell into its owner's hand instead of into a graveyard as it resolves",
         "exile this spell instead of putting it into a graveyard as it resolves; return it to its owner's hand at the beginning of the next end step",
         "plot:exile this spell instead of putting it into your graveyard as it resolves; it becomes plotted",
-        "card:Twinning Staff:copying a spell makes an additional copy",
         "villainous choice: opponents face it an additional time",
         "vote: you get an additional vote",
         "vote: you may vote an additional time",
@@ -573,8 +554,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "you may reveal the first card you draw each turn as you draw it",
         "card:Booby Trap:the chosen player reveals each card they draw",
         "you draw a card during each opponent's draw step",
-        // River Song: which card a draw takes (`draws_from_bottom`): the draw itself.
-        mtg_engine::cards::river_song::FROM_BOTTOM,
         "control opponents while searching",
         "spells and abilities your opponents control can't cause their controller to search their library",
         "spells and abilities your opponents control can't cause you to discard cards",
@@ -605,11 +584,9 @@ fn custom_rule(name: &str) -> CustomRule {
         "draft:reveal and note cards drafted this round",
         // Foretelling exiles a card from a hand (CR 702.143a).
         mtg_engine::kw::foretell::FIRST_EACH_TURN_FREE,
-        // Countering a spell (on resolution, never in a payment) exiles it and may cast it
-        // (`cards/guile.rs`); skipping a turn as it would begin (`cards/time_vault.rs`);
+        // Skipping a turn as it would begin (`cards/time_vault.rs`);
         // a static ability's effect lingering after its source leaves
         // (`cards/titanias_song.rs`): no library.
-        "card:Guile:countering a spell exiles it instead",
         "card:Time Vault:skip a turn you would begin while it's tapped",
         "card:Titania's Song:the effect continues until end of turn after it leaves",
         // Bamboozling Beeble: the player's next die roll has one more die, its controller
@@ -917,6 +894,7 @@ fn effect_now(e: &Effect, now: &mut Now) {
         // effects that change things later (whose abilities and costs the scan finds on
         // their own).
         Effect::Noop
+        | Effect::ResolvesDespiteIllegalTargets
         | Effect::AddToPlayerTally { .. }
         | Effect::RepeatThisProcess
         | Effect::StoreValue { .. }
@@ -1361,7 +1339,13 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
             | ReplaceableAction::Learn => (Reach::Library, None),
             ReplaceableAction::Proliferate => when(Ev::Proliferate),
         },
-        ReplacementEvent::Countered(_) => when(Ev::Countered),
+        ReplacementEvent::Countered { .. } => when(Ev::Countered),
+        // "If a spell or ability that targets that creature would cause a source to deal
+        // damage to that creature": damage to a permanent.
+        ReplacementEvent::DamageCausedByTargeting(_) => when(Ev::DamageToPermanent),
+        // Copying a spell touches no library (and a copy made in the middle of a payment is
+        // a triggered ability's, on the stack).
+        ReplacementEvent::CopySpell(_) => (Reach::Never, None),
         // Losing for 0 life or an empty library is a state-based action, not checked in the
         // middle of a payment; an effect's loss is [`Ev::LoseGame`].
         ReplacementEvent::LoseGame(_) => when(Ev::LoseGame),

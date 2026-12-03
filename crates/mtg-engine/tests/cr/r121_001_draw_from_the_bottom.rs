@@ -1,7 +1,7 @@
 //! CR 121.1, 121.2: a player who draws "from the bottom of [their] library rather than the
-//! top" (River Song's rule, the `draws_from_bottom` hook): each draw takes the bottom card
-//! and is still a draw. Tested with a custom permanent carrying River Song's marker until
-//! the card itself is supported.
+//! top" (River Song's rule, `GameRule::DrawFromBottom`): each draw takes the bottom card
+//! and is still a draw. Tested with a custom permanent carrying that static ability (River
+//! Song itself: `tests/cards/m_river_song.rs`).
 
 use super::r600_common::CB;
 use mtg_engine::object::Zone;
@@ -10,14 +10,16 @@ use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-const FROM_BOTTOM: &str = mtg_engine::cards::river_song::FROM_BOTTOM;
+use mtg_engine::ability::*;
 
 /// A permanent with "You draw cards from the bottom of your library rather than the top."
 fn reverser(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let def = CB::new("Reverser")
         .creature(1, 1)
-        .ability(mtg_engine::cards::marker(
-            FROM_BOTTOM,
+        .ability(AbilityDef::new(
+            AbilityKind::Static(StaticAbility::new(StaticEffect::Rule(
+                GameRule::DrawFromBottom(PlayerFilter::You),
+            ))),
             "You draw cards from the bottom of your library rather than the top.",
         ))
         .build();

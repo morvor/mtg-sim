@@ -81,6 +81,14 @@ pub struct ZoneState {
     /// CR 615.8: "the next instance of damage").
     #[serde(skip)]
     pub damage_batch_uses: Option<Vec<u32>>,
+    /// While the results of damage events dealt at the same time are being applied (see
+    /// [`Game::deal_damage_batch`]): the players that damage is dealt to as though its
+    /// source had infect (`game_rules::damage_as_though_infect`), determined once, before
+    /// any of it is dealt, so that one of them bringing a life total to 0 or less doesn't
+    /// change how the rest is dealt (register
+    /// `as-though-infect-checked-once-for-simultaneous-damage`).
+    #[serde(skip)]
+    pub damage_batch_as_infect: Option<Vec<PlayerId>>,
     /// The zone moves of the state-based actions being performed while replaced losses of
     /// the game are applied (CR 704.3; see [`contradictory_moves`]).
     #[serde(skip)]

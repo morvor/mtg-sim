@@ -1,4 +1,4 @@
-//! Deification (hand-written loyalty replacement, `src/cards/deification.rs`; its type
+//! Deification (compiled; was a hand-written loyalty replacement; its type
 //! choice and hexproof compile).
 
 use mtg_engine::keywords::KeywordKind;

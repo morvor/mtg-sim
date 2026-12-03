@@ -1,4 +1,4 @@
-//! Wall of Shadows (hand-written, `src/cards/wall_of_shadows.rs`).
+//! Wall of Shadows (compiled; was hand-written).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -46,4 +46,16 @@ fn a_modal_spell_with_another_mode_can_target_it() {
     t.cast(P0, charm).modes(&[0]).target(ws).go();
     t.resolve();
     assert!(!t.on_battlefield(ws));
+}
+
+#[test]
+fn damage_from_the_creature_it_blocks_is_prevented() {
+    cr!("615.1a", "510.2");
+    let mut t = TestGame::new(2);
+    let ws = t.battlefield(P1, "Wall of Shadows");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.set_step(P0, mtg_engine::turn::Step::BeginningOfCombat);
+    t.attack(&[(giant, Entity::Player(P1))], &[(ws, giant)]);
+    assert!(t.on_battlefield(ws));
+    assert_eq!(t.obj_now(ws).damage, 0);
 }

@@ -625,6 +625,9 @@ pub struct ActiveStatics {
     pub play_permissions: Vec<(ObjectId, PlayerId, PlayPermission, Option<SmolStr>, u16)>,
     pub flash_permissions: Vec<(ObjectId, PlayerId, PlayerRel, Filter)>,
     pub customs: Vec<(ObjectId, PlayerId, SmolStr)>,
+    /// The active rule-modifying effects ([`crate::ability::GameRule`]): static abilities'
+    /// and resolved effects' (see `game_rules.rs`).
+    pub rules: Vec<crate::game_rules::ActiveRule>,
     pub other: Vec<(ObjectId, PlayerId, StaticEffect)>,
     /// Timestamps of `other` entries (by index) that differ from their source's: a Room
     /// door's abilities, unlocked after it entered (`rooms::door_timestamp`).

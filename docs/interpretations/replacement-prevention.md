@@ -292,6 +292,30 @@ index: `docs/INTERPRETATIONS.md`.
 - Code: `crates/mtg-engine/src/oracle/patterns/prevented_this_way_delayed.rs`; `crates/mtg-engine/src/kw/damage_prevented_this_way.rs` (`DAMAGE_PREVENTED_THIS_WAY`).
 - Tests: `tests/cards/prevented_this_way_one_delayed_trigger.rs` (`sacred_boon_one_delayed_trigger_puts_every_counter_at_once`, `sacred_boon_with_nothing_prevented_puts_no_counter`, `scars_of_the_veteran_one_delayed_trigger_for_two_preventions`).
 
+## single-source-lethal-damage-from-this-turns-damage: "Lethal damage dealt by a single source is marked on it" is read from the damage each source dealt it this turn
+- Kind: interpretation
+- Status: provisional
+- Rules: Ogre Enforcer: "Ogre Enforcer can't be destroyed by lethal damage unless lethal damage dealt by a single source is marked on it." / 120.6 "Damage marked on a creature remains until the cleanup step, even if that permanent stops being a creature. ... All damage marked on a permanent is removed when it regenerates (see rule 701.19, “Regenerate”) and during the cleanup step (see rule 514.2)." / 704.5g "If a creature has toughness greater than 0, it has damage marked on it, and the total damage marked on it is greater than or equal to its toughness, that creature has been dealt lethal damage and is destroyed. ..." / ruling (2004-10-04): "The check for nonlethal damage is done on a per-source basis. So each source’s damage is checked independently and it is not possible to team up sources (such as creatures) in order to kill it."
+- Question: The engine marks damage on a permanent as one number. How much of it was "dealt by a single source"? Damage dealt before the creature had the ability, damage partly removed, and damage kept past a cleanup step (an exception to 514.2) aren't covered by the ruling.
+- Decision: The damage marked from each source is the damage that source dealt the creature (this object, CR 400.7) this turn, from the turn's damage events, whether or not it had the ability then; no source's share is more than the damage still marked on it (regeneration removes all of it). The removal isn't placed among the turn's damage events, so after a regeneration (or an umbra armor shield) a source that dealt damage both before and after it counts all of it, up to the damage marked. Damage kept from earlier turns by "damage isn't removed during cleanup steps" isn't attributed to any source, so it never makes lethal damage from a single source.
+- Alternatives: Count only damage dealt while the creature had the ability (the earlier hand-written implementation); keep a per-source record of marked damage on every permanent, carried across turns with the damage and cleared with it (exact after a regeneration too).
+- Why: What's marked is what was dealt since the last cleanup step (120.6, 514.2), whoever controlled the ability then; a per-source record across turns would be needed only for the rare combination with an exception to 514.2. The inexact count after a regeneration is accepted for the same reason: it needs the creature to regenerate from another destruction and one source to deal it damage both before and after, in one turn.
+- Affects: Ogre Enforcer (`GameRule::LethalDamageOnlyFromOneSource`).
+- Code: `crates/mtg-engine/src/game_rules.rs` (`survives_lethal_damage`); `crates/mtg-engine/src/sba.rs`.
+- Tests: `tests/cards/m_ogre_enforcer.rs` (`one_sources_first_strike_and_regular_damage_add_up`).
+
+## as-though-infect-checked-once-for-simultaneous-damage: "As long as you have 0 or less life, all damage is dealt to you as though its source had infect" looks at the life total before simultaneous damage
+- Kind: interpretation
+- Status: provisional
+- Rules: Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as though its source had infect." / 510.2 "Second, all combat damage that’s been assigned is dealt simultaneously. ..." / 120.3b "Damage dealt to a player by a source with infect causes that source’s controller to give the player that many poison counters." / ruling (2011-06-01): "Phyrexian Unlife won’t affect damage that reduces your life total from a positive number to 0 or less. For example, if you’re at 3 life and are dealt 5 damage, you’ll end up at -2 life. The next time you’re dealt damage, it will be dealt as though its source had infect."
+- Question: The ruling covers one source's damage. When several sources deal damage to the player at the same time (combat damage, or one spell's damage from several sources) and the first of them brings the life total to 0 or less, is the rest dealt as though it had infect?
+- Decision: No: damage dealt simultaneously is dealt at once, so the condition is checked against the life total before it: the players it applies to are determined once for all the damage of one damage event (`Game::deal_damage_batch`), before any of it is dealt, however many sources and recipients it has. All of it causes life loss; damage dealt later is dealt as though its source had infect.
+- Alternatives: Check the life total before each source's damage in turn (the earlier hand-written implementation), giving poison counters for the later sources' simultaneous damage.
+- Why: 510.2 deals all combat damage simultaneously, and the ruling says it's "the next time you're dealt damage" after reaching 0 or less that is dealt as though its source had infect.
+- Affects: Phyrexian Unlife (`GameRule::DamageAsThoughInfect` with a condition).
+- Code: `crates/mtg-engine/src/game_rules.rs` (`damage_as_though_infect`); `crates/mtg-engine/src/actions.rs` (`deal_damage_batch`, `perform_damage`); `crates/mtg-engine/src/zones.rs` (`ZoneState::damage_batch_as_infect`); `crates/mtg-engine/src/layers.rs` (`collect_statics`).
+- Tests: `tests/cards/m_phyrexian_unlife.rs` (`simultaneous_combat_damage_from_positive_life_is_all_dealt_normally`: three attackers, the first bringing the life total from 1 to -1).
+
 ## ability-damage-cant-be-prevented-while-it-resolves: "The damage can't be prevented" after a permanent's ability deals damage is about that damage only
 - Kind: interpretation
 - Status: decided

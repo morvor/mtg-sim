@@ -273,6 +273,10 @@ pub enum DiceStatic {
     FirstFlipsWin { who: PlayerRel },
     /// An optional modifier of die rolls (CR 706.2a).
     Modifier(DieModifier),
+    /// "If you would roll one or more six-sided dice, instead roll them and you may
+    /// exchange one result with ~'s base power or base toughness." (Vedalken
+    /// Squirrel-Whacker): see `dice_exchange.rs`. `sides`: only rolls of such dice.
+    ExchangeWithBasePT { who: PlayerRel, sides: u32 },
 }
 
 /// An optional modifier of die rolls, possibly with a cost (CR 706.2a).
@@ -330,7 +334,7 @@ fn coin(g: &mut Game) -> bool {
 }
 
 /// Static abilities about coins and dice, with their sources and controllers.
-fn statics(g: &Game) -> Vec<(ObjectId, PlayerId, usize, DiceStatic)> {
+pub(crate) fn statics(g: &Game) -> Vec<(ObjectId, PlayerId, usize, DiceStatic)> {
     let mut out = Vec::new();
     let mut idx: BTreeMap<ObjectId, usize> = BTreeMap::new();
     for (src, ctl, e) in &g.statics.other {
@@ -343,7 +347,7 @@ fn statics(g: &Game) -> Vec<(ObjectId, PlayerId, usize, DiceStatic)> {
     out
 }
 
-fn applies_to(g: &Game, rel: PlayerRel, controller: PlayerId, p: PlayerId) -> bool {
+pub(crate) fn applies_to(g: &Game, rel: PlayerRel, controller: PlayerId, p: PlayerId) -> bool {
     g.player_rel_matches(rel, p, &Ctx::new(None, controller))
 }
 
@@ -496,7 +500,7 @@ pub fn roll_dice(
     }
     apply_modifiers(g, p, &mut dice, source, false);
     // Rules that change the results once they're known (after the modifiers).
-    crate::kw::dice_rolled(g, p, &mut dice, bonus, source);
+    crate::dice_exchange::apply(g, p, &mut dice, bonus);
     for d in &dice {
         g.emit(Event::DieRolled {
             player: p,

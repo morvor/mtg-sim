@@ -1,7 +1,9 @@
-//! Autumn's Veil (hand-written, `src/cards/autumns_veil.rs`).
+//! Autumn's Veil (compiled; was hand-written): a rule for the rest of the turn
+//! (`GameRule::CantBeCounteredBy`) and a targeting restriction.
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
+use mtg_engine::turn::Step;
 
 #[test]
 fn spells_you_control_cant_be_countered_by_blue_spells() {
@@ -54,4 +56,85 @@ fn creatures_you_control_cant_be_targeted_by_black_spells() {
     t.lands(P1, "Swamp", 2);
     let blade = t.hand(P1, "Doom Blade");
     assert!(t.cast(P1, blade).target(bear).try_go().is_err());
+}
+
+#[test]
+fn the_rule_ends_with_the_turn() {
+    cr!("701.6a", "611.2a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 1);
+    let veil = t.hand(P0, "Autumn's Veil");
+    t.cast(P0, veil).go();
+    t.resolve();
+    t.advance_to(P1, Step::Upkeep);
+    // On the next turn a blue spell counters it.
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.g.turn.priority = Some(P0);
+    let spell = t.cast(P0, bolt).target(P1).go();
+    t.lands(P1, "Island", 2);
+    let cs = t.hand(P1, "Counterspell");
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, cs).target(spell).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20);
+}
+
+#[test]
+fn spells_and_creatures_you_control_only_later_in_the_turn_are_covered() {
+    cr!("701.6a", "115.4", "611.2c");
+    ruling!(
+        "Autumn's Veil",
+        "affects any spells and creatures you happen to control"
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 1);
+    let veil = t.hand(P0, "Autumn's Veil");
+    t.cast(P0, veil).go();
+    t.resolve();
+    // A creature that wasn't on the battlefield as it resolved can't be the target of a
+    // black spell (it's the only creature: no legal target) ...
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P1, "Swamp", 2);
+    let blade = t.hand(P1, "Doom Blade");
+    t.g.turn.priority = Some(P1);
+    assert!(t.cast(P1, blade).target(bear).try_go().is_err());
+    // (one P1 controls can be).
+    let theirs = t.battlefield(P1, "Grizzly Bears");
+    t.cast(P1, blade).target(theirs).go();
+    t.resolve();
+    assert!(!t.on_battlefield(theirs));
+    // ... and a spell cast afterwards can't be countered by a blue spell.
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.g.turn.priority = Some(P0);
+    let spell = t.cast(P0, bolt).target(P1).go();
+    t.lands(P1, "Island", 2);
+    let cs = t.hand(P1, "Counterspell");
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, cs).target(spell).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 17);
+    assert!(t.on_battlefield(bear));
+}
+
+#[test]
+fn opponents_spells_can_still_be_countered() {
+    cr!("701.6a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 1);
+    let veil = t.hand(P0, "Autumn's Veil");
+    t.cast(P0, veil).go();
+    t.resolve();
+    // P1's spell isn't one P0 controls: P0's Counterspell counters it.
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    t.g.turn.priority = Some(P1);
+    let spell = t.cast(P1, bolt).target(P0).go();
+    t.lands(P0, "Island", 2);
+    let cs = t.hand(P0, "Counterspell");
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, cs).target(spell).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
 }

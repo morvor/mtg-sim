@@ -159,8 +159,8 @@ impl Game {
                 if t <= 0 {
                     to_graveyard.push(id); // 704.5f
                 } else if o.damage > 0
-                    && o.damage as i32 >= crate::kw::lethal_damage_basis(self, id)
-                    && !crate::kw::survives_lethal_damage(self, id)
+                    && o.damage as i32 >= crate::game_rules::lethal_damage_basis(self, id)
+                    && !crate::game_rules::survives_lethal_damage(self, id)
                 {
                     to_destroy.push(id); // 704.5g
                 } else if o.deathtouch_damage {
@@ -169,7 +169,7 @@ impl Game {
             }
             if o.is(CardType::Planeswalker)
                 && o.loyalty() <= 0
-                && !crate::kw::keeps_zero_loyalty_planeswalker(self, id)
+                && !crate::game_rules::keeps_zero_loyalty_planeswalker(self, id)
             {
                 to_graveyard.push(id); // 704.5i
             }
@@ -274,8 +274,19 @@ impl Game {
                     // unattached (704.5p), then is put into its owner's graveyard (704.5m).
                     Some(_) if o.is_creature() || o.is(CardType::Battle) => unattach.push(id),
                     Some(t) => {
-                        if !crate::attach::legal_attachment(self, id, t) {
+                        if !crate::attach::legal_aura_attachment(self, id, t) {
                             to_graveyard.push(id);
+                        } else if !crate::attach::legal_attachment(self, id, t)
+                            && t.object()
+                                .is_none_or(|h| self.obj(h).zone == Zone::Battlefield)
+                        {
+                            // 704.5n: an Aura that's also an Equipment or Fortification,
+                            // attached to a player or a permanent it can't equip or fortify,
+                            // becomes unattached (then 704.5m puts it into the graveyard).
+                            // Not one attached to a card in another zone its enchant ability
+                            // names (Animate Dead): that isn't a permanent (register
+                            // `aura-equipment-legal-as-each-subtype`).
+                            unattach.push(id);
                         }
                     }
                 }

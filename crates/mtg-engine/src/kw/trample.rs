@@ -44,15 +44,15 @@ pub fn lethal_damage(
     pending: &[(ObjectId, Entity, u32)],
 ) -> u32 {
     let e = Entity::Object(creature);
-    let deathtouch_pending = pending.iter().any(|(s, r, n)| {
-        *r == e && *n > 0 && g.obj(*s).has_keyword(KeywordKind::Deathtouch)
-    });
+    let deathtouch_pending = pending
+        .iter()
+        .any(|(s, r, n)| *r == e && *n > 0 && g.obj(*s).has_keyword(KeywordKind::Deathtouch));
     if deathtouch_pending {
         return 0;
     }
     let base = crate::combat::lethal_damage(g, source, creature);
     let o = g.obj(creature);
-    let left = (crate::kw::lethal_damage_basis(g, creature)
+    let left = (crate::game_rules::lethal_damage_basis(g, creature)
         - o.damage as i32
         - pending_to(pending, e) as i32)
         .max(0) as u32;

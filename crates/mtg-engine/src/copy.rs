@@ -30,10 +30,32 @@ pub fn additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) ->
 }
 
 fn make_additional_copies(g: &mut Game, spell: ObjectId, controller: PlayerId) -> Vec<ObjectId> {
-    let n = crate::kw::additional_spell_copies(g, controller);
+    let n = additional_spell_copies(g, controller);
     (0..n)
         .filter_map(|_| copy_spell(g, spell, controller, true))
         .collect()
+}
+
+/// How many additional copies `controller` makes each time they copy a spell: the sum of
+/// the active replacement effects "If you would copy a spell one or more times, instead
+/// copy it that many times plus an additional time" (`ReplacementEvent::CopySpell` with
+/// `ReplacementAction::Add`, CR 614.1a; each applies, CR 614.5).
+fn additional_spell_copies(g: &Game, controller: PlayerId) -> u32 {
+    use crate::ability::{ReplacementAction, ReplacementEvent};
+    g.statics
+        .replacements
+        .iter()
+        .filter_map(|(s, c, _, a, d)| match (&d.event, &d.action) {
+            (ReplacementEvent::CopySpell(who), ReplacementAction::Add(v)) => {
+                let ctx = crate::eval::Ctx::new(Some(*s), *c);
+                g.player_filter_matches(who, controller, &ctx).then(|| {
+                    crate::structure::record(a, &g.obj(*s).chars.name, "static");
+                    g.eval_value(v, &ctx).max(0) as u32
+                })
+            }
+            _ => None,
+        })
+        .sum()
 }
 
 /// Opens a copy event for an instruction performed for each of several objects that

@@ -542,27 +542,31 @@ impl Renderer<'_> {
                     &format!("activate an ability of {n}"),
                 )
             }
-            // "you've activated a loyalty ability" (CR 606.3).
+            // "you've activated a loyalty ability" (CR 606.3), "you didn't activate a loyalty
+            // ability of a planeswalker this turn" (The Chain Veil).
             TriggerCond::Where { trigger, cond }
                 if !amount
                     && matches!(
                         trigger.as_ref(),
                         TriggerCond::AbilityActivated {
-                            source: Filter::Any,
                             include_mana: false,
                             ..
                         }
                     )
                     && matches!(cond, Condition::SelMatches(Sel::TriggerSpell, Filter::Custom(n)) if n == "loyalty ability") =>
             {
-                let TriggerCond::AbilityActivated { who, .. } = trigger.as_ref() else {
+                let TriggerCond::AbilityActivated { who, source, .. } = trigger.as_ref() else {
                     return None;
+                };
+                let of = match source {
+                    Filter::Any => String::new(),
+                    f => format!(" of {}", self.noun_det(f, Det::A)),
                 };
                 player_event(
                     self,
                     *who,
-                    "activated a loyalty ability",
-                    "activate a loyalty ability",
+                    &format!("activated a loyalty ability{of}"),
+                    &format!("activate a loyalty ability{of}"),
                 )
             }
             TriggerCond::IsDealtDamage {

@@ -1,4 +1,4 @@
-//! Zilortha, Strength Incarnate (hand-written, `src/cards/zilortha_strength_incarnate.rs`):
+//! Zilortha, Strength Incarnate (compiled; was hand-written):
 //! lethal damage dealt to creatures its controller controls is determined by their power.
 
 use mtg_engine::testing::*;
