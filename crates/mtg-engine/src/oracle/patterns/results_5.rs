@@ -424,7 +424,8 @@ fn if_you_gain_control_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> 
 inventory::submit! { FollowupPattern { name: "results 5: if you gain control of a creature this way", priority: 0, apply: if_you_gain_control_this_way } }
 
 /// "For each [kind] counter you put on a [noun] this way, remove a [kind] counter from that
-/// [noun] at the beginning of the next cleanup step." after "distribute ... counters".
+/// [noun] at the beginning of the next cleanup step [end step]." after "distribute ...
+/// counters".
 fn for_each_counter_put_this_way(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let l = end(l);
     let Some(r) = l.strip_prefix("for each ") else {
@@ -439,8 +440,20 @@ fn for_each_counter_put_this_way(l: &str, prev: &mut Effect, _b: &mut Builder) -
     let Some(noun) = noun.strip_prefix("a ").or_else(|| noun.strip_prefix("an ")) else {
         return false;
     };
-    let expected = format!("{kind} counter from that {noun} at the beginning of the next cleanup step");
-    if r != expected || noun.contains(' ') {
+    // "at the beginning of the next cleanup step" (Bounty of the Hunt), "... end step"
+    // (Shambling Swarm).
+    let Some(step) = [
+        ("cleanup step", TriggerStep::Cleanup),
+        ("end step", TriggerStep::End),
+    ]
+    .into_iter()
+    .find_map(|(w, s)| {
+        (r == format!("{kind} counter from that {noun} at the beginning of the next {w}"))
+            .then_some(s)
+    }) else {
+        return false;
+    };
+    if noun.contains(' ') {
         return false;
     }
     let divided = format!("{prev:?}");
@@ -450,7 +463,7 @@ fn for_each_counter_put_this_way(l: &str, prev: &mut Effect, _b: &mut Builder) -
     }
     let delayed = Effect::DelayedTrigger {
         trigger: TriggerCond::BeginningOf {
-            step: TriggerStep::Cleanup,
+            step,
             whose: PlayerRel::Any,
         },
         body: Box::new(Body {
