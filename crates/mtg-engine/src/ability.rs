@@ -2560,6 +2560,9 @@ pub enum Modification {
     /// "is every creature type" (changeling, CR 702.73).
     AllCreatureTypes,
     RemoveAllCreatureTypes,
+    /// "has the creature types of [object]" (Duplicant): its creature types are replaced
+    /// by those the selected object has now (every creature type if it has them all).
+    CreatureTypesOf(Box<Sel>),
     /// Lands become a basic land type, losing other land types (CR 305.7).
     SetBasicLandType(Vec<Subtype>),
     /// "is the chosen type in addition to its other types": adds the creature type or
@@ -2692,6 +2695,7 @@ impl Modification {
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
+            | CreatureTypesOf(_)
             | SetBasicLandType(_)
             | AddChosenType
             | SetChosenBasicLandType => Layer::L4Type,

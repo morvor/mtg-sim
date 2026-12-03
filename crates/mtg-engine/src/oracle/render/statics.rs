@@ -177,6 +177,11 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn static_ability_conditioned(&mut self, s: &StaticAbility) -> String {
+        // Duplicant's "has the power, toughness, and creature types of the last creature
+        // card exiled with it" (`last_exiled_terms.rs`).
+        if let Some(l) = self.last_exiled_static(s) {
+            return l;
+        }
         // "Cast this spell only during combat": no player can cast it unless (CR 601.3).
         if let (
             Some(Condition::Not(c)),

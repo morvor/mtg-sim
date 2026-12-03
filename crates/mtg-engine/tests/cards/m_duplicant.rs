@@ -1,4 +1,5 @@
-//! Duplicant (hand-written, `src/cards/duplicant.rs`).
+//! Duplicant (formerly hand-written; compiled by
+//! `src/oracle/patterns/last_exiled_characteristics.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -55,4 +56,33 @@ fn without_an_exiled_creature_card_it_is_a_two_four_shapeshifter() {
     let o = t.obj_now(dup);
     assert!(o.chars.has_subtype("Shapeshifter"));
     assert!(!o.chars.has_subtype("Bear"));
+}
+
+#[test]
+fn it_has_the_characteristics_of_the_last_creature_card_exiled_with_it() {
+    cr!("607.2a", "613.4b");
+    // Panharmonicon makes the imprint ability trigger twice: the second card exiled is
+    // the one it copies, and once that card leaves exile, the first one again.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Panharmonicon");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.answer_targets(P0, &[bears.into()]);
+    t.answer_targets(P0, &[wurm.into()]);
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    let dup = t.enter(P0, "Duplicant");
+    t.resolve_all();
+    assert!(t.in_exile("Craw Wurm") && t.in_exile("Grizzly Bears"));
+    // The trigger targeting the Wurm was put on the stack last and resolved first: the
+    // Bears were exiled last.
+    assert_eq!(t.pt(dup), (2, 2));
+    assert!(t.obj_now(dup).chars.has_subtype("Bear"));
+    assert!(!t.obj_now(dup).chars.has_subtype("Wurm"));
+    let exiled = t.g.current(bears);
+    t.g.move_object(exiled, mtg_engine::object::Zone::Graveyard(P1), mtg_engine::events::MoveCause::Effect, None);
+    t.g.recompute();
+    assert_eq!(t.pt(dup), (6, 4));
+    assert!(t.obj_now(dup).chars.has_subtype("Wurm"));
+    assert!(t.obj_now(dup).chars.has_subtype("Shapeshifter"));
 }

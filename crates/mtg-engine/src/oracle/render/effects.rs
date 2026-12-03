@@ -9143,6 +9143,10 @@ impl Renderer<'_> {
                 Modification::RemoveAllCreatureTypes => {
                     parts.push("loses all creature types".into())
                 }
+                Modification::CreatureTypesOf(sel) => {
+                    let w = self.sel(sel, Case::Obj);
+                    parts.push(format!("has the creature types of {w}"))
+                }
                 Modification::SetBasicLandType(s) => {
                     becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
                     becomes.land_type = true;

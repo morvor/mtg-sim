@@ -49,6 +49,7 @@ mod history_last;
 mod history_values;
 mod joined_lines;
 mod keywords;
+mod last_exiled_terms;
 mod library_top;
 mod life_for_each;
 mod linked_terms;

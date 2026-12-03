@@ -2151,6 +2151,20 @@ pub fn apply_mod(
             c.subtypes.retain(|s| !is_creature_type(s));
             c.all_creature_types = false;
         }
+        // "has the creature types of the last creature card exiled with it" (Duplicant):
+        // those the object has now; with none selected, nothing changes.
+        Modification::CreatureTypesOf(sel) => {
+            if let Some(t) = g.eval_sel_objects(sel, ctx).first() {
+                let from = &g.obj(*t).chars;
+                c.subtypes.retain(|s| !is_creature_type(s));
+                for s in from.subtypes.iter().filter(|s| is_creature_type(s)) {
+                    if !c.subtypes.contains(s) {
+                        c.subtypes.push(s.clone());
+                    }
+                }
+                c.all_creature_types = from.all_creature_types;
+            }
+        }
         Modification::SetBasicLandType(ts) => {
             // CR 305.7: loses all land types and abilities from its rules text, gains the
             // basic land type(s) and their intrinsic mana abilities.

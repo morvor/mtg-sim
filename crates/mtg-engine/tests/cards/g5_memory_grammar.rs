@@ -35,3 +35,20 @@ fn attach_it_to_a_player_as_it_transforms() {
     let s = format!("{a:?}");
     assert!(s.contains("Transforms") && s.contains("Attach"), "{s}");
 }
+
+#[test]
+fn characteristics_of_the_last_card_exiled_with_it() {
+    let a = compile(
+        "As long as a card exiled with ~ is a creature card, ~ has the power and toughness of the last creature card exiled with it.",
+        "Artifact Creature — Golem",
+    )
+    .expect("compiles");
+    let s = format!("{a:?}");
+    assert!(s.contains("SetPT") && s.contains("Last") && !s.contains("CreatureTypesOf"), "{s}");
+    // A quality the engine doesn't take ("colors") isn't accepted.
+    assert!(compile(
+        "~ has the colors of the last creature card exiled with it.",
+        "Artifact Creature — Golem",
+    )
+    .is_err());
+}
