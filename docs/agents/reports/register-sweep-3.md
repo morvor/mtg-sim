@@ -404,7 +404,7 @@ provisional).
   triggers after Ashnod's Altar), (B) the replacement effect's own ability causes it (609.1, Cosi's
   Trickster's ruling; every case above triggers).
 
-A fifth, `enters-with-one-hexproof-counter-for-any-hexproof-ability` (Indominus Rex, Alpha's one
+Another, `enters-with-one-hexproof-counter-for-any-hexproof-ability` (Indominus Rex, Alpha's one
 hexproof counter for any hexproof variant), was registered while gaps-fixes-2 hadn't landed and
 dropped when it did: gaps-fixes-2 changed the engine to a counter of each variant and registered
 that as `keyword-counter-of-each-variant` (Part 1, item 4).
@@ -454,8 +454,8 @@ P1 splitting its lands before P2 decides: Rootweaver Druid's opponents in turn).
 `a_replacement_effects_modified_event_is_caused_by_a_spell_or_ability_only_if_one_is_resolving`
 (`tests/cards/register_sweep_3.rs`, pinning the fifth entry) and extended none of the others.
 
-**Remaining**: Krenko's Buzzcrusher, where two entries conflict, and the 42 provisional entries
-and the deviations await the user. Five entries added since register-sweep-2's Part 2 name no
+**Remaining**: Krenko's Buzzcrusher, where two entries conflict, and the provisional entries (45
+after merging compile-manual-combat) and the deviations await the user. Five entries added since register-sweep-2's Part 2 name no
 decider (docs/DECISIONS.md, "Naming no decider": `power-value-capped`,
 `ability-damage-cant-be-prevented-while-it-resolves`, `state-trigger-for-each-object`,
 `with-this-ability-is-this-objects-ability`, `shuffle-into-owners-library-by-the-instructions-player`),
@@ -486,6 +486,153 @@ the brief of gaps-fixes-3 included), on the merged code:
   the cleanup step's removal of "this turn" delayed abilities each reverted, their three tests
   fail; with `kw/cycled_event.rs` as before, the Abandoned Sarcophagus test fails (the custom card
   goes to the graveyard).
+
+## Review (Dec 3)
+
+What the review checked: the scope (`7374482` is the last first-parent commit before Dec 2 18:00,
+at Nov 22 05:45, `ef540ad` at 18:01 the next; `git diff --stat 7374482` on the five sources lists the
+22 files the report names); every new entry's CR quotes and every ruling of every card it names, by
+script against data/ (all verbatim, with their dates: 17, 13, 27 and 5 rulings, and 71 for the
+review's entry); whether a rule, a ruling or a standing policy settles any of them; every new and
+changed test's citations; the three engine fixes against the CR text, and their tests by reverting
+them; the report's counts (its 110 bold tags match its parts: 4, 26, 31, 10, 39); and a sample of
+the "none" and "cited" outcomes against their passages:
+
+- compile-manual-grammar, "defending player" in a continuous effect on an attacking creature
+  (Snowblind) → none: CR 508.5 ("... or a spell or ability refers to both an attacking creature and a
+  defending player, then unless otherwise specified, the defending player it’s referring to is the
+  player that creature is attacking ...") settles it, and `Game::defending_player_for` reads the
+  affected creature's. Holds.
+- compile-manual-triggers-memory, Psychic Battle's own target changes reporting nothing → cited
+  `choosing-targets-includes-changing-them`: the quiet changes skip only the "targets changed" report
+  (`kw/put_onto_stack.rs`, `report_new_targets`); `target_rules::change_targets_among` emits
+  `Event::BecameTarget` either way, so "becomes the target" abilities still see them. Holds.
+- compile-manual-triggers-memory, Lodestone Bauble's default player → cited
+  `player-chosen-before-targets` (decided; its Decision states the default; two tests in
+  `tests/cards/m_lodestone_bauble.rs`). Holds.
+- compile-manual-rule-statics, Island Sanctuary's "you can't be attacked except by creatures with
+  flying and/or islandwalk" compiled as "creatures without flying or islandwalk can't attack you" →
+  none: the same attacks are allowed (neither covers planeswalkers or battles). Holds.
+- judge-audit-2, m-127 → none: The Book of Vile Darkness's Oracle text gives Vecna "all triggered
+  abilities of the exiled cards", the Book's own included; its ruling "In the vast majority of
+  cases, Vecna will gain the triggered ability printed on Hand of Vecna and the two triggered
+  abilities printed on Eye of Vecna." names the usual cards' abilities, and the test asserts four.
+  Holds (the audit's adjudication).
+- docs/MUTATION.md, sba.rs "Also checked, no bug" and turn.rs "None is a judgment call" → none: the
+  rules they name (303.4d, 704.5m–n; 500.7, 800.4c/k/m, 514.3a) settle them; turn.rs's "Not pursued"
+  are the two this item took up (800.4i fixed, the cleanup step registered). Hold.
+- docs/MUTATION.md, mana.rs `156:13` and `159:20` → none: {∞}, {H*} and {½} appear only on cards
+  legal in no format (docs/DEFERRED.md). Holds.
+- compile-manual-casting-costs, the two exact-wording patterns → none: a scan of the data finds
+  "while you're searching your library" and "while an opponent is searching" only on Opposition
+  Agent, Panglacial Wurm and Infernal Spawn of Infernal Spawn of Evil (legal in no format). Holds.
+- engine-gaps.md, "Out of scope or not settable up" → none: Tenacious Pup (which the passage calls
+  digital-only: it's a Mystery Booster 2 playtest card) and Grand Marshal Macie are legal in no
+  format, Agent of Acquisitions is in docs/DEFERRED.md, and no game sets up Clown Car's or Attempted
+  Murder's infinite X. Holds.
+- compile-manual-triggers-memory, Lagrella, the Magpie's "this way" → gaps: listed, with a plan, in
+  the item file's "Gaps in the compiled cards" for compile-manual-triggers-memory-2. Holds.
+- Every cited entry (26) exists and is pinned by at least one `interp!` test (by script), and the
+  14 commits named as gaps-fixes-2's fixes exist with matching subjects.
+
+Found and changed (commit `f7ab266`):
+
+1. **Part 1, item 6, left for the next sweep, is registered here** (the coordinator's point: every
+   reading registered or fixed): `modified-event-caused-only-by-a-resolving-spell-or-ability`
+   (triggers-durations, provisional), pinned by
+   `a_replacement_effects_modified_event_is_caused_by_a_spell_or_ability_only_if_one_is_resolving`.
+   The review first read it as settled: CR 609.1 ("Static abilities may create one or more continuous
+   effects."), 603.7f (a static ability's replacement effect "causes" a delayed triggered ability,
+   whose source is the object with that ability) and Cosi's Trickster's ruling ("instructed to do so
+   by a spell or ability that specifically contains the word “shuffle” in its text") make Darksteel
+   Colossus's own ability cause its shuffle. It changed the engine so (a shuffle event carrying the
+   replacement effect's controller: Psychogenic Probe dealt 2 damage after Ashnod's Altar, after
+   toughness 0 and after Lich's Mirror, and the three tests written for it failed without the
+   change). Then it found Felidar Umbra's ruling (2024-06-07), which the engine already follows for
+   destruction (`tests/rulings/gap_event_causes.rs`, on Penumbra Umbra's copy): "Umbra armor doesn't
+   destroy the Aura; rather, it changes the effects of the spell or ability. On the other hand, if a
+   spell or ability deals lethal damage to a creature enchanted with an Aura that has umbra armor,
+   the game rules regarding lethal damage cause the Aura to be destroyed, not that spell or ability."
+   Read generally, it is the engine's reading: a replacement effect's own ability doesn't cause its
+   modified event. And on costs Firesong and Sunspeaker's ruling (2018-04-27: "A spell causes you to
+   gain life if its cost or effect instructs you to gain life or if an instruction in its cost or
+   effect is modified by a replacement effect and the modified event includes you gaining life.")
+   and Guerrilla Tactics' and Psychic Purge's (2004-10-04: "Discarding as a cost to cast a spell will
+   not trigger the ability. Only discarding as an effect will trigger the ability.") disagree. So it
+   is a reading with three answers, not a plain bug: the change was reverted before it was committed,
+   and the entry registers the engine's behavior with both alternatives, (A) a cost causes what paying
+   it does, (B) the replacement effect's own ability causes it. Its test fails under either: 20 life
+   after Ashnod's Altar (18 under both), after toughness 0 and after Lich's Mirror (18 under (B)), no
+   Widespread Panic trigger for P0's Glimpse the Unthinkable milling P1's Colossus (one under (B)),
+   and Hero of Bretagard's counter from Kalitas, Traitor of Ghet's exile only when P0's Murder
+   destroyed the creature (also for toughness 0 under (B)); Cosi's Trickster, which asks no cause,
+   triggers throughout. The same condition (`CAUSED_BY_YOURS`) makes Kalitas's or Rest in Peace's
+   exile with Hero of Bretagard and Ranar the Ever-Watchful part of the entry, a commoner case than
+   Psychogenic Probe's. `shuffle-instead-shuffled-by-the-owner`'s Affects and engine-gaps.md's
+   hand-over now point to it. Every ruling of its 22 cards is quoted (Lich's Mirror's eighteen, Felidar
+   Umbra's twelve and Firesong and Sunspeaker's eight included); none of Psychogenic Probe, Widespread
+   Panic, the five cards that shuffle themselves in, Lich's Mirror, Kalitas, Rest in Peace, Hero of
+   Bretagard, Ranar or Sacred Ground says which reading holds.
+2. **`entering-counter-addition-goes-to-the-controllers-part`'s alternatives**: (B) "The other
+   player's part" had no basis in a rule or ruling, and (C) (the parts added up first) was excluded
+   by the rulings the entry itself quotes. The alternative is the controller choosing the part, 616.1
+   (5 counters in the example); (C) is now a note that it isn't open.
+3. **Deciders**: the four entries' Decision lines say the review accepted them.
+
+Considered and left:
+
+- `only-as-colorless-before-other-spend-permissions`: whether 101.2 with Celestial Dawn's 2006
+  rulings ("any colored mana may be spent only on the colorless part of costs") and Mycosynth
+  Lattice's ("it doesn’t remove restrictions on the mana") settle (B): none addresses another
+  permission, Lattice's example is a restriction of the mana itself (106.6) where Celestial Dawn's
+  is on the player's spending, and 609.4a's second sentence supports the engine's reading. Left
+  provisional; the entry says the rulings lean to (B). Its first test's Celestial Dawn citation
+  ("Mana produced by spells you control and nonland permanents you control isn't affected by
+  Celestial Dawn.") is exercised (Mox Sapphire's mana stays blue: were it white, it would pay {R}
+  without Mycosynth Lattice).
+- `this-turn-delayed-triggers-end-with-until-end-of-turn-effects`: Ogre Geargrabber's ruling
+  (2011-01-01: the control effect "ends during the cleanup step ... this causes the delayed
+  triggered ability to trigger") is about an event of 514.2 itself, which both readings give, as
+  Stolen Uniform's is; Runed Terror's (2024-11-08) and Y'shtola Rhul's (2025-06-06) are about
+  effects, not delayed triggered abilities. Left provisional.
+- `shuffle-instead-shuffled-by-the-owner`: no rule says who performs a static ability's modified
+  event (608.2c is about resolving spells and abilities; 614 and 616 name only who chooses), and
+  109.5's "you" of a static ability (its object's controller) supports (A), which the entry gives.
+  Left provisional.
+- `entering-counter-addition-goes-to-the-controllers-part`: Hardened Scales' and Vorinclex's
+  rulings give the controller the order of the effects, not the part. Left provisional.
+- The standing policies decide none of the five: no "an opponent chooses" (tribute's opponent is
+  chosen by the creature's controller, 702.104a), no battle, no pre-Dominaria "a player" ruling, no
+  ruling contradicting Oracle text.
+- The fixes: CR 702.29c ("When you cycle this card" means "When you discard this card to pay an
+  activation cost of a cycling ability."; the innermost ability being activated is the card's own
+  ability named "Cycling", typecycling included, 702.29f), CR 800.4i (the flag is set where every
+  other "would have begun" consequence of 800.4m is, normal, extra and team turns alike) and the
+  pool's payment (`mana::matches_color` now widens as `mana_abilities::solve_payment` does) are
+  correct.
+- Test citations: each `cr!`/`ruling!` of the new and changed tests is exercised; 701.24a in the
+  stolen-Colossus test is about randomizing, which the test doesn't assert, but it cites the shuffle
+  the test turns on, as other shuffle tests do. The rustfmt-only changes in
+  `tests/cards/cards6_per_player_results.rs` (the whole file formatted) were left.
+- compile-manual-combat landed during the review (merged at `65281f6`, with its own register
+  entries): its passages, written after this item's scope ended (Dec 3 04:48 UTC), are for the next
+  sweep.
+
+**Review checks** (Dec 3): one build with the four behaviors reverted at once (`kw/cycled_event.rs`'s
+old condition, `mana::matches_color`'s old body, `history_query`'s `players_last_turn`, `turn.rs`'s
+cleanup removal of "this turn" delayed triggers): the Abandoned Sarcophagus, 800.4i, pool-payment and
+Graceful Reprieve tests fail, the others pass; restored. On the review's commit:
+`tests/cards` (6,790) and `cargo test -p mtg-data` pass; `mtg-tools interpretations --check` (258
+entries, 42 provisional, 0 problems; 263 and 45 after merging compile-manual-combat);
+`rulings-coverage --check` (`texts=33955 cited=31884 exempt=200 open=7`, unchanged, also after the
+merge); `manual-check` (56 hand-written abilities, 0 problems; 38 after the merge, compile-manual-combat
+having compiled 18); `rustfmt --check` on the changed test file. The workspace build and
+`cargo test --workspace` are run by scripts/land.sh at landing.
+
+**Yield row**: units: 111 passage outcomes (the 5 known readings and the sweep) and, in the review,
+133 rulings checked by script, 13 outcomes sampled, 1 engine change tried and reverted, 1 new test,
+4 deliberate breaks in 1 build; engine bugs 3 (CR 800.4i on a verified card; CR 702.29c and the pool
+payment, latent); compiler fixes 0; test errors 0.
 
 ## The new entries, in full (copied from the register)
 
