@@ -73,13 +73,20 @@ pub fn zone_size(g: &Game, p: PlayerId, zone: crate::ability::ZoneKind) -> usize
 pub fn turn_began(g: &mut Game, previous: Option<PlayerId>, active: PlayerId, extra: bool) {
     if let Some(prev) = previous.filter(|_| !extra) {
         for q in left_players_seated_between(g, prev, active) {
-            end_at_departed_players_turn(g, q);
-            g.expire_until_next_turn(q);
+            departed_players_turn_would_have_begun(g, q);
         }
     }
     range::determine(g);
     // CR 807.4b: the turn markers are handed out as the first turn begins.
     grand_melee::ensure(g);
+}
+
+/// CR 800.4k, 800.4m: a turn of `q`, who left the game, would have begun (a normal turn in
+/// the turn order, or an extra turn): their effects lasting until their next turn, or a point
+/// in it, end.
+pub(crate) fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
+    end_at_departed_players_turn(g, q);
+    g.expire_until_next_turn(q);
 }
 
 /// CR 800.4m: the effects of a player who left the game that last until a specific point

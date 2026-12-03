@@ -668,6 +668,9 @@ impl Game {
                         }
                         return;
                     }
+                    // A departed player's extra turn doesn't begin (CR 800.4k), but it
+                    // would have: it was their next turn (CR 800.4m).
+                    crate::multiplayer::departed_players_turn_would_have_begun(self, p);
                 }
                 let next = self.next_turn_player(after);
                 if crate::skip::consume_turn_skip(self, next)
