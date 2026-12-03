@@ -105,4 +105,38 @@ All 18 compile with faithful tested behaviour (or are listed under REMAINING wit
 
 ## REMAINING
 
-(filled in by the session that lands this item)
+Written Dec 3, 2026 by the session that compiled the item (branch `wip/compile-manual-combat`).
+
+All 18 cards are compiled; none is left manual. Constructs (grammar in
+`oracle/patterns/combat_procedures.rs`, wordings in `oracle/render/combat_procedures.rs`):
+
+| Card | Construct |
+|---|---|
+| Become the Pilot | `Filter::AttackingOwner`; "[gets ...] and can't be blocked unless [condition]" (`unless_grammar.rs`: the condition on the last part only) |
+| Arboria | `Restriction::CantAttackPlayer` with `PlayerFilter::Not(History(..))` over `HistoryWindow::PlayersLastTurn`; `TriggerCond::PutOntoBattlefield` (who put it there) |
+| Peace Talks | `Duration::ThisTurnAndNextTurn` (becomes `EndOfTurn` as the next turn begins, `turn.rs`); `TargetRestriction::SpellsOrActivatedAbilities` |
+| Canal Courier | `TriggerCond::AttackDifferentPlayers` |
+| Suppressor Skyguard | intervening "if" `PlayerMatches(Each(other opponents not attacked))`; "this combat" prevention now lasts until end of combat (`replacement_grammar.rs`) |
+| Season of the Witch | `Filter::CouldAttackThisTurn` (`TurnHistory::could_attack`, recorded as each declare attackers step begins) |
+| Defensive Formation | `GameRule::AssignsCombatDamageOf` (read by `kw::combat_damage_assigner` before banding's hook) |
+| Cunning Giant, Butcher Orgg | `GameRule::AssignsCombatDamageAmong` (the kw `assign_combat_damage` hook is removed) |
+| Camouflage | `GameRule::BlockersByRandomPiles` for this turn (the kw `blocks_instead` hook is removed) |
+| General Jarkeld, Sorrow's Path | `Effect::SwapBlocks` |
+| Tahngarth, First Mate | `Effect::ChooseAttackedBy`, `Effect::BecomeAttacking` (after the compiled "you may have that opponent gain control of ~ until end of combat") |
+| Vodalian War Machine | `Filter::TappedToPayForAbilitiesOf` (`TurnHistory::tapped_for_costs`, recorded as activated abilities' costs are paid in `casting.rs`) |
+| Winter's Chill | an `AbilityPattern` for "For each of those creatures, its controller may pay {A} or {B}. If that player doesn't, [X]. If that player pays only {A}, [Y]." (nested `PayOptional`) |
+| Pygmy Hippo | "you may have defending player activate a mana ability of each land they control and lose all unspent mana"; `vars::MANA_LOST` ("the amount of mana that player lost this way") |
+| Master of the Wild Hunt | `Effect::DealDamageDividedAmong` (a followup to the Wolves' damage) |
+| Raging River | `Effect::LeftRightPiles` |
+
+Follow-ups for other items:
+
+- `TurnHistory::tapped_for_costs` records permanents tapped to pay the costs of activated
+  abilities activated through `casting.rs` (not mana abilities): item 5's "tapped to pay
+  for ~'s abilities" value can read it, and extend the recording to mana abilities if a
+  card needs it.
+- The wordings are accepted as printed (and the neutral variants in
+  `tests/cr/r506_combat_procedure_grammar.rs`); other subjects ("another Human") stay
+  unsupported until a card needs them.
+- Provisional register entry `could-block-judged-as-the-exchange-happens` (General
+  Jarkeld judged like Sorrow's Path's rulings) awaits a decision.

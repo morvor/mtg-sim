@@ -18,6 +18,7 @@ mod cast_from_among;
 mod cast_history_terms;
 mod chosen_from_targets;
 mod chosen_numbers;
+mod combat_procedures;
 pub mod compare;
 mod condition_terms;
 mod copy_exceptions;
@@ -73,7 +74,11 @@ mod results_5;
 mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
-mod combat_procedures;
+
+/// The wording of [`crate::ability::Effect::LeftRightPiles`].
+pub fn combat_procedures_wording() -> &'static str {
+    combat_procedures::LEFT_RIGHT_PILES
+}
 mod statics;
 mod tail_filters;
 mod tail_parts;

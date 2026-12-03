@@ -936,6 +936,11 @@ fn effect_now(e: &Effect, now: &mut Now) {
         | Effect::RemoveFromCombat { .. }
         | Effect::BecomeUnblocked { .. }
         | Effect::BlockAttackerOfChoice { .. }
+        | Effect::SwapBlocks { .. }
+        | Effect::ChooseAttackedBy { .. }
+        | Effect::BecomeAttacking { .. }
+        | Effect::LeftRightPiles
+        | Effect::DealDamageDividedAmong { .. }
         | Effect::Choose { .. }
         | Effect::EnterTapped
         | Effect::EnterWithCounters { .. }

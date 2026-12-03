@@ -1,4 +1,4 @@
-//! Winter's Chill (hand-written, `src/cards/winters_chill.rs`).
+//! Winter's Chill (compiled: a choice of three payments for each target, `oracle/patterns/combat_procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

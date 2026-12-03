@@ -1,4 +1,4 @@
-//! Sorrow's Path (hand-written, `src/cards/sorrows_path.rs`): two blockers controlled by
+//! Sorrow's Path (compiled: `Effect::SwapBlocks` of two blockers): two blockers controlled by
 //! the same opponent swap what they block, if each could block the other's attackers.
 
 use mtg_engine::decision::Answer;

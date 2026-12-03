@@ -80,7 +80,7 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         GameRule::CantBeTargetedByOnly { what, .. } => f(what),
         GameRule::DamageAsThoughInfect(x) | GameRule::DrawFromBottom(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),
-        GameRule::CommanderTaxInLife { .. } => {}
+        GameRule::CommanderTaxInLife { .. } | GameRule::BlockersByRandomPiles => {}
     }
 }
 
@@ -446,4 +446,12 @@ pub fn assigns_combat_damage_among(g: &Game, attacker: ObjectId) -> Option<(bool
         } if g.matches(attacker, what, &r.ctx()) => Some((*player, *divided, *unblocked_only)),
         _ => None,
     })
+}
+
+/// The source of an active [`GameRule::BlockersByRandomPiles`] (blockers are put into
+/// piles assigned at random instead of being declared), if there's one.
+pub fn blockers_by_random_piles(g: &Game) -> Option<ObjectId> {
+    active(g)
+        .find(|r| matches!(r.rule, GameRule::BlockersByRandomPiles))
+        .map(|r| r.source)
 }

@@ -872,6 +872,13 @@ impl Game {
                     Entity::Object(x) => *permanents && self.obj(x).controller == o.owner,
                 }),
             Filter::CouldAttackThisTurn => self.history.could_attack.contains(&id),
+            Filter::TappedToPayForAbilitiesOf(sel) => {
+                let sources = self.eval_sel_objects(sel, ctx);
+                self.history
+                    .tapped_for_costs
+                    .iter()
+                    .any(|(s, t)| *t == id && sources.contains(s))
+            }
             Filter::BandedWith(sel) => self
                 .eval_sel_objects(sel, ctx)
                 .into_iter()

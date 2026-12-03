@@ -23,6 +23,9 @@ impl Renderer<'_> {
         }
         match v {
             Value::Const(n) => n.to_string(),
+            Value::Var(x) if *x == vars::MANA_LOST => {
+                "the amount of mana that player lost this way".into()
+            }
             Value::PlayerTally { var, .. } => crate::tallies::words(*var).into(),
             Value::X if self.extra.x_words.is_some() => self.extra.x_words.unwrap_or("X").into(),
             Value::X => "X".into(),

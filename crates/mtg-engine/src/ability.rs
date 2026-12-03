@@ -1085,6 +1085,14 @@ pub mod vars {
     /// Permanents the most recent tap instruction tapped ("the number of creatures tapped
     /// this way"): not those that were already tapped.
     pub const TAPPED: Var = USER + 3066;
+    /// The attacking creature "for each of those creatures, its controller may pay ..."
+    /// is about (`oracle/patterns/combat_procedures.rs`).
+    pub const EACH_ATTACKER: Var = USER + 60100;
+    /// The player or planeswalker chosen by [`super::Effect::ChooseAttackedBy`].
+    pub const CHOSEN_ATTACKED: Var = USER + 60101;
+    /// The amount of mana the latest [`super::Effect::LoseUnspentMana`] took ("the amount of
+    /// mana that player lost this way"; a number).
+    pub const MANA_LOST: Var = USER + 60102;
     /// Permanents the most recent "turn ... face down" instruction turned face down: not
     /// those that already were face down or couldn't be (CR 708.2b, 712.16).
     pub const TURNED_FACE_DOWN: Var = USER + 7088;
@@ -1768,6 +1776,10 @@ pub enum Filter {
     DiedThisTurn,
     /// Attacked this turn.
     AttackedThisTurn,
+    /// "tapped this turn to pay for its abilities" (Vodalian War Machine): tapped this
+    /// turn to pay a cost of an activated ability of one of the selected objects (CR
+    /// 602.2b; recorded as the cost is paid, `TurnHistory::tapped_for_costs`).
+    TappedToPayForAbilitiesOf(Box<Sel>),
     /// Could have been declared as an attacker during this turn's declare attackers step
     /// (any of them): "creatures that couldn't attack" are the others (Season of the
     /// Witch; recorded as each declare attackers step begins, `combat.rs`).
@@ -4133,6 +4145,15 @@ pub enum GameRule {
         divided: bool,
         unblocked_only: bool,
     },
+    /// "Instead of declaring blockers, each defending player chooses any number of
+    /// creatures they control and divides them into a number of piles equal to the number
+    /// of attacking creatures for whom that player is the defending player. Creatures
+    /// those players control that can block additional creatures may likewise be put into
+    /// additional piles. Assign each pile to a different one of those attacking creatures
+    /// at random. Each creature in a pile that can block the creature that pile is
+    /// assigned to does so." (Camouflage, "this turn"): replaces the declaration of
+    /// blockers (CR 509.1, 614.1) for every defending player.
+    BlockersByRandomPiles,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -5416,6 +5437,55 @@ pub enum Effect {
     /// (CR 509.3); nothing happens if there's none.
     BlockAttackerOfChoice {
         blocker: Sel,
+    },
+    /// Two creatures in combat exchange their blocks (`what` selects the two):
+    /// * `attackers` (General Jarkeld): "If each of those creatures could be blocked by all
+    ///   creatures that the other is blocked by, each creature that's blocking exactly one
+    ///   of those attacking creatures stops blocking it and is blocking the other attacking
+    ///   creature." The switched blockers don't block anew (no "blocks" triggers).
+    /// * blockers (Sorrow's Path): "If each of those creatures could block all creatures
+    ///   that the other is blocking, remove both of them from combat. Each one then blocks
+    ///   all creatures the other was blocking." (CR 506.4, 509.1b).
+    /// Nothing happens unless the two are still in combat and the condition holds.
+    SwapBlocks {
+        what: Sel,
+        attackers: bool,
+    },
+    /// "That creature deals damage equal to its power divided as its controller chooses
+    /// among any number of those Wolves." (Master of the Wild Hunt): `source` deals
+    /// `amount` damage divided as `chooser` chooses among the objects `among` selects
+    /// still on the battlefield (not targets: divided as the effect happens, its rulings;
+    /// CR 120.3, 608.2b). Nothing happens if the source has left the battlefield.
+    DealDamageDividedAmong {
+        source: Sel,
+        amount: Value,
+        among: Sel,
+        chooser: PlayerRef,
+    },
+    /// "Each defending player divides all creatures without flying they control into a
+    /// "left" pile and a "right" pile. Then, for each attacking creature you control,
+    /// choose "left" or "right." That creature can't be blocked this combat except by
+    /// creatures with flying and creatures in a pile with the chosen label." (Raging
+    /// River; CR 700.3, 509.1b): each such attacker gets a restriction until end of combat
+    /// naming the creatures of its pile, so creatures that weren't in a pile (they entered
+    /// later) can't block it, and attackers that join the combat later aren't restricted
+    /// (its rulings).
+    LeftRightPiles,
+    /// "Choose a player or planeswalker that opponent is attacking" (Tahngarth, First
+    /// Mate): the effect's controller chooses a player or planeswalker that creatures
+    /// `attacker` controls are attacking, kept in `store` for a following
+    /// [`Effect::BecomeAttacking`]; nothing is chosen if there's none.
+    ChooseAttackedBy {
+        attacker: PlayerRef,
+        store: Var,
+    },
+    /// "~ is attacking that player or planeswalker": the creatures `what` selects become
+    /// attacking creatures attacking the player or planeswalker in `target`, without
+    /// having been declared as attackers (CR 508.4: attack restrictions and requirements
+    /// don't apply, "attacks" doesn't trigger); nothing happens with nothing chosen.
+    BecomeAttacking {
+        what: Sel,
+        target: Var,
     },
     /// "Choose a color/creature type/card name/number" — stored on the source object.
     Choose {

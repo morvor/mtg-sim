@@ -451,6 +451,11 @@ pub struct TurnHistory {
     /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
     pub could_attack: Vec<ObjectId>,
+    /// (source, permanent) for each permanent tapped this turn to pay a cost of an
+    /// activated ability of the source (CR 602.2b; "Merfolk tapped this turn to pay for
+    /// its abilities").
+    #[serde(default)]
+    pub tapped_for_costs: Vec<(ObjectId, ObjectId)>,
     pub objects_dealt_damage: BTreeSet<ObjectId>,
     /// Objects dealt noncombat damage this turn. Recorded by `kw/noncombat_damage.rs`.
     #[serde(default)]

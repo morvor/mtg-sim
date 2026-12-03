@@ -1135,9 +1135,15 @@ impl Game {
             }
         };
         self.effects.iter_mut().for_each(|e| next(&mut e.duration));
-        self.rule_effects.iter_mut().for_each(|e| next(&mut e.duration));
-        self.player_effects.iter_mut().for_each(|e| next(&mut e.duration));
-        self.replacements.iter_mut().for_each(|e| next(&mut e.duration));
+        self.rule_effects
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
+        self.player_effects
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
+        self.replacements
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
     }
 
     /// Ends what lasts until `active`'s next turn, as that turn begins — or, for a player

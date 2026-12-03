@@ -1836,6 +1836,47 @@ impl Game {
                 }
                 ctx.prev_happened = any;
             }
+            Effect::DealDamageDividedAmong {
+                source,
+                amount,
+                among,
+                chooser,
+            } => {
+                if self.dirty {
+                    self.recompute();
+                }
+                let src = self.resolve_objects(source, ctx).into_iter().next();
+                let n = self.eval_value(amount, ctx).max(0) as u32;
+                let recipients = self.resolve_objects(among, ctx);
+                let p = self.eval_player(chooser, ctx).unwrap_or(ctx.controller);
+                ctx.prev_happened = match src {
+                    Some(s) => crate::combat::deal_damage_divided_among(self, s, n, &recipients, p),
+                    None => false,
+                };
+            }
+            Effect::LeftRightPiles => crate::combat::left_right_piles(self, ctx),
+            Effect::SwapBlocks { what, attackers } => {
+                let two = self.resolve_objects(what, ctx);
+                ctx.prev_happened = crate::combat::swap_blocks(self, &two, *attackers);
+            }
+            Effect::ChooseAttackedBy { attacker, store } => {
+                let p = self.eval_player(attacker, ctx);
+                let chosen = p
+                    .map(|p| crate::combat::choose_attacked_by(self, p, ctx.controller, ctx.source))
+                    .unwrap_or_default();
+                ctx.prev_happened = !chosen.is_empty();
+                ctx.set_var(*store, chosen);
+            }
+            Effect::BecomeAttacking { what, target } => {
+                let t = ctx.vars.get(target).and_then(|v| v.first().copied());
+                let mut any = false;
+                if let Some(t) = t {
+                    for o in self.resolve_objects(what, ctx) {
+                        any |= crate::combat::make_attacking(self, o, t);
+                    }
+                }
+                ctx.prev_happened = any;
+            }
             // A choice made with the targets (CR 601.2c) isn't made again.
             Effect::Choose { .. }
                 if crate::kw::choice_with_targets::take_chosen_with_targets(self, ctx) => {}
@@ -2194,7 +2235,9 @@ impl Game {
                 crate::mana_abilities::activate_mana_abilities_of_each(self, who, filter, ctx);
             }
             Effect::LoseUnspentMana { who, to } => {
-                crate::mana_abilities::lose_unspent_mana(self, who, to.as_ref(), ctx);
+                let lost = crate::mana_abilities::lose_unspent_mana(self, who, to.as_ref(), ctx);
+                // "the amount of mana that player lost this way".
+                ctx.nums.insert(vars::MANA_LOST, lost as i64);
             }
             Effect::AddPlayerCounters { who, kind, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;

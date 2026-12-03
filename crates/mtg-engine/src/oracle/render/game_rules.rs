@@ -184,6 +184,7 @@ impl Renderer<'_> {
                 )
             }
             r @ GameRule::AssignsCombatDamageAmong { .. } => self.gap(format!("{r:?}")),
+            GameRule::BlockersByRandomPiles => "instead of declaring blockers, each defending player chooses any number of creatures they control and divides them into a number of piles equal to the number of attacking creatures for whom that player is the defending player. Creatures those players control that can block additional creatures may likewise be put into additional piles. Assign each pile to a different one of those attacking creatures at random. Each creature in a pile that can block the creature that pile is assigned to does so".into(),
         }
     }
 
@@ -211,6 +212,10 @@ impl Renderer<'_> {
         });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
+            (GameRule::BlockersByRandomPiles, false, Duration::EndOfTurn) => {
+                let r = self.game_rule(rule);
+                format!("this turn, {r}{cond}")
+            }
             (GameRule::AttacksWithoutTapping(f), false, Duration::EndOfCombat) => {
                 let n = self.noun(f, Num::Many);
                 format!("attacking doesn't cause {n} to tap this combat{cond}")

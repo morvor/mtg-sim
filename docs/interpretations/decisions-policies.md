@@ -170,9 +170,9 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). As evenly as possible, the remainder one each to the first targets.
 - Alternatives: All but one each to the first target.
 - Why: Always legal (there are never more targets than the amount) and neutral.
-- Affects: spells and abilities that divide (Forked Bolt, Arc Lightning, ...).
-- Code: `crates/mtg-engine/src/stack.rs` (`choose_divisions`).
-- Tests: `tests/cr/interp_decision_defaults.rs` (`a_default_division_splits_evenly_with_the_remainder_first`).
+- Affects: spells and abilities that divide (Forked Bolt, Arc Lightning, ...). Extended by the worker of item compile-manual-combat (Dec 3), by analogy, to damage divided as an effect happens among objects that aren't targets ("That creature deals damage equal to its power divided as its controller chooses among any number of those Wolves.", Master of the Wild Hunt, `Effect::DealDamageDividedAmong`): as evenly as possible, the remainder one each to the first ones (its hand-written ability gave it all to the first Wolf).
+- Code: `crates/mtg-engine/src/stack.rs` (`choose_divisions`); `crates/mtg-engine/src/combat.rs` (`deal_damage_divided_among`).
+- Tests: `tests/cr/interp_decision_defaults.rs` (`a_default_division_splits_evenly_with_the_remainder_first`); `tests/cards/m_master_of_the_wild_hunt.rs` (`by_default_the_damage_back_is_divided_evenly`).
 
 ## default-card-name: A default or invalid card name names nothing
 - Kind: deviation

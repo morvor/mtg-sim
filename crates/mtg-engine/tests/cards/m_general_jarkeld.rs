@@ -1,4 +1,4 @@
-//! General Jarkeld (hand-written, `src/cards/general_jarkeld.rs`).
+//! General Jarkeld (compiled: `Effect::SwapBlocks` of two blocked attackers).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -54,4 +54,75 @@ fn nothing_changes_if_a_blocker_couldnt_block_the_other() {
     // The Giant can't block the flying Angel: no switch.
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.in_graveyard(P1, "Wind Drake"));
+}
+
+#[test]
+fn the_switched_blockers_dont_block_anew() {
+    cr!("509.1", "509.3a");
+    ruling!(
+        "General Jarkeld",
+        "the creatures were already blockers and the simple change of who is blocking does not trigger such abilities"
+    );
+    let mut t = TestGame::new(2);
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let jarkeld = t.battlefield(P1, "General Jarkeld");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+    );
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, wurm), (wall, bears)]));
+    t.advance_to(P0, Step::DeclareBlockers);
+    // Blockers are declared once; the switch declares none.
+    let blocks_before = t
+        .g
+        .turn_events
+        .iter()
+        .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
+        .count();
+    t.activate(P1, jarkeld, 0, &[Entity::Object(wurm), Entity::Object(bears)])
+        .unwrap();
+    t.resolve_all();
+    let blocks_after = t
+        .g
+        .turn_events
+        .iter()
+        .filter(|e| matches!(e, mtg_engine::events::Event::BlockersDeclared { .. }))
+        .count();
+    assert_eq!(blocks_before, blocks_after);
+    let c = t.g.combat.as_ref().unwrap();
+    assert_eq!(c.blocking(giant), vec![bears]);
+    assert_eq!(c.blocking(wall), vec![wurm]);
+}
+
+#[test]
+fn a_blocker_tapped_since_it_blocked_isnt_switched() {
+    cr!("509.1a", "506.4b");
+    interp!("could-block-judged-as-the-exchange-happens");
+    ruling!("Sorrow's Path", "Take into account whether those creatures are tapped");
+    let mut t = TestGame::new(2);
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let jarkeld = t.battlefield(P1, "General Jarkeld");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(wurm, Entity::Player(P1)), (bears, Entity::Player(P1))]),
+    );
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, wurm), (wall, bears)]));
+    t.advance_to(P0, Step::DeclareBlockers);
+    // The Giant becomes tapped: it still blocks the Wurm (CR 506.4b) but couldn't block the
+    // Bears, so nothing is switched.
+    t.g.tap(giant);
+    t.activate(P1, jarkeld, 0, &[Entity::Object(wurm), Entity::Object(bears)])
+        .unwrap();
+    t.resolve_all();
+    let c = t.g.combat.as_ref().unwrap();
+    assert_eq!(c.blocking(giant), vec![wurm]);
+    assert_eq!(c.blocking(wall), vec![bears]);
 }

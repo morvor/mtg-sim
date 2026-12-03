@@ -509,6 +509,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_effect(e) {
             return s;
         }
+        if let Some(s) = self.combat_procedure_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -583,6 +586,12 @@ impl Renderer<'_> {
                 "this ability still resolves if its target becomes illegal".into()
             }
             Effect::Seq(v) => self.seq(v),
+            // Worded as a whole by `combat_procedure_effect` when they're in their forms.
+            Effect::SwapBlocks { .. }
+            | Effect::LeftRightPiles
+            | Effect::DealDamageDividedAmong { .. }
+            | Effect::ChooseAttackedBy { .. }
+            | Effect::BecomeAttacking { .. } => self.gap(format!("{e:?}")),
             // A condition that's always true is no condition.
             Effect::If {
                 cond: Condition::Always,

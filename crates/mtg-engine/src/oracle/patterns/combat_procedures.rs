@@ -20,8 +20,30 @@
 //!   [`TargetRestriction::SpellsOrActivatedAbilities`]).
 //! - "[destroy all ...], except for creatures that couldn't attack"
 //!   ([`Filter::CouldAttackThisTurn`]).
+//! - "Merfolk tapped this turn to pay for its abilities"
+//!   ([`Filter::TappedToPayForAbilitiesOf`]).
+//! - "If each of those creatures could be blocked by all creatures that the other is
+//!   blocked by, each creature that's blocking exactly one of those attacking creatures
+//!   stops blocking it and is blocking the other attacking creature.", "If each of those
+//!   creatures could block all creatures that the other is blocking, remove both of them
+//!   from combat. Each one then blocks all creatures the other was blocking."
+//!   ([`Effect::SwapBlocks`]).
+//! - "choose a player or planeswalker that opponent is attacking. ~ is attacking that
+//!   player or planeswalker." ([`Effect::ChooseAttackedBy`], [`Effect::BecomeAttacking`]).
+//! - "[Choose N target creatures.] For each of those creatures, its controller may pay {A}
+//!   or {B}. If that player doesn't, [X]. If that player pays only {A}, [Y]." (a choice of
+//!   three payments for each creature).
+//! - "This turn, instead of declaring blockers, each defending player ... piles ..."
+//!   ([`GameRule::BlockersByRandomPiles`]).
+//! - "That creature deals damage equal to its power divided as its controller chooses among
+//!   any number of those Wolves." ([`Effect::DealDamageDividedAmong`]).
+//! - "Whenever [trigger], each defending player divides all creatures without flying they
+//!   control into a "left" pile and a "right" pile. Then, ..." ([`Effect::LeftRightPiles`]).
+//! - "you may have defending player activate a mana ability of each land they control and
+//!   lose all unspent mana", "the amount of mana that player lost this way"
+//!   ([`vars::MANA_LOST`]).
 
-use super::{EffectPattern, StaticPattern, TriggerPattern};
+use super::{AbilityPattern, EffectPattern, FilterSuffixPattern, FollowupPattern, StaticPattern, TriggerPattern};
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
@@ -321,3 +343,313 @@ fn p_except_couldnt_attack(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "combat procedures: [destroy all ...], except for creatures that couldn't attack", priority: 100, parse: p_except_couldnt_attack } }
+
+/// "tapped this turn to pay for its abilities" (after a noun: "all Merfolk tapped this turn
+/// to pay for its abilities").
+fn f_tapped_to_pay_for_its_abilities<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
+    let rest = s
+        .strip_prefix("tapped this turn to pay for its abilities")
+        .or_else(|| s.strip_prefix("tapped this turn to pay for ~'s abilities"))?;
+    Some((Filter::TappedToPayForAbilitiesOf(Box::new(Sel::This)), rest))
+}
+
+inventory::submit! { FilterSuffixPattern { name: "combat procedures: tapped this turn to pay for its abilities", priority: 100, parse: f_tapped_to_pay_for_its_abilities } }
+
+/// The two targets "those creatures" are: the last target slot, which chooses two.
+fn last_two_targets(b: &Builder) -> Option<Sel> {
+    let i = b.targets.len().checked_sub(1)?;
+    let t = &b.targets[i];
+    (matches!(t.what, TargetKind::Object(_)) && matches!(t.max, Value::Const(2)))
+        .then_some(Sel::Target(i as u8))
+}
+
+/// "If each of those creatures could be blocked by all creatures that the other is
+/// blocked by, each creature that's blocking exactly one of those attacking creatures
+/// stops blocking it and is blocking the other attacking creature." (General Jarkeld),
+/// "If each of those creatures could block all creatures that the other is blocking,
+/// remove both of them from combat." (Sorrow's Path, with "Each one then blocks all
+/// creatures the other was blocking.", [`f_each_one_then_blocks`]).
+fn p_swap_blocks(l: &str, b: &mut Builder) -> Option<Effect> {
+    let attackers = match end(l).trim() {
+        "if each of those creatures could be blocked by all creatures that the other is blocked by, each creature that's blocking exactly one of those attacking creatures stops blocking it and is blocking the other attacking creature" => true,
+        "if each of those creatures could block all creatures that the other is blocking, remove both of them from combat" => false,
+        _ => return None,
+    };
+    Some(Effect::SwapBlocks {
+        what: last_two_targets(b)?,
+        attackers,
+    })
+}
+
+inventory::submit! { EffectPattern { name: "combat procedures: two creatures exchange their blocks", priority: 100, parse: p_swap_blocks } }
+
+/// "Each one then blocks all creatures the other was blocking." after Sorrow's Path's
+/// first sentence: part of the same exchange.
+fn f_each_one_then_blocks(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+    end(l).trim() == "each one then blocks all creatures the other was blocking"
+        && matches!(
+            prev,
+            Effect::SwapBlocks {
+                attackers: false,
+                ..
+            }
+        )
+}
+
+inventory::submit! { FollowupPattern { name: "combat procedures: each one then blocks all creatures the other was blocking", priority: 100, apply: f_each_one_then_blocks } }
+
+/// "choose a player or planeswalker that opponent is attacking" (that opponent: the
+/// trigger's player).
+fn p_choose_attacked_by(l: &str, b: &mut Builder) -> Option<Effect> {
+    let who = end(l)
+        .trim()
+        .strip_prefix("choose a player or planeswalker ")?
+        .strip_suffix(" is attacking")?;
+    let attacker = match who {
+        "that opponent" | "that player" if matches!(b.it_player, PlayerRef::TriggerPlayer) => {
+            PlayerRef::TriggerPlayer
+        }
+        _ => return None,
+    };
+    Some(Effect::ChooseAttackedBy {
+        attacker,
+        store: vars::CHOSEN_ATTACKED,
+    })
+}
+
+inventory::submit! { EffectPattern { name: "combat procedures: choose a player or planeswalker that opponent is attacking", priority: 100, parse: p_choose_attacked_by } }
+
+/// "~ is attacking that player or planeswalker" (after [`p_choose_attacked_by`]).
+fn p_become_attacking(l: &str, _b: &mut Builder) -> Option<Effect> {
+    let subject = end(l)
+        .trim()
+        .strip_suffix(" is attacking that player or planeswalker")?;
+    let what = match subject {
+        "~" => Sel::This,
+        _ => return None,
+    };
+    Some(Effect::BecomeAttacking {
+        what,
+        target: vars::CHOSEN_ATTACKED,
+    })
+}
+
+inventory::submit! { EffectPattern { name: "combat procedures: ~ is attacking that player or planeswalker", priority: 100, parse: p_become_attacking } }
+
+/// A mana payment "{1}", "{2}".
+fn mana_cost(s: &str) -> Option<Cost> {
+    let m = crate::mana::ManaCost::parse(s.trim())?;
+    (format!("{m}") == s.trim()).then_some(Cost {
+        mana: Some(m),
+        parts: vec![],
+    })
+}
+
+/// "[Choose N target creatures.] For each of those creatures, its controller may pay {A}
+/// or {B}. If that player doesn't, [X]. If that player pays only {A}, [Y]." (Winter's
+/// Chill): for each target, its controller pays {B} (nothing happens), only {A} ([Y]), or
+/// nothing ([X]), chosen as the spell resolves (its rulings). The controller is asked
+/// about {B} first.
+fn a_three_way_payment(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    let (first, rest) = block
+        .trim()
+        .split_once(". For each of those creatures, its controller may pay ")?;
+    let (a, rest) = rest.split_once(" or ")?;
+    let (bb, rest) = rest.split_once(". If that player doesn't, ")?;
+    let (x, rest) = rest.split_once(&format!(". If that player pays only {a}, "))?;
+    let y = rest.strip_suffix('.')?;
+    let (cost_a, cost_b) = (mana_cost(a)?, mana_cost(bb)?);
+    let mut abilities = crate::oracle::parse_ability(&format!("{first}."), ctx)?;
+    let [ab] = abilities.as_mut_slice() else {
+        return None;
+    };
+    let ab = std::sync::Arc::make_mut(ab);
+    let AbilityKind::Spell(SpellAbility { body }) = &mut ab.kind else {
+        return None;
+    };
+    let [TargetSpec {
+        what: TargetKind::Object(_),
+        ..
+    }] = body.targets.as_slice()
+    else {
+        return None;
+    };
+    if !matches!(body.effect, Effect::Noop) {
+        return None;
+    }
+    let mut b = Builder::new(ctx);
+    b.targets = body.targets.clone();
+    b.it = Sel::Var(vars::EACH_ATTACKER);
+    b.it_player = PlayerRef::ControllerOf(Box::new(Sel::Var(vars::EACH_ATTACKER)));
+    let lx = x.to_lowercase();
+    let ly = y.to_lowercase();
+    let ex = crate::oracle::effects::parse_clause(&lx, &mut b)?;
+    let ey = crate::oracle::effects::parse_clause(&ly, &mut b)?;
+    if b.targets.len() != 1 {
+        return None;
+    }
+    let who = PlayerRef::ControllerOf(Box::new(Sel::Var(vars::EACH_ATTACKER)));
+    body.effect = Effect::ForEach {
+        sel: Sel::Target(0),
+        var: vars::EACH_ATTACKER,
+        effect: Box::new(Effect::PayOptional {
+            who: who.clone(),
+            cost: cost_b,
+            then: Box::new(Effect::Noop),
+            otherwise: Box::new(Effect::PayOptional {
+                who,
+                cost: cost_a,
+                then: Box::new(ey),
+                otherwise: Box::new(ex),
+            }),
+        }),
+    };
+    ab.text = block.to_string();
+    Some(abilities)
+}
+
+inventory::submit! { AbilityPattern { name: "combat procedures: for each of those creatures, its controller may pay {A} or {B}", priority: 100, parse: a_three_way_payment } }
+
+/// "This turn, instead of declaring blockers, each defending player chooses any number of
+/// creatures they control and divides them into a number of piles equal to the number of
+/// attacking creatures for whom that player is the defending player. Creatures those
+/// players control that can block additional creatures may likewise be put into
+/// additional piles. Assign each pile to a different one of those attacking creatures at
+/// random. Each creature in a pile that can block the creature that pile is assigned to
+/// does so." (Camouflage).
+fn a_blockers_by_random_piles(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if !ctx.is_spell() {
+        return None;
+    }
+    let l = block.trim().to_lowercase();
+    let rest = l.strip_prefix("this turn, ")?;
+    if rest.trim_end_matches('.')
+        != "instead of declaring blockers, each defending player chooses any number of creatures they control and divides them into a number of piles equal to the number of attacking creatures for whom that player is the defending player. creatures those players control that can block additional creatures may likewise be put into additional piles. assign each pile to a different one of those attacking creatures at random. each creature in a pile that can block the creature that pile is assigned to does so"
+    {
+        return None;
+    }
+    let effect = Effect::AddPlayerEffect {
+        who: PlayerRef::You,
+        effect: PlayerModification::Rule {
+            rule: GameRule::BlockersByRandomPiles,
+            condition: None,
+            once: false,
+        },
+        duration: Duration::EndOfTurn,
+    };
+    Some(vec![AbilityDef::new(
+        AbilityKind::Spell(SpellAbility {
+            body: Body::effect(effect),
+        }),
+        block,
+    )])
+}
+
+inventory::submit! { AbilityPattern { name: "combat procedures: this turn, instead of declaring blockers, ... piles", priority: 100, parse: a_blockers_by_random_piles } }
+
+/// "That creature deals damage equal to its power divided as its controller chooses among
+/// any number of those Wolves." after "[Each Wolf tapped this way] deals damage equal to
+/// its power to target creature.": the target deals damage back to the group that dealt it
+/// damage (Master of the Wild Hunt).
+fn f_deals_damage_divided_back(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+    let Some(noun) = end(l).trim().strip_prefix(
+        "that creature deals damage equal to its power divided as its controller chooses among any number of those ",
+    ) else {
+        return false;
+    };
+    let Effect::DealDamage {
+        source: Sel::All(group),
+        to: Sel::Target(t),
+        ..
+    } = prev
+    else {
+        return false;
+    };
+    // "those Wolves": the group that dealt the damage, named by its subtype.
+    let named = match group {
+        Filter::And(v) => v.iter().any(|f| {
+            matches!(f, Filter::Subtype(st) if crate::oracle::render::plural(st).to_lowercase() == noun)
+        }),
+        _ => false,
+    };
+    if !named {
+        return false;
+    }
+    let target = Sel::Target(*t);
+    let back = Effect::DealDamageDividedAmong {
+        source: target.clone(),
+        amount: Value::PowerOf(Box::new(target.clone())),
+        among: Sel::All(group.clone()),
+        chooser: PlayerRef::ControllerOf(Box::new(target)),
+    };
+    *prev = Effect::Seq(vec![prev.clone(), back]);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "combat procedures: that creature deals damage divided among those [creatures]", priority: 100, apply: f_deals_damage_divided_back } }
+
+/// "you may have defending player activate a mana ability of each land they control and
+/// lose all unspent mana" (Pygmy Hippo; CR 605, 106.4): "that player" is then the
+/// defending player.
+fn p_may_have_drain(l: &str, b: &mut Builder) -> Option<Effect> {
+    let l = end(l).trim();
+    // "you may [have ...]": the optional instruction may already be taken apart.
+    let (may, rest) = match l.strip_prefix("you may have ") {
+        Some(r) => (true, r),
+        None => (false, l.strip_prefix("have ")?),
+    };
+    let who = rest.strip_suffix(
+        " activate a mana ability of each land they control and lose all unspent mana",
+    )?;
+    let who = match who {
+        "defending player" => PlayerRef::DefendingPlayer,
+        _ => return None,
+    };
+    b.it_player = who.clone();
+    let drain = Effect::Seq(vec![
+        Effect::ActivateManaAbilities {
+            who: who.clone(),
+            filter: Filter::Type(crate::types::CardType::Land),
+        },
+        Effect::LoseUnspentMana { who, to: None },
+    ]);
+    Some(if may {
+        Effect::May {
+            who: PlayerRef::You,
+            effect: Box::new(drain),
+        }
+    } else {
+        drain
+    })
+}
+
+inventory::submit! { EffectPattern { name: "combat procedures: you may have defending player activate a mana ability of each land they control and lose all unspent mana", priority: 100, parse: p_may_have_drain } }
+
+/// "the amount of mana that player lost this way" (after "[that player] loses all unspent
+/// mana").
+pub(crate) fn value_phrase(s: &str, b: &Builder) -> Option<(Value, String)> {
+    let rest = s.strip_prefix("the amount of mana that player lost this way")?;
+    if !matches!(b.it_player, PlayerRef::DefendingPlayer | PlayerRef::Target(_)) {
+        return None;
+    }
+    Some((Value::Var(vars::MANA_LOST), rest.to_string()))
+}
+
+/// "[Whenever ...], each defending player divides all creatures without flying they control
+/// into a "left" pile and a "right" pile. Then, for each attacking creature you control,
+/// choose "left" or "right." That creature can't be blocked this combat except by
+/// creatures with flying and creatures in a pile with the chosen label." (Raging River).
+fn a_left_right_piles(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    not_spell(ctx)?;
+    let lower = block.trim().to_lowercase();
+    let body = crate::oracle::render::combat_procedures_wording();
+    let trigger = lower.strip_suffix(&format!(", {}.", body.to_lowercase()))?;
+    if !trigger.starts_with("whenever ") {
+        return None;
+    }
+    let (cond, _, _) = crate::oracle::triggers::parse_trigger_condition(trigger)?;
+    let t = TriggeredAbility::new(cond, Body::effect(Effect::LeftRightPiles));
+    Some(vec![AbilityDef::new(AbilityKind::Triggered(t), block)])
+}
+
+inventory::submit! { AbilityPattern { name: "combat procedures: each defending player divides ... into a left pile and a right pile", priority: 100, parse: a_left_right_piles } }

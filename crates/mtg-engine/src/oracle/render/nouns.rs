@@ -798,6 +798,14 @@ impl Renderer<'_> {
                 let n = self.noun(of, Num::One);
                 np.post.push(format!("attacking {n}"));
             }
+            // "Merfolk tapped this turn to pay for its abilities" (Vodalian War Machine).
+            Filter::TappedToPayForAbilitiesOf(s) if matches!(s.as_ref(), Sel::This) => {
+                np.rel.push("tapped this turn to pay for its abilities".into());
+            }
+            Filter::TappedToPayForAbilitiesOf(s) => {
+                let g = self.gap(format!("TappedToPayForAbilitiesOf({s:?})"));
+                np.rel.push(g);
+            }
             // "..., except for creatures that couldn't attack" (Season of the Witch).
             Filter::CouldAttackThisTurn => {
                 np.rel.push(", except for creatures that couldn't attack".into());

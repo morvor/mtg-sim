@@ -3519,6 +3519,12 @@ impl Game {
             ctx.nums.insert(*k, *v);
         }
         ctx.nums.insert(vars::USER + 90, paid.objects.len() as i64);
+        // "tapped this turn to pay for its abilities" (`Filter::TappedToPayForAbilitiesOf`).
+        for o in &paid.objects {
+            if self.is_live(*o) && self.obj(*o).tapped && self.obj(*o).zone == Zone::Battlefield {
+                self.history.tapped_for_costs.push((src, *o));
+            }
+        }
         if !paid.objects.is_empty() {
             ctx.vars.insert(
                 vars::USER + 91,

@@ -169,6 +169,12 @@ impl Renderer<'_> {
         fn opponent_event(t: &TriggerCond) -> bool {
             match t {
                 TriggerCond::PlayerAttacks(PlayerRel::Opponent) => true,
+                // "Whenever an opponent attacks with one or more creatures, ... that
+                // opponent".
+                TriggerCond::PlayerAttacksWith {
+                    who: PlayerRel::Opponent,
+                    ..
+                } => true,
                 TriggerCond::DealsDamage {
                     to: DamageRecipient::Player(PlayerRel::Opponent),
                     ..
