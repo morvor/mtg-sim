@@ -651,6 +651,8 @@ impl Frames {
         // And the cards each player drew ("Any number of target opponents each draw a
         // card. Put an ingredient counter on ~, then put an ingredient counter on it for
         // each card drawn this way.", Communal Brewing).
+        // And the objects and players each player's part dealt damage to ("each creature
+        // dealt damage this way", CR 608.2c).
         for var in [
             vars::IT,
             vars::CREATED,
@@ -658,6 +660,8 @@ impl Frames {
             vars::SACRIFICED,
             vars::REVEALED,
             crate::draw_rules::DRAWN_THIS_WAY,
+            vars::DAMAGED,
+            vars::DAMAGED_PLAYERS,
         ] {
             if !matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
                 || !self.local_vars.contains(&var)
@@ -676,6 +680,17 @@ impl Frames {
                 }
             }
             ctx.vars.insert(var, all);
+        }
+        // "The excess damage dealt this way" (CR 120.10): each player's part's, together.
+        if matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
+            && self.local_nums.contains(&vars::EXCESS)
+        {
+            let total: i64 = self
+                .frames
+                .iter()
+                .filter_map(|f| f.nums.get(&vars::EXCESS).copied().flatten())
+                .sum();
+            ctx.nums.insert(vars::EXCESS, total);
         }
         // "Each opponent loses two times X life. You gain life equal to the life lost this
         // way.": the amount of each player's instructions, all of them together.
@@ -2103,6 +2118,10 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 .filter(|e| match e {
                     Event::Damage { source, target, .. } => {
                         evs.iter().any(|(s, t, _)| s == source && t == target)
+                    }
+                    // The excess damage dealt to its recipients, not to the other parts'.
+                    Event::ExcessDamage { obj, .. } => {
+                        evs.iter().any(|(_, t, _)| *t == Entity::Object(*obj))
                     }
                     _ => true,
                 })
