@@ -118,6 +118,21 @@ fn events_from(g: &Game, from: usize) -> impl Iterator<Item = (usize, &Event)> {
         .skip(from)
 }
 
+/// New targets were chosen for the copy `id` as it was created (CR 707.10c: "Once the
+/// player has decided what the copy's targets will be, the copy is put onto the stack with
+/// those targets."): its period starts now, with those targets, and its conditions about
+/// other objects are checked anew (they were first checked with the original's targets,
+/// as the copy was created).
+pub(crate) fn copy_targets_chosen(g: &mut Game, id: ObjectId) {
+    let at = now(g);
+    if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+        si.window.from = Some(at);
+        si.window.others = Watch::Unseen;
+    }
+    g.dirty = true;
+    g.recompute();
+}
+
 /// The ability `id` begins to resolve (see [`Window::resolving`]).
 pub(crate) fn resolution_begins(g: &mut Game, id: ObjectId) {
     let at = now(g);

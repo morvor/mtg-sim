@@ -789,3 +789,36 @@ fn a_restriction_lasting_while_the_source_remains_tapped_and_more_is_checked_whi
         assert_eq!(is_tapped(&t, thopter), !retapped, "retapped={retapped}");
     }
 }
+
+/// GI22: a copy of an ability with new targets has its period start with those targets (CR
+/// 707.10c: "Once the player has decided what the copy's targets will be, the copy is put
+/// onto the stack with those targets."): Old Man of the Sea's ability, its target pumped
+/// past the Old Man's power while it waits, is copied by Lithoform Engine with a new target
+/// whose power is low enough: the copy gains control of it (its conditions were first
+/// checked with the original's target, as the copy was created, and so never started).
+#[test]
+fn a_copy_with_a_new_target_has_its_period_start_with_that_target() {
+    cr!("707.10c", "611.2b");
+    interp!("copied-ability-duration-starts-as-the-copy-is-created");
+    supported("Old Man of the Sea");
+    supported("Lithoform Engine");
+    let mut t = TestGame::new(2);
+    let engine = t.battlefield(P0, "Lithoform Engine");
+    t.lands(P0, "Wastes", 3);
+    let old = t.battlefield(P0, "Old Man of the Sea");
+    let lions = t.battlefield(P1, "Savannah Lions");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    activate(&mut t, P0, old, "Gain control", &[obj(lions)]);
+    pump(&mut t, lions, 2);
+    let ability = *t.g.stack.last().expect("the Old Man's ability");
+    t.answer_targets(P0, &[Entity::Object(ability)]);
+    activate_containing(&mut t, P0, engine, "Copy target").unwrap();
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[obj(bears)]);
+    t.settle();
+    t.resolve();
+    assert_eq!(t.stack_len(), 2, "the copy and the original");
+    t.resolve_all();
+    assert_eq!(controller(&t, bears), P0);
+    assert_eq!(controller(&t, lions), P1);
+}

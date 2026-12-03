@@ -120,6 +120,9 @@ pub fn copy_spell(
             // more targets", `kw/put_onto_stack.rs`).
             if changed {
                 crate::kw::put_onto_stack::report_new_targets(g, controller, id);
+                // The copy is put onto the stack with its new targets (CR 707.10c): the
+                // period of its durations starts with them.
+                crate::duration_windows::copy_targets_chosen(g, id);
             }
         }
     }
