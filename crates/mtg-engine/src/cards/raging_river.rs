@@ -11,6 +11,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::types::{ObjectId, PlayerId};
 
 const SIDES: &str = "card:Raging River:left and right piles";
@@ -50,9 +51,9 @@ impl KeywordRules for Rules {
         if name != SIDES {
             return false;
         }
-        let key = combat_key(g);
-        g.cards.retain(SIDES, |r| r[0] == key);
-        g.cards.retain(LABELS, |r| r[0] == key);
+        let key = Noted::Number(combat_key(g));
+        g.linked_notes.retain(&LinkKey::rule(SIDES), |r| r[0] == key);
+        g.linked_notes.retain(&LinkKey::rule(LABELS), |r| r[0] == key);
         let you = ctx.controller;
         let Some(cs) = g.combat.clone() else {
             return true;
@@ -71,7 +72,10 @@ impl KeywordRules for Rules {
                 .collect();
             for c in ground {
                 let side = ask_side(g, p, c, ctx.source);
-                g.cards.push(SIDES, vec![key, i64::from(c.0), side]);
+                g.linked_notes.push(
+                    LinkKey::rule(SIDES),
+                    vec![key.clone(), Noted::Object(c), Noted::Number(side)],
+                );
             }
             g.emit(crate::events::Event::Custom {
                 name: crate::piles::GROUPED_INTO_PILES.into(),
@@ -88,26 +92,29 @@ impl KeywordRules for Rules {
             .collect();
         for a in attackers {
             let side = ask_side(g, you, a, ctx.source);
-            g.cards.push(LABELS, vec![key, i64::from(a.0), side]);
+            g.linked_notes.push(
+                LinkKey::rule(LABELS),
+                vec![key.clone(), Noted::Object(a), Noted::Number(side)],
+            );
         }
         true
     }
     fn block_allowed(&self, g: &Game, blocker: ObjectId, attacker: ObjectId) -> bool {
-        let key = combat_key(g);
+        let key = Noted::Number(combat_key(g));
         let Some(label) = g
-            .cards
-            .get(LABELS)
+            .linked_notes
+            .records(&LinkKey::rule(LABELS))
             .iter()
-            .find(|r| r[0] == key && r[1] == i64::from(attacker.0))
-            .map(|r| r[2])
+            .find(|r| r[0] == key && r[1] == Noted::Object(attacker))
+            .map(|r| r[2].clone())
         else {
             return true;
         };
         g.obj(blocker).has_keyword(crate::keywords::KeywordKind::Flying)
-            || g.cards
-                .get(SIDES)
-                .iter()
-                .any(|r| r[0] == key && r[1] == i64::from(blocker.0) && r[2] == label)
+            || g.linked_notes.contains(
+                &LinkKey::rule(SIDES),
+                &[key, Noted::Object(blocker), label],
+            )
     }
 }
 

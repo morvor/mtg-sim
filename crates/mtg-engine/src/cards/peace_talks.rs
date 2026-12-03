@@ -9,11 +9,12 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::object::{StackKind, Zone};
 use crate::types::{Entity, ObjectId};
 
 const RESOLVE: &str = "card:Peace Talks:no attacks and no targeting this turn and next turn";
-/// Rows `[turn]`: the turns Peace Talks resolved in.
+/// Records `[turn]`: the turns Peace Talks resolved in.
 const TURNS: &str = "card:Peace Talks:turns";
 const TEXT: &str = "This turn and next turn, creatures can't attack, and players and permanents can't be the targets of spells or activated abilities.";
 
@@ -26,11 +27,12 @@ inventory::submit! { ManualAbility {
 } }
 
 fn in_effect(g: &Game) -> bool {
-    let now = g.turn.number as i64;
-    g.cards
-        .get(TURNS)
+    let now = g.turn.number;
+    g.linked_notes
+        .records(&LinkKey::rule(TURNS))
         .iter()
-        .any(|r| r[0] == now || r[0] + 1 == now)
+        .filter_map(|r| r[0].turn())
+        .any(|t| t == now || t + 1 == now)
 }
 
 struct Rules;
@@ -43,8 +45,9 @@ impl KeywordRules for Rules {
         if name != RESOLVE {
             return false;
         }
-        let now = g.turn.number as i64;
-        g.cards.push(TURNS, vec![now]);
+        let now = g.turn.number;
+        g.linked_notes
+            .insert(LinkKey::rule(TURNS), vec![Noted::Turn(now)]);
         true
     }
     fn attack_declaration_ok(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {

@@ -9,6 +9,7 @@ use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::object::{StackKind, Zone};
 use crate::types::{Entity, ObjectId};
 
@@ -69,11 +70,14 @@ impl KeywordRules for Rules {
         if !from_it {
             return;
         }
-        let turn = i64::from(g.turn.number);
-        g.cards.retain(TAPPED_FOR_IT, |r| r[0] == turn);
+        let turn = g.turn.number;
+        let key = LinkKey::rule(TAPPED_FOR_IT);
+        g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
         for m in paid {
-            g.cards
-                .push(TAPPED_FOR_IT, vec![turn, i64::from(source.0), i64::from(m.0)]);
+            g.linked_notes.push(
+                key.clone(),
+                vec![Noted::Turn(turn), Noted::Object(*source), Noted::Object(m)],
+            );
         }
     }
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
@@ -83,13 +87,13 @@ impl KeywordRules for Rules {
         let Some(src) = ctx.source else {
             return true;
         };
-        let turn = i64::from(g.turn.number);
+        let turn = g.turn.number;
         let merfolk: Vec<ObjectId> = g
-            .cards
-            .get(TAPPED_FOR_IT)
+            .linked_notes
+            .records(&LinkKey::rule(TAPPED_FOR_IT))
             .iter()
-            .filter(|r| r[0] == turn && r[1] == i64::from(src.0))
-            .map(|r| ObjectId(r[2] as u32))
+            .filter(|r| r[0] == Noted::Turn(turn) && r[1] == Noted::Object(src))
+            .filter_map(|r| r[2].object())
             .filter(|m| {
                 g.is_live(*m)
                     && g.obj(*m).zone == Zone::Battlefield

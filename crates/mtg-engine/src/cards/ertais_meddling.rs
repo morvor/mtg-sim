@@ -12,6 +12,7 @@ use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted, Record};
 use crate::object::{EventInfo, ObjKind, Zone};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::{Entity, ObjectId, PlayerId};
@@ -53,14 +54,18 @@ inventory::submit! { ManualAbility {
 
 struct Rules;
 
-/// Rows (Meddling, exiled card, player, original spell).
-fn rows_of(g: &Game, src: ObjectId) -> Vec<Vec<i64>> {
-    g.cards
-        .get(EXILE)
+/// Records (Meddling, exiled card, player, original spell).
+fn rows_of(g: &Game, src: ObjectId) -> Vec<Record> {
+    g.linked_notes
+        .records(&LinkKey::rule(EXILE))
         .iter()
-        .filter(|r| r[0] == i64::from(src.0))
+        .filter(|r| r[0] == Noted::Object(src))
         .cloned()
         .collect()
+}
+
+fn obj_at(r: &Record, i: usize) -> ObjectId {
+    r[i].object().unwrap_or(ObjectId(0))
 }
 
 fn exiled(g: &Game, c: ObjectId) -> bool {
@@ -97,15 +102,16 @@ impl KeywordRules for Rules {
                 }
                 // The cards spliced onto it were choices made while casting it, which a
                 // copy of the spell has too (CR 702.47c, 707.10).
-                let spliced: Vec<i64> = g
-                    .cards
-                    .get(SPLICED)
+                let spliced: Vec<Noted> = g
+                    .linked_notes
+                    .records(&LinkKey::rule(SPLICED))
                     .iter()
-                    .filter(|r| r[0] == i64::from(spell.0))
-                    .map(|r| r[1])
+                    .filter(|r| r[0] == Noted::Object(spell))
+                    .map(|r| r[1].clone())
                     .collect();
                 for c in spliced {
-                    g.cards.push(DELAYED_SPLICES, vec![i64::from(card.0), c]);
+                    g.linked_notes
+                        .push(LinkKey::rule(DELAYED_SPLICES), vec![Noted::Object(card), c]);
                 }
                 let x = ctx.x.max(0) as u32;
                 if x > 0 {
@@ -120,9 +126,14 @@ impl KeywordRules for Rules {
                         },
                     );
                 }
-                g.cards.push(
-                    EXILE,
-                    vec![i64::from(src.0), i64::from(card.0), i64::from(p.0), i64::from(spell.0)],
+                g.linked_notes.push(
+                    LinkKey::rule(EXILE),
+                    vec![
+                        Noted::Object(src),
+                        Noted::Object(card),
+                        Noted::Player(p),
+                        Noted::Object(spell),
+                    ],
                 );
                 true
             }
@@ -140,17 +151,19 @@ impl KeywordRules for Rules {
                 else {
                     return true;
                 };
-                let Some(row) = rows_of(g, src).into_iter().find(|r| r[1] == i64::from(card.0)) else {
+                let Some(row) = rows_of(g, src).into_iter().find(|r| r[1] == Noted::Object(card)) else {
                     return true;
                 };
                 if !exiled(g, card) {
                     return true;
                 }
-                let p = PlayerId(row[2] as u8);
+                let Some(p) = row[2].player() else {
+                    return true;
+                };
                 g.remove_counters_by(Entity::Object(card), DELAY, 1, Some(p));
                 if g.obj(card).counter(DELAY) == 0 {
-                    g.cards.retain(EXILE, |r| *r != row);
-                    put_back_on_stack(g, card, ObjectId(row[3] as u32), p);
+                    g.linked_notes.retain(&LinkKey::rule(EXILE), |r| *r != row);
+                    put_back_on_stack(g, card, obj_at(&row, 3), p);
                 }
                 true
             }
@@ -168,16 +181,19 @@ impl KeywordRules for Rules {
         {
             if name == crate::splice::SPLICED {
                 // Spells that have left the stack are new objects (CR 400.7).
-                let stale: Vec<i64> = g
-                    .cards
-                    .get(SPLICED)
+                let key = LinkKey::rule(SPLICED);
+                let stale: Vec<Noted> = g
+                    .linked_notes
+                    .records(&key)
                     .iter()
-                    .map(|r| r[0])
-                    .filter(|s| !g.is_live(ObjectId(*s as u32)))
+                    .map(|r| r[0].clone())
+                    .filter(|s| s.object().is_some_and(|o| !g.is_live(o)))
                     .collect();
-                g.cards.retain(SPLICED, |r| !stale.contains(&r[0]));
-                g.cards
-                    .push(SPLICED, vec![i64::from(*amount), i64::from(card.0)]);
+                g.linked_notes.retain(&key, |r| !stale.contains(&r[0]));
+                g.linked_notes.push(
+                    key,
+                    vec![Noted::Object(ObjectId(*amount as u32)), Noted::Object(*card)],
+                );
             }
         }
     }
@@ -202,9 +218,9 @@ impl KeywordRules for Rules {
         Some(
             rows_of(g, src)
                 .into_iter()
-                .filter(|r| r[2] == i64::from(active.0) && exiled(g, ObjectId(r[1] as u32)))
+                .filter(|r| r[2] == Noted::Player(*active) && exiled(g, obj_at(r, 1)))
                 .map(|r| EventInfo {
-                    object: Some(ObjectId(r[1] as u32)),
+                    object: Some(obj_at(&r, 1)),
                     player: Some(*active),
                     ..Default::default()
                 })
@@ -239,15 +255,15 @@ fn put_back_on_stack(g: &mut Game, card: ObjectId, orig: ObjectId, p: PlayerId) 
     g.stack.push(id);
     // The cards spliced onto the original spell were choices made while casting it: the
     // copy has their text too (CR 702.47c, 707.10).
+    let key = LinkKey::rule(DELAYED_SPLICES);
     let spliced: Vec<ObjectId> = g
-        .cards
-        .get(DELAYED_SPLICES)
+        .linked_notes
+        .records(&key)
         .iter()
-        .filter(|r| r[0] == i64::from(card.0))
-        .map(|r| ObjectId(r[1] as u32))
+        .filter(|r| r[0] == Noted::Object(card))
+        .filter_map(|r| r[1].object())
         .collect();
-    g.cards
-        .retain(DELAYED_SPLICES, |r| r[0] != i64::from(card.0));
+    g.linked_notes.retain(&key, |r| r[0] != Noted::Object(card));
     crate::splice::add_spliced_text(g, id, p, &spliced);
     // A copy of a face-down spell has its face-down characteristics as its copiable values
     // (CR 707.2, 708.2) but is face up: a copy effect on the card, which continues to

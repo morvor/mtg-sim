@@ -12,6 +12,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::types::{ObjectId, PlayerId};
 
 const PILES_INSTEAD: &str = "card:Camouflage:blockers are put into piles assigned at random";
@@ -36,15 +37,22 @@ impl KeywordRules for Rules {
         if name != PILES_INSTEAD {
             return false;
         }
-        let turn = i64::from(g.turn.number);
-        g.cards.retain(PILES_INSTEAD, |r| r[0] == turn);
-        let src = ctx.source.map_or(-1, |s| i64::from(s.0));
-        g.cards.push(PILES_INSTEAD, vec![turn, src]);
+        let turn = g.turn.number;
+        let key = LinkKey::rule(PILES_INSTEAD);
+        g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
+        let mut row = vec![Noted::Turn(turn)];
+        row.extend(ctx.source.map(Noted::Object));
+        g.linked_notes.push(key, row);
         true
     }
     fn blocks_instead(&self, g: &mut Game, group: &[PlayerId]) -> Option<Vec<(ObjectId, ObjectId)>> {
-        let turn = i64::from(g.turn.number);
-        let row = g.cards.get(PILES_INSTEAD).iter().find(|r| r[0] == turn)?.clone();
+        let turn = g.turn.number;
+        let row = g
+            .linked_notes
+            .records(&LinkKey::rule(PILES_INSTEAD))
+            .iter()
+            .find(|r| r[0] == Noted::Turn(turn))?
+            .clone();
         let mut blocks = Vec::new();
         for &p in group {
             let attackers: Vec<ObjectId> = g
@@ -85,7 +93,7 @@ impl KeywordRules for Rules {
             g.emit(crate::events::Event::Custom {
                 name: crate::piles::GROUPED_INTO_PILES.into(),
                 player: Some(p),
-                obj: (row[1] >= 0).then_some(ObjectId(row[1] as u32)),
+                obj: row.get(1).and_then(Noted::object),
                 amount: 0,
             });
             // Assign each pile to a different attacker at random.

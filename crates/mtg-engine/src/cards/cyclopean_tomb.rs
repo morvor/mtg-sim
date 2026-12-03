@@ -16,6 +16,7 @@ use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::object::{StackKind, Zone};
 use crate::types::{Entity, ObjectId};
 
@@ -73,10 +74,10 @@ impl KeywordRules for Rules {
         if !g.try_obj(source).is_some_and(|o| o.chars.abilities.iter().any(is_this)) {
             return;
         }
-        let row = vec![source.0 as i64, land.0 as i64];
-        if !g.cards.get(PUT).contains(&row) {
-            g.cards.push(PUT, row);
-        }
+        g.linked_notes.insert(
+            LinkKey::rule(PUT),
+            vec![Noted::Object(source), Noted::Object(*land)],
+        );
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
@@ -98,11 +99,11 @@ impl KeywordRules for Rules {
                     return true;
                 };
                 let lands: Vec<ObjectId> = g
-                    .cards
-                    .get(PUT)
+                    .linked_notes
+                    .records(&LinkKey::rule(PUT))
                     .iter()
-                    .filter(|r| r[0] == tomb.0 as i64)
-                    .map(|r| ObjectId(r[1] as u32))
+                    .filter(|r| r[0] == Noted::Object(tomb))
+                    .filter_map(|r| r[1].object())
                     .filter(|l| g.is_live(*l) && g.obj(*l).zone == Zone::Battlefield)
                     .collect();
                 if lands.is_empty() {
@@ -135,8 +136,8 @@ impl KeywordRules for Rules {
                 let n = g.obj(land).counter("mire");
                 if n > 0 {
                     g.remove_counters_by(Entity::Object(land), "mire", n, Some(ctx.controller));
-                    let row = vec![tomb.0 as i64, land.0 as i64];
-                    g.cards.retain(PUT, |r| *r != row);
+                    let row = vec![Noted::Object(tomb), Noted::Object(land)];
+                    g.linked_notes.retain(&LinkKey::rule(PUT), |r| *r != row);
                 }
                 true
             }

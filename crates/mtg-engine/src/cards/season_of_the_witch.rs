@@ -11,6 +11,7 @@ use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::turn::Step;
 use crate::types::ObjectId;
 
@@ -55,8 +56,9 @@ impl KeywordRules for Rules {
         else {
             return;
         };
-        let turn = i64::from(g.turn.number);
-        g.cards.retain(COULD_ATTACK, |r| r[0] == turn);
+        let turn = g.turn.number;
+        let key = LinkKey::rule(COULD_ATTACK);
+        g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
         let mut could: Vec<ObjectId> = crate::combat::attack_options(g)
             .into_iter()
             .map(|(c, _)| c)
@@ -65,20 +67,18 @@ impl KeywordRules for Rules {
             could.extend(c.attackers.iter().map(|a| a.id));
         }
         for id in could {
-            g.cards.push(COULD_ATTACK, vec![turn, i64::from(id.0)]);
+            g.linked_notes
+                .insert(key.clone(), vec![Noted::Turn(turn), Noted::Object(id)]);
         }
     }
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         if name != COULD_ATTACK {
             return None;
         }
-        let turn = i64::from(g.turn.number);
-        Some(
-            g.cards
-                .get(COULD_ATTACK)
-                .iter()
-                .any(|r| r[0] == turn && r[1] == i64::from(id.0)),
-        )
+        Some(g.linked_notes.contains(
+            &LinkKey::rule(COULD_ATTACK),
+            &[Noted::Turn(g.turn.number), Noted::Object(id)],
+        ))
     }
 }
 

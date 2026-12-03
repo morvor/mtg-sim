@@ -104,10 +104,15 @@ impl KeywordRules for Rules {
                     .filter(|(_, n)| **n > 0)
                     .map(|(k, n)| (k.to_string(), *n))
                     .collect();
-                for (k, n) in counters {
-                    g.cards
-                        .push(&format!("{COUNTERS}{k}"), vec![creature.0 as i64, n as i64]);
-                }
+                g.linked_notes.push(
+                    crate::linked_notes::LinkKey::rule(COUNTERS),
+                    vec![
+                        crate::linked_notes::Noted::Object(creature),
+                        crate::linked_notes::Noted::Counters(
+                            counters.into_iter().map(|(k, n)| (k.into(), n)).collect(),
+                        ),
+                    ],
+                );
                 let auras: Vec<Entity> = g
                     .permanents()
                     .filter(|o| {
@@ -128,20 +133,14 @@ impl KeywordRules for Rules {
                 if !g.is_live(card) || g.obj(card).zone != Zone::Exile {
                     return true;
                 }
-                let prefix = COUNTERS;
                 let with_counters: Vec<(crate::types::CounterKind, Value)> = g
-                    .cards
-                    .rows
+                    .linked_notes
+                    .records(&crate::linked_notes::LinkKey::rule(COUNTERS))
                     .iter()
-                    .filter_map(|(k, rows)| {
-                        let kind = k.strip_prefix(prefix)?;
-                        let n: i64 = rows
-                            .iter()
-                            .filter(|r| r[0] == creature.0 as i64)
-                            .map(|r| r[1])
-                            .sum();
-                        (n > 0).then(|| (kind.into(), Value::Const(n as i32)))
-                    })
+                    .filter(|r| r[0] == crate::linked_notes::Noted::Object(creature))
+                    .filter_map(|r| r[1].counters())
+                    .flatten()
+                    .map(|(k, n)| (k.clone(), Value::Const(*n as i32)))
                     .collect();
                 ctx.set_var(RETURNING, vec![Entity::Object(card)]);
                 let mut to = Destination::zone(ZoneKind::Battlefield);

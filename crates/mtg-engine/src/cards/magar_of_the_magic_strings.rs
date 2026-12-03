@@ -14,6 +14,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::types::Entity;
 
 const NOTE: &str = "card:Magar of the Magic Strings:note the name";
@@ -87,20 +88,23 @@ impl KeywordRules for Rules {
                     if let Entity::Object(o) = t {
                         let now = g.current(*o);
                         if now != *o && g.is_live(now) {
-                            g.cards.push(NOTE, vec![i64::from(now.0), i64::from(o.0)]);
+                            g.linked_notes.push(
+                                LinkKey::rule(NOTE),
+                                vec![Noted::Object(now), Noted::Object(*o)],
+                            );
                         }
                     }
                 }
                 true
             }
             RECALL => {
-                let src = ctx.source.map_or(-1, |s| i64::from(s.0));
                 let noted: Vec<Entity> = g
-                    .cards
-                    .get(NOTE)
+                    .linked_notes
+                    .records(&LinkKey::rule(NOTE))
                     .iter()
-                    .filter(|r| r[0] == src)
-                    .map(|r| Entity::Object(crate::types::ObjectId(r[1] as u32)))
+                    .filter(|r| ctx.source.is_some_and(|s| r[0] == Noted::Object(s)))
+                    .filter_map(|r| r[1].object())
+                    .map(Entity::Object)
                     .collect();
                 ctx.set_var(NOTED, noted);
                 true

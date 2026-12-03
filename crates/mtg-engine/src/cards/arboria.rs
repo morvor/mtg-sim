@@ -9,13 +9,14 @@ use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
+use crate::linked_notes::{LinkKey, Noted};
 use crate::object::Zone;
 use crate::types::{Entity, ObjectId, PlayerId};
 
 const NO_ATTACK: &str = "card:Arboria:creatures can't attack players who did nothing last turn";
-/// Rows `[player, turn]`: the turns each player began.
+/// Records `[player, turn]`: the turns each player began.
 const TURNS: &str = "card:Arboria:turns";
-/// Rows `[player, turn]`: turns in which the player cast a spell or put a nontoken
+/// Records `[player, turn]`: turns in which the player cast a spell or put a nontoken
 /// permanent onto the battlefield.
 const ACTED: &str = "card:Arboria:acted";
 const TEXT: &str = "Creatures can't attack a player unless that player cast a spell or put a nontoken permanent onto the battlefield during their last turn.";
@@ -29,23 +30,25 @@ inventory::submit! { ManualAbility {
 } }
 
 fn record(g: &mut Game, key: &str, p: PlayerId) {
-    let row = vec![p.0 as i64, g.turn.number as i64];
-    if !g.cards.get(key).contains(&row) {
-        g.cards.push(key, row);
-    }
+    let row = vec![Noted::Player(p), Noted::Turn(g.turn.number)];
+    g.linked_notes.insert(LinkKey::rule(key), row);
 }
 
 /// Whether `p` may be attacked: they acted during their last turn.
 fn acted_last_turn(g: &Game, p: PlayerId) -> bool {
-    let now = g.turn.number as i64;
+    let now = g.turn.number;
     let last = g
-        .cards
-        .get(TURNS)
+        .linked_notes
+        .records(&LinkKey::rule(TURNS))
         .iter()
-        .filter(|r| r[0] == p.0 as i64 && (r[1] < now || p != g.turn.active))
-        .map(|r| r[1])
+        .filter(|r| r[0] == Noted::Player(p))
+        .filter_map(|r| r[1].turn())
+        .filter(|t| *t < now || p != g.turn.active)
         .max();
-    last.is_some_and(|t| g.cards.get(ACTED).contains(&vec![p.0 as i64, t]))
+    last.is_some_and(|t| {
+        g.linked_notes
+            .contains(&LinkKey::rule(ACTED), &[Noted::Player(p), Noted::Turn(t)])
+    })
 }
 
 struct Rules;

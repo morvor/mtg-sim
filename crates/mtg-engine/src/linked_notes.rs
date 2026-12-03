@@ -16,6 +16,18 @@
 //! * The notes belong to the object (CR 400.7): a permanent that leaves the battlefield and
 //!   returns is a new object with no notes. A noted object that has since changed zones is
 //!   a new object the note doesn't find.
+//!
+//! # The linked-object store
+//!
+//! Besides those notes, [`LinkedNotes`] keeps **records**: rows of [`Noted`] items
+//! (objects, players, numbers, turns, names, counters) under a [`LinkKey`], the memory
+//! of an ability's linked abilities (CR 607.1, 607.2e: "the noted number and kind of
+//! counters", "the card with the noted name", "a land that a mire counter was put onto
+//! with ~") or of a named rule implemented in code that must remember what happened
+//! earlier in the game ("creatures that could have attacked this turn"). Records keyed by
+//! an ability belong to that object and move with it only as notes do ([`carry`]); a
+//! noted object is the object it was (CR 400.7), and [`followed`] finds the object it
+//! became where the rules let an effect find it (CR 400.7a–400.7j).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -24,10 +36,83 @@ use crate::object::StackKind;
 use crate::types::*;
 use std::collections::BTreeMap;
 
-/// The notes, by source object and link id.
+/// Whose memory a record of the linked-object store is.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkKey {
+    /// The linked abilities of an object (CR 607.1): the source and the link id.
+    Ability(ObjectId, u16),
+    /// A rule implemented in code under this name (a named custom behavior, a keyword's
+    /// rule): what it must remember of the game so far.
+    Rule(smol_str::SmolStr),
+}
+
+impl LinkKey {
+    /// [`LinkKey::Rule`] for `name`.
+    pub fn rule(name: &str) -> Self {
+        LinkKey::Rule(name.into())
+    }
+}
+
+/// One item of a record (CR 607.2e: what an ability noted).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Noted {
+    Object(ObjectId),
+    Player(PlayerId),
+    Number(i64),
+    /// A turn number.
+    Turn(u32),
+    Name(smol_str::SmolStr),
+    /// The number and kind of counters (CR 122).
+    Counters(Vec<(CounterKind, u32)>),
+}
+
+impl Noted {
+    pub fn object(&self) -> Option<ObjectId> {
+        match self {
+            Noted::Object(o) => Some(*o),
+            _ => None,
+        }
+    }
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Noted::Player(p) => Some(*p),
+            _ => None,
+        }
+    }
+    pub fn number(&self) -> Option<i64> {
+        match self {
+            Noted::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn turn(&self) -> Option<u32> {
+        match self {
+            Noted::Turn(t) => Some(*t),
+            _ => None,
+        }
+    }
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Noted::Name(n) => Some(n),
+            _ => None,
+        }
+    }
+    pub fn counters(&self) -> Option<&[(CounterKind, u32)]> {
+        match self {
+            Noted::Counters(c) => Some(c),
+            _ => None,
+        }
+    }
+}
+
+/// A row of noted items.
+pub type Record = Vec<Noted>;
+
+/// The notes, by source object and link id, and the records of the linked-object store.
 #[derive(Clone, Debug, Default)]
 pub struct LinkedNotes {
     notes: BTreeMap<(ObjectId, u16), Vec<Entity>>,
+    records: BTreeMap<LinkKey, Vec<Record>>,
     /// The copiable values a static copy effect of a source locked in for an object it
     /// copies ("Enchanted creature is a copy of the chosen creature", CR 707.2; see
     /// `static_copy.rs`), by source and copied object.
@@ -38,8 +123,75 @@ pub struct LinkedNotes {
 impl LinkedNotes {
     /// The links notes are kept for (on any object).
     pub(crate) fn links(&self) -> impl Iterator<Item = u16> + '_ {
-        self.notes.keys().map(|(_, l)| *l)
+        self.notes
+            .keys()
+            .map(|(_, l)| *l)
+            .chain(self.records.keys().filter_map(|k| match k {
+                LinkKey::Ability(_, l) => Some(*l),
+                LinkKey::Rule(_) => None,
+            }))
     }
+
+    /// The records kept under `key`, oldest first.
+    pub fn records(&self, key: &LinkKey) -> &[Record] {
+        self.records.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    /// Every key with records, with its records.
+    pub fn all_records(&self) -> impl Iterator<Item = (&LinkKey, &[Record])> {
+        self.records.iter().map(|(k, v)| (k, v.as_slice()))
+    }
+
+    /// Adds `rec` under `key` (after the others).
+    pub fn push(&mut self, key: LinkKey, rec: Record) {
+        self.records.entry(key).or_default().push(rec);
+    }
+
+    /// Adds `rec` under `key` unless an equal record is kept there already.
+    pub fn insert(&mut self, key: LinkKey, rec: Record) {
+        let v = self.records.entry(key).or_default();
+        if !v.contains(&rec) {
+            v.push(rec);
+        }
+    }
+
+    /// Keeps only the records under `key` for which `f` is true.
+    pub fn retain(&mut self, key: &LinkKey, f: impl FnMut(&Record) -> bool) {
+        if let Some(v) = self.records.get_mut(key) {
+            v.retain(f);
+            if v.is_empty() {
+                self.records.remove(key);
+            }
+        }
+    }
+
+    /// Whether `rec` is kept under `key`.
+    pub fn contains(&self, key: &LinkKey, rec: &[Noted]) -> bool {
+        self.records(key).iter().any(|r| r.as_slice() == rec)
+    }
+}
+
+/// The object `id` (a noted object) became where the rules let an effect find it after
+/// one zone change: the permanent a permanent spell became as it resolved (CR 400.7a–d),
+/// or the object it became moving to a public zone (CR 400.7j). `None` if it has moved
+/// again since, or moved to a hidden zone.
+pub fn followed(g: &Game, id: ObjectId) -> Option<ObjectId> {
+    let o = g.try_obj(id)?;
+    let Some(next) = o.next else {
+        return Some(id);
+    };
+    let n = g.try_obj(next)?;
+    let from_stack =
+        o.zone == crate::object::Zone::Stack && n.zone == crate::object::Zone::Battlefield;
+    let public = matches!(
+        n.zone,
+        crate::object::Zone::Battlefield
+            | crate::object::Zone::Graveyard(_)
+            | crate::object::Zone::Exile
+            | crate::object::Zone::Stack
+            | crate::object::Zone::Command
+    );
+    (n.next.is_none() && (from_stack || public)).then_some(next)
 }
 
 /// [`Effect::NoteLinked`]: notes what `what` selects for the abilities linked to the
@@ -73,6 +225,18 @@ pub fn carry(g: &mut Game, old: ObjectId, new: ObjectId) {
     for k in keys {
         if let Some(v) = g.linked_notes.notes.remove(&k) {
             g.linked_notes.notes.insert((new, k.1), v);
+        }
+    }
+    let keys: Vec<LinkKey> = g
+        .linked_notes
+        .records
+        .keys()
+        .filter(|k| matches!(k, LinkKey::Ability(o, _) if *o == old))
+        .cloned()
+        .collect();
+    for k in keys {
+        if let (Some(v), LinkKey::Ability(_, l)) = (g.linked_notes.records.remove(&k), &k) {
+            g.linked_notes.records.insert(LinkKey::Ability(new, *l), v);
         }
     }
 }

@@ -111,8 +111,8 @@ Dedicated `KeywordRules` hooks, by who implements them (card files vs. engine/ke
 | `resolves_despite_illegal_targets` | Gilded Drake | — | one-off (CR 608.2b exception); body flag, not a hook |
 | `counters_cant_be_removed`, `keeps_zero_loyalty_planeswalker`, `cant_be_countered_by`, `additional_spell_copies`, `commander_tax_paid_with_life`, `cant_be_attacked`, `attacks_without_tapping`, `adapts_ignoring_counters`, `extra_loyalty_activations`, `before_planeswalk`, `may_activate_others_mana_ability`, `added_mana_restriction`, `activation_payable_otherwise`/`pay_activation_otherwise`, `blocks_instead`, `global_spell_cost` | one card each (G2/G3/G4 lists) | `extra_loyalty_activations`: game_rules_4; `global_spell_cost`: spell_cost_grammar; `added_mana_restriction`: player_control | each becomes a `GameRule` variant or a `Restriction`/`CostModifier`; "can't be attacked" has 3 cards in data (The Aetherspark, Island Sanctuary, Personal Decoy), "can't become the monarch" 2 |
 
-Also `CardState` (`cards/mod.rs:75`, rows of i64 under `card:` keys) — used by the trackers; replaced by a general
-per-ability linked-object store (`NoteLinked`/`Effect::Note` exist, extend) or by history values in `eval.rs`.
+`CardState` (rows of i64 under `card:` keys) was replaced by the linked-object store (`linked_notes.rs`: typed
+records under a `LinkKey`, an object's linked abilities or a named rule; Dec 3, compile-manual-triggers-memory-2).
 
 ## 5. Proposed work items (ordered)
 
