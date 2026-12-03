@@ -110,7 +110,7 @@ impl Renderer<'_> {
                 format!("flip a coin. If you win the flip, you gain {stake} life and {o} loses {stake} life, and you decide whether to flip again. If you lose the flip, you lose {stake} life and that opponent gains {stake} life, and that player decides whether to flip again. Double the life stakes with each flip")
             }
             Procedure::DifferentPlayers(steps) => {
-                let parts: Vec<String> = steps.iter().map(|e| self.effect(e)).collect();
+                let parts: Vec<String> = steps.iter().map(|(_, e)| self.effect(e)).collect();
                 let mut s = String::new();
                 for (i, part) in parts.iter().enumerate() {
                     match i {

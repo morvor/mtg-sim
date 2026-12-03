@@ -852,7 +852,7 @@ fn effect_now(e: &Effect, now: &mut Now) {
                     now.events.push(Ev::DamageToPermanent);
                 }
                 P::OneAtATime { each, .. } => effect_now(each, now),
-                P::DifferentPlayers(v) => v.iter().for_each(|x| effect_now(x, now)),
+                P::DifferentPlayers(v) => v.iter().for_each(|(_, x)| effect_now(x, now)),
                 P::HighestLifeTotalWins { .. } => now.events.push(Ev::LoseGame),
                 P::KeepOneOfEachColor { .. } => now.events.push(Ev::DiscardByEffect),
                 P::LookAtHandTopAndFaceDown { .. } => {

@@ -401,12 +401,13 @@ fn a_different_players(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
         Some((b, c)) => (b, Some(c)),
         None => (rest, None),
     };
+    // Each instruction with its words (the prompt for choosing who performs it).
     let mut steps = vec![
-        as_their_instruction(a, ctx)?,
-        as_their_instruction(b, ctx)?,
+        (a.to_string(), as_their_instruction(a, ctx)?),
+        (b.to_string(), as_their_instruction(b, ctx)?),
     ];
     if let Some(c) = c {
-        steps.push(as_their_instruction(c, ctx)?);
+        steps.push((c.to_string(), as_their_instruction(c, ctx)?));
     }
     Some(ability(head, vec![], proc(Procedure::DifferentPlayers(steps)), block))
 }

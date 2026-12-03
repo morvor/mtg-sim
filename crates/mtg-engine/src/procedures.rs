@@ -76,7 +76,9 @@ pub enum Procedure {
     /// player to [C].": the controller chooses a different player for each instruction in
     /// turn (any one may be the controller), who performs it; with no player left to
     /// choose, the rest isn't performed (Gluntch's rulings).
-    DifferentPlayers(Vec<Effect>),
+    /// Each instruction with its words as printed ("put two +1/+1 counters on a creature
+    /// they control"), for the prompt.
+    DifferentPlayers(Vec<(String, Effect)>),
     /// "Reveal the top [n] cards of your library. Put one of them into your hand. Then
     /// choose an opponent. They put one on the bottom of your library. Then you put one
     /// into your hand. Then they put one on the bottom of your library. Put the other into
@@ -483,9 +485,9 @@ fn doubling_coin_flips(g: &mut Game, opponent: &PlayerRef, stake: u32, ctx: &mut
     }
 }
 
-fn different_players(g: &mut Game, steps: &[Effect], ctx: &mut Ctx) {
+fn different_players(g: &mut Game, steps: &[(String, Effect)], ctx: &mut Ctx) {
     let mut taken: Vec<PlayerId> = Vec::new();
-    for (i, e) in steps.iter().enumerate() {
+    for (i, (words, e)) in steps.iter().enumerate() {
         let candidates: Vec<Entity> = g
             .players_in_game()
             .into_iter()
@@ -495,7 +497,12 @@ fn different_players(g: &mut Game, steps: &[Effect], ctx: &mut Ctx) {
         if candidates.is_empty() {
             return;
         }
-        let prompt = format!("Choose a player ({} of {})", i + 1, steps.len());
+        let prompt = match i {
+            0 => format!("Choose a player: they {words}"),
+            1 => format!("Choose a second player to {words}"),
+            2 => format!("Choose a third player to {words}"),
+            _ => format!("Choose another player to {words}"),
+        };
         let chosen = g
             .ask_entities(
                 ctx.controller,
