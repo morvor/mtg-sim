@@ -948,6 +948,11 @@ impl Renderer<'_> {
                 let s = self.shared_with(s);
                 np.rel.push(format!("with the same mana value as {s}"));
             }
+            // "spells that have a cycling ability" (Abandoned Sarcophagus): typecycling
+            // abilities are cycling abilities (CR 702.29f).
+            Filter::HasKeyword(crate::keywords::KeywordKind::Cycling) => np
+                .with
+                .push("{alt:cycling|a cycling ability}".into()),
             Filter::HasKeyword(k) => np.with.push(self.keyword_kind_word(*k)),
             Filter::HasCounter(k) => np.with_on.push(match k {
                 Some(k) => counter_name(k),

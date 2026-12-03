@@ -486,7 +486,7 @@ impl Renderer<'_> {
     }
 
     /// "instant or sorcery spell" (singular, no article).
-    fn spell_noun_one(&mut self, f: &Filter) -> String {
+    pub(crate) fn spell_noun_one(&mut self, f: &Filter) -> String {
         let n = self.noun(f, Num::One);
         let n = n.trim_end_matches(" you control").to_string();
         if n.contains("spell") {
@@ -3241,6 +3241,9 @@ impl Renderer<'_> {
         if let Some(s) = self.qualified_replacement(def) {
             return s;
         }
+        if let Some(s) = self.unless_cycled_replacement(def) {
+            return s;
+        }
         if let Some(s) = self.one_off_replacement(def) {
             return s;
         }
@@ -4979,6 +4982,10 @@ pub(crate) fn cost_rule_text(r: &CostRule) -> String {
         CostRule::OnlyManaFrom(_) => "spend only mana produced by permanents to cast ~".into(),
         CostRule::OnlyChosenColor => {
             "spend only mana of the chosen color to activate this ability".into()
+        }
+        // (Rendered with its filter where a renderer is at hand, `render/costs.rs`.)
+        CostRule::TapRatherThanPayMana(_) => {
+            "for each mana in this ability's activation cost, you may tap an untapped permanent rather than pay that mana".into()
         }
         CostRule::CastThisWay { rule, .. } => match &**rule {
             CostRule::XAtLeast(1) => "if you cast ~ this way, X can't be 0".into(),

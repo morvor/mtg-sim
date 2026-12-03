@@ -658,9 +658,9 @@ mod tests {
     #[test]
     fn a_hand_written_card_round_trips_when_only_its_hand_written_blocks_differ() {
         let db = crate::card::CardDb::global();
-        // Trinisphere's one ability is hand-written; Niv-Mizzet Reborn's flying renders back
-        // and its hand-written trigger doesn't.
-        for name in ["Trinisphere", "Niv-Mizzet Reborn"] {
+        // Illusionary Mask's one ability is hand-written; Niv-Mizzet Reborn's flying renders
+        // back and its hand-written trigger doesn't.
+        for name in ["Illusionary Mask", "Niv-Mizzet Reborn"] {
             let def = db.get(name).unwrap();
             assert!(!def.manual_text().is_empty(), "{name}");
             assert!(!crate::oracle::render::compare::check_card(&def).pass);

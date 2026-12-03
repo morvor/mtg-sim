@@ -142,6 +142,15 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               nothing to \"~ has ...\".",
     },
     Equivalence {
+        pattern: r"(^|\n)(you may (?:cast|play)\b[^.\n]*) as long as ~ is on the battlefield\b",
+        replacement: "$1$2",
+        why: "CR 113.6: the static abilities of a permanent function only while it's on \
+              the battlefield, so \"as long as ~ is on the battlefield, you may cast ...\" \
+              (Haakon, Stromgald Scourge's Knight spells) adds nothing to \"you may cast \
+              ...\" on a permanent card; a permission that functions elsewhere says where \
+              (\"you may cast ~ from your graveyard\").",
+    },
+    Equivalence {
         pattern: r#"\b(or (?:an)?other (?:creature|permanent)) with the same name( (?:deals?|enters?|dies|die|attacks?|blocks?|gets?|has|have)\b|[.,"])"#,
         replacement: "$1 with the same name as ~$2",
         why: "Wording only (grammar): \"~ or another creature with the same name deals \

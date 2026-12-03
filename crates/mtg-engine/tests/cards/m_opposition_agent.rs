@@ -1,4 +1,4 @@
-//! Opposition Agent (hand-written, `src/cards/opposition_agent.rs`).
+//! Opposition Agent (compiled; was hand-written: `GameRule::SearchFoundExiled`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

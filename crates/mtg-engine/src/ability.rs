@@ -3897,6 +3897,15 @@ pub enum CostRule {
     /// produced by Treasures to cast it this way." after an alternative cost, Security
     /// Rhox; "If you cast ~ this way, X can't be 0." after flashback, Light Up the Night).
     CastThisWay { way: CastWay, rule: Box<CostRule> },
+    /// "For each mana in this ability's activation cost, you may tap an untapped creature
+    /// you control rather than pay that mana." (Heirloom Epic): as the ability's total cost
+    /// is paid (CR 602.1e: the modification applies to the total cost, increases and
+    /// reductions included), its activator may tap untapped permanents matching the filter
+    /// (relative to the source), each rather than pay one mana of it; no more than the
+    /// mana in that cost (Heirloom Epic's rulings). They're tapped as the total cost is
+    /// paid, after mana abilities are activated (CR 601.2g–h). See
+    /// `cast_rules::pay_activation_otherwise`.
+    TapRatherThanPayMana(Filter),
 }
 
 /// A way of casting a spell that a [`CostRule::CastThisWay`] names.
@@ -4199,6 +4208,73 @@ pub enum GameRule {
     /// assigned to does so." (Camouflage, "this turn"): replaces the declaration of
     /// blockers (CR 509.1, 614.1) for every defending player.
     BlockersByRandomPiles,
+    /// "Each [spell] that would cost less than N mana to cast costs N mana to cast"
+    /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
+    /// counted as chosen), applied after every other cost increase and reduction with
+    /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
+    /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
+    MinimumSpellCost { what: Filter, mana: u32 },
+    /// "You may cast ~ from your graveyard, but not from anywhere else." (Haakon,
+    /// Stromgald Scourge): cards matching `what` can't be cast from anywhere but their
+    /// caster's own `zone` (CR 601.3), even with another effect's permission (Haakon's
+    /// ruling). A rule about the card itself (`what` is `Filter::Source`) is read from the
+    /// card's own abilities, wherever it is (CR 113.6). See `cast_rules::cast_prohibited`.
+    CastOnlyFromOwn { what: Filter, zone: ZoneKind },
+    /// "[Players] can't cast spells that share a color with the spell most recently cast
+    /// this turn" (Mana Maze, CR 601.3): the colors that spell had as it was put on the
+    /// stack (CR 601.2a, `TurnHistory::last_spell_colors`; Mana Maze's ruling), so the
+    /// first spell each turn is never affected.
+    CantCastSharingColorWithLastSpell(PlayerFilter),
+    /// "You can cast only N more spells this turn" (Irencrag Feat), as a resolved effect
+    /// for the player it affects: they can't cast a spell once they've cast `n` spells
+    /// this turn after the effect began (CR 601.3; Irencrag Feat's rulings: spells cast
+    /// before don't count, and it overrides permissions to cast more). `after` is the
+    /// number of spells cast this turn (by anyone) as the effect began (`game_rules::lock`).
+    OnlyMoreSpellsThisTurn { n: u32, after: u32 },
+    /// "For one spell this turn, you may spend mana as though it were mana of any type to
+    /// pay that spell's mana cost." (North Star), as a resolved effect for the player it
+    /// affects: as they cast a spell paying its mana cost (not an alternative cost, CR
+    /// 118.9), they may use it for that spell, and it ends (a use-once permission). Each
+    /// mana symbol of the spell's mana cost may then be paid with mana of any type (CR
+    /// 609.4b: how the cost is paid, not what it is); additional costs and cost increases
+    /// are paid normally. See `cast_rules::spend_permission`.
+    SpendAnyTypeForOneSpell,
+    /// "You may tap lands you don't control for mana. Spend this mana only to cast
+    /// spells." (Piracy), as a resolved effect for the player it affects: they may
+    /// activate the mana abilities with {T} in their costs of permanents matching `what`
+    /// that other players control (CR 605.3a; normally only a permanent's controller may,
+    /// CR 602.2), and the mana they add that way has the spending restriction `spend` (CR
+    /// 106.6). See `cast_rules::may_activate_others_mana_ability`.
+    TapForManaOthers {
+        what: Filter,
+        spend: Option<crate::mana::ManaRestriction>,
+    },
+    /// "While you're searching your library, you may cast ~ from your library." (Panglacial
+    /// Wurm): as its owner begins a search of their own library (before any card is
+    /// found), they may cast it, paying its costs, during the resolution of the searching
+    /// spell or ability (CR 608.2g); it can't be found by that search, and several may be
+    /// cast (rulings). A rule about the card itself (`Filter::Source`), read from the
+    /// abilities of the cards in the library. See `cast_rules::searching_library`.
+    CastWhileSearching(Filter),
+    /// "Until that player's next turn, that player plays with that card revealed in their
+    /// hand and can't play it." (Firestorm Phoenix), as a resolved effect for the player
+    /// whose hand the cards matching `what` are in: while they're in that hand, before
+    /// that player's next turn begins (`turns`: the turns they had taken as it began, set
+    /// by `game_rules::lock`), the cards are revealed and can't be played (CR 601.3,
+    /// 305.2; rulings: only that card, which other effects can still put onto the
+    /// battlefield). See `cast_rules::revealed_and_unplayable`.
+    RevealedAndUnplayable { what: Filter, turns: u32 },
+    /// "While an opponent is searching their library, they exile each card they find. You
+    /// may play those cards for as long as they remain exiled, and you may spend mana as
+    /// though it were mana of any color to cast them." (Opposition Agent): the cards a
+    /// player matching `searchers` finds in a search of their own library are exiled
+    /// instead of being put where the effect says (the rest of the effect still happens,
+    /// ruling), and the rule's controller may play them for as long as they remain exiled,
+    /// spending mana as though any color to cast them (CR 609.4b). With several such rules
+    /// of different players, the owner of each card (under the control of the latest's
+    /// controller, CR 723) chooses which applies (CR 616.1; ruling). See
+    /// `cast_rules::search_found`.
+    SearchFoundExiled { searchers: PlayerFilter },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4443,6 +4519,13 @@ pub struct PlayTerms {
     /// (and its other rules), not their mana costs.
     #[serde(default)]
     pub only_keyword: Option<crate::keywords::KeywordKind>,
+    /// "for as long as that card remains on top of your library" (Temporal Aperture): the
+    /// permission ends for good once the card isn't the top card of its owner's library,
+    /// or once that library is shuffled (Temporal Aperture's ruling: if the library is
+    /// shuffled or the card otherwise leaves the top, the effect ends; CR 611.2b). See
+    /// `cast_rules::still_on_top`, `cast_rules::library_shuffled`.
+    #[serde(default)]
+    pub while_on_top: bool,
 }
 
 impl PlayTerms {
@@ -4512,6 +4595,7 @@ impl PlayTerms {
         }
         self.snow_as_any_color |= other.snow_as_any_color;
         self.controller_duration |= other.controller_duration;
+        self.while_on_top |= other.while_on_top;
         if other.only_keyword.is_some() {
             self.only_keyword = other.only_keyword;
         }

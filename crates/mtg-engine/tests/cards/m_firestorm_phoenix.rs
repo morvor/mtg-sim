@@ -1,6 +1,6 @@
-//! Firestorm Phoenix (hand-written, `src/cards/firestorm_phoenix.rs`): it returns to its
-//! owner's hand instead of dying; until that player's next turn, that card is revealed and
-//! can't be played.
+//! Firestorm Phoenix (compiled; was hand-written; `GameRule::RevealedAndUnplayable`): it
+//! returns to its owner's hand instead of dying; until that player's next turn, that card
+//! is revealed and can't be played.
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

@@ -237,7 +237,9 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         } else {
             Vec::new()
         };
-        if !found_here.is_empty() && crate::kw::search_found(g, f.searcher, f.owner, &found_here) {
+        if !found_here.is_empty()
+            && crate::cast_rules::search_found(g, f.searcher, f.owner, &found_here)
+        {
             cards.retain(|o| !found_here.contains(o));
         }
         let shuffle = f.library_searched && spec.shuffle != SearchShuffle::No;
@@ -324,7 +326,7 @@ fn search_one(
     }
     let library_searched = zones.contains(&ZoneKind::Library);
     if library_searched && p == owner {
-        crate::kw::searching_library(g, p);
+        crate::cast_rules::searching_library(g, p);
     }
     let mut cands: Vec<ObjectId> = Vec::new();
     for z in &zones {
