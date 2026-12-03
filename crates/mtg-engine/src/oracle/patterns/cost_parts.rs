@@ -572,8 +572,14 @@ fn self_and_one_of_each_name(verb: &str, rest: &str) -> Option<Vec<CostPart>> {
     if !plural || !end(tail).is_empty() {
         return None;
     }
-    let names: Vec<&str> = names.split(" and ").map(str::trim).collect();
-    if names.len() < 2 || names.iter().any(|n| n.is_empty() || n.contains(',')) {
+    // The names as printed (each a name: capitalized).
+    let printed = printed_name(end(names))?;
+    let names: Vec<&str> = printed.split(" and ").map(str::trim).collect();
+    if names.len() < 2
+        || names
+            .iter()
+            .any(|n| n.contains(',') || !n.starts_with(char::is_uppercase))
+    {
         return None;
     }
     let mut out = vec![match verb {

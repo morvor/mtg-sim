@@ -98,3 +98,33 @@ fn a_zombie_at_your_end_step_if_you_lost_two_life_this_turn() {
         1
     );
 }
+
+#[test]
+fn a_copy_of_vecna_has_the_gained_triggered_abilities_too() {
+    cr!("707.2", "111.3", "603.6a");
+    ruling!(
+        "The Book of Vile Darkness",
+        "the triggered abilities that Vecna gains are part of its copiable values"
+    );
+    // A token copy of Vecna has the abilities its definition gave it: the Eye's enters
+    // trigger makes P0 draw and lose 2 life again (the legend rule then keeps one Vecna).
+    let mut t = TestGame::new(2);
+    let book = t.battlefield(P0, "The Book of Vile Darkness");
+    t.battlefield(P0, "Eye of Vecna");
+    t.battlefield(P0, "Hand of Vecna");
+    t.lands(P0, "Island", 3);
+    let cc = t.hand(P0, "Cackling Counterpart");
+    for _ in 0..3 {
+        t.library_top(P0, "Island");
+    }
+    t.activate(P0, book, 0, &[]).unwrap();
+    t.resolve_all();
+    let vecna = t.named_on_battlefield("Vecna")[0];
+    assert_eq!(t.life(P0), 18);
+    let hand = t.hand_size(P0);
+    t.cast(P0, cc).target(vecna).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 16);
+    assert_eq!(t.hand_size(P0), hand);
+    assert_eq!(t.named_on_battlefield("Vecna").len(), 1);
+}

@@ -138,6 +138,11 @@ fn self_and_one_object_of_each_name_as_a_cost() {
         s.contains("SacrificeSelf") && s.matches("Named").count() == 2,
         "{s}"
     );
+    // The names as printed.
+    assert!(
+        s.contains("Named(\"Grizzly Bears\")") && s.contains("Named(\"Hill Giant\")"),
+        "{s}"
+    );
     // Played out: with only the Bears, it can't be activated; with both, the source and
     // one creature of each name are sacrificed.
     let mut t = TestGame::new(2);
