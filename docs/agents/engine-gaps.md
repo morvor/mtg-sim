@@ -1617,7 +1617,15 @@ From "Left for gaps-fixes-4" above (its points 3-9; points 1-2 weren't in the br
   `a-commander-you-own-is-chosen` to several values; Stinging Study's two rulings, both 2021-04-16, are its only
   rulings and speak of one value). Test `tests/cr/r608_002d_each_chosen_value_its_own_choice.rs` (custom cards; the
   renderer words the hoisted choice as the "where X is" it amounts to). A scan of the whole pool's compiled abilities
-  found one `OfChosen` value (Stinging Study's, defined by "where X is"; its AST is unchanged).
+  found one `OfChosen` value (Stinging Study's, defined by "where X is"; its AST is unchanged). The review (Dec 3)
+  found the pass put a choice in an instruction another holds before the whole of it: in "For each opponent, ~ deals
+  damage to that player equal to the power of a creature that player controls." the choice was asked before the
+  parts, where "that player" is no one (no candidate, so never asked: the first creature taken), and in "You may
+  have ~ deal damage equal to the power of a creature you control ..." before the player decided. Now the fields
+  of such instructions (`chosen_object_value::nested_instructions`: each player's or object's part, "you may", a
+  payment's branches, a repetition, a delayed instruction) are instruction positions of their own (CR 608.2d,
+  608.2e; tests `each_players_part_chooses_among_that_players_objects`,
+  `a_value_in_what_a_player_may_do_is_chosen_only_if_they_do_it`).
 - **4. The per-player required target** (`cc30e34`): each player's required targets of a per-player slot are a part
   of their own, with that player's candidates, in the search for different targets "another target" requires
   (`stack::required_parts`, `target_groups::distinct_parts_possible`), and a per-player slot's choices aren't offered
@@ -1632,13 +1640,16 @@ From "Left for gaps-fixes-4" above (its points 3-9; points 1-2 weren't in the br
   gives it (`PermissionUse::link`, `CastPermission::link`), and a static permission and its "When you cast ... this
   way" rider of the same block share a link (`oracle::patterns::played_this_way::link_riders`, `PERMISSION_LINK` +
   the block's index, or the permission's own link if it has one), so the rider doesn't trigger for a spell cast with
-  another static permission of the same source. CR 400.7h: "If an effect allows a nonland card to be cast, other
-  parts of that effect can find the new object that card becomes after it moves to the stack as a result of being
-  cast this way." Test `tests/cr/r601_003_played_this_way_other_permissions.rs`
+  another static permission of the same source. CR 607.2h: "If an object has both a static ability and one or more
+  triggered abilities printed on it in the same paragraph, each of those triggered abilities is linked to the static
+  ability. Each triggered ability refers only to actions taken as a result of the static ability." (the
+  implementer's CR 400.7h is about other parts of an effect finding the spell; the review cited 607.2h and 603.11).
+  Test `tests/cr/r601_003_played_this_way_other_permissions.rs`
   (`a_static_permissions_rider_ignores_another_static_permission_of_the_same_source`, a custom card). Galea, Kindler
-  of Hope is the only printed card with such a rider (its four rulings, all 2021-07-23, are about looking at the top
-  card and costs). No register entry: CR 400.7h settles the reading (the rider is another part of the effect that
-  gives the permission, so it finds only what that permission let be cast); no ambiguity found. (b)
+  of Hope is the only printed card with such a rider (a scan of the pool's compiled abilities: the only face the
+  pass changes; its four rulings, all 2021-07-23, are about looking at the top card and costs). No register entry:
+  CR 607.2h settles the reading; no ambiguity found. The review added a guard: a permission or rider that reads
+  what's kept under link 0 (cards linked to the source, a chosen value) keeps link 0, which a new link would lose. (b)
   `choose_cast_permission`'s mixed-group default: already as its doc says since
   user-decisions-nov20b (`40e41e0`, register `permission-choice-always-asked`, decided: "Default (no answer or an
   invalid one): the card's own permission if its costs could be paid, otherwise the first permission whose costs

@@ -106,3 +106,48 @@ fn you_cant_be_attacked_except_by_creatures_with_either_quality() {
     assert!(t.g.can_attack_target(crow, pl(P0)));
     assert!(t.g.can_attack_target(river, pl(P0)));
 }
+
+#[test]
+fn a_token_entering_attacking_may_attack_a_player_who_cant_be_attacked() {
+    cr!("508.4a", "508.4c");
+    interp!("player-cant-be-attacked-at-declaration");
+    ruling!(
+        "Militia's Pride",
+        "The token enters attacking. It doesn't trigger \"when a creature attacks\" triggers and is not subject to restrictions on declaring attackers."
+    );
+    ruling!(
+        "Militia's Pride",
+        "You choose which player or planeswalker the token is attacking. It doesn't have to attack the same player or planeswalker as the creature that caused the ability to trigger."
+    );
+    // P0 can't be attacked except by creatures with flying. P1's Grizzly Bears attacks P2;
+    // Militia's Pride's Kithkin Soldier token enters attacking P0, which no restriction on
+    // the declaration of attackers stops (and the Bears couldn't have been declared so).
+    let mut t = TestGame::new(3);
+    let c = card_from_text(
+        "Sky Ward",
+        "{0}",
+        "Enchantment",
+        None,
+        "You can't be attacked except by creatures with flying.",
+    );
+    t.custom(P0, c, Zone::Battlefield);
+    t.battlefield(P1, "Militia's Pride");
+    t.lands(P1, "Plains", 1);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.advance_to(P1, Step::BeginningOfCombat);
+    assert!(!t.g.can_attack_target(bears, pl(P0)));
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[pl(P0)]);
+    t.attack(&[(bears, pl(P2))], &[]);
+    let tokens = t
+        .g
+        .battlefield
+        .iter()
+        .filter(|o| {
+            let o = t.g.obj(**o);
+            o.kind == mtg_engine::object::ObjKind::Token && o.controller == P1
+        })
+        .count();
+    assert_eq!(tokens, 1);
+    assert_eq!((t.life(P0), t.life(P2)), (19, 18));
+}
