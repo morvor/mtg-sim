@@ -1702,14 +1702,12 @@ impl Game {
                         forced.as_deref(),
                     );
                     // A player chose new targets for it (CR 115.7): "whenever a player
-                    // chooses one or more targets" (`kw/put_onto_stack.rs`).
-                    if this && !quiet {
-                        self.emit(crate::events::Event::Custom {
-                            name: crate::kw::put_onto_stack::TARGETS_CHANGED.into(),
-                            player: Some(p),
-                            obj: Some(o),
-                            amount: 0,
-                        });
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Not when the
+                    // effect names the new target itself ("change the target of target
+                    // spell or ability to ~"): the player chooses nothing.
+                    let named = forced.as_ref().is_some_and(|v| v.len() == 1);
+                    if this && !quiet && !named {
+                        crate::kw::put_onto_stack::report_new_targets(self, p, o);
                     }
                     changed |= this;
                 }

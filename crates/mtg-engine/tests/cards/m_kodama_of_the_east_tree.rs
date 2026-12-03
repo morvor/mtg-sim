@@ -44,25 +44,42 @@ fn a_permanent_put_onto_the_battlefield_another_way_triggers_it() {
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }
 
+/// The sources of the triggered abilities on the stack, bottom first.
+fn trigger_sources(t: &TestGame) -> Vec<ObjectId> {
+    t.g.stack
+        .iter()
+        .filter_map(|id| match t.g.obj(*id).stack.as_deref().map(|s| &s.kind) {
+            Some(mtg_engine::object::StackKind::Triggered { source, .. }) => Some(*source),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn another_kodamas_ability_triggers_for_what_this_one_put_there() {
     cr!("603.4", "607.2c");
     interp!("with-this-ability-is-this-objects-ability");
     // Two Kodamas: a permanent one of them put onto the battlefield triggers the other's
-    // ability (each remembers only what its own ability did).
+    // ability, not its own (each remembers only what its own ability did).
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Kodama of the East Tree");
-    t.battlefield(P0, "Kodama of the East Tree");
+    let k1 = t.battlefield(P0, "Kodama of the East Tree");
+    let k2 = t.battlefield(P0, "Kodama of the East Tree");
     let ogre = t.hand(P0, "Gray Ogre");
-    let bear = t.hand(P0, "Grizzly Bears");
-    // The Giant triggers both; the first to resolve puts the Ogre in, which triggers the
-    // other Kodama (not the one that put it there): it puts the Bears in.
+    t.hand(P0, "Grizzly Bears");
+    t.enter(P0, "Hill Giant");
+    t.settle();
+    // The Giant triggers both.
+    let sources = trigger_sources(&t);
+    assert_eq!(sources.len(), 2);
+    let top = sources[1];
+    let other = if top == k1 { k2 } else { k1 };
+    // The top one resolves: it puts the Ogre onto the battlefield.
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(ogre)]);
-    t.answer_yes(P0, true);
-    t.answer_choose(P0, &[Entity::Object(bear)]);
-    t.enter(P0, "Hill Giant");
-    t.resolve_all();
+    t.resolve();
+    t.settle();
     assert_eq!(t.named_on_battlefield("Gray Ogre").len(), 1);
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    // The Ogre triggers only the other Kodama: its ability for the Giant is still waiting,
+    // and its new one for the Ogre is on top.
+    assert_eq!(trigger_sources(&t), vec![other, other]);
 }

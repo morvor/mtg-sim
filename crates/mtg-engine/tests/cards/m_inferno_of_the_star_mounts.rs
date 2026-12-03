@@ -58,8 +58,8 @@ fn becoming_20_another_way_doesnt_trigger_it() {
     let inferno = t.battlefield(P0, "Inferno of the Star Mounts");
     t.lands(P0, "Mountain", 1);
     t.answer_targets(P0, &[Entity::Player(P1)]);
-    // 6 power and thirteen +1/+1 counters: 19; one more counter makes it 20, then the
-    // ability makes it 21.
+    // 6 power and fourteen +1/+1 counters: 20, not by the ability; the ability then makes
+    // it 21.
     t.g.add_counters(Entity::Object(inferno), "+1/+1", 14, None);
     t.g.flush_events();
     t.resolve_all();

@@ -11,8 +11,11 @@ use crate::keywords::KeywordKind;
 use crate::object::{EventInfo, Zone};
 use crate::oracle::patterns::put_onto_stack::{SPELL_OR_ABILITY_PUT_ONTO_STACK, TARGETS_CHOSEN};
 
-/// `Event::Custom` name: a player changed the targets of a spell or ability on the stack
-/// (CR 115.7; `obj` = it, `player` = that player), reported by `Effect::ChangeTargets`.
+/// `Event::Custom` name: a player chose new targets for a spell or ability on the stack,
+/// changing at least one (CR 115.7; `obj` = it, `player` = that player): reported by
+/// `Effect::ChangeTargets` (unless the effect names the new target itself) and by the
+/// copy of a spell or ability whose controller chose new targets for it (CR 707.10c,
+/// `copy.rs`, `zones.rs`).
 pub const TARGETS_CHANGED: &str = "stack: targets changed";
 
 /// While this variable is set (to 1) in an effect's context, its target changes don't
@@ -30,6 +33,30 @@ fn has_targets(g: &Game, id: ObjectId) -> bool {
     })
 }
 use crate::types::{ObjectId, PlayerId};
+
+/// The spell or ability whose controller chose its targets as it was put onto the stack:
+/// cast (CR 601.2c), activated (CR 602.2b) or put on the stack as a triggered ability
+/// (CR 603.3d). A copy's targets are copied (CR 707.10) or specified by the effect copying
+/// it (CR 707.10d, 707.10e); its controller choosing new targets for it is reported as
+/// [`TARGETS_CHANGED`].
+fn targets_chosen_as_put_on_stack(ev: &Event) -> Option<ObjectId> {
+    match ev {
+        Event::SpellCopied { .. } => None,
+        Event::Custom { name, .. } if name == crate::copy::ABILITY_COPIED => None,
+        ev => put_on_stack(ev),
+    }
+}
+
+/// Reports that `player` chose new targets for the spell or ability `id` on the stack
+/// ([`TARGETS_CHANGED`]).
+pub fn report_new_targets(g: &mut Game, player: PlayerId, id: ObjectId) {
+    g.emit(Event::Custom {
+        name: TARGETS_CHANGED.into(),
+        player: Some(player),
+        obj: Some(id),
+        amount: 0,
+    });
+}
 
 /// The stack object an event put onto the stack.
 pub fn put_on_stack(ev: &Event) -> Option<ObjectId> {
@@ -72,7 +99,7 @@ impl KeywordRules for PutOntoStack {
                     player: Some(p),
                     ..
                 } if name == TARGETS_CHANGED => Some((*id, *p)),
-                ev => put_on_stack(ev)
+                ev => targets_chosen_as_put_on_stack(ev)
                     .filter(|id| g.is_live(*id) && has_targets(g, *id))
                     .map(|id| (id, g.obj(id).controller)),
             };

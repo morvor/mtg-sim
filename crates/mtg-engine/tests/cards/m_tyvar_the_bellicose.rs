@@ -45,7 +45,7 @@ fn an_opponents_creature_doesnt_have_it() {
 
 #[test]
 fn attacking_elves_gain_deathtouch() {
-    cr!("702.2b", "508.1");
+    cr!("702.2a", "508.3a");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Tyvar the Bellicose");
     let elf = t.battlefield(P0, "Llanowar Elves");

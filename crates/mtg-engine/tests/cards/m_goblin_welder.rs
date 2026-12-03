@@ -53,18 +53,18 @@ fn the_card_must_be_in_that_players_graveyard() {
 #[test]
 fn the_artifact_is_sacrificed() {
     cr!("701.21a");
-    // Disciple of the Vault: "Whenever an artifact is put into a graveyard from the
-    // battlefield, you may have target opponent lose 1 life." The Sol Ring is sacrificed
-    // (put into its owner's graveyard from the battlefield) as the Mind Stone returns.
+    // Mayhem Devil: "Whenever a player sacrifices a permanent, Mayhem Devil deals 1 damage
+    // to any target." The Sol Ring is sacrificed (not destroyed or otherwise put into the
+    // graveyard) as the Mind Stone returns.
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Disciple of the Vault");
+    t.battlefield(P0, "Mayhem Devil");
     let welder = t.battlefield(P0, "Goblin Welder");
     let ring = t.battlefield(P0, "Sol Ring");
     let stone = t.graveyard(P0, "Mind Stone");
-    t.answer_yes(P0, true);
-    t.answer_targets(P0, &[Entity::Player(P1)]);
     t.activate(P0, welder, 0, &[Entity::Object(ring), Entity::Object(stone)])
         .unwrap();
+    // The Devil's ability: 1 damage to P1.
+    t.answer_targets(P0, &[Entity::Player(P1)]);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Sol Ring"));
     assert_eq!(t.named_on_battlefield("Mind Stone").len(), 1);

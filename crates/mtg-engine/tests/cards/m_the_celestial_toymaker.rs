@@ -47,3 +47,22 @@ fn opponents_lose_2_life_for_an_ability_that_made_a_player_guess() {
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
 }
+
+#[test]
+fn its_own_attack_ability_grouping_cards_into_piles_counts() {
+    cr!("700.3", "508.3a");
+    // Its first ability ("Exile any number of them in a face-down pile and the rest in a
+    // face-up pile.") groups cards into piles: at the end step P1 loses 2 life for it.
+    let mut t = TestGame::new(2);
+    let toymaker = t.battlefield(P0, "The Celestial Toymaker");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.attack(&[(toymaker, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    // After combat damage.
+    t.advance_to(P0, Step::PostcombatMain);
+    let life = t.life(P1);
+    assert!(life < 20, "the Toymaker dealt combat damage");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.life(P1), life - 2);
+}

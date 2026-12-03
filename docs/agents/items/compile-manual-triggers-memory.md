@@ -137,3 +137,28 @@ Season of the Witch, Vodalian War Machine) still use it.
 | Magar of the Magic Strings | a face-down permanent made from a graveyard card whose name is noted, with granted abilities ("create a copy of the card with the noted name", "If ~ would leave the battlefield, exile it instead"): a noted-name store and face-down characteristics with abilities (CR 708) |
 | The Book of Vile Darkness | a token "with indestructible and all triggered abilities of the exiled cards", the cards exiled by the activation's cost: the cost's exiled cards linked to the ability and a token definition gaining abilities of objects |
 
+Gaps in the compiled cards, found by the review (Dec 3):
+
+- **Lagrella, the Magpie**: "When an exiled card enters under your control this way" triggers for any of
+  the cards its first sentence exiled entering the battlefield from exile under your control. Its ruling
+  limits "this way" to the cards returning because Lagrella left; the engine can't tell the "until" return
+  (`until.rs`, `MoveCause::Return`, no source on the event) from another effect putting one of those cards
+  onto the battlefield from exile (an effect putting another player's exiled card onto the battlefield
+  under your control, like Oblivion Sower's). Fix: mark the moves of `check_untils`' returns with the
+  "until" effect's id (or source) and qualify the delayed trigger with it. Register
+  `delayed-this-way-triggers-once` (provisional) names the gap.
+- **The Celestial Toymaker**, **Herald of Leshrac**: compiled, not round-trip, for their other abilities'
+  renders: "Exile any number of them in a face-down pile and the rest in a face-up pile" renders as
+  "separate it into two piles ..." (piles renderer); "each player gains control of each land they own
+  that you control" renders the filter order "each land you control [that player] owns".
+- **Suffocation**: round-trip, not verified: the every-card sweep never casts it (it needs damage dealt to
+  its caster by a red instant or sorcery spell that turn).
+- **Lodestone Bauble**: the default answer for the player chosen with the targets
+  (`player_chosen_with_targets.rs`) prefers the player with the most basic land cards in their graveyard,
+  Lodestone Bauble's own filter; a second card with "target [cards] from a player's graveyard ... That
+  player" would need the default to count the cards its targets' filter allows.
+- **Psychic Battle**: "Changing targets this way doesn't trigger abilities of permanents named ~" is
+  compiled as its own target changes reporting no "targets chosen" event at all; the two readings differ
+  only for a permanent not named Psychic Battle that triggers on a player choosing targets, of which there
+  is none (register `choosing-targets-includes-changing-them`).
+

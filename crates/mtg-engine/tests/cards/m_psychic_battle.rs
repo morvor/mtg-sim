@@ -157,3 +157,84 @@ fn a_player_choosing_new_targets_with_another_effect_triggers_it() {
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
 }
+
+/// Puts Psychic Battle onto the battlefield with tied reveals (no ability of it changes
+/// anything), and P0's Lightning Bolt aimed at P1 on the stack, its Psychic Battle ability
+/// resolved.
+fn tied_battle_with_bolt() -> (TestGame, ObjectId) {
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Psychic Battle");
+    for _ in 0..4 {
+        t.library_top(P0, "Craw Wurm");
+        t.library_top(P1, "Craw Wurm");
+    }
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    let spell = t.cast(P0, bolt).target(P1).go();
+    t.resolve();
+    assert_eq!(battles_on_stack(&t), 0);
+    (t, spell)
+}
+
+#[test]
+fn a_copy_that_keeps_the_originals_targets_doesnt_trigger_it() {
+    cr!("707.10", "707.10c");
+    interp!("choosing-targets-includes-changing-them");
+    // Twincast: "Copy target instant or sorcery spell. You may choose new targets for the
+    // copy." The copy's target is the Bolt's, copied: no player chose it.
+    let (mut t, spell) = tied_battle_with_bolt();
+    t.lands(P0, "Island", 2);
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(spell).go();
+    t.settle();
+    assert_eq!(battles_on_stack(&t), 1, "Twincast has a target");
+    t.resolve();
+    t.answer_yes(P0, false);
+    t.resolve();
+    assert_eq!(t.stack_len(), 2, "the Bolt and its copy");
+    assert_eq!(battles_on_stack(&t), 0);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 14);
+}
+
+#[test]
+fn choosing_new_targets_for_a_copy_triggers_it() {
+    cr!("707.10c", "115.7d");
+    interp!("choosing-targets-includes-changing-them");
+    let (mut t, spell) = tied_battle_with_bolt();
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(spell).go();
+    t.resolve();
+    // Twincast resolves: P0 chooses the Bears as the copy's new target.
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.resolve();
+    assert_eq!(battles_on_stack(&t), 1, "a player chose a new target for the copy");
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears));
+    assert_eq!(t.life(P1), 17);
+}
+
+#[test]
+fn a_target_change_the_effect_names_doesnt_trigger_it() {
+    cr!("115.7", "603.2");
+    interp!("choosing-targets-includes-changing-them");
+    // Spellskite: "{U/P}: Change the target of target spell or ability to Spellskite."
+    // Activating it chooses a target (the Bolt); its effect then names the Bolt's new
+    // target, which no player chooses.
+    let (mut t, spell) = tied_battle_with_bolt();
+    let skite = t.battlefield(P0, "Spellskite");
+    t.lands(P0, "Island", 1);
+    t.activate(P0, skite, 0, &[Entity::Object(spell)]).unwrap();
+    t.settle();
+    assert_eq!(battles_on_stack(&t), 1, "Spellskite's ability has a target");
+    t.resolve();
+    t.resolve();
+    assert_eq!(battles_on_stack(&t), 0);
+    assert_eq!(t.stack_len(), 1, "only the Bolt");
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.g.obj(t.g.current(skite)).damage, 3);
+}

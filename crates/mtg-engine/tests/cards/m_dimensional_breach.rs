@@ -17,10 +17,19 @@ fn each_player_returns_one_card_each_upkeep() {
     t.cast(P0, s).go();
     t.resolve();
     assert!(t.g.permanents().next().is_none());
+    // P1 chooses the Craw Wurm (not the Hill Giant) in their upkeep.
+    let wurm = t
+        .g
+        .exile
+        .iter()
+        .copied()
+        .find(|c| t.g.obj(*c).chars.name == "Craw Wurm")
+        .unwrap();
+    t.answer_choose(P1, &[Entity::Object(wurm)]);
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
-    let back: Vec<_> = t.g.permanents().map(|o| o.owner).collect();
-    assert_eq!(back, vec![P1]);
+    let back: Vec<_> = t.g.permanents().map(|o| o.chars.name.to_string()).collect();
+    assert_eq!(back, vec!["Craw Wurm".to_string()]);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.g.permanents().filter(|o| o.owner == P0).count(), 1);

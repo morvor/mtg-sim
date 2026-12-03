@@ -5,7 +5,7 @@ use mtg_engine::*;
 
 #[test]
 fn the_creature_phases_in_tapped_when_oubliette_leaves() {
-    cr!("702.26a", "610.3");
+    cr!("702.26b", "702.26c", "610.4");
     ruling!("Oubliette", "it phases in immediately after Oubliette leaves the battlefield");
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -21,7 +21,7 @@ fn the_creature_phases_in_tapped_when_oubliette_leaves() {
 
 #[test]
 fn nothing_happens_if_it_left_before_the_ability_resolved() {
-    cr!("610.3");
+    cr!("610.4c");
     ruling!("Oubliette", "the target creature won't be phased out or tapped");
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -36,7 +36,7 @@ fn nothing_happens_if_it_left_before_the_ability_resolved() {
 
 #[test]
 fn phasing_in_tapped_doesnt_trigger_becomes_tapped_abilities() {
-    cr!("702.26a", "610.3");
+    cr!("610.4", "603.2e");
     ruling!(
         "Oubliette",
         "Abilities that trigger when a creature becomes tapped won't trigger when the creature phases in tapped."

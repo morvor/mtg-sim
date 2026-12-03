@@ -103,18 +103,21 @@ fn would_be_destroyed(g: &Game, spell: ObjectId) -> Vec<ObjectId> {
         .as_deref()
         .map(|s| s.chosen.clone())
         .unwrap_or_default();
-    let mut effects: Vec<&Effect> = vec![&body.effect];
+    // As the spell would resolve (`Game::exec_chosen`): each chosen mode's instructions with
+    // that mode's own targets, then a modal spell's other instructions.
+    let mut out = Vec::new();
     for cm in &chosen {
         sctx.targets = cm.targets.clone();
-        if let (Some(m), Some(modal)) = (cm.mode, &body.modal) {
-            if let Some(mode) = modal.modes.get(m) {
-                effects.push(&mode.effect);
-            }
+        let effect = match (cm.mode, &body.modal) {
+            (Some(m), Some(modal)) => modal.modes.get(m).map(|mode| &mode.effect),
+            _ => Some(&body.effect),
+        };
+        if let Some(e) = effect {
+            destroyed_by(g, e, &sctx, &mut out);
         }
     }
-    let mut out = Vec::new();
-    for e in effects {
-        destroyed_by(g, e, &sctx, &mut out);
+    if body.modal.is_some() || chosen.is_empty() {
+        destroyed_by(g, &body.effect, &sctx, &mut out);
     }
     out
 }

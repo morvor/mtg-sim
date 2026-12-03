@@ -238,3 +238,251 @@ fn untap_replacement_with_another_counter_kind() {
     t.advance_to(P0, Step::Upkeep);
     assert!(t.obj_now(idol).tapped);
 }
+
+#[test]
+fn counter_target_spell_if_it_would_destroy_a_creature_you_control() {
+    cr!("701.6a", "701.8a");
+    let def = compiled(
+        "Ward Stone",
+        "Artifact",
+        "{T}: Counter target spell if it would destroy a creature you control.",
+    );
+    let mut t = TestGame::new(2);
+    let stone = t.custom(P0, def, Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    // Doom Blade would destroy the Bears: countered.
+    t.lands(P1, "Swamp", 2);
+    let blade = t.hand(P1, "Doom Blade");
+    let spell = t.cast(P1, blade).target(bears).go();
+    t.activate(P0, stone, 0, &[Entity::Object(spell)]).unwrap();
+    t.resolve_all();
+    assert!(t.on_battlefield(bears));
+    assert!(t.in_graveyard(P1, "Doom Blade"));
+    // Shock would only deal it damage: not countered.
+    t.g.objects[stone.0 as usize].tapped = false;
+    t.lands(P1, "Mountain", 1);
+    let shock = t.hand(P1, "Shock");
+    let spell = t.cast(P1, shock).target(bears).go();
+    t.activate(P0, stone, 0, &[Entity::Object(spell)]).unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears));
+}
+
+#[test]
+fn simultaneously_sacrifice_a_creature_and_return_a_creature_card() {
+    cr!("701.21a", "608.2b");
+    let def = compiled(
+        "Soul Swapper",
+        "Artifact",
+        "{T}: Choose target creature a player controls and target creature card in that player's graveyard. If both targets are still legal as this ability resolves, that player simultaneously sacrifices the creature and returns the creature card to the battlefield.",
+    );
+    let mut t = TestGame::new(2);
+    let swapper = t.custom(P0, def, Zone::Battlefield);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.graveyard(P1, "Hill Giant");
+    t.activate(P0, swapper, 0, &[Entity::Object(bears), Entity::Object(giant)])
+        .unwrap();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    let g = t.named_on_battlefield("Hill Giant");
+    assert_eq!(g.len(), 1);
+    assert_eq!(t.g.obj(g[0]).controller, P1);
+}
+
+#[test]
+fn a_creature_becomes_the_target_of_an_ability_of_an_artifact_you_control() {
+    cr!("115.1", "603.2");
+    let def = compiled(
+        "Watcher",
+        "Enchantment",
+        "Whenever a creature becomes the target of an ability of an artifact you control, you gain 2 life.",
+    );
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, Zone::Battlefield);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    // Icy Manipulator: "{1}, {T}: Tap target artifact, creature, or land."
+    let icy = t.battlefield(P0, "Icy Manipulator");
+    t.lands(P0, "Forest", 2);
+    t.activate(P0, icy, 0, &[Entity::Object(bears)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    // A spell targeting it doesn't.
+    let growth = t.hand(P0, "Giant Growth");
+    t.cast(P0, growth).target(bears).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+}
+
+#[test]
+fn you_own_a_card_named_this_in_three_zones() {
+    cr!("104.2b", "108.3");
+    let text = "At the beginning of your upkeep, you win the game if you own a card named Triad Sigil in your hand, in your graveyard, and on the battlefield.";
+    let def = compiled("Triad Sigil", "Enchantment", text);
+    let setup = |in_graveyard: bool| {
+        let mut t = TestGame::new(2);
+        t.custom(P0, def.clone(), Zone::Battlefield);
+        t.custom(P0, def.clone(), Zone::Hand(P0));
+        if in_graveyard {
+            t.custom(P0, def.clone(), Zone::Graveyard(P0));
+        }
+        t.set_step(P1, Step::End);
+        t.advance_to(P0, Step::Upkeep);
+        t.resolve_all();
+        t
+    };
+    assert_eq!(setup(true).g.result, Some(GameResult::Win(vec![P0])));
+    assert!(setup(false).g.result.is_none());
+}
+
+#[test]
+fn if_it_doesnt_have_another_quoted_ability_it_gains_it() {
+    cr!("113.10");
+    let def = compiled(
+        "Blessing Rod",
+        "Artifact",
+        "{T}: Put a +1/+1 counter on target creature. If it doesn't have \"At the beginning of your end step, you gain 1 life,\" it gains that ability.",
+    );
+    let mut t = TestGame::new(2);
+    let rod = t.custom(P0, def, Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let granted = |t: &TestGame| {
+        t.obj_now(bears)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| a.text.starts_with("At the beginning of your end step, you gain 1 life"))
+            .count()
+    };
+    for n in 1..=2 {
+        t.g.objects[rod.0 as usize].tapped = false;
+        t.activate(P0, rod, 0, &[Entity::Object(bears)]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.counters(bears, "+1/+1"), n);
+        assert_eq!(granted(&t), 1, "gained once");
+    }
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21);
+}
+
+#[test]
+fn if_it_wasnt_put_onto_the_battlefield_with_this_ability_on_another_trigger() {
+    cr!("603.4");
+    let def = compiled(
+        "Open Gate",
+        "Enchantment",
+        "Whenever another creature you control enters, if it wasn't put onto the battlefield with this ability, you may put a creature card from your hand onto the battlefield.",
+    );
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, Zone::Battlefield);
+    let ogre = t.hand(P0, "Gray Ogre");
+    let bears = t.hand(P0, "Grizzly Bears");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(ogre)]);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    t.enter(P0, "Hill Giant");
+    t.resolve_all();
+    // The Ogre it put there doesn't trigger it.
+    assert_eq!(t.named_on_battlefield("Gray Ogre").len(), 1);
+    assert!(t.in_hand(P0, "Grizzly Bears"));
+}
+
+#[test]
+fn when_an_exiled_card_enters_under_your_control_this_way_on_another_card() {
+    cr!("603.7", "610.3c");
+    let mut def = compiled(
+        "Hoarder",
+        "Creature — Bird",
+        "When this creature enters, exile another target creature until this creature leaves the battlefield. When an exiled card enters under your control this way, you gain 3 life.",
+    );
+    def.faces[0].chars.power = Some(1);
+    def.faces[0].chars.toughness = Some(1);
+    // Exiles `target`, then the Hoarder leaves: P0's life total after.
+    let run = |owner: PlayerId| {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(owner, "Grizzly Bears");
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        let hoarder = t.custom(P0, def.clone(), Zone::Nowhere);
+        let hoarder = t
+            .g
+            .move_object(
+                hoarder,
+                Zone::Battlefield,
+                mtg_engine::events::MoveCause::Effect,
+                Some(P0),
+            )
+            .unwrap();
+        t.resolve_all();
+        assert!(t.in_exile("Grizzly Bears"), "{}", t.dump_log());
+        t.g.destroy(hoarder, None);
+        t.resolve_all();
+        let back = t.named_on_battlefield("Grizzly Bears");
+        assert_eq!(back.len(), 1);
+        assert_eq!(t.g.obj(back[0]).controller, owner);
+        t.life(P0)
+    };
+    // An opponent's creature returns under its owner's control: nothing.
+    assert_eq!(run(P1), 20);
+    // Your own creature returns under your control: you gain 3 life.
+    assert_eq!(run(P0), 23);
+}
+
+#[test]
+fn a_player_draws_a_card_with_the_chosen_name() {
+    cr!("121.1", "603.2");
+    let def = compiled(
+        "Name Watcher",
+        "Enchantment",
+        "Whenever a player draws a card with the chosen name, you gain 2 life.",
+    );
+    let mut t = TestGame::new(2);
+    let w = t.custom(P0, def, Zone::Battlefield);
+    t.g.objects[w.0 as usize].choices.card_name = Some("Shock".into());
+    t.g.recompute();
+    t.library_top(P1, "Shock");
+    t.g.draw_cards(P1, 1);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    t.library_top(P0, "Shock");
+    t.g.draw_cards(P0, 1);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 24);
+    t.library_top(P1, "Lightning Bolt");
+    t.g.draw_cards(P1, 1);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 24);
+}
+
+#[test]
+fn the_controller_of_the_last_instant_spell_that_dealt_damage_to_you() {
+    cr!("120.3a");
+    let def = compiled(
+        "Retort",
+        "Instant",
+        "Retort deals 2 damage to the controller of the last instant spell that dealt damage to you this turn.",
+    );
+    let mut t = TestGame::new(3);
+    for (p, name) in [(P1, "Shock"), (P2, "Lightning Bolt")] {
+        t.lands(p, "Mountain", 1);
+        let c = t.hand(p, name);
+        t.cast_with(p, c, &[Entity::Player(P0)]).unwrap();
+        t.resolve_all();
+    }
+    // A sorcery after them doesn't count.
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let spike = t.hand(P1, "Lava Spike");
+    t.cast_with(P1, spike, &[Entity::Player(P0)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 12);
+    t.lands(P0, "Island", 1);
+    let r = t.custom(P0, def, Zone::Hand(P0));
+    t.g.turn.priority = Some(P0);
+    t.cast_with(P0, r, &[]).unwrap();
+    t.resolve_all();
+    // P2's Lightning Bolt was the last instant.
+    assert_eq!(t.life(P2), 18);
+    assert_eq!(t.life(P1), 20);
+}

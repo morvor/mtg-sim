@@ -41,11 +41,12 @@ fn counters_also_when_lagrella_leaves_on_a_later_turn() {
 
 #[test]
 fn a_card_you_own_another_player_controlled_returns_under_your_control_too() {
-    cr!("603.7", "610.3c");
+    cr!("603.7b", "610.3c");
     interp!("delayed-this-way-triggers-once");
     // P0 owns both creatures; P1 controls the Hill Giant. Both return under P0's control
     // at the same time: the delayed triggered ability has no stated duration, so it
-    // triggers once (CR 603.7b), for the card its controller chooses.
+    // triggers once (CR 603.7b), for the card its controller chooses: here the second one
+    // offered.
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Grizzly Bears");
     let stolen = t.battlefield(P0, "Hill Giant");
@@ -57,14 +58,26 @@ fn a_card_you_own_another_player_controlled_returns_under_your_control_too() {
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
     assert!(t.in_exile("Hill Giant"));
+    let from = t.asked().len();
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
     t.g.destroy(lag, None);
     t.resolve_all();
     let bear = t.named_on_battlefield("Grizzly Bears")[0];
     let giant = t.named_on_battlefield("Hill Giant")[0];
     assert_eq!(t.g.obj(giant).controller, P0);
-    assert_eq!(
-        t.counters(bear, "+1/+1") + t.counters(giant, "+1/+1"),
-        2,
-        "two counters on one of them"
-    );
+    let offered: Vec<String> = t.asked()[from..]
+        .iter()
+        .find_map(|(_, d)| match d {
+            mtg_engine::decision::Decision::ChooseOption { options, .. } => Some(options.clone()),
+            _ => None,
+        })
+        .expect("P0 chose the event");
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    let (chosen, other) = if offered[1].contains("Hill Giant") {
+        (giant, bear)
+    } else {
+        (bear, giant)
+    };
+    assert_eq!(t.counters(chosen, "+1/+1"), 2);
+    assert_eq!(t.counters(other, "+1/+1"), 0);
 }
