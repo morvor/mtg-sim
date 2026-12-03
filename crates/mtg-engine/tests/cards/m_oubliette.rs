@@ -1,4 +1,4 @@
-//! Oubliette (hand-written, `src/cards/oubliette.rs`).
+//! Oubliette (formerly hand-written; compiled by `src/oracle/patterns/phase_in_tapped.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -32,4 +32,25 @@ fn nothing_happens_if_it_left_before_the_ability_resolved() {
     t.resolve_all();
     assert!(!t.obj_now(bear).phased_out);
     assert!(!t.obj_now(bear).tapped);
+}
+
+#[test]
+fn phasing_in_tapped_doesnt_trigger_becomes_tapped_abilities() {
+    cr!("702.26a", "610.3");
+    ruling!(
+        "Oubliette",
+        "Abilities that trigger when a creature becomes tapped won't trigger when the creature phases in tapped."
+    );
+    // Fallowsage: "Whenever this creature becomes tapped, you may draw a card."
+    let mut t = TestGame::new(2);
+    let sage = t.battlefield(P1, "Fallowsage");
+    t.answer_targets(P0, &[Entity::Object(sage)]);
+    let oub = t.enter(P0, "Oubliette");
+    t.resolve_all();
+    let hand = t.hand_size(P1);
+    t.answer_yes(P1, true);
+    t.g.destroy(oub, None);
+    t.resolve_all();
+    assert!(t.obj_now(sage).tapped);
+    assert_eq!(t.hand_size(P1), hand, "no card drawn");
 }

@@ -4288,9 +4288,19 @@ impl Renderer<'_> {
                 };
                 format!("exile {w} until {u}")
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let w = self.sel(what, Case::Subj);
                 let u = until_event(until);
+                if *tapped {
+                    // "Tap that creature as it phases in this way." (Oubliette).
+                    return format!(
+                        "{w} phases out until {u}. Tap that creature as it phases in this way"
+                    );
+                }
                 format!("{w} phases out until {u}")
             }
             // "Counter target spell. If that spell is countered this way, exile it instead of

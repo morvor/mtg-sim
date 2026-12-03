@@ -5840,10 +5840,14 @@ pub enum Effect {
         what: Sel,
         until: UntilEvent,
     },
-    /// "[Permanents] phase out until [event]" (CR 610.4).
+    /// "[Permanents] phase out until [event]" (CR 610.4). With `tapped`, they're tapped as
+    /// they phase in when the event happens ("Tap that creature as it phases in this way.",
+    /// Oubliette): they phase in tapped, without becoming tapped.
     PhaseOutUntil {
         what: Sel,
         until: UntilEvent,
+        #[serde(default)]
+        tapped: bool,
     },
     /// Performs `effect`, with `replacement` applying to the events it causes as a
     /// self-replacement effect (CR 614.15): "Counter target spell. If that spell is

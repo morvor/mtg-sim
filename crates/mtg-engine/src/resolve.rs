@@ -2952,10 +2952,14 @@ impl Game {
                 let objs = self.resolve_objects(what, ctx);
                 crate::until::exec_exile_until(self, objs, until, ctx);
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let objs = self.resolve_objects(what, ctx);
                 let before = self.phased_in_permanents();
-                crate::until::exec_phase_out_until(self, objs, until, ctx);
+                crate::until::exec_phase_out_until(self, objs, until, *tapped, ctx);
                 self.record_phased_out(before, ctx);
             }
             Effect::SelfReplace {
