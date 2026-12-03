@@ -216,6 +216,33 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   known blocks (Baneclaw Marauder's "Whenever a creature blocking this creature dies" never
   triggered while it survived; `Game::left_block`). No judgment call. Report: docs/MUTATION.md,
   "eval.rs (fresh sample)".
+- `stack.rs` fresh sample (Dec 3, branch `wip/mutation-2-stack`; run at `d4b70599`, fix and
+  tests in `a09d4538`): `REV=d4b70599 SAMPLE_SHARD=1 scripts/mutants.sh stack`, round-robin shard
+  1/10 (October's was 0/10), 45 of 445 mutants in 139 minutes: 39 caught, 6 missed, 86.7%
+  (39/45) → 91.1% (41/45) after (93.3% counting the engine problem as killed; `RERUN=1` at
+  `a09d4538` caught `252:63` and `2044:9`, the three left equivalent). Two (b): `252:63` (the default answer for "you may choose two":
+  Shadrix Silverquill's first two modes; `default-first-listed-choice` extended, no new
+  judgment call) and `2044:9` (a target filter that is a bare "among the objects acted on",
+  which no card compiles to: a hand-built Espers to Magicite). Three equivalent: `110:13` (an
+  empty `join_instructions` is `Body::default()`'s effect), `425:50` (every required slot of
+  a spell or activated ability that refers to an earlier target matches nothing before one is
+  chosen; checked against all 28 such slots in the pool) and `1305:35` (a chosen mode's
+  divisions always have a slot for each target slot). One engine bug, from `1999:9` (CR
+  115.1d, 701.65a): "up to one other target creature or spell" (Aang, Swift Savior), an `And`
+  over the alternatives, allowed no permanent, so Aang could airbend only spells;
+  `filter_allows_permanent` now judges each part of an `And` that mentions a spell (the
+  survivor's function is gone). Review: a test error (1: the companion Shadrix test, Leyline
+  of Sanctity's, also passed if the trigger never triggered; it now checks the modes were
+  asked for, and the report's "it pins the line itself" is corrected: deleting the line
+  changes nothing for a trigger); a problem in the fix, not counted (the rewritten `Or` arm
+  lost its guard, so alternatives none of which mentions a spell were read as permanents: a
+  `TargetKind::Spell(Or([artifact, enchantment]))` filter offered artifact permanents, CR
+  109.2b; no compiled card affected, every one of the 544 having `Spell` in it; guard restored,
+  hand-built Annul test); the pool counts corrected (515 of 544 spell-target slots in scope,
+  not 526; 29 slots referring to an earlier target, on 28 cards); the Aang test strengthened
+  (a land isn't offered, CR 109.2 cited); the register text reworded (the default was the
+  engine's before the item). No engine bug found by the review, no judgment call. Report:
+  docs/MUTATION.md, "stack.rs (fresh sample)".
 - `triggers.rs` half 2 (Dec 3, branch `wip/mutation-2-triggers-half-2`; run at `ef540ad`, tests
   and fixes in `c78e743`): the 288 mutants after half 1's last (299–586 at `ef540ad`) and the
   ten of half 1's region added since, `FULL=1 SHARD=1/2 RESUME=1 REV=ef540ad` over a slice made
@@ -232,5 +259,5 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   entries, `range-combat-conditions-combined` and `range-damage-received-events`. Latent, not
   fixed: M1–M5 (M1, M2 the triage's L6, L7). Report: docs/MUTATION.md, "triggers.rs, half 2
   (mutants 299–586)".
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): stack, resolve, actions, layers,
-  casting, combat and `multiplayer/range.rs`.
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve, actions, layers, casting,
+  combat and `multiplayer/range.rs`.
