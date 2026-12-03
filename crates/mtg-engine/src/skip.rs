@@ -90,7 +90,11 @@ pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<St
 pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
     let cands = skip_candidates(g, kind, active);
     for (src, ctl, d, uid, one_shot, _) in cands {
-        if d.optional && !g.ask_yes_no(active, src, &format!("Skip your {kind:?} step?"), false) {
+        let prompt = match kind {
+            StepKind::Turn => "Skip your turn?".to_string(),
+            k => format!("Skip your {k:?} step?"),
+        };
+        if d.optional && !g.ask_yes_no(active, src, &prompt, false) {
             continue;
         }
         // A limited one-shot effect ("skips their next combat phase this turn") is used

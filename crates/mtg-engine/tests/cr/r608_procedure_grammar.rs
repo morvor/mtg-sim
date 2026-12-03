@@ -89,6 +89,19 @@ fn all_phased_out_permanents_phase_in_and_permanents_with_phasing_phase_out() {
     );
     assert!(ast(&def).contains("PhaseInAndOut { kind: None }"));
     assert!(rendered(&def).contains("all phased-out permanents phase in and all permanents"));
+    // A phased-out artifact phases in; a creature with phasing phases out.
+    let mut t = TestGame::new(2);
+    let stone = t.battlefield(P1, "Millstone");
+    t.g.objects[stone.0 as usize].phased_out = true;
+    t.g.objects[stone.0 as usize].phased_out_under = Some(P1);
+    let phaser = t.battlefield(P1, "Breezekeeper");
+    t.g.recompute();
+    t.lands(P0, "Island", 1);
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    t.cast(P0, s).go();
+    t.resolve();
+    assert!(!t.obj_now(stone).phased_out);
+    assert!(t.obj_now(phaser).phased_out);
 }
 
 #[test]
@@ -146,6 +159,25 @@ fn redealing_with_other_card_types() {
     );
     assert!(ast(&def).contains("Redeal { first: [Creature, Land], then: [Artifact] }"));
     assert!(rendered(&def).contains("puts all creature and land cards revealed this way"));
+    // P0's three permanents (its Island too) are shuffled into its empty library and come
+    // back: the creature and the land, then the artifact.
+    let mut t = TestGame::new(2);
+    for p in [P0, P1] {
+        t.g.players[p.idx()].library.clear();
+    }
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let stone = t.battlefield(P0, "Millstone");
+    t.lands(P0, "Island", 1);
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    t.cast(P0, s).go();
+    t.resolve();
+    for name in ["Grizzly Bears", "Millstone", "Island"] {
+        assert_eq!(t.named_on_battlefield(name).len(), 1, "{name}");
+    }
+    // New objects: they went through the library.
+    assert_ne!(t.named_on_battlefield("Grizzly Bears")[0], bears);
+    assert_ne!(t.named_on_battlefield("Millstone")[0], stone);
+    assert_eq!(t.library_size(P0), 0);
 }
 
 #[test]
@@ -157,6 +189,18 @@ fn color_pairs_and_other_numbers() {
         "When this creature enters, reveal the top five cards of your library. For each color pair, choose a card that's exactly those colors from among them. Put the chosen cards into your hand and the rest on the bottom of your library in a random order.",
     );
     assert!(ast(&def).contains("ColorPairPicks { n: 5 }"));
+    // Of the top five, the one card that's exactly two colors goes to the hand.
+    let mut t = TestGame::new(2);
+    for name in ["Lightning Helix", "Shock", "Grizzly Bears", "Savannah Lions", "Island"] {
+        t.library_top(P0, name);
+    }
+    t.lands(P0, "Island", 1);
+    let seer = t.custom(P0, def, Zone::Hand(P0));
+    t.cast(P0, seer).go();
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Lightning Helix"));
+    assert!(!t.in_hand(P0, "Shock"));
+    assert_eq!(t.hand_size(P0), 1);
     let def = compiled(
         "Costly Library",
         "Enchantment",
@@ -168,7 +212,7 @@ fn color_pairs_and_other_numbers() {
 
 #[test]
 fn two_different_players_get_two_gifts() {
-    cr!("603.2");
+    cr!("608.2c");
     let def = compiled(
         "Two Gifts",
         "Sorcery",
@@ -312,5 +356,19 @@ fn wordings_the_engine_doesnt_implement_stay_unsupported() {
         "Line Up",
         "Sorcery",
         "Choose creatures you control one at a time until each creature you control has been chosen.",
+    ));
+    // A chosen player's instruction that speaks of "you": performed by them, "you" would
+    // be them, not the spell's controller.
+    assert!(not_compiled(
+        "Shared Gifts",
+        "Sorcery",
+        "Choose a player. They draw a card for each creature you control. Choose a second player to create a Treasure token.",
+    ));
+    // "That player or that planeswalker's controller" after damage to any target: the
+    // target may be a creature, which is neither.
+    assert!(not_compiled(
+        "Wild Gambit",
+        "Sorcery",
+        "Wild Gambit deals 3 damage to any target. That player or that planeswalker's controller may choose a creature they control and have Wild Gambit deal that damage to it instead.",
     ));
 }

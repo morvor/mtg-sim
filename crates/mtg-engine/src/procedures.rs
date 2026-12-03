@@ -53,15 +53,19 @@ pub enum Procedure {
     },
     /// "Each player may tap any number of untapped [tap] they control. For each creature
     /// tapped this way, that player chooses up to [per] [save]. Then destroy all [save]
-    /// that weren't chosen this way by any player." Each player in APNAP order taps (as
-    /// the ability resolves) and chooses; then the others are destroyed at once.
+    /// that weren't chosen this way by any player." Each instruction is an action of its
+    /// own (CR 608.2e): each player in APNAP order chooses what to tap, and those are
+    /// tapped (as the ability resolves); then each player in APNAP order chooses what to
+    /// save; then the others are destroyed at once.
     TapToSave { tap: Filter, per: u32, save: Filter },
     /// "Each player reveals their hand, chooses one card of each color from it, then
-    /// discards all other [discard] cards.": each player in turn order reveals and chooses
-    /// (CR 101.4); then they discard at the same time.
+    /// discards all other [discard] cards.": the players reveal their hands; then each in
+    /// APNAP order chooses (CR 608.2e); then they discard at the same time. A multicolored
+    /// card may be chosen for each of its colors (register
+    /// `one-of-each-quality-may-repeat-an-object`).
     KeepOneOfEachColor { discard: Filter },
     /// "Look at [who]'s hand, the top card of that player's library, and any face-down
-    /// creatures they control.": the controller alone sees them (CR 701.16, 708.5).
+    /// creatures they control.": the controller alone sees them (CR 701.20e, 708.5).
     LookAtHandTopAndFaceDown { who: PlayerRef },
     /// "~ deals [amount] damage to target player or planeswalker. That player or that
     /// planeswalker's controller may choose a creature they control and have ~ deal that
@@ -110,14 +114,17 @@ pub enum Procedure {
     ExileTopThenDamageEach,
     /// "search [who]'s library for a card, then that player chooses a card name. If you
     /// searched for a creature card that doesn't have that name, you may put it onto the
-    /// battlefield under your control. Then that player shuffles."
+    /// battlefield under your control. Then that player shuffles." The search is one for a
+    /// quantity of cards: a card is found if there's one to find (CR 701.23d), within what
+    /// search effects allow (CR 701.23f).
     SearchThenTheyName { who: PlayerRef },
     /// "Each player shuffles all permanents they own into their library, then reveals that
     /// many cards from the top of their library. Each player puts all [first] cards
     /// revealed this way onto the battlefield, then does the same for [then] cards, then
     /// puts all cards revealed this way that weren't put onto the battlefield on the
     /// bottom of their library." Tokens count but aren't revealed; each group enters at
-    /// once; abilities wait until it's all done (Warp World's rulings).
+    /// once; the rest go to the bottom in the order each player chooses (CR 401.4);
+    /// abilities wait until it's all done (Warp World's rulings).
     Redeal {
         first: Vec<CardType>,
         then: Vec<CardType>,
@@ -128,7 +135,7 @@ pub enum Procedure {
     ReverseTurnOrder,
     /// "the player with the highest life total wins the game", and with `tie_is_draw` "If
     /// two or more players are tied for highest life total, the game is a draw." (CR
-    /// 104.2b, 104.4a). Without it, a tie wins nobody the game.
+    /// 104.2b, 104.4c). Without it, a tie wins nobody the game.
     HighestLifeTotalWins { tie_is_draw: bool },
     /// "look at the top two cards of your planar deck, put one on the bottom of your
     /// planar deck and the other on top" (CR 901): with fewer than two cards, nothing.
@@ -301,7 +308,9 @@ fn one_at_a_time(g: &mut Game, chooser: &PlayerRef, what: &Filter, each: &Effect
 }
 
 fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ctx) {
-    let mut saved: Vec<ObjectId> = Vec::new();
+    // CR 608.2e: the choices of what to tap are made in APNAP order, then the tapping
+    // happens; then the choices of what to save, in APNAP order; then the destruction.
+    let mut to_tap: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
     for p in g.apnap() {
         let tappable: Vec<ObjectId> = g
             .permanents_controlled_by(p)
@@ -310,7 +319,14 @@ fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ct
             .collect();
         let n = tappable.len() as u32;
         let chosen = g.ask_objects(p, ctx.source, "Tap any number of them", tappable, 0, n);
-        let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
+        to_tap.push((p, chosen));
+    }
+    let quotas: Vec<(PlayerId, u32)> = to_tap
+        .into_iter()
+        .map(|(p, cs)| (p, cs.into_iter().filter(|c| g.tap(*c)).count() as u32))
+        .collect();
+    let mut saved: Vec<ObjectId> = Vec::new();
+    for (p, tapped) in quotas {
         if tapped == 0 {
             continue;
         }
@@ -337,10 +353,20 @@ fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ct
 }
 
 fn keep_one_of_each_color(g: &mut Game, discard: &Filter, ctx: &mut Ctx) {
+    // CR 608.2e: the players reveal their hands; then each chooses, in APNAP order; then
+    // they discard at the same time.
+    let hands: Vec<(PlayerId, Vec<ObjectId>)> = g
+        .apnap()
+        .into_iter()
+        .map(|p| (p, g.player(p).hand.clone()))
+        .collect();
+    for (p, hand) in &hands {
+        crate::reveal::reveal(g, *p, hand, ctx.source);
+    }
     let mut discards: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
-    for p in g.apnap() {
-        let hand = g.player(p).hand.clone();
-        crate::reveal::reveal(g, p, &hand, ctx.source);
+    for (p, hand) in hands {
+        // A multicolored card may be the one kept for each of its colors (register
+        // `one-of-each-quality-may-repeat-an-object`).
         let mut kept: Vec<ObjectId> = Vec::new();
         for c in Color::ALL {
             let of_color: Vec<ObjectId> = hand
@@ -883,15 +909,10 @@ fn search_then_they_name(g: &mut Game, who: &PlayerRef, ctx: &mut Ctx) {
     };
     let you = ctx.controller;
     let src = ctx.source;
-    // CR 701.23: search that player's library for a card (any card, hidden).
-    let lib: Vec<ObjectId> = g.player(them).library.clone();
-    let found = g.ask_objects(you, src, "Search their library for a card", lib, 0, 1);
-    if crate::search_rules::begin(g, you, them, ctx) {
-        g.emit(Event::Searched {
-            player: you,
-            library: them,
-        });
-    }
+    // CR 701.23: search that player's library for a card (any card, hidden): a quantity
+    // of cards, found if there's one (CR 701.23d), within what search effects allow (a
+    // player who can't search finds nothing; a search of the top cards only, 701.23f).
+    let found = crate::library::search(g, you, them, &Filter::Card, 1, ctx);
     let named = match g.ask(
         them,
         crate::decision::Decision::NameCard {
@@ -986,9 +1007,29 @@ fn redeal(g: &mut Game, first: &[CardType], then: &[CardType], ctx: &Ctx) {
     onto_battlefield(g, &a, ctx);
     let b = of_types(g, then);
     onto_battlefield(g, &b, ctx);
-    // 6) The rest go to the bottom.
+    // 6) The rest go to the bottom, in any order (CR 401.4: each player orders their own).
     for (p, cs) in &revealed {
-        crate::library::put_on_bottom(g, *p, cs);
+        let rest: Vec<ObjectId> = cs
+            .iter()
+            .copied()
+            .filter(|c| g.player(*p).library.contains(c))
+            .collect();
+        let names = rest
+            .iter()
+            .map(|c| g.obj(*c).chars.name.to_string())
+            .collect();
+        // Listed top first: the last one ends up at the very bottom.
+        let mut order: Vec<ObjectId> = g
+            .ask_order(
+                *p,
+                "Order the cards to put on the bottom (top first)",
+                names,
+            )
+            .into_iter()
+            .map(|i| rest[i])
+            .collect();
+        order.reverse();
+        crate::library::put_on_bottom(g, *p, &order);
     }
 }
 
@@ -1004,7 +1045,7 @@ fn highest_life_total_wins(g: &mut Game, tie_is_draw: bool, ctx: &Ctx) {
     if top.len() == 1 {
         g.players_win(&top);
     } else if tie_is_draw {
-        // CR 104.4a: the game is a draw.
+        // CR 104.4c: an effect states that the game is a draw.
         g.game_is_a_draw(ctx.controller);
     }
 }

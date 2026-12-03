@@ -658,16 +658,28 @@ mod tests {
     #[test]
     fn a_hand_written_card_round_trips_when_only_its_hand_written_blocks_differ() {
         let db = crate::card::CardDb::global();
-        // Illusionary Mask's one ability is hand-written; Cyclopean Tomb's activated
-        // ability renders back and its hand-written trigger doesn't.
-        for name in ["Illusionary Mask", "Cyclopean Tomb"] {
+        // The cards still hand-written (the compile-manual items compile them over time, so
+        // none is named here): each fails the plain round trip, and those whose other
+        // abilities render back pass this one (Illusionary Mask's one ability is
+        // hand-written; Cyclopean Tomb's activated ability renders back and its trigger is
+        // hand-written).
+        let mut names: Vec<&str> = crate::cards::all().map(|m| m.card).collect();
+        names.sort_unstable();
+        names.dedup();
+        let mut passing = Vec::new();
+        for name in names {
             let def = db.get(name).unwrap();
             assert!(!def.manual_text().is_empty(), "{name}");
-            assert!(!crate::oracle::render::compare::check_card(&def).pass);
-            assert!(round_trip_passes(&def), "{name}");
+            assert!(
+                !crate::oracle::render::compare::check_card(&def).pass,
+                "{name}"
+            );
+            if round_trip_passes(&def) {
+                passing.push(def);
+            }
         }
         // Another of its abilities stops rendering back: no longer passes.
-        let mut def = (*db.get("Cyclopean Tomb").unwrap()).clone();
+        let mut def = (*passing[0]).clone();
         let text = format!("{}\nHexproof", def.faces[0].chars.rules_text);
         def.faces[0].chars.rules_text = text.into();
         assert!(!round_trip_passes(&def));

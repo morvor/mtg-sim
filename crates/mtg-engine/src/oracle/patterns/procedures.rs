@@ -200,7 +200,7 @@ inventory::submit! { EffectPattern { name: "procedures: look at target player's 
 /// "that player or that planeswalker's controller may choose a creature they control and
 /// have ~ deal that damage to it instead" after "~ deals [N] damage to target player or
 /// planeswalker".
-fn f_damage_they_may_redirect(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+fn f_damage_they_may_redirect(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if end(s)
         != "that player or that planeswalker's controller may choose a creature they control and have ~ deal that damage to it instead"
     {
@@ -214,6 +214,14 @@ fn f_damage_they_may_redirect(s: &str, prev: &mut Effect, _b: &mut Builder) -> b
     else {
         return false;
     };
+    // "That player or that planeswalker": the one target is a player or a planeswalker.
+    let player_or_planeswalker = matches!(
+        b.targets.as_slice(),
+        [t] if matches!(&t.what, TargetKind::ObjectOrPlayer(Filter::Type(CardType::Planeswalker), _))
+    );
+    if !player_or_planeswalker {
+        return false;
+    }
     *prev = proc(Procedure::DamageTheyMayRedirect {
         amount: amount.clone(),
     });
@@ -380,9 +388,16 @@ inventory::submit! { AbilityPattern { name: "procedures: flip a coin for life st
 
 /// An instruction "they [verb] ... they control" said of a chosen player, as the
 /// instruction that player performs ("put two +1/+1 counters on a creature you control").
+/// One that also speaks of "you" (the ability's controller, not the chosen player) isn't
+/// read: performed by the chosen player, "you" would mean them.
 fn as_their_instruction(s: &str, ctx: &CompileContext) -> Option<Effect> {
     let s = s.trim();
     let s = s.strip_prefix("they ").unwrap_or(s);
+    if s.split(|c: char| !c.is_alphanumeric())
+        .any(|w| matches!(w, "you" | "your" | "yours" | "yourself"))
+    {
+        return None;
+    }
     let s = s
         .replace(" they control", " you control")
         .replace(" their ", " your ");

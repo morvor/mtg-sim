@@ -168,3 +168,43 @@ Nothing is left for a `compile-manual-procedures-2` session. Gaps a later item m
 - `Modification::KeepsOwnColor` for several objects becoming copies at once gives each its own
   copy effect (no card does that).
 
+
+### Review (Dec 3)
+
+Fixed by the review:
+
+- Sphinx Ambassador searched the whole library itself and accepted finding nothing: the search
+  is for "a card", so a card is found if there is one (CR 701.23d), and it now goes through
+  `library::search` (a player who can't search finds nothing; Aven Mindcensor's top four, CR
+  701.23f). Engine bug, carried over from the hand-written card.
+- Warp World put the revealed cards that stay in the library on the bottom in the order they
+  were revealed; its owner now orders them (CR 401.4; its ruling's "in any order"). Engine bug,
+  carried over.
+- Raiding Party had each player tap and then choose Plains before the next player tapped, and
+  Noxious Vapors had each player reveal and choose before the next revealed: each sentence is
+  an action of its own (CR 608.2e), so all the players choose what to tap (reveal) before any
+  chooses Plains (cards). Engine bugs, carried over.
+- Grammar: Gluntch's "choose a player. They [A]" read an instruction that speaks of "you" (the
+  ability's controller) as said by the chosen player; Flaming Gambit's followup accepted any
+  target ("any target", "target creature or planeswalker"). Both refused now
+  (`r608_procedure_grammar.rs`, `wordings_the_engine_doesnt_implement_stay_unsupported`).
+- Citations: the draw of Celestial Convergence is CR 104.4c ("An effect may state that the game
+  is a draw."), not 104.4a (all players losing), in its tests and in the register entry; a
+  sorcery's grammar test cited 603.2 (now 608.2c); three grammar tests checked only the AST and
+  the wording (phasing, the re-deal, color pairs) and now play them out; Time Vault's
+  extra-turn test said the second extra turn "begins with it untapped" (the vault untaps as the
+  first thing in that turn, CR 614.10b; a new test pins that P0 may skip both extra turns).
+- `card_tiers`' hand-written round-trip test no longer names cards (the compile-manual items
+  compile them): it takes the hand-written cards that remain.
+- Register: `one-of-each-quality-may-repeat-an-object` (new, decided by the review: a
+  multicolored card may be the one Noxious Vapors keeps for each of its colors, as Cataclysm's,
+  Cataclysmic Gearhulk's and Tragic Arrogance's rulings have it for types).
+
+Left (not fixed, for a later item):
+
+- The Mimeoplasm offers every creature card in a graveyard, itself included when it's being
+  put onto the battlefield from a graveyard (Reanimate): exiling the card that's entering would
+  need a reading (the hand-written card did the same).
+- Sylvan Library puts the cards it puts back on top in the order they were chosen (no separate
+  order question).
+- Spy Network and "look at" effects only log what the controller sees (as `LookAtHand` does).

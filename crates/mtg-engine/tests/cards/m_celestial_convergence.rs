@@ -24,7 +24,7 @@ fn highest_life_total_wins_when_the_last_counter_is_removed() {
 
 #[test]
 fn a_tie_for_highest_is_a_draw() {
-    cr!("104.4a");
+    cr!("104.4c");
     interp!("highest-life-total-tie-is-part-of-the-win");
     let mut t = TestGame::new(2);
     convergence_with_one_counter(&mut t);
@@ -51,7 +51,7 @@ fn nothing_happens_while_counters_remain() {
 /// them (the third lower) is still a draw.
 #[test]
 fn in_multiplayer_the_single_highest_wins_and_a_tie_at_the_top_is_a_draw() {
-    cr!("104.2b", "104.4a");
+    cr!("104.2b", "104.4c");
     interp!("highest-life-total-tie-is-part-of-the-win");
     for (lives, result) in [
         ([20, 18, 30], Some(GameResult::Win(vec![P2]))),
