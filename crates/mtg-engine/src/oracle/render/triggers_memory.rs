@@ -41,6 +41,59 @@ impl Renderer<'_> {
         {
             return Some("it wasn't put onto the battlefield with this ability".into());
         }
+        // "you own a card named ~ in exile, in your hand, in your graveyard, and on the
+        // battlefield" (`oracle/patterns/own_named_in_zones.rs`).
+        if let Condition::And(v) = c {
+            if v.len() >= 3 {
+                if let Some(zones) = v
+                    .iter()
+                    .map(|x| self.own_named_in(x))
+                    .collect::<Option<Vec<(String, &'static str)>>>()
+                {
+                    let name = &zones[0].0;
+                    if zones.iter().all(|(n, _)| n == name) {
+                        let mut list: Vec<String> =
+                            zones.iter().map(|(_, z)| z.to_string()).collect();
+                        let last = list.pop().unwrap_or_default();
+                        return Some(format!(
+                            "you own a card named {name} {}, and {last}",
+                            list.join(", ")
+                        ));
+                    }
+                }
+            }
+        }
         None
+    }
+
+    /// "you own a card named [name] in [zone]": the name and the zone's words.
+    fn own_named_in(&mut self, c: &Condition) -> Option<(String, &'static str)> {
+        let Condition::Exists(Filter::And(parts)) = c else {
+            return None;
+        };
+        let mut name = None;
+        let mut zone = None;
+        for p in parts {
+            match p {
+                Filter::Card | Filter::OwnedBy(PlayerRel::You) => {}
+                Filter::Named(n) => name = Some(n.clone()),
+                Filter::InZone(z) => zone = Some(*z),
+                _ => return None,
+            }
+        }
+        let n = name?;
+        let n = if n == self.info.name {
+            "~".to_string()
+        } else {
+            n.to_string()
+        };
+        let z = match zone? {
+            ZoneKind::Exile => "in exile",
+            ZoneKind::Hand => "in your hand",
+            ZoneKind::Graveyard => "in your graveyard",
+            ZoneKind::Battlefield => "on the battlefield",
+            _ => return None,
+        };
+        Some((n, z))
     }
 }
