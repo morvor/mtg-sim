@@ -1773,6 +1773,11 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
    and restores such a condition without a recomputation between (each instruction recomputes first, and a single
    primitive changes one thing), so no test can show it; a check at each event would need characteristics
    recomputed in the middle of actions (`Game::recompute` timing, game.rs and layers.rs).
+6. Found by the review (Dec 3), no card: two static permissions of one source told apart by their link
+   (`played_this_way::link_riders`) only when the permission with the rider can take a new link; one whose permission
+   or rider reads what's kept under link 0 (cards linked to the source, a chosen value) keeps link 0, so a second
+   static permission of that source with link 0 would trigger its rider again (the use would need to record the
+   permission ability itself, not a link).
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
