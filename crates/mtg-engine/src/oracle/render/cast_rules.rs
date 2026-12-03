@@ -209,3 +209,83 @@ impl Renderer<'_> {
         ))
     }
 }
+
+/// The rendered line `line` cut before the sentence that starts with `at` (any case), with
+/// `tail` in its place.
+fn replace_from(line: &str, at: &str, tail: &str) -> Option<String> {
+    let i = line.to_lowercase().find(&at.to_lowercase())?;
+    Some(format!("{}{tail}", &line[..i]))
+}
+
+impl Renderer<'_> {
+    /// Abilities whose last instruction the casting patterns compiled from a paraphrase
+    /// (`patterns/cast_other_type.rs`, `cast_from_zone_grants.rs`): the rest rendered as
+    /// usual, that instruction in its own words.
+    pub(crate) fn cast_rules_line(&mut self, abilities: &[Ability]) -> Option<(usize, String)> {
+        let a = abilities.first()?;
+        let body = match &a.kind {
+            AbilityKind::Activated(act) => &act.body,
+            AbilityKind::Triggered(t) => &t.body,
+            AbilityKind::Spell(s) => &s.body,
+            _ => return None,
+        };
+        // Gale, Waterdeep Prodigy.
+        let other_type = body.targets.iter().any(|t| {
+            matches!(&t.what, TargetKind::Object(Filter::And(v))
+                if v.iter().any(|f| matches!(f, Filter::Custom(n) if n == crate::kw::other_type::OTHER_TYPE)))
+        });
+        if other_type {
+            let line = self.ability(a).replacen(
+                "card in your graveyard of the other type",
+                "card of the other type from your graveyard",
+                1,
+            );
+            let line = replace_from(
+                &line,
+                ". if it would be put ",
+                ". If a spell cast from your graveyard this way would be put into your graveyard, exile it instead.",
+            )?;
+            return Some((1, line));
+        }
+        let Effect::Seq(v) = &body.effect else {
+            return None;
+        };
+        let Some(Effect::WithPlayTerms { terms, effect }) = v.last() else {
+            return None;
+        };
+        let Effect::GrantPlayPermission {
+            what,
+            free: true,
+            duration: Duration::EndOfTurn,
+            ..
+        } = effect.as_ref()
+        else {
+            return None;
+        };
+        // Temporal Aperture.
+        if terms.while_on_top {
+            let line = self.ability(a);
+            let line = replace_from(
+                &line,
+                ". you may play it ",
+                ". Until end of turn, for as long as that card remains on top of your library, play with the top card of your library revealed and you may play that card without paying its mana cost.",
+            )?;
+            return Some((1, line));
+        }
+        // Triple Triad.
+        if let Sel::Matching(exiled, Filter::Or(f)) = what {
+            let yours = Sel::Matching(exiled.clone(), Filter::OwnedBy(PlayerRel::You));
+            let lesser = Filter::ManaValue(Cmp::Lt, Box::new(Value::ManaValueOf(Box::new(yours))));
+            if format!("{f:?}") == format!("{:?}", vec![Filter::OwnedBy(PlayerRel::You), lesser]) {
+                let line = self.ability(a);
+                let line = replace_from(
+                    &line,
+                    ". you may play ",
+                    ". Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs.",
+                )?;
+                return Some((1, line));
+            }
+        }
+        None
+    }
+}

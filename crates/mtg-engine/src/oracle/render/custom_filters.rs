@@ -28,6 +28,7 @@ pub(crate) fn custom_rel(name: &str) -> Option<CustomQuality> {
     use CustomQuality::*;
     let rel = |s: &str| Some(Rel(s.to_string()));
     match name {
+        crate::kw::other_type::OTHER_TYPE => rel("of the other type"),
         crate::kw::paper_history::DAMAGED_BY_SOURCE => rel("~it has dealt damage to this game"),
         crate::kw::paper_history::NOT_SACRIFICED => rel("that wasn't sacrificed"),
         crate::kw::paper_history::NOT_FIRST_LAND_PLAYED => {
