@@ -1686,6 +1686,10 @@ impl Renderer<'_> {
                 Filter::Untapped => "untapped".into(),
                 Filter::Attacking => "attacking".into(),
                 Filter::AttackingAlone => "attacking alone".into(),
+                Filter::AttackingOwner { permanents: false } => "attacking its owner".into(),
+                Filter::AttackingOwner { permanents: true } => {
+                    "attacking its owner or a permanent its owner controls".into()
+                }
                 Filter::Blocking => "blocking".into(),
                 Filter::Blocked => "blocked".into(),
                 Filter::Unblocked => "unblocked".into(),

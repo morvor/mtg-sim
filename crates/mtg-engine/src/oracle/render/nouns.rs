@@ -798,6 +798,12 @@ impl Renderer<'_> {
                 let n = self.noun(of, Num::One);
                 np.post.push(format!("attacking {n}"));
             }
+            Filter::AttackingOwner { permanents: false } => {
+                np.post.push("attacking its owner".into());
+            }
+            Filter::AttackingOwner { permanents: true } => {
+                np.post.push("attacking its owner or a permanent its owner controls".into());
+            }
             Filter::ControlledSinceTurnBegan => np.rel.push(
                 "{alt:its controller has controlled continuously since the beginning of the turn|that player has controlled continuously since the beginning of the turn}".into(),
             ),

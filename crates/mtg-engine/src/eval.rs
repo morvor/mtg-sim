@@ -863,6 +863,14 @@ impl Game {
                     Entity::Player(p) => self.player_rel_matches(*rel, p, ctx),
                     Entity::Object(_) => false,
                 }),
+            Filter::AttackingOwner { permanents } => self
+                .combat
+                .as_ref()
+                .and_then(|cb| cb.attack_target(id))
+                .is_some_and(|t| match t {
+                    Entity::Player(p) => p == o.owner,
+                    Entity::Object(x) => *permanents && self.obj(x).controller == o.owner,
+                }),
             Filter::BandedWith(sel) => self
                 .eval_sel_objects(sel, ctx)
                 .into_iter()

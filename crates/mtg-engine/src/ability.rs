@@ -1649,6 +1649,12 @@ pub enum Filter {
     /// "attacking a battle", "attacking a planeswalker": attacking a permanent that
     /// matches the filter (CR 506.2, 508.1b).
     AttackingObject(Box<Filter>),
+    /// "attacking its owner" (with `permanents`, "attacking its owner or a permanent its
+    /// owner controls"): attacking the player who owns it, or a planeswalker or battle
+    /// that player controls (CR 506.2, 508.1b).
+    AttackingOwner {
+        permanents: bool,
+    },
     /// "creature blocking it", "creature blocked by it" relative to the source.
     BlockingSource,
     BlockedBySource,
