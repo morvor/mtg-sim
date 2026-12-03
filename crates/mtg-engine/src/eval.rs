@@ -978,6 +978,18 @@ impl Game {
                     .filter_map(|e| e.object())
                     .any(|x| crate::mana_value::mana_value_with(self, x, &self.obj(x).chars) == mv)
             }
+            Filter::CouldProduceManaTypeOf(sel) => {
+                let types: Vec<crate::mana::ManaType> = self
+                    .eval_sel(sel, ctx)
+                    .iter()
+                    .filter_map(|e| e.object())
+                    .flat_map(|x| crate::mana_abilities::could_produce(self, x))
+                    .collect();
+                !types.is_empty()
+                    && crate::mana_abilities::could_produce(self, id)
+                        .iter()
+                        .any(|t| types.contains(t))
+            }
             Filter::HasKeyword(k) => c.has_keyword(*k),
             Filter::HasCounter(k) => match k {
                 Some(k) => o.counter(k) > 0,

@@ -930,6 +930,13 @@ impl Renderer<'_> {
                 let s = self.shared_with(s);
                 np.rel.push(format!("with the same mana value as {s}"));
             }
+            // "that could produce any type of mana that land could produce" (CR 106.7).
+            Filter::CouldProduceManaTypeOf(s) => {
+                let s = self.sel(s, super::players::Case::Subj);
+                np.rel.push(format!(
+                    "that could produce any type of mana {s} could produce"
+                ));
+            }
             Filter::HasKeyword(k) => np.with.push(self.keyword_kind_word(*k)),
             Filter::HasCounter(k) => np.with_on.push(match k {
                 Some(k) => counter_name(k),

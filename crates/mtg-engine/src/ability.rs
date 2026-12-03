@@ -1755,6 +1755,10 @@ pub enum Filter {
     /// Has the same mana value as one of the selected objects ("protection from each mana
     /// value among artifacts you control", CR 202.3, 702.16a).
     SharesManaValue(Box<Sel>),
+    /// Could produce a type of mana one of the selected objects could produce, using any
+    /// of their mana abilities (CR 106.7): "lands that player controls that could produce
+    /// any type of mana that land could produce" (Mana Web).
+    CouldProduceManaTypeOf(Box<Sel>),
     HasKeyword(KeywordKind),
     HasCounter(Option<CounterKind>),
     /// The number of counters of a kind (of all kinds: None) on it compared with a value
