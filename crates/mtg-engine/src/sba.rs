@@ -276,10 +276,16 @@ impl Game {
                     Some(t) => {
                         if !crate::attach::legal_aura_attachment(self, id, t) {
                             to_graveyard.push(id);
-                        } else if !crate::attach::legal_attachment(self, id, t) {
+                        } else if !crate::attach::legal_attachment(self, id, t)
+                            && t.object()
+                                .is_none_or(|h| self.obj(h).zone == Zone::Battlefield)
+                        {
                             // 704.5n: an Aura that's also an Equipment or Fortification,
                             // attached to a player or a permanent it can't equip or fortify,
                             // becomes unattached (then 704.5m puts it into the graveyard).
+                            // Not one attached to a card in another zone its enchant ability
+                            // names (Animate Dead): that isn't a permanent (register
+                            // `aura-equipment-legal-as-each-subtype`).
                             unattach.push(id);
                         }
                     }
