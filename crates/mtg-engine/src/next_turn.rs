@@ -129,6 +129,37 @@ pub fn combat_began(g: &mut Game) {
     });
 }
 
+/// During `active`'s untap step, as their permanents untap: performs the effects waiting
+/// for that player's next untap step ([`NextTurnPart::UntapStep`]) created in an earlier
+/// turn (CR 502.3).
+pub fn untap_step(g: &mut Game, active: PlayerId) {
+    if !g
+        .scheduled
+        .iter()
+        .any(|s| s.part == NextTurnPart::UntapStep)
+    {
+        return;
+    }
+    let turn = g.turn.number;
+    let mut now = Vec::new();
+    for s in std::mem::take(&mut g.scheduled) {
+        if s.part != NextTurnPart::UntapStep {
+            g.scheduled.push(s);
+            continue;
+        }
+        match waiting_for(g, s.whose) {
+            None => {}
+            Some(p) if p == active && turn > s.created_turn => now.push((p, s)),
+            Some(_) => g.scheduled.push(s),
+        }
+    }
+    for (p, s) in now {
+        let mut ctx = s.ctx;
+        ctx.iter_player = Some(p);
+        g.exec(&s.effect, &mut ctx);
+    }
+}
+
 /// The player an effect waits for now: `None` once it can't apply any more (the player
 /// left the game, CR 800.4a, or the object left the battlefield, CR 400.7).
 fn waiting_for(g: &Game, w: Whose) -> Option<PlayerId> {

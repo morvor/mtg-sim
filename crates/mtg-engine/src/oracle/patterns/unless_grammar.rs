@@ -931,10 +931,12 @@ fn static_unless(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Op
         return None;
     }
     // "Enchanted creature gets +2/+2 and can't be blocked unless ...": the condition is
-    // about the last part only.
-    if body.replace("attack or block", "").contains(" and ") {
-        return None;
-    }
+    // about the last part only, a restriction ("can't be blocked", "can't block").
+    let last_only = match body.replace("attack or block", "").rsplit_once(" and ") {
+        Some((_, last)) if last.starts_with("can't ") && !last.contains(',') => true,
+        Some(_) => return None,
+        None => false,
+    };
     // A character's pronouns: "~ can't attack alone unless he has a +1/+1 counter on him".
     let c = c
         .split(' ')
@@ -978,10 +980,26 @@ fn static_unless(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Op
         return None;
     }
     let not = Condition::Not(Box::new(cond));
-    for a in abilities.iter_mut() {
+    // With "and", the parts before the restriction are unconditional: exactly one
+    // restriction, last.
+    let restriction =
+        |a: &Ability| matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::Restriction(_)));
+    if last_only
+        && (abilities.len() < 2
+            || !abilities.last().is_some_and(restriction)
+            || abilities[..abilities.len() - 1].iter().any(restriction))
+    {
+        return None;
+    }
+    let first_conditional = if last_only { abilities.len() - 1 } else { 0 };
+    for (i, a) in abilities.iter_mut().enumerate() {
         let AbilityKind::Static(s) = &a.kind else {
             return None;
         };
+        if i < first_conditional {
+            *a = AbilityDef::new(a.kind.clone(), text);
+            continue;
+        }
         let mut s = s.clone();
         s.condition = Some(match s.condition.take() {
             Some(inner) => Condition::And(vec![inner, not.clone()]),

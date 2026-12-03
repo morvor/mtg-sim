@@ -1667,6 +1667,10 @@ fn prevent_all(
     let dev = damage_event(&text, b, ctx)?;
     let dur = match (dur, dev.this_turn, for_as_long) {
         (Some(d), false, false) => Some(d),
+        // "this combat": until the combat phase ends (CR 611.2a).
+        (None, true, false) if end(l.trim()).ends_with(" this combat") => {
+            Some(Duration::EndOfCombat)
+        }
         (None, true, false) => Some(Duration::EndOfTurn),
         (None, false, true) => Some(Duration::WhileSourceOnBattlefield),
         (None, false, false) => None,
@@ -1683,9 +1687,11 @@ fn p_prevent_all(l: &str, b: &mut Builder) -> Option<Effect> {
         let r = r.strip_prefix("prevent all ")?;
         let (combat, r) = damage_kind(r)?;
         let r = r.trim_start().strip_prefix("that would be dealt to and dealt by ")?;
+        let combat_only = r.trim_end().ends_with("this combat");
         let (tt, r) = this_turn(r);
         let duration = match (dur, tt) {
             (Some(d), false) => d,
+            (None, true) if combat_only => Duration::EndOfCombat,
             (None, true) => Duration::EndOfTurn,
             _ => return None,
         };

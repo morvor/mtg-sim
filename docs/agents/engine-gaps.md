@@ -1083,7 +1083,7 @@ they wait for the user, not for a fix (their tests pin today's behavior).
   the first step began and becomes an attacking or blocking creature afterwards assigns no damage in
   the second step; the audit found the engine doesn't check that (it looks at whether the creature
   dealt first-strike damage). No card makes an existing creature attack or block after the
-  first-strike step.
+  first-strike step. **Fixed (gaps-fixes-2, Dec 3, `83d489d`; GI20).**
 - **State-based actions performed before the check's zone changes, and destroy replacements executed
   before them** (no realistic case; work item engine-audit-1's sba-copy area, yield row of Nov 12).
   CR 704.3: "... performs all applicable state-based actions simultaneously as a single event. ..."
@@ -1352,6 +1352,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   counters the object had in its previous zone (CR 122.2, 400.7); the hypothetical face-down permanent's
   characteristics as a layer 4–7 effect rather than layer 1b; keyword counters' timestamps in the hypothetical
   permanent; and the replacement step bound (4,097 effects on one event, against CR 616.1f). Open.
+  **First part fixed (gaps-fixes-2, Dec 3, `0dd088e`):** the hypothetical permanent has only the counters it enters
+  with (or keeps them under `counters_remain`); test `tests/cr/r614_012_audit_as_it_would_exist.rs`
+  (`a_card_entering_from_a_graveyard_doesnt_bring_its_counters_to_how_it_would_exist`). The other three stay open.
 - **GI18. replacement audit: entry effects matched as zone changes to the battlefield see the card where it is**
   (engine-audit-1/replacement's "Remaining"), not as it would exist on the battlefield (CR 614.12). No card found.
   Open.
@@ -1363,7 +1366,10 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   is the registered reading `legend-rule-groups-shared-names-transitively` (provisional); a copy of a spell keeping
   the zone the original was cast from is no difference (every reader checks that it was cast).
 - **GI20. combat audit** ("Remaining", Nov 13): CR 510.4 for an existing creature gaining first strike after the
-  first-strike step (no card; also in register-sweep-2's hand-over above). Open. The requirement-search budget for
+  first-strike step (no card; also in register-sweep-2's hand-over above). **Fixed (gaps-fixes-2, Dec 3,
+  `83d489d`):** every permanent with first or double strike as the first step begins is recorded, in combat or not
+  (and in the damage property); test `tests/cr/r510_audit_damage.rs`
+  (`a_creature_with_first_strike_joining_combat_after_the_first_step_assigns_no_damage`). The requirement-search budget for
   boards of many different creatures is the registered `requirement-search-budget` (provisional).
 - **GI21. ruling-conflicts-12's "Remaining"**, settled by register-sweep-2 as readings, not gaps: the player orders
   permanents entering together, not single effects, and is asked only when the order can matter (the user's decided
@@ -1426,12 +1432,27 @@ position (marked on the entries above).
    a register entry (provisional: no ruling of Indominus Rex's speaks of variants). Repro (review): discarding Knight of
    Grace (hexproof from black) and Gladecover Scout (hexproof) gives a first strike and a hexproof counter (two cards
    drawn); by Kathril's ruling, a hexproof counter and a hexproof from black counter too (three).
+   **Fixed (gaps-fixes-2, Dec 3, `2574319`):** a counter of each hexproof variant the discarded cards have
+   (`keyword_repetition::variant_entry_counters`, `kw/keyword_variant_counters.rs`); register
+   `keyword-counter-of-each-variant` (provisional); test `tests/rulings/kathril_hexproof_variants.rs`
+   (`indominus_rex_enters_with_a_counter_of_each_hexproof_variant_discarded`).
 3. Found by gaps-fixes-1: a permission to spend mana as though it were mana of any type (North Star, `pay_with_any_mana`)
    turns a colored symbol into generic mana, so "For each {B} in a cost, you may pay 2 life rather than pay that mana"
    (K'rrik, Son of Yawgmoth) no longer applies to that symbol, though CR 609.4b says the permission "doesn't change
    that cost". No test covers the pair. Not caused by gaps-fixes-1 (its review checked: the colored-to-generic
    conversion is older than `PhyrexianAny`). Repro: K'rrik, North Star's permission used for Doom Blade with one
    Mountain: the cast fails, though the Mountain pays {1} and 2 life could pay {B}.
+   **Fixed (gaps-fixes-2, Dec 3, `7665c81`):** such a symbol becomes `ManaSymbol::AnyType` (one mana of any type, or
+   the life the payer may pay for one of its colors) when the payer has a life payment for one of its colors
+   (`ManaSymbol::paid_with_any_mana_by`; North Star, `pay_with_any_mana`, the activation permission); test
+   `tests/cards/m_north_star.rs` (`krrik_still_lets_life_pay_a_black_symbol_mana_of_any_type_may_pay`); register
+   `one-spell-spend-permission` notes it. The review (`fde33e9`) found the same conversion on the path the item
+   missed, "You may spend mana as though it were mana of any color" for every cost (Chromatic Orrery, Mycosynth
+   Lattice: `as_though::payment_cost`; repro: K'rrik, a tapped Chromatic Orrery, Doom Blade and one Mountain: not
+   castable), fixed the same way, and added tests for it and for "mana of any type" to cast creature spells
+   (Vizier of the Menagerie): `tests/rulings/gap_mana_payment.rs`
+   (`krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay`, `..._of_any_type_may_pay`). North Star's part
+   moved with its compiled form (compile-manual-casting-costs, Dec 3) to `cast_rules::any_type_for` in the merge.
 4. Step 5 (the cleanup list below), after the triggers.rs half-2 mutation run.
 5. Found by gaps-fixes-1's review: a create instruction naming several kinds of tokens ("Create a 1/1 green Snake
    creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.", Bestial Menace)
@@ -1439,6 +1460,75 @@ position (marked on the entries above).
    Peregrin Took, three Foods); one instruction's tokens are one creation under the decided
    `for-each-tokens-counters-life-one-event`, and they enter at the same time (CR 608.2f). Needs the instruction
    compiled as one creation of several kinds (`create_tokens_together`, as Clone Legion's copies are since GI08).
+   **Fixed (gaps-fixes-2, Dec 3, `705ab06`):** a sequence made only of plain creations for one player (the shape
+   `trigger_timing::creates_tokens_together` already took for one instruction) is performed as one creation of those
+   kinds (`for_each_events::create_kinds_together`); register `for-each-tokens-counters-life-one-event` extended by
+   analogy; test `tests/rulings/for_each_one_event.rs` (`bestial_menaces_three_kinds_of_tokens_are_one_creation`).
+   The implementer told Frost Fair Lure Fish's two "create"s ("create two 1/1 blue Fish creature tokens and create
+   two tapped Treasure tokens", the same compiled shape) apart by their parts' tapped status (`bb2c74b`); the review
+   (`fde33e9`) replaced that with the compiler's distinction: the second "create" of a sentence keeps a sequence of
+   its own (`oracle::effects::parse_clause`), so two instructions are two creations and two batches of entering
+   tokens (before, the engine made them two creations in one batch); register
+   `create-verbs-of-one-sentence-separate-instructions` (provisional); test
+   `each_create_of_a_sentence_is_a_creation_of_its_own` (two custom cards, both untapped).
+   Not covered: such an instruction compiled with another instruction in the same sequence (none of the ~20 cards
+   with several kinds in one instruction found by a text search is), a part that's attacking, attached or a copy
+   (The Companion of the Wilds' Royal role), and parts for different players.
+
+Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, K'rrik `7665c81`, several kinds of
+tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
+exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
+Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional;
+the review, `fde33e9`, made the payability check pay them in turn: each payment had been checked against the whole
+life total, so at 3 life with two payments due she was offered and the cast then failed),
+the loop fingerprint's effects by object and its command zone,
+monarch and initiative (`78cc78a`), the properties' (object, ability) sets (`53d8f6a`), Show and Tell's Aura offer
+(`7a5f9a3`; register `unenterable-aura-not-chosen`, provisional); of the latent ones GI20 (`83d489d`) and GI17's
+counters (`0dd088e`).
+
+### Left for gaps-fixes-3 (gaps-fixes-2, Dec 3)
+
+1. Lifeline when every creature dies at once (compile-manual-grammar): the trigger-time check of an intervening "if"
+   about the game state is made after the event (CR 603.10a, 603.4; Lifeline's ruling of 2010-03-01 has it trigger
+   and do nothing on resolution, so a creature put onto the battlefield in response would make it return them). The
+   check is in triggers.rs (`detect_triggers`), which waits for the triggers.rs half-2 mutation run.
+2. Player-level "can't be attacked" as a GameRule (compile-manual-rule-statics): no in-scope card's behavior differs.
+   Island Sanctuary's "you can't be attacked except by creatures with flying and/or islandwalk" is compiled as
+   "creatures without flying or islandwalk can't attack you", which allows and forbids the same attacks; its round
+   trip fails on the renderer (its draw-step replacement shape is not worded), a renderer item. Personal Decoy is
+   legal in no format (docs/DEFERRED.md).
+3. Rules created by a resolved effect render only for "you" (compile-manual-rule-statics): every resolved-rule
+   pattern (`oracle/patterns/game_rules_effects.rs`) produces `PlayerRef::You`, so no compiled card reaches the gap;
+   rendering another player needs the rule's "you" phrases reworded for that player. Do it with the first pattern
+   that produces one.
+4. The loop fingerprint's remaining ids: object ids inside an effect's modifications and in mana, and the fresh links
+   of gained abilities (loop-watch-determinism's "Left"); such loops run to the action limit
+   (`growing-loops-run-to-the-limit`).
+5. The latent ones with no card: GI13, GI15 and the delayed-trigger stamps (triggers.rs, after its half-2 mutation
+   run); GI14; GI16 (simultaneous.rs L1–L4, L6, L7); GI17's other three parts; GI18; GI19; GI22; GI23 (two `OfChosen`
+   values in one effect share `vars::CHOSEN_FOR_VALUE`: a distinct store per value needs an allocation per ability
+   that keeps compiled ASTs the same from run to run; the parse of a pattern can be tried and dropped, so a counter
+   on the `Builder` would number the stores by the attempts); permissions.rs' two; the per-player required target
+   (`stack::required_slots` leaves `per_player` slots out of `distinct_slots_possible`: each player's part needs to
+   be a slot of its own with candidates that player's).
+6. The cleanup list below, after the triggers.rs half-2 mutation run.
+7. Krenko's Buzzcrusher's per-object search process (ruling-conflicts-14): held for the user. gaps-fixes-2 changed it
+   to one land's process (search, put, shuffle) after another, as `processes-of-several-players-one-after-another`
+   (provisional) reads a process performed for each object (`fc5cf6c`), and reverted that (`9f3d298`): the user's
+   decided `choices-for-each-player-made-in-turn` (Nov 19) names Krenko's Buzzcrusher, one search for a player's
+   several lands (CR 701.23h), the cards found moving together and the library shuffled once, and its tests pin it
+   (`tests/cr/r701_023h_one_search_for_each_object.rs`,
+   `tests/cr/r701_023i_each_player_searches_then_cards_move.rs`). The two entries conflict for this card; the user
+   decides which applies.
+8. Found by gaps-fixes-2's review: a permission to spend mana as though it were mana of any type or color for one spell
+   (North Star, "mana of any type can be spent to cast that spell" permissions, `pay_with_any_mana`) turns each colored
+   symbol the payer can't pay with life into generic mana, though CR 609.4b says the permission "doesn't change that
+   cost": what pays only generic mana can then pay it. Repro (review probe): North Star's permission used for Treasure
+   Cruise ({7}{U}, delve) with no mana and eight cards in the graveyard: cast by exiling all eight, the {U} paid by
+   delve (CR 702.66a: delve pays generic mana only); improvise likewise, and convoke (CR 702.51a: a colored symbol is
+   paid by a creature of that color) treats such a symbol, and `ManaSymbol::PhyrexianAny` and `ManaSymbol::AnyType`,
+   as generic. Older than gaps-fixes-1 and -2. A fix: always make such a symbol `ManaSymbol::AnyType` (one mana of any
+   type), never generic, and have convoke pay it only with a creature of one of its colors.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
@@ -1471,7 +1561,10 @@ card sets it up).
 ### Readings (for register-sweep-2, not registered here)
 
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
-Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card).
+Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
+the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
+(both provisional; with P1's Vorinclex doubling the tribute part, the part does change the total: 4 counters where
+the controller choosing the part could have 5).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
   permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
@@ -1500,6 +1593,40 @@ Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card
   Monstrous Raider halving one part): the first part, its controller's (`Game::replace_later_entering_counters`;
   recorded in `entering-counter-modifiers-after-enters-with`, the user's accepted deviation); with effects that add or
   double, every choice gives the same total. No rule or ruling covers it.
+
+### Handed over by register-sweep-3 (Dec 3)
+
+Work item register-sweep-3 read every "Remaining", "Left", "Not done", "Not pursued", "Noted", "deviation",
+"approximation", "reading" and "equivalent" passage written since Dec 2 18:00 (report:
+docs/agents/reports/register-sweep-3.md). It fixed the two plain bugs it found that were small (CR 800.4i: a departed
+player's "last turn" was found after their next turn would have begun, Avenge, `2886e0c`, which also settles that part
+of gaps-fixes-3's brief, step 2; CR 702.29c: Abandoned Sarcophagus's "it wasn't cycled" counted a discard for any
+ability of the card, latent, `61f6753`) and the pool payment's disagreement with the payment planner under Celestial
+Dawn (latent, `2886e0c`; register `only-as-colorless-before-other-spend-permissions`). Every other plain bug the
+passages name was already on a list: gaps-fixes-2's brief (Lifeline, Wonderscape Sage, the loop fingerprint, Krenko's
+Buzzcrusher, Squirrel-Whackers, Liesa, Island Sanctuary, Show and Tell, K'rrik, Bestial Menace, GI13–GI23), item
+`if-you-do-replaced-action` (held for the user) and compile-manual-triggers-memory-2 (Lagrella, the Magpie's "this
+way", whose ruling of 2022-04-29 limits it to the cards returning because Lagrella left: "This way" refers to cards
+entering the battlefield as a result of Lagrella leaving the battlefield.). gaps-fixes-2, landed during the item, fixed
+most of its list; what it left (Lifeline, the loop fingerprint's remaining ids, Krenko's Buzzcrusher for the user, the
+latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed players and delve under a
+spend-as-any-type permission on gaps-fixes-3's brief. New here:
+
+- **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
+  in a swept passage; now the provisional `modified-event-caused-only-by-a-resolving-spell-or-ability`, with Kalitas,
+  Traitor of Ghet and Hero of Bretagard, and Lich's Mirror, read the same way): "Whenever a spell or ability causes a
+  player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
+  spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
+  `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
+  replaced (`event_causes.rs`; Felidar Umbra's ruling of 2024-06-07: "Instead, the spell or ability will destroy the
+  Aura"). So a Darksteel Colossus milled by Glimpse the Unthinkable and shuffled in triggers Psychogenic Probe, but
+  one sacrificed as a cost (Ashnod's Altar) or put into a graveyard by a state-based action doesn't, though its own
+  static ability makes the shuffle (CR 609.1: "Static abilities may create one or more continuous effects."; Cosi's
+  Trickster's ruling of 2009-10-01 speaks of a player "instructed to do so by a spell or ability that specifically
+  contains the word “shuffle” in its text"). Probed (Dec 3): 20 life after the cost, 18 after Glimpse. Not a plain
+  bug: Felidar Umbra's ruling (2024-06-07, "Umbra armor doesn't destroy the Aura; rather, it changes the effects of
+  the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
+  Altar's cost.
 
 ### Cleanup (dead code named by mutation reports)
 

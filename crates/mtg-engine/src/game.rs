@@ -433,6 +433,11 @@ pub struct TurnHistory {
     /// creature entered ..."). They may have changed or left since.
     #[serde(default)]
     pub permanents_entered: Vec<EnteredPermanent>,
+    /// The colors of the spell most recently cast this turn, as it was put on the stack
+    /// (CR 601.2a, `CastInfo::announced_colors`: "spells that share a color with the spell
+    /// most recently cast this turn", Mana Maze's ruling).
+    #[serde(default)]
+    pub last_spell_colors: Option<crate::types::ColorSet>,
     pub cards_drawn: BTreeMap<PlayerId, u32>,
     /// The cards drawn this turn, in order, including those drawn because a replacement
     /// effect replaced a draw ("draw two cards instead").
@@ -447,6 +452,15 @@ pub struct TurnHistory {
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
     pub players_attacked: BTreeSet<PlayerId>,
     pub attackers: Vec<ObjectId>,
+    /// The creatures that could have been declared as attackers during this turn's
+    /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
+    #[serde(default)]
+    pub could_attack: Vec<ObjectId>,
+    /// (source, permanent) for each permanent tapped this turn to pay a cost of an
+    /// activated ability of the source (CR 602.2b; "Merfolk tapped this turn to pay for
+    /// its abilities").
+    #[serde(default)]
+    pub tapped_for_costs: Vec<(ObjectId, ObjectId)>,
     pub objects_dealt_damage: BTreeSet<ObjectId>,
     /// Objects dealt noncombat damage this turn. Recorded by `kw/noncombat_damage.rs`.
     #[serde(default)]
@@ -1597,6 +1611,8 @@ impl Game {
         crate::reveal::library_reordered(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
+        // "For as long as that card remains on top of your library" ends.
+        crate::cast_rules::library_shuffled(self, p);
         if by == p {
             self.emit(Event::Shuffled { player: p });
         } else {

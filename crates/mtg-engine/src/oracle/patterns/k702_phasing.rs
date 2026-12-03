@@ -76,7 +76,11 @@ fn phase_out(l: &str, b: &mut Builder) -> Option<Effect> {
         }
     };
     Some(match until {
-        Some(until) => Effect::PhaseOutUntil { what, until },
+        Some(until) => Effect::PhaseOutUntil {
+            what,
+            until,
+            tapped: false,
+        },
         None => Effect::PhaseOut { what },
     })
 }

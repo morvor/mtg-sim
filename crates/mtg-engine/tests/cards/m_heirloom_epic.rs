@@ -1,4 +1,5 @@
-//! Heirloom Epic (hand-written, `src/cards/heirloom_epic.rs`).
+//! Heirloom Epic (compiled; was hand-written): the activated ability's
+//! `CostRule::TapRatherThanPayMana` (CR 602.1e).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

@@ -104,3 +104,61 @@ fn reselecting_the_only_legal_target_doesnt_target_it_again() {
     assert_eq!(t.pt(skirge), (5, 5), "Giant Growth resolved: {spell:?}");
     assert_eq!(t.life(P1), 19);
 }
+
+#[test]
+fn a_copy_of_an_ability_is_put_onto_the_stack_too() {
+    cr!("707.10", "603.2");
+    // Strionic Resonator: "{2}, {T}: Copy target triggered ability you control. You may
+    // choose new targets for the copy." The copy of Flametongue Kavu's ability ("When this
+    // creature enters, it deals 4 damage to target creature.") is put onto the stack, so
+    // Grip of Chaos's ability triggers for it as it does for the original and for the
+    // Resonator's ability. (Grip's ability for the Resonator's ability may reselect its
+    // target, so the copy is made only with some random choices.)
+    let mut copies = 0;
+    for seed in 0..12 {
+        let mut t = TestGame::new(2);
+        t.g.rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
+        let grip = t.battlefield(P0, "Grip of Chaos");
+        let resonator = t.battlefield(P0, "Strionic Resonator");
+        t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Island", 2);
+        let grips_on_stack = |t: &TestGame| {
+            t.g.stack
+                .iter()
+                .filter(|id| {
+                    matches!(
+                        t.g.obj(**id).stack.as_deref().map(|s| &s.kind),
+                        Some(mtg_engine::object::StackKind::Triggered { source, .. }) if *source == grip
+                    )
+                })
+                .count()
+        };
+        t.enter(P0, "Flametongue Kavu");
+        t.settle();
+        // The Kavu's ability, and Grip of Chaos's for it (on top).
+        assert_eq!(t.stack_len(), 2);
+        assert_eq!(grips_on_stack(&t), 1);
+        t.resolve();
+        let kavu_ability = t.g.stack[0];
+        t.activate(P0, resonator, 0, &[Entity::Object(kavu_ability)])
+            .unwrap();
+        t.settle();
+        assert_eq!(grips_on_stack(&t), 1, "for the Resonator's ability");
+        t.resolve();
+        t.resolve();
+        if t.stack_len() == 1 {
+            // The Resonator's ability's target was reselected: no copy.
+            continue;
+        }
+        // The Resonator's ability resolved: the copy is on the stack, and Grip of Chaos's
+        // ability triggered for it.
+        copies += 1;
+        assert_eq!(grips_on_stack(&t), 1, "for the copy (seed {seed})");
+        assert_eq!(
+            t.stack_len(),
+            3,
+            "the Kavu's ability, its copy and Grip's ability"
+        );
+    }
+    assert!(copies > 0);
+}

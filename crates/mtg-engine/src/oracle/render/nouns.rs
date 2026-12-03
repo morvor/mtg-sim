@@ -798,6 +798,24 @@ impl Renderer<'_> {
                 let n = self.noun(of, Num::One);
                 np.post.push(format!("attacking {n}"));
             }
+            // "Merfolk tapped this turn to pay for its abilities" (Vodalian War Machine).
+            Filter::TappedToPayForAbilitiesOf(s) if matches!(s.as_ref(), Sel::This) => {
+                np.rel.push("tapped this turn to pay for its abilities".into());
+            }
+            Filter::TappedToPayForAbilitiesOf(s) => {
+                let g = self.gap(format!("TappedToPayForAbilitiesOf({s:?})"));
+                np.rel.push(g);
+            }
+            // "..., except for creatures that couldn't attack" (Season of the Witch).
+            Filter::CouldAttackThisTurn => {
+                np.rel.push(", except for creatures that couldn't attack".into());
+            }
+            Filter::AttackingOwner { permanents: false } => {
+                np.post.push("attacking its owner".into());
+            }
+            Filter::AttackingOwner { permanents: true } => {
+                np.post.push("attacking its owner or a permanent its owner controls".into());
+            }
             Filter::ControlledSinceTurnBegan => np.rel.push(
                 "{alt:its controller has controlled continuously since the beginning of the turn|that player has controlled continuously since the beginning of the turn}".into(),
             ),
@@ -930,6 +948,21 @@ impl Renderer<'_> {
                 let s = self.shared_with(s);
                 np.rel.push(format!("with the same mana value as {s}"));
             }
+            // "that could produce any type of mana that land could produce" (CR 106.7).
+            Filter::CouldProduceManaTypeOf(s) => {
+                let s = self.sel(s, super::players::Case::Subj);
+                np.rel.push(format!(
+                    "that could produce any type of mana {s} could produce"
+                ));
+            }
+            // "with \"[ability]\"" (Musician's condition is worded by
+            // `render/triggers_memory.rs`).
+            Filter::HasAbilityText(t) => np.with.push(format!("\"{t}\"")),
+            // "spells that have a cycling ability" (Abandoned Sarcophagus): typecycling
+            // abilities are cycling abilities (CR 702.29f).
+            Filter::HasKeyword(crate::keywords::KeywordKind::Cycling) => np
+                .with
+                .push("{alt:cycling|a cycling ability}".into()),
             Filter::HasKeyword(k) => np.with.push(self.keyword_kind_word(*k)),
             Filter::HasCounter(k) => np.with_on.push(match k {
                 Some(k) => counter_name(k),
@@ -1673,7 +1706,9 @@ impl Renderer<'_> {
                 s.push_str(p);
             }
             for r in &np.rel {
-                s.push(' ');
+                if !r.starts_with(',') {
+                    s.push(' ');
+                }
                 s.push_str(r);
             }
             return s;
@@ -1892,7 +1927,9 @@ impl Renderer<'_> {
             s.push_str(p);
         }
         for r in &np.rel {
-            s.push(' ');
+            if !r.starts_with(',') {
+                s.push(' ');
+            }
             s.push_str(r);
         }
         s

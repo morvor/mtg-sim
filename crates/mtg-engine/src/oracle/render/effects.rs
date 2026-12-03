@@ -494,7 +494,7 @@ impl Renderer<'_> {
     }
 
     /// The instructions of a reflexive triggered ability (CR 603.12).
-    fn reflexive_body(&mut self, body: &Body) -> String {
+    pub(crate) fn reflexive_body(&mut self, body: &Body) -> String {
         // A reflexive trigger without targets of its own refers to the targets of the
         // ability that created it ("destroy that permanent").
         if body.targets.is_empty() && body.modal.is_none() && !self.targets.is_empty() {
@@ -507,6 +507,12 @@ impl Renderer<'_> {
     fn effect_inner(&mut self, e: &Effect) -> String {
         self.new_clause();
         if let Some(s) = self.one_off_effect(e) {
+            return s;
+        }
+        if let Some(s) = self.combat_procedure_effect(e) {
+            return s;
+        }
+        if let Some(s) = self.triggers_memory_effect(e) {
             return s;
         }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
@@ -583,6 +589,12 @@ impl Renderer<'_> {
                 "this ability still resolves if its target becomes illegal".into()
             }
             Effect::Seq(v) => self.seq(v),
+            // Worded as a whole by `combat_procedure_effect` when they're in their forms.
+            Effect::SwapBlocks { .. }
+            | Effect::LeftRightPiles
+            | Effect::DealDamageDividedAmong { .. }
+            | Effect::ChooseAttackedBy { .. }
+            | Effect::BecomeAttacking { .. } => self.gap(format!("{e:?}")),
             // A condition that's always true is no condition.
             Effect::If {
                 cond: Condition::Always,
@@ -2562,6 +2574,13 @@ impl Renderer<'_> {
             }
             Effect::AddReplacement {
                 def,
+                duration: Duration::EndOfTurn,
+                uses: None,
+            } if self.enter_from_exile_shuffled(def).is_some() => {
+                self.enter_from_exile_shuffled(def).unwrap_or_default()
+            }
+            Effect::AddReplacement {
+                def,
                 duration,
                 uses,
             } => {
@@ -3858,6 +3877,11 @@ impl Renderer<'_> {
                     NextTurnPart::Turn => format!("during {p} next turn"),
                     NextTurnPart::CombatPhase => format!("during {p} next combat phase"),
                     NextTurnPart::AddedCombatPhase => "during that combat phase".to_string(),
+                    // "During your next untap step, as you untap your permanents, ..."
+                    NextTurnPart::UntapStep => {
+                        let s = self.player(who, super::players::Case::Subj);
+                        format!("during {p} next untap step, as {s} untap {p} permanents")
+                    }
                 };
                 // "Target opponent skips all combat phases of their next turn."
                 if let Effect::AddReplacement { def, .. } = &**effect {
@@ -4287,9 +4311,19 @@ impl Renderer<'_> {
                 };
                 format!("exile {w} until {u}")
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let w = self.sel(what, Case::Subj);
                 let u = until_event(until);
+                if *tapped {
+                    // "Tap that creature as it phases in this way." (Oubliette).
+                    return format!(
+                        "{w} phases out until {u}. Tap that creature as it phases in this way"
+                    );
+                }
                 format!("{w} phases out until {u}")
             }
             // "Counter target spell. If that spell is countered this way, exile it instead of
@@ -4841,6 +4875,10 @@ impl Renderer<'_> {
                 }
             }
         }
+        // "Prevent all combat damage that would be dealt to you this combat."
+        if matches!(duration, Duration::EndOfCombat) && s.starts_with("prevent ") {
+            return format!("{s} {{alt:this combat|until end of combat}}");
+        }
         join_words(&[s, d])
     }
 
@@ -5001,6 +5039,7 @@ impl Renderer<'_> {
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))
             .or_else(|| self.rolled_base_pt(v))
+            .or_else(|| self.restrictions_this_turn_and_next(v))
         {
             return s;
         }
@@ -5860,16 +5899,26 @@ impl Renderer<'_> {
                     continue;
                 }
             }
-            // "Create a Treasure token and a 2/2 blue Bird creature token with flying."
+            // "Create a Treasure token and a 2/2 blue Bird creature token with flying." (one
+            // instruction), and "create two 1/1 blue Fish creature tokens and create two
+            // tapped Treasure tokens" (two: the second in a sequence of its own, see
+            // `oracle::effects::parse_clause`).
+            let (second, apart) = match v.get(i + 1) {
+                Some(Effect::Seq(s)) if s.len() == 1 => (s.first(), true),
+                e => (e, false),
+            };
             if let (
                 Some(Effect::CreateToken { controller: c1, .. }),
-                Some(Effect::CreateToken { controller: c2, .. }),
-            ) = (v.get(i), v.get(i + 1))
+                Some(second @ Effect::CreateToken { controller: c2, .. }),
+            ) = (v.get(i), second)
             {
                 if format!("{c1:?}") == format!("{c2:?}") {
                     let a = self.effect(&v[i]);
-                    let b = self.effect(&v[i + 1]);
+                    let b = self.effect(second);
                     match b.strip_prefix("create ") {
+                        Some(rest) if a.starts_with("create ") && apart => {
+                            parts.push(format!("{a} and create {rest}"))
+                        }
                         Some(rest) if a.starts_with("create ") => {
                             parts.push(format!("{a} and {{opt:create}} {rest}"))
                         }
@@ -7588,6 +7637,9 @@ impl Renderer<'_> {
             }
             if to.transformed {
                 s.push_str(" transformed");
+            }
+            if to.flipped {
+                s.push_str(" flipped");
             }
             // CR 110.2a: an object put onto the battlefield enters under the control of
             // the player putting it there; cards still say "under your control" when the
@@ -9799,6 +9851,9 @@ impl Renderer<'_> {
                     })
                     .collect();
                 join_list(&parts, "or")
+            }
+            M::CastSpell(f) if matches!(f.0.as_ref(), Filter::Custom(n) if n == crate::kw::last_exiled_with::LAST_EXILED_WITH) => {
+                "to cast the last card exiled with ~".to_string()
             }
             // "to cast Dragon spells" / "to cast a Dragon spell".
             M::CastSpell(f) => {

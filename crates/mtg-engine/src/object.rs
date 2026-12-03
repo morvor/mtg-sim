@@ -326,6 +326,12 @@ pub struct CastInfo {
     /// (CR 606.4: "if you removed two or more loyalty counters to activate it").
     #[serde(default)]
     pub loyalty_removed: u32,
+    /// The spell's colors as it was put on the stack (CR 601.2a), before the choices made
+    /// and the costs paid while it was cast could change them: "the spell most recently
+    /// cast this turn" shares a color by these (Mana Maze's ruling: "use the color at the
+    /// time it was when you started announcement").
+    #[serde(default)]
+    pub announced_colors: Option<ColorSet>,
 }
 
 /// Data from the event that caused a triggered ability to trigger, used by "that

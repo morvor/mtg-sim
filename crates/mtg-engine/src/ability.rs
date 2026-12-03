@@ -781,6 +781,11 @@ pub struct Destination {
     pub attacking: bool,
     /// Battlefield: enters transformed (back face up).
     pub transformed: bool,
+    /// Battlefield: a flip card enters flipped (CR 710.2: with its alternative
+    /// characteristics from the start): "return it to the battlefield flipped" (Homura,
+    /// Human Ascendant).
+    #[serde(default)]
+    pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
@@ -814,6 +819,7 @@ impl Destination {
             face_down: false,
             attacking: false,
             transformed: false,
+            flipped: false,
             with_counters: vec![],
             with_mods: vec![],
             attached_to: None,
@@ -1130,6 +1136,14 @@ pub mod vars {
     /// Permanents the most recent tap instruction tapped ("the number of creatures tapped
     /// this way"): not those that were already tapped.
     pub const TAPPED: Var = USER + 3066;
+    /// The attacking creature "for each of those creatures, its controller may pay ..."
+    /// is about (`oracle/patterns/combat_procedures.rs`).
+    pub const EACH_ATTACKER: Var = USER + 60100;
+    /// The player or planeswalker chosen by [`super::Effect::ChooseAttackedBy`].
+    pub const CHOSEN_ATTACKED: Var = USER + 60101;
+    /// The amount of mana the latest [`super::Effect::LoseUnspentMana`] took ("the amount of
+    /// mana that player lost this way"; a number).
+    pub const MANA_LOST: Var = USER + 60102;
     /// Permanents the most recent "turn ... face down" instruction turned face down: not
     /// those that already were face down or couldn't be (CR 708.2b, 712.16).
     pub const TURNED_FACE_DOWN: Var = USER + 7088;
@@ -1282,6 +1296,17 @@ pub enum Sel {
     /// game were about ("~ and at least two other creatures attacked this combat"), like
     /// [`Sel::ThisTurn`] (see `history_query.rs`).
     EventsDuring(HistoryWindow, Box<TriggerCond>),
+    /// The last of the selected objects, in the order the selection gives them (the order
+    /// of the events for [`Sel::ThisTurn`]): "the last card you drew this turn" (Jandor's
+    /// Ring), "the last red instant or sorcery spell that dealt damage to you this turn"
+    /// (Suffocation). Nothing if the selection is empty.
+    Last(Box<Sel>),
+    /// The cards spliced onto the selected spells as they were cast (CR 702.47a, 702.47c):
+    /// "each card with the same name as a card spliced onto that spell" (Minamo's
+    /// Meddling). Read from this turn's events (`splice.rs` reports each card spliced and
+    /// the spell; a spell is on the stack only within one turn); the cards are revealed,
+    /// so they're found wherever they are.
+    SplicedOnto(Box<Sel>),
 }
 
 /// Where an [`Effect::InTurnOrder`] instruction starts.
@@ -1694,6 +1719,12 @@ pub enum Filter {
     /// "attacking a battle", "attacking a planeswalker": attacking a permanent that
     /// matches the filter (CR 506.2, 508.1b).
     AttackingObject(Box<Filter>),
+    /// "attacking its owner" (with `permanents`, "attacking its owner or a permanent its
+    /// owner controls"): attacking the player who owns it, or a planeswalker or battle
+    /// that player controls (CR 506.2, 508.1b).
+    AttackingOwner {
+        permanents: bool,
+    },
     /// "creature blocking it", "creature blocked by it" relative to the source.
     BlockingSource,
     BlockedBySource,
@@ -1750,6 +1781,16 @@ pub enum Filter {
     /// Has the same mana value as one of the selected objects ("protection from each mana
     /// value among artifacts you control", CR 202.3, 702.16a).
     SharesManaValue(Box<Sel>),
+    /// Could produce a type of mana one of the selected objects could produce, using any
+    /// of their mana abilities (CR 106.7): "lands that player controls that could produce
+    /// any type of mana that land could produce" (Mana Web).
+    CouldProduceManaTypeOf(Box<Sel>),
+    /// Has an ability with exactly this (normalized) text: "If it doesn't have \"At the
+    /// beginning of your upkeep, destroy ~ unless you pay {1} for each music counter on
+    /// it,\" it gains that ability." (Musician). Abilities with the same words are the same
+    /// ability for this purpose, wherever they came from (its rulings: a creature gains it
+    /// only once however many Musicians target it).
+    HasAbilityText(SmolStr),
     HasKeyword(KeywordKind),
     HasCounter(Option<CounterKind>),
     /// The number of counters of a kind (of all kinds: None) on it compared with a value
@@ -1807,6 +1848,14 @@ pub enum Filter {
     DiedThisTurn,
     /// Attacked this turn.
     AttackedThisTurn,
+    /// "tapped this turn to pay for its abilities" (Vodalian War Machine): tapped this
+    /// turn to pay a cost of an activated ability of one of the selected objects (CR
+    /// 602.2b; recorded as the cost is paid, `TurnHistory::tapped_for_costs`).
+    TappedToPayForAbilitiesOf(Box<Sel>),
+    /// Could have been declared as an attacker during this turn's declare attackers step
+    /// (any of them): "creatures that couldn't attack" are the others (Season of the
+    /// Witch; recorded as each declare attackers step begins, `combat.rs`).
+    CouldAttackThisTurn,
     /// Was declared as an attacker in the current combat (CR 508.1): "creatures that
     /// player controls that didn't attack" as attackers are declared.
     AttackedThisCombat,
@@ -2435,6 +2484,15 @@ pub enum Duration {
     /// Tower): it also ends as soon as any player's die roll has that result (CR 611.2b,
     /// 706.2; see `dice::roll_dice`).
     UntilEndOfTurnOrRoll(u32),
+    /// "this turn and next turn" (Peace Talks): this turn and the next turn, whoever's it
+    /// is (Peace Talks' rulings); it becomes [`Duration::EndOfTurn`] as the next turn
+    /// begins (`turn.rs`).
+    ThisTurnAndNextTurn,
+    /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
+    /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
+    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// player casting it.
+    UntilSpellCast(Filter),
 }
 
 /// Which part of a player's next turn an [`Effect::DuringNext`] effect applies during.
@@ -2450,6 +2508,11 @@ pub enum NextTurnPart {
     /// Nothing waits if it added none; the effect is dropped if that combat phase doesn't
     /// begin this turn.
     AddedCombatPhase,
+    /// "during [player]'s next untap step, as [they] untap [their] permanents": performed
+    /// once, during that player's next untap step, as their permanents untap (CR 502.3; no
+    /// player gets priority then, CR 502.4, so it isn't a triggered ability): Undiscovered
+    /// Paradise's rulings. See `next_turn::untap_step`.
+    UntapStep,
 }
 
 /// A phase or step an effect adds to a turn (CR 500.8–500.10).
@@ -3641,6 +3704,9 @@ pub enum TargetRestriction {
     /// sources match the filter ("black or red spells your opponents control",
     /// "abilities your opponents control").
     OpponentsSources(Filter),
+    /// "spells or activated abilities": any spell or activated ability, not triggered
+    /// abilities (CR 113.3b-c).
+    SpellsOrActivatedAbilities,
 }
 
 /// Cost modification static effects (CR 601.2f).
@@ -3868,6 +3934,15 @@ pub enum CostRule {
     /// produced by Treasures to cast it this way." after an alternative cost, Security
     /// Rhox; "If you cast ~ this way, X can't be 0." after flashback, Light Up the Night).
     CastThisWay { way: CastWay, rule: Box<CostRule> },
+    /// "For each mana in this ability's activation cost, you may tap an untapped creature
+    /// you control rather than pay that mana." (Heirloom Epic): as the ability's total cost
+    /// is paid (CR 602.1e: the modification applies to the total cost, increases and
+    /// reductions included), its activator may tap untapped permanents matching the filter
+    /// (relative to the source), each rather than pay one mana of it; no more than the
+    /// mana in that cost (Heirloom Epic's rulings). They're tapped as the total cost is
+    /// paid, after mana abilities are activated (CR 601.2g–h). See
+    /// `cast_rules::pay_activation_otherwise`.
+    TapRatherThanPayMana(Filter),
 }
 
 /// A way of casting a spell that a [`CostRule::CastThisWay`] names.
@@ -4140,6 +4215,107 @@ pub enum GameRule {
     /// all of whose target slots, in all its modes, can target only such objects can't
     /// target them (CR 115.1, 601.2c).
     CantBeTargetedByOnly { what: Filter, only: Filter },
+    /// "Rather than the attacking player, you assign the combat damage of each creature
+    /// attacking you. You can divide that creature's combat damage as you choose among any
+    /// of the creatures blocking it." (Defensive Formation): the rule's player assigns the
+    /// combat damage of the attacking creatures matching the filter, dividing it freely
+    /// among their blockers, as the defending player does against banding (CR 702.22j, an
+    /// exception to CR 510.1c), and makes every choice of how it's assigned (trample,
+    /// other ways to assign it).
+    AssignsCombatDamageOf(Filter),
+    /// "If ~ is unblocked, you may have it assign its combat damage to a creature defending
+    /// player controls" (Cunning Giant: `unblocked_only`, one creature), "You may assign
+    /// ~'s combat damage divided as you choose among defending player and/or any number of
+    /// creatures they control" (Butcher Orgg: `player`, `divided`): attacking creatures
+    /// matching `what` may assign their combat damage that way instead (an exception to CR
+    /// 510.1b–c), the choice made as combat damage is assigned. A blocked creature whose
+    /// blockers are all gone assigns none (CR 510.1c; Butcher Orgg's ruling).
+    AssignsCombatDamageAmong {
+        what: Filter,
+        player: bool,
+        divided: bool,
+        unblocked_only: bool,
+    },
+    /// "Instead of declaring blockers, each defending player chooses any number of
+    /// creatures they control and divides them into a number of piles equal to the number
+    /// of attacking creatures for whom that player is the defending player. Creatures
+    /// those players control that can block additional creatures may likewise be put into
+    /// additional piles. Assign each pile to a different one of those attacking creatures
+    /// at random. Each creature in a pile that can block the creature that pile is
+    /// assigned to does so." (Camouflage, "this turn"): replaces the declaration of
+    /// blockers (CR 509.1, 614.1) for every defending player.
+    BlockersByRandomPiles,
+    /// "[Players] reveal each card they draw" (Booby Trap: "The chosen player reveals each
+    /// card they draw."): each card a matching player draws is revealed as it's drawn
+    /// (CR 121.1, 701.20a; see `kw/reveal_drawn.rs`).
+    RevealsDrawnCards(PlayerFilter),
+    /// "Each [spell] that would cost less than N mana to cast costs N mana to cast"
+    /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
+    /// counted as chosen), applied after every other cost increase and reduction with
+    /// generic mana (CR 601.2f); several don't add up (the greatest applies). The spell's
+    /// mana value doesn't change. See `cast_rules::raise_to_minimum`.
+    MinimumSpellCost { what: Filter, mana: u32 },
+    /// "You may cast ~ from your graveyard, but not from anywhere else." (Haakon,
+    /// Stromgald Scourge): cards matching `what` can't be cast from anywhere but their
+    /// caster's own `zone` (CR 601.3), even with another effect's permission (Haakon's
+    /// ruling). A rule about the card itself (`what` is `Filter::Source`) is read from the
+    /// card's own abilities, wherever it is (CR 113.6). See `cast_rules::cast_prohibited`.
+    CastOnlyFromOwn { what: Filter, zone: ZoneKind },
+    /// "[Players] can't cast spells that share a color with the spell most recently cast
+    /// this turn" (Mana Maze, CR 601.3): the colors that spell had as it was put on the
+    /// stack (CR 601.2a, `TurnHistory::last_spell_colors`; Mana Maze's ruling), so the
+    /// first spell each turn is never affected.
+    CantCastSharingColorWithLastSpell(PlayerFilter),
+    /// "You can cast only N more spells this turn" (Irencrag Feat), as a resolved effect
+    /// for the player it affects: they can't cast a spell once they've cast `n` spells
+    /// this turn after the effect began (CR 601.3; Irencrag Feat's rulings: spells cast
+    /// before don't count, and it overrides permissions to cast more). `after` is the
+    /// number of spells cast this turn (by anyone) as the effect began (`game_rules::lock`).
+    OnlyMoreSpellsThisTurn { n: u32, after: u32 },
+    /// "For one spell this turn, you may spend mana as though it were mana of any type to
+    /// pay that spell's mana cost." (North Star), as a resolved effect for the player it
+    /// affects: as they cast a spell paying its mana cost (not an alternative cost, CR
+    /// 118.9), they may use it for that spell, and it ends (a use-once permission). Each
+    /// mana symbol of the spell's mana cost may then be paid with mana of any type (CR
+    /// 609.4b: how the cost is paid, not what it is); additional costs and cost increases
+    /// are paid normally. See `cast_rules::spend_permission`.
+    SpendAnyTypeForOneSpell,
+    /// "You may tap lands you don't control for mana. Spend this mana only to cast
+    /// spells." (Piracy), as a resolved effect for the player it affects: they may
+    /// activate the mana abilities with {T} in their costs of permanents matching `what`
+    /// that other players control (CR 605.3a; normally only a permanent's controller may,
+    /// CR 602.2), and the mana they add that way has the spending restriction `spend` (CR
+    /// 106.6). See `cast_rules::may_activate_others_mana_ability`.
+    TapForManaOthers {
+        what: Filter,
+        spend: Option<crate::mana::ManaRestriction>,
+    },
+    /// "While you're searching your library, you may cast ~ from your library." (Panglacial
+    /// Wurm): as its owner begins a search of their own library (before any card is
+    /// found), they may cast it, paying its costs, during the resolution of the searching
+    /// spell or ability (CR 608.2g); it can't be found by that search, and several may be
+    /// cast (rulings). A rule about the card itself (`Filter::Source`), read from the
+    /// abilities of the cards in the library. See `cast_rules::searching_library`.
+    CastWhileSearching(Filter),
+    /// "Until that player's next turn, that player plays with that card revealed in their
+    /// hand and can't play it." (Firestorm Phoenix), as a resolved effect for the player
+    /// whose hand the cards matching `what` are in: while they're in that hand, before
+    /// that player's next turn begins (`turns`: the turns they had taken as it began, set
+    /// by `game_rules::lock`), the cards are revealed and can't be played (CR 601.3,
+    /// 305.2; rulings: only that card, which other effects can still put onto the
+    /// battlefield). See `cast_rules::revealed_and_unplayable`.
+    RevealedAndUnplayable { what: Filter, turns: u32 },
+    /// "While an opponent is searching their library, they exile each card they find. You
+    /// may play those cards for as long as they remain exiled, and you may spend mana as
+    /// though it were mana of any color to cast them." (Opposition Agent): the cards a
+    /// player matching `searchers` finds in a search of their own library are exiled
+    /// instead of being put where the effect says (the rest of the effect still happens,
+    /// ruling), and the rule's controller may play them for as long as they remain exiled,
+    /// spending mana as though any color to cast them (CR 609.4b). With several such rules
+    /// of different players, the owner of each card (under the control of the latest's
+    /// controller, CR 723) chooses which applies (CR 616.1; ruling). See
+    /// `cast_rules::search_found`.
+    SearchFoundExiled { searchers: PlayerFilter },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4384,6 +4560,13 @@ pub struct PlayTerms {
     /// (and its other rules), not their mana costs.
     #[serde(default)]
     pub only_keyword: Option<crate::keywords::KeywordKind>,
+    /// "for as long as that card remains on top of your library" (Temporal Aperture): the
+    /// permission ends for good once the card isn't the top card of its owner's library,
+    /// or once that library is shuffled (Temporal Aperture's ruling: if the library is
+    /// shuffled or the card otherwise leaves the top, the effect ends; CR 611.2b). See
+    /// `cast_rules::still_on_top`, `cast_rules::library_shuffled`.
+    #[serde(default)]
+    pub while_on_top: bool,
 }
 
 impl PlayTerms {
@@ -4453,6 +4636,7 @@ impl PlayTerms {
         }
         self.snow_as_any_color |= other.snow_as_any_color;
         self.controller_duration |= other.controller_duration;
+        self.while_on_top |= other.while_on_top;
         if other.only_keyword.is_some() {
             self.only_keyword = other.only_keyword;
         }
@@ -4515,6 +4699,21 @@ pub enum TriggerCond {
     AttacksAlone(Filter),
     /// "Whenever [filter] attacks a player alone" (CR 506.6).
     AttacksPlayerAlone(Filter),
+    /// "Whenever ~ and another creature attack different players" (Canal Courier): a
+    /// creature matching `what` attacks a player and another creature matching `other`
+    /// attacks a different player (CR 508.3; attacking a planeswalker or battle isn't
+    /// attacking a player, CR 506.2). Event object = the creature matching `what`.
+    AttackDifferentPlayers {
+        what: Filter,
+        other: Filter,
+    },
+    /// "Whenever [player] puts [a nontoken permanent] onto the battlefield": the player
+    /// who put it there (who cast it, played it, or whose effect put it there), whoever
+    /// controls it (Arboria's ruling).
+    PutOntoBattlefield {
+        who: PlayerRel,
+        what: Filter,
+    },
     /// "Whenever [attacker] attacks [you / a planeswalker you control / ...]" (CR 508.3a).
     AttacksRecipient {
         attacker: Filter,
@@ -4694,6 +4893,12 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
+    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
+    /// matching the filter (one that says the state), and doesn't trigger again for that
+    /// permanent while that ability is waiting to be put on the stack or is on the stack.
+    /// Event object = the permanent.
+    StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),
     /// "Whenever a player loses the game".
@@ -4825,6 +5030,11 @@ pub enum TriggerCond {
         who: PlayerRel,
         filter: Filter,
     },
+    /// "Whenever a mana ability of [filter] resolves" (CR 605.3b): a mana ability of a
+    /// matching object was activated and resolved, whether or not it produced mana (and
+    /// whatever its cost). Event object = that object, player = the player who activated
+    /// it, amount = the amount of mana it produced ("the amount of mana ~ produced").
+    ManaAbilityResolves(Filter),
     /// Keyword-provided and card-specific triggers implemented in code, by name.
     Custom(SmolStr),
 }
@@ -5409,6 +5619,55 @@ pub enum Effect {
     BlockAttackerOfChoice {
         blocker: Sel,
     },
+    /// Two creatures in combat exchange their blocks (`what` selects the two):
+    /// * `attackers` (General Jarkeld): "If each of those creatures could be blocked by all
+    ///   creatures that the other is blocked by, each creature that's blocking exactly one
+    ///   of those attacking creatures stops blocking it and is blocking the other attacking
+    ///   creature." The switched blockers don't block anew (no "blocks" triggers).
+    /// * blockers (Sorrow's Path): "If each of those creatures could block all creatures
+    ///   that the other is blocking, remove both of them from combat. Each one then blocks
+    ///   all creatures the other was blocking." (CR 506.4, 509.1b).
+    /// Nothing happens unless the two are still in combat and the condition holds.
+    SwapBlocks {
+        what: Sel,
+        attackers: bool,
+    },
+    /// "That creature deals damage equal to its power divided as its controller chooses
+    /// among any number of those Wolves." (Master of the Wild Hunt): `source` deals
+    /// `amount` damage divided as `chooser` chooses among the objects `among` selects
+    /// still on the battlefield (not targets: divided as the effect happens, its rulings;
+    /// CR 120.3, 608.2b). Nothing happens if the source has left the battlefield.
+    DealDamageDividedAmong {
+        source: Sel,
+        amount: Value,
+        among: Sel,
+        chooser: PlayerRef,
+    },
+    /// "Each defending player divides all creatures without flying they control into a
+    /// "left" pile and a "right" pile. Then, for each attacking creature you control,
+    /// choose "left" or "right." That creature can't be blocked this combat except by
+    /// creatures with flying and creatures in a pile with the chosen label." (Raging
+    /// River; CR 700.3, 509.1b): each such attacker gets a restriction until end of combat
+    /// naming the creatures of its pile, so creatures that weren't in a pile (they entered
+    /// later) can't block it, and attackers that join the combat later aren't restricted
+    /// (its rulings).
+    LeftRightPiles,
+    /// "Choose a player or planeswalker that opponent is attacking" (Tahngarth, First
+    /// Mate): the effect's controller chooses a player or planeswalker that creatures
+    /// `attacker` controls are attacking, kept in `store` for a following
+    /// [`Effect::BecomeAttacking`]; nothing is chosen if there's none.
+    ChooseAttackedBy {
+        attacker: PlayerRef,
+        store: Var,
+    },
+    /// "~ is attacking that player or planeswalker": the creatures `what` selects become
+    /// attacking creatures attacking the player or planeswalker in `target`, without
+    /// having been declared as attackers (CR 508.4: attack restrictions and requirements
+    /// don't apply, "attacks" doesn't trigger); nothing happens with nothing chosen.
+    BecomeAttacking {
+        what: Sel,
+        target: Var,
+    },
     /// "Choose a color/creature type/card name/number" — stored on the source object.
     Choose {
         who: PlayerRef,
@@ -5809,10 +6068,14 @@ pub enum Effect {
         what: Sel,
         until: UntilEvent,
     },
-    /// "[Permanents] phase out until [event]" (CR 610.4).
+    /// "[Permanents] phase out until [event]" (CR 610.4). With `tapped`, they're tapped as
+    /// they phase in when the event happens ("Tap that creature as it phases in this way.",
+    /// Oubliette): they phase in tapped, without becoming tapped.
     PhaseOutUntil {
         what: Sel,
         until: UntilEvent,
+        #[serde(default)]
+        tapped: bool,
     },
     /// Performs `effect`, with `replacement` applying to the events it causes as a
     /// self-replacement effect (CR 614.15): "Counter target spell. If that spell is

@@ -863,6 +863,22 @@ impl Game {
                     Entity::Player(p) => self.player_rel_matches(*rel, p, ctx),
                     Entity::Object(_) => false,
                 }),
+            Filter::AttackingOwner { permanents } => self
+                .combat
+                .as_ref()
+                .and_then(|cb| cb.attack_target(id))
+                .is_some_and(|t| match t {
+                    Entity::Player(p) => p == o.owner,
+                    Entity::Object(x) => *permanents && self.obj(x).controller == o.owner,
+                }),
+            Filter::CouldAttackThisTurn => self.history.could_attack.contains(&id),
+            Filter::TappedToPayForAbilitiesOf(sel) => {
+                let sources = self.eval_sel_objects(sel, ctx);
+                self.history
+                    .tapped_for_costs
+                    .iter()
+                    .any(|(s, t)| *t == id && sources.contains(s))
+            }
             Filter::BandedWith(sel) => self
                 .eval_sel_objects(sel, ctx)
                 .into_iter()
@@ -978,6 +994,19 @@ impl Game {
                     .filter_map(|e| e.object())
                     .any(|x| crate::mana_value::mana_value_with(self, x, &self.obj(x).chars) == mv)
             }
+            Filter::CouldProduceManaTypeOf(sel) => {
+                let types: Vec<crate::mana::ManaType> = self
+                    .eval_sel(sel, ctx)
+                    .iter()
+                    .filter_map(|e| e.object())
+                    .flat_map(|x| crate::mana_abilities::could_produce(self, x))
+                    .collect();
+                !types.is_empty()
+                    && crate::mana_abilities::could_produce(self, id)
+                        .iter()
+                        .any(|t| types.contains(t))
+            }
+            Filter::HasAbilityText(t) => c.abilities.iter().any(|a| a.text == t.as_str()),
             Filter::HasKeyword(k) => c.has_keyword(*k),
             Filter::HasCounter(k) => match k {
                 Some(k) => o.counter(k) > 0,
@@ -1403,6 +1432,19 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect(),
+            Sel::Last(inner) => self
+                .eval_sel(inner, ctx)
+                .into_iter()
+                .last()
+                .into_iter()
+                .collect(),
+            Sel::SplicedOnto(spells) => {
+                let spells: Vec<ObjectId> = self.eval_sel_objects(spells, ctx);
+                crate::splice::spliced_onto(self, &spells)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
+            }
             Sel::ThisTurn(cond) => {
                 crate::kw::value_results::event_objects_this_turn(self, cond, ctx)
                     .into_iter()

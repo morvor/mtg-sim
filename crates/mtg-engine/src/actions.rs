@@ -635,6 +635,19 @@ impl Game {
             if m.etb.transformed {
                 n.face = FaceState::Back;
             }
+            // A flip card put onto the battlefield flipped is flipped (CR 710.2); another
+            // card can't be.
+            if n.face == FaceState::Flipped {
+                let flip_card = n
+                    .card
+                    .as_ref()
+                    .is_some_and(|c| c.layout == crate::card::Layout::Flip && c.faces.len() > 1);
+                if flip_card && m.to == Zone::Battlefield {
+                    n.flipped = true;
+                } else {
+                    n.face = FaceState::Front;
+                }
+            }
             if let Some(card) = n.card.clone() {
                 n.base = card.characteristics(n.face);
             }

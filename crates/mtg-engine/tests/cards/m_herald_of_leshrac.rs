@@ -1,4 +1,4 @@
-//! Herald of Leshrac (hand-written, `src/cards/herald_of_leshrac.rs`).
+//! Herald of Leshrac (formerly hand-written; compiled by `src/oracle/patterns/gain_control_of_one.rs` and the cumulative upkeep keyword).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -36,4 +36,34 @@ fn sacrificed_without_enough_lands() {
     t.answer_yes(P0, true);
     upkeep(&mut t);
     assert!(t.in_graveyard(P0, "Herald of Leshrac"));
+}
+
+#[test]
+fn a_different_land_for_each_age_counter() {
+    cr!("702.24a");
+    ruling!(
+        "Herald of Leshrac",
+        "You must choose a different land you don't control for each age counter on Herald of Leshrac."
+    );
+    let mut t = TestGame::new(2);
+    let herald = t.battlefield(P0, "Herald of Leshrac");
+    t.g.add_counters(Entity::Object(herald), "age", 2, None);
+    let lands = t.lands(P1, "Forest", 4);
+    t.answer_yes(P0, true);
+    upkeep(&mut t);
+    assert_eq!(t.counters(herald, "age"), 3);
+    let mine = lands.iter().filter(|l| t.obj_now(**l).controller == P0).count();
+    assert_eq!(mine, 3);
+}
+
+#[test]
+fn declining_to_pay_sacrifices_it() {
+    cr!("702.24a");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Herald of Leshrac");
+    let lands = t.lands(P1, "Forest", 2);
+    t.answer_yes(P0, false);
+    upkeep(&mut t);
+    assert!(t.in_graveyard(P0, "Herald of Leshrac"));
+    assert!(lands.iter().all(|l| t.obj_now(*l).controller == P1));
 }

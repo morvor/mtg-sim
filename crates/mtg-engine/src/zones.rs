@@ -1165,8 +1165,11 @@ fn each_other_player_copies(g: &mut Game, ctx: &mut Ctx, new_targets: bool) {
                     continue;
                 }
                 let p = g.obj(*c).controller;
-                if g.ask_yes_no(p, Some(*c), "Choose new targets for the copy?", false) {
-                    crate::target_rules::change_targets(g, p, *c, TargetChange::ChooseNew, None);
+                if g.ask_yes_no(p, Some(*c), "Choose new targets for the copy?", false)
+                    && crate::target_rules::change_targets(g, p, *c, TargetChange::ChooseNew, None)
+                {
+                    // CR 707.10c: its controller chose new targets for it.
+                    crate::kw::put_onto_stack::report_new_targets(g, p, *c);
                 }
             }
         }

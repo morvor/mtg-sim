@@ -98,6 +98,14 @@ pub enum ManaSymbol {
     /// Never printed: it exists only in a total cost, and keeps the colors so the payment
     /// way announced for the original symbol (CR 601.2b) still applies.
     PhyrexianAny(Color, Option<Color>),
+    /// A colored or hybrid symbol ({B}, or {B/R} with the second color) that mana of any
+    /// type may pay: what a permission to spend mana as though it were mana of any type or
+    /// color makes of it in a cost being paid when the payer may pay life rather than mana
+    /// of one of its colors (K'rrik, Son of Yawgmoth's "For each {B} in a cost, you may pay
+    /// 2 life rather than pay that mana"). The permission "doesn't change that cost" (CR
+    /// 609.4b), so the symbol keeps its colors and that life still pays it. Never printed;
+    /// otherwise such a symbol becomes generic mana.
+    AnyType(Color, Option<Color>),
     /// Un-set half mana ({HW}, {½}). Treated as contributing 0.5 to mana value.
     Half(Option<Color>),
     /// {∞}
@@ -124,8 +132,9 @@ impl ManaSymbol {
             | ManaSymbol::ColorlessHybrid(c)
             | ManaSymbol::Phyrexian(c)
             | ManaSymbol::PhyrexianAny(c, None)
+            | ManaSymbol::AnyType(c, None)
             | ManaSymbol::Half(Some(c)) => ColorSet::single(c),
-            ManaSymbol::PhyrexianAny(a, Some(b)) => {
+            ManaSymbol::PhyrexianAny(a, Some(b)) | ManaSymbol::AnyType(a, Some(b)) => {
                 let mut s = ColorSet::single(a);
                 s.insert(b);
                 s
@@ -158,6 +167,31 @@ impl ManaSymbol {
             ManaSymbol::PhyrexianHybrid(a, b) => Some(ManaSymbol::PhyrexianAny(a, Some(b))),
             _ => None,
         }
+    }
+
+    /// The symbol a colored, hybrid or Phyrexian symbol becomes when mana may be spent as
+    /// though it were mana of any color to pay it, for a payer who may pay the life in
+    /// `life_for` rather than mana of a color: one generic mana; a Phyrexian symbol, one
+    /// mana of any type or 2 life ([`Self::paid_with_any_mana`]); and a symbol one of whose
+    /// colors the payer may pay with life, one mana of any type or that life
+    /// ([`ManaSymbol::AnyType`], CR 609.4b). `None` for other symbols.
+    pub fn paid_with_any_mana_by(self, life_for: &[(Color, u32)]) -> Option<ManaSymbol> {
+        if let Some(any) = self.paid_with_any_mana() {
+            return Some(any);
+        }
+        let (a, b) = match self {
+            ManaSymbol::Colored(c) | ManaSymbol::TwoHybrid(c) | ManaSymbol::ColorlessHybrid(c) => {
+                (c, None)
+            }
+            ManaSymbol::Hybrid(a, b) => (a, Some(b)),
+            _ => return None,
+        };
+        let life = |c: Color| life_for.iter().any(|(x, _)| *x == c);
+        Some(if life(a) || b.is_some_and(life) {
+            ManaSymbol::AnyType(a, b)
+        } else {
+            ManaSymbol::Generic(1)
+        })
     }
 
     pub fn is_variable(self) -> bool {
@@ -220,6 +254,8 @@ impl fmt::Display for ManaSymbol {
             ManaSymbol::PhyrexianAny(a, Some(b)) => {
                 write!(f, "{{{}/{}/P}}", a.letter(), b.letter())
             }
+            ManaSymbol::AnyType(a, None) => write!(f, "{{{}}}", a.letter()),
+            ManaSymbol::AnyType(a, Some(b)) => write!(f, "{{{}/{}}}", a.letter(), b.letter()),
             ManaSymbol::Half(Some(c)) => write!(f, "{{H{}}}", c.letter()),
             ManaSymbol::Half(None) => write!(f, "{{½}}"),
             ManaSymbol::Infinity => write!(f, "{{∞}}"),
@@ -858,6 +894,9 @@ enum Req {
     PhyrexianHybrid(Color, Color),
     /// One mana of any type or 2 life ([`ManaSymbol::PhyrexianAny`]).
     PhyrexianAny,
+    /// One mana of any type, or the life an effect lets the payer pay for mana of one of
+    /// these colors ([`ManaSymbol::AnyType`]).
+    AnyType(Color, Option<Color>),
 }
 
 impl Req {
@@ -867,7 +906,7 @@ impl Req {
             Req::ColorlessHybrid(_) | Req::Hybrid(..) => 1,
             Req::Snow | Req::XOf(_) => 2,
             Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) => 3,
-            Req::PhyrexianAny => 3,
+            Req::PhyrexianAny | Req::AnyType(..) => 3,
             Req::Generic => 4,
         }
     }
@@ -883,11 +922,12 @@ impl Req {
             Req::Colored(c) | Req::TwoHybrid(c) | Req::ColorlessHybrid(c) => {
                 of(c).map(|n| (n, false))
             }
-            Req::Hybrid(a, b) => match (of(a), of(b)) {
+            Req::Hybrid(a, b) | Req::AnyType(a, Some(b)) => match (of(a), of(b)) {
                 (Some(x), Some(y)) => Some((x.min(y), false)),
                 (Some(x), None) | (None, Some(x)) => Some((x, false)),
                 (None, None) => None,
             },
+            Req::AnyType(c, None) => of(c).map(|n| (n, false)),
             Req::Colorless | Req::Snow | Req::Generic | Req::XOf(_) => None,
         }
     }
@@ -910,6 +950,7 @@ fn requirements(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::Phyrexian(c) => reqs.push(Req::Phyrexian(c)),
             ManaSymbol::PhyrexianHybrid(a, b) => reqs.push(Req::PhyrexianHybrid(a, b)),
             ManaSymbol::PhyrexianAny(..) => reqs.push(Req::PhyrexianAny),
+            ManaSymbol::AnyType(a, b) => reqs.push(Req::AnyType(a, b)),
             ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
@@ -978,9 +1019,18 @@ pub fn find_payment_with(
 }
 
 fn matches_color(m: &Mana, c: Color, any: &[ManaType], rules: &SpendRules) -> bool {
-    (m.ty.color() == Some(c) && !rules.colorless_only.contains(&m.ty))
-        || any.contains(&m.ty)
-        || rules.as_color.contains(&(m.ty, c))
+    // Mana that may be spent only as though it were colorless is colorless for the other
+    // ways it may be spent, as the payment planner widens it (`mana_abilities::
+    // solve_payment`; register `only-as-colorless-before-other-spend-permissions`): a
+    // permission for its own type doesn't reach it, one for any mana does.
+    let ty = if rules.colorless_only.contains(&m.ty) {
+        ManaType::C
+    } else {
+        m.ty
+    };
+    ty.color() == Some(c)
+        || any.contains(&ty)
+        || rules.as_color.contains(&(ty, c))
         || (rules.snow_any_color && m.snow)
 }
 
@@ -1052,7 +1102,9 @@ impl PoolSolver<'_> {
             }
             Req::Colorless => self.try_unit(&|m| pays_colorless(m, rules), used, plan, &rest),
             // Mana of any type (CR 609.4b), or 2 life below.
-            Req::PhyrexianAny => self.try_unit(&|m| m.pays_generic(), used, plan, &rest),
+            Req::PhyrexianAny | Req::AnyType(..) => {
+                self.try_unit(&|m| m.pays_generic(), used, plan, &rest)
+            }
             // {S} is generic mana that mana from a snow source pays (CR 107.4h).
             Req::Snow => self.try_unit(&|m| m.snow && m.pays_generic(), used, plan, &rest),
             Req::XOf(colors) => self.pay_x(reqs, i, colors, used, plan, x_used),

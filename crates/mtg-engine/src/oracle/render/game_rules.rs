@@ -106,6 +106,14 @@ impl Renderer<'_> {
                     "rather than pay {{2}} for each previous time you've cast {me} from the command zone this game, pay {life} life that many times"
                 )
             }
+            GameRule::RevealsDrawnCards(pf) => {
+                let (w, you) = self.rule_players(pf);
+                if you {
+                    "you reveal each card you draw".into()
+                } else {
+                    format!("{w} reveals each card they draw")
+                }
+            }
             GameRule::DrawFromBottom(pf) => {
                 let (w, you) = self.rule_players(pf);
                 if you {
@@ -155,6 +163,73 @@ impl Renderer<'_> {
                     "{s} can't be the target of spells that can target only {o} or of abilities that can target only {o}"
                 )
             }
+            GameRule::AssignsCombatDamageOf(f) => {
+                let n = self.noun(f, Num::One);
+                format!(
+                    "rather than the attacking player, you assign the combat damage of each {n}. You can divide that creature's combat damage as you choose among any of the creatures blocking it"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: false,
+                divided: false,
+                unblocked_only: true,
+            } => {
+                let me = self.me();
+                format!(
+                    "if {me} is unblocked, you may have it assign its combat damage to a creature defending player controls"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: true,
+                divided: true,
+                unblocked_only: false,
+            } => {
+                let me = self.me();
+                format!(
+                    "you may assign {me}'s combat damage divided as you choose among defending player and/or any number of creatures they control"
+                )
+            }
+            r @ GameRule::AssignsCombatDamageAmong { .. } => self.gap(format!("{r:?}")),
+            GameRule::BlockersByRandomPiles => "instead of declaring blockers, each defending player chooses any number of creatures they control and divides them into a number of piles equal to the number of attacking creatures for whom that player is the defending player. Creatures those players control that can block additional creatures may likewise be put into additional piles. Assign each pile to a different one of those attacking creatures at random. Each creature in a pile that can block the creature that pile is assigned to does so".into(),
+            GameRule::MinimumSpellCost { what, mana } => {
+                let n = self.spell_noun_one(what);
+                let m = super::number_word(*mana as i32);
+                format!(
+                    "each {n} that would cost less than {m} mana to cast costs {m} mana to cast"
+                )
+            }
+            GameRule::CastOnlyFromOwn { what, zone } => {
+                if !matches!(what, Filter::Source) {
+                    return self.gap(format!("GameRule::CastOnlyFromOwn({what:?})"));
+                }
+                let z = match zone {
+                    ZoneKind::Graveyard => "graveyard",
+                    _ => return self.gap(format!("GameRule::CastOnlyFromOwn({zone:?})")),
+                };
+                let me = self.me();
+                format!("{me} can't be cast from anywhere other than your {z}")
+            }
+            GameRule::CantCastSharingColorWithLastSpell(who) => {
+                let (p, _) = self.rule_players(who);
+                format!(
+                    "{p} can't cast spells that share a color with the spell most recently cast this turn"
+                )
+            }
+            GameRule::CastWhileSearching(Filter::Source) => {
+                let me = self.me();
+                format!("while you're searching your library, you may cast {me} from your library")
+            }
+            GameRule::SearchFoundExiled {
+                searchers: PlayerFilter::Opponent,
+            } => "while an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them".to_string(),
+            GameRule::CastWhileSearching(_)
+            | GameRule::SearchFoundExiled { .. }
+            | GameRule::RevealedAndUnplayable { .. }
+            | GameRule::OnlyMoreSpellsThisTurn { .. }
+            | GameRule::SpendAnyTypeForOneSpell
+            | GameRule::TapForManaOthers { .. } => self.gap(format!("{r:?} as a static ability")),
         }
     }
 
@@ -182,6 +257,30 @@ impl Renderer<'_> {
         });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
+            (GameRule::BlockersByRandomPiles, false, Duration::EndOfTurn) => {
+                let r = self.game_rule(rule);
+                format!("this turn, {r}{cond}")
+            }
+            (GameRule::TapForManaOthers { what, spend }, false, Duration::EndOfTurn)
+                if cond.is_empty() =>
+            {
+                let n = self.noun(what, Num::Many);
+                let s = match spend {
+                    Some(r) => format!(". {}", self.mana_restriction(r)),
+                    None => String::new(),
+                };
+                format!("until end of turn, you may tap {n} for mana{s}")
+            }
+            (GameRule::SpendAnyTypeForOneSpell, false, Duration::EndOfTurn) if cond.is_empty() => {
+                "for one spell this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost".to_string()
+            }
+            (GameRule::OnlyMoreSpellsThisTurn { n, .. }, false, Duration::EndOfTurn)
+                if cond.is_empty() =>
+            {
+                let w = super::number_word(*n as i32);
+                let s = if *n == 1 { "spell" } else { "spells" };
+                format!("you can cast only {w} more {s} this turn")
+            }
             (GameRule::AttacksWithoutTapping(f), false, Duration::EndOfCombat) => {
                 let n = self.noun(f, Num::Many);
                 format!("attacking doesn't cause {n} to tap this combat{cond}")
@@ -374,6 +473,18 @@ impl Renderer<'_> {
 /// "[ability]"." = "As long as [condition], ~ can't be attacked and has "[ability]"."
 /// (one ability on the card, The Aetherspark).
 pub(super) fn join_cant_be_attacked(a: &str, b: &str) -> Option<String> {
+    // "You may cast ~ from your graveyard." + "~ can't be cast from anywhere other than
+    // your graveyard." = "You may cast ~ from your graveyard, but not from anywhere else."
+    // (one ability on the card, Haakon, Stromgald Scourge).
+    if let Some(z) = b
+        .strip_prefix("~ can't be cast from anywhere other than your ")
+        .map(|z| z.trim_end_matches('.'))
+    {
+        let permission = format!("You may cast ~ from your {z}");
+        if a.trim_end_matches('.') == permission {
+            return Some(format!("{permission}, but not from anywhere else."));
+        }
+    }
     let head = a.strip_suffix(" can't be attacked")?;
     let rest = b.strip_prefix(head)?.strip_prefix(" has \"")?;
     Some(format!("{head} can't be attacked and has \"{rest}."))

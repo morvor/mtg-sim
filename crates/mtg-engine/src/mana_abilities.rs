@@ -991,7 +991,13 @@ fn activate_each(g: &mut Game, who: &PlayerRef, filter: &Filter, ctx: &Ctx) {
 
 /// "[Player] loses all unspent mana [and you add the mana lost this way]" (CR 106.13).
 /// The mana moves with its sources, restrictions, and riders unchanged.
-pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, ctx: &Ctx) {
+/// Returns the amount of mana lost ("the amount of mana that player lost this way").
+pub fn lose_unspent_mana(
+    g: &mut Game,
+    who: &PlayerRef,
+    to: Option<&PlayerRef>,
+    ctx: &Ctx,
+) -> usize {
     let players = g.eval_players(who, ctx);
     let dest = to.and_then(|r| g.eval_player(r, ctx));
     let mut lost: Vec<Mana> = Vec::new();
@@ -1004,6 +1010,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
         }
         lost.extend(m);
     }
+    let amount = lost.len();
     if let Some(d) = dest {
         if !lost.is_empty() {
             for m in lost {
@@ -1015,6 +1022,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
             });
         }
     }
+    amount
 }
 
 /// Resolves an `Effect::AddMana` (CR 106.3–106.12): determines the mana produced, applies
@@ -1676,7 +1684,7 @@ fn sources_inner(
             } else if o.controller != p
                 && !act.any_player
                 && !act.only_opponents
-                && !crate::kw::may_activate_others_mana_ability(g, p, o.id, a)
+                && !crate::cast_rules::may_activate_others_mana_ability(g, p, o.id, a)
             {
                 continue;
             }
@@ -2364,6 +2372,9 @@ enum Req {
     PhyrexianHybrid(Color, Color),
     /// One mana of any type or 2 life ([`ManaSymbol::PhyrexianAny`]).
     PhyrexianAny,
+    /// One mana of any type, or the life an effect lets the payer pay for mana of one of
+    /// these colors ([`ManaSymbol::AnyType`]).
+    AnyType(Color, Option<Color>),
 }
 
 impl Req {
@@ -2373,7 +2384,11 @@ impl Req {
     fn needs_one_unit(self, life_for: &[(Color, u32)]) -> bool {
         !matches!(
             self,
-            Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny
+            Req::TwoHybrid(_)
+                | Req::Phyrexian(_)
+                | Req::PhyrexianHybrid(..)
+                | Req::PhyrexianAny
+                | Req::AnyType(..)
         ) && self.life(life_for).is_none()
     }
 
@@ -2407,10 +2422,11 @@ impl Req {
         match self {
             Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny => Some(2),
             Req::Colored(c) | Req::TwoHybrid(c) | Req::ColorlessHybrid(c) => of(c),
-            Req::Hybrid(a, b) => match (of(a), of(b)) {
+            Req::Hybrid(a, b) | Req::AnyType(a, Some(b)) => match (of(a), of(b)) {
                 (Some(x), Some(y)) => Some(x.min(y)),
                 (x, y) => x.or(y),
             },
+            Req::AnyType(c, None) => of(c),
             Req::Colorless | Req::Snow | Req::Generic | Req::XOf(_) => None,
         }
     }
@@ -2435,6 +2451,7 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::Phyrexian(c) => v.push(Req::Phyrexian(c)),
             ManaSymbol::PhyrexianHybrid(a, b) => v.push(Req::PhyrexianHybrid(a, b)),
             ManaSymbol::PhyrexianAny(..) => v.push(Req::PhyrexianAny),
+            ManaSymbol::AnyType(a, b) => v.push(Req::AnyType(a, b)),
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
@@ -2458,7 +2475,11 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
         Req::Colored(_) | Req::Colorless => 0,
         Req::Hybrid(..) | Req::ColorlessHybrid(_) => 1,
         Req::Snow | Req::XOf(_) => 2,
-        Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny => 3,
+        Req::TwoHybrid(_)
+        | Req::Phyrexian(_)
+        | Req::PhyrexianHybrid(..)
+        | Req::PhyrexianAny
+        | Req::AnyType(..) => 3,
         Req::Generic => 4,
     });
     Some(v)
@@ -2721,7 +2742,9 @@ fn solve_payment(
     // Mana that may be spent as though it were mana of any color (CR 602.1e) can meet
     // any colored requirement; white mana spent as though it were red can meet a red one;
     // mana spent only as though it were colorless meets only generic and {C} ones
-    // (CR 609.4b).
+    // (CR 609.4b), and is colorless for the other permissions: one for its own type no
+    // longer applies to it, one for any mana does (register
+    // `only-as-colorless-before-other-spend-permissions`).
     let rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
     let widen_snow = |types: Vec<ManaType>, snow: bool| {
         let mut types: Vec<ManaType> = types
@@ -3427,7 +3450,7 @@ impl<'a> Planner<'a> {
             }
             Req::Phyrexian(c) => self.try_each(i, &|u| one(u, col(c))),
             // One mana of any type (CR 609.4b): paid with the generic mana at the end.
-            Req::PhyrexianAny => {
+            Req::PhyrexianAny | Req::AnyType(..) => {
                 self.extra_generic += 1;
                 if self.solve(i + 1) {
                     return true;

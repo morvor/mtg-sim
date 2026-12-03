@@ -824,7 +824,10 @@ impl Game {
         let ended: Vec<bool> = self
             .play_grants
             .iter()
-            .map(|g| self.effect_expired(&g.duration, g.source, g.player))
+            .map(|g| {
+                self.effect_expired(&g.duration, g.source, g.player)
+                    || (g.terms.while_on_top && !crate::cast_rules::still_on_top(self, g.object))
+            })
             .collect();
         if ended.contains(&true) {
             let mut i = 0;

@@ -31,7 +31,7 @@ fn stat(e: StaticEffect, text: &str) -> Ability {
 /// "[quality] spells" as a filter of the spells cast ("noncreature spells", "non-Phyrexian
 /// spells", "creature spells"): any spell, a cast copy of a card included (CR 112.1b,
 /// 707.12), so the phrase's probe "card" isn't kept.
-fn spells(s: &str) -> Option<Filter> {
+pub(crate) fn spells(s: &str) -> Option<Filter> {
     let q = s
         .strip_suffix(" spells")
         .or_else(|| s.strip_suffix(" spell"))?;

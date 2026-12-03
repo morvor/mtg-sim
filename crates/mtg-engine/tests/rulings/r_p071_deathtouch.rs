@@ -202,7 +202,10 @@ fn tyvar_the_bellicose_new_tyvar_grants_a_new_ability_that_can_trigger_again() {
         .chars
         .abilities
         .iter()
-        .filter(|a| a.text.contains("mana ability of this creature resolves"))
+        .filter(|a| {
+            matches!(&a.kind, mtg_engine::ability::AbilityKind::Triggered(t)
+                if matches!(t.trigger, mtg_engine::ability::TriggerCond::ManaAbilityResolves(_)))
+        })
         .count();
     assert_eq!(granted, 1);
     t.g.objects[elf.0 as usize].tapped = false;

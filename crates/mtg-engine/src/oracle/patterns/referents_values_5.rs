@@ -354,8 +354,8 @@ fn returned_land_had_nonbasic_type(c: &str) -> Option<Condition> {
         return None;
     }
     let lists = crate::types::subtype_lists();
-    let types: Vec<Filter> = lists
-        .land
+    // In alphabetical order, so the compiled condition is the same in every process.
+    let types: Vec<Filter> = crate::types::land_types()
         .iter()
         .filter(|t| !lists.basic_land.contains(&t.as_str()))
         .map(|t| Filter::Subtype(crate::types::Subtype::from(t.as_str())))

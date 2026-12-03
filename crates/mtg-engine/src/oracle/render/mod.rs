@@ -16,8 +16,10 @@ mod behold_terms;
 mod block_pairs;
 mod cast_from_among;
 mod cast_history_terms;
+mod cast_rules;
 mod chosen_from_targets;
 mod chosen_numbers;
+mod combat_procedures;
 pub mod compare;
 mod condition_terms;
 mod copy_exceptions;
@@ -44,6 +46,7 @@ mod graveyard_order;
 mod graveyard_this_way;
 mod guesses;
 mod history_filters;
+mod history_last;
 mod history_values;
 mod joined_lines;
 mod keywords;
@@ -67,6 +70,7 @@ mod pairs6_terms;
 mod pairs_terms;
 mod play_terms;
 mod players;
+mod power_becomes;
 mod remembered_groups;
 mod replacement_terms;
 mod results_5;
@@ -80,6 +84,7 @@ mod this_turn;
 mod token_copies;
 mod trigger_causes;
 mod triggers;
+mod triggers_memory;
 mod values;
 mod you_alone;
 
@@ -220,6 +225,8 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.cast_or_activate_group(&abilities[i..]))
             .or_else(|| r.once_each_turn_zones_group(&abilities[i..]))
             .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
+            .or_else(|| r.ignore_this_effect_group(&abilities[i..]))
+            .or_else(|| r.cast_rules_line(&abilities[i..]))
         {
             out.lines.push(line);
             skip = n - 1;

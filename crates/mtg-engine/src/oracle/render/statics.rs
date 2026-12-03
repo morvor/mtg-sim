@@ -486,7 +486,7 @@ impl Renderer<'_> {
     }
 
     /// "instant or sorcery spell" (singular, no article).
-    fn spell_noun_one(&mut self, f: &Filter) -> String {
+    pub(crate) fn spell_noun_one(&mut self, f: &Filter) -> String {
         let n = self.noun(f, Num::One);
         let n = n.trim_end_matches(" you control").to_string();
         if n.contains("spell") {
@@ -888,6 +888,18 @@ impl Renderer<'_> {
             }
             Condition::Phase(PhaseCond::DeclareAttackers) => {
                 "during the declare attackers step".into()
+            }
+            // "Cast this spell only during your declare attackers step." (Camouflage).
+            Condition::And(v)
+                if matches!(
+                    v.as_slice(),
+                    [
+                        Condition::YourTurn,
+                        Condition::Phase(PhaseCond::DeclareAttackers)
+                    ]
+                ) =>
+            {
+                "during your declare attackers step".into()
             }
             Condition::Phase(PhaseCond::EndStep) => "during the end step".into(),
             Condition::Phase(PhaseCond::DrawStep) => "during the draw step".into(),
@@ -2294,6 +2306,17 @@ impl Renderer<'_> {
                 battles,
             } => {
                 let a = subj(self, attackers);
+                // "Creatures can't attack a player unless that player cast a spell ...
+                // during their last turn."
+                if let (PlayerFilter::Not(inner), false, false) =
+                    (defender, *planeswalkers, *battles)
+                {
+                    if let PlayerFilter::History(c) = inner.as_ref() {
+                        if let Some(d) = self.did_during_their_last_turn(c) {
+                            return format!("{a} can't attack a player unless that player {d}");
+                        }
+                    }
+                }
                 // "~ can't attack unless defending player controls an Island".
                 if let (PlayerFilter::Not(inner), true) = (defender, *planeswalkers) {
                     // "~ can't attack unless you control more creatures than defending
@@ -3166,6 +3189,7 @@ impl Renderer<'_> {
         match by {
             TargetRestriction::Opponents => "spells or abilities your opponents control".into(),
             TargetRestriction::Any => "spells or abilities".into(),
+            TargetRestriction::SpellsOrActivatedAbilities => "spells or activated abilities".into(),
             TargetRestriction::Sources(f) => {
                 let n = self.noun(f, Num::Many);
                 if n.contains("spell") || n.contains("abilit") {
@@ -3217,7 +3241,13 @@ impl Renderer<'_> {
         if let Some(s) = self.qualified_replacement(def) {
             return s;
         }
+        if let Some(s) = self.unless_cycled_replacement(def) {
+            return s;
+        }
         if let Some(s) = self.one_off_replacement(def) {
+            return s;
+        }
+        if let Some(s) = self.triggers_memory_replacement(def) {
             return s;
         }
         if let Some(s) = self.enter_only_if_done(def) {
@@ -4955,6 +4985,10 @@ pub(crate) fn cost_rule_text(r: &CostRule) -> String {
         CostRule::OnlyManaFrom(_) => "spend only mana produced by permanents to cast ~".into(),
         CostRule::OnlyChosenColor => {
             "spend only mana of the chosen color to activate this ability".into()
+        }
+        // (Rendered with its filter where a renderer is at hand, `render/costs.rs`.)
+        CostRule::TapRatherThanPayMana(_) => {
+            "for each mana in this ability's activation cost, you may tap an untapped permanent rather than pay that mana".into()
         }
         CostRule::CastThisWay { rule, .. } => match &**rule {
             CostRule::XAtLeast(1) => "if you cast ~ this way, X can't be 0".into(),

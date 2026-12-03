@@ -1,5 +1,6 @@
-//! Trinisphere (hand-written, `src/cards/trinisphere.rs`): a minimum total cost of three
-//! mana, applied after reductions (CR 601.2f).
+//! Trinisphere (compiled; was hand-written): `GameRule::MinimumSpellCost` with the
+//! condition "as long as ~ is untapped": a minimum total cost of three mana, applied
+//! after reductions (CR 601.2f).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -100,4 +101,30 @@ fn x_counts_as_its_chosen_value() {
     t.cast(P0, blaze).x(1).target(P1).go();
     t.resolve();
     assert_eq!(t.life(P1), 19);
+}
+
+/// The untapped permanents `p` controls.
+fn untapped(t: &TestGame, p: PlayerId) -> usize {
+    t.g.permanents_controlled_by(p)
+        .into_iter()
+        .filter(|&l| !t.g.obj(l).tapped)
+        .count()
+}
+
+#[test]
+fn a_phyrexian_symbol_announced_as_2_life_still_counts_as_one_mana() {
+    cr!("601.2b", "601.2f", "107.4f");
+    interp!("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
+    use mtg_engine::decision::Answer;
+    // Gitaxian Probe ({U/P}) with 2 life announced for {U/P} as it's proposed: the minimum
+    // counts the symbol as one mana, so the total cost is {2} and 2 life.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Trinisphere");
+    t.lands(P0, "Island", 3);
+    let probe = t.hand(P0, "Gitaxian Probe");
+    // "How will you pay {U/P}?": either way, {U}, or 2 life.
+    t.answer(P0, DecisionKind::Option, Answer::Index(2));
+    t.cast(P0, probe).target(P1).go();
+    assert_eq!(t.life(P0), 18);
+    assert_eq!(untapped(&t, P0), 1);
 }

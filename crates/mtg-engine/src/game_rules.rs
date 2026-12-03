@@ -70,15 +70,41 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::DamageLeavesOneLoyalty(x)
         | GameRule::AdaptsAsThoughNoCounters(x)
         | GameRule::ExtraLoyaltyActivation(x)
-        | GameRule::NegativePowerAssignsAsPositive(x) => f(x),
+        | GameRule::NegativePowerAssignsAsPositive(x)
+        | GameRule::AssignsCombatDamageOf(x)
+        | GameRule::AssignsCombatDamageAmong { what: x, .. } => f(x),
         GameRule::CantBeCounteredBy { what, by } => {
             f(what);
             f(by);
         }
-        GameRule::CantBeTargetedByOnly { what, .. } => f(what),
-        GameRule::DamageAsThoughInfect(x) | GameRule::DrawFromBottom(x) => pf(x),
+        GameRule::CantBeTargetedByOnly { what, .. }
+        | GameRule::MinimumSpellCost { what, .. }
+        | GameRule::CastOnlyFromOwn { what, .. } => f(what),
+        GameRule::CantCastSharingColorWithLastSpell(x)
+        | GameRule::SearchFoundExiled { searchers: x } => pf(x),
+        GameRule::SpendAnyTypeForOneSpell => {}
+        GameRule::TapForManaOthers { what, .. } | GameRule::CastWhileSearching(what) => f(what),
+        // "Until that player's next turn": counted from the turns the player whose hand
+        // the card is in had taken as the effect began.
+        GameRule::RevealedAndUnplayable { what, turns } => {
+            f(what);
+            if let Filter::Objects(v) = what {
+                if let Some(crate::object::Zone::Hand(p)) =
+                    v.first().and_then(|o| g.try_obj(*o)).map(|o| o.zone)
+                {
+                    *turns = g.player(p).turns_taken;
+                }
+            }
+        }
+        // "Only one more": counted from the spells cast so far this turn.
+        GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
+            *after = g.history.spells_cast.len() as u32;
+        }
+        GameRule::DamageAsThoughInfect(x)
+        | GameRule::DrawFromBottom(x)
+        | GameRule::RevealsDrawnCards(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),
-        GameRule::CommanderTaxInLife { .. } => {}
+        GameRule::CommanderTaxInLife { .. } | GameRule::BlockersByRandomPiles => {}
     }
 }
 
@@ -231,6 +257,15 @@ pub fn draws_from_bottom(g: &Game, p: PlayerId) -> bool {
     })
 }
 
+/// The source of a rule that has `p` reveal each card they draw
+/// ([`GameRule::RevealsDrawnCards`]), if any applies.
+pub fn reveals_drawn_cards(g: &Game, p: PlayerId) -> Option<ObjectId> {
+    active(g).find_map(|r| match &r.rule {
+        GameRule::RevealsDrawnCards(f) if g.player_filter_matches(f, p, &r.ctx()) => Some(r.source),
+        _ => None,
+    })
+}
+
 /// How many loyalty counters `n` damage removes from the planeswalker `pw` (CR 120.3c):
 /// all but one of them if it would remove them all and a
 /// [`GameRule::DamageLeavesOneLoyalty`] rule applies to it.
@@ -299,7 +334,7 @@ pub fn adapts_ignoring_counters(g: &mut Game, obj: ObjectId) -> bool {
 }
 
 /// Ends the resolved player effect `id` and the rules it gave.
-fn end_effect(g: &mut Game, id: u32) {
+pub(crate) fn end_effect(g: &mut Game, id: u32) {
     g.player_effects.retain(|e| e.id != id);
     g.statics.rules.retain(|x| x.effect != Some(id));
     g.dirty = true;
@@ -417,4 +452,39 @@ pub fn resolves_despite_illegal_targets(body: &Body) -> bool {
         }
     }
     marked(&body.effect)
+}
+
+/// The player who assigns the combat damage of the attacking creature `attacker` rather
+/// than its controller ([`GameRule::AssignsCombatDamageOf`]; CR 702.22j's way, an exception
+/// to CR 510.1c), if one does: the latest such rule's player.
+pub fn combat_damage_assigner(g: &Game, attacker: ObjectId) -> Option<PlayerId> {
+    active(g)
+        .filter(|r| {
+            matches!(&r.rule, GameRule::AssignsCombatDamageOf(f) if g.matches(attacker, f, &r.ctx()))
+        })
+        .last()
+        .map(|r| r.player)
+}
+
+/// Another way the attacking creature `attacker` may assign its combat damage
+/// ([`GameRule::AssignsCombatDamageAmong`]): (`player`, `divided`, `unblocked_only`) of the
+/// first rule that applies to it.
+pub fn assigns_combat_damage_among(g: &Game, attacker: ObjectId) -> Option<(bool, bool, bool)> {
+    active(g).find_map(|r| match &r.rule {
+        GameRule::AssignsCombatDamageAmong {
+            what,
+            player,
+            divided,
+            unblocked_only,
+        } if g.matches(attacker, what, &r.ctx()) => Some((*player, *divided, *unblocked_only)),
+        _ => None,
+    })
+}
+
+/// The source of an active [`GameRule::BlockersByRandomPiles`] (blockers are put into
+/// piles assigned at random instead of being declared), if there's one.
+pub fn blockers_by_random_piles(g: &Game) -> Option<ObjectId> {
+    active(g)
+        .find(|r| matches!(r.rule, GameRule::BlockersByRandomPiles))
+        .map(|r| r.source)
 }

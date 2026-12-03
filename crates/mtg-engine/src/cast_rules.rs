@@ -1,0 +1,673 @@
+//! Rules about casting spells and playing cards that rule-modifying effects change
+//! ([`GameRule`]s of the casting / playing / paying family; see `game_rules.rs` for how
+//! they're collected): the queries the engine makes of them where it determines a spell's
+//! total cost (CR 601.2f), checks whether a spell may be cast or a land played (CR 601.3,
+//! 305.1), and so on.
+
+use crate::ability::*;
+use crate::eval::Ctx;
+use crate::game::Game;
+use crate::mana::{ManaCost, ManaSymbol};
+use crate::object::{Characteristics, Zone};
+use crate::types::{ObjectId, PlayerId};
+
+/// The context an active rule's spell filter is checked in for `card`, a spell being cast
+/// or a card considered for casting (it counts as on the stack, CR 601.2a).
+fn spell_ctx(g: &Game, r: &crate::game_rules::ActiveRule, p: PlayerId, card: ObjectId) -> Ctx {
+    let mut ctx = r.ctx();
+    if g.obj(card).zone != Zone::Stack {
+        ctx.casting_card = Some(card);
+    }
+    ctx.event = Some(crate::object::EventInfo {
+        object: Some(card),
+        spell: Some(card),
+        player: Some(p),
+        ..Default::default()
+    });
+    ctx
+}
+
+/// Whether `card`, cast by `p` with the characteristics `chars` (face down if
+/// `face_down`), is a spell `f` (relative to the active rule `r`) describes.
+fn spell_matches(
+    g: &Game,
+    r: &crate::game_rules::ActiveRule,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    face_down: bool,
+    f: &Filter,
+) -> bool {
+    let ctx = spell_ctx(g, r, p, card);
+    crate::casting::matches_with_chars_as(
+        g,
+        card,
+        chars,
+        face_down,
+        &crate::casting::as_spell_filter(f),
+        &ctx,
+    )
+}
+
+/// Raises the mana in `cost`, the total cost of `card` cast by `p`, to the greatest
+/// minimum an active [`GameRule::MinimumSpellCost`] sets for it, with generic mana. Applied
+/// after every other increase and reduction (CR 601.2f; Trinisphere's ruling: "Finally,
+/// apply Trinisphere's effect"); X counts as its chosen value (the cost has it by now).
+pub fn raise_to_minimum(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    face_down: bool,
+    cost: &mut Cost,
+) {
+    let min = crate::game_rules::active(g)
+        .filter_map(|r| match &r.rule {
+            GameRule::MinimumSpellCost { what, mana }
+                if spell_matches(g, r, p, card, chars, face_down, what) =>
+            {
+                Some(*mana)
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    let have = cost.mana.as_ref().map_or(0, |m| m.mana_value());
+    if have < min {
+        cost.mana
+            .get_or_insert_with(ManaCost::default)
+            .add(&ManaCost::generic(min - have));
+    }
+}
+
+/// The zone `card` is being cast from by `p` (on the stack while its proposal is checked:
+/// where it was cast from), and whether that zone is `p`'s own.
+fn cast_from(g: &Game, p: PlayerId, card: ObjectId) -> (Option<ZoneKind>, bool) {
+    let o = g.obj(card);
+    match o.zone {
+        Zone::Stack => {
+            let from = o.stack.as_deref().and_then(|si| si.cast.from);
+            // A card in a graveyard, library or hand is in its owner's.
+            (from, o.owner == p)
+        }
+        z => (
+            z.kind(),
+            match z {
+                Zone::Hand(q) | Zone::Library(q) | Zone::Graveyard(q) => q == p,
+                _ => o.owner == p,
+            },
+        ),
+    }
+}
+
+/// Whether `card` may be cast by `p` only from a zone it isn't being cast from
+/// ([`GameRule::CastOnlyFromOwn`]: "from your graveyard, but not from anywhere else").
+fn not_from_own(g: &Game, p: PlayerId, card: ObjectId, zone: ZoneKind) -> bool {
+    let (from, own) = cast_from(g, p, card);
+    !(from == Some(zone) && own)
+}
+
+/// Rule-modifying effects that prohibit `p` from casting `card` with the characteristics
+/// `chars` (CR 601.3): checked with the other prohibitions as the spell is proposed and
+/// once the proposal is complete (`Game::cast_prohibited_by_effects`).
+pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteristics) -> bool {
+    // The card's own rules about where it may be cast from, wherever it is (CR 113.6).
+    let own = chars.abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Static(s) => matches!(&s.effect,
+            StaticEffect::Rule(GameRule::CastOnlyFromOwn { what: Filter::Source, zone })
+                if not_from_own(g, p, card, *zone)),
+        _ => false,
+    });
+    if own {
+        return true;
+    }
+    // A card that can't be played (on the stack while its proposal is checked: as the
+    // card it was).
+    if revealed_and_unplayable(g, card)
+        || g.obj(card)
+            .prev
+            .is_some_and(|c| g.obj(card).zone == Zone::Stack && was_revealed_and_unplayable(g, c))
+    {
+        return true;
+    }
+    let face_down = g.obj(card).face_down;
+    crate::game_rules::active(g).any(|r| match &r.rule {
+        GameRule::CastOnlyFromOwn { what, zone } => {
+            !matches!(what, Filter::Source)
+                && spell_matches(g, r, p, card, chars, face_down, what)
+                && not_from_own(g, p, card, *zone)
+        }
+        GameRule::CantCastSharingColorWithLastSpell(who) => {
+            g.player_filter_matches(who, p, &r.ctx())
+                && g.history
+                    .last_spell_colors
+                    .is_some_and(|c| c.0 & chars.colors.0 != 0)
+        }
+        GameRule::OnlyMoreSpellsThisTurn { n, after } => {
+            r.player == p
+                && g.history
+                    .spells_cast
+                    .iter()
+                    .skip(*after as usize)
+                    .filter(|(q, _)| *q == p)
+                    .count() as u32
+                    >= *n
+        }
+        _ => false,
+    })
+}
+
+/// `cost` of `p` with each symbol of `mana_cost` mana of any type may pay under
+/// [`GameRule::SpendAnyTypeForOneSpell`] (colored, hybrid and colorless symbols; generic
+/// mana is paid with any type already) turned into one generic mana (paid with mana of any
+/// type), or into the symbol that keeps the other ways of paying it: a Phyrexian one, one
+/// mana of any type or 2 life (CR 107.4f); one whose color `p` may pay with life rather
+/// than mana (K'rrik, Son of Yawgmoth), one mana of any type or that life
+/// ([`ManaSymbol::paid_with_any_mana_by`]; the permission "doesn't change that cost", CR
+/// 609.4b). Returns whether anything changed.
+fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let Some(m) = cost.mana.as_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    for s in mana_cost.symbols.iter() {
+        let to = match s.paid_with_any_mana_by(&life_for) {
+            Some(any) => any,
+            // {C}: one mana of any type.
+            None if *s == ManaSymbol::Colorless => ManaSymbol::Generic(1),
+            None => continue,
+        };
+        if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
+            *t = to;
+            changed = true;
+        }
+    }
+    if changed {
+        let generic = m.generic_amount();
+        m.symbols.retain(|s| !matches!(s, ManaSymbol::Generic(_)));
+        if generic > 0 {
+            m.symbols.insert(0, ManaSymbol::Generic(generic));
+        }
+    }
+    changed
+}
+
+/// The [`GameRule::SpendAnyTypeForOneSpell`] permissions `p` has, earliest first (their
+/// player effects' ids).
+fn one_spell_permissions(g: &Game, p: PlayerId) -> Vec<u32> {
+    let mut v: Vec<u32> = crate::game_rules::active(g)
+        .filter(|r| r.player == p && matches!(r.rule, GameRule::SpendAnyTypeForOneSpell))
+        .filter_map(|r| r.effect)
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The total cost `cost` of `card` cast by `p` as though a permission to spend mana in
+/// another way were used, for the check whether it could be cast (CR 609.4b): `mana_cost`
+/// is the spell's mana cost when it's cast paying it (not an alternative cost).
+pub fn spend_permission(g: &Game, p: PlayerId, mana_cost: Option<&ManaCost>, cost: &mut Cost) {
+    if let Some(mc) = mana_cost {
+        if !one_spell_permissions(g, p).is_empty() {
+            any_type_for(g, p, mc, cost);
+        }
+    }
+}
+
+/// As [`spend_permission`], as `spell` is cast and its total cost is about to be paid
+/// (CR 601.2g-h): the player may use a [`GameRule::SpendAnyTypeForOneSpell`] permission
+/// for it (by default only when the spell can't be paid for without it), and it ends.
+pub fn use_spend_permission(
+    g: &mut Game,
+    p: PlayerId,
+    spell: ObjectId,
+    mana_cost: Option<&ManaCost>,
+    cost: &mut Cost,
+) {
+    let Some(mc) = mana_cost else {
+        return;
+    };
+    let Some(first) = one_spell_permissions(g, p).first().copied() else {
+        return;
+    };
+    let mut with = cost.clone();
+    if !any_type_for(g, p, mc, &mut with) {
+        return; // nothing for it to do
+    }
+    let src = g
+        .player_effects
+        .iter()
+        .find(|e| e.id == first)
+        .and_then(|e| e.source);
+    let chars = g.obj(spell).chars.clone();
+    let needed = !g.can_pay_cost_optimistic(p, cost, Some(spell), &chars);
+    if !g.ask_yes_no(
+        p,
+        src,
+        "For this spell, spend mana as though it were mana of any type to pay its mana cost (using up the permission)?",
+        needed,
+    ) {
+        return;
+    }
+    crate::game_rules::end_effect(g, first);
+    *cost = with;
+    g.log(|_| format!("{p} uses a permission to spend mana as though any type"));
+}
+
+/// The [`GameRule::TapForManaOthers`] rule that lets `p` tap `src`, a permanent another
+/// player controls, for mana.
+fn tap_others_for_mana(g: &Game, p: PlayerId, src: ObjectId) -> Option<&GameRule> {
+    let o = g.try_obj(src)?;
+    if o.zone != Zone::Battlefield || o.controller == p {
+        return None;
+    }
+    crate::game_rules::active(g)
+        .find(|r| {
+            r.player == p
+                && matches!(&r.rule, GameRule::TapForManaOthers { what, .. }
+                    if g.matches(src, what, &r.ctx()))
+        })
+        .map(|r| &r.rule)
+}
+
+/// Whether `p` may activate the mana ability `a` of `src`, a permanent another player
+/// controls ([`GameRule::TapForManaOthers`]: "tap ... for mana" is a mana ability with
+/// {T} in its cost).
+pub fn may_activate_others_mana_ability(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
+    matches!(&a.kind, AbilityKind::Activated(act) if act.cost.has_tap())
+        && tap_others_for_mana(g, p, src).is_some()
+}
+
+/// The spending restriction (CR 106.6) on mana `p` adds with a mana ability of `src`, a
+/// permanent another player controls, that a [`GameRule::TapForManaOthers`] rule lets them
+/// tap for mana. (No land has a mana ability any player may activate, so such mana is
+/// always mana the rule let them make.)
+pub fn added_mana_restriction(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+) -> Option<crate::mana::ManaRestriction> {
+    match tap_others_for_mana(g, p, src)? {
+        GameRule::TapForManaOthers { spend, .. } => spend.clone(),
+        _ => None,
+    }
+}
+
+/// The filter of the permanents that may be tapped rather than pay mana of the activation
+/// cost of `a` ([`CostRule::TapRatherThanPayMana`]), if its text says so.
+fn tap_rather_than_pay(a: &Ability) -> Option<Filter> {
+    let AbilityKind::Activated(act) = &a.kind else {
+        return None;
+    };
+    crate::payment_rules::ability_rules(act)
+        .into_iter()
+        .find_map(|r| match r {
+            CostRule::TapRatherThanPayMana(f) => Some(f),
+            _ => None,
+        })
+}
+
+/// The untapped permanents matching `f` (relative to `src` and `p`) that `p` could tap
+/// rather than pay mana of `cost`: not the source if the cost taps it ({T}).
+fn tappable(g: &Game, p: PlayerId, src: ObjectId, f: &Filter, cost: &Cost) -> Vec<ObjectId> {
+    let ctx = Ctx::new(Some(src), p);
+    let taps_source = cost.has_tap();
+    g.permanents_controlled_by(p)
+        .into_iter()
+        .filter(|o| !(taps_source && *o == src))
+        .filter(|o| !g.obj(*o).tapped && g.matches(*o, f, &ctx))
+        .collect()
+}
+
+/// The mana in `cost` (one for each mana symbol, generic mana by its amount).
+fn mana_count(cost: &Cost) -> u32 {
+    cost.mana.as_ref().map_or(0, |m| {
+        m.symbols
+            .iter()
+            .map(|s| match s {
+                ManaSymbol::Generic(n) => *n,
+                _ => 1,
+            })
+            .sum()
+    })
+}
+
+/// Takes `n` mana out of `cost`, the hardest to pay first: colored, hybrid and colorless
+/// symbols, then generic mana, then symbols that could be paid with life.
+fn take_mana(cost: &mut Cost, n: u32) {
+    let Some(m) = cost.mana.as_mut() else {
+        return;
+    };
+    let rank = |s: &ManaSymbol| match s {
+        ManaSymbol::Generic(_) => 1,
+        ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(..) => 2,
+        _ => 0,
+    };
+    let mut left = n;
+    let mut syms: Vec<ManaSymbol> = m.symbols.to_vec();
+    syms.sort_by_key(rank);
+    let mut out = Vec::new();
+    for s in syms {
+        match s {
+            _ if left == 0 => out.push(s),
+            ManaSymbol::Generic(k) => {
+                let take = k.min(left);
+                left -= take;
+                if k > take {
+                    out.push(ManaSymbol::Generic(k - take));
+                }
+            }
+            _ => left -= 1,
+        }
+    }
+    let mut kept = ManaCost::default();
+    // Generic first, as costs are written.
+    kept.symbols.extend(
+        out.iter()
+            .filter(|s| matches!(s, ManaSymbol::Generic(_)))
+            .cloned(),
+    );
+    kept.symbols.extend(
+        out.into_iter()
+            .filter(|s| !matches!(s, ManaSymbol::Generic(_))),
+    );
+    *m = kept;
+}
+
+/// For the check whether `p` could activate the ability `a` of `src`: takes out of `cost`
+/// the mana they could pay by tapping permanents instead
+/// ([`CostRule::TapRatherThanPayMana`]).
+pub fn activation_payable_otherwise(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+    cost: &mut Cost,
+) {
+    if let Some(f) = tap_rather_than_pay(a) {
+        let n = tappable(g, p, src, &f, cost).len() as u32;
+        take_mana(cost, n);
+    }
+}
+
+/// Whether `id` has a mana ability (it could pay for the cost another way).
+fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
+    g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
+}
+
+/// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
+/// as for convoke): none if the cost can be paid otherwise; else permanents (preferring
+/// ones without mana abilities, which can't pay for it another way) until the rest can be
+/// paid.
+fn default_taps(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    cost: &Cost,
+    cands: &[ObjectId],
+) -> Vec<ObjectId> {
+    let chars = g.obj(src).chars.clone();
+    let mut ctx = Ctx::new(Some(src), p);
+    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+    let payable = |n: usize| {
+        let mut c = cost.clone();
+        take_mana(&mut c, n as u32);
+        g.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
+    };
+    let mut order = cands.to_vec();
+    order.sort_by_key(|c| has_mana_ability(g, *c));
+    let max = (mana_count(cost) as usize).min(order.len());
+    let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
+    order.truncate(n);
+    order
+}
+
+/// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
+/// permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]), at most one
+/// for each mana in the total cost (CR 602.1e); what they pay that way is taken out of
+/// `cost`.
+pub fn pay_activation_otherwise(
+    g: &mut Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+    cost: &mut Cost,
+) {
+    let Some(f) = tap_rather_than_pay(a) else {
+        return;
+    };
+    let mana = mana_count(cost);
+    let cands = tappable(g, p, src, &f, cost);
+    if mana == 0 || cands.is_empty() {
+        return;
+    }
+    let entities: Vec<crate::types::Entity> = cands
+        .iter()
+        .map(|c| crate::types::Entity::Object(*c))
+        .collect();
+    let max = mana.min(cands.len() as u32);
+    let chosen: Vec<ObjectId> = match g.ask(
+        p,
+        crate::decision::Decision::ChooseEntities {
+            source: Some(src),
+            prompt: "Tap permanents rather than pay mana".into(),
+            candidates: entities.clone(),
+            min: 0,
+            max,
+        },
+    ) {
+        crate::decision::Answer::Entities(v)
+            if v.len() as u32 <= max
+                && v.iter().all(|e| entities.contains(e))
+                && v.iter().collect::<std::collections::BTreeSet<_>>().len() == v.len() =>
+        {
+            v.iter().filter_map(|e| e.object()).collect()
+        }
+        _ => default_taps(g, p, src, cost, &cands),
+    };
+    let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
+    take_mana(cost, tapped);
+}
+
+/// `searcher` begins searching their own library: they may cast the cards in it that may
+/// be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
+/// found (Panglacial Wurm's rulings), during the resolution of the searching spell or
+/// ability (CR 608.2g).
+pub fn searching_library(g: &mut Game, searcher: PlayerId) {
+    let castable: Vec<ObjectId> = g
+        .player(searcher)
+        .library
+        .iter()
+        .copied()
+        .filter(|c| {
+            g.obj(*c).chars.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Static(s)
+                    if matches!(&s.effect, StaticEffect::Rule(GameRule::CastWhileSearching(Filter::Source))))
+            })
+        })
+        .collect();
+    for c in castable {
+        if !g.is_live(c) || g.obj(c).zone != Zone::Library(searcher) {
+            continue;
+        }
+        let name = g.obj(c).chars.name.clone();
+        // The structure log: the rule is used as the search begins.
+        for a in g.obj(c).chars.abilities.clone().iter() {
+            if matches!(&a.kind, AbilityKind::Static(s)
+                if matches!(&s.effect, StaticEffect::Rule(GameRule::CastWhileSearching(_))))
+            {
+                crate::structure::record(a, &name, "static");
+            }
+        }
+        if !g.ask_yes_no(
+            searcher,
+            Some(c),
+            &format!("Cast {name} from your library?"),
+            false,
+        ) {
+            continue;
+        }
+        let _ = crate::casting::cast_during_resolution_as(
+            g,
+            searcher,
+            c,
+            crate::object::CastMethod::Normal,
+            None,
+        );
+    }
+}
+
+/// Whether `card` is still the top card of its owner's library (a permission with the
+/// term "for as long as that card remains on top of your library", `PlayTerms::while_on_top`).
+pub fn still_on_top(g: &Game, card: ObjectId) -> bool {
+    g.is_live(card)
+        && matches!(g.obj(card).zone, Zone::Library(p) if g.player(p).library.last() == Some(&card))
+}
+
+/// `p`'s library was shuffled: the permissions to play one of its cards "for as long as
+/// that card remains on top of your library" end, even if the card is on top again
+/// (Temporal Aperture's ruling: "If your library is shuffled or that card otherwise leaves
+/// the top of your library, the effect ends"; CR 611.2b: it doesn't begin again).
+pub fn library_shuffled(g: &mut Game, p: PlayerId) {
+    let ended: Vec<bool> = g
+        .play_grants
+        .iter()
+        .map(|gr| {
+            gr.terms.while_on_top
+                && g.try_obj(gr.object)
+                    .is_some_and(|o| o.zone == Zone::Library(p))
+        })
+        .collect();
+    if !ended.contains(&true) {
+        return;
+    }
+    let mut i = 0;
+    g.play_grants.retain(|_| {
+        i += 1;
+        !ended[i - 1]
+    });
+    g.dirty = true;
+}
+
+/// Whether `card` is a card in a hand that a [`GameRule::RevealedAndUnplayable`] rule
+/// keeps revealed and unplayable ("Until that player's next turn, that player plays with
+/// that card revealed in their hand and can't play it").
+pub fn revealed_and_unplayable(g: &Game, card: ObjectId) -> bool {
+    let Some(Zone::Hand(p)) = g.try_obj(card).filter(|_| g.is_live(card)).map(|o| o.zone) else {
+        return false;
+    };
+    crate::game_rules::active(g).any(|r| {
+        matches!(&r.rule, GameRule::RevealedAndUnplayable { what, turns }
+            if r.player == p
+                && g.player(p).turns_taken == *turns
+                && g.matches(card, what, &r.ctx()))
+    })
+}
+
+/// [`revealed_and_unplayable`] for `card` as it last existed (it has just left the hand to
+/// be cast).
+fn was_revealed_and_unplayable(g: &Game, card: ObjectId) -> bool {
+    let Some(Zone::Hand(p)) = g.try_obj(card).map(|o| o.zone) else {
+        return false;
+    };
+    crate::game_rules::active(g).any(|r| {
+        matches!(&r.rule, GameRule::RevealedAndUnplayable { what: Filter::Objects(v), turns }
+            if r.player == p && g.player(p).turns_taken == *turns && v.contains(&card))
+    })
+}
+
+/// Cards `searcher` found in a search that included `owner`'s library (in any of the zones
+/// searched), before the searching effect puts them anywhere: if a
+/// [`GameRule::SearchFoundExiled`] rule applies, they're exiled instead and the rule's
+/// controller may play them (returns true: the effect doesn't move them).
+pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[ObjectId]) -> bool {
+    if searcher != owner {
+        return false;
+    }
+    // The rules that would apply, the most recently entered source first.
+    let mut rules: Vec<(ObjectId, PlayerId)> = crate::game_rules::active(g)
+        .filter(|r| {
+            matches!(&r.rule, GameRule::SearchFoundExiled { searchers }
+                if g.player_filter_matches(searchers, searcher, &r.ctx()))
+        })
+        .map(|r| (r.source, r.player))
+        .collect();
+    if rules.is_empty() {
+        return false;
+    }
+    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).timestamp));
+    // One per controller (the latest): which player gets the permissions.
+    let mut options: Vec<(ObjectId, PlayerId)> = Vec::new();
+    for r in &rules {
+        if !options.iter().any(|(_, c)| *c == r.1) {
+            options.push(*r);
+        }
+    }
+    // Each found card's owner chooses which of the replacement effects applies to it (CR
+    // 616.1); the owner is the searcher, controlled during the search by the latest
+    // source's controller, who makes that choice (Opposition Agent's ruling, CR 723.5).
+    // Default: the latest one's (the first listed).
+    let chooser = options[0].1;
+    for &card in found {
+        let i = if options.len() > 1 {
+            let names = options
+                .iter()
+                .map(|(s, c)| format!("P{}'s {}", c.idx(), g.obj(*s).chars.name))
+                .collect();
+            g.ask_option(
+                chooser,
+                Some(options[0].0),
+                "Which effect applies to the found card?",
+                names,
+            )
+        } else {
+            0
+        };
+        let (src, you) = options[i.min(options.len() - 1)];
+        let Some(n) = g.move_object_ev(crate::replacement::MoveEv {
+            obj: card,
+            to: Zone::Exile,
+            pos: LibraryPosition::Top,
+            cause: crate::events::MoveCause::Effect,
+            by: Some(searcher),
+            etb: crate::replacement::EtbInfo::default(),
+            source: Some(src),
+        }) else {
+            continue;
+        };
+        if g.obj(n).zone != Zone::Exile {
+            continue;
+        }
+        // "For as long as they remain exiled": each permission ends when its card leaves
+        // exile, as it becomes a new object.
+        crate::casting::grant_play_permission(
+            g,
+            you,
+            vec![n],
+            Duration::Permanent,
+            false,
+            Some(src),
+        );
+        let turn = g.turn.number;
+        g.special
+            .any_color_mana
+            .push((you, n, Duration::Permanent, Some(src), turn));
+    }
+    true
+}
+
+/// Whether `card` is the top card of a library whose owner plays with it revealed while a
+/// permission to play it lasts "for as long as that card remains on top of your library"
+/// (`PlayTerms::while_on_top`: "play with the top card of your library revealed").
+pub fn revealed_while_on_top(g: &Game, card: ObjectId) -> bool {
+    still_on_top(g, card)
+        && g.play_grants
+            .iter()
+            .any(|gr| gr.object == card && gr.terms.while_on_top)
+}

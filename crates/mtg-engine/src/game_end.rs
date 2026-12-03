@@ -581,16 +581,23 @@ impl Game {
         // effects ("{0}: This creature gains flying" answered by "{0}: Target creature
         // loses flying") returns the game to an earlier state (CR 732.3); what the effects
         // add up to is part of each object's fingerprint.
+        // Their sources and the objects they affect are described as objects, not by id:
+        // an effect created anew each time around by an object that changed zones
+        // (a new object each time, CR 400.7) is the same effect.
         let distinct_effects: std::collections::BTreeSet<String> = self
             .effects
             .iter()
             .map(|e| {
+                let affected = match &e.affected {
+                    crate::game::Affected::Objects(ids) => format!("{:?}", sorted(ids)),
+                    f => format!("{f:?}"),
+                };
                 format!(
-                    "{:?}|{}|{:?}|{:?}|{:?}|{:?}|{}",
-                    e.source,
+                    "{:?}|{}|{:?}|{}|{:?}|{:?}|{}",
+                    e.source.map(obj),
                     e.controller.0,
                     e.duration,
-                    e.affected,
+                    affected,
                     e.mods,
                     e.layer1,
                     e.created_turn
@@ -623,6 +630,9 @@ impl Game {
         }
         sorted(&self.battlefield).hash(&mut h);
         sorted(&self.exile).hash(&mut h);
+        sorted(&self.command).hash(&mut h);
+        // Who is the monarch and who has the initiative (CR 725, 726).
+        (self.monarch.map(|p| p.0), self.initiative.map(|p| p.0)).hash(&mut h);
         for s in &self.stack {
             obj(*s).hash(&mut h);
         }
@@ -726,5 +736,27 @@ fn single_answer(d: &crate::decision::Decision) -> bool {
             ..
         } => *min == *max && candidates.len() == *min as usize,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::*;
+
+    /// The loop watch's fingerprint sees the command zone, the monarch and the initiative
+    /// (CR 732.3: a loop is a repetition of the same game state; a dungeon's progress, a
+    /// command-zone object or who is the monarch can make a repetition end).
+    #[test]
+    fn the_loop_fingerprint_sees_the_command_zone_the_monarch_and_the_initiative() {
+        let mut t = TestGame::new(2);
+        let base = t.g.loop_fingerprint();
+        t.g.monarch = Some(P1);
+        let monarch = t.g.loop_fingerprint();
+        assert_ne!(base, monarch);
+        t.g.initiative = Some(P0);
+        let initiative = t.g.loop_fingerprint();
+        assert_ne!(monarch, initiative);
+        t.command(P0, "Grizzly Bears");
+        assert_ne!(initiative, t.g.loop_fingerprint());
     }
 }

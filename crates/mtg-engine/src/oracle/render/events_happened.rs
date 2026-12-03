@@ -1011,6 +1011,18 @@ impl Renderer<'_> {
             }
         }
         let when = self.window_phrase(w);
+        // "you were dealt damage this turn by a red instant or sorcery spell"
+        // (Suffocation): the time before the source.
+        if let Some((d, by)) = s
+            .strip_prefix("{alt:you were|you've been} dealt ")
+            .and_then(|r| r.split_once(" by "))
+        {
+            if !d.contains('{') && !by.contains('{') && !when.contains('{') {
+                return Some(format!(
+                    "{{alt:you were dealt {d} {when} by {by}|you were dealt {d} by {by} {when}|you've been dealt {d} by {by} {when}}}"
+                ));
+            }
+        }
         Some(format!("{s} {when}"))
     }
 

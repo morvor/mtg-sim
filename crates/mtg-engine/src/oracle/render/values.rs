@@ -23,6 +23,9 @@ impl Renderer<'_> {
         }
         match v {
             Value::Const(n) => n.to_string(),
+            Value::Var(x) if *x == vars::MANA_LOST => {
+                "the amount of mana that player lost this way".into()
+            }
             Value::PlayerTally { var, .. } => crate::tallies::words(*var).into(),
             Value::X if self.extra.x_words.is_some() => self.extra.x_words.unwrap_or("X").into(),
             Value::X => "X".into(),
@@ -777,6 +780,14 @@ impl Renderer<'_> {
                 (format!("{w} {}", plural(noun)), None)
             }
             Value::X => (format!("X {}", plural(noun)), None),
+            Value::EventAmount
+                if self.extra.event_amount == Some(super::more_terms::MANA_PRODUCED) =>
+            {
+                (
+                    format!("X {}", plural(noun)),
+                    Some(format!(", where X is {}", super::more_terms::MANA_PRODUCED)),
+                )
+            }
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }
@@ -866,6 +877,12 @@ impl Renderer<'_> {
     pub(crate) fn condition(&mut self, c: &Condition) -> String {
         self.new_clause();
         if let Some(s) = self.one_off_condition(c) {
+            return s;
+        }
+        if let Some(s) = self.combat_procedure_condition(c) {
+            return s;
+        }
+        if let Some(s) = self.triggers_memory_condition(c) {
             return s;
         }
         if let Some(s) = self.all_actions_done(c) {
@@ -1686,6 +1703,10 @@ impl Renderer<'_> {
                 Filter::Untapped => "untapped".into(),
                 Filter::Attacking => "attacking".into(),
                 Filter::AttackingAlone => "attacking alone".into(),
+                Filter::AttackingOwner { permanents: false } => "attacking its owner".into(),
+                Filter::AttackingOwner { permanents: true } => {
+                    "attacking its owner or a permanent its owner controls".into()
+                }
                 Filter::Blocking => "blocking".into(),
                 Filter::Blocked => "blocked".into(),
                 Filter::Unblocked => "unblocked".into(),
@@ -2492,6 +2513,11 @@ impl Renderer<'_> {
         match d {
             Duration::EndOfTurn => "until end of turn".into(),
             Duration::EndOfCombat => "until end of combat".into(),
+            Duration::ThisTurnAndNextTurn => "this turn and next turn".into(),
+            Duration::UntilSpellCast(f) => {
+                let n = self.noun_det(f, super::nouns::Det::A);
+                format!("until a player casts {n}")
+            }
             Duration::UntilEndOfTurnOrRoll(n) => {
                 format!("until end of turn, or until any player rolls a {n}, whichever comes first")
             }

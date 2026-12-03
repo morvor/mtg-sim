@@ -746,6 +746,9 @@ impl Game {
                 }
                 match tr {
                     TargetRestriction::Any => true,
+                    TargetRestriction::SpellsOrActivatedAbilities => {
+                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                    }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
                         self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
@@ -813,6 +816,9 @@ impl Game {
                 }
                 match tr {
                     TargetRestriction::Any => true,
+                    TargetRestriction::SpellsOrActivatedAbilities => {
+                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                    }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
                         self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))

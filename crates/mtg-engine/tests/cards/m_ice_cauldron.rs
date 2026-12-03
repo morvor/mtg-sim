@@ -1,5 +1,5 @@
-//! Ice Cauldron (noted mana compiled, `src/noted_mana.rs`; its spending restriction
-//! hand-written, `src/cards/ice_cauldron.rs`).
+//! Ice Cauldron (compiled; was hand-written): noted mana (`src/noted_mana.rs`) and its
+//! spending restriction to the last card exiled with it (`kw/last_exiled_with.rs`).
 
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;

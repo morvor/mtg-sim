@@ -270,6 +270,7 @@ fn a_colored_reduction_removes_the_phyrexian_symbol_announced_to_be_paid_with_ma
 #[test]
 fn trinispheres_floor_counts_a_phyrexian_symbol_as_one_mana() {
     cr!("601.2f", "107.4f", "601.2h");
+    interp!("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
     ruling!(
         "Trinisphere",
         "Finally, apply Trinisphere's effect if the mana component of the spell's cost is less than three mana"

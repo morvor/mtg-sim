@@ -154,6 +154,15 @@ impl Renderer<'_> {
                 format!("sacrifice {n}")
             }
             CostPart::DiscardSelf => "discard ~".into(),
+            // "Discard the last card you drew this turn" (a single object a selection
+            // names).
+            CostPart::Discard {
+                filter: Filter::In(sel),
+                count: Value::Const(1),
+                random: false,
+            } if matches!(sel.as_ref(), Sel::Last(_)) => {
+                format!("discard {}", self.sel(sel, players::Case::Obj))
+            }
             CostPart::Discard {
                 filter,
                 count,
@@ -766,6 +775,10 @@ impl Renderer<'_> {
                 };
                 restr.push(format!("during {whose} upkeep"));
             }
+            // "Activate only during the declare blockers step."
+            Some(Condition::Custom(n)) if n == "restrictions:declare_blockers_step" => {
+                restr.push("during the declare blockers step".into())
+            }
             // CR 702.178a: "Max speed — [ability]": the object has the ability as long as
             // your speed is 4.
             Some(Condition::MaxSpeed) => {}
@@ -778,6 +791,17 @@ impl Renderer<'_> {
         let mut s = format!("{cost}: {body}");
         if let Some(x) = x_is {
             s = join_words(&[s, x]);
+        }
+        // "For each mana in this ability's activation cost, you may tap an untapped creature
+        // you control rather than pay that mana." (before the activation instructions).
+        for r in crate::payment_rules::ability_rules(a) {
+            if let CostRule::TapRatherThanPayMana(f) = &r {
+                let n = self.noun(f, Num::One);
+                s = join_words(&[
+                    s,
+                    format!("For each mana in this ability's activation cost, you may tap an untapped {n} rather than pay that mana."),
+                ]);
+            }
         }
         if matches!(a.condition, Some(Condition::MaxSpeed)) && !solved && !boast {
             s = format!("Max speed — {s}");
@@ -866,6 +890,9 @@ impl Renderer<'_> {
         // "Spend only black mana on X." (see `payment_rules`): after each mode of a modal
         // ability, as the card says it.
         for r in crate::payment_rules::ability_rules(a) {
+            if matches!(r, CostRule::TapRatherThanPayMana(_)) {
+                continue;
+            }
             let t = format!(" {}.", capitalize(&super::statics::cost_rule_text(&r)));
             if a.body.modal.is_some() && s.contains("\n•") {
                 s = s

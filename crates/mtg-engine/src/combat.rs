@@ -1676,6 +1676,27 @@ pub fn declare_attackers_step(g: &mut Game) {
     g.recompute();
     let ap = g.turn.active;
     let options = attack_options(g);
+    // The creatures that could be declared as attackers ("except for creatures that
+    // couldn't attack", Season of the Witch's rulings): able to attack something, with
+    // what it costs to attack that payable (CR 508.1: a declaration whose costs can't be
+    // paid is illegal; `could-attack-is-an-attack-option-as-attackers-are-declared`).
+    for (c, targets) in &options {
+        if g.history.could_attack.contains(c) {
+            continue;
+        }
+        let able = targets.iter().any(|t| {
+            let decl = [(*c, *t)];
+            g.can_pay_cost(
+                ap,
+                &total_attack_cost(g, &decl),
+                None,
+                &declaring_ctx(ap, std::iter::once(*c)),
+            )
+        });
+        if able {
+            g.history.could_attack.push(*c);
+        }
+    }
     let reqs = attack_requirements(g);
     let (max, best) = best_attack(g, &options, &reqs);
     // "You choose which creatures attack this turn" (Master Warcraft).
@@ -2716,8 +2737,9 @@ pub fn declare_blockers_step(g: &mut Game) {
         // "You choose which creatures block this combat and how those creatures block."
         let chosen_by = crate::block_choice::block_decider(g, &group);
         let decider = chosen_by.unwrap_or(decider);
-        // "Instead of declaring blockers, ..." (see `kw::blocks_instead`).
-        if let Some(blocks) = crate::kw::blocks_instead(g, &group) {
+        // "Instead of declaring blockers, ..." (`GameRule::BlockersByRandomPiles`).
+        if let Some(src) = crate::game_rules::blockers_by_random_piles(g) {
+            let blocks = blocks_by_random_piles(g, &group, Some(src));
             all_blocks.extend(blocks);
             continue;
         }
@@ -2907,9 +2929,19 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             .copied()
             .filter(|id| has_fs(g, *id))
             .collect();
+        // CR 510.4: what the second step looks at is which creatures had first strike or
+        // double strike as this step began, whether or not they're in combat yet (one that
+        // joins combat after this step doesn't assign damage in the second).
+        let had: Vec<ObjectId> = g
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|id| has_fs(g, *id))
+            .chain(v.iter().copied())
+            .collect();
         if let Some(c) = g.combat.as_mut() {
             c.first_strike_step = true;
-            c.first_strikers = v.clone();
+            c.first_strikers = had;
         }
         v
     } else if combat.first_strike_step {
@@ -3120,7 +3152,7 @@ fn assign_attacker_damage(
             .iter()
             .any(|b| g.is_live(*b) && g.obj(*b).zone == Zone::Battlefield && g.is_blocking(*b));
     if !blockers_gone {
-        if let Some(v) = crate::kw::assign_combat_damage(g, id, power) {
+        if let Some(v) = assign_among(g, ai, power) {
             return (v, false);
         }
     }
@@ -3289,6 +3321,99 @@ fn assign_attacker_damage(
         spill_at_least,
         target,
         spill,
+    )
+}
+
+/// "If ~ is unblocked, you may have it assign its combat damage to a creature defending
+/// player controls", "You may assign ~'s combat damage divided as you choose among
+/// defending player and/or any number of creatures they control"
+/// ([`GameRule::AssignsCombatDamageAmong`], an exception to CR 510.1b–c): the assignment,
+/// if the choice is made. The player who assigns its combat damage makes it (Defensive
+/// Formation's ruling); by default it isn't (`default-alternative-damage-assignment-declined`).
+fn assign_among(
+    g: &mut Game,
+    ai: &AttackerInfo,
+    power: u32,
+) -> Option<Vec<(ObjectId, Entity, u32)>> {
+    let id = ai.id;
+    let (player, divided, unblocked_only) = crate::game_rules::assigns_combat_damage_among(g, id)?;
+    if unblocked_only && ai.blocked {
+        return None;
+    }
+    let dp = ai.defending_player?;
+    let creatures: Vec<ObjectId> = g
+        .permanents_controlled_by(dp)
+        .into_iter()
+        .filter(|o| g.obj(*o).is_creature())
+        .collect();
+    let mut recipients: Vec<Entity> = Vec::new();
+    if player && g.valid_damage_recipient(Entity::Player(dp)) {
+        recipients.push(Entity::Player(dp));
+    }
+    recipients.extend(creatures.iter().map(|c| Entity::Object(*c)));
+    // (Undivided, the damage goes to one creature: there must be one.)
+    if recipients.is_empty() || (!divided && creatures.is_empty()) {
+        return None;
+    }
+    let chooser = crate::kw::combat_damage_assigner(g, id).unwrap_or(g.obj(id).controller);
+    let prompt = if divided {
+        "Divide its combat damage among defending player and their creatures?"
+    } else {
+        "Assign its combat damage to a creature defending player controls?"
+    };
+    if !g.ask_yes_no(chooser, Some(id), prompt, false) {
+        return None;
+    }
+    if !divided {
+        let c = g
+            .ask_objects(
+                chooser,
+                Some(id),
+                "Choose the creature",
+                creatures.clone(),
+                1,
+                1,
+            )
+            .first()
+            .copied()
+            .filter(|c| creatures.contains(c))
+            .unwrap_or(creatures[0]);
+        return Some(vec![(id, Entity::Object(c), power)]);
+    }
+    let n = recipients.len();
+    let ans = g.ask(
+        chooser,
+        Decision::AssignCombatDamage {
+            creature: id,
+            amount: power,
+            recipients: recipients.clone(),
+            lethal: vec![0; n],
+            trample: false,
+            lethal_counting_later: None,
+        },
+    );
+    // By default, all of it to the first recipient (the player).
+    let split: Vec<u32> = match ans {
+        Answer::Numbers(v)
+            if v.len() == n
+                && v.iter().all(|x| *x >= 0)
+                && v.iter().sum::<i64>() == power as i64 =>
+        {
+            v.into_iter().map(|x| x as u32).collect()
+        }
+        _ => {
+            let mut d = vec![0; n];
+            d[0] = power;
+            d
+        }
+    };
+    Some(
+        recipients
+            .into_iter()
+            .zip(split)
+            .filter(|(_, k)| *k > 0)
+            .map(|(r, k)| (id, r, k))
+            .collect(),
     )
 }
 
@@ -4195,6 +4320,33 @@ pub fn combat_trigger_matches(
             };
             Some(v)
         }
+        // "Whenever ~ and another creature attack different players": attacking a
+        // planeswalker or battle isn't attacking a player (CR 506.2; Canal Courier's
+        // ruling).
+        (
+            TriggerCond::AttackDifferentPlayers { what, other },
+            Event::AttackersDeclared { attackers, .. },
+        ) => Some(
+            attackers
+                .iter()
+                .filter(|(a, t)| {
+                    let Entity::Player(p) = t else {
+                        return false;
+                    };
+                    g.matches(*a, what, ctx)
+                        && attackers.iter().any(|(b, u)| {
+                            b != a
+                                && matches!(u, Entity::Player(q) if q != p)
+                                && g.matches(*b, other, ctx)
+                        })
+                })
+                .map(|(a, t)| EventInfo {
+                    object: Some(*a),
+                    player: t.player(),
+                    ..Default::default()
+                })
+                .collect(),
+        ),
         (TriggerCond::AttacksPlayerAlone(f), Event::AttackersDeclared { attackers, .. }) => Some(
             attackers
                 .iter()
@@ -4548,5 +4700,350 @@ pub fn combat_trigger_matches(
             }
         }
         _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Effects that change blocks or join an attack (`Effect::SwapBlocks`,
+// `Effect::ChooseAttackedBy`, `Effect::BecomeAttacking`) and the declaration of blockers
+// by random piles (`GameRule::BlockersByRandomPiles`).
+// ---------------------------------------------------------------------------
+
+/// The creatures still attacking that `blocker` is blocking.
+fn still_blocked_by(g: &Game, blocker: ObjectId) -> Vec<ObjectId> {
+    g.combat
+        .as_ref()
+        .map(|c| c.blocking(blocker))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| g.is_attacking(*a))
+        .collect()
+}
+
+/// Whether `blocker` could block all of `attackers` (CR 509.1b, 509.1a): evasion,
+/// protection, restrictions, being tapped and how many creatures it can block count, not
+/// costs to block (Sorrow's Path's rulings).
+fn could_block_all(g: &Game, blocker: ObjectId, attackers: &[ObjectId]) -> bool {
+    if attackers.is_empty() {
+        return true;
+    }
+    g.max_blocks(blocker)
+        .is_none_or(|n| n as usize >= attackers.len())
+        && attackers.iter().all(|a| g.can_block(blocker, *a))
+}
+
+/// [`Effect::SwapBlocks`] of the two creatures `two`: blocked attacking creatures
+/// (`attackers`) switch their blockers, or blocking creatures switch what they block.
+/// Whether it happened.
+pub fn swap_blocks(g: &mut Game, two: &[ObjectId], attackers: bool) -> bool {
+    if g.dirty {
+        g.recompute();
+    }
+    let [a, b] = two[..] else {
+        return false;
+    };
+    if g.combat.is_none() {
+        return false;
+    }
+    if attackers {
+        swap_blockers_of_attackers(g, a, b)
+    } else {
+        swap_blocked_attackers(g, a, b)
+    }
+}
+
+/// "If each of those creatures could be blocked by all creatures that the other is
+/// blocked by, each creature that's blocking exactly one of those attacking creatures
+/// stops blocking it and is blocking the other attacking creature." (General Jarkeld):
+/// whether each blocker could block the other attacker is judged as the effect happens,
+/// as Sorrow's Path's rulings say for its exchange: evasion, protection, restrictions and
+/// being tapped count (`could-block-judged-as-the-exchange-happens`).
+fn swap_blockers_of_attackers(g: &mut Game, a: ObjectId, b: ObjectId) -> bool {
+    if !g.is_attacking(a) || !g.is_attacking(b) {
+        return false;
+    }
+    let Some(cs) = g.combat.as_ref() else {
+        return false;
+    };
+    let (ba, bb) = (cs.blockers_of(a), cs.blockers_of(b));
+    if !bb.iter().all(|x| g.can_block(*x, a)) || !ba.iter().all(|x| g.can_block(*x, b)) {
+        return false;
+    }
+    let only_a: Vec<ObjectId> = ba.iter().copied().filter(|x| !bb.contains(x)).collect();
+    let only_b: Vec<ObjectId> = bb.iter().copied().filter(|x| !ba.contains(x)).collect();
+    let Some(cs) = g.combat.as_mut() else {
+        return false;
+    };
+    let swap = |v: &mut Vec<ObjectId>, from: ObjectId, to: ObjectId| {
+        for x in v.iter_mut() {
+            if *x == from {
+                *x = to;
+            }
+        }
+    };
+    for bl in cs.blockers.iter_mut() {
+        if only_a.contains(&bl.id) {
+            swap(&mut bl.blocking, a, b);
+        } else if only_b.contains(&bl.id) {
+            swap(&mut bl.blocking, b, a);
+        }
+    }
+    for at in cs.attackers.iter_mut() {
+        if at.id == a {
+            at.blockers.retain(|x| !only_a.contains(x));
+            at.blockers.extend(only_b.iter().copied());
+        } else if at.id == b {
+            at.blockers.retain(|x| !only_b.contains(x));
+            at.blockers.extend(only_a.iter().copied());
+        }
+    }
+    g.dirty = true;
+    true
+}
+
+/// "If each of those creatures could block all creatures that the other is blocking,
+/// remove both of them from combat. Each one then blocks all creatures the other was
+/// blocking." (Sorrow's Path; CR 506.4).
+fn swap_blocked_attackers(g: &mut Game, x: ObjectId, y: ObjectId) -> bool {
+    if !g.is_live(x) || !g.is_live(y) || !g.is_blocking(x) || !g.is_blocking(y) {
+        return false;
+    }
+    let (xs, ys) = (still_blocked_by(g, x), still_blocked_by(g, y));
+    if !could_block_all(g, x, &ys) || !could_block_all(g, y, &xs) {
+        return false;
+    }
+    remove_from_combat(g, x);
+    remove_from_combat(g, y);
+    for a in ys {
+        block_by_effect(g, x, a);
+    }
+    for a in xs {
+        block_by_effect(g, y, a);
+    }
+    true
+}
+
+/// [`Effect::ChooseAttackedBy`]: `chooser` chooses a player or planeswalker that creatures
+/// `attacker` controls are attacking (none if there's none).
+pub fn choose_attacked_by(
+    g: &mut Game,
+    attacker: PlayerId,
+    chooser: PlayerId,
+    source: Option<ObjectId>,
+) -> Vec<Entity> {
+    if g.dirty {
+        g.recompute();
+    }
+    let mut attacked: Vec<Entity> = Vec::new();
+    if let Some(cs) = &g.combat {
+        for a in &cs.attackers {
+            let ours = g.is_live(a.id) && g.obj(a.id).controller == attacker;
+            if let (true, Some(t)) = (ours, a.target) {
+                let player_or_pw = match t {
+                    Entity::Player(_) => true,
+                    Entity::Object(o) => g.obj(o).is(CardType::Planeswalker),
+                };
+                if player_or_pw && !attacked.contains(&t) {
+                    attacked.push(t);
+                }
+            }
+        }
+    }
+    if attacked.is_empty() {
+        return vec![];
+    }
+    g.ask_entities(chooser, source, "Choose what it attacks", attacked, 1, 1)
+}
+
+/// The blocks [`GameRule::BlockersByRandomPiles`] makes for the defending players `group`
+/// instead of a declaration (CR 509.1, 614.1): each one puts creatures they control into
+/// one pile per creature attacking them (a creature that can block more than one creature
+/// into up to that many piles), the piles are assigned to those attackers at random, and
+/// each creature in a pile that can block that pile's attacker blocks it.
+pub(crate) fn blocks_by_random_piles(
+    g: &mut Game,
+    group: &[PlayerId],
+    source: Option<ObjectId>,
+) -> Vec<(ObjectId, ObjectId)> {
+    let mut blocks = Vec::new();
+    for &p in group {
+        let attackers: Vec<ObjectId> = g
+            .combat
+            .as_ref()
+            .map(|c| {
+                c.attackers
+                    .iter()
+                    .filter(|a| a.defending_player == Some(p))
+                    .map(|a| a.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let k = attackers.len();
+        if k == 0 {
+            continue;
+        }
+        let creatures: Vec<ObjectId> = g
+            .permanents_controlled_by(p)
+            .into_iter()
+            .filter(|o| g.can_block_at_all(*o))
+            .collect();
+        let mut piles: Vec<Vec<ObjectId>> = vec![vec![]; k];
+        for c in creatures {
+            let most = g.max_blocks(c).map_or(k, |m| (m as usize).min(k));
+            for _ in 0..most {
+                let mut labels = vec!["No (more) piles".to_string()];
+                labels.extend((1..=k).map(|i| format!("Pile {i}")));
+                let prompt = format!("Put {} into a pile?", g.describe(c));
+                let i = g.ask_option(p, Some(c), &prompt, labels);
+                if i == 0 || i > k || piles[i - 1].contains(&c) {
+                    break;
+                }
+                piles[i - 1].push(c);
+            }
+        }
+        g.emit(Event::Custom {
+            name: crate::piles::GROUPED_INTO_PILES.into(),
+            player: Some(p),
+            obj: source,
+            amount: 0,
+        });
+        let mut order: Vec<usize> = (0..k).collect();
+        for i in (1..k).rev() {
+            let j = g.random_range(0, i as u32) as usize;
+            order.swap(i, j);
+        }
+        for (pile, &ai) in piles.iter().zip(&order) {
+            let a = attackers[ai];
+            for &c in pile {
+                if g.can_block(c, a) {
+                    blocks.push((c, a));
+                }
+            }
+        }
+    }
+    blocks
+}
+
+/// [`Effect::DealDamageDividedAmong`]: `source` deals `amount` damage divided as `chooser`
+/// chooses among `recipients` still on the battlefield (by default as evenly as possible,
+/// the remainder to the first ones: `default-division`). Whether any damage was dealt.
+pub fn deal_damage_divided_among(
+    g: &mut Game,
+    source: ObjectId,
+    amount: u32,
+    recipients: &[ObjectId],
+    chooser: PlayerId,
+) -> bool {
+    let on_bf = |g: &Game, o: ObjectId| g.is_live(o) && g.obj(o).zone == Zone::Battlefield;
+    let recipients: Vec<ObjectId> = recipients
+        .iter()
+        .copied()
+        .filter(|o| on_bf(g, *o))
+        .collect();
+    if amount == 0 || recipients.is_empty() || !on_bf(g, source) {
+        return false;
+    }
+    let n = recipients.len();
+    let default = {
+        let mut v = vec![amount / n as u32; n];
+        let rem = amount as usize - (amount as usize / n) * n;
+        for x in v.iter_mut().take(rem) {
+            *x += 1;
+        }
+        v
+    };
+    let split: Vec<u32> = match g.ask(
+        chooser,
+        Decision::Divide {
+            source,
+            total: amount,
+            recipients: recipients.iter().map(|w| Entity::Object(*w)).collect(),
+            min_each: 0,
+        },
+    ) {
+        Answer::Numbers(v)
+            if v.len() == n
+                && v.iter().all(|x| *x >= 0)
+                && v.iter().sum::<i64>() == amount as i64 =>
+        {
+            v.into_iter().map(|x| x as u32).collect()
+        }
+        _ => default,
+    };
+    let hits: Vec<(ObjectId, Entity, u32)> = recipients
+        .into_iter()
+        .zip(split)
+        .filter(|(_, k)| *k > 0)
+        .map(|(w, k)| (source, Entity::Object(w), k))
+        .collect();
+    if hits.is_empty() {
+        return false;
+    }
+    g.deal_damage_batch(hits, false);
+    true
+}
+
+/// [`Effect::LeftRightPiles`] (Raging River): each defending player (in APNAP order)
+/// divides the creatures without flying they control into a "left" and a "right" pile
+/// (CR 700.3); then the effect's controller chooses a label for each attacking creature
+/// they control, which can't be blocked this combat except by creatures with flying and
+/// the creatures in the pile with its label.
+pub fn left_right_piles(g: &mut Game, ctx: &mut Ctx) {
+    if g.dirty {
+        g.recompute();
+    }
+    let Some(cs) = g.combat.clone() else {
+        return;
+    };
+    let src = ctx.stack_obj.or(ctx.source);
+    let side = |g: &mut Game, p: PlayerId, o: ObjectId| -> usize {
+        let prompt = format!("{}: left or right?", g.describe(o));
+        g.ask_option(p, src, &prompt, vec!["Left".into(), "Right".into()])
+            .min(1)
+    };
+    let mut piles: [Vec<ObjectId>; 2] = [vec![], vec![]];
+    for p in g.apnap() {
+        if !cs.defending_players.contains(&p) {
+            continue;
+        }
+        let ground: Vec<ObjectId> = g
+            .permanents_controlled_by(p)
+            .into_iter()
+            .filter(|o| g.obj(*o).is_creature() && !g.obj(*o).has_keyword(KeywordKind::Flying))
+            .collect();
+        for c in ground {
+            let i = side(g, p, c);
+            piles[i].push(c);
+        }
+        g.emit(Event::Custom {
+            name: crate::piles::GROUPED_INTO_PILES.into(),
+            player: Some(p),
+            obj: src,
+            amount: 0,
+        });
+    }
+    let you = ctx.controller;
+    let attackers: Vec<ObjectId> = cs
+        .attackers
+        .iter()
+        .map(|a| a.id)
+        .filter(|a| g.is_live(*a) && g.obj(*a).controller == you)
+        .collect();
+    for a in attackers {
+        let i = side(g, you, a);
+        let blocker = Filter::not(Filter::Or(vec![
+            Filter::HasKeyword(KeywordKind::Flying),
+            Filter::Objects(piles[i].clone()),
+        ]));
+        g.exec(
+            &Effect::AddRestriction {
+                restriction: Restriction::CantBeBlockedBy {
+                    attacker: Filter::Objects(vec![a]),
+                    blocker,
+                },
+                duration: Duration::EndOfCombat,
+            },
+            ctx,
+        );
     }
 }

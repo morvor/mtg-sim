@@ -244,3 +244,35 @@ pub fn damage_event_gains(
     out.retain(|(p, n)| *n > 0 && g.player(*p).in_game() && !g.cant_gain_life(*p));
     out
 }
+
+/// Whether a cost's life payments can all be made, one after another (CR 119.4, 601.2h:
+/// partial payments aren't allowed): a cost with several ("Rather than pay {2} for each
+/// previous time ..., pay 2 life that many times.", Liesa, Shroud of Dusk; register
+/// `commander-tax-in-life-separate-payments`) can be paid only if each payment can be made
+/// from the life total the earlier ones left, with what replaces paying life ("exile that
+/// many cards from the top of your library instead", Ashiok, Wicked Manipulator) applied to
+/// them as they would be. Each payment on its own is checked with the cost's other parts.
+pub fn life_payments_payable(
+    g: &Game,
+    p: PlayerId,
+    cost: &crate::ability::Cost,
+    ctx: &crate::eval::Ctx,
+) -> bool {
+    let amounts: Vec<u32> = cost
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            crate::ability::CostPart::PayLife(v) => Some(g.eval_value(v, ctx).max(0) as u32),
+            _ => None,
+        })
+        .filter(|n| *n > 0)
+        .collect();
+    if amounts.len() < 2 {
+        return true;
+    }
+    // Paid in a copy of the game, which is then dropped.
+    let mut sim = g.clone();
+    amounts
+        .into_iter()
+        .all(|n| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n))
+}

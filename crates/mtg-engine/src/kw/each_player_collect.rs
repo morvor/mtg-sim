@@ -5,7 +5,7 @@
 //! single move afterwards moves (compiled in `oracle/patterns/player_subjects.rs`).
 
 use super::{KeywordRegistration, KeywordRules};
-use crate::ability::{vars, Var};
+use crate::ability::{vars, Destination, Sel, Var, ZoneKind};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
@@ -48,6 +48,19 @@ impl KeywordRules for EachPlayerCollect {
         ctx.vars.insert(COLLECTED_BY, by);
         true
     }
+}
+
+/// A player's choice of one card to put onto the battlefield ([`PICK`]): an Aura with
+/// nothing it could legally enchant can't be chosen (CR 303.4g; Thieves' Auction ruling:
+/// "you can't choose to put it onto the battlefield at all"), as for a choice made by the
+/// move itself (`attach::only_enterable`). The card enters under the chooser's control.
+/// `None` for other stores.
+pub fn narrow_pick(g: &mut Game, var: Var, sel: &Sel, ctx: &Ctx) -> Option<Sel> {
+    if var != PICK {
+        return None;
+    }
+    let to = Destination::zone(ZoneKind::Battlefield);
+    Some(crate::attach::only_enterable(g, sel, &to, ctx))
 }
 
 /// The player who chose `obj` in the current collection, if it is one of [`COLLECTED`].

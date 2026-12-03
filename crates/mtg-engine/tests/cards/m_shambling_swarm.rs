@@ -1,4 +1,4 @@
-//! Shambling Swarm (hand-written, `src/cards/shambling_swarm.rs`).
+//! Shambling Swarm (formerly hand-written; compiled by `src/oracle/patterns/results_5.rs` and `src/kw/counters_put_this_way.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

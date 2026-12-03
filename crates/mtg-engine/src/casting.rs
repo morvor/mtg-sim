@@ -652,7 +652,7 @@ impl Game {
                 .rule_effects
                 .iter()
                 .any(|e| check(&e.restriction, e.source, e.controller))
-            || crate::kw::land_play_prohibited(self, p, card)
+            || crate::cast_rules::revealed_and_unplayable(self, card)
     }
 
     /// Characteristics of the face a card would be played with as a land.
@@ -1168,13 +1168,13 @@ impl Game {
         );
         let mut cost = self.base_total_cost(p, card, &chars, opt, 0);
         crate::cost_rules::spend_any_type(self, p, card, &mut cost);
-        crate::permissions::spend_terms(opt.permission.as_ref(), &mut cost);
+        crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
         let mana_cost = opt
             .alt_cost
             .is_none()
             .then_some(chars.mana_cost.as_ref())
             .flatten();
-        crate::kw::spend_permission(self, p, card, mana_cost, &mut cost);
+        crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
         crate::kw::payable_otherwise(self, p, card, &chars, &opt.method, &mut cost);
         self.can_pay_spell_cost_with_terms(p, &cost, card, &chars, opt.permission.as_ref())
     }
@@ -1379,6 +1379,10 @@ impl Game {
         }
         // Rules keywords define (e.g. aftermath, CR 702.127a).
         if crate::kw::cast_prohibited(self, p, card, chars) {
+            return true;
+        }
+        // Rule-modifying effects about casting (`cast_rules`).
+        if crate::cast_rules::cast_prohibited(self, p, card, chars) {
             return true;
         }
         let spells_cast = self
@@ -1916,6 +1920,7 @@ impl Game {
         self.recompute();
         self.keep_granted_casting_keyword(card, id, &opt.method, inset_keyword);
         let chars = self.obj(id).chars.clone();
+        cast_info.announced_colors = Some(chars.colors);
 
         // 601.2b: optional additional costs (kicker etc.) and X.
         let mut extra = Cost::free();
@@ -2321,14 +2326,14 @@ impl Game {
         // CR 118.14: mana of any type may be spent to cast it; or mana as though it were
         // mana of any color, as the permission it's cast with allows (CR 609.4b).
         crate::cost_rules::spend_any_type(self, p, id, &mut total);
-        crate::permissions::spend_terms(opt.permission.as_ref(), &mut total);
+        crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut total);
         // Permissions the player may choose to use for this spell (CR 609.4b).
         let mana_cost = opt
             .alt_cost
             .is_none()
             .then_some(chars.mana_cost.clone())
             .flatten();
-        crate::kw::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
+        crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
@@ -2573,12 +2578,16 @@ impl Game {
         if tax > 0 {
             if let Some(life) = crate::game_rules::commander_tax_in_life(self, card) {
                 // "Rather than pay {2} for each previous time ..., pay 2 life that many
-                // times."
+                // times.": that many payments of 2 life, each its own (what replaces or
+                // triggers on paying life sees each one).
                 add_cost(
                     &mut cost,
                     &Cost {
                         mana: None,
-                        parts: vec![CostPart::PayLife(Value::Const((tax / 2 * life) as i32))],
+                        parts: vec![
+                            CostPart::PayLife(Value::Const(life as i32));
+                            (tax / 2) as usize
+                        ],
                     },
                 );
             } else {
@@ -2756,6 +2765,15 @@ impl Game {
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
         // Changes applied after all others (e.g. a minimum total cost).
         crate::kw::global_spell_cost(self, p, card, &mut cost);
+        // A minimum total cost, after all of them (CR 601.2f).
+        crate::cast_rules::raise_to_minimum(
+            self,
+            p,
+            card,
+            chars,
+            matches!(opt.method, CastMethod::FaceDown(_)),
+            &mut cost,
+        );
         (cost, x_left)
     }
 
@@ -2806,7 +2824,7 @@ impl Game {
             && !act.only_opponents
             && !(act.is_mana_ability
                 && o.zone == Zone::Battlefield
-                && crate::kw::may_activate_others_mana_ability(self, p, src, a))
+                && crate::cast_rules::may_activate_others_mana_ability(self, p, src, a))
         {
             return false;
         }
@@ -2974,7 +2992,7 @@ impl Game {
         let chars = o.chars.clone();
         let payable_at = |x: i32, pay_ctx: &Ctx| {
             let mut cost = self.ability_total_cost_with(p, src, a, act, None, x as u32, None);
-            crate::kw::activation_payable_otherwise(self, p, src, a, &mut cost);
+            crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut cost);
             self.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, pay_ctx)
                 // CR 118.9: or an alternative cost it could be activated for.
                 || crate::activation_costs::alternative_costs(self, p, src, a, act)
@@ -3148,7 +3166,7 @@ impl Game {
         // Keyword rules that change the cost (power-up, CR 702.193a).
         crate::kw::activation_cost(self, p, src, a, &mut cost);
         if any_type {
-            crate::cost_rules::pay_with_any_mana(&mut cost, true);
+            crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
         }
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
         // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
@@ -3456,7 +3474,9 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
-        crate::kw::pay_activation_otherwise(self, p, src, a, &mut cost);
+        // (What the costs tap: `TurnHistory::tapped_for_costs`, below.)
+        let untapped_before = untapped.clone();
+        crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
         // rulings), as for convoke (`Game::paid_otherwise`).
@@ -3519,6 +3539,19 @@ impl Game {
             ctx.nums.insert(*k, *v);
         }
         ctx.nums.insert(vars::USER + 90, paid.objects.len() as i64);
+        // "tapped this turn to pay for its abilities" (`Filter::TappedToPayForAbilitiesOf`):
+        // the permanents the costs tapped, not those a cost used otherwise (a counter
+        // removed from a tapped creature) nor the sources of mana abilities activated to
+        // pay them.
+        for o in paid.objects.iter().chain(&paid_otherwise) {
+            if untapped_before.contains(o)
+                && self.is_in_zone(*o, Zone::Battlefield)
+                && self.obj(*o).tapped
+                && !self.history.tapped_for_costs.contains(&(src, *o))
+            {
+                self.history.tapped_for_costs.push((src, *o));
+            }
+        }
         if !paid.objects.is_empty() {
             ctx.vars.insert(
                 vars::USER + 91,
@@ -3786,6 +3819,10 @@ impl Game {
             }
         }
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
+            return false;
+        }
+        // Several life payments: each from what the earlier ones left (CR 119.4).
+        if !crate::life_totals::life_payments_payable(self, p, cost, ctx) {
             return false;
         }
         if let Some(m) = &cost.mana {
