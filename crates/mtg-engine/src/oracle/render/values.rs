@@ -868,6 +868,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_condition(c) {
             return s;
         }
+        if let Some(s) = self.combat_procedure_condition(c) {
+            return s;
+        }
         if let Some(s) = self.all_actions_done(c) {
             return s;
         }
@@ -2496,6 +2499,7 @@ impl Renderer<'_> {
         match d {
             Duration::EndOfTurn => "until end of turn".into(),
             Duration::EndOfCombat => "until end of combat".into(),
+            Duration::ThisTurnAndNextTurn => "this turn and next turn".into(),
             Duration::UntilEndOfTurnOrRoll(n) => {
                 format!("until end of turn, or until any player rolls a {n}, whichever comes first")
             }

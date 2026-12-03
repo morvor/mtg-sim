@@ -1,4 +1,4 @@
-//! Butcher Orgg (hand-written, `src/cards/butcher_orgg.rs`).
+//! Butcher Orgg (compiled: `GameRule::AssignsCombatDamageAmong`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -44,4 +44,51 @@ fn declining_assigns_normally() {
     t.attack(&[(orgg, Entity::Player(P1))], &[(giant, orgg)]);
     assert_eq!(t.life(P1), 20);
     assert!(!t.on_battlefield(giant));
+}
+
+#[test]
+fn blocked_with_its_blockers_gone_it_assigns_nothing() {
+    cr!("510.1c");
+    ruling!(
+        "Butcher Orgg",
+        "If it is blocked but then all of its blockers are removed before combat damage is assigned"
+    );
+    let mut t = TestGame::new(2);
+    let orgg = t.battlefield(P0, "Butcher Orgg");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![6, 0]));
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(orgg, Entity::Player(P1))]),
+    );
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, orgg)]));
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.g.destroy(giant, None);
+    t.settle();
+    t.advance_to(P0, Step::EndOfCombat);
+    assert!(!t.on_battlefield(giant));
+    assert_eq!(t.life(P1), 20);
+}
+
+#[test]
+fn it_can_divide_its_damage_among_several_creatures() {
+    cr!("510.1b");
+    ruling!(
+        "Butcher Orgg",
+        "you must choose at least one creature or the defending player"
+    );
+    let mut t = TestGame::new(2);
+    let orgg = t.battlefield(P0, "Butcher Orgg");
+    let b1 = t.battlefield(P1, "Grizzly Bears");
+    let b2 = t.battlefield(P1, "Grizzly Bears");
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 2, 2]));
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(orgg, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 18);
+    assert!(!t.on_battlefield(b1));
+    assert!(!t.on_battlefield(b2));
 }

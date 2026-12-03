@@ -70,7 +70,9 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::DamageLeavesOneLoyalty(x)
         | GameRule::AdaptsAsThoughNoCounters(x)
         | GameRule::ExtraLoyaltyActivation(x)
-        | GameRule::NegativePowerAssignsAsPositive(x) => f(x),
+        | GameRule::NegativePowerAssignsAsPositive(x)
+        | GameRule::AssignsCombatDamageOf(x)
+        | GameRule::AssignsCombatDamageAmong { what: x, .. } => f(x),
         GameRule::CantBeCounteredBy { what, by } => {
             f(what);
             f(by);
@@ -417,4 +419,31 @@ pub fn resolves_despite_illegal_targets(body: &Body) -> bool {
         }
     }
     marked(&body.effect)
+}
+
+/// The player who assigns the combat damage of the attacking creature `attacker` rather
+/// than its controller ([`GameRule::AssignsCombatDamageOf`]; CR 702.22j's way, an exception
+/// to CR 510.1c), if one does: the latest such rule's player.
+pub fn combat_damage_assigner(g: &Game, attacker: ObjectId) -> Option<PlayerId> {
+    active(g)
+        .filter(|r| {
+            matches!(&r.rule, GameRule::AssignsCombatDamageOf(f) if g.matches(attacker, f, &r.ctx()))
+        })
+        .last()
+        .map(|r| r.player)
+}
+
+/// Another way the attacking creature `attacker` may assign its combat damage
+/// ([`GameRule::AssignsCombatDamageAmong`]): (`player`, `divided`, `unblocked_only`) of the
+/// first rule that applies to it.
+pub fn assigns_combat_damage_among(g: &Game, attacker: ObjectId) -> Option<(bool, bool, bool)> {
+    active(g).find_map(|r| match &r.rule {
+        GameRule::AssignsCombatDamageAmong {
+            what,
+            player,
+            divided,
+            unblocked_only,
+        } if g.matches(attacker, what, &r.ctx()) => Some((*player, *divided, *unblocked_only)),
+        _ => None,
+    })
 }

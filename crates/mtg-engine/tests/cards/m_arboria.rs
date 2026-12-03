@@ -1,4 +1,5 @@
-//! Arboria (hand-written, `src/cards/arboria.rs`).
+//! Arboria (compiled: `Restriction::CantAttackPlayer` for players who did nothing during
+//! their last turn, `TriggerCond::PutOntoBattlefield`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -57,4 +58,64 @@ fn playing_a_land_counts() {
     t.advance_to(P1, Step::BeginningOfCombat);
     t.attack(&[(b, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn planeswalkers_can_still_be_attacked() {
+    cr!("508.1c", "506.2");
+    ruling!(
+        "Arboria",
+        "Arboria doesn’t stop creatures from attacking planeswalkers"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Arboria");
+    let jace = t.battlefield(P0, "Jace Beleren");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Object(jace))], &[]);
+    assert_eq!(t.obj_now(jace).loyalty(), 1);
+}
+
+#[test]
+fn a_permanent_put_onto_the_battlefield_by_an_effect_counts() {
+    cr!("508.1c");
+    ruling!(
+        "Arboria",
+        "It’s unusual for an ability to care who put a permanent onto the battlefield"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Arboria");
+    let scout = t.battlefield(P0, "Sakura-Tribe Scout");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
+    // "{T}: You may put a land card from your hand onto the battlefield." (no spell cast,
+    // no land played).
+    let forest = t.hand(P0, "Forest");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(forest)]);
+    t.activate(P0, scout, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(!t.in_hand(P0, "Forest"));
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn a_token_doesnt_count() {
+    cr!("508.1c", "111.1");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Arboria");
+    // "At the beginning of your upkeep, you lose 1 life and create a 1/1 ... token".
+    t.battlefield(P0, "Bitterblossom");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.life(P0), 19);
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 19);
 }

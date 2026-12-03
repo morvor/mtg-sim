@@ -1676,6 +1676,13 @@ pub fn declare_attackers_step(g: &mut Game) {
     g.recompute();
     let ap = g.turn.active;
     let options = attack_options(g);
+    // The creatures that could be declared as attackers ("except for creatures that
+    // couldn't attack", Season of the Witch's rulings).
+    for (c, targets) in &options {
+        if !targets.is_empty() && !g.history.could_attack.contains(c) {
+            g.history.could_attack.push(*c);
+        }
+    }
     let reqs = attack_requirements(g);
     let (max, best) = best_attack(g, &options, &reqs);
     // "You choose which creatures attack this turn" (Master Warcraft).
@@ -3120,7 +3127,7 @@ fn assign_attacker_damage(
             .iter()
             .any(|b| g.is_live(*b) && g.obj(*b).zone == Zone::Battlefield && g.is_blocking(*b));
     if !blockers_gone {
-        if let Some(v) = crate::kw::assign_combat_damage(g, id, power) {
+        if let Some(v) = assign_among(g, ai, power) {
             return (v, false);
         }
     }
@@ -3289,6 +3296,85 @@ fn assign_attacker_damage(
         spill_at_least,
         target,
         spill,
+    )
+}
+
+/// "If ~ is unblocked, you may have it assign its combat damage to a creature defending
+/// player controls", "You may assign ~'s combat damage divided as you choose among
+/// defending player and/or any number of creatures they control"
+/// ([`GameRule::AssignsCombatDamageAmong`], an exception to CR 510.1b–c): the assignment,
+/// if the choice is made. The player who assigns its combat damage makes it (Defensive
+/// Formation's ruling); by default it isn't (`default-alternative-damage-assignment-declined`).
+fn assign_among(g: &mut Game, ai: &AttackerInfo, power: u32) -> Option<Vec<(ObjectId, Entity, u32)>> {
+    let id = ai.id;
+    let (player, divided, unblocked_only) = crate::game_rules::assigns_combat_damage_among(g, id)?;
+    if unblocked_only && ai.blocked {
+        return None;
+    }
+    let dp = ai.defending_player?;
+    let creatures: Vec<ObjectId> = g
+        .permanents_controlled_by(dp)
+        .into_iter()
+        .filter(|o| g.obj(*o).is_creature())
+        .collect();
+    let mut recipients: Vec<Entity> = Vec::new();
+    if player && g.valid_damage_recipient(Entity::Player(dp)) {
+        recipients.push(Entity::Player(dp));
+    }
+    recipients.extend(creatures.iter().map(|c| Entity::Object(*c)));
+    if recipients.is_empty() {
+        return None;
+    }
+    let chooser = crate::kw::combat_damage_assigner(g, id).unwrap_or(g.obj(id).controller);
+    let prompt = if divided {
+        "Divide its combat damage among defending player and their creatures?"
+    } else {
+        "Assign its combat damage to a creature defending player controls?"
+    };
+    if !g.ask_yes_no(chooser, Some(id), prompt, false) {
+        return None;
+    }
+    if !divided {
+        let c = g
+            .ask_objects(chooser, Some(id), "Choose the creature", creatures.clone(), 1, 1)
+            .first()
+            .copied()
+            .filter(|c| creatures.contains(c))
+            .unwrap_or(creatures[0]);
+        return Some(vec![(id, Entity::Object(c), power)]);
+    }
+    let n = recipients.len();
+    let ans = g.ask(
+        chooser,
+        Decision::AssignCombatDamage {
+            creature: id,
+            amount: power,
+            recipients: recipients.clone(),
+            lethal: vec![0; n],
+            trample: false,
+            lethal_counting_later: None,
+        },
+    );
+    // By default, all of it to the first recipient (the player).
+    let split: Vec<u32> = match ans {
+        Answer::Numbers(v)
+            if v.len() == n && v.iter().all(|x| *x >= 0) && v.iter().sum::<i64>() == power as i64 =>
+        {
+            v.into_iter().map(|x| x as u32).collect()
+        }
+        _ => {
+            let mut d = vec![0; n];
+            d[0] = power;
+            d
+        }
+    };
+    Some(
+        recipients
+            .into_iter()
+            .zip(split)
+            .filter(|(_, k)| *k > 0)
+            .map(|(r, k)| (id, r, k))
+            .collect(),
     )
 }
 
@@ -4195,6 +4281,30 @@ pub fn combat_trigger_matches(
             };
             Some(v)
         }
+        // "Whenever ~ and another creature attack different players": attacking a
+        // planeswalker or battle isn't attacking a player (CR 506.2; Canal Courier's
+        // ruling).
+        (TriggerCond::AttackDifferentPlayers { what, other }, Event::AttackersDeclared { attackers, .. }) => Some(
+            attackers
+                .iter()
+                .filter(|(a, t)| {
+                    let Entity::Player(p) = t else {
+                        return false;
+                    };
+                    g.matches(*a, what, ctx)
+                        && attackers.iter().any(|(b, u)| {
+                            b != a
+                                && matches!(u, Entity::Player(q) if q != p)
+                                && g.matches(*b, other, ctx)
+                        })
+                })
+                .map(|(a, t)| EventInfo {
+                    object: Some(*a),
+                    player: t.player(),
+                    ..Default::default()
+                })
+                .collect(),
+        ),
         (TriggerCond::AttacksPlayerAlone(f), Event::AttackersDeclared { attackers, .. }) => Some(
             attackers
                 .iter()

@@ -138,6 +138,18 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Code: `crates/mtg-engine/src/combat.rs` (`TrampleShape::default_assignment`, `AssignCombatDamage`).
 - Tests: `tests/cr/interp_decision_defaults.rs` (`default_combat_damage_assignment_is_lethal_in_order_then_the_rest_through`).
 
+## default-alternative-damage-assignment-declined: A default answer declines an optional other way of assigning combat damage; a default division of it gives it all to the first recipient
+- Kind: policy
+- Status: decided
+- Rules: 510.1a "Each attacking creature and each blocking creature assigns combat damage equal to its power. ..." / 510.1b "An unblocked creature assigns its combat damage to the player, planeswalker, or battle it’s attacking. ..." / 510.1c "A blocked creature assigns its combat damage to the creatures blocking it. ..." / Cunning Giant: "If this creature is unblocked, you may have it assign its combat damage to a creature defending player controls." / Butcher Orgg: "You may assign this creature's combat damage divided as you choose among defending player and/or any number of creatures they control." / Thorn Elemental: "You may have this creature assign its combat damage as though it weren't blocked."
+- Question: When the player who assigns a creature's combat damage may have it assign that damage another way ("you may have it assign its combat damage to a creature defending player controls", "you may assign ~'s combat damage divided as you choose among defending player and/or any number of creatures they control", "as though it weren't blocked") and their agent doesn't answer, is the other way used? And how is a divided assignment split by default?
+- Decision: Decided by the worker of item compile-manual-combat (Dec 3) as it compiled Cunning Giant and Butcher Orgg (`GameRule::AssignsCombatDamageAmong`), keeping the default their hand-written abilities had and the one Thorn Elemental's choice already had. No: the creature assigns its combat damage the usual way (510.1b–c). When the other way is chosen without a valid choice of where the damage goes, all of it goes to the first recipient offered (the defending player, for "divided as you choose among defending player and/or ..."; the first creature offered, for "to a creature defending player controls").
+- Alternatives: Yes, as `default-yes-no` does for an optional instruction that offers something at no cost: the damage would leave its usual recipient by default (a blocked Butcher Orgg's damage to the player, an unblocked Cunning Giant's to a creature).
+- Why: The other way isn't an extra thing the creature does but a different assignment of the same damage; the rules' usual assignment is the least commitment, as `default-damage-assignment` keeps the rules' order.
+- Affects: Cunning Giant, Butcher Orgg, Thorn Elemental and the other "may assign ... as though it weren't blocked" rules (`Restriction::AssignAsThoughUnblocked { may: true }`).
+- Code: `crates/mtg-engine/src/combat.rs` (`assign_among`); `crates/mtg-engine/src/kw/assign_as_though_unblocked.rs`.
+- Tests: `tests/cards/m_cunning_giant.rs` (`by_default_it_assigns_its_damage_to_the_player`).
+
 ## default-scry-surveil: Default scry and surveil keep every card on top in its order
 - Kind: policy
 - Status: decided

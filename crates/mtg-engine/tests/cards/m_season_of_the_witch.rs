@@ -1,4 +1,4 @@
-//! Season of the Witch (hand-written, `src/cards/season_of_the_witch.rs`).
+//! Season of the Witch (compiled: `Filter::CouldAttackThisTurn`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -6,6 +6,7 @@ use mtg_engine::*;
 
 #[test]
 fn destroys_creatures_that_could_have_attacked_but_didnt() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     cr!("508.1a", "603.2");
     ruling!("Season of the Witch", "could have been declared as an attacker during that turn");
     let mut t = TestGame::new(2);
@@ -42,6 +43,7 @@ fn tapped_creatures_survive() {
 
 #[test]
 fn creatures_that_arrived_after_attackers_were_declared_survive() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
     cr!("508.1a");
     ruling!("Season of the Witch", "A creature won’t be destroyed if it was unable to attack that turn");
     let mut t = TestGame::new(2);
@@ -53,4 +55,23 @@ fn creatures_that_arrived_after_attackers_were_declared_survive() {
     t.resolve_all();
     assert!(!t.on_battlefield(idle));
     assert!(t.on_battlefield(late));
+}
+
+#[test]
+fn it_triggers_at_each_end_step_for_the_active_players_creatures() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    cr!("508.1a", "603.2");
+    ruling!(
+        "Season of the Witch",
+        "At the beginning of every end step, regardless of whose turn it is"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    let mine = t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P0, Step::End);
+    t.advance_to(P1, Step::End);
+    t.resolve_all();
+    assert!(!t.on_battlefield(theirs), "could attack during P1's turn and didn't");
+    assert!(t.on_battlefield(mine), "couldn't attack during P1's turn");
 }

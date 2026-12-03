@@ -73,6 +73,7 @@ mod results_5;
 mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
+mod combat_procedures;
 mod statics;
 mod tail_filters;
 mod tail_parts;

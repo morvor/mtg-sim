@@ -1,4 +1,5 @@
-//! Suppressor Skyguard (hand-written, `src/cards/suppressor_skyguard.rs`).
+//! Suppressor Skyguard (compiled: an intervening "if" about the attacking player's other
+//! opponents, `combat_procedures::another_opponent_not_attacked`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -28,7 +29,6 @@ fn no_prevention_if_every_opponent_is_attacked() {
     );
     assert_eq!(t.life(P1), 18);
     assert_eq!(t.life(P2), 18);
-    let _ = Step::End;
 }
 
 #[test]
@@ -39,4 +39,37 @@ fn two_players_no_other_opponent() {
     let bear = t.battlefield(P0, "Grizzly Bears");
     t.attack(&[(bear, Entity::Player(P1))], &[]);
     assert_eq!(t.life(P1), 18);
+}
+
+#[test]
+fn attacking_the_other_opponents_planeswalker_doesnt_count() {
+    cr!("603.4", "506.2");
+    ruling!(
+        "Suppressor Skyguard",
+        "It doesn’t matter if that player is also attacking any planeswalkers those opponents control"
+    );
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, "Suppressor Skyguard");
+    let jace = t.battlefield(P2, "Jace Beleren");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    let ogre = t.battlefield(P0, "Gray Ogre");
+    t.attack(
+        &[(bear, Entity::Player(P1)), (ogre, Entity::Object(jace))],
+        &[],
+    );
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.obj_now(jace).loyalty(), 1);
+}
+
+#[test]
+fn the_prevention_lasts_this_combat() {
+    cr!("615.1a", "611.2a");
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, "Suppressor Skyguard");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    t.attack(&[(bear, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    // "this combat": the prevention effect ends with the combat phase, not the turn.
+    t.advance_to(P0, Step::PostcombatMain);
+    assert!(t.g.replacements.is_empty());
 }

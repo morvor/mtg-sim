@@ -1768,6 +1768,10 @@ pub enum Filter {
     DiedThisTurn,
     /// Attacked this turn.
     AttackedThisTurn,
+    /// Could have been declared as an attacker during this turn's declare attackers step
+    /// (any of them): "creatures that couldn't attack" are the others (Season of the
+    /// Witch; recorded as each declare attackers step begins, `combat.rs`).
+    CouldAttackThisTurn,
     /// Was declared as an attacker in the current combat (CR 508.1): "creatures that
     /// player controls that didn't attack" as attackers are declared.
     AttackedThisCombat,
@@ -2396,6 +2400,10 @@ pub enum Duration {
     /// Tower): it also ends as soon as any player's die roll has that result (CR 611.2b,
     /// 706.2; see `dice::roll_dice`).
     UntilEndOfTurnOrRoll(u32),
+    /// "this turn and next turn" (Peace Talks): this turn and the next turn, whoever's it
+    /// is (Peace Talks' rulings); it becomes [`Duration::EndOfTurn`] as the next turn
+    /// begins (`turn.rs`).
+    ThisTurnAndNextTurn,
 }
 
 /// Which part of a player's next turn an [`Effect::DuringNext`] effect applies during.
@@ -3602,6 +3610,9 @@ pub enum TargetRestriction {
     /// sources match the filter ("black or red spells your opponents control",
     /// "abilities your opponents control").
     OpponentsSources(Filter),
+    /// "spells or activated abilities": any spell or activated ability, not triggered
+    /// abilities (CR 113.3b-c).
+    SpellsOrActivatedAbilities,
 }
 
 /// Cost modification static effects (CR 601.2f).
@@ -4101,6 +4112,27 @@ pub enum GameRule {
     /// all of whose target slots, in all its modes, can target only such objects can't
     /// target them (CR 115.1, 601.2c).
     CantBeTargetedByOnly { what: Filter, only: Filter },
+    /// "Rather than the attacking player, you assign the combat damage of each creature
+    /// attacking you. You can divide that creature's combat damage as you choose among any
+    /// of the creatures blocking it." (Defensive Formation): the rule's player assigns the
+    /// combat damage of the attacking creatures matching the filter, dividing it freely
+    /// among their blockers, as the defending player does against banding (CR 702.22j, an
+    /// exception to CR 510.1c), and makes every choice of how it's assigned (trample,
+    /// other ways to assign it).
+    AssignsCombatDamageOf(Filter),
+    /// "If ~ is unblocked, you may have it assign its combat damage to a creature defending
+    /// player controls" (Cunning Giant: `unblocked_only`, one creature), "You may assign
+    /// ~'s combat damage divided as you choose among defending player and/or any number of
+    /// creatures they control" (Butcher Orgg: `player`, `divided`): attacking creatures
+    /// matching `what` may assign their combat damage that way instead (an exception to CR
+    /// 510.1b–c), the choice made as combat damage is assigned. A blocked creature whose
+    /// blockers are all gone assigns none (CR 510.1c; Butcher Orgg's ruling).
+    AssignsCombatDamageAmong {
+        what: Filter,
+        player: bool,
+        divided: bool,
+        unblocked_only: bool,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4476,6 +4508,21 @@ pub enum TriggerCond {
     AttacksAlone(Filter),
     /// "Whenever [filter] attacks a player alone" (CR 506.6).
     AttacksPlayerAlone(Filter),
+    /// "Whenever ~ and another creature attack different players" (Canal Courier): a
+    /// creature matching `what` attacks a player and another creature matching `other`
+    /// attacks a different player (CR 508.3; attacking a planeswalker or battle isn't
+    /// attacking a player, CR 506.2). Event object = the creature matching `what`.
+    AttackDifferentPlayers {
+        what: Filter,
+        other: Filter,
+    },
+    /// "Whenever [player] puts [a nontoken permanent] onto the battlefield": the player
+    /// who put it there (who cast it, played it, or whose effect put it there), whoever
+    /// controls it (Arboria's ruling).
+    PutOntoBattlefield {
+        who: PlayerRel,
+        what: Filter,
+    },
     /// "Whenever [attacker] attacks [you / a planeswalker you control / ...]" (CR 508.3a).
     AttacksRecipient {
         attacker: Filter,

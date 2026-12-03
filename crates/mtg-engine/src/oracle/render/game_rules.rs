@@ -155,6 +155,35 @@ impl Renderer<'_> {
                     "{s} can't be the target of spells that can target only {o} or of abilities that can target only {o}"
                 )
             }
+            GameRule::AssignsCombatDamageOf(f) => {
+                let n = self.noun(f, Num::One);
+                format!(
+                    "rather than the attacking player, you assign the combat damage of each {n}. You can divide that creature's combat damage as you choose among any of the creatures blocking it"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: false,
+                divided: false,
+                unblocked_only: true,
+            } => {
+                let me = self.me();
+                format!(
+                    "if {me} is unblocked, you may have it assign its combat damage to a creature defending player controls"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: true,
+                divided: true,
+                unblocked_only: false,
+            } => {
+                let me = self.me();
+                format!(
+                    "you may assign {me}'s combat damage divided as you choose among defending player and/or any number of creatures they control"
+                )
+            }
+            r @ GameRule::AssignsCombatDamageAmong { .. } => self.gap(format!("{r:?}")),
         }
     }
 

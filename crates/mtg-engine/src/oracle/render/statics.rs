@@ -2294,6 +2294,15 @@ impl Renderer<'_> {
                 battles,
             } => {
                 let a = subj(self, attackers);
+                // "Creatures can't attack a player unless that player cast a spell ...
+                // during their last turn."
+                if let (PlayerFilter::Not(inner), false, false) = (defender, *planeswalkers, *battles) {
+                    if let PlayerFilter::History(c) = inner.as_ref() {
+                        if let Some(d) = self.did_during_their_last_turn(c) {
+                            return format!("{a} can't attack a player unless that player {d}");
+                        }
+                    }
+                }
                 // "~ can't attack unless defending player controls an Island".
                 if let (PlayerFilter::Not(inner), true) = (defender, *planeswalkers) {
                     // "~ can't attack unless you control more creatures than defending
@@ -3166,6 +3175,7 @@ impl Renderer<'_> {
         match by {
             TargetRestriction::Opponents => "spells or abilities your opponents control".into(),
             TargetRestriction::Any => "spells or abilities".into(),
+            TargetRestriction::SpellsOrActivatedAbilities => "spells or activated abilities".into(),
             TargetRestriction::Sources(f) => {
                 let n = self.noun(f, Num::Many);
                 if n.contains("spell") || n.contains("abilit") {

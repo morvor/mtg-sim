@@ -871,6 +871,7 @@ impl Game {
                     Entity::Player(p) => p == o.owner,
                     Entity::Object(x) => *permanents && self.obj(x).controller == o.owner,
                 }),
+            Filter::CouldAttackThisTurn => self.history.could_attack.contains(&id),
             Filter::BandedWith(sel) => self
                 .eval_sel_objects(sel, ctx)
                 .into_iter()

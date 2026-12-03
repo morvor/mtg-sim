@@ -830,6 +830,19 @@ impl Renderer<'_> {
             }
             TriggerCond::AttacksAlone(f) => Ev::new(obj(self, f), "attacks alone"),
             TriggerCond::AttacksPlayerAlone(f) => Ev::new(obj(self, f), "attacks a player alone"),
+            // "Whenever ~ and another creature attack different players".
+            TriggerCond::AttackDifferentPlayers { what, other } => {
+                let w = obj(self, what);
+                let o = self.noun(other, Num::One);
+                Ev::new(format!("{w} and another {o}"), "attack different players")
+            }
+            // "Whenever a player puts a nontoken permanent onto the battlefield".
+            TriggerCond::PutOntoBattlefield { who, what } => {
+                let w = self.rel_subject(*who);
+                let n = self.noun_det(what, Det::A);
+                let verb = if matches!(who, PlayerRel::You) { "put" } else { "puts" };
+                Ev::new(w, format!("{verb} {n} onto the battlefield"))
+            }
             TriggerCond::AttacksRecipient {
                 attacker,
                 recipient,
@@ -1975,7 +1988,7 @@ impl Renderer<'_> {
                 if a == "a player" && w == " with one or more creatures" {
                     return Ev::new(
                         "",
-                        format!("{{alt:a player attacks {d}{w}|{d} is attacked}}"),
+                        format!("{{alt:a player attacks {d}{w}|a player attacks {d}|{d} is attacked}}"),
                     );
                 }
                 // Only creatures attack (CR 508.1a): "whenever you attack a player" is

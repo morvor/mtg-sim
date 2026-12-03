@@ -798,6 +798,10 @@ impl Renderer<'_> {
                 let n = self.noun(of, Num::One);
                 np.post.push(format!("attacking {n}"));
             }
+            // "..., except for creatures that couldn't attack" (Season of the Witch).
+            Filter::CouldAttackThisTurn => {
+                np.rel.push(", except for creatures that couldn't attack".into());
+            }
             Filter::AttackingOwner { permanents: false } => {
                 np.post.push("attacking its owner".into());
             }
@@ -1679,7 +1683,9 @@ impl Renderer<'_> {
                 s.push_str(p);
             }
             for r in &np.rel {
-                s.push(' ');
+                if !r.starts_with(',') {
+                    s.push(' ');
+                }
                 s.push_str(r);
             }
             return s;
@@ -1898,7 +1904,9 @@ impl Renderer<'_> {
             s.push_str(p);
         }
         for r in &np.rel {
-            s.push(' ');
+            if !r.starts_with(',') {
+                s.push(' ');
+            }
             s.push_str(r);
         }
         s

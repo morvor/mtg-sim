@@ -379,19 +379,6 @@ pub trait KeywordRules: Sync + Send {
     fn attack_requirements(&self, g: &Game) -> Vec<crate::combat::AttackRequirement> {
         vec![]
     }
-    /// A way the attacking creature `attacker` may assign its `power` combat damage other
-    /// than the usual one (an exception to CR 510.1b–c), e.g. "divided as you choose among
-    /// defending player and/or any number of creatures they control": the assignment, if
-    /// this implementation's rule applies and its controller chose to use it. Not called
-    /// for a blocked creature whose blockers are all gone (it assigns no damage).
-    fn assign_combat_damage(
-        &self,
-        g: &mut Game,
-        attacker: ObjectId,
-        power: u32,
-    ) -> Option<Vec<(ObjectId, Entity, u32)>> {
-        None
-    }
     /// Other attacking creatures that become blocked by the same blocking creature when
     /// `attacker` becomes blocked by it (or become blocked when an effect blocks it), e.g.
     /// the rest of its band (CR 702.22h–i).
@@ -1257,20 +1244,15 @@ pub fn attack_requirements(g: &Game) -> Vec<crate::combat::AttackRequirement> {
 }
 
 /// See [`KeywordRules::assign_combat_damage`].
-pub fn assign_combat_damage(
-    g: &mut Game,
-    attacker: ObjectId,
-    power: u32,
-) -> Option<Vec<(ObjectId, Entity, u32)>> {
-    registry()
-        .iter()
-        .find_map(|r| r.assign_combat_damage(g, attacker, power))
-}
-
+/// The player who assigns the combat damage of the attacking creature `id` rather than its
+/// controller: a rule's player ([`crate::ability::GameRule::AssignsCombatDamageOf`]), or
+/// an implementation's (banding, CR 702.22j).
 pub fn combat_damage_assigner(g: &Game, id: ObjectId) -> Option<PlayerId> {
-    registry()
-        .iter()
-        .find_map(|r| r.combat_damage_assigner(g, id))
+    crate::game_rules::combat_damage_assigner(g, id).or_else(|| {
+        registry()
+            .iter()
+            .find_map(|r| r.combat_damage_assigner(g, id))
+    })
 }
 
 pub fn assigns_as_though_unblocked(g: &mut Game, id: ObjectId) -> bool {
