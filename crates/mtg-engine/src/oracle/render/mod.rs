@@ -61,6 +61,7 @@ mod named_qualities;
 mod named_replacements;
 mod named_statics;
 mod next_time;
+mod noted_name_terms;
 mod nouns;
 mod object_counts;
 mod off_battlefield;

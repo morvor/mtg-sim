@@ -98,3 +98,4 @@ fn a_static_effect_that_continues_after_its_source_leaves() {
     )
     .is_err());
 }
+

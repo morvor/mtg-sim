@@ -347,3 +347,23 @@ pub fn entities(g: &Game, ctx: &Ctx) -> Vec<Entity> {
         })
         .collect()
 }
+
+/// The linked-object store's rule recording the cards "note the name of [card]" noted
+/// (records `[card as it was noted]`), read by [`Sel::NotedCard`] for the object each
+/// became.
+pub const NOTED_CARDS: &str = "noted cards";
+
+/// [`Sel::NotedCard`]: the noted cards (as they were noted) that became the source by
+/// their next zone change.
+pub fn noted_card(g: &Game, ctx: &Ctx) -> Vec<Entity> {
+    let Some(src) = ctx.source else {
+        return vec![];
+    };
+    g.linked_notes
+        .records(&LinkKey::rule(NOTED_CARDS))
+        .iter()
+        .filter_map(|r| r.first().and_then(Noted::object))
+        .filter(|o| g.try_obj(*o).is_some_and(|x| x.next == Some(src)))
+        .map(Entity::Object)
+        .collect()
+}

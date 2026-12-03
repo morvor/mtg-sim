@@ -5178,6 +5178,11 @@ impl Renderer<'_> {
                 i += used;
                 continue;
             }
+            if let Some((s, used)) = self.noted_name_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
             if let Some((s, used)) = self.piles_seq(&v[i..]) {
                 parts.push(s);
                 i += used;

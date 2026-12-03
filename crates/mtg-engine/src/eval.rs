@@ -1680,6 +1680,7 @@ impl Game {
                 .collect(),
             // CR 607.1, 607.2e (see `linked_notes.rs`).
             Sel::LinkedNoted => crate::linked_notes::entities(self, ctx),
+            Sel::NotedCard => crate::linked_notes::noted_card(self, ctx),
             Sel::LinkedNotedLastKnown => crate::linked_notes::noted(self, ctx)
                 .into_iter()
                 .filter(|e| matches!(e, Entity::Object(_)))

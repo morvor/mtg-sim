@@ -1279,6 +1279,11 @@ pub enum Sel {
     /// CR 607.1, 607.2e): "the last chosen card" (Koh, the Face Stealer). An object that
     /// has since changed zones is a new object the note doesn't find (CR 400.7).
     LinkedNoted,
+    /// "the card with the noted name" (Magar of the Magic Strings): the card a "note the
+    /// name of [card] and put it onto the battlefield" instruction noted, that became the
+    /// source, as it last existed where it was noted (CR 707.14; `linked_notes.rs`,
+    /// [`crate::linked_notes::NOTED_CARDS`]).
+    NotedCard,
     /// The objects the linked abilities of the source noted, as they last existed, even if
     /// they have since changed zones (last known information, CR 608.2h): "~'s power and
     /// toughness are each equal to the number of Forests sacrificed as it entered" (Wood
