@@ -257,6 +257,15 @@ impl Renderer<'_> {
             AbilityKind::Spell(s) => &s.body,
             _ => return None,
         };
+        // Unbound Flourishing: "a permanent spell with a mana cost that contains {X}".
+        if matches!(&body.effect, Effect::Custom(n) if n == crate::kw::double_x::DOUBLE_X) {
+            let line = self.ability(a).replacen(
+                "with {X} in its mana cost",
+                "with {alt:{X} in its mana cost|a mana cost that contains {X}}",
+                1,
+            );
+            return Some((1, line));
+        }
         // Gale, Waterdeep Prodigy.
         let other_type = body.targets.iter().any(|t| {
             matches!(&t.what, TargetKind::Object(Filter::And(v))

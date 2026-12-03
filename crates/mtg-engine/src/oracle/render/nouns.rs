@@ -1071,7 +1071,7 @@ impl Renderer<'_> {
             Filter::DealtDamageThisTurn => np.rel.push("that was dealt damage this turn".into()),
             Filter::Historic => np.quality.push("historic".into()),
             Filter::FaceDown => np.status.push("face-down".into()),
-            Filter::HasX => np.with.push("{alt:{X} in its mana cost|a mana cost that contains {X}}".into()),
+            Filter::HasX => np.with.push("{X} in its mana cost".into()),
             Filter::HasPhyrexianMana => np.with.push("{H} in its mana cost".into()),
             Filter::Commander => np.kind = Some("commander"),
             Filter::Modified => np.status.push("modified".into()),

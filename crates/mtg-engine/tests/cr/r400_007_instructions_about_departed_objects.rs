@@ -270,7 +270,7 @@ fn a_special_action_that_doesnt_act_on_its_source_may_sacrifice_it() {
         .g
         .legal_actions(P0)
         .into_iter()
-        .find(|a| matches!(a, Action::Special(SpecialAction::Other { obj: Some(o), .. }) if *o == engine))
+        .find(|a| matches!(a, Action::Special(SpecialAction::Static { source, .. }) if *source == engine))
         .expect("the special action");
     t.answer_choose(P0, &[Entity::Object(engine)]);
     assert!(t.g.perform_action(P0, special).is_ok(), "{}", t.dump_log());
