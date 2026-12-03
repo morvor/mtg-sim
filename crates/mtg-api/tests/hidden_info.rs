@@ -887,3 +887,140 @@ fn emissary_of_grudges_chosen_opponent_is_secret_until_revealed() {
         assert_eq!(view(&t, v), vec!["P0 chose P2".to_string()], "{v:?}");
     }
 }
+
+#[test]
+fn every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library() {
+    cr!("401.2");
+    ruling!(
+        "Tolarian Contempt",
+        "Every player gets to know whether a card is going to the top or bottom of any library."
+    );
+    ruling!(
+        "Tolarian Contempt",
+        "Each affected creature's owner chooses whether to put it on the top or bottom of their library."
+    );
+    // Tolarian Contempt: "At the beginning of your end step, for each opponent, choose up
+    // to one target creature they control with a rejection counter on it. That creature's
+    // owner puts it on their choice of the top or bottom of their library." P1 chooses the
+    // bottom; P0 (and P2) are told.
+    let mut t = TestGame::new(3);
+    t.g.event_feed.enable();
+    t.battlefield(P0, "Tolarian Contempt");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.obj_mut(bears).counters.insert("rejection".into(), 1);
+    t.library_top(P1, "Island");
+    t.set_step(P0, mtg_engine::turn::Step::PostcombatMain);
+    let before = t.g.event_feed.len();
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.answer(
+        P1,
+        mtg_engine::testing::DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(1),
+    );
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    let lib = &t.g.players[P1.idx()].library;
+    assert_eq!(
+        t.g.obj(lib[0]).chars.name.as_str(),
+        "Grizzly Bears",
+        "on the bottom: {}",
+        t.dump_log()
+    );
+    let events = t.g.event_feed.since(before);
+    for viewer in [P0, P2] {
+        let feed = json(&describe_events(&t.g, Some(viewer), &events));
+        assert!(
+            feed.contains("was put on the bottom of P1's library"),
+            "{feed}"
+        );
+    }
+    // Nobody, its owner included, is given the card's id in the library (CR 401.2: players
+    // can't look at the cards in a library), which would let them follow it there.
+    for viewer in [P0, P1, P2] {
+        let views = describe_events(&t.g, Some(viewer), &events);
+        let at: Vec<_> = views
+            .iter()
+            .filter(|e| e.kind == "library_position")
+            .collect();
+        assert_eq!(at.len(), 1, "{views:?}");
+        assert!(at[0].objects.is_empty(), "{:?}", at[0]);
+    }
+}
+
+#[test]
+fn the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden() {
+    cr!("401.4");
+    ruling!(
+        "Tolarian Contempt",
+        "However, if a player ends up putting multiple cards on top of their library or on the bottom of their library, either because a creature they owned but didn't control was rejected along with one they controlled or a rejected creature they owned was comprised of multiple cards (e.g. a mutated or melded permanent), other players don't get to know the relative order of those cards."
+    );
+    ruling!(
+        "Tolarian Contempt",
+        "Every player gets to know whether a card is going to the top or bottom of any library."
+    );
+    // P1 owns the Grizzly Bears it controls and the Hill Giant P2 controls, both rejected
+    // to the bottom of P1's library, in the order P1 arranges them. The other players are
+    // told which cards went to the bottom, the same way whatever the order (the events of
+    // one simultaneous move used to come in the order the cards were put there).
+    let mut feeds = Vec::new();
+    let mut bottoms = Vec::new();
+    for order in [vec![0, 1], vec![1, 0]] {
+        let mut t = TestGame::new(3);
+        t.g.event_feed.enable();
+        t.battlefield(P0, "Tolarian Contempt");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let giant = t.battlefield(P2, "Hill Giant");
+        t.g.obj_mut(giant).owner = P1;
+        for c in [bears, giant] {
+            t.g.obj_mut(c).counters.insert("rejection".into(), 1);
+        }
+        t.g.dirty = true;
+        t.set_step(P0, mtg_engine::turn::Step::PostcombatMain);
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.answer_targets(P0, &[Entity::Object(giant)]);
+        for _ in 0..2 {
+            t.answer(
+                P1,
+                DecisionKind::Option,
+                mtg_engine::decision::Answer::Index(1),
+            );
+        }
+        t.answer(
+            P1,
+            DecisionKind::Order,
+            mtg_engine::decision::Answer::Indices(order),
+        );
+        let before = t.g.event_feed.len();
+        t.advance_to(P0, mtg_engine::turn::Step::End);
+        t.resolve_all();
+        let lib = &t.g.players[P1.idx()].library;
+        let bottom: Vec<String> = lib[..2]
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
+        bottoms.push(bottom);
+        let events = t.g.event_feed.since(before);
+        let feed: Vec<Vec<String>> = [P0, P2]
+            .iter()
+            .map(|v| {
+                describe_events(&t.g, Some(*v), &events)
+                    .into_iter()
+                    .map(|e| e.text)
+                    .filter(|x| x.contains("library"))
+                    .collect()
+            })
+            .collect();
+        for f in &feed {
+            assert_eq!(
+                f.iter()
+                    .filter(|x| x.contains("was put on the bottom of P1's library"))
+                    .count(),
+                2,
+                "{f:?}"
+            );
+        }
+        feeds.push(feed);
+    }
+    assert_ne!(bottoms[0], bottoms[1], "P1 arranged them differently");
+    assert_eq!(feeds[0], feeds[1]);
+}

@@ -553,7 +553,17 @@ impl Game {
 
     /// A fingerprint of the game state that doesn't depend on object ids (which change with
     /// every zone change, CR 400.7), for recognizing repeated states.
+    ///
+    /// It depends only on the game, so two runs of one game, or a game and its clone, see
+    /// the same states: abilities are described by their text or contents without their
+    /// uids, and mana riders without their ids, which come from a counter shared by the
+    /// whole process (`next_ability_uid`). An ability or a mana rider created anew each time
+    /// around with the same contents leaves the same game state (CR 732.3).
     pub(crate) fn loop_fingerprint(&self) -> u64 {
+        crate::ability::without_ability_uids(|| self.loop_fingerprint_inner())
+    }
+
+    fn loop_fingerprint_inner(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         // Everything that could make a repetition end on its own must be part of the
         // fingerprint (a creature shrinking each time around isn't a loop).
@@ -600,7 +610,13 @@ impl Game {
             p.life.hash(&mut h);
             p.in_game().hash(&mut h);
             format!("{:?}", p.counters).hash(&mut h);
-            format!("{:?}", p.mana_pool).hash(&mut h);
+            let mut pool = p.mana_pool.clone();
+            for m in &mut pool.mana {
+                if let Some(r) = m.rider.as_mut() {
+                    r.id = 0;
+                }
+            }
+            format!("{pool:?}").hash(&mut h);
             p.library.len().hash(&mut h);
             sorted(&p.hand).hash(&mut h);
             sorted(&p.graveyard).hash(&mut h);

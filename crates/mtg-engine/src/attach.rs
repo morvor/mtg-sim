@@ -220,6 +220,8 @@ pub fn could_have_enchanted(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
     g.matches(to, &f, &Ctx::new(Some(obj), o.controller)) && !aura_protection_applies(g, to, obj)
 }
 
+/// Whether `obj` could be attached to `to` now (CR 701.3a): legal as each of its attachment
+/// subtypes.
 pub fn can_attach(g: &Game, obj: ObjectId, to: Entity) -> bool {
     can_attach_as(g, obj, to, false)
 }
@@ -227,6 +229,22 @@ pub fn can_attach(g: &Game, obj: ObjectId, to: Entity) -> bool {
 /// [`can_attach`], optionally treating `to` as though it were a creature ("equip
 /// planeswalker", CR 702.6e).
 pub fn can_attach_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -> bool {
+    can_attach_by(g, obj, to, as_creature, false)
+}
+
+/// Whether the Aura `obj` could legally enchant `to` (a new attachment): [`can_attach`] by
+/// the Aura rules alone, whatever other attachment subtypes it has. An Aura entering the
+/// battlefield enchants "a legal object or player according to the Aura's enchant ability
+/// and any other applicable effects" (CR 303.4f), or stays where it is if it "can't legally
+/// enchant" the one it would enter attached to (CR 303.4i, which 301.5e names for an
+/// Equipment that's also an Aura); an Aura Equipment that can't equip it then becomes
+/// unattached (CR 704.5n; register `aura-equipment-legal-as-each-subtype`). For an object
+/// that isn't an Aura, the same as [`can_attach`].
+pub fn can_enchant(g: &Game, obj: ObjectId, to: Entity) -> bool {
+    can_attach_by(g, obj, to, false, true)
+}
+
+fn can_attach_by(g: &Game, obj: ObjectId, to: Entity, as_creature: bool, aura_only: bool) -> bool {
     if Entity::Object(obj) == to {
         return false; // an object can't be attached to itself
     }
@@ -240,15 +258,35 @@ pub fn can_attach_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -> 
             return false;
         }
     }
-    legal_attachment_as(g, obj, to, as_creature)
+    legal_attachment_by(g, obj, to, as_creature, aura_only)
 }
 
-/// Whether `obj` attached to `to` is legal (used by SBAs 704.5m/n).
+/// Whether `obj` attached to `to` is legal (used by SBAs 704.5m/n): legal as each of its
+/// attachment subtypes.
 pub fn legal_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
-    legal_attachment_as(g, obj, to, false)
+    legal_attachment_by(g, obj, to, false, false)
 }
 
-fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -> bool {
+/// Whether `obj`, an Aura, attached to `to` is legal as an Aura, "as defined by its enchant
+/// ability and other applicable effects" (CR 303.4c, 704.5m), whatever other attachment
+/// subtypes it has: an Aura that's also an Equipment or Fortification legal as an Aura but
+/// not as the other becomes unattached instead (CR 704.5n), then is put into its owner's
+/// graveyard (register `aura-equipment-legal-as-each-subtype`).
+pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
+    legal_attachment_by(g, obj, to, false, true)
+}
+
+/// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
+/// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
+/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// as each. `aura_only` checks an Aura only as an Aura.
+fn legal_attachment_by(
+    g: &Game,
+    obj: ObjectId,
+    to: Entity,
+    as_creature: bool,
+    aura_only: bool,
+) -> bool {
     let o = g.obj(obj);
     let chars = &o.chars;
     if Entity::Object(obj) == to {
@@ -264,12 +302,18 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
     if !crate::multiplayer::range::attachment_in_range(g, obj, to) {
         return false;
     }
+    let is_aura = chars.has_subtype("Aura");
+    let others = !(aura_only && is_aura);
+    let is_equipment = others && chars.has_subtype("Equipment");
+    let is_fortification = others && chars.has_subtype("Fortification");
     match to {
         Entity::Player(p) => {
             if !g.player(p).in_game() {
                 return false;
             }
-            if chars.has_subtype("Aura") && !o.is_creature() {
+            // CR 301.5, 301.6, 704.5n: Equipment and Fortifications attach only to
+            // permanents.
+            if is_aura && !o.is_creature() && !is_equipment && !is_fortification {
                 let ok = enchant_player(chars).is_some_and(|pf| {
                     g.player_filter_matches(&pf, p, &Ctx::new(Some(obj), o.controller))
                 });
@@ -289,7 +333,10 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
             if target.phased_out && !o.phased_out {
                 return false;
             }
-            if chars.has_subtype("Aura") {
+            if !(is_aura || is_equipment || is_fortification) {
+                return false;
+            }
+            if is_aura {
                 // CR 303.4d: an Aura that's also a creature can't enchant anything.
                 if o.is_creature() {
                     return false;
@@ -308,27 +355,31 @@ fn legal_attachment_as(g: &Game, obj: ObjectId, to: Entity, as_creature: bool) -
                 }
                 // CR 702.16c: can't be enchanted by Auras with the protected quality —
                 // protection functions only on the battlefield (Animate Dead's rulings).
-                !(on_battlefield && aura_protection_applies(g, t, obj))
-            } else if !on_battlefield {
-                false
-            } else if chars.has_subtype("Equipment") {
-                // CR 301.5c: Equipment can be attached only to creatures, and an Equipment
-                // that's also a creature can't equip one unless it has reconfigure;
-                // 702.16d protection.
-                (target.is_creature() || as_creature)
+                if on_battlefield && aura_protection_applies(g, t, obj) {
+                    return false;
+                }
+            }
+            if (is_equipment || is_fortification) && !on_battlefield {
+                return false;
+            }
+            // CR 301.5c: Equipment can be attached only to creatures, and an Equipment
+            // that's also a creature can't equip one unless it has reconfigure; 702.16d
+            // protection.
+            if is_equipment
+                && !((target.is_creature() || as_creature)
                     && (!o.is_creature() || o.has_keyword(KeywordKind::Reconfigure))
                     && !crate::kw::protection::prevents_attachment(g, t, obj)
                     && crate::keyword_impls::equip_restriction_ok(g, obj, t)
-                    && !crate::prohibitions::object_cant(g, t, ObjectAction::Equipped)
-            } else if chars.has_subtype("Fortification") {
-                // CR 301.6: Fortifications attach to lands; one that's also a creature can't
-                // fortify a land.
-                target.chars.is_land()
-                    && !o.is_creature()
-                    && !crate::kw::protection::prevents_attachment(g, t, obj)
-            } else {
-                false
+                    && !crate::prohibitions::object_cant(g, t, ObjectAction::Equipped))
+            {
+                return false;
             }
+            // CR 301.6: Fortifications attach to lands; one that's also a creature can't
+            // fortify a land.
+            !is_fortification
+                || (target.chars.is_land()
+                    && !o.is_creature()
+                    && !crate::kw::protection::prevents_attachment(g, t, obj))
         }
     }
 }
@@ -369,7 +420,7 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
 
 /// What the Aura `id` (as it would exist on the battlefield) could enter attached to:
 /// permanents, the cards in the zone its enchant ability names, and players it can
-/// legally enchant (CR 303.4f).
+/// legally enchant (CR 303.4f), judged as an Aura alone ([`can_enchant`]).
 fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
     let elsewhere: Vec<ObjectId> = match enchant_zone_outside_battlefield(&g.obj(id).chars) {
         Some(z) => g.objects_in_zone_kind(z),
@@ -380,7 +431,7 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
         .chain(elsewhere)
         .map(Entity::Object)
         .chain(g.players_in_game().into_iter().map(Entity::Player))
-        .filter(|e| can_attach(g, id, *e))
+        .filter(|e| can_enchant(g, id, *e))
         .collect()
 }
 
@@ -492,7 +543,12 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         } else {
             EntryKind::Other
         };
-        let legal = target.is_some_and(|t| can_attach(g, id, t));
+        // CR 303.4i, 301.5e: an Aura (even one that's also an Equipment or Fortification)
+        // by the Aura rules; an Equipment or Fortification as each subtype it has.
+        let legal = target.is_some_and(|t| match kind {
+            EntryKind::Aura => can_enchant(g, id, t),
+            _ => can_attach(g, id, t),
+        });
         let candidates: Vec<Entity> = if kind == EntryKind::Aura && !specified {
             aura_entry_hosts(g, id)
         } else {

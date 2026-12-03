@@ -344,6 +344,7 @@ Each was fixed, with a regression test citing the rules:
 | hidden | Conspiracies put into the command zone stayed the same objects (no new object on a zone change), with ids in the order of the cards outside the game: a face-down one's id told which card it was | 400.7, 702.106a | new objects, in random order | `tests/cr/r400_007_conspiracies_into_the_command_zone.rs` |
 | hidden | A request's `id` was the number of decisions the game had asked of every player, so a seat could tell that another player had been asked something private (whether to begin the game with a Leyline from their opening hand) | 400.2, 402.3, 103.6 | the id numbers the seat's own decisions (`ProtocolAgent`; `docs/AGENT_PROTOCOL.md`) | `crates/mtg-api/tests/hidden_information.rs` (`request_ids_dont_count_other_players_hidden_decisions`) |
 | hidden | Cards looked at and then exiled face down by a separate instruction ("Look at the top two cards of target opponent's library and exile those cards face down", Petty Larceny) couldn't be looked at, though they could be cast: the offer to cast one depended on what it was | 406.3, 406.3b | the player who looked at them may go on looking at them | `tests/cr/r406_003_look_then_exile_face_down.rs` |
+| determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 732.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 732.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -444,8 +445,9 @@ links, mana riders' ids and replacement keys drawn from the process-wide counter
 compared up to renaming; the links of abilities resolving effects give are now numbered
 per game in a range of their own and skip links still in use, so they can't equal another
 link on the object, CR 607.5); rollback identity found the loop watch recording reversed
-attempts, which it now ignores as bookkeeping. Rollback identity, snapshot equivalence
-and determinism found no engine bug.
+attempts, which it now ignores as bookkeeping. Rollback identity found no engine bug;
+snapshot equivalence and determinism found one later, the loop watch's game states holding
+those ids (in the table above).
 
 After merging the card-tier work (sessions and `mtg-sim` decks now default to verified
 cards; the property games keep using every fully supported card), 100 more games of each

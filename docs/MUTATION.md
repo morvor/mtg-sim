@@ -1007,6 +1007,8 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | triggers.rs, half 1 (mutants 1–288 of 576) | 288 | 228 | 53 | 1 | 6 | 81.2% (229/282) | 88.3% (249/282): the 33 survivors not killed are equivalent (`361:24` since the C1 fix; `1245:25`, classified (b) in the triage, was equivalent all along) |
 | replacement.rs (full run) | 536 | 404 | 112 | 2 | 18 | 78.4% (406/518) | 88.2% (457/518): of the 61 survivors not killed, 55 are equivalent and 6 are gone with code the fixes removed (89.2%, 462/518, counting the five engine problems among them as killed, as for simultaneous.rs) |
 | mana.rs (fresh sample, shard 1/10) | 26 of 256 | 19 | 5 | 0 | 2 | 79.2% (19/24) | 79.2% (19/24): the 3 survivors re-run are equivalent, 2 are gone with code the fix removed (83.3%, 20/24, counting the engine problem among them as killed, as for simultaneous.rs) |
+| sba.rs (fresh sample, shard 1/10) | 17 of 168 | 16 | 1 | 0 | 0 | 94.1% (16/17) | 94.1% (16/17): the survivor re-run is equivalent |
+| turn.rs (fresh sample, shard 1/10) | 27 of 266 | 23 | 3 | 0 | 1 | 88.5% (23/26) | 100% (26/26): the 3 survivors caught by the re-run |
 
 ### simultaneous.rs (full run)
 
@@ -2574,3 +2576,310 @@ mana").
   and {½} appear only on the six Un-set cards named, none legal in any format, and the engine's
   {∞} is built by `cost_rules::unpayable`, never parsed; the counts above match
   `target/mutants/mana/` and `mana-rerun/`.
+
+### sba.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=5ec4cd1 SAMPLE_SHARD=1 scripts/mutants.sh sba`) of the file at
+`5ec4cd1`: round-robin shard 1/10 (October's was 0/10), 17 of its 168 mutants, 2026-12-02 22:10
+to 22:58 UTC (47 minutes; the unmutated baseline took 258 s to build and 281 s to test). 16
+caught, 1 missed, no timeout, no unviable: kill rate **94.1%** (16/17). The fix and its tests
+are `3850b0c`; the re-run (`RERUN=1 scripts/mutants.sh sba` at that commit, 2026-12-02 23:30
+to 23:40 UTC) found the survivor at `301:50` and missed it again, as triaged. After: **94.1%**
+(16/17), the one survivor equivalent. Line numbers below are the run's (`5ec4cd1`).
+
+- `sba.rs:296:50: replace || with && in Game::check_sbas` (704.5p, `!(is_aura || is_equipment
+  || is_fortification)` becomes `!(is_aura || is_equipment && is_fortification)`): **(a)
+  equivalent**, by the code path alone (unlike October's `293:34`, the first `||` of the same
+  expression, whose equivalence rests on the rules and `layers.rs` never letting an Aura stop
+  being an enchantment). The two differ only for a permanent that isn't an Aura and is an
+  Equipment or a Fortification but not both. The attachment check reaches this last `else if`
+  only after the branch above it, `(is_equipment || is_fortification) && !o.is_creature() &&
+  !o.is(CardType::Battle)`, has failed, so such a permanent here is a creature or a battle, and
+  the condition's first two disjuncts already make it true. For whatever reaches this
+  disjunct (neither creature nor battle), `is_equipment` and `is_fortification` are both false,
+  and both versions read `!is_aura`. The disjunct itself is exercised: Song of the Dryads on
+  Holy Strength (`song_of_the_dryads_on_an_aura_or_equipment_unattaches_it`, an Aura that lost
+  its subtype) would fail if it were dropped (Holy Strength would stay attached).
+
+**Engine bug found nearby** (the 704.5m/n branches above the survivor; CR 701.3a "An Aura,
+Equipment, or Fortification can't be attached to an object or player it couldn't enchant,
+equip, or fortify, respectively.", 301.5 "An Equipment ... can't legally be attached to
+anything that isn't a creature.", 301.6 (the same for Fortifications and lands), 704.5n "If an
+Equipment or Fortification is attached to an illegal permanent or to a player, it becomes
+unattached from that permanent or player."). `attach::legal_attachment` judged a permanent by
+the first of its attachment subtypes it had (Aura, then Equipment, then Fortification), so a
+permanent with two was checked only as the first. With Mycosynth Lattice and Bludgeon Brawl
+("Each noncreature, non-Equipment artifact is an Equipment ...") every Aura is an Aura
+Equipment (Bludgeon Brawl's ruling of 2011-06-01: "an Aura enchantment that somehow becomes an
+artifact in addition to its other types will also become an Equipment"): Wild Growth on a
+Forest and Curse of the Pierced Heart on a player stayed attached, though each is an Equipment
+attached to a permanent it can't equip or to a player. And Bludgeon Brawl makes Darksteel
+Garrison a Fortification Equipment with equip {2}, which could equip Grizzly Bears, a creature
+it couldn't fortify. Fix: `legal_attachment` requires the object to be legal as each
+attachment subtype it has (a land creature such as Dryad Arbor can be both equipped and
+fortified); the 704.5m check asks `legal_aura_attachment` (the Aura rules alone), so an Aura
+illegal as an Aura goes to the graveyard (704.5m), and one legal as an Aura but not as an
+Equipment becomes unattached (704.5n), then goes to the graveyard as an unattached Aura
+(704.5m) on the next check. The implementer called this no judgment call (701.3a and 704.5n
+read the same for an object with one subtype or several, and Bludgeon Brawl's ruling, "If you
+try to attach the Aura Equipment to a creature it can't legally be attached to, it remains
+where it is.", holds an Aura Equipment to its Aura rules); the review registered the order of
+704.5n and 704.5m, with the entry rules and 704.5n's scope, as the provisional
+`aura-equipment-legal-as-each-subtype` (below). Regression tests
+(`tests/cr/r704_005n_several_attachment_subtypes.rs`, both fail without the fix):
+`an_aura_equipment_on_a_land_or_a_player_becomes_unattached_then_goes_to_the_graveyard`
+(Holy Strength on a creature stays, with both bonuses) and
+`a_fortification_that_is_also_an_equipment_attaches_only_to_a_land_creature` (Darksteel
+Garrison under Bludgeon Brawl falls off its Forest, equipping Grizzly Bears and fortifying a
+Forest don't move it, equipping Dryad Arbor does).
+
+Also checked, no bug: an Equipment or a reconfigure Equipment that becomes a creature, an Aura
+that becomes a creature (unattached, then graveyard: Encroaching Mycosynth's and Mycosynth
+Lattice's rulings), an Aura or Equipment Song of the Dryads makes a land, Clues that stop being
+Equipment (Armed with Proof), and bestowed Auras (their own state-based action) are all tested
+already; an Equipment attached to a player becomes unattached (`legal_attachment` allows only
+Auras on players).
+
+**Review** (the reviewer of `mutation-2` for sba.rs):
+
+- The survivor's equivalence holds at `5ec4cd1` and at the fixed commit (the expression is
+  unchanged, at `301:50` after the fix). cargo-mutants replaces the operator's text, so the
+  mutant compiles as `!(is_aura || (is_equipment && is_fortification))` (`&&` binds tighter):
+  it differs only for a permanent that isn't an Aura and is exactly one of Equipment and
+  Fortification, which reaches the last `else if` only as a creature or a battle. The counts
+  above match `target/mutants/sba/` (16 caught, 1 missed) and `sba-rerun/` (1 missed); the
+  file had 168 mutants at `5ec4cd1` (`cargo mutants --list`), so shard 1/10 is mutants 1, 11,
+  ..., 161.
+- Both regression tests fail with the fix reverted (`attach.rs` and `sba.rs` as at `5ec4cd1`:
+  Wild Growth and the Curse stay attached; Darksteel Garrison equips Grizzly Bears).
+- Two problems in the fix, not counted as engine bugs (the implementer's unlanded code), both
+  from `can_attach` now judging every subtype. (1) An Aura Equipment could enter the
+  battlefield only attached to something legal as both: under Mycosynth Lattice and Bludgeon
+  Brawl, Replenish left Wild Growth and Curse of the Pierced Heart in the graveyard, Show and
+  Tell left Wild Growth in hand, and an effect putting Wild Growth onto the battlefield
+  attached to a Forest left it where it was. Before the fix it entered by the Aura rules, as
+  CR 303.4f ("a legal object or player according to the Aura’s enchant ability and any other
+  applicable effects") and 303.4i ("can’t legally enchant", which 301.5e names for an
+  Equipment that's also an Aura) say. Entry now asks `attach::can_enchant` (the Aura rules
+  alone; `aura_entry_hosts`, `entry_attachment`): the Aura Equipment enters, then becomes
+  unattached and goes to the graveyard. (2) Animate Dead under Lattice and Brawl, an Aura
+  Equipment attached to a creature card in a graveyard, was unattached by the new 704.5n
+  branch (`legal_attachment` refuses an Equipment off the battlefield) and put into the
+  graveyard before its ability returned the creature. 704.5n is about "an illegal permanent
+  or ... a player", so that branch now unattaches only from a permanent or a player; Animate
+  Dead returns the Bears and attaches to them (-1/-0 and +2/+0).
+- Register: the reading is a judgment call (no rule or ruling addresses an Aura Equipment
+  attached to something it can't equip, and a judge could read 701.3a as making the land or
+  player illegal for 704.5m too, putting it into the graveyard by the first check), now the
+  provisional `aura-equipment-legal-as-each-subtype`, with the entry rules and 704.5n's scope.
+  Every ruling of Bludgeon Brawl, Mycosynth Lattice, Encroaching Mycosynth, Animate Dead,
+  Replenish, Wild Growth, Danitha, Benalia's Hope, Darksteel Garrison and Dan Lewis was read
+  (Holy Strength and Curse of the Pierced Heart have none); the nearest the CR comes, 303.4d's
+  Aura that's also a creature ("becomes unattached, then is put into its owner’s graveyard"),
+  and Mycosynth Lattice's 2009-10-01 ruling agree with the order chosen.
+- Review tests (same file): `an_aura_equipment_enters_by_the_aura_rules_then_becomes_unattached`
+  (Replenish, and a move attached to a Forest, with Darksteel Garrison entering unattached by
+  301.5e) and `an_aura_equipment_attached_to_a_card_in_a_graveyard_stays_attached` (Animate
+  Dead). Each fails with its change reverted (the entry change whole and for a named host
+  alone, the 704.5n scope); with the other reading (the Aura Equipment put into the
+  graveyard by the first check) the implementer's first test and the entry test fail.
+- Checked, no regression: the other callers of `can_attach` and `legal_attachment` (the attach
+  primitive behind equip, fortify and "attach" effects, `attach_each`, `attach_choice`, bestow's
+  state-based action; Retether, Takklemaggot, Storm Herald and aura swap judge cards in hand or
+  graveyards, which Bludgeon Brawl doesn't make Equipment, and their entry then goes through
+  `entry_attachment`); equip targets "target creature you control", and an equip it can't
+  complete does nothing as it resolves (CR 701.3b). Noted, not changed: Show and Tell offers an
+  Aura with nothing it could enchant (its choice is a stored selection, which `only_enterable`
+  doesn't filter); the card then stays in hand (CR 303.4g), and none of Show and Tell's rulings
+  forbids the choice (Thieves' Auction's does, for its own card).
+
+### turn.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=35a296e SAMPLE_SHARD=1 scripts/mutants.sh turn`) of the file at
+`35a296e`: round-robin shard 1/10 (October's was 0/10), 27 of its 266 mutants, 2026-12-03 00:27
+to 01:38 UTC (71 minutes; the unmutated baseline took 243 s to build and 257 s to test). 23
+caught, 3 missed, no timeout, 1 unviable (`195:9` `TurnState::default_schedule` →
+`vec![Default::default()]`: `Step` has no `Default`): kill rate **88.5%** (23/26). The tests
+for the survivors are `7f44d09`, the fixes of the engine bugs found next to them `02eb67b` and
+`671f5bf`; the re-run (`RERUN=1 REV=02eb67b scripts/mutants.sh turn`, 2026-12-03 02:07 to 02:18
+UTC) found the three survivors at `505:30`, `945:51` and `1185:87` and caught all three.
+After: **100%** (26/26). Line numbers below are the run's (`35a296e`).
+
+- `turn.rs:503:30: replace || with && in Game::begin_step` (CR 514.3a, `did_something ||
+  !self.stack.is_empty()` in the cleanup step): **(b) missing test**. With `&&` the cleanup step
+  gave priority only when `settle` did something *and* the stack wasn't empty, i.e. only when
+  an ability triggered: a state-based action alone gave no one priority and no second cleanup
+  step followed. The only 514.3a test (`triggers_during_cleanup_give_priority_and_another_cleanup_step`)
+  has a discard trigger. Killed by `a_creature_dying_in_cleanup_gives_priority_without_a_trigger`
+  (`tests/cr/r514_003a_state_based_actions_in_cleanup.rs`: Giant Growth, then Black Sun's
+  Zenith for two -1/-1 counters, on Grizzly Bears; as Giant Growth ends the Bears are 0/0, die
+  (704.5f), the active player gets priority with an empty stack, another cleanup step begins,
+  and that one gives no priority).
+- `turn.rs:943:51: replace - with + in Game::expire_through_next_untap_step` (the `n > 2`
+  branch of "doesn't untap during its controller's next N untap steps"): **(b) missing test**,
+  for text no card in the pool prints. The compiler reads "next two untap steps" and "next
+  three untap steps" (`oracle/patterns/paper_combat.rs`, `doesnt_untap_next_n_steps`), but
+  compiling every paper card finds `Duration::ThroughNextUntapSteps` only on Telekinesis, with
+  2 (an `n` of 2 takes the other branch, `ThroughNextUntapStep`). With the mutant a count of
+  three grew at each untap step and the permanent never untapped. Killed by the hand-built
+  `a_creature_stays_tapped_through_its_controllers_next_three_untap_steps`
+  (`tests/cr/r502_003_next_n_untap_steps.rs`: "Tap target creature. It doesn't untap during
+  its controller's next three untap steps." compiled from text; tapped after three of its
+  controller's untap steps, untapped after the fourth).
+- `turn.rs:1179:87: replace == with != in Game::expire_until_next_turn` (a replacement effect
+  "until the end of your next turn" becomes "until end of turn" as its controller's next turn
+  begins): **(b) missing test**, for an effect no card creates. With `!=` the replacement became
+  "until end of turn" as the *next other* player's turn began and ended with that turn, not
+  lasting through its controller's next turn. The same compile of every paper card finds the
+  duration on 97 card faces, all permissions to play cards, control-changing, rule (Teferi,
+  Timeless Voyager's "can't phase in") or ability-granting effects and delayed triggers
+  (Season of the Bold); no replacement or prevention effect, and the replacement grammar's leading durations
+  (`replacement_grammar::duration_prefix`) stop at "until your next turn" (Morningtide's
+  Light). Killed by the hand-built
+  `prevention_until_the_end_of_your_next_turn_lasts_through_that_turn`
+  (`tests/cr/r611_002a_until_the_end_of_your_next_turn.rs`: `Effect::PreventDamage` for its
+  controller with that duration; Shock is prevented in the opponent's turn and in the
+  controller's next turn, and deals its 2 in the opponent's turn after that).
+
+**Engine bugs found nearby** (the turn order and the cleanup step around the survivors), each
+fixed generally with regression tests that fail without the fix:
+
+- C1 (CR 500.7, 800.4m; `02eb67b`): a departed player's "until your next turn" effects ended
+  as the first normal turn after another player's extra turn began. `begin_turn` passed the
+  ending turn's active player to `multiplayer::turn_began`, which ends the effects of the
+  departed players seated between that player and the new one; after an extra turn the turn
+  order resumes from the turn it was added after (500.7: "adding the turns directly after the
+  specified turn"), so counting from the extra turn's player went round the table. With four
+  players, P3 gone and P0 giving P2 an extra turn (Time Warp), the seats from P2 to P1 include
+  P3, whose Mass Diminish effect ("Until your next turn, creatures target player controls
+  have base power and toughness 1/1.") ended as P1's turn began, though P3's turn would have
+  begun only after P2's normal turn. `begin_turn` now passes the ending turn's place in the
+  turn order (`TurnState::turn_order_position`, which the phasing rule for departed players,
+  702.26n, already used). `previous_active` keeps its meaning. Test:
+  `a_departed_players_effect_outlasts_another_players_extra_turn`
+  (`tests/cr/r800_004m_a_departed_players_next_turn.rs`; written with Hag of Inner Weakness in
+  `r800_004m_turn_order_after_an_extra_turn.rs`, rewritten and renamed by the review, below).
+- C2 (CR 800.4k, 800.4m; `671f5bf`): a departed player's extra turn doesn't begin, but it was
+  their next turn, so their effects lasting until it end as it would have begun ("until that
+  turn would have begun"). The extra turn was dropped silently, and the effects lasted until
+  the player's normal turn's place in the turn order came round. With three players, P0 giving
+  P2 an extra turn and P2 leaving, P2's Mass Diminish effect now ends before P1's turn
+  (`multiplayer::departed_extra_turn_would_have_begun` since the review, which also passes
+  over an extra turn that would have been skipped and phases in the player's phased-out
+  permanents after it). Test: `a_departed_players_extra_turn_would_have_been_their_next_turn`
+  (same file).
+- C3 (CR 514.3, 514.3a, 800.4c; `02eb67b`): an object exiled because the effect giving another
+  player control of it ended in the cleanup step and its default controller had left the game
+  gave the active player priority and another cleanup step. 800.4c: "This is not a state-based
+  action. It happens as soon as the control-changing effect ends."; 514.3a gives priority only
+  for state-based actions and triggered abilities. The exile happened in `settle`, whose
+  result decides 514.3a. `cleanup_actions` now exiles such objects as the "until end of turn"
+  effects end (an ability the exile triggers still gives priority, through `settle`). Test:
+  `an_object_exiled_by_rule_in_cleanup_doesnt_give_priority` (`r514_003a_...`: P1 reanimates
+  P2's Grizzly Bears, P0 Threatens them, P1 leaves; the Bears are exiled in the cleanup step
+  with no one asked for priority).
+
+None is a judgment call: 500.7 and 800.4k/m say whose turn would have begun when, and 800.4c
+and 514.3a what gives priority in cleanup, so no register entry (the review agrees, and
+registered the reading its own changes needed, below). Rulings read: Hill Giant, Grizzly
+Bears, Giant Growth, Threaten and Shock have none; Time Warp's one (2022-12-08, the order of
+several extra turns) and Black Sun's Zenith's one (2011-06-01) are about other things;
+Reanimate's five (2025-09-19) are about its life loss, X and 800.4a; Telekinesis's one
+(2007-09-16, "regardless of who its controller was") is already cited by
+`tests/cards/paper_combat.rs`.
+
+Also checked, no bug: a skipped untap step (614.10) doesn't count as one of the "next untap
+steps" (`expire_through_next_untap_step` runs only in the untap step's turn-based actions, and
+a skipped step never begins); a phased-out permanent's "doesn't untap during its controller's
+next untap step" ends with that untap step (702.26f: effects may expire while it's phased
+out); a turn another player controls (723.3: the controlled player is still the active
+player) ends its own active player's "until your next turn" effects; an extra turn of the
+effect's controller is their next turn (500.7); the other "until the end of your next turn"
+conversions (permissions, continuous, rule and player effects) only see effects created before
+the turn began, since `expire_until_next_turn` runs as the turn begins and, for a departed
+player, after that player's such effects were removed.
+
+**Review** (the reviewer of `mutation-2` for turn.rs):
+
+- The counts above match `target/mutants/turn/` (23 caught, 3 missed, 1 unviable) and
+  `turn-rerun/` (3 caught); `cargo mutants --list` at `35a296e` gives the file 266 mutants, and
+  round-robin shard 1/10 is exactly the 27 run. The three survivors' tests fail with their
+  mutants applied to the fixed commit (one build: no priority in the cleanup step, "fourth: it
+  untaps", the Shock in the controller's next turn), and the three regression tests fail with
+  C1, C2 and C3 reverted (one build). The hand-built tests stand: no card prints "next three
+  untap steps" (Telekinesis, the only count of untap steps, says two), and of the cards with
+  "until the end of your next turn" none creates a replacement or prevention effect with it
+  (Evil's Thrall's "instead" replaces words of its own effect).
+- Test errors (3). C1's and C2's tests used Hag of Inner Weakness, a digital-only Alchemy card
+  (hbg; `docs/DEFERRED.md`, "Digital-only cards"); they use Mass Diminish now, citing its
+  ruling of 2019-08-23 ("In a multiplayer game, if you leave the game after Mass Diminish
+  resolves but before your next turn begins, its effect lasts until your next turn would have
+  begun."). C3's test cited Reanimate's ruling "If you leave the game, the creature you control
+  from Reanimate is exiled.", which is 800.4a's case (`tests/rulings/r_s31_leave_game.rs` cites
+  it): in the test P0 controls the Bears as P1 leaves, and they stay; the citation is gone. The
+  514.3a test ended on a tautology (the step is the untap step as P1's turn begins); it now
+  checks that the turn had exactly two cleanup steps and no priority in the second.
+- Problems in the fixes, not counted as engine bugs (the implementer's unlanded code). (1) C2
+  ended a departed player's effects at an extra turn of theirs that would have been skipped
+  (Gerrard's Hourglass Pendant, Ugin's Nexus, Stranglehold), where before it they lasted until
+  the player's normal turn would have begun: a turn that wouldn't have begun had the player
+  stayed isn't the one 800.4m waits for (614.10a), the provisional `departed-players-next-turn`.
+  Test: `a_departed_players_extra_turn_that_would_have_been_skipped_isnt_their_next_turn` (it
+  passes at `35a296e` and fails with the implementer's C2). (2) C2 left 702.26n out: a
+  permanent that phased out under the departed player phased in after their normal turn's place
+  in the turn order, not after the extra turn; `begin_turn` and `next_step` now hand the same
+  players to `phasing::turns_would_have_begun`. Test:
+  `phased_out_under_a_player_whose_extra_turn_would_have_begun`
+  (`tests/keywords/k702_026_phasing.rs`, citing Spectral Adversary's ruling "If they leave the
+  game before their next untap step, it phases in as the next untap step begins after their
+  turn would have begun"). (3) C3 exiled the object before the cleanup step removed the "until
+  end of turn, whenever ..." and "this turn" delayed triggered abilities, which then saw the
+  exile (before C3 the exile came later, in `settle`). 514.2 ends them with the control effect,
+  and 800.4c's exile follows "as soon as the control-changing effect ends", so it now comes
+  after their removal, as before C3. `an_ability_triggered_by_that_exile_gives_priority_in_cleanup`
+  (Soulherder: the active player gets priority and a second cleanup step follows) holds the
+  other half of C3.
+- Engine bugs found by the review (4), next to C1 and C2, each with a test that fails without
+  its fix (`tests/cr/r800_004m_a_departed_players_next_turn.rs`). R1 (CR 500.7, 800.4k): a
+  departed player's dropped extra turn let the turn order resume at once, before the extra
+  turns added earlier: with P0 giving P2 and then P3 an extra turn and P3 leaving, P1's normal
+  turn came before P2's extra turn (`next_step` fell through to the turn order instead of
+  taking the next extra turn); `the_extra_turns_added_before_a_departed_players_come_next`. R2
+  (CR 805.4, 800.4m, 702.26n): with shared team turns (Archenemy), a departed player's next turn
+  was found by seat, so their effects ended one turn late if they left in another team's turn
+  (as the archenemy's next turn began, not their team's) and at once if they left in their
+  team's own turn (as the archenemy's turn began); it's now their team's next turn
+  (`multiplayer::departed_turns_beginning`, which also gives the departed players seated between
+  whose whole team has left); `a_departed_players_next_turn_is_their_teams`. R3 (CR 805.8):
+  with shared team turns, an extra turn given to a player who then left was dropped; the team
+  takes it, a player of the team still in the game taking it;
+  `a_departed_players_extra_turn_is_their_teams`. R4 (CR 614.10a, 800.4m; under the
+  provisional `departed-players-next-turn`): a departed player's turn in the turn order that a
+  waiting "skip your next turn" would have skipped ended their effects (Chronatog); it's passed
+  over and the skip used up;
+  `a_departed_players_turn_that_would_have_been_skipped_isnt_their_next_turn`. All four fail at
+  `35a296e` too: they predate the item.
+- Judgment calls. C1, C2 and C3 are settled by the CR, as the implementer said: 500.7 adds an
+  extra turn "directly after the specified turn" and 800.4k has a departed player's turns,
+  extra ones included, "would begin" and not begin, so the extra turn is "that player's next
+  turn" of 800.4m; 800.4c says the exile "is not a state-based action" and "happens as soon as
+  the control-changing effect ends", and 514.3a gives priority only for state-based actions and
+  triggered abilities. R2 and R3 follow from 805.4 ("Each team takes turns rather than each
+  player.") and 805.8. Applying a skip effect to a departed player's turns (the fixes' problem
+  (1), R4) is a reading: a judge could hold that a skip effect has nothing to skip for a player
+  who has left (800.4k already stops every turn of theirs), so their first turn ends the
+  effects; registered as the provisional `departed-players-next-turn`. Every ruling of the
+  cards involved was read: Mass Diminish's and Spectral Adversary's quoted above; Gerrard's
+  Hourglass Pendant's five (2022-09-09) and Ugin's Nexus's three (2014-09-20), which say extra
+  turns are "not skipped until they would begin"; Chronatog's one (2004-10-04, once each turn) and
+  Soulherder's four (2019-06-14) are about other things. No ruling covers a skip effect or an
+  extra turn of a player who has left the game.
+- Checked, no bug: a turn another player controls (723.3) ends its active player's "until your
+  next turn" effects, not the controller's; a departed player's effects are ended again,
+  harmlessly, at each later turn of theirs that would have begun (nothing of theirs is created
+  after they leave); Grand Melee's turns (807) take the same path as before but for the skip
+  check; a two-player game ends as a player leaves. Not pursued: 800.4i's "last turn"
+  information about a departed player is kept past their next turn that would have begun
+  (`history_query::players_last_turn` doesn't stop there); and whether a "this turn" delayed
+  triggered ability should see an event of the cleanup step after 514.2 (the engine ends them
+  with the "until end of turn" effects, as before this item).

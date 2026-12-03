@@ -54,3 +54,68 @@ fn ability_ids_created_during_a_game_are_renamed_in_the_whole_games_text() {
         .into_owned())
     );
 }
+
+/// Two runs of one game can number its abilities in another order: an ability created
+/// during the first run and cached for every later game keeps its id in the second run,
+/// where abilities the game created before it get newer, larger ids (a Jace token's
+/// loyalty abilities, `--property determinism --seed 43 --only 82 --players 3`). The maps
+/// of how often each ability was activated list them in the order of their ids; the whole
+/// game's text lists them in the order of the names the ids get.
+#[test]
+fn the_whole_games_text_doesnt_depend_on_the_order_of_ability_ids() {
+    use mtg_engine::object::Zone;
+    use mtg_engine::testing::*;
+    const GAIN: &str = "{0}: You gain 1 life.";
+    const LOSE: &str = "{0}: You lose 1 life.";
+    let text = |gain_compiled_first: bool| {
+        let (gain, lose) = if gain_compiled_first {
+            let gain = compile_artifact("Rod", GAIN);
+            (gain, compile_artifact("Rod", LOSE))
+        } else {
+            let lose = compile_artifact("Rod", LOSE);
+            (compile_artifact("Rod", GAIN), lose)
+        };
+        assert_eq!(gain[0].uid < lose[0].uid, gain_compiled_first);
+        let mut t = TestGame::new(2);
+        let rod = t.custom(
+            P0,
+            artifact_with("Rod", &format!("{GAIN}\n{LOSE}"), [gain, lose].concat()),
+            Zone::Battlefield,
+        );
+        for i in 0..2 {
+            t.activate(P0, rod, i, &[]).unwrap();
+            t.resolve_all();
+        }
+        assert_eq!(t.g.obj(rod).activations.len(), 2);
+        mtg_engine::properties::agent::full_text(&t.g)
+    };
+    let (a, b) = (text(true), text(false));
+    assert!(
+        a == b,
+        "the texts differ: {}",
+        mtg_engine::properties::agent::first_difference_text(&a, &b)
+    );
+}
+
+/// Every map keyed by ability ids is renamed with them and listed in the order of the new
+/// names: how often each ability was activated (this turn, and since the object came into
+/// existence) and how often each triggered (this turn, and ever for one that triggers only
+/// once).
+#[test]
+fn every_map_keyed_by_ability_ids_is_compared_up_to_renaming() {
+    use mtg_engine::properties::agent::rename_uids;
+    for map in [
+        "activations_this_turn",
+        "activations",
+        "triggers_this_turn",
+        "triggers_ever",
+    ] {
+        let text = |a: u64, b: u64| {
+            let m: std::collections::BTreeMap<u64, u32> = [(a, 1), (b, 2)].into();
+            rename_uids(&format!(
+                "AbilityDef {{ uid: {a} }}, AbilityDef {{ uid: {b} }}, {map}: {m:?}"
+            ))
+        };
+        assert_eq!(text(7, 9), text(30, 12), "{map}");
+    }
+}

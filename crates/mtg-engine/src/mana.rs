@@ -92,6 +92,12 @@ pub enum ManaSymbol {
     Phyrexian(Color),
     /// {W/U/P} etc.
     PhyrexianHybrid(Color, Color),
+    /// A Phyrexian symbol ({W/P}, or {W/U/P} with the second color) that mana of any type
+    /// may pay, or 2 life: what a permission to spend mana as though it were mana of any
+    /// type or color makes of it in a cost being paid (CR 107.4f, 609.4b; North Star).
+    /// Never printed: it exists only in a total cost, and keeps the colors so the payment
+    /// way announced for the original symbol (CR 601.2b) still applies.
+    PhyrexianAny(Color, Option<Color>),
     /// Un-set half mana ({HW}, {½}). Treated as contributing 0.5 to mana value.
     Half(Option<Color>),
     /// {∞}
@@ -117,7 +123,13 @@ impl ManaSymbol {
             | ManaSymbol::TwoHybrid(c)
             | ManaSymbol::ColorlessHybrid(c)
             | ManaSymbol::Phyrexian(c)
+            | ManaSymbol::PhyrexianAny(c, None)
             | ManaSymbol::Half(Some(c)) => ColorSet::single(c),
+            ManaSymbol::PhyrexianAny(a, Some(b)) => {
+                let mut s = ColorSet::single(a);
+                s.insert(b);
+                s
+            }
             ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => {
                 let mut s = ColorSet::single(a);
                 s.insert(b);
@@ -131,8 +143,21 @@ impl ManaSymbol {
     pub fn is_phyrexian(self) -> bool {
         matches!(
             self,
-            ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(..)
+            ManaSymbol::Phyrexian(_)
+                | ManaSymbol::PhyrexianHybrid(..)
+                | ManaSymbol::PhyrexianAny(..)
         )
+    }
+
+    /// The symbol a Phyrexian symbol becomes when mana may be spent as though it were mana
+    /// of any type or color to pay it: one mana of any type, or 2 life (CR 107.4f, 609.4b).
+    /// `None` for other symbols.
+    pub fn paid_with_any_mana(self) -> Option<ManaSymbol> {
+        match self {
+            ManaSymbol::Phyrexian(c) => Some(ManaSymbol::PhyrexianAny(c, None)),
+            ManaSymbol::PhyrexianHybrid(a, b) => Some(ManaSymbol::PhyrexianAny(a, Some(b))),
+            _ => None,
+        }
     }
 
     pub fn is_variable(self) -> bool {
@@ -190,6 +215,11 @@ impl fmt::Display for ManaSymbol {
             ManaSymbol::ColorlessHybrid(c) => write!(f, "{{C/{}}}", c.letter()),
             ManaSymbol::Phyrexian(c) => write!(f, "{{{}/P}}", c.letter()),
             ManaSymbol::PhyrexianHybrid(a, b) => write!(f, "{{{}/{}/P}}", a.letter(), b.letter()),
+            // Shown as the symbol it stands for.
+            ManaSymbol::PhyrexianAny(a, None) => write!(f, "{{{}/P}}", a.letter()),
+            ManaSymbol::PhyrexianAny(a, Some(b)) => {
+                write!(f, "{{{}/{}/P}}", a.letter(), b.letter())
+            }
             ManaSymbol::Half(Some(c)) => write!(f, "{{H{}}}", c.letter()),
             ManaSymbol::Half(None) => write!(f, "{{½}}"),
             ManaSymbol::Infinity => write!(f, "{{∞}}"),
@@ -826,6 +856,8 @@ enum Req {
     ColorlessHybrid(Color),
     Phyrexian(Color),
     PhyrexianHybrid(Color, Color),
+    /// One mana of any type or 2 life ([`ManaSymbol::PhyrexianAny`]).
+    PhyrexianAny,
 }
 
 impl Req {
@@ -835,6 +867,7 @@ impl Req {
             Req::ColorlessHybrid(_) | Req::Hybrid(..) => 1,
             Req::Snow | Req::XOf(_) => 2,
             Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) => 3,
+            Req::PhyrexianAny => 3,
             Req::Generic => 4,
         }
     }
@@ -846,7 +879,7 @@ impl Req {
     fn life(self, life_for: &[(Color, u32)]) -> Option<(u32, bool)> {
         let of = |c: Color| life_for.iter().find(|(x, _)| *x == c).map(|(_, n)| *n);
         match self {
-            Req::Phyrexian(_) | Req::PhyrexianHybrid(..) => Some((2, true)),
+            Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny => Some((2, true)),
             Req::Colored(c) | Req::TwoHybrid(c) | Req::ColorlessHybrid(c) => {
                 of(c).map(|n| (n, false))
             }
@@ -876,6 +909,7 @@ fn requirements(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::ColorlessHybrid(c) => reqs.push(Req::ColorlessHybrid(c)),
             ManaSymbol::Phyrexian(c) => reqs.push(Req::Phyrexian(c)),
             ManaSymbol::PhyrexianHybrid(a, b) => reqs.push(Req::PhyrexianHybrid(a, b)),
+            ManaSymbol::PhyrexianAny(..) => reqs.push(Req::PhyrexianAny),
             ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
@@ -1017,6 +1051,8 @@ impl PoolSolver<'_> {
                 self.try_unit(&|m| matches_color(m, c, any, rules), used, plan, &rest)
             }
             Req::Colorless => self.try_unit(&|m| pays_colorless(m, rules), used, plan, &rest),
+            // Mana of any type (CR 609.4b), or 2 life below.
+            Req::PhyrexianAny => self.try_unit(&|m| m.pays_generic(), used, plan, &rest),
             // {S} is generic mana that mana from a snow source pays (CR 107.4h).
             Req::Snow => self.try_unit(&|m| m.snow && m.pays_generic(), used, plan, &rest),
             Req::XOf(colors) => self.pay_x(reqs, i, colors, used, plan, x_used),

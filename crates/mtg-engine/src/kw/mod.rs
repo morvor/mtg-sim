@@ -755,6 +755,25 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
             out.extend(r.cast_options(g, p, card, kw));
         }
     }
+    // The back face of a modal double-faced card is cast with its own characteristics
+    // (CR 712.11b, 601.3e): keywords static abilities give spells with those
+    // characteristics as they're cast offer ways to cast it as that face (Henzie "Toolbox"
+    // Torre's ruling, 2022-04-29: "If the back face of a modal double-faced card is a
+    // creature with mana value 4 or greater, you may cast it using the blitz ability
+    // granted by Henzie.").
+    if crate::casting::castable_faces(g, card).contains(&crate::object::FaceState::Back) {
+        let back = g.face_characteristics(card, crate::object::FaceState::Back);
+        for kw in crate::next_spell::cast_grant_keywords_as(g, p, card, &back) {
+            for r in impls_for(kw.kind) {
+                for mut o in r.cast_options(g, p, card, &kw) {
+                    if o.face == crate::object::FaceState::Front {
+                        o.face = crate::object::FaceState::Back;
+                        out.push(o);
+                    }
+                }
+            }
+        }
+    }
     out
 }
 
