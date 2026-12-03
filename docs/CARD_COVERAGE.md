@@ -59,6 +59,7 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 18 cards, every-card report target/every-card-combat-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-combat's review)
 - 294 cards, every-card report target/every-card-gf3.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-3's)
 - 294 cards, every-card report target/every-card-gf3-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-3's review)
+- 59 cards, every-card report target/every-card-gf4.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-4's)
 
 ## Regenerating
 
