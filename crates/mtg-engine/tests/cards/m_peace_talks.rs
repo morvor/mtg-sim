@@ -1,4 +1,5 @@
-//! Peace Talks (hand-written, `src/cards/peace_talks.rs`).
+//! Peace Talks (compiled: restrictions lasting `Duration::ThisTurnAndNextTurn`,
+//! `TargetRestriction::SpellsOrActivatedAbilities`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -85,4 +86,80 @@ fn the_turn_after_next_allows_targeting_again() {
     t.cast(P0, b2).target(P1).go();
     t.resolve();
     assert_eq!(t.life(P1), 17);
+}
+
+#[test]
+fn in_multiplayer_it_affects_exactly_two_turns() {
+    cr!("508.1c", "611.2a");
+    ruling!("Peace Talks", "In a multiplayer game it affects exactly two turns, not a full round of turns.");
+    let mut t = TestGame::new(3);
+    let c = t.battlefield(P2, "Grizzly Bears");
+    peace(&mut t);
+    // P0's turn and P1's turn are affected; P2's isn't.
+    t.advance_to(P2, Step::BeginningOfCombat);
+    t.attack(&[(c, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn it_can_be_cast_after_your_attack() {
+    cr!("508.1c", "611.2a");
+    ruling!("Peace Talks", "Can be cast after your attack.");
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 18);
+    t.advance_to(P0, Step::PostcombatMain);
+    peace(&mut t);
+    // The next turn is P1's: no attacks.
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 20);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 16);
+}
+
+#[test]
+fn an_extra_turn_taken_next_is_the_next_turn() {
+    cr!("500.7", "611.2a");
+    ruling!(
+        "Peace Talks",
+        "This could affect the same player twice if they have two turns in a row"
+    );
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    // "Target player takes an extra turn after this one."
+    t.lands(P0, "Island", 5);
+    let warp = t.hand(P0, "Time Warp");
+    t.cast(P0, warp).target(P0).go();
+    t.resolve();
+    peace(&mut t);
+    // P0's extra turn is the next turn: no attacks.
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    // P1's turn after it is the third: attacks again.
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn creatures_and_permanents_arriving_later_are_covered_too() {
+    cr!("611.2c", "508.1c", "115.4");
+    let mut t = TestGame::new(2);
+    peace(&mut t);
+    // A rule of the game for this turn and the next, not a set of objects (CR 611.2c).
+    let late = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    assert!(t.cast(P0, bolt).target(late).try_go().is_err());
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(late, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 20);
 }

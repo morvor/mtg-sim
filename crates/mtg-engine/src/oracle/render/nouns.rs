@@ -798,6 +798,24 @@ impl Renderer<'_> {
                 let n = self.noun(of, Num::One);
                 np.post.push(format!("attacking {n}"));
             }
+            // "Merfolk tapped this turn to pay for its abilities" (Vodalian War Machine).
+            Filter::TappedToPayForAbilitiesOf(s) if matches!(s.as_ref(), Sel::This) => {
+                np.rel.push("tapped this turn to pay for its abilities".into());
+            }
+            Filter::TappedToPayForAbilitiesOf(s) => {
+                let g = self.gap(format!("TappedToPayForAbilitiesOf({s:?})"));
+                np.rel.push(g);
+            }
+            // "..., except for creatures that couldn't attack" (Season of the Witch).
+            Filter::CouldAttackThisTurn => {
+                np.rel.push(", except for creatures that couldn't attack".into());
+            }
+            Filter::AttackingOwner { permanents: false } => {
+                np.post.push("attacking its owner".into());
+            }
+            Filter::AttackingOwner { permanents: true } => {
+                np.post.push("attacking its owner or a permanent its owner controls".into());
+            }
             Filter::ControlledSinceTurnBegan => np.rel.push(
                 "{alt:its controller has controlled continuously since the beginning of the turn|that player has controlled continuously since the beginning of the turn}".into(),
             ),
@@ -1688,7 +1706,9 @@ impl Renderer<'_> {
                 s.push_str(p);
             }
             for r in &np.rel {
-                s.push(' ');
+                if !r.starts_with(',') {
+                    s.push(' ');
+                }
                 s.push_str(r);
             }
             return s;
@@ -1907,7 +1927,9 @@ impl Renderer<'_> {
             s.push_str(p);
         }
         for r in &np.rel {
-            s.push(' ');
+            if !r.starts_with(',') {
+                s.push(' ');
+            }
             s.push_str(r);
         }
         s

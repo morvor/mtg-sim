@@ -973,6 +973,7 @@ Arborea Pegasus
 Arboreal Alliance
 Arboreal Grazer
 Arboretum Elemental
+Arboria
 Arc Blade
 Arc Lightning
 Arc Mage
@@ -1067,6 +1068,7 @@ Archmage of Echoes
 Archmage of Runes
 Archmage's Charm
 Archmage's Newt
+Archnemesis
 Archon of Absolution
 Archon of Coronation
 Archon of Cruelty
@@ -2027,6 +2029,7 @@ Beckoning Will-o'-Wisp
 Become Brutes
 Become Immense
 Become the Avalanche
+Become the Pilot
 Bedeck // Bedazzle
 Bedevil
 Bedhead Beastie
@@ -3301,6 +3304,7 @@ Bushy Bodyguard
 Buster Sword
 Butch DeLoria, Tunnel Snake
 Butcher Ghoul
+Butcher Orgg
 Butcher of Malakir
 Butcher of the Horde
 Butcher's Cleaver
@@ -3433,6 +3437,7 @@ Caltrops
 Camaraderie
 Camellia, the Seedmiser
 Camera Launcher
+Camouflage
 Campaign of Vengeance
 Campfire
 Campsite Cuisine
@@ -3441,6 +3446,7 @@ Campus Crier
 Campus Guide
 Campus Renovation
 Can't Stay Away
+Canal Courier
 Canal Dredger
 Canal Monitor
 Cancel
@@ -5165,6 +5171,7 @@ Cunning Breezedancer
 Cunning Coyote
 Cunning Evasion
 Cunning Geysermage
+Cunning Giant
 Cunning Lethemancer
 Cunning Maneuver
 Cunning Sparkmage
@@ -5781,6 +5788,7 @@ Defenestrate
 Defenestrated Phantom
 Defense Grid
 Defense of the Heart
+Defensive Formation
 Defensive Maneuvers
 Defensive Stance
 Defiant Bloodlord
@@ -9477,6 +9485,7 @@ Genasi Enforcers
 Gene Pollinator
 Genemorph Imago
 General Ferrous Rokiric
+General Jarkeld
 General Kreat, the Boltbringer
 General Kudro of Drannith
 General Leo Cristophe
@@ -13937,6 +13946,7 @@ Leshrac's Rite
 Leshrac's Sigil
 Lesser Gargadon
 Lesser Masticore
+Lesser Werewolf
 Lessons from Life
 Let the Galaxy Burn
 Let's Play a Game
@@ -15041,6 +15051,7 @@ Master of the Feast
 Master of the Hunt
 Master of the Pearl Trident
 Master of the Veil
+Master of the Wild Hunt
 Master the Way
 Master's Call
 Master's Councillors
@@ -17649,6 +17660,7 @@ Pawn of Ulamog
 Pawpatch Formation
 Pay No Heed
 Peace Strider
+Peace Talks
 Peace and Quiet
 Peace of Mind
 Peacekeeper
@@ -18686,6 +18698,7 @@ Putrid Pals
 Putrid Raptor
 Putrid Warrior
 Pygmy Allosaurus
+Pygmy Hippo
 Pygmy Kavu
 Pygmy Pyrosaur
 Pygmy Razorback
@@ -18955,6 +18968,7 @@ Raging Poltergeist
 Raging Ravine
 Raging Redcap
 Raging Regisaur
+Raging River
 Raging Spirit
 Raging Swordtooth
 Ragnar
@@ -21187,6 +21201,7 @@ Season of Renewal
 Season of Weaving
 Season of the Bold
 Season of the Burrow
+Season of the Witch
 Seasoned Buttoneer
 Seasoned Consultant
 Seasoned Dungeoneer
@@ -22741,6 +22756,7 @@ Sorin, Imperious Bloodlord
 Sorin, Solemn Visitor
 Sorin, Vampire Lord
 Sorin, Vengeful Bloodlord
+Sorrow's Path
 Sosuke's Summons
 Sosuke, Son of Seshiro
 Soul Barrier
@@ -24096,6 +24112,7 @@ Supply Runners
 Supply-Line Cranes
 Supportive Parents
 Suppression Bonds
+Suppressor Skyguard
 Supreme Exemplar
 Supreme Inquisitor
 Supreme Phantom
@@ -24362,6 +24379,7 @@ Tah-Crop Elite
 Tah-Crop Skirmisher
 Tahngarth's Glare
 Tahngarth's Rage
+Tahngarth, First Mate
 Tahngarth, Talruum Hero
 Taiga
 Taigam's Scheming
@@ -27223,6 +27241,7 @@ Vodalian Mindsinger
 Vodalian Mystic
 Vodalian Serpent
 Vodalian Soldiers
+Vodalian War Machine
 Vodalian Wave-Knight
 Vodalian Zombie
 Vogar, Necropolis Tyrant
@@ -28141,6 +28160,7 @@ Winter Sky
 Winter Soldier, Bucky Barnes
 Winter Soldier, Icy Assassin
 Winter Soldier, Reborn Avenger
+Winter's Chill
 Winter's Grasp
 Winter's Intervention
 Winter's Night

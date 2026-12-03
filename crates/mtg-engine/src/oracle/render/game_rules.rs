@@ -163,6 +163,36 @@ impl Renderer<'_> {
                     "{s} can't be the target of spells that can target only {o} or of abilities that can target only {o}"
                 )
             }
+            GameRule::AssignsCombatDamageOf(f) => {
+                let n = self.noun(f, Num::One);
+                format!(
+                    "rather than the attacking player, you assign the combat damage of each {n}. You can divide that creature's combat damage as you choose among any of the creatures blocking it"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: false,
+                divided: false,
+                unblocked_only: true,
+            } => {
+                let me = self.me();
+                format!(
+                    "if {me} is unblocked, you may have it assign its combat damage to a creature defending player controls"
+                )
+            }
+            GameRule::AssignsCombatDamageAmong {
+                what: Filter::Source,
+                player: true,
+                divided: true,
+                unblocked_only: false,
+            } => {
+                let me = self.me();
+                format!(
+                    "you may assign {me}'s combat damage divided as you choose among defending player and/or any number of creatures they control"
+                )
+            }
+            r @ GameRule::AssignsCombatDamageAmong { .. } => self.gap(format!("{r:?}")),
+            GameRule::BlockersByRandomPiles => "instead of declaring blockers, each defending player chooses any number of creatures they control and divides them into a number of piles equal to the number of attacking creatures for whom that player is the defending player. Creatures those players control that can block additional creatures may likewise be put into additional piles. Assign each pile to a different one of those attacking creatures at random. Each creature in a pile that can block the creature that pile is assigned to does so".into(),
             GameRule::MinimumSpellCost { what, mana } => {
                 let n = self.spell_noun_one(what);
                 let m = super::number_word(*mana as i32);
@@ -227,6 +257,10 @@ impl Renderer<'_> {
         });
         let cond = cond.map_or(String::new(), |c| format!(" if {c}"));
         match (rule, once, duration) {
+            (GameRule::BlockersByRandomPiles, false, Duration::EndOfTurn) => {
+                let r = self.game_rule(rule);
+                format!("this turn, {r}{cond}")
+            }
             (GameRule::TapForManaOthers { what, spend }, false, Duration::EndOfTurn)
                 if cond.is_empty() =>
             {

@@ -509,6 +509,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_effect(e) {
             return s;
         }
+        if let Some(s) = self.combat_procedure_effect(e) {
+            return s;
+        }
         if let Some(s) = self.triggers_memory_effect(e) {
             return s;
         }
@@ -586,6 +589,12 @@ impl Renderer<'_> {
                 "this ability still resolves if its target becomes illegal".into()
             }
             Effect::Seq(v) => self.seq(v),
+            // Worded as a whole by `combat_procedure_effect` when they're in their forms.
+            Effect::SwapBlocks { .. }
+            | Effect::LeftRightPiles
+            | Effect::DealDamageDividedAmong { .. }
+            | Effect::ChooseAttackedBy { .. }
+            | Effect::BecomeAttacking { .. } => self.gap(format!("{e:?}")),
             // A condition that's always true is no condition.
             Effect::If {
                 cond: Condition::Always,
@@ -4866,6 +4875,10 @@ impl Renderer<'_> {
                 }
             }
         }
+        // "Prevent all combat damage that would be dealt to you this combat."
+        if matches!(duration, Duration::EndOfCombat) && s.starts_with("prevent ") {
+            return format!("{s} {{alt:this combat|until end of combat}}");
+        }
         join_words(&[s, d])
     }
 
@@ -5026,6 +5039,7 @@ impl Renderer<'_> {
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))
             .or_else(|| self.rolled_base_pt(v))
+            .or_else(|| self.restrictions_this_turn_and_next(v))
         {
             return s;
         }

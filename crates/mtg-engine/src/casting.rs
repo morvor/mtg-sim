@@ -3474,6 +3474,8 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
+        // (What the costs tap: `TurnHistory::tapped_for_costs`, below.)
+        let untapped_before = untapped.clone();
         crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
@@ -3537,6 +3539,19 @@ impl Game {
             ctx.nums.insert(*k, *v);
         }
         ctx.nums.insert(vars::USER + 90, paid.objects.len() as i64);
+        // "tapped this turn to pay for its abilities" (`Filter::TappedToPayForAbilitiesOf`):
+        // the permanents the costs tapped, not those a cost used otherwise (a counter
+        // removed from a tapped creature) nor the sources of mana abilities activated to
+        // pay them.
+        for o in paid.objects.iter().chain(&paid_otherwise) {
+            if untapped_before.contains(o)
+                && self.is_in_zone(*o, Zone::Battlefield)
+                && self.obj(*o).tapped
+                && !self.history.tapped_for_costs.contains(&(src, *o))
+            {
+                self.history.tapped_for_costs.push((src, *o));
+            }
+        }
         if !paid.objects.is_empty() {
             ctx.vars.insert(
                 vars::USER + 91,
