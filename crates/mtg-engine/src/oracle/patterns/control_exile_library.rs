@@ -213,6 +213,27 @@ fn p_owner_puts(l: &str, b: &mut Builder) -> Option<Effect> {
         .iter()
         .find_map(|p| rest.strip_prefix(p))?;
     let ps = positions(rest, true)?;
+    // A target chosen for each player ("for each opponent, choose up to one target
+    // creature they control with a rejection counter on it. That creature's owner puts it
+    // on their choice of the top or bottom of their library.", Tolarian Contempt) or
+    // several targets: each object's owner chooses for it (Tolarian Contempt's ruling,
+    // 2023-05-12: "Each affected creature's owner chooses whether to put it on the top or
+    // bottom of their library."), then they all move at the same time (CR 608.2f), as
+    // Aetherspouts' "For each attacking creature, its owner puts it on their choice ...":
+    // an owner arranges theirs put into the same position (CR 401.4).
+    let several = matches!(&what, Sel::Target(k) if b.targets.get(*k as usize).is_some_and(|t| {
+        t.per_player.is_some() || !matches!(t.max, Value::Const(1))
+    }));
+    if ps.len() > 1 && several {
+        use super::iteration_grammar::EACH;
+        let each = Sel::Var(EACH);
+        let owner = PlayerRef::OwnerOf(Box::new(each.clone()));
+        return Some(Effect::ForEach {
+            sel: what,
+            var: EACH,
+            effect: Box::new(place(each, owner, ps)),
+        });
+    }
     let owner = PlayerRef::OwnerOf(Box::new(what.clone()));
     Some(place(what, owner, ps))
 }

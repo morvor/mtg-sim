@@ -168,7 +168,8 @@ pub fn reduce_by(
                 }
             }
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
-            ManaSymbol::Infinity => {}
+            // Only in a total cost being paid, never in a reduction.
+            ManaSymbol::Infinity | ManaSymbol::PhyrexianAny(..) => {}
         }
     }
 }
@@ -281,6 +282,8 @@ fn payment_options(s: ManaSymbol) -> Option<(Vec<Half>, bool)> {
     Some(match s {
         ManaSymbol::Phyrexian(c) => (vec![Half::Color(c)], true),
         ManaSymbol::PhyrexianHybrid(..) => (halves(s)?.to_vec(), true),
+        // One mana of any type (as generic mana) or 2 life.
+        ManaSymbol::PhyrexianAny(..) => (vec![Half::Generic(1)], true),
         _ => (halves(s)?.to_vec(), false),
     })
 }
@@ -386,10 +389,16 @@ pub fn choose_payment_ways_for(
         .filter(|s| matches!(payment_options(**s), Some((_, true))))
         .count();
     if ways.len() > phyrexian_left {
-        let life_pick = mana.symbols.iter().find_map(|s| match payment_options(*s) {
-            Some((o, true)) => Some(o.len() + 1),
-            _ => None,
-        });
+        // The option announcing 2 life, as the announcement numbered it (for the original
+        // symbol, before a permission made it `PhyrexianAny`).
+        let life_pick = mana
+            .symbols
+            .iter()
+            .find_map(|s| match (payment_options(*s), s) {
+                (Some(_), ManaSymbol::PhyrexianAny(_, Some(_))) => Some(3),
+                (Some((o, true)), _) => Some(o.len() + 1),
+                _ => None,
+            });
         let mut extra = ways.len() - phyrexian_left;
         ways.retain(|w| {
             if extra > 0 && Some(*w) != life_pick {
@@ -422,7 +431,10 @@ pub fn choose_payment_ways_for(
         let n = labels.len();
         let before = if phyrexian {
             k += 1;
-            ways.get(k - 1).copied().filter(|i| *i < n)
+            ways.get(k - 1)
+                .copied()
+                .map(|i| announced_way_as(s, i))
+                .filter(|i| *i < n)
         } else {
             None
         };
@@ -458,13 +470,26 @@ pub fn choose_payment_ways_for(
     }
 }
 
+/// The way `i` announced for the Phyrexian symbol `s` stands for (CR 601.2b) as an option
+/// of the question [`choose_payment_ways_for`] asks for `s`: for a hybrid Phyrexian symbol
+/// that mana of any type may pay ([`ManaSymbol::PhyrexianAny`]), either color's mana is
+/// one mana of any type, and the life option moves down one.
+fn announced_way_as(s: ManaSymbol, i: usize) -> usize {
+    match (s, i) {
+        (ManaSymbol::PhyrexianAny(_, Some(_)), 2) => 1,
+        (ManaSymbol::PhyrexianAny(_, Some(_)), 3) => 2,
+        _ => i,
+    }
+}
+
 /// Whether a mana cost contains symbols that can be paid in more than one way
 /// (CR 118.13).
 pub fn has_payment_choices(cost: &Cost) -> bool {
     cost.mana.as_ref().is_some_and(|m| {
-        m.symbols
-            .iter()
-            .any(|s| halves(*s).is_some() || matches!(s, ManaSymbol::Phyrexian(_)))
+        m.symbols.iter().any(|s| {
+            halves(*s).is_some()
+                || matches!(s, ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianAny(..))
+        })
     })
 }
 
@@ -654,7 +679,8 @@ pub fn spend_any_type(g: &Game, p: PlayerId, spell: ObjectId, cost: &mut Cost) {
 
 /// The mana `cost` asks for when mana may be spent as though it were mana of any color
 /// (and, if `any_type`, colorless too) to pay it: each such symbol can be paid with one
-/// mana of any type (CR 609.4b, 118.14).
+/// mana of any type (CR 609.4b, 118.14), a Phyrexian one still with 2 life instead
+/// ([`ManaSymbol::PhyrexianAny`]).
 pub fn pay_with_any_mana(cost: &mut Cost, any_type: bool) {
     let Some(m) = cost.mana.as_mut() else {
         return;
@@ -669,6 +695,9 @@ pub fn pay_with_any_mana(cost: &mut Cost, any_type: bool) {
         ) || (any_type && matches!(s, ManaSymbol::Colorless))
         {
             *s = ManaSymbol::Generic(1);
+        } else if let Some(any) = s.paid_with_any_mana() {
+            // A Phyrexian symbol: one mana of any type, or still 2 life (CR 107.4f).
+            *s = any;
         }
     }
     let generic = m.generic_amount();

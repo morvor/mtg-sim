@@ -3438,7 +3438,9 @@ impl Renderer<'_> {
             }
             Effect::ShuffleInto { what } => {
                 let w = self.sel(what, Case::Obj);
-                let p = if is_plural_sel(what) {
+                // "each nonland permanent you control into its owner's library" (Teferi,
+                // Temporal Pilgrim).
+                let p = if is_plural_sel(what) && !w.starts_with("each ") {
                     "their owners' libraries"
                 } else {
                     "its owner's library"
