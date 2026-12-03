@@ -28,9 +28,11 @@
 //! before each instruction that evaluates such a value itself ("deals damage equal to the
 //! power of a creature you control", a value compiled into its instruction): a
 //! [`crate::ability::Effect::StoreValue`] of the value under its own store
-//! ([`is_choice_marker`]), which the renderer words as the "where X is" it amounts to.
-//! Register entry
-//! `of-chosen-values-chosen-separately`.
+//! ([`is_choice_marker`]), which the renderer words as the "where X is" it amounts to. An
+//! instruction held by another (each player's part of "For each opponent, ~ deals damage to
+//! that player equal to the power of a creature that player controls.", what a player may
+//! do, a delayed instruction) gets its choice inside, made as it's applied, for that
+//! player. Register entry `of-chosen-values-chosen-separately`.
 
 use crate::ability::{vars, Ability, AbilityDef, Effect, Filter, Value, Var};
 use crate::eval::Ctx;
@@ -174,8 +176,8 @@ fn number(j: &mut J, k: &mut Var) -> bool {
     any
 }
 
-/// The keys of object `m` whose values are instructions: the elements of a sequence, the
-/// branches of an "if", the effect of a body (an object with targets).
+/// The keys of object `m` whose values are instructions: the effect of a body (an object
+/// with targets).
 fn effect_keys(m: &serde_json::Map<String, J>) -> Vec<String> {
     let mut out = Vec::new();
     if m.contains_key("effect") && m.contains_key("targets") {
@@ -184,17 +186,37 @@ fn effect_keys(m: &serde_json::Map<String, J>) -> Vec<String> {
     out
 }
 
+/// The fields of an instruction of kind `variant` that hold instructions of their own,
+/// applied in its course rather than before it: the branches of an "if" or of a payment,
+/// what a player may do, each player's or object's part ("For each opponent, ~ deals
+/// damage to that player equal to the power of a creature that player controls."), a
+/// repetition, a delayed instruction. A value one of them holds is chosen in it, as that
+/// instruction is applied (CR 608.2d; for each player's part, in APNAP order, CR 608.2e),
+/// with "that player" the player it's applied for.
+fn nested_instructions(variant: &str) -> &'static [&'static str] {
+    match variant {
+        "If" | "PayOptional" => &["then", "otherwise"],
+        "May" | "ForEach" | "ForEachPlayer" | "InTurnOrder" | "AsPlayer" | "Repeat" | "AtNext"
+        | "DuringNext" => &["effect"],
+        "RepeatProcess" => &["body"],
+        "ChooseForEachPlayer" => &["act", "each"],
+        "ChooseCounterKind" | "ForEachCounterKind" => &["then"],
+        _ => &[],
+    }
+}
+
 /// Puts the choices before the instructions in `j` (an instruction itself if `at_effect`).
 fn hoist(j: &mut J, at_effect: bool) {
     match j {
         J::Object(m) => {
             let effect_keys = effect_keys(m);
             for (key, v) in m.iter_mut() {
+                let nested = nested_instructions(key);
                 match (key.as_str(), v) {
                     ("Seq", J::Array(a)) => a.iter_mut().for_each(|x| hoist(x, true)),
-                    ("If", J::Object(i)) => {
-                        for (b, x) in i.iter_mut() {
-                            hoist(x, matches!(b.as_str(), "then" | "otherwise"));
+                    (_, J::Object(fields)) if !nested.is_empty() => {
+                        for (f, x) in fields.iter_mut() {
+                            hoist(x, nested.contains(&f.as_str()));
                         }
                     }
                     (key, v) => hoist(v, effect_keys.iter().any(|k| k == key)),
@@ -236,7 +258,7 @@ fn hoist(j: &mut J, at_effect: bool) {
 }
 
 /// The `OfChosen` values in instruction `j` that it evaluates itself: not those of the
-/// instructions it holds (a sequence's, an "if"'s branches, a body's).
+/// instructions it holds (a sequence's, a body's, those of [`nested_instructions`]).
 fn direct(j: &J, out: &mut Vec<J>) {
     match j {
         J::Object(m) => {
@@ -246,11 +268,14 @@ fn direct(j: &J, out: &mut Vec<J>) {
             }
             let effect_keys = effect_keys(m);
             for (key, v) in m {
+                let nested = nested_instructions(key);
                 match (key.as_str(), v) {
                     ("Seq", J::Array(_)) => {}
-                    ("If", J::Object(i)) => {
-                        if let Some(c) = i.get("cond") {
-                            direct(c, out);
+                    (_, J::Object(fields)) if !nested.is_empty() => {
+                        for (f, x) in fields {
+                            if !nested.contains(&f.as_str()) {
+                                direct(x, out);
+                            }
                         }
                     }
                     (key, _) if effect_keys.iter().any(|k| k == key) => {}

@@ -159,3 +159,57 @@ fn the_choices_put_before_instructions_arent_worded() {
         assert_eq!(face.lines.join(" "), expected);
     }
 }
+
+#[test]
+fn each_players_part_chooses_among_that_players_objects() {
+    cr!("608.2d", "608.2e");
+    interp!("of-chosen-values-chosen-separately");
+    // "For each opponent, ~ deals damage to that player equal to the power of a creature that
+    // player controls.": the choice is made in each opponent's part, among that player's
+    // creatures (P1's Grizzly Bears or Hill Giant; P2's Llanowar Elves), not once before
+    // the parts, when "that player" is no one (and P1's first creature taken unasked).
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Craw Wurm");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.battlefield(P2, "Llanowar Elves");
+    let def = sorcery(
+        "Measured Volley",
+        "For each opponent, Measured Volley deals damage to that player equal to the power of a creature that player controls.",
+    );
+    let from = t.asked().len();
+    t.answer_choose(P0, &[obj(giant)]);
+    cast_and_resolve(&mut t, def);
+    assert_eq!((t.life(P1), t.life(P2)), (17, 19));
+    let choices = object_choices(&t, from);
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.len() == 2 && c.contains(&obj(bears)) && c.contains(&obj(giant))),
+        "{choices:?}"
+    );
+}
+
+#[test]
+fn a_value_in_what_a_player_may_do_is_chosen_only_if_they_do_it() {
+    cr!("608.2d");
+    interp!("of-chosen-values-chosen-separately");
+    // "You may have ~ deal damage equal to the power of a creature you control to each
+    // opponent.": declined, no creature is chosen; accepted, the chosen one's power.
+    let text = "You may have Measured Blast deal damage equal to the power of a creature you control to each opponent.";
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P0, "Hill Giant");
+    let from = t.asked().len();
+    t.answer_yes(P0, false);
+    cast_and_resolve(&mut t, sorcery("Measured Blast", text));
+    assert_eq!(t.life(P1), 20);
+    assert!(object_choices(&t, from).is_empty());
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(giant)]);
+    cast_and_resolve(&mut t, sorcery("Measured Blast", text));
+    assert_eq!(t.life(P1), 17);
+}
