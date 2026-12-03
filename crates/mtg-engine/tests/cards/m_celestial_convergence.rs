@@ -25,6 +25,7 @@ fn highest_life_total_wins_when_the_last_counter_is_removed() {
 #[test]
 fn a_tie_for_highest_is_a_draw() {
     cr!("104.4a");
+    interp!("highest-life-total-tie-is-part-of-the-win");
     let mut t = TestGame::new(2);
     convergence_with_one_counter(&mut t);
     t.advance_to(P0, Step::Upkeep);
@@ -35,6 +36,7 @@ fn a_tie_for_highest_is_a_draw() {
 #[test]
 fn nothing_happens_while_counters_remain() {
     cr!("603.2");
+    interp!("highest-life-total-tie-is-part-of-the-win");
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Celestial Convergence");
     t.g.objects[c.0 as usize].counters.insert("omen".into(), 2);
@@ -50,6 +52,7 @@ fn nothing_happens_while_counters_remain() {
 #[test]
 fn in_multiplayer_the_single_highest_wins_and_a_tie_at_the_top_is_a_draw() {
     cr!("104.2b", "104.4a");
+    interp!("highest-life-total-tie-is-part-of-the-win");
     for (lives, result) in [
         ([20, 18, 30], Some(GameResult::Win(vec![P2]))),
         ([25, 25, 3], Some(GameResult::Draw)),

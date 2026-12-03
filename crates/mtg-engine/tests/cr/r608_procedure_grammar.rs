@@ -196,6 +196,7 @@ fn two_different_players_get_two_gifts() {
 #[test]
 fn the_highest_life_total_wins_and_a_tie_wins_nobody_without_the_draw_sentence() {
     cr!("104.2b");
+    interp!("highest-life-total-tie-is-part-of-the-win");
     let def = compiled(
         "Life Contest",
         "Sorcery",
