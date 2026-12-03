@@ -1620,7 +1620,9 @@ impl Game {
                         object: Some(*attacker),
                         other: blockers.first().copied(),
                         objects: blockers.clone(),
-                        amount: blockers.len() as i32,
+                        // No amount: "whenever one or more creatures you control become
+                        // blocked, draw that many cards" counts the creatures (the events
+                        // of the batch), not their blockers.
                         ..Default::default()
                     })
                 } else {

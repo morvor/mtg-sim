@@ -16,7 +16,7 @@
 //! * winning, draws and loops (CR 801.14–801.16, in [`crate::game_end`]).
 
 use crate::game::{Game, PendingTrigger, Variant};
-use crate::object::{EventInfo, Zone};
+use crate::object::{EventInfo, ObjKind, Zone};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -137,8 +137,9 @@ fn was_in_range(g: &Game, a: PlayerId, b: PlayerId) -> bool {
 
 /// Whether object `id` is within player `p`'s range of influence (CR 801.2d): it's
 /// controlled by a player within that range (a card in a zone where it has no controller
-/// counts as its owner's, CR 108.4a), or it's a battle protected by such a player. An
-/// object that left the game with its owner is judged as it last existed.
+/// counts as its owner's, CR 108.4a; an ability is always its controller's, CR 113.8), or
+/// it's a battle protected by such a player. An object that left the game with its owner
+/// is judged as it last existed.
 pub fn object_in_range(g: &Game, p: PlayerId, id: ObjectId) -> bool {
     if !option_used(g) {
         return true;
@@ -147,7 +148,10 @@ pub fn object_in_range(g: &Game, p: PlayerId, id: ObjectId) -> bool {
     if left_with_owner(g, id) {
         return was_in_range(g, p, o.controller);
     }
+    // An ability isn't a card and has no owner; it's controlled by its controller (CR
+    // 113.8), also once it has left the stack.
     let holder = match o.zone {
+        _ if o.kind == ObjKind::StackAbility => o.controller,
         Zone::Battlefield | Zone::Stack | Zone::Command => o.controller,
         _ => o.owner,
     };
@@ -203,7 +207,8 @@ fn left_with_owner(g: &Game, id: ObjectId) -> bool {
 /// battlefield by its controller as it last existed there, wherever it went (the command
 /// zone too, CR 903.9b, or out of the game with its owner); an object now on the
 /// battlefield or stack (or in the command zone) by its controller after the event; one
-/// that left the stack by its controller there; otherwise by its owner.
+/// that left the stack by its controller there (an ability, which has no owner, whether or
+/// not its last information is given); otherwise by its owner.
 fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<ObjectId>) -> bool {
     let last = lki.and_then(|l| g.try_obj(l));
     if let Some(l) = last.filter(|l| l.id != id && l.zone == Zone::Battlefield) {
@@ -215,6 +220,10 @@ fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<Object
     let o = g.obj(id);
     if matches!(o.zone, Zone::Battlefield | Zone::Stack | Zone::Command) {
         return object_in_range(g, p, id);
+    }
+    // An ability that has resolved or been countered: by its controller (CR 113.8, 801.2).
+    if o.kind == ObjKind::StackAbility {
+        return was_in_range(g, p, o.controller);
     }
     if let Some(l) = last.filter(|l| matches!(l.zone, Zone::Battlefield | Zone::Stack)) {
         return was_in_range(g, p, l.controller);
@@ -265,13 +274,10 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
     // "becomes blocked by a creature"; CR 801.7's example). Likewise for "attacks",
     // "blocks" and "blocks or becomes blocked": what the creature attacks, the other
     // attackers, and the creature it blocks or is blocked by aren't part of the event
-    // (interpretation `range-combat-trigger-events`).
+    // (interpretation `range-combat-trigger-events`), nor for the other conditions
+    // [`names_only_its_object`] accepts.
     if let crate::ability::AbilityKind::Triggered(ta) = &t.ability.kind {
-        use crate::ability::TriggerCond as T;
-        if matches!(
-            ta.trigger,
-            T::Attacks(_) | T::Blocks(_) | T::BecomesBlocked(_) | T::BlocksOrBecomesBlocked(_)
-        ) {
+        if names_only_its_object(&ta.trigger) {
             let mut ev = t.event.clone();
             ev.player = None;
             ev.other = None;
@@ -280,6 +286,41 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
         }
     }
     event_in_range(g, t.controller, &t.event)
+}
+
+/// Whether trigger condition `t` names only the object its event is about, not the
+/// other parties the event records (CR 801.7): a creature attacking, blocking or becoming
+/// blocked, also "attacks and isn't blocked" and "attacks alone", and alternatives of
+/// them and qualifiers that don't name another party ("attacks or blocks", "for the first
+/// time each turn", "during your turn"; `range-combat-trigger-events`,
+/// `range-combat-conditions-combined`); a permanent being dealt damage, whose source isn't
+/// part of the event (`range-damage-received-events`). A qualifier with any other
+/// condition ("blocks or becomes blocked by one or more creatures", "attacks a player and
+/// isn't blocked") may name another party, which then stays part of the event.
+fn names_only_its_object(t: &crate::ability::TriggerCond) -> bool {
+    use crate::ability::{Condition, TriggerCond as T};
+    match t {
+        T::Attacks(_)
+        | T::Blocks(_)
+        | T::BecomesBlocked(_)
+        | T::BlocksOrBecomesBlocked(_)
+        | T::AttacksUnblocked(_)
+        | T::AttacksAlone(_)
+        | T::IsDealtDamage { .. } => true,
+        T::AnyOf(v) => !v.is_empty() && v.iter().all(names_only_its_object),
+        T::Batched { trigger, .. }
+        | T::FirstTimeEachTurn(trigger)
+        | T::ThisTurn(trigger)
+        | T::UntilYourNextTurn(trigger)
+        | T::ThisCombat(trigger)
+        | T::ForAsLongAs(trigger, _)
+        | T::Noncombat(trigger) => names_only_its_object(trigger),
+        T::Where { trigger, cond } => {
+            matches!(cond, Condition::YourTurn | Condition::NotYourTurn)
+                && names_only_its_object(trigger)
+        }
+        _ => false,
+    }
 }
 
 /// CR 801.8, 801.9: an Aura can't enchant, and an Equipment or Fortification can't be
