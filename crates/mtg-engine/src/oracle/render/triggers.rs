@@ -438,6 +438,15 @@ impl Renderer<'_> {
                 let s = self.trigger_text(inner);
                 format!("{s} this combat")
             }
+            // "at the beginning of each of your upkeeps for the rest of the game".
+            TriggerCond::ForRestOfGame(inner) => {
+                let s = self.trigger_text(inner);
+                let s = s.replace(
+                    "at the beginning of your upkeep",
+                    "at the beginning of each of your upkeeps",
+                );
+                format!("{s} for the rest of the game")
+            }
             // "Until the end of defending player's next turn, whenever ..." (see
             // `kw/until_end_of_players_next_turn.rs`).
             TriggerCond::ForAsLongAs(inner, Condition::Custom(n))
@@ -2051,6 +2060,7 @@ impl Renderer<'_> {
                 Ev::new(e.subj, format!("{} this turn", e.vp))
             }
             TriggerCond::UntilYourNextTurn(inner)
+            | TriggerCond::ForRestOfGame(inner)
             | TriggerCond::ThisCombat(inner)
             | TriggerCond::ForAsLongAs(inner, _) => self.trigger_event(inner, det),
             TriggerCond::Noncombat(inner) => {

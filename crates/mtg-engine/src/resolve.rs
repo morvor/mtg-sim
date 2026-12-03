@@ -2585,18 +2585,23 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
+                // "... for the rest of the game" (CR 603.7b).
+                let (trigger, for_rest_of_game) = match trigger {
+                    TriggerCond::ForRestOfGame(t) => (&**t, true),
+                    t => (t, false),
+                };
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
                     controller,
                     trigger: trigger.clone(),
                     body: (**body).clone(),
-                    once: *once,
+                    once: *once && !for_rest_of_game,
                     ctx: saved,
                     created_turn: self.turn.number,
                     created_step: Some(self.turn.step),
                     created_steps: self.turn.step_log.len(),
-                    for_rest_of_game: false,
+                    for_rest_of_game,
                     performer,
                 });
                 // Which one it is, for a special action that stops it (Glass Asp).

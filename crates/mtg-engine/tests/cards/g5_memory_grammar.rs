@@ -99,3 +99,20 @@ fn a_static_effect_that_continues_after_its_source_leaves() {
     .is_err());
 }
 
+
+#[test]
+fn counters_put_with_this_and_a_delayed_ability_for_the_rest_of_the_game() {
+    let a = compile(
+        "When ~ dies, at the beginning of each of your upkeeps for the rest of the game, remove all ice counters from a creature that an ice counter was put onto with ~ but that an ice counter has not been removed from with ~.",
+        "Artifact",
+    )
+    .expect("compiles");
+    let s = format!("{a:?}");
+    assert!(s.contains("ForRestOfGame") && s.contains("counter put onto it with ~"), "{s}");
+    // Different kinds of counters aren't one quality.
+    assert!(compile(
+        "When ~ dies, at the beginning of each of your upkeeps for the rest of the game, remove all ice counters from a creature that an ice counter was put onto with ~ but that a mire counter has not been removed from with ~.",
+        "Artifact",
+    )
+    .is_err());
+}
