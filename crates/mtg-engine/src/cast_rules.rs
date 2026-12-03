@@ -625,3 +625,13 @@ pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[
     }
     true
 }
+
+/// Whether `card` is the top card of a library whose owner plays with it revealed while a
+/// permission to play it lasts "for as long as that card remains on top of your library"
+/// (`PlayTerms::while_on_top`: "play with the top card of your library revealed").
+pub fn revealed_while_on_top(g: &Game, card: ObjectId) -> bool {
+    still_on_top(g, card)
+        && g.play_grants
+            .iter()
+            .any(|gr| gr.object == card && gr.terms.while_on_top)
+}

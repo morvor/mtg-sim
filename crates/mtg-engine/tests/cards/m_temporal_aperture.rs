@@ -85,3 +85,25 @@ fn the_permission_doesnt_return_when_the_card_is_on_top_again() {
     t.g.recompute();
     assert!(cast_free(&mut t, giant).is_err());
 }
+
+#[test]
+fn the_card_stays_revealed_while_it_is_on_top() {
+    cr!("401.5");
+    let mut t = TestGame::new(2);
+    let ap = t.battlefield(P0, "Temporal Aperture");
+    let lib = t.g.players[0].library.clone();
+    for c in lib {
+        t.g.objects[c.0 as usize].zone = mtg_engine::object::Zone::Nowhere;
+    }
+    t.g.players[0].library.clear();
+    let giant = t.library_top(P0, "Hill Giant");
+    t.lands(P0, "Plains", 5);
+    t.activate(P0, ap, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(mtg_engine::reveal::is_revealed(&t.g, giant));
+    // Once another card is on top, the effect has ended.
+    let island = t.library_top(P0, "Island");
+    t.g.recompute();
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, giant));
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, island));
+}

@@ -741,6 +741,7 @@ pub fn cast_options_with_any_cost(g: &Game, p: PlayerId, card: ObjectId) -> Vec<
 pub fn card_revealed(g: &Game, card: ObjectId) -> bool {
     registry().iter().any(|r| r.card_revealed(g, card))
         || crate::cast_rules::revealed_and_unplayable(g, card)
+        || crate::cast_rules::revealed_while_on_top(g, card)
 }
 
 /// See [`KeywordRules::before_tap`].
