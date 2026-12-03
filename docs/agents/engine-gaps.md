@@ -1499,7 +1499,7 @@ counters (`0dd088e`).
 6. The cleanup list below, after the triggers.rs half-2 mutation run.
 7. Krenko's Buzzcrusher's per-object search process (ruling-conflicts-14): held for the user. gaps-fixes-2 changed it
    to one land's process (search, put, shuffle) after another, as `processes-of-several-players-one-after-another`
-   (provisional) reads a process performed for each object (`fc5cf6c`), and reverted that (`5c2dd13`): the user's
+   (provisional) reads a process performed for each object (`fc5cf6c`), and reverted that (`9f3d298`): the user's
    decided `choices-for-each-player-made-in-turn` (Nov 19) names Krenko's Buzzcrusher, one search for a player's
    several lands (CR 701.23h), the cards found moving together and the library shuffled once, and its tests pin it
    (`tests/cr/r701_023h_one_search_for_each_object.rs`,
