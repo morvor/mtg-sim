@@ -393,9 +393,9 @@ fn krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay() {
 
 #[test]
 fn krrik_life_still_pays_black_symbols_mana_of_any_type_may_pay() {
-    // The same for mana of any type: Vizier of the Menagerie's "You can spend mana as
-    // though it were mana of any type to cast creature spells." and one Mountain: Child of
-    // Night ({1}{B}) is paid with the Mountain and 2 life.
+    // The same for mana of any type: Vizier of the Menagerie's "You can spend mana of any
+    // type to cast creature spells." and one Mountain: Child of Night ({1}{B}) is paid with
+    // the Mountain and 2 life.
     cr!("609.4b");
     supported("Vizier of the Menagerie");
     let mut t = TestGame::new(2);

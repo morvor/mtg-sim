@@ -1451,7 +1451,8 @@ position (marked on the entries above).
    Lattice: `as_though::payment_cost`; repro: K'rrik, a tapped Chromatic Orrery, Doom Blade and one Mountain: not
    castable), fixed the same way, and added tests for it and for "mana of any type" to cast creature spells
    (Vizier of the Menagerie): `tests/rulings/gap_mana_payment.rs`
-   (`krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay`, `..._of_any_type_may_pay`).
+   (`krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay`, `..._of_any_type_may_pay`). North Star's part
+   moved with its compiled form (compile-manual-casting-costs, Dec 3) to `cast_rules::any_type_for` in the merge.
 4. Step 5 (the cleanup list below), after the triggers.rs half-2 mutation run.
 5. Found by gaps-fixes-1's review: a create instruction naming several kinds of tokens ("Create a 1/1 green Snake
    creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.", Bestial Menace)
