@@ -79,7 +79,11 @@ fn lim_duls_vault_without_paying_life_puts_the_five_back_on_top() {
     let rest: Vec<ObjectId> = t.g.player(P0).library[..lib - 5].to_vec();
     t.answer_yes(P0, false);
     // The five go back in the order P0 chooses: the reverse of the order offered.
-    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![4, 3, 2, 1, 0]));
+    t.answer(
+        P0,
+        DecisionKind::Order,
+        Answer::Indices(vec![4, 3, 2, 1, 0]),
+    );
     let from = t.asked().len();
     cast_vault(&mut t);
     assert_eq!(t.life(P0), 20);
@@ -600,7 +604,12 @@ fn guff_rewrites_history_each_controller_casts_the_card_they_exiled() {
     interp!("per-player-required-targets");
     let (mut t, elves, bears, guff) = setup(3);
     t.battlefield(P2, "Forest");
-    assert!(t.cast(P0, guff).target(elves).target(bears).try_go().is_err());
+    assert!(t
+        .cast(P0, guff)
+        .target(elves)
+        .target(bears)
+        .try_go()
+        .is_err());
     assert!(t.in_hand(P0, "Guff Rewrites History"));
     let (mut t, elves, bears, guff) = setup(2);
     // A target for P0 (the Elves it controls) and one for P1 (its Bears).
@@ -652,7 +661,11 @@ fn guff_rewrites_history_a_player_whose_target_became_illegal_exiles_nothing() {
     set_library(&mut t, P2, &["Mountain", "Shock", "Mountain"]);
     t.lands(P0, "Mountain", 3);
     let guff = t.hand(P0, "Guff Rewrites History");
-    t.cast(P0, guff).target(elves).target(bears).target(giant).go();
+    t.cast(P0, guff)
+        .target(elves)
+        .target(bears)
+        .target(giant)
+        .go();
     // P2's Hill Giant leaves before Guff resolves: an illegal target (CR 608.2b).
     to_graveyard(&mut t, giant);
     t.resolve();
@@ -662,11 +675,7 @@ fn guff_rewrites_history_a_player_whose_target_became_illegal_exiles_nothing() {
     assert_eq!(t.library_size(P2), 3);
     assert!(!t.in_exile("Shock"));
     assert_eq!(t.g.stack.len(), 2);
-    assert!(t
-        .g
-        .stack
-        .iter()
-        .all(|id| t.g.obj(*id).controller != P2));
+    assert!(t.g.stack.iter().all(|id| t.g.obj(*id).controller != P2));
 }
 
 // ---------------------------------------------------------------------------
@@ -676,6 +685,10 @@ fn guff_rewrites_history_a_player_whose_target_became_illegal_exiles_nothing() {
 #[test]
 fn rootweaver_druid_each_opponent_splits_the_lands_they_find() {
     cr!("101.4", "101.4b", "701.23a");
+    // Each opponent searches and puts their lands onto the battlefield in turn, as the
+    // card's ruling says, not each step for all of them at once (CR 608.2e): an exception
+    // the register entry discloses (its Why, work item ruling-conflicts-14's review).
+    interp!("processes-of-several-players-one-after-another");
     ruling!(
         "Rootweaver Druid",
         "If they find only one, they put it onto the battlefield tapped under your control."

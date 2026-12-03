@@ -504,3 +504,12 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
         ..spec.clone()
     })
 }
+
+/// Whether the stack object `id` (what is choosing targets) is a spell or an activated
+/// ability, not a triggered ability ("can't be the targets of spells or activated
+/// abilities", [`TargetRestriction::SpellsOrActivatedAbilities`]; CR 113.3b–c).
+pub fn is_spell_or_activated(g: &Game, id: ObjectId) -> bool {
+    g.try_obj(id)
+        .and_then(|o| o.stack.as_deref())
+        .is_some_and(|si| !matches!(si.kind, StackKind::Triggered { .. }))
+}

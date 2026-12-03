@@ -19,6 +19,7 @@ mod cast_history_terms;
 mod cast_rules;
 mod chosen_from_targets;
 mod chosen_numbers;
+mod combat_procedures;
 pub mod compare;
 mod condition_terms;
 mod copy_exceptions;

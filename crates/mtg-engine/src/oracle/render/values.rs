@@ -23,6 +23,9 @@ impl Renderer<'_> {
         }
         match v {
             Value::Const(n) => n.to_string(),
+            Value::Var(x) if *x == vars::MANA_LOST => {
+                "the amount of mana that player lost this way".into()
+            }
             Value::PlayerTally { var, .. } => crate::tallies::words(*var).into(),
             Value::X if self.extra.x_words.is_some() => self.extra.x_words.unwrap_or("X").into(),
             Value::X => "X".into(),
@@ -876,6 +879,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_condition(c) {
             return s;
         }
+        if let Some(s) = self.combat_procedure_condition(c) {
+            return s;
+        }
         if let Some(s) = self.triggers_memory_condition(c) {
             return s;
         }
@@ -1697,6 +1703,10 @@ impl Renderer<'_> {
                 Filter::Untapped => "untapped".into(),
                 Filter::Attacking => "attacking".into(),
                 Filter::AttackingAlone => "attacking alone".into(),
+                Filter::AttackingOwner { permanents: false } => "attacking its owner".into(),
+                Filter::AttackingOwner { permanents: true } => {
+                    "attacking its owner or a permanent its owner controls".into()
+                }
                 Filter::Blocking => "blocking".into(),
                 Filter::Blocked => "blocked".into(),
                 Filter::Unblocked => "unblocked".into(),
@@ -2503,6 +2513,7 @@ impl Renderer<'_> {
         match d {
             Duration::EndOfTurn => "until end of turn".into(),
             Duration::EndOfCombat => "until end of combat".into(),
+            Duration::ThisTurnAndNextTurn => "this turn and next turn".into(),
             Duration::UntilSpellCast(f) => {
                 let n = self.noun_det(f, super::nouns::Det::A);
                 format!("until a player casts {n}")

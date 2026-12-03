@@ -1,4 +1,4 @@
-//! Sorrow's Path (hand-written, `src/cards/sorrows_path.rs`): two blockers controlled by
+//! Sorrow's Path (compiled: `Effect::SwapBlocks` of two blockers): two blockers controlled by
 //! the same opponent swap what they block, if each could block the other's attackers.
 
 use mtg_engine::decision::Answer;
@@ -125,4 +125,25 @@ fn the_two_blockers_must_be_controlled_by_the_same_opponent() {
     assert_eq!(targets.len(), 2);
     assert!(targets.contains(&Entity::Object(bears)) || targets.contains(&Entity::Object(bears2)));
     assert!(!targets.contains(&Entity::Object(wall)));
+}
+
+#[test]
+fn a_blocker_tapped_since_it_blocked_couldnt_block_the_others_attackers() {
+    cr!("509.1a", "506.4b");
+    ruling!("Sorrow's Path", "Take into account whether those creatures are tapped");
+    let mut t = TestGame::new(2);
+    let path = t.battlefield(P0, "Sorrow's Path");
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let wall = t.battlefield(P1, "Wall of Wood");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    blocks(&mut t, wurm, wall, giant, bears);
+    // The Bears become tapped: still blocking the Giant (CR 506.4b), but a tapped creature
+    // couldn't block the Wurm (CR 509.1a), so nothing is exchanged.
+    t.g.tap(bears);
+    t.answer_targets(P0, &[Entity::Object(wall), Entity::Object(bears)]);
+    t.activate(P0, path, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(blocking(&t, wall), vec![wurm]);
+    assert_eq!(blocking(&t, bears), vec![giant]);
 }

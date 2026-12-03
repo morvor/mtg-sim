@@ -780,6 +780,10 @@ impl Renderer<'_> {
                 };
                 restr.push(format!("during {whose} upkeep"));
             }
+            // "Activate only during the declare blockers step."
+            Some(Condition::Custom(n)) if n == "restrictions:declare_blockers_step" => {
+                restr.push("during the declare blockers step".into())
+            }
             // CR 702.178a: "Max speed — [ability]": the object has the ability as long as
             // your speed is 4.
             Some(Condition::MaxSpeed) => {}

@@ -1294,6 +1294,31 @@ impl Game {
                     none()
                 }
             }
+            // "Whenever [player] puts [a permanent] onto the battlefield": who put it
+            // there, not who controls it (Arboria's ruling).
+            (
+                TriggerCond::PutOntoBattlefield { who, what },
+                Event::ZoneChange {
+                    new,
+                    to: Zone::Battlefield,
+                    from,
+                    cause,
+                    by: Some(p),
+                    ..
+                },
+            ) if *from != Zone::Battlefield => {
+                if self.player_rel_matches(*who, *p, &ctx) && self.matches(*new, what, &ctx) {
+                    one(EventInfo {
+                        object: Some(*new),
+                        player: Some(*p),
+                        cause: Some(*cause),
+                        caused_by: Some(*p),
+                        ..Default::default()
+                    })
+                } else {
+                    none()
+                }
+            }
             (
                 TriggerCond::LeavesBattlefield(f),
                 Event::ZoneChange {

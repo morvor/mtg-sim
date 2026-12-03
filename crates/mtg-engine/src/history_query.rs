@@ -41,6 +41,27 @@ fn players_last_turn(g: &Game, p: PlayerId) -> Option<usize> {
     g.past_turns.iter().rposition(|t| t.active.contains(&p))
 }
 
+/// Whether `p` has left the game and their next turn after leaving would have begun: what
+/// they did during their "last turn" can no longer be found (CR 800.4i: "it can find the
+/// actions that were taken by a player who has left the game only until that player's next
+/// turn after leaving the game would have begun").
+fn last_turn_gone(g: &Game, p: PlayerId) -> bool {
+    g.multiplayer
+        .departed
+        .get(&p)
+        .is_some_and(|d| d.next_turn_would_have_begun)
+}
+
+/// [`players_last_turn`] as an effect can still find it ("during their last turn"): none
+/// for a player who has left the game once their next turn after leaving would have begun
+/// ([`last_turn_gone`]).
+fn last_turn_findable(g: &Game, p: PlayerId) -> Option<usize> {
+    if last_turn_gone(g, p) {
+        return None;
+    }
+    players_last_turn(g, p)
+}
+
 /// The events of this turn so far, including those of the current action not yet
 /// processed (CR 608.2h).
 fn this_turn(g: &Game) -> impl Iterator<Item = &Event> {
@@ -83,7 +104,7 @@ pub fn window_events<'a>(g: &'a Game, w: &HistoryWindow, ctx: &Ctx) -> Vec<&'a E
             .map(|t| t.events.iter().collect())
             .unwrap_or_default(),
         HistoryWindow::PlayersLastTurn(r) => player(r)
-            .and_then(|p| players_last_turn(g, p))
+            .and_then(|p| last_turn_findable(g, p))
             .map(|i| g.past_turns[i].events.iter().collect())
             .unwrap_or_default(),
         HistoryWindow::SinceLastTurn(r) => {
@@ -98,6 +119,7 @@ pub fn window_events<'a>(g: &'a Game, w: &HistoryWindow, ctx: &Ctx) -> Vec<&'a E
                 .collect()
         }
         HistoryWindow::PlayersLastCombat(r) => player(r)
+            .filter(|p| !last_turn_gone(g, *p))
             .map(|p| players_last_combat(g, p))
             .unwrap_or_default(),
         HistoryWindow::SinceLastUpkeep(r) => {

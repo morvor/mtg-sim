@@ -913,6 +913,18 @@ impl Renderer<'_> {
             Condition::Phase(PhaseCond::DeclareAttackers) => {
                 "during the declare attackers step".into()
             }
+            // "Cast this spell only during your declare attackers step." (Camouflage).
+            Condition::And(v)
+                if matches!(
+                    v.as_slice(),
+                    [
+                        Condition::YourTurn,
+                        Condition::Phase(PhaseCond::DeclareAttackers)
+                    ]
+                ) =>
+            {
+                "during your declare attackers step".into()
+            }
             Condition::Phase(PhaseCond::EndStep) => "during the end step".into(),
             Condition::Phase(PhaseCond::DrawStep) => "during the draw step".into(),
             Condition::Custom(n) if n == "restrictions:declare_blockers_step" => {
@@ -2318,6 +2330,17 @@ impl Renderer<'_> {
                 battles,
             } => {
                 let a = subj(self, attackers);
+                // "Creatures can't attack a player unless that player cast a spell ...
+                // during their last turn."
+                if let (PlayerFilter::Not(inner), false, false) =
+                    (defender, *planeswalkers, *battles)
+                {
+                    if let PlayerFilter::History(c) = inner.as_ref() {
+                        if let Some(d) = self.did_during_their_last_turn(c) {
+                            return format!("{a} can't attack a player unless that player {d}");
+                        }
+                    }
+                }
                 // "~ can't attack unless defending player controls an Island".
                 if let (PlayerFilter::Not(inner), true) = (defender, *planeswalkers) {
                     // "~ can't attack unless you control more creatures than defending
@@ -3190,6 +3213,7 @@ impl Renderer<'_> {
         match by {
             TargetRestriction::Opponents => "spells or abilities your opponents control".into(),
             TargetRestriction::Any => "spells or abilities".into(),
+            TargetRestriction::SpellsOrActivatedAbilities => "spells or activated abilities".into(),
             TargetRestriction::Sources(f) => {
                 let n = self.noun(f, Num::Many);
                 if n.contains("spell") || n.contains("abilit") {

@@ -38,6 +38,10 @@ pub struct DepartedPlayer {
     pub hand: usize,
     pub library: usize,
     pub graveyard: usize,
+    /// Their next turn after leaving would have begun: what they did during their "last
+    /// turn" can no longer be found (CR 800.4i; `history_query::last_turn_findable`).
+    #[serde(default)]
+    pub next_turn_would_have_begun: bool,
 }
 
 /// The number of cards in a player's hand, library or graveyard: for a player who has
@@ -94,10 +98,20 @@ pub fn departed_turns_beginning(
     active: PlayerId,
     extra: bool,
 ) -> Vec<PlayerId> {
-    let between = match previous.filter(|_| !extra) {
+    let mut between = match previous.filter(|_| !extra) {
         Some(prev) => left_players_seated_between(g, prev, active),
         None => Vec::new(),
     };
+    // In Grand Melee, those whose turns would have begun as the marker passed over them or
+    // once their wait was over aren't found again; those still waiting are (CR 807.4c,
+    // 807.4d).
+    let (begun, waiting) = grand_melee::take_departed(g);
+    between.retain(|q| !begun.contains(q));
+    for q in waiting {
+        if !between.contains(&q) {
+            between.push(q);
+        }
+    }
     if g.uses_shared_team_turns() {
         let team = g.player(active).team;
         let previous_team = previous.map(|p| g.player(p).team);
@@ -137,10 +151,14 @@ pub(crate) fn departed_extra_turn_would_have_begun(g: &mut Game, p: PlayerId) ->
 
 /// CR 800.4k, 800.4m: a turn of `q`, who left the game, would have begun (a normal turn in
 /// the turn order, or an extra turn): their effects lasting until their next turn, or a point
-/// in it, end.
-fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
+/// in it, end, and what they did during their last turn can no longer be found (CR 800.4i).
+pub(crate) fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
     end_at_departed_players_turn(g, q);
     g.expire_until_next_turn(q);
+    // CR 800.4i: their "last turn" can no longer be found.
+    if let Some(d) = g.multiplayer.departed.get_mut(&q) {
+        d.next_turn_would_have_begun = true;
+    }
 }
 
 /// CR 800.4m: the effects of a player who left the game that last until a specific point
@@ -205,6 +223,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         hand: zone_size(g, p, ZoneKind::Hand),
         library: zone_size(g, p, ZoneKind::Library),
         graveyard: zone_size(g, p, ZoneKind::Graveyard),
+        next_turn_would_have_begun: false,
     };
     g.multiplayer.departed.insert(p, info);
     // Objects owned by the player leave the game — except in the ante zone (CR 800.4n).

@@ -991,7 +991,13 @@ fn activate_each(g: &mut Game, who: &PlayerRef, filter: &Filter, ctx: &Ctx) {
 
 /// "[Player] loses all unspent mana [and you add the mana lost this way]" (CR 106.13).
 /// The mana moves with its sources, restrictions, and riders unchanged.
-pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, ctx: &Ctx) {
+/// Returns the amount of mana lost ("the amount of mana that player lost this way").
+pub fn lose_unspent_mana(
+    g: &mut Game,
+    who: &PlayerRef,
+    to: Option<&PlayerRef>,
+    ctx: &Ctx,
+) -> usize {
     let players = g.eval_players(who, ctx);
     let dest = to.and_then(|r| g.eval_player(r, ctx));
     let mut lost: Vec<Mana> = Vec::new();
@@ -1004,6 +1010,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
         }
         lost.extend(m);
     }
+    let amount = lost.len();
     if let Some(d) = dest {
         if !lost.is_empty() {
             for m in lost {
@@ -1015,6 +1022,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
             });
         }
     }
+    amount
 }
 
 /// Resolves an `Effect::AddMana` (CR 106.3–106.12): determines the mana produced, applies
@@ -2444,6 +2452,8 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::PhyrexianHybrid(a, b) => v.push(Req::PhyrexianHybrid(a, b)),
             ManaSymbol::PhyrexianAny(..) => v.push(Req::PhyrexianAny),
             ManaSymbol::AnyType(a, b) => v.push(Req::AnyType(a, b)),
+            // One mana of any type (no life pays it).
+            ManaSymbol::AnyTypeColorless => v.push(Req::Generic),
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
@@ -2734,7 +2744,9 @@ fn solve_payment(
     // Mana that may be spent as though it were mana of any color (CR 602.1e) can meet
     // any colored requirement; white mana spent as though it were red can meet a red one;
     // mana spent only as though it were colorless meets only generic and {C} ones
-    // (CR 609.4b).
+    // (CR 609.4b), and is colorless for the other permissions: one for its own type no
+    // longer applies to it, one for any mana does (register
+    // `only-as-colorless-before-other-spend-permissions`).
     let rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
     let widen_snow = |types: Vec<ManaType>, snow: bool| {
         let mut types: Vec<ManaType> = types

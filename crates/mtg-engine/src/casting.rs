@@ -418,7 +418,11 @@ pub fn cast_during_resolution_as(
 /// The alternative costs `card` could be cast for by `p` while an effect lets them cast it
 /// during its resolution: those its abilities offer wherever it is, as if an effect let
 /// them cast it from there (CR 608.2g, 601.2b, 118.9).
-fn resolution_alternative_costs(g: &mut Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+pub(crate) fn resolution_alternative_costs(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+) -> Vec<CastOption> {
     let turn = g.turn.number;
     g.play_grants.push(PlayGrant {
         player: p,
@@ -3474,6 +3478,8 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
+        // (What the costs tap: `TurnHistory::tapped_for_costs`, below.)
+        let untapped_before = untapped.clone();
         crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
@@ -3537,6 +3543,19 @@ impl Game {
             ctx.nums.insert(*k, *v);
         }
         ctx.nums.insert(vars::USER + 90, paid.objects.len() as i64);
+        // "tapped this turn to pay for its abilities" (`Filter::TappedToPayForAbilitiesOf`):
+        // the permanents the costs tapped, not those a cost used otherwise (a counter
+        // removed from a tapped creature) nor the sources of mana abilities activated to
+        // pay them.
+        for o in paid.objects.iter().chain(&paid_otherwise) {
+            if untapped_before.contains(o)
+                && self.is_in_zone(*o, Zone::Battlefield)
+                && self.obj(*o).tapped
+                && !self.history.tapped_for_costs.contains(&(src, *o))
+            {
+                self.history.tapped_for_costs.push((src, *o));
+            }
+        }
         if !paid.objects.is_empty() {
             ctx.vars.insert(
                 vars::USER + 91,
@@ -4433,8 +4452,15 @@ impl Game {
             };
             let spend = &SpendContext {
                 reserve_may_tap: !cost.has_tap(),
-                // "Spend this mana only to ... pay a cost that contains {C}".
-                cost_has_colorless: m.symbols.contains(&crate::mana::ManaSymbol::Colorless),
+                // "Spend this mana only to ... pay a cost that contains {C}" (still {C}
+                // when mana of any type may pay it, CR 609.4b).
+                cost_has_colorless: m.symbols.iter().any(|s| {
+                    matches!(
+                        s,
+                        crate::mana::ManaSymbol::Colorless
+                            | crate::mana::ManaSymbol::AnyTypeColorless
+                    )
+                }),
                 // What the other parts take once the mana abilities are activated (CR
                 // 601.2g–h): the mana abilities keep enough of it.
                 cost_needs: crate::cost_needs::cost_needs(
