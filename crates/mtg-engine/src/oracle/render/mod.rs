@@ -16,6 +16,7 @@ mod behold_terms;
 mod block_pairs;
 mod cast_from_among;
 mod cast_history_terms;
+mod cast_rules;
 mod chosen_from_targets;
 mod chosen_numbers;
 pub mod compare;
@@ -220,6 +221,8 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.cast_or_activate_group(&abilities[i..]))
             .or_else(|| r.once_each_turn_zones_group(&abilities[i..]))
             .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
+            .or_else(|| r.ignore_this_effect_group(&abilities[i..]))
+            .or_else(|| r.cast_rules_line(&abilities[i..]))
         {
             out.lines.push(line);
             skip = n - 1;

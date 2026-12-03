@@ -44,7 +44,8 @@ fn ignore_this_effect(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
     let body = l.strip_suffix(suffix)?;
     let (first, action) = body.rsplit_once(". ")?;
     let (who, cost) = action.split_once(" may ")?;
-    let who = match who {
+    let that_player = who == "that player";
+    let mut who = match who {
         "any player" | "that player" => PlayerFilter::Any,
         // The controller of the enchanted creature.
         "its controller" | "that creature's controller" => {
@@ -66,6 +67,32 @@ fn ignore_this_effect(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         )
     }) {
         return None;
+    }
+    // "A player who [...] can't [...]. That player may [...]": the players the effect
+    // applies to (Damping Engine's ruling: only a player it applies to can take the
+    // action).
+    if that_player {
+        let whos: Vec<String> = out
+            .iter()
+            .filter_map(|a| match &a.kind {
+                AbilityKind::Static(StaticAbility {
+                    effect: StaticEffect::Restriction(r),
+                    ..
+                }) => restriction_players(r).map(|p| format!("{p:?}")),
+                _ => None,
+            })
+            .collect();
+        if whos.len() == out.len() && whos.windows(2).all(|w| w[0] == w[1]) {
+            if let Some(AbilityKind::Static(StaticAbility {
+                effect: StaticEffect::Restriction(r),
+                ..
+            })) = out.first().map(|a| &a.kind)
+            {
+                if let Some(p) = restriction_players(r) {
+                    who = p.clone();
+                }
+            }
+        }
     }
     out.push(static_ability(
         StaticEffect::SpecialAction(SpecialActionDef {
@@ -213,3 +240,15 @@ inventory::submit! { AbilityPattern { name: "can't attack or block or activate",
 inventory::submit! { StaticPattern { name: "discard any time", priority: 0, parse: discard_any_time } }
 inventory::submit! { AbilityPattern { name: "pay any time you could cast an instant", priority: 0, parse: pay_any_time } }
 inventory::submit! { EffectPattern { name: "prevent the next n damage", priority: 0, parse: prevent_next } }
+
+/// The players a restriction on players applies to ("can't play lands", "can't cast
+/// spells").
+fn restriction_players(r: &Restriction) -> Option<&PlayerFilter> {
+    match r {
+        Restriction::CantPlayLands(p)
+        | Restriction::CantCast { who: p, .. }
+        | Restriction::CantSearch(p)
+        | Restriction::CantPlayLandCards { who: p, .. } => Some(p),
+        _ => None,
+    }
+}

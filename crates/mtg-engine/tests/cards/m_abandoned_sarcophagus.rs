@@ -1,4 +1,5 @@
-//! Abandoned Sarcophagus (hand-written, `src/cards/abandoned_sarcophagus.rs`).
+//! Abandoned Sarcophagus (compiled; was hand-written): a zone-change replacement for
+//! cards with cycling unless they're being cycled (`kw/cycled_event.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

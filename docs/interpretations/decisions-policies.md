@@ -63,7 +63,7 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Alternatives: Use the alternative resources first (keep mana open): strategy.
 - Why: The least commitment that pays the cost, like `automatic-mana-payment`.
 - Affects: spells and abilities with those keywords.
-- Code: `crates/mtg-engine/src/kw/convoke.rs`, `kw/delve.rs`, `kw/improvise.rs`, `kw/crew.rs` (`pay_total_power`), `kw/emerge.rs`, `kw/offering.rs`, `kw/harmonize.rs`, `kw/assist.rs`, `kwa/bending.rs`, `cards/heirloom_epic.rs` (each `default_choice` or equivalent).
+- Code: `crates/mtg-engine/src/kw/convoke.rs`, `kw/delve.rs`, `kw/improvise.rs`, `kw/crew.rs` (`pay_total_power`), `kw/emerge.rs`, `kw/offering.rs`, `kw/harmonize.rs`, `kw/assist.rs`, `kwa/bending.rs`, `cast_rules.rs` (`default_taps`, Heirloom Epic's `CostRule::TapRatherThanPayMana`; each `default_choice` or equivalent).
 - Tests: `tests/cr/interp_decision_defaults.rs` (`default_convoke_taps_creatures_only_for_what_mana_cant_pay`); `tests/cards/m_heirloom_epic.rs` (`by_default_only_the_creatures_the_mana_cant_pay_for_are_tapped`); `tests/cr/r601_002g_mana_abilities_before_other_costs.rs` (`convokes_default_leaves_out_the_creature_the_mana_needs`).
 
 ## default-optional-costs-declined: Optional additional costs aren't paid by default

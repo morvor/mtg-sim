@@ -1,4 +1,4 @@
-//! North Star (hand-written, `src/cards/north_star.rs`): "{4}, {T}: For one spell this
+//! North Star (compiled; was hand-written: `GameRule::SpendAnyTypeForOneSpell`): "{4}, {T}: For one spell this
 //! turn, you may spend mana as though it were mana of any type to pay that spell's mana
 //! cost. (Additional costs are still paid normally.)"
 

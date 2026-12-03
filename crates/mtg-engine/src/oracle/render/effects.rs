@@ -2562,6 +2562,13 @@ impl Renderer<'_> {
             }
             Effect::AddReplacement {
                 def,
+                duration: Duration::EndOfTurn,
+                uses: None,
+            } if self.enter_from_exile_shuffled(def).is_some() => {
+                self.enter_from_exile_shuffled(def).unwrap_or_default()
+            }
+            Effect::AddReplacement {
+                def,
                 duration,
                 uses,
             } => {
@@ -9809,6 +9816,9 @@ impl Renderer<'_> {
                     })
                     .collect();
                 join_list(&parts, "or")
+            }
+            M::CastSpell(f) if matches!(f.0.as_ref(), Filter::Custom(n) if n == crate::kw::last_exiled_with::LAST_EXILED_WITH) => {
+                "to cast the last card exiled with ~".to_string()
             }
             // "to cast Dragon spells" / "to cast a Dragon spell".
             M::CastSpell(f) => {

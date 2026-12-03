@@ -1809,7 +1809,7 @@ fn perform_plans(
             let before = frames.enter(i, ctx);
             // A rule that deals with the found cards instead ("they exile each card they
             // find").
-            if !found.is_empty() && crate::kw::search_found(g, *searcher, *owner, found) {
+            if !found.is_empty() && crate::cast_rules::search_found(g, *searcher, *owner, found) {
                 found.clear();
             } else if *reveal {
                 // CR 701.23e: revealed only if the effect says so.

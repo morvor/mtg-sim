@@ -410,9 +410,6 @@ fn custom_effect_library(name: &str) -> Option<String> {
         // Curse of Leeches is attached to a chosen player as it transforms
         // (`cards/curse_of_leeches.rs`): no library.
         "card:Curse of Leeches // Leeching Lurker:attach it to a player",
-        // Firestorm Phoenix only records the card it returned to a hand
-        // (`cards/firestorm_phoenix.rs`).
-        "card:Firestorm Phoenix:the returned card is revealed and can't be played",
         // Choices made as a permanent enters: a name among revealed cards, a card type
         // its craft materials share (`kw/choices_5_filters.rs`): no library.
         mtg_engine::kw::choices_5_filters::NAME_AMONG,
@@ -458,8 +455,7 @@ enum CustomRule {
 /// `PlayerModification::Custom`, `Modification::Custom`): the registry-wide hooks of
 /// `kw::KeywordRules` find their sources by these names (the hooks that act while an
 /// action is attempted: `pay_life_instead`, `on_event`, `pay_mana_otherwise`,
-/// `pay_activation_otherwise`, `announce_choices`, `pay_attack_costs`, `after_draw`,
-/// `searching_library`, `search_found`, `perform_special_action`; the others answer
+/// `announce_choices`, `pay_attack_costs`, `after_draw`, `perform_special_action`; the others answer
 /// questions or act at other times), so what a rule does while an action is attempted is
 /// decided here, name by name. An unclassified one fails the scan: read the hooks that look
 /// for it and add it here.
@@ -496,9 +492,6 @@ fn custom_rule(name: &str) -> CustomRule {
         // Permanents and players: counters, loyalty, untapping, the legend rule, poison, the
         // monarch, losing for 0 life, radiation, extra turns.
         "card:Bewitching Leechcraft:remove a +1/+1 counter instead of untapping",
-        // North Star: how a spell's mana cost may be paid (`use_spend_permission`), the
-        // permission used up as the cost is paid: no library.
-        "card:North Star:for one spell this turn, spend mana as though any type for its mana cost",
         "untap all permanents you control during each opponent's untap step",
         "legend rule doesn't apply to permanents you control",
         "can't get poison counters",
@@ -512,16 +505,12 @@ fn custom_rule(name: &str) -> CustomRule {
         "note:the mana value of each card put into exile",
         // Targets, hexproof and ward; what may be cast, activated or played, from where, when
         // and how often; what casting and activating cost (life paid instead of mana is
-        // Ashiok's case above). Damping Engine's special action sacrifices a permanent, and
-        // plotting a card from the top of a library (a special action) exiles it after the
-        // plot cost is paid (`kw/plot.rs`): nothing can fail after either.
+        // Ashiok's case above). Plotting a card from the top of a library (a special action)
+        // exiles it after the plot cost is paid (`kw/plot.rs`): nothing can fail after it.
         "opponents and their creatures targetable as though no hexproof",
         "opponents and their permanents targetable as though no hexproof",
         "opponents' creatures targetable as though no hexproof",
         "opponents' creatures targetable by any player as though no hexproof; their ward doesn't trigger",
-        "card:Haakon, Stromgald Scourge:can't be cast from anywhere but your graveyard",
-        "card:Mana Maze:can't cast spells sharing a color with the last spell",
-        "card:Damping Engine:the player with the most permanents can't play lands or cast permanent spells",
         "bestow:you may cast this card from your graveyard using its bestow ability",
         "you may cast this card from your graveyard using its blitz ability",
         "you may cast this card from your graveyard using its mutate ability",
@@ -534,7 +523,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "plot:you may plot nonland cards from the top of your library",
         "plot:the top card of your library has plot equal to its mana cost",
         "foretell:costs {1} less and can be done on any player's turn",
-        "card:Trinisphere:spells cost at least three mana",
         "you may pay {0} rather than pay echo costs",
         // Mana: how it's spent, kept, or lost as steps end (mana burn's life loss).
         "spend mana as though any color",
@@ -561,8 +549,6 @@ fn custom_rule(name: &str) -> CustomRule {
         "control opponents while searching",
         "spells and abilities your opponents control can't cause their controller to search their library",
         "spells and abilities your opponents control can't cause you to discard cards",
-        "card:Opposition Agent:opponents exile the cards they find",
-        "card:Panglacial Wurm:may be cast from your library while you search it",
         // Hidden information: looking at cards (not revealing them), revealed hands
         // (`reveal::PLAYS_WITH_HAND_REVEALED` after the merge with origin).
         "may look at the top card of their library any time",
@@ -1223,6 +1209,21 @@ fn has_custom_filter(f: &Filter, name: &str) -> bool {
     }
 }
 
+/// Whether `cond`, the condition of an entering event, requires the entering object to be
+/// in a zone, or a spell cast from one ("from exile or after being cast from exile"): a
+/// token being created never is.
+fn entering_from_a_zone(cond: &Condition) -> bool {
+    fn in_zone(f: &Filter) -> bool {
+        match f {
+            Filter::InZone(_) | Filter::CastFrom(_) => true,
+            Filter::Or(v) => !v.is_empty() && v.iter().all(in_zone),
+            Filter::And(v) => v.iter().any(in_zone),
+            _ => false,
+        }
+    }
+    matches!(cond, Condition::SelMatches(Sel::TriggerObject, f) if in_zone(f))
+}
+
 /// Whether the event a replacement effect watches can happen in the middle of a payment,
 /// and the [`Ev`] that decides it, if one does. `has`: whether something in the pool can
 /// cause an [`Ev`] there ([`reach`]).
@@ -1324,6 +1325,16 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
             } else {
                 (Reach::Payment, None)
             }
+        }
+        // "If one or more creatures would enter from exile or after being cast from exile"
+        // (Don't Blink): a condition that the entering object is already somewhere rules
+        // out the tokens a payment creates (they come from nowhere), so only cards put
+        // onto the battlefield there count, as for a zone change to the battlefield.
+        ReplacementEvent::Where { event, cond }
+            if matches!(event.as_ref(), ReplacementEvent::EntersBattlefield(_))
+                && entering_from_a_zone(cond) =>
+        {
+            when(Ev::Enters)
         }
         ReplacementEvent::Where { event, .. } => event_reach(event, has),
         ReplacementEvent::Destroy(_) => when(Ev::Destroy),

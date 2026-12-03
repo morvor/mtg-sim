@@ -43,6 +43,15 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_effect_more(&mut self, name: &str) -> Option<String> {
+        if name == crate::kw::double_x::DOUBLE_X {
+            return Some("double the value of X".into());
+        }
+        if let Some(k) = crate::kw::cast_for_keyword_cost::keyword_of(name) {
+            let w = k.name().to_lowercase();
+            return Some(format!(
+                "you may cast a spell with {w} from your hand. If you do, pay its {w} cost rather than its mana cost"
+            ));
+        }
         // "You choose the name of a nonland card revealed this way." (cards revealed
         // from the opponents' hands just before).
         if let Some(Sel::All(f)) = crate::kw::choices_5_filters::name_among_cards(name) {
