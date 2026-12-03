@@ -327,6 +327,40 @@ impl Renderer<'_> {
         ))
     }
 
+    /// "[exile ...]. For as long as any of those cards remain exiled, at the beginning of
+    /// each player's upkeep, that player returns one of the exiled cards they own to the
+    /// battlefield." (Dimensional Breach; `oracle/patterns/remain_exiled_upkeeps.rs`).
+    pub(crate) fn exiled_return_each_upkeep(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        use crate::oracle::patterns::remain_exiled_upkeeps::{
+            each_upkeep_while_exiled, return_one, EXILED,
+        };
+        let [exile @ Effect::Exile { .. }, Effect::Store {
+            var,
+            sel: Sel::Var(it),
+        }, Effect::DelayedTrigger {
+            trigger,
+            body,
+            once: false,
+        }, ..] = v
+        else {
+            return None;
+        };
+        if *var != EXILED
+            || *it != vars::IT
+            || format!("{trigger:?}") != format!("{:?}", each_upkeep_while_exiled())
+            || format!("{:?}", body.effect) != format!("{:?}", return_one())
+        {
+            return None;
+        }
+        let first = self.effect(exile);
+        Some((
+            format!(
+                "{first}. For as long as any of those cards remain exiled, at the beginning of each player's upkeep, that player returns one of the exiled cards they own to the battlefield"
+            ),
+            3,
+        ))
+    }
+
     /// "[player] reveals their hand, then discards each card with the same name as a card
     /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
     pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {
