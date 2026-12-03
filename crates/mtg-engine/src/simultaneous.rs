@@ -718,6 +718,9 @@ enum Plan {
     Move {
         moves: Vec<MoveEv>,
         battlefield: bool,
+        /// For an "exile" instruction: what it exiles and whether face down, for what
+        /// `Game::exec` records after the move (`record`).
+        exiled: Option<(Sel, bool)>,
     },
     /// Permanents to sacrifice; `chosen` if the player chose them as the instruction
     /// resolved ("sacrifice a creature").
@@ -1065,6 +1068,7 @@ fn plan(
             Plan::Move {
                 moves,
                 battlefield: to.zone == ZoneKind::Battlefield,
+                exiled: None,
             }
         }
         Effect::Exile {
@@ -1076,9 +1080,26 @@ fn plan(
                     g.record_apnap_choice(p, objs.clone());
                 }
             }
+            // As `Game::exec` exiles them: what an earlier part of the effect or the cost
+            // moved (CR 400.7j), and not what the spell or ability can't cause its player to
+            // exile (CR 701.21a; The Master, Multiplied).
+            let objs: Vec<ObjectId> = objs
+                .into_iter()
+                .filter_map(|o| {
+                    let e = Entity::Object(o);
+                    let found = g.found_after_move(e, ctx);
+                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
+                })
+                .collect();
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             let moves = objs
                 .iter()
                 .filter(|o| g.is_live(**o))
+                .filter(|o| {
+                    cause.as_ref().is_none_or(|c| {
+                        !crate::rule_statics::sacrifice_causes::forbidden(g, **o, c, true)
+                    })
+                })
                 .map(|o| MoveEv {
                     obj: *o,
                     to: Zone::Exile,
@@ -1098,6 +1119,7 @@ fn plan(
             Plan::Move {
                 moves,
                 battlefield: false,
+                exiled: Some((what.clone(), *face_down)),
             }
         }
         Effect::SacrificeObjects { what } if plannable(g, e, ctx, p) => {
@@ -2063,10 +2085,38 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 outcome.created.into_iter().map(Entity::Object).collect(),
             );
         }
-        Plan::Move { battlefield, .. } => {
+        Plan::Move {
+            battlefield,
+            exiled,
+            ..
+        } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
             let mut res = crate::merge::found_all(g, res);
+            // What `Game::exec`'s "exile" records after the move: cards looked at and exiled
+            // face down stay seen (CR 406.3), the source moved, the cards dug.
+            if let Some((what, face_down)) = &exiled {
+                if *face_down {
+                    let looked = ctx.vars.get(&vars::DUG).cloned().unwrap_or_default();
+                    let seen: Vec<ObjectId> = res
+                        .iter()
+                        .copied()
+                        .filter(|n| {
+                            g.obj(*n)
+                                .prev
+                                .is_some_and(|p| looked.contains(&Entity::Object(p)))
+                        })
+                        .collect();
+                    crate::zones::looked_then_exiled(g, ctx.controller, &seen);
+                }
+                crate::zones::note_source_moved(ctx, what, &res);
+                if matches!(what, Sel::TopOfLibrary(..)) {
+                    crate::dig_steps::set_dug(
+                        ctx,
+                        res.iter().map(|o| Entity::Object(*o)).collect(),
+                    );
+                }
+            }
             if battlefield {
                 // A card put somewhere else instead (Containment Priest, CR 614.6) didn't
                 // enter: "it" and "if they do" refer only to what's on the battlefield (as
