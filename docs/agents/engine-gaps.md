@@ -1612,17 +1612,21 @@ most of its list; what it left (Lifeline, the loop fingerprint's remaining ids, 
 latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed players and delve under a
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
-- **A reading for the next register sweep** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not in a
-  swept passage): "Whenever a spell or ability causes a player to shuffle their library" (Psychogenic Probe; Widespread
-  Panic's "causes its controller to") looks for the spell or ability resolving as the event happens
-  (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`: `g.resolving`), as the engine reads a replacement effect's
-  modified event as caused by what caused the event it replaced (`event_causes.rs`; Felidar Umbra's ruling of
-  2024-06-07: "Instead, the spell or ability will destroy the Aura"). So a Darksteel Colossus milled by Glimpse the
-  Unthinkable and shuffled in triggers Psychogenic Probe, but one sacrificed as a cost (Ashnod's Altar) or put into a
-  graveyard by a state-based action doesn't, though its own static ability makes the shuffle (CR 609.1: "Static
-  abilities may create one or more continuous effects."; Cosi's Trickster's ruling of 2009-10-01 speaks of a player
-  "instructed to do so by a spell or ability that specifically contains the word "shuffle" in its text"). Probed
-  (Dec 3): 20 life after the cost, 18 after Glimpse. Unregistered; a reasonable judge could read it either way.
+- **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
+  in a swept passage; now the provisional `modified-event-caused-only-by-a-resolving-spell-or-ability`, with Kalitas,
+  Traitor of Ghet and Hero of Bretagard, and Lich's Mirror, read the same way): "Whenever a spell or ability causes a
+  player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
+  spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
+  `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
+  replaced (`event_causes.rs`; Felidar Umbra's ruling of 2024-06-07: "Instead, the spell or ability will destroy the
+  Aura"). So a Darksteel Colossus milled by Glimpse the Unthinkable and shuffled in triggers Psychogenic Probe, but
+  one sacrificed as a cost (Ashnod's Altar) or put into a graveyard by a state-based action doesn't, though its own
+  static ability makes the shuffle (CR 609.1: "Static abilities may create one or more continuous effects."; Cosi's
+  Trickster's ruling of 2009-10-01 speaks of a player "instructed to do so by a spell or ability that specifically
+  contains the word “shuffle” in its text"). Probed (Dec 3): 20 life after the cost, 18 after Glimpse. Not a plain
+  bug: Felidar Umbra's ruling (2024-06-07, "Umbra armor doesn't destroy the Aura; rather, it changes the effects of
+  the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
+  Altar's cost.
 
 ### Cleanup (dead code named by mutation reports)
 
