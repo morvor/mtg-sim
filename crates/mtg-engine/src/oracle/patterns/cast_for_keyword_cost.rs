@@ -1,5 +1,6 @@
 //! "You may cast a spell with [keyword] from your hand. If you do, pay its [keyword] cost
-//! rather than its mana cost." (The Face of Boe): the second sentence turns the compiled
+//! rather than its mana cost." (The Face of Boe, with suspend; evoke, dash, blitz and the
+//! other alternative-cost keywords of `kw::cast_for_keyword_cost::supported` too): the second sentence turns the compiled
 //! cast from the hand into a cast for the keyword's cost (`kw/cast_for_keyword_cost.rs`).
 
 use super::FollowupPattern;
@@ -45,11 +46,10 @@ fn pay_keyword_cost(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(k) = chosen_keyword(prev) else {
         return false;
     };
-    // Only a keyword whose cost is a cost to cast the card from the hand that doesn't
-    // depend on how it was cast: suspend's (CR 702.62a; cast this way it isn't
-    // suspended). An alternative cost keyword such as evoke has rules about being cast
-    // for it that this instruction doesn't give.
-    if k != KeywordKind::Suspend {
+    // Suspend, whose cost is paid as an alternative cost (CR 702.62a; cast this way the
+    // card isn't suspended), or a keyword that is an alternative cost to cast the card
+    // from the hand, cast that way (`kw::cast_for_keyword_cost::supported`).
+    if !crate::kw::cast_for_keyword_cost::supported(k) {
         return false;
     }
     let want = format!(

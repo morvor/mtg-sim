@@ -418,7 +418,11 @@ pub fn cast_during_resolution_as(
 /// The alternative costs `card` could be cast for by `p` while an effect lets them cast it
 /// during its resolution: those its abilities offer wherever it is, as if an effect let
 /// them cast it from there (CR 608.2g, 601.2b, 118.9).
-fn resolution_alternative_costs(g: &mut Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+pub(crate) fn resolution_alternative_costs(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+) -> Vec<CastOption> {
     let turn = g.turn.number;
     g.play_grants.push(PlayGrant {
         player: p,
