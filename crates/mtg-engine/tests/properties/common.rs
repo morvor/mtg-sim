@@ -44,3 +44,38 @@ pub fn fixed_set() -> Vec<GameSetup> {
         ),
     ]
 }
+
+/// The abilities of an artifact with rules text `text`, compiled with the real oracle
+/// compiler (anew each time, so they get new ids).
+pub fn compile_artifact(name: &str, text: &str) -> Vec<mtg_engine::ability::Ability> {
+    use mtg_engine::oracle::{compile, CompileContext};
+    let tl = mtg_engine::types::TypeLine::parse("Artifact");
+    let ctx = CompileContext {
+        card_name: name,
+        full_name: name,
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = compile(text, &ctx);
+    assert!(compiled.unsupported.is_empty(), "{name}: {text}");
+    compiled.abilities
+}
+
+/// An artifact with these abilities and rules text (see [`compile_artifact`]).
+pub fn artifact_with(
+    name: &str,
+    text: &str,
+    abilities: Vec<mtg_engine::ability::Ability>,
+) -> CardDef {
+    CardDef::custom(mtg_engine::object::Characteristics {
+        name: smol_str::SmolStr::new(name),
+        card_types: mtg_engine::types::TypeLine::parse("Artifact").card_types,
+        abilities,
+        rules_text: Arc::from(text),
+        ..Default::default()
+    })
+}
