@@ -389,6 +389,8 @@ impl Game {
         for p in actives {
             self.expire_until_next_turn(p);
         }
+        // "This turn and next turn": this is the next turn; they end with it.
+        self.this_turn_and_next_turn_began();
         // Effects that apply "during [that player's] next turn" begin.
         crate::next_turn::turn_began(self);
         self.log(|g| format!("--- Turn {} ({}) ---", g.turn.number, active));
@@ -1151,6 +1153,26 @@ impl Game {
         // "You may play that card this turn" permissions end with the effect.
         self.play_grants.retain(|g| !pred(&g.duration));
         self.dirty = true;
+    }
+
+    /// Effects that last "this turn and next turn" now last until end of turn: the turn
+    /// that began is their next turn, whoever's it is (Peace Talks' rulings).
+    fn this_turn_and_next_turn_began(&mut self) {
+        let next = |d: &mut Duration| {
+            if matches!(d, Duration::ThisTurnAndNextTurn) {
+                *d = Duration::EndOfTurn;
+            }
+        };
+        self.effects.iter_mut().for_each(|e| next(&mut e.duration));
+        self.rule_effects
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
+        self.player_effects
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
+        self.replacements
+            .iter_mut()
+            .for_each(|e| next(&mut e.duration));
     }
 
     /// Ends what lasts until `active`'s next turn, as that turn begins — or, for a player

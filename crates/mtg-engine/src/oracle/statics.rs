@@ -604,6 +604,10 @@ pub fn parse_value_phrase_core(s: &str, b: &mut Builder) -> Option<(Value, Strin
     if let Some(v) = crate::oracle::patterns::craft::used_to_craft_value(s) {
         return Some(v);
     }
+    // "the amount of mana that player lost this way" (Pygmy Hippo).
+    if let Some(v) = crate::oracle::patterns::combat_procedures::value_phrase(s, b) {
+        return Some(v);
+    }
     // "the amount of mana spent to cast ~" (CR 601.2h), also as "it" when "it" is the
     // source ("When you cast this spell, create X ..., where X is the amount of mana spent
     // to cast it.").

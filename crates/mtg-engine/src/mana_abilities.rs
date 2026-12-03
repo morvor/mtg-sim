@@ -991,7 +991,13 @@ fn activate_each(g: &mut Game, who: &PlayerRef, filter: &Filter, ctx: &Ctx) {
 
 /// "[Player] loses all unspent mana [and you add the mana lost this way]" (CR 106.13).
 /// The mana moves with its sources, restrictions, and riders unchanged.
-pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, ctx: &Ctx) {
+/// Returns the amount of mana lost ("the amount of mana that player lost this way").
+pub fn lose_unspent_mana(
+    g: &mut Game,
+    who: &PlayerRef,
+    to: Option<&PlayerRef>,
+    ctx: &Ctx,
+) -> usize {
     let players = g.eval_players(who, ctx);
     let dest = to.and_then(|r| g.eval_player(r, ctx));
     let mut lost: Vec<Mana> = Vec::new();
@@ -1004,6 +1010,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
         }
         lost.extend(m);
     }
+    let amount = lost.len();
     if let Some(d) = dest {
         if !lost.is_empty() {
             for m in lost {
@@ -1015,6 +1022,7 @@ pub fn lose_unspent_mana(g: &mut Game, who: &PlayerRef, to: Option<&PlayerRef>, 
             });
         }
     }
+    amount
 }
 
 /// Resolves an `Effect::AddMana` (CR 106.3–106.12): determines the mana produced, applies

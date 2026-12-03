@@ -35,12 +35,12 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Status: decided
 - Rules: 603.5 "Some triggered abilities’ effects are optional (they contain “may,” as in “At the beginning of your upkeep, you may draw a card”). ... The choice is made when the ability resolves. ..." / 118.12 "... “[A player] may [do something]. If [that player] [does, doesn’t, or can’t], [effect].” The action [do something] is a cost, paid when the spell or ability resolves. ..."
 - Question: What does a player choose for a "you may" or "unless [a player] pays" question when the agent doesn't say?
-- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Each call site sets the default, following one rule: yes for doing what an optional instruction or ability offers at no further cost ("you may draw", "you may search", optional replacement effects, casting a card for free, revealing a miracle); no for paying an optional cost or accepting a drawback ("unless that player pays {1}", "pay N life?", exert, tribute, intentional draws, choosing new targets for a copy).
+- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Each call site sets the default, following one rule: yes for doing what an optional instruction or ability offers at no further cost ("you may draw", "you may search", optional replacement effects, casting a card for free, revealing a miracle); no for paying an optional cost or accepting a drawback ("unless that player pays {1}", "pay N life?", exert, tribute, intentional draws, choosing new targets for a copy). A resolving "you may [instruction]. If you do, ..." whose instruction isn't a payment of mana or life is an optional instruction (`Effect::May`, yes) even though 118.12 calls the instruction a cost: "you may sacrifice a creature. If you do, ...", and since item compile-manual-combat (Dec 3) Tahngarth, First Mate's "you may have that opponent gain control of ~ until end of combat. If you do, ..." and Pygmy Hippo's "you may have defending player activate a mana ability of each land they control and lose all unspent mana. If you do, ..." (their hand-written abilities answered no; compiled, they follow this rule).
 - Alternatives: Always no: every "may" left undone. Always yes: agents would pay every tax and life cost.
 - Why: The defaults stand in for an uninterested player: take free value, don't spend resources.
 - Affects: every yes/no decision (about 50 call sites).
 - Code: `crates/mtg-engine/src/game.rs` (`ask_yes_no`, its `default` argument at each call site); `crates/mtg-engine/src/resolve.rs` (`Effect::May`: yes; `Effect::PayOptional`: no).
-- Tests: `tests/cr/interp_decision_defaults.rs` (`default_yes_no_does_what_you_may_but_doesnt_pay_optional_costs`).
+- Tests: `tests/cr/interp_decision_defaults.rs` (`default_yes_no_does_what_you_may_but_doesnt_pay_optional_costs`); `tests/cards/m_tahngarth_first_mate.rs` (`by_default_it_joins_the_attack`); `tests/cards/m_pygmy_hippo.rs` (`by_default_you_have_them_lose_the_mana`); `tests/cards/m_winters_chill.rs` (`by_default_no_one_pays_and_each_creature_is_destroyed`).
 
 ## default-first-listed-choice: Default choices take the first listed options: objects, options, targets, modes, casting method, replacement effect
 - Kind: policy
@@ -138,6 +138,18 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Code: `crates/mtg-engine/src/combat.rs` (`TrampleShape::default_assignment`, `AssignCombatDamage`).
 - Tests: `tests/cr/interp_decision_defaults.rs` (`default_combat_damage_assignment_is_lethal_in_order_then_the_rest_through`).
 
+## default-alternative-damage-assignment-declined: A default answer declines an optional other way of assigning combat damage; a default division of it gives it all to the first recipient
+- Kind: policy
+- Status: decided
+- Rules: 510.1a "Each attacking creature and each blocking creature assigns combat damage equal to its power. ..." / 510.1b "An unblocked creature assigns its combat damage to the player, planeswalker, or battle it’s attacking. ..." / 510.1c "A blocked creature assigns its combat damage to the creatures blocking it. ..." / Cunning Giant: "If this creature is unblocked, you may have it assign its combat damage to a creature defending player controls." / Butcher Orgg: "You may assign this creature's combat damage divided as you choose among defending player and/or any number of creatures they control." / Thorn Elemental: "You may have this creature assign its combat damage as though it weren't blocked."
+- Question: When the player who assigns a creature's combat damage may have it assign that damage another way ("you may have it assign its combat damage to a creature defending player controls", "you may assign ~'s combat damage divided as you choose among defending player and/or any number of creatures they control", "as though it weren't blocked") and their agent doesn't answer, is the other way used? And how is a divided assignment split by default?
+- Decision: Decided by the worker of item compile-manual-combat (Dec 3) as it compiled Cunning Giant and Butcher Orgg (`GameRule::AssignsCombatDamageAmong`), keeping the default their hand-written abilities had and the one Thorn Elemental's choice already had. No: the creature assigns its combat damage the usual way (510.1b–c). When the other way is chosen without a valid choice of where the damage goes, all of it goes to the first recipient offered (the defending player, for "divided as you choose among defending player and/or ..."; the first creature offered, for "to a creature defending player controls").
+- Alternatives: Yes, as `default-yes-no` does for an optional instruction that offers something at no cost: the damage would leave its usual recipient by default (a blocked Butcher Orgg's damage to the player, an unblocked Cunning Giant's to a creature).
+- Why: The other way isn't an extra thing the creature does but a different assignment of the same damage; the rules' usual assignment is the least commitment, as `default-damage-assignment` keeps the rules' order.
+- Affects: Cunning Giant, Butcher Orgg, Thorn Elemental and the other "may assign ... as though it weren't blocked" rules (`Restriction::AssignAsThoughUnblocked { may: true }`).
+- Code: `crates/mtg-engine/src/combat.rs` (`assign_among`); `crates/mtg-engine/src/kw/assign_as_though_unblocked.rs`.
+- Tests: `tests/cards/m_cunning_giant.rs` (`by_default_it_assigns_its_damage_to_the_player`); `tests/cards/m_butcher_orgg.rs` (`an_invalid_division_gives_it_all_to_the_defending_player`).
+
 ## default-scry-surveil: Default scry and surveil keep every card on top in its order
 - Kind: policy
 - Status: decided
@@ -158,9 +170,9 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). As evenly as possible, the remainder one each to the first targets.
 - Alternatives: All but one each to the first target.
 - Why: Always legal (there are never more targets than the amount) and neutral.
-- Affects: spells and abilities that divide (Forked Bolt, Arc Lightning, ...).
-- Code: `crates/mtg-engine/src/stack.rs` (`choose_divisions`).
-- Tests: `tests/cr/interp_decision_defaults.rs` (`a_default_division_splits_evenly_with_the_remainder_first`).
+- Affects: spells and abilities that divide (Forked Bolt, Arc Lightning, ...). Extended by the worker of item compile-manual-combat (Dec 3), by analogy, to damage divided as an effect happens among objects that aren't targets ("That creature deals damage equal to its power divided as its controller chooses among any number of those Wolves.", Master of the Wild Hunt, `Effect::DealDamageDividedAmong`): as evenly as possible, the remainder one each to the first ones (its hand-written ability gave it all to the first Wolf).
+- Code: `crates/mtg-engine/src/stack.rs` (`choose_divisions`); `crates/mtg-engine/src/combat.rs` (`deal_damage_divided_among`).
+- Tests: `tests/cr/interp_decision_defaults.rs` (`a_default_division_splits_evenly_with_the_remainder_first`); `tests/cards/m_master_of_the_wild_hunt.rs` (`by_default_the_damage_back_is_divided_evenly`).
 
 ## default-card-name: A default or invalid card name names nothing
 - Kind: deviation

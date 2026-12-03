@@ -146,6 +146,11 @@ pub(crate) fn state_filter(s: &str) -> Option<Filter> {
         "legendary" => Some(Filter::Supertype(Supertype::Legendary)),
         // CR 506.5.
         "attacking alone" => Some(Filter::AttackingAlone),
+        // "unless it's attacking its owner or a permanent its owner controls" (CR 506.2).
+        "attacking its owner" => Some(Filter::AttackingOwner { permanents: false }),
+        "attacking its owner or a permanent its owner controls" => {
+            Some(Filter::AttackingOwner { permanents: true })
+        }
         "blocking alone" => Some(Filter::BlockingAlone),
         // "alone" applies to both (Thijarian Witness), not only to "blocking".
         "attacking or blocking alone" => Some(Filter::Or(vec![
