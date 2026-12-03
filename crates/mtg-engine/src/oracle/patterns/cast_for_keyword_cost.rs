@@ -1,0 +1,46 @@
+//! "You may cast a spell with [keyword] from your hand. If you do, pay its [keyword] cost
+//! rather than its mana cost." (The Face of Boe): the second sentence turns the compiled
+//! cast from the hand into a cast for the keyword's cost (`kw/cast_for_keyword_cost.rs`).
+
+use super::FollowupPattern;
+use crate::ability::*;
+use crate::keywords::KeywordKind;
+use crate::oracle::effects::Builder;
+use crate::oracle::phrases::end;
+
+/// The keyword the cards a cast-from-hand instruction chooses among must have.
+fn chosen_keyword(e: &Effect) -> Option<KeywordKind> {
+    let Effect::CastCard {
+        who: PlayerRef::You,
+        what: Sel::Choose { filter: Filter::And(v), up_to: true, .. },
+        free: false,
+        ..
+    } = e
+    else {
+        return None;
+    };
+    if !v.iter().any(|f| matches!(f, Filter::InZone(ZoneKind::Hand))) {
+        return None;
+    }
+    v.iter().find_map(|f| match f {
+        Filter::HasKeyword(k) => Some(*k),
+        _ => None,
+    })
+}
+
+fn pay_keyword_cost(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+    let Some(k) = chosen_keyword(prev) else {
+        return false;
+    };
+    let want = format!(
+        "if you do, pay its {} cost rather than its mana cost",
+        k.name().to_lowercase()
+    );
+    if end(l).trim() != want {
+        return false;
+    }
+    *prev = Effect::Custom(crate::kw::cast_for_keyword_cost::effect_name(k).into());
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "if you do, pay its [keyword] cost rather than its mana cost", priority: 120, apply: pay_keyword_cost } }

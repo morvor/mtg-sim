@@ -1,4 +1,4 @@
-//! The Face of Boe (hand-written, `src/cards/the_face_of_boe.rs`).
+//! The Face of Boe (compiled; was hand-written: `kw/cast_for_keyword_cost.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
