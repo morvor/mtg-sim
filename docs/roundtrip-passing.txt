@@ -5208,6 +5208,7 @@ Curse of Death's Hold
 Curse of Disturbance
 Curse of Exhaustion
 Curse of Fool's Wisdom
+Curse of Leeches // Leeching Lurker
 Curse of Marit Lage
 Curse of Oblivion
 Curse of Obsession
@@ -5282,6 +5283,7 @@ Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter
 Cyclopean Giant
 Cyclopean Mummy
 Cyclopean Snare
+Cyclopean Tomb
 Cyclops Electromancer
 Cyclops Gladiator
 Cyclops Superconductor
@@ -6834,6 +6836,7 @@ Dungeon Shade
 Dungeoneer's Pack
 Dungrove Elder
 Dunland Crebain
+Duplicant
 Durable Coilbug
 Durable Handicraft
 Duress
@@ -11267,6 +11270,7 @@ Herald of Hadar
 Herald of Hoofbeats
 Herald of Ilharg
 Herald of Kozilek
+Herald of Leshrac
 Herald of Secret Streams
 Herald of Serra
 Herald of Slaanesh
@@ -14599,6 +14603,7 @@ Maestros Initiate
 Maestros Theater
 Maeve, Insidious Singer
 Maga, Traitor to Mortals
+Magar of the Magic Strings
 Magda, Brazen Outlaw
 Magda, the Hoardmaster
 Mage Duel
@@ -24925,6 +24930,7 @@ The Blackstaff of Waterdeep
 The Bloodsky Massacre
 The Blue Spirit
 The Book of Exalted Deeds
+The Book of Vile Darkness
 The Boulder, Ready to Rumble
 The Brute
 The Cabbage Merchant
@@ -24932,6 +24938,7 @@ The Capitoline Triad
 The Cauldron of Eternity
 The Cave of Two Lovers
 The Caves of Androzani
+The Celestial Toymaker
 The Celestus
 The Chain Veil
 The Chase Is On
@@ -25603,6 +25610,7 @@ Titanbones, Towering Heart
 Titania's Boon
 Titania's Chosen
 Titania's Command
+Titania's Song
 Titania, Gaea Incarnate
 Titania, Nature's Force
 Titania, Protector of Argoth

@@ -68,6 +68,8 @@ fn as_transforms(g: &mut Game, id: ObjectId) {
                 }) => {
                     let mut ctx = crate::eval::Ctx::for_object(g, id);
                     ctx.link = a.link;
+                    // Applied: the structure log's exercised abilities.
+                    crate::structure::record(a, &g.obj(id).chars.name, "static");
                     Some((ctx, (**e).clone()))
                 }
                 _ => None,

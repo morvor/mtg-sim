@@ -42,3 +42,22 @@ fn needs_both_artifacts() {
     t.battlefield(P0, "Eye of Vecna");
     assert!(t.activate(P0, book, 0, &[]).is_err());
 }
+
+#[test]
+fn a_zombie_at_your_end_step_if_you_lost_two_life_this_turn() {
+    cr!("603.4");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "The Book of Vile Darkness");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.lose_life(P0, 2);
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(), 1);
+    // Next turn, losing only 1 life: no Zombie.
+    t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
+    t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.lose_life(P0, 1);
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Zombie Token").len() + t.named_on_battlefield("Zombie").len(), 1);
+}
