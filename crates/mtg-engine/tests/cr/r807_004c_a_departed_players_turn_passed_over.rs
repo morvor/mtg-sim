@@ -95,3 +95,57 @@ fn a_departed_players_turn_would_have_waited_for_the_other_marker() {
     t.g.recompute();
     assert_eq!(t.pt(giant), (3, 3));
 }
+
+/// Ten players, markers at P0 and P4. During P0's turn, P1 gains control of P0's Grizzly
+/// Bears and phases it out, then leaves the game: control goes back to P0 (CR 800.4a), but
+/// the Bears phased out under P1's control.
+fn phased_out_under_departed() -> (TestGame, ObjectId) {
+    let mut t = TestGame::with_config(
+        10,
+        GameConfig {
+            starting_player: Some(P0),
+            ..GameConfig::grand_melee()
+        },
+    );
+    grand_melee::ensure(&mut t.g);
+    for i in 0..10u8 {
+        for _ in 0..6 {
+            t.library_top(PlayerId(i), "Island");
+        }
+    }
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let steal = card_from_text("Instant Theft", "{0}", "Instant", None, "Gain control of target creature.");
+    let spell = t.custom(P1, steal, Zone::Hand(P1));
+    t.cast(P1, spell).target(bears).go();
+    t.resolve();
+    let fade = card_from_text("Instant Fade", "{0}", "Instant", None, "Target creature phases out.");
+    let spell = t.custom(P1, fade, Zone::Hand(P1));
+    t.cast(P1, spell).target(bears).go();
+    t.resolve();
+    assert!(t.obj_now(bears).phased_out);
+    concede(&mut t, P1);
+    assert!(t.obj_now(bears).phased_out);
+    (t, bears)
+}
+
+#[test]
+fn a_departed_players_phased_out_permanent_phases_in_at_the_next_untap_step_of_any_marker() {
+    cr!("702.26n", "807.4c", "807.4d", "800.4k");
+    interp!("grand-melee-departed-turn-as-the-marker-passes");
+    let (mut t, bears) = phased_out_under_departed();
+    // P0's turn ends: the first marker passes over P1 to P2, who waits (P4 is within the
+    // three seats to P2's left); so would P1 have waited. P4's turn ends: P5, four seats to
+    // P1's left, takes the second marker, and P1's turn would have begun then. The next
+    // untap step is P5's, which begins at once: the Bears phases in then, though P2, the
+    // first marker's holder, still waits.
+    t.set_step(P0, Step::End);
+    assert!(t.g.run_until(40_000, |g| holder_of(g, 0).0 == P2));
+    assert!(t.obj_now(bears).phased_out);
+    grand_melee::switch_to(&mut t.g, 1);
+    t.set_step(P4, Step::End);
+    assert!(t.g.run_until(40_000, |g| holder_of(g, 1) == (P5, true)
+        && g.turn.step != Step::Untap));
+    assert_eq!(holder_of(&t.g, 0), (P2, false));
+    assert!(!t.obj_now(bears).phased_out);
+    assert_eq!(t.obj_now(bears).controller, P0);
+}

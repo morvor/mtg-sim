@@ -32,7 +32,8 @@ pub fn untap_step(g: &mut Game, active: PlayerId) {
         .filter(|id| {
             let o = g.obj(*id);
             o.phased_out
-                && o.phased_out_under.unwrap_or(o.controller) == active
+                && (o.phased_out_under.unwrap_or(o.controller) == active
+                    || o.phased_out_under.is_some_and(|q| departed_turn_begun(g, q)))
                 && !o.phased_out_indirectly
                 && !crate::until::held_phased_out(g, *id)
         })
@@ -44,6 +45,21 @@ pub fn untap_step(g: &mut Game, active: PlayerId) {
     for id in back {
         phase_in(g, id);
     }
+}
+
+/// Whether `q` has left the game and their next turn after leaving would have begun (CR
+/// 800.4k-m): what phased out under their control phases in during the next untap step,
+/// whoever's it is (CR 702.26n: "the next untap step after that player's next turn would
+/// have begun"). Outside Grand Melee the player whose turn begins then is found as it
+/// begins ([`turns_would_have_begun`]); in Grand Melee, where several turns go on at once,
+/// another marker's turn may begin first (`multiplayer::grand_melee`).
+fn departed_turn_begun(g: &Game, q: PlayerId) -> bool {
+    !g.player(q).in_game()
+        && g
+            .multiplayer
+            .departed
+            .get(&q)
+            .is_some_and(|d| d.next_turn_would_have_begun)
 }
 
 /// Everything attached to the objects, recursively (Auras on Equipment, ...), that phases

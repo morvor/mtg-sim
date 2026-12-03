@@ -569,7 +569,7 @@ fn departed_passed(g: &mut Game, i: usize, from: PlayerId, to: PlayerId) {
         .into_iter()
         .partition(|q| departed_could_begin(g, i, *q));
     gm_mut(g).markers[i].departed_waiting.extend(waiting);
-    departed_turns_begin(g, i, now, to);
+    departed_turns_begin(g, i, now);
 }
 
 /// Whether `q`, who left the game, could have begun a turn with marker `i`: no other
@@ -589,21 +589,16 @@ fn departed_could_begin(g: &Game, i: usize, q: PlayerId) -> bool {
 /// The turns of `qs`, players who left the game, would have begun with marker `i` (CR
 /// 800.4k, 800.4m), unless one would have been skipped: then it isn't their next turn
 /// (register `departed-players-next-turn`). Either way they aren't found again by seat as
-/// its holder's turn begins. Their phased-out permanents phase in during the untap step of
-/// `next`'s turn (CR 702.26n).
-fn departed_turns_begin(g: &mut Game, i: usize, qs: Vec<PlayerId>, next: PlayerId) {
-    if qs.is_empty() {
-        return;
-    }
-    let mut begun = Vec::new();
+/// its holder's turn begins. Their phased-out permanents phase in during the next untap
+/// step, whichever marker's turn it begins (CR 702.26n; `kw::phasing::untap_step`), which
+/// may come before the marker's holder, who may wait (CR 807.4d), begins theirs.
+fn departed_turns_begin(g: &mut Game, i: usize, qs: Vec<PlayerId>) {
     for q in qs {
         if !crate::skip::consume_turn_skip(g, q) {
             super::departed_players_turn_would_have_begun(g, q);
-            begun.push(q);
         }
         gm_mut(g).markers[i].departed_begun.push(q);
     }
-    crate::kw::phasing::turns_would_have_begun(g, &begun, next);
 }
 
 /// The departed players waiting with a marker (`departed_passed`) whose wait is over: the
@@ -622,8 +617,7 @@ fn departed_waits_over(g: &mut Game) {
             .into_iter()
             .partition(|q| departed_could_begin(g, i, *q));
         gm_mut(g).markers[i].departed_waiting = still;
-        let holder = gm(g).markers[i].holder;
-        departed_turns_begin(g, i, now, holder);
+        departed_turns_begin(g, i, now);
     }
 }
 
