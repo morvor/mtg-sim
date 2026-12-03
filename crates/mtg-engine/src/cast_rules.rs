@@ -505,6 +505,14 @@ pub fn searching_library(g: &mut Game, searcher: PlayerId) {
             continue;
         }
         let name = g.obj(c).chars.name.clone();
+        // The structure log: the rule is used as the search begins.
+        for a in g.obj(c).chars.abilities.clone().iter() {
+            if matches!(&a.kind, AbilityKind::Static(s)
+                if matches!(&s.effect, StaticEffect::Rule(GameRule::CastWhileSearching(_))))
+            {
+                crate::structure::record(a, &name, "static");
+            }
+        }
         if !g.ask_yes_no(
             searcher,
             Some(c),

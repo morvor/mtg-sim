@@ -28,6 +28,7 @@ Abandon the Post
 Abandoned Air Temple
 Abandoned Campground
 Abandoned Outpost
+Abandoned Sarcophagus
 Abattoir Ghoul
 Abbey Gargoyles
 Abbey Griffin
@@ -5330,6 +5331,7 @@ Damnation
 Damning Verdict
 Dampen Thought
 Dampening Pulse
+Damping Engine
 Damping Field
 Damping Matrix
 Dan Lewis
@@ -6353,6 +6355,7 @@ Domri, City Smasher
 Don & Leo, Problem Solvers
 Don & Raph, Hard Science
 Don Andres, the Renegade
+Don't Blink
 Don't Make a Sound
 Don't Move
 Donal, Herald of Wings
@@ -8544,6 +8547,7 @@ Firesong and Sunspeaker
 Firespitter Whelp
 Firestorm
 Firestorm Hellkite
+Firestorm Phoenix
 Firewake Sliver
 Firewild Borderpost
 Firewing Phoenix
@@ -9286,6 +9290,7 @@ Galazeth Prismari
 Gale Force
 Gale Swooper
 Gale's Redirection
+Gale, Waterdeep Prodigy
 Galea, Kindler of Hope
 Galecaster Colossus
 Galedrifter // Waildrifter
@@ -11170,6 +11175,7 @@ Heir of the Ancient Fang
 Heir of the Wilds
 Heirloom Auntie
 Heirloom Blade
+Heirloom Epic
 Heirs of Stromkirk
 Hekma Sentinels
 Helbrute
@@ -11250,6 +11256,7 @@ Herald of Torment
 Herald of War
 Herald of the Dreadhorde
 Herald of the Fair
+Herald of the Forgotten
 Herald of the Host
 Herald of the Pantheon
 Herald of the Sun
@@ -11828,6 +11835,7 @@ Icatian Skirmishers
 Icatian Store
 Icatian Town
 Ice Cage
+Ice Cauldron
 Ice Cream Kitty
 Ice Flan
 Ice Floe
@@ -12370,6 +12378,7 @@ Invasion of Mercadia // Kyren Flamewright
 Invasion of Moag // Bloomwielder Dryads
 Invasion of Muraganda // Primordial Plasm
 Invasion of New Capenna // Holy Frazzle-Cannon
+Invasion of New Phyrexia // Teferi Akosa of Zhalfir
 Invasion of Pyrulea // Gargantuan Slabhorn
 Invasion of Segovia // Caetus, Sea Tyrant of Segovia
 Invasion of Shandalar // Leyline Surge
@@ -12423,6 +12432,7 @@ Irascible Wolverine
 Iraxxa, Empress of Mars
 Ire Shaman
 Ire of Kaminari
+Irencrag Feat
 Irencrag Pyromancer
 Iridescent Angel
 Iridescent Blademaster
@@ -13885,6 +13895,7 @@ Leonardo, Sewer Samurai
 Leonardo, Worldly Warrior
 Leonardo, the Balance
 Leonin Abunas
+Leonin Arbiter
 Leonin Armorguard
 Leonin Battlemage
 Leonin Bladetrap
@@ -14743,6 +14754,7 @@ Mana Geyser
 Mana Leak
 Mana Leech
 Mana Matrix
+Mana Maze
 Mana Prism
 Mana Reflection
 Mana Seism
@@ -16701,6 +16713,7 @@ Norn's Annex
 Norn's Choirmaster
 Norn's Wellspring
 North Pole Gates
+North Star
 North Wind Avatar
 Northampton Farm
 Northern Air Temple
@@ -17124,6 +17137,7 @@ Ophiomancer
 Opportunist
 Opportunity
 Opposition
+Opposition Agent
 Oppression
 Oppressive Will
 Opt
@@ -17471,6 +17485,7 @@ Pallid Mycoderm
 Pallimud
 Panacea
 Pang Tong, "Young Phoenix"
+Panglacial Wurm
 Pangosaur
 Panharmonicon
 Panic
@@ -17976,6 +17991,7 @@ Pippin's Bravery
 Pippin, Guard of the Citadel
 Pippin, Warden of Isengard
 Pipsqueak, Rebel Strongarm
+Piracy
 Piracy Charm
 Piranha Fly
 Piranha Marsh
@@ -19963,6 +19979,7 @@ Rishadan Brigand
 Rishadan Cutpurse
 Rishadan Dockhand
 Rishadan Footpad
+Rishadan Pawnshop
 Rishadan Port
 Rishkar's Expertise
 Rishkar, Peema Renegade
@@ -24637,6 +24654,7 @@ Temple of Silence
 Temple of Triumph
 Temple of the False God
 Temporal Adept
+Temporal Aperture
 Temporal Cascade
 Temporal Cleansing
 Temporal Distortion
@@ -24907,6 +24925,7 @@ The Eternity Elevator
 The Ever-Changing 'Dane
 The Everflowing Well // The Myriad Pools
 The Fabulous Frog-Man
+The Face of Boe
 The Fair Basilica
 The Falcon, Airship Restored
 The Falcon, Sam Wilson
@@ -25960,10 +25979,12 @@ Trigon of Infestation
 Trigon of Mending
 Trigon of Rage
 Trigon of Thought
+Trinisphere
 Trinket Mage
 Trip Noose
 Trip Up
 Trip Wire
+Triple Triad
 Triplicate Spirits
 Triskelion
 Triton Cavalry
@@ -26266,6 +26287,7 @@ Unassuming Sage
 Unauthorized Exit
 Unbender Tine
 Unblinking Bleb
+Unbound Flourishing
 Unbounded Potential
 Unbreakable Bond
 Unbreakable Formation
