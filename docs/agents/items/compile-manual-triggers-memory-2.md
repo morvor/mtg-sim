@@ -124,3 +124,36 @@ Four cards stay hand-written (Dec 3); their records are in the linked-object sto
 | Takklemaggot | unchanged from the previous item's table: a return with a choice by another player ("that creature's controller chooses a creature that ~ could enchant"), a return as a non-Aura enchantment (type change on entry) and a granted trigger aimed at a noted player (the player is now a store record, rule `PLAYERS`) |
 | Ertai's Meddling | unchanged: exiling a spell "with X delay counters on it" and putting the card onto the stack "as a copy of the original spell" (its choices, CR 707.10) from a per-card delayed trigger; its records (exiled card, player, original spell, spliced cards) are typed store records |
 | Illusionary Mask | unchanged (see compile-manual-casting-costs "Left manual"): a replacement of tapping/dealing/being dealt/assigning damage by a face-down object; the link from that replacement to "the creature that spell becomes" (now a store record followed with `linked_notes::followed`, CR 400.7a-d); the choice of a creature card "whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}" and casting it face down from an ability's resolution |
+
+## Review (Dec 3)
+
+Fixed by the review:
+
+- `linked_notes::followed` followed a noted object into any public zone it moved to; CR 400.7j
+  lets only the effect that moved it find it there. It now follows only a noted spell to the
+  permanent it became (CR 400.7a-d), the one case Illusionary Mask uses. Latent (no other user).
+- Grammar refusing what the engine doesn't do: the lingering-static rider on a conditional (or
+  characteristic-defining, cast-time, off-battlefield) static ability (the rule doesn't check a
+  condition once the source has left); "~ has the [characteristics] of the last [card] exiled
+  with it" without "As long as a card exiled with ~ is a [same card]" (power and toughness from
+  no card: 0/0). The cost "Exile ~ and [plural noun] named A and B" keeps the names as printed
+  and takes only names (capitalized), as the other "named" costs do.
+- Register: `cost-exiled-cards-include-the-source` (new, provisional): Vecna gets the Book's own
+  end-step ability (the Oracle text's "the exiled cards"; the release notes' list names only the
+  Eye's and the Hand's), and the cost exiles one artifact of each name. Duplicant's "last" is the
+  latest timestamp by its own ruling (2020-08-07), now cited where a test exiles a melded
+  permanent (`r712_examples.rs`) and with Panharmonicon's linked-instances ruling in
+  `m_duplicant.rs`. `player-chosen-before-targets` now states the generalized default;
+  `static-effect-continuing-after-its-source-leaves-keeps-its-objects` its wider scope;
+  `attach-as-it-transforms-to-a-legal-player` its one-player case.
+- Tests: the grammar tests (`g5_memory_grammar.rs`) play their wordings out on custom cards
+  (power and toughness without creature types, a sacrifice cost of named creatures, a token with
+  the triggered abilities of a source and two named artifacts, an anthem that lingers, ice
+  counters removed for the rest of the game); Curse of Leeches with three players is offered
+  exactly the players it can enchant (the implementer's changed assertion no longer saw the
+  prompt); Vecna makes the Book's Zombie, and a token copy of Vecna has the gained abilities;
+  Lodestone's default test plays the default out and cites what it exercises; Magar's new test
+  cited 607.2e (abilities printed on one object), now 707.14 alone.
+
+Not changed (checked): `kw/counters_with_source.rs` records every counter a resolving ability
+puts or removes, whatever its source (only the filter reads them; per game, never cleared).
