@@ -3069,6 +3069,7 @@ impl Game {
             Effect::RollDice(spec) => crate::dice::roll(self, spec, ctx),
             Effect::Piles(action) => crate::piles::perform(self, action, ctx),
             Effect::Exchange(spec) => crate::exchange::perform(self, spec, ctx),
+            Effect::Procedure(p) => crate::procedures::perform(self, p, ctx),
             Effect::FlipCoins(spec) => crate::dice::flip(self, spec, ctx),
             Effect::Custom(name) => crate::custom::custom_effect(self, name, ctx),
             Effect::TokensEnterWithCounters { counters, effect } => {

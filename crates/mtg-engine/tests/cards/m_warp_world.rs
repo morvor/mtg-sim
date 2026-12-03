@@ -1,4 +1,4 @@
-//! Warp World (hand-written, `src/cards/warp_world.rs`).
+//! Warp World (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::events::MoveCause;
 use mtg_engine::mana::{Mana, ManaType};

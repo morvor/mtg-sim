@@ -71,6 +71,7 @@ mod pairs_terms;
 mod play_terms;
 mod players;
 mod power_becomes;
+mod procedures;
 mod remembered_groups;
 mod replacement_terms;
 mod results_5;

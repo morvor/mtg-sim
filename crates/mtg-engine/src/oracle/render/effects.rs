@@ -515,6 +515,9 @@ impl Renderer<'_> {
         if let Some(s) = self.triggers_memory_effect(e) {
             return s;
         }
+        if let Some(s) = self.procedure_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -592,6 +595,7 @@ impl Renderer<'_> {
             // Worded as a whole by `combat_procedure_effect` when they're in their forms.
             Effect::SwapBlocks { .. }
             | Effect::LeftRightPiles
+            | Effect::Procedure(_)
             | Effect::DealDamageDividedAmong { .. }
             | Effect::ChooseAttackedBy { .. }
             | Effect::BecomeAttacking { .. } => self.gap(format!("{e:?}")),
@@ -10632,6 +10636,9 @@ pub(crate) fn lower_first(s: &str) -> String {
 /// Third-person singular of a verb phrase in base form ("draw a card" → "draws a card").
 /// Whether an instruction exiles objects (a card exiled with a permission to play it).
 fn exiles(e: &Effect) -> bool {
+    if let Effect::Procedure(p) = e {
+        return p.moved_cards() == Some(ZoneKind::Exile);
+    }
     let d = format!("{e:?}");
     d.contains("Exile {") || d.contains("zone: Exile") || d.contains("ExileUntil")
 }

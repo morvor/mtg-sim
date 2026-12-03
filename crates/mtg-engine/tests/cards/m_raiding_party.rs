@@ -1,4 +1,4 @@
-//! Raiding Party (hand-written, `src/cards/raiding_party.rs`).
+//! Raiding Party (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

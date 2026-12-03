@@ -1,4 +1,4 @@
-//! Noxious Vapors (hand-written, `src/cards/noxious_vapors.rs`).
+//! Noxious Vapors (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

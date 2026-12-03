@@ -6129,6 +6129,9 @@ pub enum Effect {
     Piles(Box<crate::piles::PileAction>),
     /// Exchanging numerical values or the contents of zones (CR 701.12d, 701.12g).
     Exchange(Box<crate::exchange::ExchangeSpec>),
+    /// A one-shot procedure with choices and moves of its own (see
+    /// [`crate::procedures::Procedure`]).
+    Procedure(Box<crate::procedures::Procedure>),
     /// Card-specific behavior implemented in code, by name.
     Custom(SmolStr),
 }

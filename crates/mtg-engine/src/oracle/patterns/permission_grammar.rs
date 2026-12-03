@@ -1370,6 +1370,8 @@ pub fn moved(e: &Effect) -> Moved {
             _ => Moved::Other,
         },
         Effect::Discard { .. } => Moved::Cards(ZoneKind::Graveyard),
+        // The cards a procedure moved and calls "it" ("the exiled cards").
+        Effect::Procedure(p) => p.moved_cards().map_or(Moved::Other, Moved::Cards),
         // "Look at the top four cards of your library." (nothing taken yet): the cards
         // looked at, still in the library.
         Effect::Dig {

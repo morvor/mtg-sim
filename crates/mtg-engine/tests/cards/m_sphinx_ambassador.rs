@@ -1,4 +1,4 @@
-//! Sphinx Ambassador (hand-written, `src/cards/sphinx_ambassador.rs`).
+//! Sphinx Ambassador (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

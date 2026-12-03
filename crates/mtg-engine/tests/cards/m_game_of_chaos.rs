@@ -1,4 +1,4 @@
-//! Game of Chaos (hand-written, `src/cards/game_of_chaos.rs`).
+//! Game of Chaos (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
