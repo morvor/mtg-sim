@@ -306,3 +306,24 @@ fn neutral_wordings_of_the_other_casting_patterns_compile() {
         assert!(kinds(&def).contains(needle), "{text}: {}", kinds(&def));
     }
 }
+
+#[test]
+fn colored_mana_of_the_cost_paid_by_tapping_creatures() {
+    cr!("602.1e");
+    interp!("tap-rather-than-pay-covers-any-mana-of-the-total-cost");
+    let def = compiled(
+        "Green Well",
+        "Artifact",
+        "{G}{G}, {T}: You gain 2 life. For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana.",
+    );
+    let mut t = TestGame::new(2);
+    let well = t.custom(P0, def, Zone::Battlefield);
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P0, "Grizzly Bears");
+    t.g.recompute();
+    // No mana at all: the two creatures pay {G}{G}.
+    t.activate(P0, well, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    assert!(t.g.obj(a).tapped && t.g.obj(b).tapped);
+}

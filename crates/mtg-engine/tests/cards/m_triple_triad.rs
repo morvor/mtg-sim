@@ -58,3 +58,35 @@ fn not_a_card_with_greater_mana_value() {
     let greater = t.g.current(greater);
     assert!(cast_free(&mut t, greater).is_err());
 }
+
+#[test]
+fn nothing_is_playable_if_no_card_of_yours_was_exiled() {
+    cr!("601.2");
+    interp!("exiled-this-way-yours-missing");
+    // With a card of yours exiled, the other player's lesser instant can be cast in the
+    // upkeep (timing rules still apply, ruling).
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Triple Triad");
+    t.library_top(P0, "Hill Giant");
+    let opt = t.library_top(P1, "Opt");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    let opt = t.g.current(opt);
+    assert!(cast_free(&mut t, opt).is_ok());
+    // With your library empty, none of the exiled cards can be played.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Triple Triad");
+    let lib = t.g.players[0].library.clone();
+    for c in lib {
+        t.g.objects[c.0 as usize].zone = mtg_engine::object::Zone::Nowhere;
+    }
+    t.g.players[0].library.clear();
+    let opt = t.library_top(P1, "Opt");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    let opt = t.g.current(opt);
+    assert!(t.g.obj(opt).zone == mtg_engine::object::Zone::Exile);
+    assert!(cast_free(&mut t, opt).is_err());
+}

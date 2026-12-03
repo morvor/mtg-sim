@@ -107,4 +107,14 @@ All 20 compile with faithful tested behaviour (or are listed with reasons), `man
 
 ## Left manual
 
-(filled in by the item)
+- **Illusionary Mask** (`src/cards/illusionary_mask.rs`, Dec 3): compiling it needs three constructs
+  beyond this item's other ones, none of which another card shares yet: (1) a replacement of an
+  object's tapping, dealing damage, being dealt damage and assigning combat damage ("would assign or
+  deal damage, be dealt damage, or become tapped, instead it's turned face up and ...", today the
+  `before_tap` / `before_damage` / `before_combat_damage_assignment` hooks only this card implements;
+  the plan's `ReplacementEvent::Action` on face-down objects); (2) a link from that replacement to "the
+  creature that spell becomes as it resolves" that follows the spell across its zone change (CR 400.7)
+  and survives the Mask leaving (rulings), today the card's `CardState` rows; (3) the choice of a creature
+  card "whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}" (amount and
+  types, ruling) and casting it face down as a 2/2 from an ability's resolution without a keyword. A
+  later item (G5's linked-object store, or a follow-up to this one) should take it.
