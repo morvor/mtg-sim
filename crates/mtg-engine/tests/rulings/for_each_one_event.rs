@@ -429,3 +429,44 @@ fn bestial_menaces_three_kinds_of_tokens_are_one_creation() {
     }
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
 }
+
+#[test]
+fn each_create_of_a_sentence_is_a_creation_of_its_own() {
+    // One "create" naming two kinds of tokens is one creation (one Food with Peregrin
+    // Took); two "create"s in one sentence are two instructions (CR 608.2c), two creations
+    // (two Foods), whether or not their tokens differ in being tapped (Frost Fair Lure
+    // Fish's "create two 1/1 blue Fish creature tokens and create two tapped Treasure
+    // tokens": `r_p216_food.rs`).
+    cr!("608.2c", "614.1a", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    interp!("create-verbs-of-one-sentence-separate-instructions");
+    supported("Peregrin Took");
+    for (text, foods_made) in [
+        (
+            "When this creature enters, create a Clue token and a Treasure token.",
+            1,
+        ),
+        (
+            "When this creature enters, create a Clue token and create a Treasure token.",
+            2,
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Peregrin Took");
+        let card = crate::r_s01_common::custom_card(
+            "Token Maker",
+            "Creature — Human",
+            "{1}",
+            Some((1, 1)),
+            text,
+        );
+        let maker = t.custom(P0, card, mtg_engine::object::Zone::Hand(P0));
+        t.lands(P0, "Wastes", 1);
+        t.cast(P0, maker).go();
+        t.resolve_all();
+        assert_eq!(with_subtype(&t, P0, "Clue").len(), 1, "{text}");
+        assert_eq!(treasures(&t, P0), 1, "{text}");
+        assert_eq!(foods(&t, P0), foods_made, "{text}: {}", t.dump_log());
+    }
+}

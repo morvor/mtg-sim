@@ -1130,19 +1130,13 @@ fn flux_each_player_discards_the_cards_they_chose() {
 #[test]
 fn show_and_tell_doesnt_offer_an_aura_with_nothing_it_could_enchant() {
     // CR 303.4g: an Aura entering with nothing it could legally enchant stays where it is;
-    // a choice of one card to put onto the battlefield doesn't offer it (Thieves' Auction's
-    // ruling), so the player can choose another card. With no creature on the battlefield,
-    // P0's Pacifism isn't offered and Grizzly Bears is; with P1's Hill Giant there, it is.
-    cr!("303.4g", "101.4");
+    // a choice of one card to put onto the battlefield doesn't offer it (the register
+    // entry's reading of Thieves' Auction's rulings, cited where that card is tested:
+    // `tests/cards/loop_totals.rs`), so the player can choose another card. With no
+    // creature on the battlefield, P0's Pacifism isn't offered and Grizzly Bears is; with
+    // P1's Hill Giant there, it is, and enters enchanting it (CR 303.4f).
+    cr!("303.4g", "303.4f");
     interp!("unenterable-aura-not-chosen");
-    ruling!(
-        "Thieves' Auction",
-        "You can’t pick a card that can’t legally be returned to the battlefield."
-    );
-    ruling!(
-        "Show and Tell",
-        "After all choices are made, the cards are put onto the battlefield simultaneously."
-    );
     supported("Show and Tell");
     for giant in [false, true] {
         let mut t = TestGame::new(2);

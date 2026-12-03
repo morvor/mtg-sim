@@ -211,16 +211,11 @@ pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
         };
         parts.push((spec, count, *p, tapped));
     }
-    // One player's, all entering tapped or all untapped. "Create two 1/1 blue Fish creature
-    // tokens and create two tapped Treasure tokens." (Frost Fair Lure Fish) is two
-    // instructions (two "create"s) that compile to the same shape; it's the only card with
-    // two creation verbs and nothing else in the sequence, and its tokens differ in that
-    // way, so the parts' tapped status tells it apart (no one-verb list of the pool names
-    // tapped and untapped tokens).
-    if parts
-        .windows(2)
-        .any(|w| w[0].2 != w[1].2 || w[0].3 != w[1].3)
-    {
+    // One player's. Separate "create" instructions ("Create two 1/1 blue Fish creature tokens
+    // and create two tapped Treasure tokens.", Frost Fair Lure Fish) are compiled apart, the
+    // second in a sequence of its own (`oracle::effects::parse_clause`), so they never come
+    // here as one sequence.
+    if parts.windows(2).any(|w| w[0].2 != w[1].2) {
         return false;
     }
     let mut batch = Vec::new();

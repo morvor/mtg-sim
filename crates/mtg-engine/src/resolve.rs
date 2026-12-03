@@ -68,7 +68,9 @@ impl Game {
                 // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
                 // creation sentences ("Create A. Then create B.") the same shape, but no
                 // card prints creation sentences with nothing else between or around them,
-                // and a sequence with any other instruction keeps one batch per element.
+                // and a sequence with any other instruction keeps one batch per element;
+                // two "create"s in one sentence ("create A and create B") are kept apart
+                // (`oracle::effects::parse_clause`).
                 // Being one event, it's also checked for triggers as a whole (`exec` runs
                 // it atomically, see `trigger_timing`). The same goes for "~ deals 3 damage
                 // to A and 3 damage to B" (`deals_damage_together`).

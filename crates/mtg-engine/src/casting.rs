@@ -3792,6 +3792,10 @@ impl Game {
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
             return false;
         }
+        // Several life payments: each from what the earlier ones left (CR 119.4).
+        if !crate::life_totals::life_payments_payable(self, p, cost, ctx) {
+            return false;
+        }
         if let Some(m) = &cost.mana {
             let need = crate::as_though::payment_cost(self, p, &m.with_x(0));
             if need.mana_value() == 0
