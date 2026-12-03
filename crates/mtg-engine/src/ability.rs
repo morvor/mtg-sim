@@ -4441,6 +4441,12 @@ pub struct PlayTerms {
     /// (and its other rules), not their mana costs.
     #[serde(default)]
     pub only_keyword: Option<crate::keywords::KeywordKind>,
+    /// "for as long as that card remains on top of your library" (Temporal Aperture): the
+    /// permission ends for good once the card isn't the top card of its owner's library
+    /// (Temporal Aperture's ruling: if the library is shuffled or the card otherwise
+    /// leaves the top, the effect ends; CR 611.2b). See `cast_rules::still_on_top`.
+    #[serde(default)]
+    pub while_on_top: bool,
 }
 
 impl PlayTerms {
@@ -4510,6 +4516,7 @@ impl PlayTerms {
         }
         self.snow_as_any_color |= other.snow_as_any_color;
         self.controller_duration |= other.controller_duration;
+        self.while_on_top |= other.while_on_top;
         if other.only_keyword.is_some() {
             self.only_keyword = other.only_keyword;
         }

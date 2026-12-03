@@ -502,3 +502,10 @@ pub fn searching_library(g: &mut Game, searcher: PlayerId) {
         );
     }
 }
+
+/// Whether `card` is still the top card of its owner's library (a permission with the
+/// term "for as long as that card remains on top of your library", `PlayTerms::while_on_top`).
+pub fn still_on_top(g: &Game, card: ObjectId) -> bool {
+    g.is_live(card)
+        && matches!(g.obj(card).zone, Zone::Library(p) if g.player(p).library.last() == Some(&card))
+}

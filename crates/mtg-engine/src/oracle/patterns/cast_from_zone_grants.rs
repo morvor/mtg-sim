@@ -21,3 +21,51 @@ fn cast_while_searching(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec
 }
 
 inventory::submit! { StaticPattern { name: "cast ~ from your library while searching it", priority: 100, parse: cast_while_searching } }
+
+const WHILE_ON_TOP: &str = "for as long as that card remains on top of your library, play with the top card of your library revealed and ";
+
+/// "[cost]: Shuffle your library, then reveal the top card. Until end of turn, for as long
+/// as that card remains on top of your library, play with the top card of your library
+/// revealed and you may play that card without paying its mana cost." (Temporal
+/// Aperture): the compiled "Until end of turn, you may play that card without paying its
+/// mana cost." with the term `PlayTerms::while_on_top` (the card was revealed as the top
+/// card, so playing with it revealed shows nothing new while it stays there).
+fn play_while_on_top(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    let block = block.trim();
+    if block.contains('\n') || !block.contains("reveal the top card. Until end of turn, ") {
+        return None;
+    }
+    let i = block.find(WHILE_ON_TOP)?;
+    let plain = format!("{}{}", &block[..i], &block[i + WHILE_ON_TOP.len()..]);
+    let v = crate::oracle::parse_ability(&plain, ctx)?;
+    let [a] = v.as_slice() else {
+        return None;
+    };
+    let mut kind = a.kind.clone();
+    let body = match &mut kind {
+        AbilityKind::Activated(act) => &mut act.body,
+        AbilityKind::Triggered(t) => &mut t.body,
+        AbilityKind::Spell(s) => &mut s.body,
+        _ => return None,
+    };
+    let Effect::Seq(v) = &mut body.effect else {
+        return None;
+    };
+    let Some(Effect::WithPlayTerms { terms, effect }) = v.last_mut() else {
+        return None;
+    };
+    if !matches!(
+        effect.as_ref(),
+        Effect::GrantPlayPermission {
+            duration: Duration::EndOfTurn,
+            free: true,
+            ..
+        }
+    ) {
+        return None;
+    }
+    terms.while_on_top = true;
+    Some(vec![AbilityDef::new(kind, block)])
+}
+
+inventory::submit! { super::AbilityPattern { name: "until end of turn, for as long as that card remains on top of your library, you may play it", priority: 60, parse: play_while_on_top } }
