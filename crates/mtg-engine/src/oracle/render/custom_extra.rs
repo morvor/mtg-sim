@@ -746,6 +746,9 @@ impl Renderer<'_> {
         if let Some(r) = self.reveal_then_discard_spliced(v) {
             return Some(r);
         }
+        if let Some(r) = self.exiled_enters_this_way(v) {
+            return Some(r);
+        }
         if let Some(r) = self.enters_with_if(v) {
             return Some(r);
         }

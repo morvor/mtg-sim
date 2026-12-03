@@ -107,6 +107,7 @@ fn battles_on_stack(t: &TestGame) -> usize {
 #[test]
 fn changing_targets_this_way_doesnt_trigger_it_again() {
     cr!("115.7", "603.2");
+    interp!("choosing-targets-includes-changing-them");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Psychic Battle");
     t.library_top(P0, "Grizzly Bears");
@@ -128,6 +129,7 @@ fn changing_targets_this_way_doesnt_trigger_it_again() {
 #[test]
 fn a_player_choosing_new_targets_with_another_effect_triggers_it() {
     cr!("115.7a", "603.2");
+    interp!("choosing-targets-includes-changing-them");
     // Deflection: "Change the target of target spell with a single target." Casting it
     // (it has a target) triggers Psychic Battle; so does its changing the Bolt's target.
     let mut t = TestGame::new(2);

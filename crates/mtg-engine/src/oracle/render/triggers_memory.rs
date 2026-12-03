@@ -237,6 +237,38 @@ impl Renderer<'_> {
         ))
     }
 
+    /// "[exile ... until ...]. When an exiled card enters under your control this way,
+    /// [effect]" (Lagrella, the Magpie; `oracle/patterns/enters_this_way.rs`).
+    pub(crate) fn exiled_enters_this_way(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        use crate::oracle::patterns::enters_this_way::{enters_this_way, EXILED_THIS_WAY};
+        let [exile @ Effect::ExileUntil { .. }, Effect::Store {
+            var,
+            sel: Sel::Var(it),
+        }, Effect::DelayedTrigger {
+            trigger,
+            body,
+            once: true,
+        }, ..] = v
+        else {
+            return None;
+        };
+        if *var != EXILED_THIS_WAY
+            || *it != vars::IT
+            || format!("{trigger:?}") != format!("{:?}", enters_this_way())
+        {
+            return None;
+        }
+        let first = self.effect(exile);
+        let b = self.reflexive_body(body);
+        Some((
+            format!(
+                "{first}. When an exiled card enters under your control this way, {}",
+                super::effects::lower_first(&b)
+            ),
+            3,
+        ))
+    }
+
     /// "[player] reveals their hand, then discards each card with the same name as a card
     /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
     pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {

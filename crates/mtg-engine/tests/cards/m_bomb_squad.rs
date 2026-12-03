@@ -62,6 +62,7 @@ fn regeneration_doesnt_stop_the_damage() {
 #[test]
 fn it_triggers_once_for_each_creature_and_not_again_while_on_the_stack() {
     cr!("603.8");
+    interp!("state-trigger-for-each-object");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Bomb Squad");
     let wurm = t.battlefield(P1, "Craw Wurm");

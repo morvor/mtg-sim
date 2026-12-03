@@ -47,6 +47,7 @@ fn a_permanent_put_onto_the_battlefield_another_way_triggers_it() {
 #[test]
 fn another_kodamas_ability_triggers_for_what_this_one_put_there() {
     cr!("603.4", "607.2c");
+    interp!("with-this-ability-is-this-objects-ability");
     // Two Kodamas: a permanent one of them put onto the battlefield triggers the other's
     // ability (each remembers only what its own ability did).
     let mut t = TestGame::new(2);
