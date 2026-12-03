@@ -592,8 +592,93 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
 
 /// Describes a list of events for `viewer`.
 pub fn describe_events(g: &Game, viewer: Viewer, events: &[Event]) -> Vec<EventView> {
-    events
+    hide_arranged_library_order(events)
         .iter()
         .filter_map(|e| describe_event(g, viewer, e))
         .collect()
+}
+
+/// `events` with, in each batch of simultaneous events (up to an `Event::BatchBoundary`),
+/// the cards put into libraries at a position listed in a fixed order (by the id each
+/// had before it moved), each with the position it went to, rather than in the order
+/// they were put there: a player who puts several cards into the same position of a
+/// library at the same time arranges them, and "That library's owner doesn't reveal the
+/// order in which the cards go into the library." (CR 401.4; Tolarian Contempt's ruling,
+/// 2023-05-12: "... other players don't get to know the relative order of those cards.").
+fn hide_arranged_library_order(events: &[Event]) -> Vec<Event> {
+    let mut out = Vec::with_capacity(events.len());
+    let mut start = 0;
+    for (i, e) in events.iter().enumerate() {
+        if matches!(e, Event::BatchBoundary) {
+            out.extend(sorted_library_arrivals(&events[start..i]));
+            out.push(e.clone());
+            start = i + 1;
+        }
+    }
+    out.extend(sorted_library_arrivals(&events[start..]));
+    out
+}
+
+/// One batch's events, its arrivals at a library position (a zone change into a library
+/// followed by the event naming the position) sorted by library and previous id.
+fn sorted_library_arrivals(batch: &[Event]) -> Vec<Event> {
+    let positioned = |name: &str| {
+        matches!(
+            name,
+            mtg_engine::zones::PUT_ON_TOP
+                | mtg_engine::zones::PUT_ON_BOTTOM
+                | mtg_engine::zones::PUT_FROM_TOP
+        )
+    };
+    // The index of each arrival's zone change (its position event follows it).
+    let mut arrivals: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i + 1 < batch.len() {
+        if let (
+            Event::ZoneChange {
+                new,
+                to: Zone::Library(_),
+                ..
+            },
+            Event::Custom {
+                name, obj: Some(o), ..
+            },
+        ) = (&batch[i], &batch[i + 1])
+        {
+            if o == new && positioned(name) {
+                arrivals.push(i);
+                i += 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if arrivals.len() < 2 {
+        return batch.to_vec();
+    }
+    let key = |i: &usize| match &batch[*i] {
+        Event::ZoneChange {
+            old,
+            to: Zone::Library(p),
+            ..
+        } => (p.0, old.0),
+        _ => (u8::MAX, u32::MAX),
+    };
+    let mut sorted = arrivals.clone();
+    sorted.sort_by_key(key);
+    let mut out = Vec::with_capacity(batch.len());
+    let mut next = 0;
+    let mut i = 0;
+    while i < batch.len() {
+        if arrivals.get(next) == Some(&i) {
+            let from = sorted[next];
+            out.extend_from_slice(&batch[from..from + 2]);
+            next += 1;
+            i += 2;
+        } else {
+            out.push(batch[i].clone());
+            i += 1;
+        }
+    }
+    out
 }
