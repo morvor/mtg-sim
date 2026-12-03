@@ -1311,11 +1311,19 @@ impl Game {
         let from = self.obj(id).zone;
         let saved_list = self.zone_list_mut(from).map(|l| l.clone());
         let controller = self.entry_controller(m);
+        // CR 122.2: the counters it has where it is don't come with it (unless an ability
+        // keeps them, `counters_remain`); only those it enters with.
+        let keeps_counters = from == Zone::Battlefield
+            || crate::rule_statics::counters_remain::remain(self, id, Zone::Battlefield);
         if let Some(l) = self.zone_list_mut(from) {
             l.retain(|x| *x != id);
         }
         {
             let o = &mut self.objects[id.0 as usize];
+            if !keeps_counters {
+                o.counters.clear();
+                o.counter_timestamps.clear();
+            }
             o.zone = Zone::Battlefield;
             o.controller = controller;
             o.base_controller = controller;
