@@ -17,8 +17,22 @@
 //! object is kept in the resolution's context under the value's `store`. Evaluated before
 //! the choice is made (a preview, or a value no instruction chose for), the value is that
 //! of the first candidate, the default answer (policy `default-first-listed-choice`).
+//!
+//! Each value is its own choice: "Draw X cards, where X is the power of a creature you
+//! control. Then you gain X life, where X is the toughness of a creature you control." asks
+//! twice, and the creatures may differ (each "a creature" is an object of its own, CR
+//! 608.2d's choices made as each instruction is applied). [`number_and_hoist`], a pass over
+//! a face's compiled abilities, gives each value a store of its own numbered by its
+//! position in the ability (the same from one compile to the next, unlike a counter kept
+//! while parsing, which would count parse attempts that were dropped), and puts a choice
+//! before each instruction that evaluates such a value itself ("deals damage equal to the
+//! power of a creature you control", a value compiled into its instruction): a
+//! [`crate::ability::Effect::StoreValue`] of the value under its own store
+//! ([`is_choice_marker`]), which the renderer words as the "where X is" it amounts to.
+//! Register entry
+//! `of-chosen-values-chosen-separately`.
 
-use crate::ability::{Filter, Value, Var};
+use crate::ability::{vars, Ability, AbilityDef, Effect, Filter, Value, Var};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::types::*;
@@ -88,4 +102,163 @@ fn of_chosen(v: &Value) -> Vec<(Filter, Var)> {
     let mut out = Vec::new();
     walk(&j, &mut out);
     out
+}
+
+/// How many values of an ability get stores of their own; later ones share the last.
+const STORES: Var = 16;
+
+/// Whether `e` is the choice [`number_and_hoist`] puts before an instruction that evaluates
+/// an `OfChosen` value itself (a `StoreValue` of the value under the value's own store).
+pub fn is_choice_marker(e: &Effect) -> bool {
+    matches!(e, Effect::StoreValue { var, value: Value::OfChosen { store, .. } } if var == store)
+}
+
+/// Whether the block `text` may hold an `OfChosen` value ("the power of a creature you
+/// control"): a cheap test before the abilities are serialized.
+fn may_hold(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains(" of a ") || t.contains(" of an ")
+}
+
+/// The pass over a face's compiled abilities described in the module docs: each `OfChosen`
+/// value gets the store `CHOSEN_FOR_VALUE + k`, `k` its position in the ability, and an
+/// instruction that evaluates one that no instruction defining X chose ([`choose`]) gets
+/// a choice put before it.
+pub fn number_and_hoist(abilities: &mut [Ability]) {
+    for a in abilities.iter_mut() {
+        if !may_hold(&a.text) {
+            continue;
+        }
+        let Ok(mut j) = serde_json::to_value(a.as_ref()) else {
+            continue;
+        };
+        let mut k = 0;
+        if !number(&mut j, &mut k) {
+            continue;
+        }
+        hoist(&mut j, false);
+        if let Ok(new) = serde_json::from_value::<AbilityDef>(j) {
+            *a = std::sync::Arc::new(new);
+        }
+    }
+}
+
+type J = serde_json::Value;
+
+/// Numbers the stores of the `OfChosen` values in `j`, in order; whether there was one.
+fn number(j: &mut J, k: &mut Var) -> bool {
+    let mut any = false;
+    match j {
+        J::Object(m) => {
+            if let Some(J::Object(c)) = m.get_mut("OfChosen") {
+                if c.contains_key("store") {
+                    c.insert(
+                        "store".into(),
+                        J::from(vars::CHOSEN_FOR_VALUE + (*k).min(STORES - 1)),
+                    );
+                    *k += 1;
+                    any = true;
+                }
+            }
+            for v in m.values_mut() {
+                any |= number(v, k);
+            }
+        }
+        J::Array(a) => {
+            for v in a.iter_mut() {
+                any |= number(v, k);
+            }
+        }
+        _ => {}
+    }
+    any
+}
+
+/// The keys of object `m` whose values are instructions: the elements of a sequence, the
+/// branches of an "if", the effect of a body (an object with targets).
+fn effect_keys(m: &serde_json::Map<String, J>) -> Vec<String> {
+    let mut out = Vec::new();
+    if m.contains_key("effect") && m.contains_key("targets") {
+        out.push("effect".to_string());
+    }
+    out
+}
+
+/// Puts the choices before the instructions in `j` (an instruction itself if `at_effect`).
+fn hoist(j: &mut J, at_effect: bool) {
+    match j {
+        J::Object(m) => {
+            let effect_keys = effect_keys(m);
+            for (key, v) in m.iter_mut() {
+                match (key.as_str(), v) {
+                    ("Seq", J::Array(a)) => a.iter_mut().for_each(|x| hoist(x, true)),
+                    ("If", J::Object(i)) => {
+                        for (b, x) in i.iter_mut() {
+                            hoist(x, matches!(b.as_str(), "then" | "otherwise"));
+                        }
+                    }
+                    (key, v) => hoist(v, effect_keys.iter().any(|k| k == key)),
+                }
+            }
+        }
+        J::Array(a) => a.iter_mut().for_each(|x| hoist(x, false)),
+        _ => {}
+    }
+    if !at_effect {
+        return;
+    }
+    if let J::Object(m) = &*j {
+        if ["Seq", "StoreValue", "SetX"]
+            .iter()
+            .any(|k| m.contains_key(*k))
+        {
+            return;
+        }
+    }
+    let mut found = Vec::new();
+    direct(j, &mut found);
+    if found.is_empty() {
+        return;
+    }
+    let mut seq: Vec<J> = found
+        .into_iter()
+        .map(|c| {
+            let store = c
+                .get("OfChosen")
+                .and_then(|o| o.get("store"))
+                .cloned()
+                .unwrap_or(J::Null);
+            serde_json::json!({ "StoreValue": { "var": store, "value": c } })
+        })
+        .collect();
+    seq.push(std::mem::take(j));
+    *j = serde_json::json!({ "Seq": seq });
+}
+
+/// The `OfChosen` values in instruction `j` that it evaluates itself: not those of the
+/// instructions it holds (a sequence's, an "if"'s branches, a body's).
+fn direct(j: &J, out: &mut Vec<J>) {
+    match j {
+        J::Object(m) => {
+            if m.contains_key("OfChosen") {
+                out.push(j.clone());
+                return;
+            }
+            let effect_keys = effect_keys(m);
+            for (key, v) in m {
+                match (key.as_str(), v) {
+                    ("Seq", J::Array(_)) => {}
+                    ("If", J::Object(i)) => {
+                        if let Some(c) = i.get("cond") {
+                            direct(c, out);
+                        }
+                    }
+                    (key, _) if effect_keys.iter().any(|k| k == key) => {}
+                    (_, v) => direct(v, out),
+                }
+            }
+        }
+        J::Array(a) => a.iter().for_each(|x| direct(x, out)),
+        _ => {}
+    }
 }
