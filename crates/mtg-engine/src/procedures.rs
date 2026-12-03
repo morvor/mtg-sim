@@ -276,9 +276,8 @@ fn one_at_a_time(g: &mut Game, chooser: &PlayerRef, what: &Filter, each: &Effect
         return;
     };
     let objs: Vec<ObjectId> = g
-        .battlefield
-        .iter()
-        .copied()
+        .permanent_ids()
+        .into_iter()
         .filter(|id| g.matches(*id, what, ctx))
         .collect();
     let names = objs.iter().map(|c| g.describe(*c)).collect();
@@ -316,9 +315,8 @@ fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ct
             continue;
         }
         let savable: Vec<ObjectId> = g
-            .battlefield
-            .iter()
-            .copied()
+            .permanent_ids()
+            .into_iter()
             .filter(|o| g.matches(*o, save, ctx))
             .collect();
         saved.extend(g.ask_objects(
@@ -331,9 +329,8 @@ fn tap_to_save(g: &mut Game, tap: &Filter, per: u32, save: &Filter, ctx: &mut Ct
         ));
     }
     let doomed: Vec<ObjectId> = g
-        .battlefield
-        .iter()
-        .copied()
+        .permanent_ids()
+        .into_iter()
         .filter(|o| g.matches(*o, save, ctx) && !saved.contains(o))
         .collect();
     g.destroy_all(doomed, ctx.source, false);
@@ -663,9 +660,8 @@ fn return_auras_onto(g: &mut Game, onto: &Filter, ctx: &mut Ctx) {
         .collect();
     // Whether each can be attached is checked before any of them return.
     let hosts: Vec<ObjectId> = g
-        .battlefield
-        .iter()
-        .copied()
+        .permanent_ids()
+        .into_iter()
         .filter(|o| g.matches(*o, onto, ctx))
         .collect();
     let mut moves = Vec::new();
