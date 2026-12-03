@@ -216,6 +216,21 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   known blocks (Baneclaw Marauder's "Whenever a creature blocking this creature dies" never
   triggered while it survived; `Game::left_block`). No judgment call. Report: docs/MUTATION.md,
   "eval.rs (fresh sample)".
+- `stack.rs` fresh sample (Dec 3, branch `wip/mutation-2-stack`; run at `d4b70599`, fix and
+  tests in `a09d4538`): `REV=d4b70599 SAMPLE_SHARD=1 scripts/mutants.sh stack`, round-robin shard
+  1/10 (October's was 0/10), 45 of 445 mutants in 139 minutes: 39 caught, 6 missed, 86.7%
+  (39/45) → 91.1% (41/45) after (93.3% counting the engine problem as killed; `RERUN=1` at
+  `a09d4538` caught `252:63` and `2044:9`, the three left equivalent). Two (b): `252:63` (the default answer for "you may choose two":
+  Shadrix Silverquill's first two modes; `default-first-listed-choice` extended, no new
+  judgment call) and `2044:9` (a target filter that is a bare "among the objects acted on",
+  which no card compiles to: a hand-built Espers to Magicite). Three equivalent: `110:13` (an
+  empty `join_instructions` is `Body::default()`'s effect), `425:50` (every required slot of
+  a spell or activated ability that refers to an earlier target matches nothing before one is
+  chosen; checked against all 28 such slots in the pool) and `1305:35` (a chosen mode's
+  divisions always have a slot for each target slot). One engine bug, from `1999:9` (CR
+  115.1d, 701.65a): "up to one other target creature or spell" (Aang, Swift Savior), an `And`
+  over the alternatives, allowed no permanent, so Aang could airbend only spells;
+  `filter_allows_permanent` now judges each part of an `And` that mentions a spell (the
+  survivor's function is gone). Report: docs/MUTATION.md, "stack.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
-  (`SAMPLE_SHARD=1`): stack, resolve, actions, layers, casting, combat and
-  `multiplayer/range.rs`.
+  (`SAMPLE_SHARD=1`): resolve, actions, layers, casting, combat and `multiplayer/range.rs`.
