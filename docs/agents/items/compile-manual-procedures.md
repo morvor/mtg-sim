@@ -184,6 +184,11 @@ Fixed by the review:
   Noxious Vapors had each player reveal and choose before the next revealed: each sentence is
   an action of its own (CR 608.2e), so all the players choose what to tap (reveal) before any
   chooses Plains (cards). Engine bugs, carried over.
+- Game of Chaos, flipped thirty-odd times, overflowed a 32-bit life total (a panic in a debug
+  build, a negative life total in a release build): life gains and losses now stop at the
+  largest and smallest 32-bit numbers (`actions.rs`), and the stakes' cap of 2^30 the
+  hand-written card had is registered with it (`life-totals-and-life-stakes-bounded`,
+  deviation). Engine bug, carried over.
 - Grammar: Gluntch's "choose a player. They [A]" read an instruction that speaks of "you" (the
   ability's controller) as said by the chosen player; Flaming Gambit's followup accepted any
   target ("any target", "target creature or planeswalker"). Both refused now
@@ -198,7 +203,9 @@ Fixed by the review:
   compile them): it takes the hand-written cards that remain.
 - Register: `one-of-each-quality-may-repeat-an-object` (new, decided by the review: a
   multicolored card may be the one Noxious Vapors keeps for each of its colors, as Cataclysm's,
-  Cataclysmic Gearhulk's and Tragic Arrogance's rulings have it for types).
+  Cataclysmic Gearhulk's and Tragic Arrogance's rulings have it for types);
+  `life-totals-and-life-stakes-bounded` (new deviation, decided by the review);
+  `highest-life-total-tie-is-part-of-the-win` (the worker's, provisional) now quotes 104.4c.
 
 Left (not fixed, for a later item):
 

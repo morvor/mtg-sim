@@ -485,3 +485,15 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Affects: Noxious Vapors.
 - Code: `crates/mtg-engine/src/procedures.rs` (`keep_one_of_each_color`).
 - Tests: `tests/cards/m_noxious_vapors.rs` (`a_multicolored_card_may_be_kept_for_each_of_its_colors`).
+
+## life-totals-and-life-stakes-bounded: Life totals stop at the largest and smallest 32-bit numbers; Game of Chaos's stakes stop doubling at 2³⁰
+- Kind: deviation
+- Status: decided
+- Rules: 107.1 "The only numbers the Magic game uses are integers." / 119.3 "If an effect causes a player to gain life or lose life, that player’s life total is adjusted accordingly." / Game of Chaos (Oracle): "Flip a coin. If you win the flip, you gain 1 life and target opponent loses 1 life, and you decide whether to flip again. If you lose the flip, you lose 1 life and that opponent gains 1 life, and that player decides whether to flip again. Double the life stakes with each flip." Its one ruling (2004-10-04): "To “double the life stakes” means to double the amount of life lost or gained."
+- Question: The engine holds life totals as 32-bit numbers. Game of Chaos goes on as long as each flip's winner chooses, its stakes doubling each time, so two players who keep flipping reach stakes and life totals past what those numbers hold (and repeated life doubling can too). What does the engine do there?
+- Decision: Decided by the review of item compile-manual-procedures (Dec 3). A life gain stops at 2,147,483,647 and a life loss at −2,147,483,648 (`perform_gain_life` and `perform_lose_life` saturate; the events still report the amount gained or lost, and the totals gained and lost this turn stop at 4,294,967,295); Game of Chaos's stakes stop doubling at 2³⁰ = 1,073,741,824, the hand-written ability's cap, which the compiled procedure keeps (`MAX_STAKE`).
+- Alternatives: 64-bit life totals (the same question further out, and every life value would change type); ending Game of Chaos's flips at the cap (the card has no such end).
+- Why: Before, a gain past the largest number made a debug build panic and a release build wrap to a negative life total, so a player answering "flip again" thirty-odd times decided the game by overflow. The deviation: two totals past the same bound read as equal (two players at the largest are tied for the highest life total, which unbounded numbers might not have them be), and a gain at the bound changes nothing.
+- Affects: Game of Chaos; any life gain or loss past those numbers.
+- Code: `crates/mtg-engine/src/actions.rs` (`perform_gain_life`, `perform_lose_life`); `crates/mtg-engine/src/procedures.rs` (`MAX_STAKE`, `doubling_coin_flips`).
+- Tests: `tests/cards/m_game_of_chaos.rs` (`life_totals_and_stakes_stop_at_the_engines_bounds`).

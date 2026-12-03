@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 pub const CHOSEN_BEFORE: Var = vars::USER + 62_001;
 
 /// The stakes of [`Procedure::DoublingCoinFlips`] stop doubling here (life totals are
-/// 32-bit numbers).
+/// 32-bit numbers; register `life-totals-and-life-stakes-bounded`).
 const MAX_STAKE: u32 = 1 << 30;
 
 /// A one-shot procedure (see the module documentation).

@@ -34,3 +34,36 @@ fn stops_when_the_winner_declines() {
     assert_eq!(t.life(P0), 21);
     assert_eq!(t.life(P1), 19);
 }
+
+/// Life totals are 32-bit numbers: P0, winning every flip, stops at the largest and P1 at
+/// the smallest, and the stakes stop doubling at 2^30, however long P0 goes on flipping.
+#[test]
+fn life_totals_and_stakes_stop_at_the_engines_bounds() {
+    cr!("705.1", "119.3");
+    interp!("life-totals-and-life-stakes-bounded");
+    let mut t = TestGame::new(2);
+    t.g.dice.loaded_coins.extend([true; 33]);
+    t.lands(P0, "Mountain", 3);
+    let s = t.hand(P0, "Game of Chaos");
+    for _ in 0..32 {
+        t.answer_yes(P0, true);
+    }
+    t.cast(P0, s).target(P1).go();
+    t.resolve();
+    assert_eq!(t.life(P0), i32::MAX);
+    assert_eq!(t.life(P1), i32::MIN);
+    let lost: Vec<u32> = t
+        .g
+        .turn_events
+        .iter()
+        .filter_map(|e| match e {
+            mtg_engine::events::Event::LifeLost { player, amount } if *player == P1 => {
+                Some(*amount)
+            }
+            _ => None,
+        })
+        .collect();
+    let mut stakes: Vec<u32> = (0..=30).map(|k| 1u32 << k).collect();
+    stakes.extend([1 << 30, 1 << 30]);
+    assert_eq!(lost, stakes);
+}
