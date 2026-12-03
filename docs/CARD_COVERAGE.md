@@ -61,8 +61,11 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 294 cards, every-card report target/every-card-gf3-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-3's review)
 - 26 cards, every-card report target/every-card-partial.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-procedures's)
 - 7 cards, every-card report target/every-card-procedures-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-procedures's review)
+- 59 cards, every-card report target/every-card-gf4.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-4's)
+- 23 cards, every-card report target/every-card-gf4b.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-4's second round)
 - 10 cards, every-card report target/every-card-cmtm2.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-triggers-memory-2's)
 - 15 cards, every-card report target/every-card-cmtm2-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-triggers-memory-2's review)
+- 3 cards, every-card report target/every-card-gf4-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-4's review)
 
 ## Regenerating
 
