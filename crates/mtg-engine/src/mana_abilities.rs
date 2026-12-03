@@ -2362,6 +2362,8 @@ enum Req {
     ColorlessHybrid(Color),
     Phyrexian(Color),
     PhyrexianHybrid(Color, Color),
+    /// One mana of any type or 2 life ([`ManaSymbol::PhyrexianAny`]).
+    PhyrexianAny,
 }
 
 impl Req {
@@ -2371,7 +2373,7 @@ impl Req {
     fn needs_one_unit(self, life_for: &[(Color, u32)]) -> bool {
         !matches!(
             self,
-            Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..)
+            Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny
         ) && self.life(life_for).is_none()
     }
 
@@ -2403,7 +2405,7 @@ impl Req {
     fn life(self, life_for: &[(Color, u32)]) -> Option<u32> {
         let of = |c: Color| life_for.iter().find(|(x, _)| *x == c).map(|(_, n)| *n);
         match self {
-            Req::Phyrexian(_) | Req::PhyrexianHybrid(..) => Some(2),
+            Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny => Some(2),
             Req::Colored(c) | Req::TwoHybrid(c) | Req::ColorlessHybrid(c) => of(c),
             Req::Hybrid(a, b) => match (of(a), of(b)) {
                 (Some(x), Some(y)) => Some(x.min(y)),
@@ -2432,6 +2434,7 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
             ManaSymbol::ColorlessHybrid(c) => v.push(Req::ColorlessHybrid(c)),
             ManaSymbol::Phyrexian(c) => v.push(Req::Phyrexian(c)),
             ManaSymbol::PhyrexianHybrid(a, b) => v.push(Req::PhyrexianHybrid(a, b)),
+            ManaSymbol::PhyrexianAny(..) => v.push(Req::PhyrexianAny),
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z | ManaSymbol::Half(_) => {}
             ManaSymbol::Infinity => return None,
         }
@@ -2455,7 +2458,7 @@ fn expand(cost: &ManaCost, x: Option<XSpend>) -> Option<Vec<Req>> {
         Req::Colored(_) | Req::Colorless => 0,
         Req::Hybrid(..) | Req::ColorlessHybrid(_) => 1,
         Req::Snow | Req::XOf(_) => 2,
-        Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) => 3,
+        Req::TwoHybrid(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny => 3,
         Req::Generic => 4,
     });
     Some(v)
@@ -3423,6 +3426,15 @@ impl<'a> Planner<'a> {
                 false
             }
             Req::Phyrexian(c) => self.try_each(i, &|u| one(u, col(c))),
+            // One mana of any type (CR 609.4b): paid with the generic mana at the end.
+            Req::PhyrexianAny => {
+                self.extra_generic += 1;
+                if self.solve(i + 1) {
+                    return true;
+                }
+                self.extra_generic -= 1;
+                false
+            }
         };
         paid || req
             .life(&self.life_for)

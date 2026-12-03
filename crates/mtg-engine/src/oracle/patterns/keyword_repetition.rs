@@ -162,6 +162,7 @@ fn repeat_this_process(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
         if count_counters_put(&mut counted) < 2 {
             return None;
         }
+        variant_counters(&mut counted);
         t.body.effect = Effect::seq(vec![
             Effect::StoreValue {
                 var: PUT_THIS_WAY,
@@ -181,7 +182,44 @@ fn repeat_this_process(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
 inventory::submit! { AbilityPattern { name: "repeat this process for [keywords]", priority: 120, parse: repeat_this_process } }
 
 /// The number of counters "put on a creature this way".
-const PUT_THIS_WAY: Var = vars::USER + 5106;
+pub const PUT_THIS_WAY: Var = vars::USER + 5106;
+
+/// The keywords of the list that have variants ("hexproof from white"): a counter of each
+/// variant the cards have is put (Kathril's ruling, 2020-06-23: "If cards in your
+/// graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and
+/// hexproof from black), a counter of each variant kind will be put onto a creature.";
+/// CR 122.1b; `kw/keyword_variant_counters.rs`). Rewrites each counted "if [cards] have
+/// hexproof, put a hexproof counter on a creature you control".
+fn variant_counters(e: &mut Effect) {
+    match e {
+        Effect::Seq(v) => v.iter_mut().for_each(variant_counters),
+        Effect::If {
+            cond: Condition::Exists(Filter::And(f)),
+            then,
+            otherwise,
+        } if matches!(**otherwise, Effect::Noop)
+            && f.iter().any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
+            && matches!(&**then, Effect::Seq(v) if matches!(v.first(),
+                Some(Effect::AddCounters { kind, what: Sel::Choose { .. }, .. }) if kind == "hexproof")) =>
+        {
+            let sources = Filter::And(f.clone());
+            *e = Effect::seq(vec![
+                Effect::Store {
+                    var: crate::kw::keyword_variant_counters::VARIANT_SOURCES,
+                    sel: Sel::All(sources),
+                },
+                Effect::Custom(
+                    format!(
+                        "{}hexproof",
+                        crate::kw::keyword_variant_counters::VARIANT_COUNTERS
+                    )
+                    .into(),
+                ),
+            ]);
+        }
+        _ => {}
+    }
+}
 
 /// Makes each "if [condition], put a counter on [a creature]" of `e` also count the
 /// counter it puts; how many instructions were counted.

@@ -155,3 +155,68 @@ fn x_in_the_mana_cost_is_generic_and_colored_symbols_are_covered() {
     t.resolve_all();
     assert!(t.in_hand(P0, "Island"));
 }
+
+#[test]
+fn a_phyrexian_symbol_may_be_paid_with_mana_of_any_type_or_still_with_life() {
+    interp!("one-spell-spend-permission");
+    cr!("107.4f", "609.4b");
+    // Gitaxian Probe ({U/P}) with only red mana and 1 life: with the permission, red mana
+    // pays its {U/P} (it's a blue mana symbol, CR 107.4f).
+    let mut t = activated(1);
+    t.g.players[P0.idx()].life = 1;
+    t.library_top(P0, "Island");
+    let probe = t.hand(P0, "Gitaxian Probe");
+    t.answer_yes(P0, true);
+    t.cast(P0, probe).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Gitaxian Probe"));
+    assert!(t.in_hand(P0, "Island"));
+    assert_eq!(t.life(P0), 1, "paid with red mana, not life");
+
+    // 2 life still pays it: with no untapped land and the permission used for the spell,
+    // P0 announces paying 2 life (the way's index stays the one for {U/P}).
+    let mut t = activated(0);
+    t.library_top(P0, "Island");
+    let probe = t.hand(P0, "Gitaxian Probe");
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Option, Answer::Index(2));
+    t.cast(P0, probe).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Island"));
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn a_hybrid_phyrexian_symbol_may_be_paid_with_mana_of_any_type() {
+    interp!("one-spell-spend-permission");
+    cr!("107.4f", "609.4b");
+    // Ajani, Sleeper Agent ({1}{G}{G/W/P}{W}) with four red mana and 1 life.
+    let mut t = activated(4);
+    t.g.players[P0.idx()].life = 1;
+    let ajani = t.hand(P0, "Ajani, Sleeper Agent");
+    t.answer_yes(P0, true);
+    t.cast(P0, ajani).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Ajani, Sleeper Agent").len(), 1);
+    assert_eq!(t.life(P0), 1);
+
+    // The way announced for {G/W/P} as Ajani was cast (CR 601.2b) still holds under the
+    // permission: announced 2 life (the fourth option, after "either way", {G} and {W}),
+    // P0 pays 2 life though four red mana could pay the whole cost; announced {W}, mana of
+    // any type pays it.
+    for (way, life, untapped) in [(3, 18, 1), (2, 20, 0)] {
+        let mut t = activated(4);
+        let ajani = t.hand(P0, "Ajani, Sleeper Agent");
+        t.answer(P0, DecisionKind::Option, Answer::Index(way));
+        t.answer_yes(P0, true);
+        t.cast(P0, ajani).go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Ajani, Sleeper Agent").len(), 1);
+        assert_eq!(t.life(P0), life, "announced way {way}");
+        let mountains =
+            t.g.permanents()
+                .filter(|o| o.chars.name == "Mountain" && !o.tapped)
+                .count();
+        assert_eq!(mountains, untapped, "announced way {way}");
+    }
+}

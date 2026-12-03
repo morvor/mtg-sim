@@ -172,15 +172,22 @@ fn convertible(s: &ManaSymbol) -> bool {
 }
 
 /// `cost` with each symbol of `mana_cost` mana of any type may pay turned into one generic
-/// mana (paid with mana of any type). Returns whether anything changed.
+/// mana (paid with mana of any type), a Phyrexian one into one mana of any type or 2 life
+/// (CR 107.4f). Returns whether anything changed.
 fn any_type_for(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
     let Some(m) = cost.mana.as_mut() else {
         return false;
     };
     let mut changed = false;
-    for s in mana_cost.symbols.iter().filter(|s| convertible(s)) {
+    for s in mana_cost.symbols.iter() {
+        // A Phyrexian symbol: one mana of any type, or still 2 life (CR 107.4f).
+        let to = match s.paid_with_any_mana() {
+            Some(any) => any,
+            None if convertible(s) => ManaSymbol::Generic(1),
+            None => continue,
+        };
         if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
-            *t = ManaSymbol::Generic(1);
+            *t = to;
             changed = true;
         }
     }
