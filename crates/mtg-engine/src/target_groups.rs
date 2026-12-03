@@ -429,40 +429,76 @@ pub fn distinct_targets_possible(
     mins: &[usize],
     chosen: &[Vec<Entity>],
 ) -> bool {
-    if !slots
+    let parts: Vec<TargetPart> = slots
         .iter()
-        .any(|i| (0..specs.len()).any(|j| j != *i && must_differ(specs, *i, j)))
-    {
+        .map(|i| TargetPart {
+            slot: *i,
+            cands: cands[*i].clone(),
+            min: mins[*i],
+        })
+        .collect();
+    distinct_parts_possible(specs, &parts, chosen)
+}
+
+/// The targets a required slot needs, or one part of them: a slot chosen for each player
+/// ("for each opponent, destroy another target creature that player controls",
+/// `TargetSpec::per_player`) has a part for each player, with that player's candidates.
+#[derive(Clone, Debug)]
+pub struct TargetPart {
+    pub slot: usize,
+    pub cands: Vec<Entity>,
+    pub min: usize,
+}
+
+/// [`distinct_targets_possible`] over parts of slots: the parts of one slot are one
+/// instance of "target", so they get different targets too (CR 115.3).
+pub fn distinct_parts_possible(
+    specs: &[TargetSpec],
+    parts: &[TargetPart],
+    chosen: &[Vec<Entity>],
+) -> bool {
+    let several = |s: usize| parts.iter().filter(|p| p.slot == s).count() > 1;
+    if !parts.iter().any(|p| {
+        several(p.slot) || (0..specs.len()).any(|j| j != p.slot && must_differ(specs, p.slot, j))
+    }) {
         return true;
     }
-    let mut assigned: Vec<Vec<Entity>> = (0..specs.len())
-        .map(|i| chosen.get(i).cloned().unwrap_or_default())
-        .collect();
+    let mut assigned: Vec<Vec<Entity>> = vec![vec![]; parts.len()];
     let mut budget = 10_000u32;
-    assign(specs, slots, cands, mins, &mut assigned, &mut budget)
+    assign(specs, parts, 0, chosen, &mut assigned, &mut budget)
 }
 
 fn assign(
     specs: &[TargetSpec],
-    slots: &[usize],
-    cands: &[Vec<Entity>],
-    mins: &[usize],
+    parts: &[TargetPart],
+    k: usize,
+    chosen: &[Vec<Entity>],
     assigned: &mut Vec<Vec<Entity>>,
     budget: &mut u32,
 ) -> bool {
-    let Some((&i, rest)) = slots.split_first() else {
+    let Some(part) = parts.get(k) else {
         return true;
     };
+    let i = part.slot;
+    let differs = |j: usize| j != i && must_differ(specs, i, j);
     let banned: Vec<Entity> = (0..specs.len())
-        .filter(|j| *j != i && must_differ(specs, i, *j))
-        .flat_map(|j| assigned[j].iter().copied())
+        .filter(|j| differs(*j))
+        .flat_map(|j| chosen.get(j).into_iter().flatten().copied())
+        .chain(
+            parts
+                .iter()
+                .enumerate()
+                .filter(|(q, p)| *q != k && (p.slot == i || differs(p.slot)))
+                .flat_map(|(q, _)| assigned[q].iter().copied()),
+        )
         .collect();
-    let avail: Vec<Entity> = cands[i]
+    let avail: Vec<Entity> = part
+        .cands
         .iter()
         .copied()
         .filter(|c| !banned.contains(c))
         .collect();
-    let n = mins[i];
+    let n = part.min;
     if avail.len() < n {
         return false;
     }
@@ -473,20 +509,20 @@ fn assign(
             return true;
         }
         *budget -= 1;
-        assigned[i] = idx.iter().map(|k| avail[*k]).collect();
-        if assign(specs, rest, cands, mins, assigned, budget) {
+        assigned[k] = idx.iter().map(|x| avail[*x]).collect();
+        if assign(specs, parts, k + 1, chosen, assigned, budget) {
             return true;
         }
         // The next combination.
-        let Some(k) = (0..n).rev().find(|k| idx[*k] < avail.len() - n + k) else {
+        let Some(x) = (0..n).rev().find(|x| idx[*x] < avail.len() - n + x) else {
             break;
         };
-        idx[k] += 1;
-        for m in k + 1..n {
+        idx[x] += 1;
+        for m in x + 1..n {
             idx[m] = idx[m - 1] + 1;
         }
     }
-    assigned[i].clear();
+    assigned[k].clear();
     false
 }
 

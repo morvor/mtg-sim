@@ -350,17 +350,47 @@ impl Game {
             )
     }
 
-    /// The slots among `slots` whose targets are required as they're chosen (a minimum
-    /// above zero, not depending on a choice, not chosen per player).
-    fn required_slots(&self, specs: &[TargetSpec], slots: &[usize], ctx: &Ctx) -> Vec<usize> {
-        slots
-            .iter()
-            .copied()
-            .filter(|i| {
-                let s = &specs[*i];
-                s.condition.is_none() && s.per_player.is_none() && self.target_min(s, ctx) > 0
-            })
-            .collect()
+    /// The required targets of the slots among `slots` as they're chosen (a minimum above
+    /// zero, not depending on a choice): a part for each slot, with its legal targets, or
+    /// for a slot chosen for each player, a part for each player it requires targets for,
+    /// with that player's (`per_player_targets`; CR 601.2c).
+    fn required_parts(
+        &self,
+        specs: &[TargetSpec],
+        slots: &[usize],
+        ctx: &Ctx,
+        stack_obj: ObjectId,
+    ) -> Vec<crate::target_groups::TargetPart> {
+        let mut out = Vec::new();
+        for i in slots {
+            let s = &specs[*i];
+            if s.condition.is_some() {
+                continue;
+            }
+            if s.per_player.is_some() {
+                for p in crate::per_player_targets::players_for(self, s, ctx) {
+                    let pctx = crate::per_player_targets::ctx_for(ctx, p);
+                    let min = self.target_min(s, &pctx);
+                    if min > 0 {
+                        out.push(crate::target_groups::TargetPart {
+                            slot: *i,
+                            cands: self.legal_target_candidates(s, &pctx, stack_obj),
+                            min,
+                        });
+                    }
+                }
+                continue;
+            }
+            let min = self.target_min(s, ctx);
+            if min > 0 {
+                out.push(crate::target_groups::TargetPart {
+                    slot: *i,
+                    cands: self.legal_target_candidates(s, ctx, stack_obj),
+                    min,
+                });
+            }
+        }
+        out
     }
 
     /// Whether the required slots among `slots` can all get their minimum number of
@@ -378,20 +408,14 @@ impl Game {
         if specs.iter().all(|s| s.distinct_from.is_empty()) {
             return true;
         }
-        let slots = self.required_slots(specs, slots, ctx);
         // The later slots' choices may depend on the targets already chosen ("another
         // target creature that player controls").
         let mut c2 = ctx.clone();
         if !chosen.is_empty() {
             c2.targets = chosen.to_vec();
         }
-        let mut cands = vec![vec![]; specs.len()];
-        let mut mins = vec![0; specs.len()];
-        for i in &slots {
-            cands[*i] = self.legal_target_candidates(&specs[*i], &c2, stack_obj);
-            mins[*i] = self.target_min(&specs[*i], &c2);
-        }
-        crate::target_groups::distinct_targets_possible(specs, &slots, &cands, &mins, chosen)
+        let parts = self.required_parts(specs, slots, &c2, stack_obj);
+        crate::target_groups::distinct_parts_possible(specs, &parts, chosen)
     }
 
     fn each_slot_possible(&self, specs: &[TargetSpec], ctx: &Ctx, stack_obj: ObjectId) -> bool {
@@ -939,8 +963,26 @@ impl Game {
                     .flatten()
                     .copied()
                     .collect();
+                // A target that would leave a later instance of "target" that must be a
+                // different object without enough choices isn't one to choose (CR 115.3).
+                let later: Vec<usize> = order[pos + 1..]
+                    .iter()
+                    .copied()
+                    .filter(|k| {
+                        specs[*k].distinct_from.contains(&(i as u8))
+                            || spec.distinct_from.contains(&(*k as u8))
+                    })
+                    .collect();
+                let base = out.clone();
+                let keeps = |g: &Game, mine: &[Entity]| {
+                    later.is_empty() || {
+                        let mut chosen = base.clone();
+                        chosen[i] = mine.to_vec();
+                        g.distinct_slots_possible(specs, &later, &chosen, ctx, stack_obj)
+                    }
+                };
                 let (t, ps) = crate::per_player_targets::choose(
-                    self, spec, ctx, stack_obj, chooser, &exclude,
+                    self, spec, ctx, stack_obj, chooser, &exclude, &keeps,
                 )?;
                 out[i] = t;
                 players[i] = ps;
