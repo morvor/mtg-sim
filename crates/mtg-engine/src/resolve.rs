@@ -437,7 +437,8 @@ impl Game {
                 } else {
                     None
                 };
-                let mut v = self.resolve_sel(sel, ctx);
+                let narrowed = crate::kw::each_player_collect::narrow_pick(self, *var, sel, ctx);
+                let mut v = self.resolve_sel(narrowed.as_ref().unwrap_or(sel), ctx);
                 if let Some(e) = entering {
                     self.entering = e;
                 }
