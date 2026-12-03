@@ -142,8 +142,9 @@ inventory::submit! { StaticPattern { name: "replacements 5: if a spell or abilit
 /// "If you would draw a card during your draw step, instead you may skip that draw. If you
 /// do, until your next turn, you can't be attacked except by creatures with flying and/or
 /// islandwalk." (Island Sanctuary): an optional replacement of a draw during your draw step
-/// (CR 614.1a, 504) whose instruction is the "if you do" one; "you can't be attacked except
-/// by creatures with [keywords]" is "creatures without [keywords] can't attack you".
+/// (CR 614.1a, 504) whose instruction is the "if you do" one: until your next turn, the
+/// player can't be attacked except by creatures with [keywords]
+/// ([`GameRule::PlayersCantBeAttacked`], CR 508.1c).
 fn skip_draw_in_draw_step(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if block.contains('\n') {
         return None;
@@ -156,21 +157,11 @@ fn skip_draw_in_draw_step(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
     if kws.len() < 2 || kws.iter().any(|k| k.contains(' ')) {
         return None;
     }
-    let rule = crate::oracle::statics::parse_static(
-        &format!("creatures without {} can't attack you", kws.join(" or ")),
-        ctx,
-    )?;
-    let [a] = rule.as_slice() else {
-        return None;
-    };
-    let AbilityKind::Static(StaticAbility {
-        effect: StaticEffect::Restriction(restriction),
-        condition: None,
-        ..
-    }) = &a.kind
-    else {
-        return None;
-    };
+    let _ = ctx;
+    let except = super::player_cant_be_attacked::predicate(&format!(
+        "can't be attacked except by creatures with {}",
+        kws.join(" and/or ")
+    ))??;
     let def = ReplacementDef {
         event: ReplacementEvent::Where {
             event: Box::new(ReplacementEvent::Draw(PlayerFilter::You)),
@@ -179,8 +170,16 @@ fn skip_draw_in_draw_step(block: &str, ctx: &CompileContext) -> Option<Vec<Abili
                 Condition::Phase(PhaseCond::DrawStep),
             ]),
         },
-        action: ReplacementAction::Instead(Box::new(Effect::AddRestriction {
-            restriction: restriction.clone(),
+        action: ReplacementAction::Instead(Box::new(Effect::AddPlayerEffect {
+            who: PlayerRef::You,
+            effect: PlayerModification::Rule {
+                rule: GameRule::PlayersCantBeAttacked {
+                    who: PlayerFilter::You,
+                    except: Some(except),
+                },
+                condition: None,
+                once: false,
+            },
             duration: Duration::UntilYourNextTurn,
         })),
         self_replacement: false,

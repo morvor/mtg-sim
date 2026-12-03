@@ -4160,6 +4160,16 @@ pub enum GameRule {
     /// planeswalkers and battles a creature can attack (CR 506.3c, 508.1b); one already
     /// being attacked stays attacked.
     CantBeAttacked(Filter),
+    /// "You can't be attacked" (Personal Decoy), "you can't be attacked except by creatures
+    /// with flying and/or islandwalk" (Island Sanctuary): the players `who` can't be
+    /// declared as the player a creature attacks, unless the creature matches `except` (a
+    /// restriction on the declaration of attackers, CR 508.1b-c; not on creatures put onto
+    /// the battlefield attacking, CR 508.4c: register `player-cant-be-attacked-at-declaration`).
+    PlayersCantBeAttacked {
+        who: PlayerFilter,
+        #[serde(default)]
+        except: Option<Filter>,
+    },
     /// "Attacking doesn't cause [creatures] to tap" (Johan): they don't tap as they're
     /// declared as attackers (CR 508.1f), as though they had vigilance.
     AttacksWithoutTapping(Filter),

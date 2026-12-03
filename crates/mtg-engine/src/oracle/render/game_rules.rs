@@ -63,6 +63,14 @@ impl Renderer<'_> {
                 let s = self.affected_subject(f);
                 format!("{s} can't be attacked")
             }
+            GameRule::PlayersCantBeAttacked { who, except } => {
+                let (w, _) = self.rule_players(who);
+                let e = except.as_ref().map_or(String::new(), |f| {
+                    let n = self.noun(f, Num::Many).replace(" or ", " and/or ");
+                    format!(" except by {n}")
+                });
+                format!("{w} can't be attacked{e}")
+            }
             GameRule::AttacksWithoutTapping(f) => {
                 let n = self.noun(f, Num::Many);
                 format!("attacking doesn't cause {n} to tap")
@@ -242,8 +250,23 @@ impl Renderer<'_> {
         once: bool,
         duration: &Duration,
     ) -> String {
+        // A rule for another player ("Until your next turn, target player can't be
+        // attacked."): the rule as worded for "you", reworded for that player; the
+        // duration stays the effect's controller's ("your next turn").
         if !matches!(who, PlayerRef::You) {
-            return self.gap(format!("PlayerModification::Rule for {who:?}"));
+            let r = self.game_rule(rule);
+            let Some(vp) = r.strip_prefix("you ") else {
+                return self.gap(format!("PlayerModification::Rule for {who:?}"));
+            };
+            if condition.is_some() || once {
+                return self.gap(format!("PlayerModification::Rule for {who:?}"));
+            }
+            let vp = format!(" {vp} ")
+                .replace(" your ", " their ")
+                .replace(" you ", " they ");
+            let s = self.with_subject(who, vp.trim(), false);
+            let d = self.duration(duration);
+            return join_words(&[s, d]);
         }
         let cond = condition.map(|c| match c {
             // "if ~ is untapped" (only a permanent is: CR 110.5).

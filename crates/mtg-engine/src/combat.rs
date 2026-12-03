@@ -357,6 +357,12 @@ impl Game {
         {
             return false;
         }
+        // "You can't be attacked [except by ...]" (CR 508.1c).
+        if let Entity::Player(p) = target {
+            if crate::game_rules::player_cant_be_attacked_by(self, p, id) {
+                return false;
+            }
+        }
         // "can't attack a player it has already attacked this turn" (CR 508.6).
         if let Entity::Player(p) = target {
             if self.restricted_obj(id, |r| match r {
