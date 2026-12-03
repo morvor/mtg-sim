@@ -173,15 +173,26 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   cleanup with no trigger gives priority and another cleanup step; Giant Growth and Black
   Sun's Zenith on Grizzly Bears), `943:51` ("next three untap steps", which the compiler reads
   and no card prints) and `1179:87` (a prevention effect "until the end of your next turn",
-  which no card creates), the last two killed by hand-built tests. Three engine bugs nearby,
-  none a judgment call: C1 (CR 500.7, 800.4m) after another player's extra turn a departed
-  player's "until your next turn" effects ended early (the seats were counted from the extra
-  turn's player, not the turn it was added after); C2 (CR 800.4k, 800.4m) a departed player's
-  extra turn didn't end them as it would have begun; C3 (CR 514.3a, 800.4c) an object exiled by
-  800.4c as a control effect ended in cleanup gave priority and another cleanup step (Reanimate
-  and Threaten; Reanimate's ruling cited). Three regression tests and three for the survivors.
-  Report: docs/MUTATION.md, "turn.rs (fresh sample)" (with the table rows for sba.rs, which was
-  missing, and turn.rs).
+  which no card creates), the last two killed by hand-built tests. Three engine bugs nearby, none
+  a judgment call: C1 (CR 500.7, 800.4m) after another player's extra turn a departed player's
+  "until your next turn" effects ended early (the seats were counted from the extra turn's
+  player, not the turn it was added after); C2 (CR 800.4k, 800.4m) a departed player's extra
+  turn didn't end them as it would have begun; C3 (CR 514.3a, 800.4c) an object exiled by 800.4c
+  as a control effect ended in cleanup gave priority and another cleanup step (Reanimate and
+  Threaten). Review: test errors (3: C1's and C2's tests used the digital-only Hag of Inner
+  Weakness, now Mass Diminish with its ruling; C3's test cited a Reanimate ruling about 800.4a
+  that it doesn't exercise; the 514.3a test ended on a tautology); problems in the fixes (not
+  counted): C2 also ended the effects at an extra turn that would have been skipped (Gerrard's
+  Hourglass Pendant), left out 702.26n's phase-in, and C3's exile came before the "this turn"
+  delayed abilities ended; four more engine bugs (R1 CR 500.7: a departed player's dropped extra
+  turn let the turn order resume before the extra turns added earlier; R2 CR 805.4: with shared
+  team turns a departed player's next turn was found by seat, not as their team's; R3 CR 805.8:
+  a departed player's extra turn wasn't taken by their team; R4 CR 614.10a: a departed player's
+  turn a waiting skip would have skipped ended their effects), the reading registered as the
+  provisional `departed-players-next-turn`; 7 review tests
+  (`tests/cr/r800_004m_a_departed_players_next_turn.rs`, renamed, `r514_003a_...`,
+  `k702_026_phasing.rs`). Report: docs/MUTATION.md, "turn.rs (fresh sample)" (with the table
+  rows for sba.rs, which was missing, and turn.rs).
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
   (`SAMPLE_SHARD=1`): eval, stack, resolve, actions, layers, casting, combat and
   `multiplayer/range.rs`.
