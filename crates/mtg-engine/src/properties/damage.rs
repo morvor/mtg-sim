@@ -839,6 +839,17 @@ pub fn check(seed: u64) -> Result<Checked, String> {
             has(&g0, *id, KeywordKind::FirstStrike) || has(&g0, *id, KeywordKind::DoubleStrike)
         })
         .collect();
+    // Every permanent with first strike or double strike as the first step begins, in combat
+    // or not: one that joins combat later doesn't assign damage in the second (CR 510.4).
+    let had: Vec<ObjectId> = g0
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|id| {
+            has(&g0, *id, KeywordKind::FirstStrike) || has(&g0, *id, KeywordKind::DoubleStrike)
+        })
+        .chain(first_strikers.iter().copied())
+        .collect();
     let mut total = 0;
     if !first_strikers.is_empty() {
         match check_step(&g0, Step::FirstStrikeDamage, &first_strikers) {
@@ -873,7 +884,12 @@ pub fn check(seed: u64) -> Result<Checked, String> {
             });
         }
     }
-    match check_step(&t.g, Step::CombatDamage, &first_strikers) {
+    let had = if first_strikers.is_empty() {
+        first_strikers
+    } else {
+        had
+    };
+    match check_step(&t.g, Step::CombatDamage, &had) {
         Ok(n) => total += n,
         Err(e) => return fail(e),
     }
