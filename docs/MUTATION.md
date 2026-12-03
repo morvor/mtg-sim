@@ -1009,6 +1009,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | mana.rs (fresh sample, shard 1/10) | 26 of 256 | 19 | 5 | 0 | 2 | 79.2% (19/24) | 79.2% (19/24): the 3 survivors re-run are equivalent, 2 are gone with code the fix removed (83.3%, 20/24, counting the engine problem among them as killed, as for simultaneous.rs) |
 | sba.rs (fresh sample, shard 1/10) | 17 of 168 | 16 | 1 | 0 | 0 | 94.1% (16/17) | 94.1% (16/17): the survivor re-run is equivalent |
 | turn.rs (fresh sample, shard 1/10) | 27 of 266 | 23 | 3 | 0 | 1 | 88.5% (23/26) | 100% (26/26): the 3 survivors caught by the re-run |
+| eval.rs (fresh sample, shard 1/10) | 40 of 400 | 33 | 5 | 0 | 2 | 86.8% (33/38) | 92.1% (35/38): 2 survivors caught by the re-run, the 3 left equivalent |
 
 ### simultaneous.rs (full run)
 
@@ -2884,3 +2885,93 @@ player, after that player's such effects were removed.
   (`history_query::players_last_turn` doesn't stop there); and whether a "this turn" delayed
   triggered ability should see an event of the cleanup step after 514.2 (the engine ends them
   with the "until end of turn" effects, as before this item).
+
+### eval.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=80b7aa3 SAMPLE_SHARD=1 scripts/mutants.sh eval`) of the file at
+`80b7aa3`: round-robin shard 1/10 (October's was 0/10), 40 of its 400 mutants, 2026-12-03 03:30
+to 05:13 UTC (102 minutes; the unmutated baseline took 272 s to build and 264 s to test). 33
+caught, 5 missed, no timeout, 2 unviable (`1294:9` `Game::objects_matching_anywhere` and
+`1683:9` `Game::eval_sel_objects` → `vec![Default::default()]`: `ObjectId` has no `Default`):
+kill rate **86.8%** (33/38). The tests for the two killable survivors are `50052cc` (no engine
+change); the re-run (`RERUN=1 REV=50052cc scripts/mutants.sh eval`, 2026-12-03 05:49 to 06:15
+UTC) found the five survivors at their lines and caught `890:54` and `2195:13`, the other three
+missed again, as triaged. After: **92.1%** (35/38), the three remaining survivors equivalent.
+Line numbers below are the run's (`80b7aa3`; the file is unchanged at `50052cc`).
+
+- `eval.rs:890:54: replace < with == in Game::matches_view` (`Filter::ControlledSinceTurnBegan`,
+  "[a creature] the active player has controlled continuously since the beginning of the turn",
+  `!o.summoning_sick || o.control_since < self.history.began_at`): **(b) missing test**.
+  `began_at` is the timestamp the turn's first timestamped thing gets, so a creature whose
+  control began at it came under its controller's control during the turn. The active
+  player's permanents stop being summoning sick as the turn begins, so for them the second
+  disjunct decides only for one that entered or changed control since, whose `control_since`
+  is `began_at` or later: `<` and `==` differ only for the first. Every earlier test (Siren's
+  Call, Norritt, Nettling Imp, Keldon Twilight, Total War, Arcum's Whistle) sets its turn up
+  with `TestGame::set_step` (`began_at` stays 0) or has the upkeep's own timestamp (`upkeeps_begun`,
+  for echo) come first. Killed by
+  `a_land_creature_played_first_in_the_turn_wasnt_controlled_since_the_turn_began`
+  (`tests/cr/r302_006_controlled_since_the_turn_began.rs`: Eon Hub skips the upkeep,
+  Necropotence the draw step, so Dryad Arbor, played as a land with nothing on the stack, is
+  the turn's first timestamped thing (the test asserts it); at the end step Keldon Twilight's
+  controller can't sacrifice it and sacrifices Grizzly Bears, controlled since before the turn).
+- `eval.rs:2195:13: delete match arm Filter::And(v) in Game::matches_alternative_of_its_zone`
+  (CR 109.2, 109.2b: each alternative of a static ability's affected objects in its own zone,
+  "Noble creatures you control and Lesson spells you control"): **(b) missing test**, for a
+  filter no card in the pool compiles to. Without the arm, alternatives inside an `And` (a
+  qualifier shared by both, outside them) weren't kept to their zones: a Noble creature spell
+  matched the "Noble creatures" alternative on the stack. The compiler distributes a shared
+  qualifier into each alternative (Lo and Li, Twin Tutors compiles to a plain `Or`; so does
+  "Green creatures you control and green spells you control have lifelink"), and compiling
+  every paper card finds no static or continuous effect with such alternatives inside an `And`
+  (the 47 card faces with one have it in a selection, a trigger, a value, a cost modifier, a
+  restriction or a rule, which don't use this function). Killed by the hand-built
+  `alternatives_under_a_shared_qualifier_each_apply_in_their_own_zone`
+  (`tests/cr/r109_002_alternatives_under_a_shared_qualifier.rs`: Lo and Li's static rewritten
+  as `And([ControlledBy(You), Or([Noble creature, Lesson spell])])`; Arwen, Mortal Queen as a
+  spell has no lifelink and on the battlefield has it, Start from Scratch on the stack has it,
+  an opponent's Arwen doesn't).
+- `eval.rs:826:37: replace && with || in Game::matches_view` (the last-known combat and
+  attachment status of `Attacking`, `Blocking`, `Blocked`, `Enchanted` and `Equipped`, taken
+  when `o.next.is_some() && o.left_battlefield.is_some()`): **(a) equivalent**, by the code
+  path. The two differ only for an object with exactly one of `next` and `left_battlefield`.
+  `left_battlefield` is set only by `perform_move_now` as the object leaves the battlefield,
+  which then always makes its next incarnation (`create_incarnation` sets `next`); so the only
+  such objects have moved from another zone (or been merged: a mutating spell, the exiled
+  cards of a meld), and for them the mutant's branch answers `false` (no `left_battlefield`)
+  where the original asks the combat (an object off the battlefield is in no combat, CR 506.4)
+  or its attachments (only an Aura such as Animate Dead is attached to a card off the
+  battlefield, to the card in the graveyard, and it moves to the returned creature or goes to
+  the graveyard; no ability asks whether a card that has left the graveyard is enchanted).
+- `eval.rs:984:56: replace > with >= in Game::matches_view` (`Filter::HasCounter(None)`, "with
+  a counter on it", `o.counters.values().any(|n| *n > 0)`): **(a) equivalent**. The two differ
+  only for an object whose counter map holds a kind with 0 counters, and no permanent's does:
+  `add_counters` returns on 0, an entering permanent's counters skip a kind with 0 (`n == 0`
+  after the "enters with" effects merge) and a replacement that leaves 0 counters drops the
+  event (`ReplacementAction::Subtract`, Vorinclex, Monstrous Raider's "half that many"),
+  `remove_counters_by` deletes a kind that reaches 0, and the moves and copies of counters
+  (counters that remain, `counter_rules`) copy maps that hold none. Only the hypothetical object of
+  `with_hypothetical_entry` can hold a 0 ("with X counters" for X = 0, as it would enter, for
+  the replacement effects that would apply), and no "enters" replacement or "can't enter"
+  effect asks for a permanent with a counter on it (Murderous Redcap Avatar's "enters with a
+  counter on it" is a trigger, judged on the real permanent). (`TestGame` gives a loyalty-0
+  planeswalker a 0 loyalty entry; no card prints one.)
+- `eval.rs:2011:50: replace == with != in Game::eval_value` (`Value::Pow`: on overflow, `-POW_CAP`
+  for a negative base and an odd exponent): **(a) equivalent**. The only `Value::Pow` comes
+  from "Nˣ" with a printed number (`oracle/phrases.rs`), and compiling every paper card finds
+  it only on Mathemagics, "2ˣ": the base is never negative, so `base < 0 && ...` is false
+  either way (register `power-value-capped`).
+
+No engine bug found near the survivors. Also checked: the other last-known combat filters
+(`AttackingAlone`, `BlockingAlone`, `AttackingPlayerAlone`, the same guard, the same argument);
+`ControlledSinceTurnBegan` in a turn with an upkeep (the upkeep's timestamp comes first, so
+only a control change in the untap step can get `began_at`, and that one is correctly not
+"since the turn began"), with shared team turns (summoning sickness ends for each player on the
+active team, CR 805.4a) and in the existing tests of the six cards that use it;
+`Value::Pow`'s 2⁰ (Mathemagics for X = 0 draws one card); `HasCounter(Some(k))` and
+`CounterCount`. Rulings read: Keldon Twilight (none), Total War (2004-10-04), Siren's Call (4),
+Norritt (2), Nettling Imp (4), Arcum's Whistle (1), Eon Hub (3, 2004-12-01: "The upkeep step is
+skipped entirely."), Necropotence (4), Dryad Arbor (2021-03-19: "Dryad Arbor is played as a
+land. It doesn't use the stack ..."), Lo and Li, Twin Tutors (1), Arwen, Mortal Queen (2), Start
+from Scratch (2), Murderous Redcap Avatar (none), Vorinclex, Monstrous Raider (3) and Mathemagics
+(none); none bears on a survivor beyond what the tests cite. No judgment call.
