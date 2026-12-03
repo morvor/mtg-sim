@@ -1,4 +1,4 @@
-//! Susan Foreman (hand-written, `src/cards/susan_foreman.rs`).
+//! Susan Foreman (compiled: a replacement of planeswalking, `ReplaceableAction::Planeswalk`).
 
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::planechase;

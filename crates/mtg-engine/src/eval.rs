@@ -892,14 +892,14 @@ impl Game {
                     Entity::Player(_) => false,
                 }),
             Filter::BlockingSource => ctx.source.is_some_and(|s| {
-                self.combat.as_ref().is_some_and(|cb| {
-                    cb.blockers_of(s).contains(&id) || self.left_combat_pair(s, id, s)
-                })
+                self.combat
+                    .as_ref()
+                    .is_some_and(|cb| cb.blockers_of(s).contains(&id) || self.left_block(id, s))
             }),
             Filter::BlockedBySource => ctx.source.is_some_and(|s| {
-                self.combat.as_ref().is_some_and(|cb| {
-                    cb.blockers_of(id).contains(&s) || self.left_combat_pair(s, s, id)
-                })
+                self.combat
+                    .as_ref()
+                    .is_some_and(|cb| cb.blockers_of(id).contains(&s) || self.left_block(s, id))
             }),
             Filter::ControlledSinceTurnBegan => {
                 let o = self.obj(id);
@@ -914,7 +914,7 @@ impl Game {
                 // blocking it ("{B}, Sacrifice ~: Destroy target creature blocking it").
                 self.eval_sel_objects(sel, ctx)
                     .into_iter()
-                    .any(|a| cb.blockers_of(a).contains(&id) || self.left_combat_pair(a, id, a))
+                    .any(|a| cb.blockers_of(a).contains(&id) || self.left_block(id, a))
             }),
             Filter::TargetOf(sel) => self.eval_sel_objects(sel, ctx).into_iter().any(|s| {
                 self.obj(s).stack.as_ref().is_some_and(|si| {
@@ -2261,5 +2261,15 @@ impl Game {
                 .left_battlefield
                 .as_ref()
                 .is_some_and(|l| l.blocks.contains(&(blocker, attacker)))
+    }
+
+    /// Whether `blocker` was blocking `attacker` as either of them that has left the
+    /// battlefield during this combat last existed there (CR 603.10a, 608.2h): the
+    /// attacker, for "target creature blocking it" after it left; the blocker, for "a
+    /// creature blocking ~ dies" (Baneclaw Marauder), looking back in time whether or not
+    /// ~ left too.
+    pub fn left_block(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        self.left_combat_pair(attacker, blocker, attacker)
+            || self.left_combat_pair(blocker, blocker, attacker)
     }
 }

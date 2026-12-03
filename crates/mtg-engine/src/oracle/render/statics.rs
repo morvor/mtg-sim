@@ -573,6 +573,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_static(e) {
             return s;
         }
+        if let Some(s) = self.procedure_static(e) {
+            return s;
+        }
         match e {
             StaticEffect::Continuous { affected, mods } => {
                 if let Some(s) = self.spent_some_static(affected, mods) {
@@ -3697,6 +3700,7 @@ impl Renderer<'_> {
                     K::Explore => ("explore", None),
                     K::Connive => ("connive", None),
                     K::Learn => ("learn", None),
+                    K::Planeswalk => ("planeswalk", None),
                 };
                 let w = match objects {
                     Some(f) => self.noun_det(f, Det::A),

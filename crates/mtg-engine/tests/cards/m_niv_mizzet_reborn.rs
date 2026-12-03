@@ -1,4 +1,4 @@
-//! Niv-Mizzet Reborn (hand-written, `src/cards/niv_mizzet_reborn.rs`).
+//! Niv-Mizzet Reborn (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

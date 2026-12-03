@@ -1,4 +1,4 @@
-//! Starlight Spectacular (hand-written, `src/cards/starlight_spectacular.rs`).
+//! Starlight Spectacular (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

@@ -40,6 +40,11 @@ pub enum WordKind {
     CreatureType,
 }
 
+/// The five color words (CR 105.1), as "choose a color word" offers them.
+pub fn color_words() -> Vec<String> {
+    Color::ALL.iter().map(|c| c.word().to_string()).collect()
+}
+
 pub fn word_kind(w: &str) -> Option<WordKind> {
     if let Some(c) = Color::from_word(w) {
         return Some(WordKind::Color(c));

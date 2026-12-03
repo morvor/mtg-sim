@@ -378,6 +378,12 @@ pub(crate) fn copy_exceptions(
             }
             continue;
         }
+        // "it doesn't copy that creature's color" (Vesuvan Doppelganger): it keeps its
+        // own color (CR 707.9b).
+        if c == "it doesn't copy that creature's color" {
+            out.push(Modification::KeepsOwnColor);
+            continue;
+        }
         // "it loses soulbond" (Mirage Phalanx): the copy doesn't have that keyword.
         if let Some(kw) = c.strip_prefix("it loses ") {
             let mods = crate::oracle::effects::keyword_mods(kw)?;
@@ -953,7 +959,10 @@ pub(crate) fn token_copy_with_exceptions(l: &str, b: &mut Builder) -> Option<Eff
                 )),
             )]
         }
-        Some(e) => copy_exceptions(&e, &quotes, b.ctx)?,
+        // A token has no color of its own to keep ("doesn't copy that creature's color" is
+        // for an object becoming a copy).
+        Some(e) => copy_exceptions(&e, &quotes, b.ctx)
+            .filter(|m| !m.iter().any(|m| matches!(m, Modification::KeepsOwnColor)))?,
         None => {
             if !quotes.is_empty() {
                 return None;

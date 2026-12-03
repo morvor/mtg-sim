@@ -19,11 +19,27 @@ type SkipCand = (
 
 /// The static and one-shot "skip" effects that apply to `active`'s step of this kind.
 fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> {
-    let applies = |d: &ReplacementDef, s: Option<ObjectId>, c: PlayerId| match &d.event {
-        ReplacementEvent::SkipStep { step, whose } => {
-            *step == kind && g.player_rel_matches(*whose, active, &Ctx::new(s, c))
+    fn applies_to(
+        g: &Game,
+        e: &ReplacementEvent,
+        kind: StepKind,
+        active: PlayerId,
+        ctx: &Ctx,
+    ) -> bool {
+        match e {
+            ReplacementEvent::SkipStep { step, whose } => {
+                *step == kind && g.player_rel_matches(*whose, active, ctx)
+            }
+            // "If you would begin your turn while ~ is tapped" (CR 614.1b): the condition
+            // as the step or turn would begin.
+            ReplacementEvent::Where { event, cond } => {
+                applies_to(g, event, kind, active, ctx) && g.eval_cond(cond, ctx)
+            }
+            _ => false,
         }
-        _ => false,
+    }
+    let applies = |d: &ReplacementDef, s: Option<ObjectId>, c: PlayerId| {
+        applies_to(g, &d.event, kind, active, &Ctx::new(s, c))
     };
     let name = |s: Option<ObjectId>| s.map_or(String::new(), |s| g.obj(s).chars.name.to_string());
     let mut cands: Vec<SkipCand> = g
@@ -74,7 +90,11 @@ pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<St
 pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
     let cands = skip_candidates(g, kind, active);
     for (src, ctl, d, uid, one_shot, _) in cands {
-        if d.optional && !g.ask_yes_no(active, src, &format!("Skip your {kind:?} step?"), false) {
+        let prompt = match kind {
+            StepKind::Turn => "Skip your turn?".to_string(),
+            k => format!("Skip your {k:?} step?"),
+        };
+        if d.optional && !g.ask_yes_no(active, src, &prompt, false) {
             continue;
         }
         // A limited one-shot effect ("skips their next combat phase this turn") is used
@@ -97,6 +117,18 @@ pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
         return true;
     }
     false
+}
+
+/// Whether a turn `p` would begin is skipped instead by a replacement effect ("If you
+/// would begin your turn while ~ is tapped, you may skip that turn instead. If you do,
+/// untap ~.", CR 614.10): a static ability's, applied as the turn would begin; what the
+/// effect has its controller do happens as the next turn that actually occurs begins
+/// (CR 614.10b).
+pub fn turn_begin_replaced(g: &mut Game, p: PlayerId) -> bool {
+    if g.dirty {
+        g.recompute();
+    }
+    static_skip(g, StepKind::Turn, p)
 }
 
 /// Performs actions that a skip effect scheduled as the first thing that happens during

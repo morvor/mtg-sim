@@ -1,4 +1,4 @@
-//! Vesuvan Doppelganger (hand-written, `src/cards/vesuvan_doppelganger.rs`).
+//! Vesuvan Doppelganger (compiled: the copy exception `Modification::KeepsOwnColor`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

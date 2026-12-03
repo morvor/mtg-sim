@@ -1,4 +1,4 @@
-//! Spy Network (hand-written, `src/cards/spy_network.rs`).
+//! Spy Network (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

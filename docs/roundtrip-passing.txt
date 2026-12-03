@@ -230,6 +230,7 @@ Aegis of the Legion
 Aegis of the Meek
 Aeolipile
 Aeon Chronicler
+Aeon Engine
 Aerathi Berserker
 Aerial Assault
 Aerial Boost
@@ -3742,6 +3743,7 @@ Celestial Ancient
 Celestial Archon
 Celestial Armor
 Celestial Colonnade
+Celestial Convergence
 Celestial Crusader
 Celestial Dawn
 Celestial Enforcer
@@ -7961,6 +7963,7 @@ Ezio, Brash Novice
 Ezrim, Agency Chief
 Ezuri's Archers
 Ezuri's Brigade
+Ezuri's Predation
 Ezuri, Claw of Progress
 Ezuri, Renegade Leader
 Ezuri, Stalker of Spheres
@@ -8176,6 +8179,7 @@ Fatehold Charm
 Fatehold Chronologist // Peer Review
 Fates' Reversal
 Fateshaper Aspirant
+Fatespinner
 Fatestitcher
 Fathom Feeder
 Fathom Fleet Boarder
@@ -8656,6 +8660,7 @@ Flamewave Invoker
 Flamewright
 Flaming Fist
 Flaming Fist Officer
+Flaming Gambit
 Flaming Sword
 Flaming Tyrannosaurus
 Flanking Troops
@@ -9346,6 +9351,7 @@ Galvanoth
 Gamble
 Game Plan
 Game Trail
+Game of Chaos
 Game-Trail Changeling
 Gamekeeper
 Gamma Grotesque
@@ -9948,6 +9954,7 @@ Glowing One
 Glowrider
 Glowspore Shaman
 Glowstone Recluse
+Gluntch, the Bestower
 Gluttonous Cyclops
 Gluttonous Guest
 Gluttonous Hellkite
@@ -15185,6 +15192,7 @@ Memorial to Glory
 Memorial to Unity
 Memorial to War
 Memoricide
+Memories Returning
 Memory Deluge
 Memory Drain
 Memory Erosion
@@ -16688,6 +16696,7 @@ Nissa, Who Shakes the World
 Nissa, Worldsoul Speaker
 Nissa, Worldwaker
 Nita, Forum Conciliator
+Niv-Mizzet Reborn
 Niv-Mizzet, Dracogenius
 Niv-Mizzet, Parun
 Niv-Mizzet, Visionary
@@ -16796,6 +16805,7 @@ Noxious Hatchling
 Noxious Newt
 Noxious Revival
 Noxious Toad
+Noxious Vapors
 Noyan Dar, Roil Shaper
 Nucklavee
 Nuisance Engine
@@ -18985,6 +18995,7 @@ Raiders' Karve
 Raiders' Spoils
 Raiders' Wake
 Raiding Nightstalker
+Raiding Party
 Raiding Schemes
 Railway Brawler
 Rain of Blades
@@ -19750,6 +19761,7 @@ Retaliate
 Retaliation
 Retaliator Griffin
 Retched Wretch
+Retether
 Rethink
 Retract
 Retraction Helix
@@ -20707,6 +20719,7 @@ Sandcrafter Mage
 Sandman's Quicksand
 Sandman, Shifting Scoundrel
 Sands of Delirium
+Sands of Time
 Sandskin
 Sandskitter Outrider
 Sandsower
@@ -22842,6 +22855,7 @@ Soulcatchers' Aerie
 Soulcipher Board // Cipherbound Spirit
 Soulcoil Viper
 Souldrinker
+Soulfire Eruption
 Soulfire Grand Master
 Soulknife Spy
 Soulless Jailer
@@ -23026,6 +23040,7 @@ Sphere of Resistance
 Sphere of Safety
 Sphere of Truth
 Sphere of the Suns
+Sphinx Ambassador
 Sphinx Mindbreaker
 Sphinx Sovereign
 Sphinx Summoner
@@ -23310,6 +23325,7 @@ Spur Grappler
 Spurnmage Advocate
 Spurred Wolverine
 Spy Kit
+Spy Network
 Spyglass Siren
 Spymaster's Vault
 Squad Captain
@@ -23429,6 +23445,7 @@ Starke of Rath
 Starlight
 Starlight Invoker
 Starlight Snare
+Starlight Spectacular
 Starling, Aerial Ally
 Starlit Angel
 Starlit Mantle
@@ -24178,6 +24195,7 @@ Survivor of the Unseen
 Survivor's Med Kit
 Survivors' Bond
 Survivors' Encampment
+Susan Foreman
 Suspended Sentence
 Suspension Field
 Suspicious Bookcase
@@ -24248,6 +24266,7 @@ Swiftgear Drake
 Swiftwater Cliffs
 Swiftwing Assailant
 Swinging Ship
+Swirl the Mists
 Swirling Sandstorm
 Swirling Spriggan
 Swirling Torrent
@@ -24295,6 +24314,7 @@ Sylvan Bounty
 Sylvan Brushstrider
 Sylvan Caryatid
 Sylvan Hierophant
+Sylvan Library
 Sylvan Messenger
 Sylvan Might
 Sylvan Paradise
@@ -25049,6 +25069,7 @@ The Meep
 The Mending of Dominaria
 The Mightstone and Weakstone
 The Mighty Thor, Jane Foster
+The Mimeoplasm
 The Mind Stone
 The Mindskinner
 The Mirari Conjecture
@@ -25556,9 +25577,11 @@ Time Reversal
 Time Sieve
 Time Spiral
 Time Stop
+Time Vault
 Time Walk
 Time Warp
 Time Wipe
+Time and Tide
 Time of Heroes
 Time of Ice
 Time of Need
@@ -26959,8 +26982,10 @@ Vessel of Paramnesia
 Vessel of Volatility
 Vestige of Emrakul
 Vesuva
+Vesuvan Doppelganger
 Vesuvan Drifter
 Vesuvan Duplimancy
+Vesuvan Shapeshifter
 Veteran Adventurer
 Veteran Armorer
 Veteran Armorsmith
@@ -27655,6 +27680,7 @@ Warmonger Hellkite
 Warmth
 Warning
 Warp Artifact
+Warp World
 Warpath
 Warpath Ghoul
 Warped Landscape

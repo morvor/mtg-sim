@@ -1,4 +1,4 @@
-//! Sylvan Library (hand-written, `src/cards/sylvan_library.rs`).
+//! Sylvan Library (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
