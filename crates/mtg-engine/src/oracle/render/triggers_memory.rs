@@ -237,6 +237,71 @@ impl Renderer<'_> {
         ))
     }
 
+    /// "[player] reveals their hand, then discards each card with the same name as a card
+    /// spliced onto that spell" (Minamo's Meddling; `oracle/patterns/spliced_onto.rs`).
+    pub(crate) fn reveal_then_discard_spliced(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        let [Effect::AsPlayer {
+            who: a,
+            effect: reveal,
+        }, Effect::AsPlayer {
+            who: b,
+            effect: discard,
+        }, ..] = v
+        else {
+            return None;
+        };
+        if format!("{a:?}") != format!("{b:?}")
+            || !matches!(
+                reveal.as_ref(),
+                Effect::RevealHand {
+                    who: PlayerRef::You
+                }
+            )
+        {
+            return None;
+        }
+        // (The discard may be followed by the record of how many cards it discarded.)
+        let discard = match discard.as_ref() {
+            Effect::Seq(w) => w.first()?,
+            d => d,
+        };
+        let Effect::Discard {
+            who: PlayerRef::You,
+            random: false,
+            filter: Filter::And(parts),
+            ..
+        } = discard
+        else {
+            return None;
+        };
+        let [Filter::SameNameAs(s), Filter::Card] = parts.as_slice() else {
+            return None;
+        };
+        let Sel::SplicedOnto(spell) = s.as_ref() else {
+            return None;
+        };
+        // "That spell's controller": the controller of the spell the instruction before
+        // named.
+        let w = match a {
+            PlayerRef::ControllerOf(x) if format!("{x:?}") == format!("{spell:?}") => {
+                "that spell's controller".to_string()
+            }
+            other => self.player(other, super::players::Case::Subj),
+        };
+        let sp = self.sel(spell, super::players::Case::Obj);
+        let sp = if sp == "it" {
+            "that spell".to_string()
+        } else {
+            sp
+        };
+        Some((
+            format!(
+                "{w} reveals their hand, then discards each card with the same name as a card spliced onto {sp}"
+            ),
+            2,
+        ))
+    }
+
     /// The condition, if it's one this module words.
     pub(crate) fn triggers_memory_condition(&mut self, c: &Condition) -> Option<String> {
         let key = format!("{c:?}");

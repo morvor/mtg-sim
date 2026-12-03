@@ -1422,6 +1422,13 @@ impl Game {
                 .last()
                 .into_iter()
                 .collect(),
+            Sel::SplicedOnto(spells) => {
+                let spells: Vec<ObjectId> = self.eval_sel_objects(spells, ctx);
+                crate::splice::spliced_onto(self, &spells)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
+            }
             Sel::ThisTurn(cond) => {
                 crate::kw::value_results::event_objects_this_turn(self, cond, ctx)
                     .into_iter()

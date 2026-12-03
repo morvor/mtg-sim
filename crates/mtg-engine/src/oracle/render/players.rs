@@ -985,6 +985,11 @@ impl Renderer<'_> {
             },
             Sel::LinkedNotedLastKnown => decline("those sacrificed as ~it entered".into(), case),
             Sel::Before(inner) => self.sel(inner, case),
+            // "a card spliced onto that spell" (Minamo's Meddling).
+            Sel::SplicedOnto(spell) => {
+                let s = self.sel(spell, Case::Obj);
+                decline(format!("{{alt:a card|cards}} spliced onto {s}"), case)
+            }
             Sel::Last(inner) => {
                 let s = match self.last_this_turn(inner) {
                     Some(s) => s,

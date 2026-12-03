@@ -1293,6 +1293,12 @@ pub enum Sel {
     /// Ring), "the last red instant or sorcery spell that dealt damage to you this turn"
     /// (Suffocation). Nothing if the selection is empty.
     Last(Box<Sel>),
+    /// The cards spliced onto the selected spells as they were cast (CR 702.47a, 702.47c):
+    /// "each card with the same name as a card spliced onto that spell" (Minamo's
+    /// Meddling). Read from this turn's events (`splice.rs` reports each card spliced and
+    /// the spell; a spell is on the stack only within one turn); the cards are revealed,
+    /// so they're found wherever they are.
+    SplicedOnto(Box<Sel>),
 }
 
 /// Where an [`Effect::InTurnOrder`] instruction starts.
