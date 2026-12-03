@@ -1005,7 +1005,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | permissions.rs (full run) | 238 | 153 | 74 | 0 | 11 | 67.4% (153/227) | 81.9% (186/227): the 41 survivors not killed are equivalent (three, `514:17`–`516:17`, only since the `attach` fix) |
 | trigger_timing.rs (full run) | 35 | 30 | 4 | 0 | 1 | 88.2% (30/34) | 91.2% (31/34): the 3 survivors not killed are equivalent (`123:13` since the L1 fix) |
 | triggers.rs, half 1 (mutants 1–288 of 576) | 288 | 228 | 53 | 1 | 6 | 81.2% (229/282) | 88.3% (249/282): the 33 survivors not killed are equivalent (`361:24` since the C1 fix; `1245:25`, classified (b) in the triage, was equivalent all along) |
-| triggers.rs, half 2 (mutants 299–586 of 586, and ten of half 1's region never tested) | 298 | 216 | 76 | 2 | 4 | 74.1% (218/294) | 86.1% (253/294): of the 41 survivors not killed, 40 are equivalent (three only since the fixes) and 1 is gone with code a fix removed (87.4%, 257/294, counting the four engine problems among them as killed) |
+| triggers.rs, half 2 (mutants 299–586 of 586, and ten of half 1's region never tested) | 298 | 216 | 76 | 2 | 4 | 74.1% (218/294) | 86.4% (254/294): of the 40 survivors not killed, 38 are equivalent (two only since the fixes), 1 (`1706:25`) shows a limit left latent (M4: Cryoshatter) and 1 is gone with code a fix removed (87.8%, 258/294, counting the four engine problems among them as killed) |
 | replacement.rs (full run) | 536 | 404 | 112 | 2 | 18 | 78.4% (406/518) | 88.2% (457/518): of the 61 survivors not killed, 55 are equivalent and 6 are gone with code the fixes removed (89.2%, 462/518, counting the five engine problems among them as killed, as for simultaneous.rs) |
 | mana.rs (fresh sample, shard 1/10) | 26 of 256 | 19 | 5 | 0 | 2 | 79.2% (19/24) | 79.2% (19/24): the 3 survivors re-run are equivalent, 2 are gone with code the fix removed (83.3%, 20/24, counting the engine problem among them as killed, as for simultaneous.rs) |
 | sba.rs (fresh sample, shard 1/10) | 17 of 168 | 16 | 1 | 0 | 0 | 94.1% (16/17) | 94.1% (16/17): the survivor re-run is equivalent |
@@ -1814,25 +1814,30 @@ which counts as a detection); the other nine were caught. The unmutated suite to
 **Triage.** The 76 survivors were classified from the code in three batches (32, 26 and 18), then
 re-checked against the code at the final commit, which reversed none of the first two batches'
 classes but replaced their engine-bug numbering (below). 34 are (b), killed by new tests; 5 show
-engine bugs (D1–D5), fixed; 37 are equivalent (a). Every killing test was checked by hand: the
-mutant applied alone to the final code (`delete field` and operator mutants by their position,
-the match-arm and function-body mutants by hand), the test run and failing, the file restored,
-the test passing. Every regression test of a fix fails without the fixes (`git stash` of
-`range.rs` and `triggers.rs`) and passes with them. Tests and fixes: `c78e743`. Line numbers
-below are the run's (`ef540ad`); merges since have moved most of them.
+engine bugs (D1–D5), fixed; 37 are equivalent (a) (the review moved `2323:25` to (b), killed by
+its test, and found `1706:25` not equivalent after D3; see "Review" below). Every killing test
+was checked by hand: the mutant applied alone to the final code (`delete field` and operator
+mutants by their position, the match-arm and function-body mutants by hand), the test run and
+failing, the file restored, the test passing. Every regression test of a fix fails without the
+fixes (`git stash` of `range.rs` and `triggers.rs`) and passes with them. Tests and fixes:
+`c78e743`. Line numbers below are the run's (`ef540ad`); merges since have moved most of them.
 
 The re-run (`RERUN=1 scripts/mutants.sh triggers` at `6ea8f51`, the merge of the upstream branch
-on top of the tests and fixes; the 76 survivors and the two timeouts, Dec 3–4, about six hours):
+on top of the tests and fixes; the 76 survivors and the two timeouts, Dec 3, about seven hours):
 36 caught, 40 missed, the two timeouts again. The caught are the 34 (b), `1569:25` (D1's test
 kills it: its control, "attacks a player and isn't blocked", keeps the defending player in the
 event, so deleting the field makes it trigger), and the mutant the re-run matched `1594:25` to,
 whose code D5 removed: `1778:25` (the `Draws` arm's `amount`, caught in the first run too; the
-match's diff similarity was exactly 0.50, the threshold below which the script reports a weak
-match), which isn't counted. The 40 missed are the 37 (a) and `1583:25`, `1706:25` and
-`2324:25`, equivalent since D2–D4. Final: **86.1%** (253/294: 216 + 35 caught, 2 timeouts), with
-40 equivalent survivors and one gone with the code D5 removed (87.4%, 257/294, counting the four
-engine problems among the survivors not caught, `1583:25`, `1594:25`, `1706:25` and `2324:25`, as
-killed, as for simultaneous.rs).
+match's diff similarity was exactly 0.50, which the script then didn't report as a weak match:
+it reported only matches below 0.50, and since the review those at 0.50 too), which isn't
+counted. The 40 missed are the 37 (a) the implementer classified, `1583:25` and `2324:25`
+(equivalent since D2 and D4) and `1706:25` (not equivalent after D3: the review's Cryoshatter
+case, M4 below). The review killed one of the 37 with a new test, `2323:25` (below), caught by
+`RERUN=1 ONLY='triggers.rs:2374:25: delete field lki' scripts/mutants.sh triggers` at `f158f8e`
+(`ONLY` matches the survivor's name in today's list, `2374:25` there). Final: **86.4%** (254/294:
+216 + 35 + 1 caught, 2 timeouts), with 38 equivalent survivors, `1706:25` (M4) and one gone with
+the code D5 removed (87.8%, 258/294, counting the four engine problems among the survivors not
+caught, `1583:25`, `1594:25`, `1706:25` and `2324:25`, as killed, as for simultaneous.rs).
 
 **Survivors killed by new tests (b)** (all in `tests/cr/r603_trigger_event_infos.rs` unless
 another file is named; "custom" = compiled text on a custom card, because no pool card has the
@@ -1926,6 +1931,14 @@ wording, as half 1's `162:9` and `1298:40`):
   on an event that causes a creature to die will still trigger."). Custom (Kingpin, Wilson
   Fisk's "you sacrifice Kingpin or another creature" is one condition with an `Or` filter):
   `a_sacrifice_ability_with_alternatives_isnt_stopped_by_hushbringer`.
+- `2323:25` delete `lki` (`AbilityResolved`; the review, classified (a) by the implementer): under
+  limited range, a stolen Saga (History of Benalia, owned by a player out of the range of its
+  controller's Narci, Fable Singer) exiled while its final chapter ability is on the stack was
+  judged as the card in exile, by its owner, so Narci didn't trigger (CR 801.7, 801.2d; the
+  Saga of the event is the Saga as it last existed).
+  `narci_sees_the_final_chapter_of_a_saga_that_left_resolve_as_the_saga_last_existed`
+  (`r801_trigger_event_parties.rs`, History of Benalia's ruling "the ability on the stack won’t
+  be affected ... if it leaves the battlefield"; the Knights get +2/+1).
 
 **Engine bugs (c)**, each fixed generally, with a regression test that fails before the fix
 (numbered D, after half 1's C1–C5; the batch-2 triage's "C5" is D4):
@@ -1933,9 +1946,11 @@ wording, as half 1's `162:9` and `1298:40`):
 - D1 (`1569:25`, delete `player` of `AttacksUnblocked`; CR 801.7, 509.3g, 506.5): the range
   exemption of `range-combat-trigger-events` covered only the bare "attacks", "blocks", "becomes
   blocked" and "blocks or becomes blocked", so a third player's "Whenever enchanted creature
-  attacks and isn't blocked" (Cloak of Confusion, Farrel's Mantle) or "attacks alone" (Bilbo's
-  Ring) counted the defending player. `trigger_in_range` now asks `names_only_its_object`, which
-  also accepts those two. Register `range-combat-conditions-combined` (provisional).
+  attacks and isn't blocked" (Farrel's Mantle; Cloak of Confusion enchants only a creature its
+  controller controls, which can attack only players within that range, CR 801.3) or "attacks
+  alone" (Bilbo's Ring) counted the defending player. `trigger_in_range` now asks
+  `names_only_its_object`, which also accepts those two. Register
+  `range-combat-conditions-combined` (provisional).
   `attacks_and_isnt_blocked_and_attacks_alone_ignore_the_defending_player_out_of_range`
   (`tests/cr/r801_trigger_event_parties.rs`, with "attacks a player and isn't blocked", which
   names the player, as the control).
@@ -1974,9 +1989,15 @@ wording, as half 1's `162:9` and `1298:40`):
   `that_many_creatures_become_blocked_counts_the_creatures_not_their_blockers` (custom). The
   mutant's code is gone with the fix.
 
-After D2–D4 the survivors `1583:25`, `1706:25` and `2324:25` are equivalent (the fields they
-delete are cleared or judged by the same player), and `2325:25` is equivalent outright. `1569:25`
-isn't: D1's test catches it through "attacks a player and isn't blocked", which keeps the player.
+After D2 and D4 the survivors `1583:25` and `2324:25` are equivalent (the fields they delete are
+cleared or judged by the same player), and `2325:25` is equivalent outright. `1706:25` isn't, after
+D3 either (found by the review): Cryoshatter ("When enchanted creature becomes tapped or is dealt
+damage, destroy it.", `AnyOf([BecomesTapped, Batched(IsDealtDamage)])`) isn't exempt, "becomes
+tapped" not being a condition `names_only_its_object` accepts, so the source of the damage stays
+part of its event: on another player's creature within its controller's range, dealt damage by a
+source out of that range, it doesn't trigger, and with the field deleted it does, as
+`range-damage-received-events` says it should (M4 below, not fixed). `1569:25` isn't either: D1's
+test catches it through "attacks a player and isn't blocked", which keeps the player.
 
 **Equivalent (a)**:
 
@@ -1989,8 +2010,7 @@ isn't: D1's test catches it through "attacks a player and isn't blocked", which 
   the Equipment was attached to a permanent), `2216:25`, `2217:25` (`Mills` `objects`,
   `amount`: no referent; "that many" can't compile for Lo and Li's alternatives).
 - Fields that hold the same thing as another (`1982:25` `SpellCopied` `object` = `spell`, as
-  half 1's `1345:25`; `2275:25` `LoseControl` `lki` = `object`; `2323:25` `AbilityResolved`
-  `lki`, for which `object` = its current object stands in; `2336:25`, `2337:25`, `2338:25`
+  half 1's `1345:25`; `2275:25` `LoseControl` `lki` = `object`; `2336:25`, `2337:25`, `2338:25`
   `SpellCountered` `lki`, `spell`, `player`: no referent reads `spell` for this condition, the
   player is "you", and the card's owner is in range whenever its caster could cast it; `2390:25`,
   `2392:25` `AbilityTriggered` `object`, `player`: the bodies read `TriggerSpell`, and the cause
@@ -2001,7 +2021,11 @@ isn't: D1's test catches it through "attacks a player and isn't blocked", which 
   its body says `This`).
 - Combat infos no referent reads, and whose range check is cleared or redundant: `1592:25`,
   `1593:25` (`BecomesBlocked` `other`, `objects`: the bare condition is exempt, and since D2
-  Barreling Attack's `ThisTurn` form and Neyith's batch too), `1608:29`, `1618:29`
+  Barreling Attack's `ThisTurn` form and Hezrou's batch too; a batch's objects are its
+  attackers, not their blockers; Neyith of the Dire Hunt's batch,
+  `Batched(AnyOf([Fights, BecomesBlocked]))`, isn't exempt ("fight", M4), but its creatures are
+  its controller's, so their blockers are those of players they attack, within that range, CR
+  801.3), `1608:29`, `1618:29`
   (`BlocksOrBecomesBlocked` `other`, both loops: Godsend's `Where` keeps the partners, which
   `Exists` has already range-checked; they differ only if the first partner is out of range and
   another within it, which needs shared team turns with a limited range, equivalent in
@@ -2034,6 +2058,43 @@ isn't: D1's test catches it through "attacks a player and isn't blocked", which 
   (`names_zone_left` → `true`): the fast path only skips the full computation, which gives the
   same `false` when no alternative names a leaving.
 
+**Review** (Dec 3). Kills re-checked one mutant at a time on the final code (the mutant alone,
+its test failing, the file restored): 17 of the 34 (b), the twelve on real cards (`1636:25`,
+`1673:29`, `1903:25`, `1947:25`, `1984:25`, `2021:21`, `2204:25`, `2227:25`, `2272:53`,
+`2274:25`, `2333:66`, `2427:21`) and `1555:33`, `2428:25`, `2945:9`, `2946:9`, `2976:9`; and
+`1569:25` with D1's test. Each fix reverted alone (D1 the two conditions, D2 the alternatives and
+wrappers, D3 `IsDealtDamage`, D4 the two branches for abilities, D5 the amount): its regression
+tests fail, and pass with it (reverting D2 also fails D3's test, Binding Agony's condition being
+a `Batched`). Findings:
+
+- `2323:25` isn't equivalent: killed by a new test (above), caught by its re-run.
+- `1706:25` isn't equivalent after D3 (Cryoshatter, M4); `1592:25`'s reason corrected (Neyith's
+  batch isn't exempt).
+- Test error (1): `mesmeric_orbs_ability_mills_the_untapped_permanents_controller` cited Mesmeric
+  Orb's ruling that the abilities "wait to be put on the stack until the upkeep starts" but
+  passed as well if they were put on the stack and resolved in the untap step; it now checks
+  that nothing has been milled as the upkeep begins and that the ability goes on the stack then.
+- Engine bug, found and not fixed (eval.rs, CR 608.2h): Narci, Fable Singer's "that Saga's mana
+  value" is 0 when the Saga has gone to another player's hand or a library before Narci's
+  ability resolves (a stolen Saga returned to its owner's hand while its final chapter ability
+  is on the stack, in any game): `Sel::TriggerObject` leaves out an object in a zone hidden from
+  the ability's controller (right for an effect that acts on it), and `Value::ManaValueOf` has
+  no fallback to its last known information (`Sel::TriggerLki`), which 608.2h says an effect
+  that needs information from it uses. (The `2323:25` test exiles the Saga instead.)
+- Register: `range-combat-conditions-combined` no longer lists Cloak of Confusion among the
+  cards affected (it enchants only a creature its controller controls), and says what the six
+  rulings that mention a range of influence are about (one is a draw, Divine Intervention's);
+  `range-damage-received-events` states the M4 limit (Cryoshatter). Every ruling of the 28
+  cards the two entries name was read: none mentions a range of influence (only six rulings in
+  the data do), and Binding Agony has none.
+- Checked, no change: D5 changes no other "that many" (the rampage-like "for each creature
+  blocking it" compiles to a count of the blockers, not the event's amount; no pool card reads
+  `BecomesBlocked`'s amount); the batches of exempt conditions lose no range check by having
+  their objects cleared (each object of a batch passed `Game::matches`, which range-checks it).
+- `scripts/mutants.sh` reports a re-run match at exactly 0.50 as weak (the re-run of `2323:25`
+  printed `1594:25 -> 1809:25` as one), and its usage says that `ONLY` matches the survivor's
+  name in today's list.
+
 **Latent, not fixed:**
 
 - M1 (the batch-2 triage's L6; CR 801.7a, 603.10a): the dies cause of "[a creature] dying causes
@@ -2051,7 +2112,11 @@ isn't: D1's test catches it through "attacks a player and isn't blocked", which 
 - M4 (rest of half 1's L4): `names_only_its_object` keeps conservative limits: an alternative
   that isn't a combat or damage condition ("enters or attacks") keeps every party of the event,
   and so does a qualifier other than the two turn conditions (a combat condition under "while
-  saddled", say).
+  saddled", say). A pool card where it shows (the review, from `1706:25`): Cryoshatter ("becomes
+  tapped or is dealt damage") keeps the source of the damage in its event, against
+  `range-damage-received-events`. Whether a party is part of the event depends on the
+  alternative that matched, which `trigger_in_range` doesn't know: the `AnyOf` arm of
+  `trigger_event_infos` would have to record it in the event info.
 - M5: compiled referents with no antecedent: the player referent of "the final chapter ability
   of a Saga you control resolves" (`2325:25`) and of "[a permanent] entering causes a triggered
   ability to trigger" (`2392:25`) is `TriggerPlayer`; no natural text uses it. They could be

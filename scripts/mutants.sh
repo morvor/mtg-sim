@@ -5,6 +5,7 @@
 #   RERUN=1 scripts/mutants.sh sba               # re-run only the last run's missed/timeout
 #                                                # mutants, into <stem>-rerun
 #   RERUN=1 ONLY='mana.rs:1019' scripts/mutants.sh mana   # only the survivors matching
+#                                                # (their names in today's list, after matching)
 #   SAMPLE=1 scripts/mutants.sh trigger_timing   # every mutant instead of a 1-in-N sample
 #   SAMPLE_SHARD=1 scripts/mutants.sh mana       # a different 1-in-10 sample (shard 1/10, not 0/10)
 #   FULL=1 scripts/mutants.sh simultaneous       # the same: a full run (every mutant, no shard)
@@ -106,7 +107,8 @@ for stem in "$@"; do
     (cd "$MS" && cargo mutants --list --json --diff -f "$file") >"$OUT/$stem.list.json"
     names=()
     while IFS= read -r name; do
-      # ONLY=<regex>: re-run just the survivors whose name matches.
+      # ONLY=<regex>: re-run just the survivors whose name in today's list matches (edits
+      # above a survivor move its line: triggers.rs half 2's 2323:25 was 2374:25 there).
       [[ -z "${ONLY:-}" || "$name" =~ $ONLY ]] && names+=("$name")
     done < <(python3 - "$OUT/$stem.survivors" "$OUT/$stem.list.json" "$prev/diff" <<'PY'
 import difflib, json, os, re, sys

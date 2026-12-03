@@ -247,19 +247,32 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   and fixes in `c78e743`): the 288 mutants after half 1's last (299–586 at `ef540ad`) and the
   ten of half 1's region added since, `FULL=1 SHARD=1/2 RESUME=1 REV=ef540ad` over a slice made
   by hand (docs/MUTATION.md gives the commands): 216 caught, 76 missed, 2 timeouts, 4 unviable,
-  74.1% (218/294) → 86.1% (253/294; 87.4% counting the four engine problems among the survivors
-  left as killed; `RERUN=1` at `6ea8f51` caught 35 of the 76, the 40 left are equivalent, 1 is
-  gone with a fix's code). The 76 survivors: 34 (b), killed by 29 new tests (17 on custom cards
-  with compiled text, where no pool card has the wording), each checked by hand with its mutant
-  applied; 37 equivalent (a); 5 engine bugs (D1–D5), fixed with regression tests that fail
-  before the fixes: under the limited range of influence option, "attacks and isn't blocked" and
+  74.1% (218/294) → 86.4% (254/294; 87.8% counting the four engine problems among the survivors
+  left as killed; `RERUN=1` at `6ea8f51` caught 35 of the 76, the review's test one more,
+  `2323:25`; of the 39 left 38 are equivalent and `1706:25` shows the latent M4, and 1 is gone
+  with a fix's code). The 76 survivors: 34 (b), killed by 29 new tests (17 on custom cards with
+  compiled text, where no pool card has the wording), each checked by hand with its mutant
+  applied; 37 equivalent (a) (36 after the review); 5 engine bugs (D1–D5), fixed with
+  regression tests that fail before the fixes: under the limited range of influence option,
+  "attacks and isn't blocked" and
   "attacks alone" counted the defending player (D1), alternatives and qualifiers of the combat
   conditions weren't exempt (D2, half 1's L4: Luminous Wake), the source of "is dealt damage"
   was part of the event (D3: Binding Agony), and an ability that had left the stack was judged
   by its source's owner (D4: Narci, Fable Singer); a batched "become blocked ... that many"
-  counted the blockers (D5); 7 regression tests. Two provisional register entries,
-  `range-combat-conditions-combined` and `range-damage-received-events`. Latent, not fixed:
-  M1–M5 (M1, M2 the triage's L6, L7). Report: docs/MUTATION.md, "triggers.rs, half 2 (mutants
-  299–586)".
+  counted the blockers (D5); 6 regression tests and a control. Two provisional register
+  entries, `range-combat-conditions-combined` and `range-damage-received-events`. Latent, not
+  fixed: M1–M5 (M1, M2 the triage's L6, L7). Report: docs/MUTATION.md, "triggers.rs, half 2
+  (mutants 299–586)". Review (`f158f8e` and the landing commit): 17 of the 34 kills and D1's
+  re-checked one mutant at a time, each fix reverted alone (its tests fail); `2323:25` isn't
+  equivalent (a new test: under limited range a stolen History of Benalia exiled while its
+  final chapter is on the stack is judged as it last existed, so Narci triggers; re-run
+  caught), nor is `1706:25` after D3 (Cryoshatter's "becomes tapped or is dealt damage" keeps
+  the source in its event: M4, now stated in both entries); test error (1): the Mesmeric Orb
+  test's ruling citation (the abilities wait until the upkeep) wasn't pinned; register-entry
+  errors (3): Cloak of Confusion listed as affected (it enchants only its controller's
+  creature), the six range-of-influence rulings' subjects, the M4 limit unstated; engine bug
+  found and not fixed (CR 608.2h, eval.rs): Narci's "that Saga's mana value" is 0 once the Saga
+  has gone to another player's hand or a library; `scripts/mutants.sh` reports re-run matches
+  at exactly 0.50 as weak.
 - Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve, actions, layers, casting,
   combat and `multiplayer/range.rs`.
