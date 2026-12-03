@@ -2913,8 +2913,10 @@ Line numbers below are the run's (`80b7aa3`; the file is unchanged at `50052cc`)
   `a_land_creature_played_first_in_the_turn_wasnt_controlled_since_the_turn_began`
   (`tests/cr/r302_006_controlled_since_the_turn_began.rs`: Eon Hub skips the upkeep,
   Necropotence the draw step, so Dryad Arbor, played as a land with nothing on the stack, is
-  the turn's first timestamped thing (the test asserts it); at the end step Keldon Twilight's
-  controller can't sacrifice it and sacrifices Grizzly Bears, controlled since before the turn).
+  the turn's first timestamped thing (the test asserts it, and since the review that the turn's
+  steps were the untap step and the main phase, that P1 drew no card, and that the Arbor can't
+  be tapped for mana, CR 302.6); at the end step Keldon Twilight's controller can't sacrifice
+  it and sacrifices Grizzly Bears, controlled since before the turn).
 - `eval.rs:2195:13: delete match arm Filter::And(v) in Game::matches_alternative_of_its_zone`
   (CR 109.2, 109.2b: each alternative of a static ability's affected objects in its own zone,
   "Noble creatures you control and Lesson spells you control"): **(b) missing test**, for a
@@ -2928,8 +2930,9 @@ Line numbers below are the run's (`80b7aa3`; the file is unchanged at `50052cc`)
   restriction or a rule, which don't use this function). Killed by the hand-built
   `alternatives_under_a_shared_qualifier_each_apply_in_their_own_zone`
   (`tests/cr/r109_002_alternatives_under_a_shared_qualifier.rs`: Lo and Li's static rewritten
-  as `And([ControlledBy(You), Or([Noble creature, Lesson spell])])`; Arwen, Mortal Queen as a
-  spell has no lifelink and on the battlefield has it, Start from Scratch on the stack has it,
+  as `And([ControlledBy(You), Or([Noble creature, Lesson spell])])`, the alternatives without
+  "you control" of their own since the review; Arwen, Mortal Queen as a spell has no lifelink
+  and on the battlefield has it, Start from Scratch on the stack has it and in hand doesn't,
   an opponent's Arwen doesn't).
 - `eval.rs:826:37: replace && with || in Game::matches_view` (the last-known combat and
   attachment status of `Attacking`, `Blocking`, `Blocked`, `Enchanted` and `Equipped`, taken
@@ -2940,9 +2943,10 @@ Line numbers below are the run's (`80b7aa3`; the file is unchanged at `50052cc`)
   such objects have moved from another zone (or been merged: a mutating spell, the exiled
   cards of a meld), and for them the mutant's branch answers `false` (no `left_battlefield`)
   where the original asks the combat (an object off the battlefield is in no combat, CR 506.4)
-  or its attachments (only an Aura such as Animate Dead is attached to a card off the
-  battlefield, to the card in the graveyard, and it moves to the returned creature or goes to
-  the graveyard; no ability asks whether a card that has left the graveyard is enchanted).
+  or its attachments (only an Aura such as Animate Dead or Spellweaver Volute is attached to a
+  card off the battlefield, to the card in the graveyard, and it moves to the returned
+  creature or another card or goes to the graveyard; no ability asks whether a card that has
+  left the graveyard is enchanted).
 - `eval.rs:984:56: replace > with >= in Game::matches_view` (`Filter::HasCounter(None)`, "with
   a counter on it", `o.counters.values().any(|n| *n > 0)`): **(a) equivalent**. The two differ
   only for an object whose counter map holds a kind with 0 counters, and no permanent's does:
@@ -2962,7 +2966,8 @@ Line numbers below are the run's (`80b7aa3`; the file is unchanged at `50052cc`)
   it only on Mathemagics, "2ˣ": the base is never negative, so `base < 0 && ...` is false
   either way (register `power-value-capped`).
 
-No engine bug found near the survivors. Also checked: the other last-known combat filters
+The implementer found no engine bug near the survivors; the review found two next to
+`826:37` (below). Also checked: the other last-known combat filters
 (`AttackingAlone`, `BlockingAlone`, `AttackingPlayerAlone`, the same guard, the same argument);
 `ControlledSinceTurnBegan` in a turn with an upkeep (the upkeep's timestamp comes first, so
 only a control change in the untap step can get `began_at`, and that one is correctly not
@@ -2975,3 +2980,72 @@ skipped entirely."), Necropotence (4), Dryad Arbor (2021-03-19: "Dryad Arbor is 
 land. It doesn't use the stack ..."), Lo and Li, Twin Tutors (1), Arwen, Mortal Queen (2), Start
 from Scratch (2), Murderous Redcap Avatar (none), Vorinclex, Monstrous Raider (3) and Mathemagics
 (none); none bears on a survivor beyond what the tests cite. No judgment call.
+
+**Review** (the reviewer of `mutation-2` for eval.rs):
+
+- The counts above match `target/mutants/eval/` (33 caught, 5 missed, 2 unviable; the baseline
+  272 s to build and 264 s to test) and `eval-rerun/` (2 caught, 3 missed); the file had 400
+  mutants at `50052cc` (eval.rs as at `80b7aa3`), and the 40 run are exactly round-robin shard
+  1/10 (mutants 1, 11, ..., 391). Each survivor's test, as rewritten below, fails with its
+  mutant applied (one build each in `target/mutsrc`: the Arbor sacrificed; the Arwen spell
+  with lifelink).
+- The three equivalences hold. `826:37`: `left_battlefield` is set only in `perform_move_now`,
+  and `create_incarnation` follows with no return in between; the objects with `next` and no
+  `left_battlefield` (cards cast, drawn or moved from any other zone, a mutating spell, meld's
+  exiled cards, the command zone's renumbered cards) are in no combat. `984:56`: every write of
+  a counter map was read (`add_counters` and `put_counters` return on 0; entering counters skip
+  a kind with 0, and every replacement that changes a number of counters either drops a 0
+  (`Subtract`) or can't make one (`Add`, `Multiply` by 2 or 3); `remove_counters_by` deletes a
+  kind at 0). `2011:50`: `Value::Pow` is built only in `oracle/phrases.rs`, from a printed base.
+  The hand-built test is justified: a probe compiling every paper card and walking each
+  ability's tree finds alternatives in different zones inside an `And` on 47 faces, none in a
+  `StaticEffect::Continuous` (the only way to `matches_alternative_of_its_zone`, since
+  `Affected::Filter` is never built).
+- Test errors (3). The 302.6 test measured P1's hand after the draw step, so `hand - 1` after
+  the land play showed only that the land left the hand, not (as its comment said) that the
+  draw step was skipped: P1's hand is now compared across the turn's beginning and the turn's
+  steps checked. It cited Eon Hub's whole ruling, "The upkeep step is skipped entirely. The
+  turn proceeds from untap step to draw step.", where Necropotence skips the draw step too: it
+  cites the first sentence now (the second is cited by `r500_additional_turns_and_phases.rs`).
+  The 109.2 test wrapped Lo and Li's compiled `Or`, whose alternatives each keep "you control",
+  so its last assertion (an opponent's Arwen has no lifelink: "the shared qualifier") passed
+  whatever the engine did with the shared qualifier: the filter is now built as described.
+  Strengthened: the 302.6 test now shows 302.6 itself at the boundary (the Arbor can't be
+  tapped for {G} to cast Llanowar Elves), and the 109.2 test a Lesson card in hand.
+- Engine bugs found by the review next to `826:37` (the last-known combat and attachment
+  status), each fixed generally with regression tests that fail without the fix
+  (`tests/cr/r603_010a_leaving_together_as_they_were.rs`; all four fail at `50052cc`). R1 (CR
+  603.10, 603.10a: a leaves-the-battlefield ability uses "the appearance of objects immediately
+  prior to the event"): a permanent leaving together with an Aura or Equipment attached to it
+  was enchanted or equipped as it last existed only if it was moved first, since its
+  `enchanted` and `equipped` were taken as it moved, from what was still on the battlefield
+  (the batch already restored `attachments` and `alone`). With Akroma's Vengeance, Stone Haven
+  Outfitter's "Whenever an equipped creature you control dies, draw a card." didn't trigger for
+  Grizzly Bears equipped with a Bonesplitter that had entered before them, and Hateful
+  Eidolon's didn't trigger when its controller put Holy Strength into the graveyard before the
+  creature it enchanted (CR 404.3; Hateful Eidolon's ruling of 2020-01-24: "If an Aura you
+  control is destroyed at the same time as the creature it enchants, Hateful Eidolon's
+  triggered ability counts that Aura to determine whether it triggers and how many cards
+  you'll draw."). `move_objects` now takes each leaving permanent's whole status
+  (`Game::battlefield_status`, which `perform_move_now` uses too) before any of them moves,
+  replacing the two separate restores (it also takes each one's blocks before the others
+  leave). Tests: `a_creature_destroyed_with_its_equipment_died_equipped` (the Equipment
+  entering first or last) and `an_aura_put_into_the_graveyard_before_its_creature_still_enchanted_it`
+  (both orders). R2 (CR 603.10, 603.10a): "a creature blocking ~" (`BlockingSource`, and
+  `BlockedBySource` and `BlockingAnyOf` alike) asked only the source's last known blocks, so a
+  blocker that had left while the source stayed was never "blocking it": Baneclaw Marauder's
+  "Whenever a creature blocking this creature dies, that creature's controller loses 1 life."
+  never triggered when the Marauder survived the combat, and when it died with its blockers,
+  only if it was moved first (P1's Marauder, stolen with Act of Treason, put into P1's
+  graveyard after the Hill Giants that blocked it). `Game::left_block` asks the last known
+  blocks of either. Tests: `a_creature_blocking_baneclaw_marauder_was_blocking_it_as_it_died`
+  and `creatures_blocking_baneclaw_marauder_that_die_with_it_were_blocking_it` (both orders).
+- No judgment call: 603.10 says which appearance the look-back uses. Every ruling of the cards
+  in the new tests was read: Stone Haven Outfitter (3, 2016-01-22), Hateful Eidolon (2, quoted
+  above and its dying-at-the-same-time one), Baneblade Scoundrel // Baneclaw Marauder (10,
+  2021-09-24: day and night, "becomes blocked" before damage), Akroma's Vengeance (1, cycling),
+  Act of Treason (2, 2019-07-12), Llanowar Elves and Hill Giant, Bonesplitter and Holy Strength
+  (none); none bears otherwise.
+- Not pursued: `Unblocked`, `AttackingPlayer` and `AttackingObject` keep no last known
+  information (no paper card's leaves-the-battlefield ability asks for an unblocked creature or
+  one attacking a player or a permanent).
