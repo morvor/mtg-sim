@@ -93,3 +93,48 @@ fn hexproof_from_each_color_is_a_variant_for_each_color() {
     assert_eq!(t.counters(k, "hexproof"), 0);
     assert_eq!(t.counters(k, "+1/+1"), 5);
 }
+
+#[test]
+fn indominus_rex_enters_with_a_counter_of_each_hexproof_variant_discarded() {
+    // Indominus Rex, Alpha: "As Indominus Rex enters, discard any number of creature cards.
+    // It enters with a flying counter on it if a card discarded this way has flying. The
+    // same is true for ... hexproof ...": Kathril's ruling on hexproof variants applied by
+    // analogy. Discarding Knight of Grace (first strike, hexproof from black) and two
+    // Gladecover Scouts (hexproof): a first strike, one hexproof (one of each kind, however
+    // many cards have it) and a hexproof from black counter, and three cards drawn.
+    cr!("122.1b", "614.1c", "702.11d");
+    interp!("keyword-counter-of-each-variant");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "If cards in your graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a counter of each variant kind will be put onto a creature."
+    );
+    ruling!(
+        "Indominus Rex, Alpha",
+        "Indominus Rex's first ability will give it only one of each kind of counter, even if you discard more than one creature card with the relevant ability."
+    );
+    let mut t = TestGame::new(2);
+    let knight = t.hand(P0, "Knight of Grace");
+    let scout = t.hand(P0, "Gladecover Scout");
+    let scout2 = t.hand(P0, "Gladecover Scout");
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Island", 2);
+    let rex = t.hand(P0, "Indominus Rex, Alpha");
+    let hand = t.hand_size(P0);
+    t.cast(P0, rex).go();
+    t.answer_choose(
+        P0,
+        &[
+            Entity::Object(knight),
+            Entity::Object(scout),
+            Entity::Object(scout2),
+        ],
+    );
+    t.resolve_all();
+    let r = t.named_on_battlefield("Indominus Rex, Alpha")[0];
+    assert_eq!(t.counters(r, "first strike"), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(r, "hexproof"), 1);
+    assert_eq!(t.counters(r, "hexproof from black"), 1);
+    assert_eq!(t.counters(r, "hexproof from white"), 0);
+    // Cast it (-1), discarded three (-3), drew a card for each of its three counters.
+    assert_eq!(t.hand_size(P0), hand - 1 - 3 + 3);
+}

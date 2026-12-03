@@ -223,3 +223,54 @@ fn not_its_own_as_enters_rolls_and_only_its_controllers_six_sided_dice() {
     assert_eq!(results(&t), [2, 5, 15, 6]);
     assert_eq!(t.pt(w), (2, 5));
 }
+
+#[test]
+fn with_two_the_rolling_player_chooses_which_exchange_comes_first() {
+    cr!("616.1", "616.1e", "616.1f");
+    // A 2/5 and a 3/4 Squirrel-Whacker, and a roll of 6. P0 applies the 3/4's replacement
+    // first (exchanging the 6 with its base power: a 6/4, the result 3), then the 2/5's
+    // (exchanging the 3 with its base power: a 3/5, the result 2).
+    let mut t = TestGame::new(2);
+    let first = whacker(&mut t);
+    // (The first one's exchange isn't made for the second's as-enters rolls.)
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.g.dice.loaded.extend([3, 4]);
+    let second = t.enter(P0, WHACKER);
+    t.settle();
+    assert_eq!(t.pt(second), (3, 4));
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    abomination_roll(&mut t, 6);
+    let order: Vec<Vec<String>> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseOption {
+                prompt, options, ..
+            } if p == P0 && prompt.contains("replacement effect to apply next") => Some(options),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order.len(), 1, "{order:?}");
+    assert_eq!(order[0].len(), 2);
+    assert_eq!(
+        exchange_prompts(&t)[2..],
+        [
+            vec![
+                "Don't exchange".to_string(),
+                "Exchange die 1 (result 6) with its base power 3".to_string(),
+                "Exchange die 1 (result 6) with its base toughness 4".to_string(),
+            ],
+            vec![
+                "Don't exchange".to_string(),
+                "Exchange die 1 (result 3) with its base power 2".to_string(),
+                "Exchange die 1 (result 3) with its base toughness 5".to_string(),
+            ],
+        ]
+    );
+    assert_eq!(t.pt(second), (6, 4));
+    assert_eq!(t.pt(first), (3, 5));
+    assert_eq!(t.life(P0), 22, "the result is 2");
+}

@@ -154,6 +154,19 @@ fn repeat_this_process(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     }
     let a = std::sync::Arc::make_mut(&mut abilities[0]);
     a.text = block.into();
+    // "It enters with a hexproof counter on it if a card discarded this way has hexproof"
+    // (Indominus Rex, Alpha): a counter of each variant (`variant_entry_counters`).
+    if let AbilityKind::Static(StaticAbility {
+        effect:
+            StaticEffect::Replacement(ReplacementDef {
+                action: ReplacementAction::AsEnters(e),
+                ..
+            }),
+        ..
+    }) = &mut a.kind
+    {
+        variant_entry_counters(e);
+    }
     if let Some((what, kind)) = per_counter {
         let AbilityKind::Triggered(t) = &mut a.kind else {
             return None;
@@ -212,6 +225,44 @@ fn variant_counters(e: &mut Effect) {
                     format!(
                         "{}hexproof",
                         crate::kw::keyword_variant_counters::VARIANT_COUNTERS
+                    )
+                    .into(),
+                ),
+            ]);
+        }
+        _ => {}
+    }
+}
+
+/// "It enters with a hexproof counter on it if a card discarded this way has hexproof"
+/// (Indominus Rex, Alpha's list): it enters with a counter of each variant of hexproof the
+/// cards have (CR 122.1b; `kw/keyword_variant_counters.rs`). Kathril's ruling on its own
+/// list (2020-06-23: "If cards in your graveyard have multiple hexproof abilities (such as
+/// hexproof, hexproof from white, and hexproof from black), a counter of each variant kind
+/// will be put onto a creature.") applied by analogy (register
+/// `keyword-counter-of-each-variant`). Rewrites each "if [cards] have hexproof, enter with a
+/// hexproof counter".
+fn variant_entry_counters(e: &mut Effect) {
+    match e {
+        Effect::Seq(v) => v.iter_mut().for_each(variant_entry_counters),
+        Effect::If {
+            cond: Condition::Exists(Filter::And(f)),
+            then,
+            otherwise,
+        } if matches!(**otherwise, Effect::Noop)
+            && f.iter().any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
+            && matches!(&**then, Effect::EnterWithCounters { kind, n: Value::Const(1) } if kind == "hexproof") =>
+        {
+            let sources = Filter::And(f.clone());
+            *e = Effect::seq(vec![
+                Effect::Store {
+                    var: crate::kw::keyword_variant_counters::VARIANT_SOURCES,
+                    sel: Sel::All(sources),
+                },
+                Effect::Custom(
+                    format!(
+                        "{}hexproof",
+                        crate::kw::keyword_variant_counters::VARIANT_ENTRY_COUNTERS
                     )
                     .into(),
                 ),

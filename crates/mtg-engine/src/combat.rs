@@ -2929,9 +2929,19 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
             .copied()
             .filter(|id| has_fs(g, *id))
             .collect();
+        // CR 510.4: what the second step looks at is which creatures had first strike or
+        // double strike as this step began, whether or not they're in combat yet (one that
+        // joins combat after this step doesn't assign damage in the second).
+        let had: Vec<ObjectId> = g
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|id| has_fs(g, *id))
+            .chain(v.iter().copied())
+            .collect();
         if let Some(c) = g.combat.as_mut() {
             c.first_strike_step = true;
-            c.first_strikers = v.clone();
+            c.first_strikers = had;
         }
         v
     } else if combat.first_strike_step {

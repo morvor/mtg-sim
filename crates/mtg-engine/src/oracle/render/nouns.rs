@@ -948,6 +948,16 @@ impl Renderer<'_> {
                 let s = self.shared_with(s);
                 np.rel.push(format!("with the same mana value as {s}"));
             }
+            // "that could produce any type of mana that land could produce" (CR 106.7).
+            Filter::CouldProduceManaTypeOf(s) => {
+                let s = self.sel(s, super::players::Case::Subj);
+                np.rel.push(format!(
+                    "that could produce any type of mana {s} could produce"
+                ));
+            }
+            // "with \"[ability]\"" (Musician's condition is worded by
+            // `render/triggers_memory.rs`).
+            Filter::HasAbilityText(t) => np.with.push(format!("\"{t}\"")),
             // "spells that have a cycling ability" (Abandoned Sarcophagus): typecycling
             // abilities are cycling abilities (CR 702.29f).
             Filter::HasKeyword(crate::keywords::KeywordKind::Cycling) => np

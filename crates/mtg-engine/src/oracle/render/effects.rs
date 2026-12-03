@@ -494,7 +494,7 @@ impl Renderer<'_> {
     }
 
     /// The instructions of a reflexive triggered ability (CR 603.12).
-    fn reflexive_body(&mut self, body: &Body) -> String {
+    pub(crate) fn reflexive_body(&mut self, body: &Body) -> String {
         // A reflexive trigger without targets of its own refers to the targets of the
         // ability that created it ("destroy that permanent").
         if body.targets.is_empty() && body.modal.is_none() && !self.targets.is_empty() {
@@ -510,6 +510,9 @@ impl Renderer<'_> {
             return s;
         }
         if let Some(s) = self.combat_procedure_effect(e) {
+            return s;
+        }
+        if let Some(s) = self.triggers_memory_effect(e) {
             return s;
         }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
@@ -3874,6 +3877,11 @@ impl Renderer<'_> {
                     NextTurnPart::Turn => format!("during {p} next turn"),
                     NextTurnPart::CombatPhase => format!("during {p} next combat phase"),
                     NextTurnPart::AddedCombatPhase => "during that combat phase".to_string(),
+                    // "During your next untap step, as you untap your permanents, ..."
+                    NextTurnPart::UntapStep => {
+                        let s = self.player(who, super::players::Case::Subj);
+                        format!("during {p} next untap step, as {s} untap {p} permanents")
+                    }
                 };
                 // "Target opponent skips all combat phases of their next turn."
                 if let Effect::AddReplacement { def, .. } = &**effect {
@@ -4303,9 +4311,19 @@ impl Renderer<'_> {
                 };
                 format!("exile {w} until {u}")
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let w = self.sel(what, Case::Subj);
                 let u = until_event(until);
+                if *tapped {
+                    // "Tap that creature as it phases in this way." (Oubliette).
+                    return format!(
+                        "{w} phases out until {u}. Tap that creature as it phases in this way"
+                    );
+                }
                 format!("{w} phases out until {u}")
             }
             // "Counter target spell. If that spell is countered this way, exile it instead of
@@ -5881,16 +5899,26 @@ impl Renderer<'_> {
                     continue;
                 }
             }
-            // "Create a Treasure token and a 2/2 blue Bird creature token with flying."
+            // "Create a Treasure token and a 2/2 blue Bird creature token with flying." (one
+            // instruction), and "create two 1/1 blue Fish creature tokens and create two
+            // tapped Treasure tokens" (two: the second in a sequence of its own, see
+            // `oracle::effects::parse_clause`).
+            let (second, apart) = match v.get(i + 1) {
+                Some(Effect::Seq(s)) if s.len() == 1 => (s.first(), true),
+                e => (e, false),
+            };
             if let (
                 Some(Effect::CreateToken { controller: c1, .. }),
-                Some(Effect::CreateToken { controller: c2, .. }),
-            ) = (v.get(i), v.get(i + 1))
+                Some(second @ Effect::CreateToken { controller: c2, .. }),
+            ) = (v.get(i), second)
             {
                 if format!("{c1:?}") == format!("{c2:?}") {
                     let a = self.effect(&v[i]);
-                    let b = self.effect(&v[i + 1]);
+                    let b = self.effect(second);
                     match b.strip_prefix("create ") {
+                        Some(rest) if a.starts_with("create ") && apart => {
+                            parts.push(format!("{a} and create {rest}"))
+                        }
                         Some(rest) if a.starts_with("create ") => {
                             parts.push(format!("{a} and {{opt:create}} {rest}"))
                         }
@@ -7609,6 +7637,9 @@ impl Renderer<'_> {
             }
             if to.transformed {
                 s.push_str(" transformed");
+            }
+            if to.flipped {
+                s.push_str(" flipped");
             }
             // CR 110.2a: an object put onto the battlefield enters under the control of
             // the player putting it there; cards still say "under your control" when the

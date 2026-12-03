@@ -1,4 +1,4 @@
-//! Market Gnome (hand-written, `src/cards/market_gnome.rs`).
+//! Market Gnome (formerly hand-written; compiled by `src/oracle/patterns/while_activating_craft.rs`).
 
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::testing::*;
@@ -51,4 +51,15 @@ fn no_trigger_when_exiled_otherwise() {
     assert!(t.in_exile("Market Gnome"));
     // Swords: its controller gains life equal to its power (0); no card drawn.
     assert_eq!(t.hand_size(P0), 0);
+}
+
+#[test]
+fn dying_also_gains_life_and_draws() {
+    cr!("700.4", "603.6c");
+    let mut t = TestGame::new(2);
+    let gnome = t.battlefield(P0, "Market Gnome");
+    t.g.destroy(gnome, None);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21);
+    assert_eq!(t.hand_size(P0), 1);
 }

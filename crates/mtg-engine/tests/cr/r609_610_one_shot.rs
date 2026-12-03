@@ -56,6 +56,7 @@ fn oubliette() -> CardDef {
                     Effect::PhaseOutUntil {
                         what: Sel::Target(0),
                         until: UntilEvent::SourceLeavesBattlefield,
+                        tapped: false,
                     },
                 ),
             )),
@@ -231,6 +232,7 @@ fn until_event_before_a_spell_or_activated_ability_resolves() {
             Effect::PhaseOutUntil {
                 what: Sel::Target(0),
                 until: UntilEvent::SourceLeavesBattlefield,
+                tapped: false,
             }
         } else {
             Effect::ExileUntil {

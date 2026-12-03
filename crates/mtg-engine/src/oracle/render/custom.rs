@@ -41,6 +41,13 @@ impl Renderer<'_> {
                 "{alt:remove all damage marked on it|remove all damage from it}".into()
             }
             "flip this permanent" => format!("flip {}", me(self)),
+            // Goblin Welder (`oracle/patterns/swap_artifact_with_card.rs`).
+            crate::oracle::patterns::swap_artifact_with_card::SWAP => {
+                match self.swap_artifact_with_card() {
+                    Some(s) => s,
+                    None => self.gap("swap with a card in that player's graveyard"),
+                }
+            }
             "end the turn" => "end the turn".into(),
             "parley:each player reveals the top card of their library" => {
                 "each player reveals the top card of their library".into()
@@ -743,6 +750,10 @@ impl Renderer<'_> {
                 // "a spell or ability is put onto the stack" (Grip of Chaos).
                 if n == crate::oracle::patterns::put_onto_stack::SPELL_OR_ABILITY_PUT_ONTO_STACK {
                     return "a spell or ability is put onto the stack".into();
+                }
+                // "a player chooses one or more targets" (Psychic Battle).
+                if n == crate::oracle::patterns::put_onto_stack::TARGETS_CHOSEN {
+                    return "a player chooses one or more targets".into();
                 }
                 self.gap(format!("TriggerCond::Custom({n})"))
             }

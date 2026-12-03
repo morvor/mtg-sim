@@ -233,6 +233,27 @@ pub fn rename_uids(s: &str) -> String {
         let entries: Vec<String> = entries.into_iter().map(|(_, e)| e).collect();
         format!("{}: {{{}}}", &c[1], entries.join(", "))
     });
+    // Sets of (object, ability) pairs (`activated`, `state_triggers_active`, ...): listed in
+    // the order of the new names, as the maps above (a `BTreeSet` lists them by raw id,
+    // whose order can differ between two runs).
+    static PAIRS: OnceLock<Regex> = OnceLock::new();
+    let pairs = PAIRS.get_or_init(|| {
+        Regex::new(r"\{(\(ObjectId\(\d+\), u\d+\)(?:, \(ObjectId\(\d+\), u\d+\))+)\}").unwrap()
+    });
+    static PAIR: OnceLock<Regex> = OnceLock::new();
+    let pair = PAIR.get_or_init(|| Regex::new(r"\(ObjectId\((\d+)\), u(\d+)\)").unwrap());
+    let s = pairs.replace_all(&s, |c: &regex::Captures| {
+        let mut entries: Vec<((u64, u64), String)> = pair
+            .captures_iter(&c[1])
+            .map(|p| {
+                let at = (p[1].parse().unwrap_or(0), p[2].parse().unwrap_or(0));
+                (at, p[0].to_string())
+            })
+            .collect();
+        entries.sort_by_key(|(at, _)| *at);
+        let entries: Vec<String> = entries.into_iter().map(|(_, e)| e).collect();
+        format!("{{{}}}", entries.join(", "))
+    });
     // Links of abilities effects give (CR 607.5; numbered per game now, see
     // `ability_grants::FreshLinks` and `acquired_links`, but still compared up to
     // renaming), and mana riders' ids.

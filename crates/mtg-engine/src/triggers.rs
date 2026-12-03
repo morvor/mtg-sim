@@ -2106,6 +2106,26 @@ impl Game {
                 }
             }
             (
+                TriggerCond::ManaAbilityResolves(filter),
+                Event::Custom {
+                    name,
+                    obj: Some(obj),
+                    player: Some(player),
+                    amount,
+                },
+            ) if name == crate::casting::MANA_ABILITY_RESOLVED => {
+                if self.matches(*obj, filter, &ctx) {
+                    one(EventInfo {
+                        object: Some(*obj),
+                        player: Some(*player),
+                        amount: *amount,
+                        ..Default::default()
+                    })
+                } else {
+                    none()
+                }
+            }
+            (
                 TriggerCond::TappedForMana { who, filter },
                 Event::TappedForMana { obj, player, mana },
             ) => {
@@ -2620,10 +2640,15 @@ impl Game {
             self.recompute();
         }
         let mut found = Vec::new();
+        let mut of_objects = Vec::new();
         for (src, ctl, a) in self.current_trigger_sources() {
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
             };
+            if matches!(t.trigger, TriggerCond::StateOf(_)) {
+                of_objects.push((src, ctl, a.clone()));
+                continue;
+            }
             let TriggerCond::State(c) = &t.trigger else {
                 continue;
             };
@@ -2646,6 +2671,60 @@ impl Game {
                     controller: ctl,
                     ability: a.clone(),
                     event: EventInfo::default(),
+                    source_lki: Some(Box::new(self.obj(src).chars.clone())),
+                    saved: None,
+                    body: None,
+                    order: self.trigger_order,
+                });
+            }
+        }
+        self.pending_triggers.extend(found);
+        if !of_objects.is_empty() {
+            self.check_state_triggers_of_objects(of_objects);
+        }
+    }
+
+    /// [`TriggerCond::StateOf`]: a state trigger for each permanent in the state (CR 603.8).
+    /// It triggers again for a permanent only once its ability for that permanent has left
+    /// the stack.
+    fn check_state_triggers_of_objects(&mut self, sources: Vec<(ObjectId, PlayerId, Ability)>) {
+        let mut found = Vec::new();
+        for (src, ctl, a) in sources {
+            let AbilityKind::Triggered(t) = &a.kind else {
+                continue;
+            };
+            let TriggerCond::StateOf(f) = &t.trigger else {
+                continue;
+            };
+            let ctx = Ctx::new(Some(src), ctl);
+            let objs: Vec<ObjectId> = self.objects_matching(f, &ctx);
+            for o in objs {
+                let waiting = |e: &EventInfo| e.object == Some(o);
+                let pending =
+                    self.pending_triggers
+                        .iter()
+                        .chain(found.iter())
+                        .any(|p: &PendingTrigger| {
+                            p.source == src && p.ability.uid == a.uid && waiting(&p.event)
+                        });
+                let on_stack = self.stack.iter().any(|&id| {
+                    matches!(self.obj(id).stack.as_deref().map(|s| &s.kind),
+                        Some(StackKind::Triggered { source, ability })
+                            if *source == src && ability.uid == a.uid)
+                        && self.stack_ctx(id).event.as_ref().is_some_and(waiting)
+                });
+                if pending || on_stack {
+                    continue;
+                }
+                self.trigger_order += 1;
+                found.push(PendingTrigger {
+                    source: src,
+                    controller: ctl,
+                    ability: a.clone(),
+                    event: EventInfo {
+                        object: Some(o),
+                        ..Default::default()
+                    },
                     source_lki: Some(Box::new(self.obj(src).chars.clone())),
                     saved: None,
                     body: None,

@@ -119,3 +119,36 @@ fn containment_priest_doesnt_exile_a_creature_card_entering_as_a_noncreature() {
         }
     }
 }
+
+#[test]
+fn a_card_entering_from_a_graveyard_doesnt_bring_its_counters_to_how_it_would_exist() {
+    cr!("614.12", "122.2", "400.7");
+    // "Creatures with +1/+1 counters on them enter tapped." A Grizzly Bears card in the
+    // graveyard with a +1/+1 counter on it (counters can be on cards in other zones, CR
+    // 122.1b) is returned to the battlefield: as it would exist there it has no counters
+    // (they don't move with it, CR 122.2), so it enters untapped.
+    let mut t = TestGame::new(2);
+    t.custom(
+        P0,
+        crate::r105_util::card_from_text(
+            "Counted Gate",
+            "{1}",
+            "Enchantment",
+            None,
+            "Creatures with +1/+1 counters on them enter tapped.",
+        ),
+        mtg_engine::object::Zone::Battlefield,
+    );
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.g.objects[bears.0 as usize]
+        .counters
+        .insert(mtg_engine::types::counters::PLUS1.into(), 1);
+    t.lands(P0, "Swamp", 4);
+    let z = t.hand(P0, "Zombify");
+    t.cast(P0, z).target(Entity::Object(bears)).go();
+    t.resolve_all();
+    let b = t.g.current(bears);
+    assert!(t.on_battlefield(b), "{}", t.dump_log());
+    assert!(!t.obj_now(b).tapped, "{}", t.dump_log());
+    assert!(t.obj_now(b).counters.is_empty());
+}

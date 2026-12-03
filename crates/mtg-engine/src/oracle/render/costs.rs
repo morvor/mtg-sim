@@ -154,6 +154,15 @@ impl Renderer<'_> {
                 format!("sacrifice {n}")
             }
             CostPart::DiscardSelf => "discard ~".into(),
+            // "Discard the last card you drew this turn" (a single object a selection
+            // names).
+            CostPart::Discard {
+                filter: Filter::In(sel),
+                count: Value::Const(1),
+                random: false,
+            } if matches!(sel.as_ref(), Sel::Last(_)) => {
+                format!("discard {}", self.sel(sel, players::Case::Obj))
+            }
             CostPart::Discard {
                 filter,
                 count,

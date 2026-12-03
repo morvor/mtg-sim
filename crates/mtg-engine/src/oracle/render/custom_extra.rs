@@ -686,6 +686,19 @@ impl Renderer<'_> {
     /// [`Sel::ThisTurn`]: the objects of this turn's events ("spells you've cast this
     /// turn", "permanents you've sacrificed this turn").
     pub(crate) fn this_turn_objects(&mut self, c: &TriggerCond) -> Option<String> {
+        // "spells or abilities that caused one or more players to guess or to group cards
+        // or permanents into a pile this turn" (CR 700.3).
+        if let Some((guess, group)) = crate::oracle::patterns::history_piles_guesses::verbs_of(c) {
+            let piles = "group cards or permanents into a pile";
+            let verbs = match (guess, group) {
+                (true, true) => format!("guess or to {piles}"),
+                (true, false) => "guess".to_string(),
+                _ => piles.to_string(),
+            };
+            return Some(format!(
+                "spells or abilities that caused one or more players to {verbs} this turn"
+            ));
+        }
         if let TriggerCond::DealsDamage {
             source,
             to: DamageRecipient::Player(PlayerRel::Any),
@@ -727,6 +740,24 @@ impl Renderer<'_> {
     /// pay {1}{G} any number of times. When you pay this cost one or more times, ..."
     /// (the payments counted in a number, then a reflexive trigger, CR 603.12).
     pub(crate) fn seq_extra(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        if let Some(r) = self.power_becomes(v) {
+            return Some(r);
+        }
+        if let Some(r) = self.reveal_then_discard_spliced(v) {
+            return Some(r);
+        }
+        if let Some(r) = self.exiled_enters_this_way(v) {
+            return Some(r);
+        }
+        if let Some(r) = self.player_chosen_with_targets(v) {
+            return Some(r);
+        }
+        if let Some(r) = self.exiled_return_each_upkeep(v) {
+            return Some(r);
+        }
+        if let Some(r) = self.counter_if_it_would_destroy(v) {
+            return Some(r);
+        }
         if let Some(r) = self.enters_with_if(v) {
             return Some(r);
         }

@@ -1187,6 +1187,11 @@ impl Renderer<'_> {
                 let c = self.condition(c);
                 Ev::new("", c)
             }
+            // "Whenever a creature has four or more fuse counters on it" (CR 603.8).
+            TriggerCond::StateOf(f) => {
+                let (s, vp) = self.state_of_event(f);
+                Ev::new(s, vp)
+            }
             TriggerCond::ControlChanged(f) => {
                 let n = self.noun_det(f, Det::A);
                 Ev::new("you", format!("gain control of {n}"))
@@ -1969,6 +1974,10 @@ impl Renderer<'_> {
                 // (`Event::BecameMonarch`, CR 725.1).
                 let vp = if name == "monarch" {
                     "become the monarch".to_string()
+                } else if name == crate::scry_rules::SCRIED_TO_BOTTOM {
+                    // CR 701.22a (`oracle/patterns/scry_bottom.rs`).
+                    let lib = if *who == PlayerRel::You { "your" } else { "their" };
+                    format!("choose to put one or more cards on the bottom of {lib} library while scrying")
                 } else {
                     name.to_string()
                 };
@@ -2047,6 +2056,11 @@ impl Renderer<'_> {
             TriggerCond::Noncombat(inner) => {
                 let e = self.trigger_event(inner, det);
                 Ev::new(e.subj, e.vp.replacen("damage", "noncombat damage", 1))
+            }
+            // "Whenever a mana ability of ~ resolves" (CR 605.3b).
+            TriggerCond::ManaAbilityResolves(f) => {
+                let o = self.noun_det(f, Det::A);
+                Ev::new(format!("a mana ability of {o}"), "resolves")
             }
             TriggerCond::TappedForMana { who, filter } => {
                 // "Whenever you tap a land for mana": only its controller can activate a
@@ -2248,6 +2262,8 @@ fn names_another_object(trig: &str) -> bool {
         "graveyards",
         "library",
         "hand",
+        // "Whenever a mana ability of ~ resolves".
+        "mana",
     ];
     for (i, w) in words.iter().enumerate() {
         let quantity = (*w == "more" && i >= 2 && words[i - 1] == "or")

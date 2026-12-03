@@ -68,7 +68,9 @@ impl Game {
                 // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
                 // creation sentences ("Create A. Then create B.") the same shape, but no
                 // card prints creation sentences with nothing else between or around them,
-                // and a sequence with any other instruction keeps one batch per element.
+                // and a sequence with any other instruction keeps one batch per element;
+                // two "create"s in one sentence ("create A and create B") are kept apart
+                // (`oracle::effects::parse_clause`).
                 // Being one event, it's also checked for triggers as a whole (`exec` runs
                 // it atomically, see `trigger_timing`). The same goes for "~ deals 3 damage
                 // to A and 3 damage to B" (`deals_damage_together`).
@@ -77,7 +79,9 @@ impl Game {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                for (i, x) in v.iter().enumerate() {
+                // Several kinds of tokens are one creation (`for_each_events`).
+                let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                for (i, x) in v.iter().enumerate().filter(|_| !created) {
                     self.exec(x, ctx);
                     // CR 727.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
@@ -435,7 +439,8 @@ impl Game {
                 } else {
                     None
                 };
-                let mut v = self.resolve_sel(sel, ctx);
+                let narrowed = crate::kw::each_player_collect::narrow_pick(self, *var, sel, ctx);
+                let mut v = self.resolve_sel(narrowed.as_ref().unwrap_or(sel), ctx);
                 if let Some(e) = entering {
                     self.entering = e;
                 }
@@ -1689,14 +1694,27 @@ impl Game {
                     None => None,
                 };
                 let mut changed = false;
+                let quiet = ctx
+                    .nums
+                    .get(&crate::kw::put_onto_stack::QUIET_TARGET_CHANGES)
+                    .is_some_and(|n| *n != 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::change_targets_among(
+                    let this = crate::target_rules::change_targets_among(
                         self,
                         p,
                         o,
                         *how,
                         forced.as_deref(),
                     );
+                    // A player chose new targets for it (CR 115.7): "whenever a player
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Not when the
+                    // effect names the new target itself ("change the target of target
+                    // spell or ability to ~"): the player chooses nothing.
+                    let named = forced.as_ref().is_some_and(|v| v.len() == 1);
+                    if this && !quiet && !named {
+                        crate::kw::put_onto_stack::report_new_targets(self, p, o);
+                    }
+                    changed |= this;
                 }
                 ctx.prev_happened = changed;
             }
@@ -3004,10 +3022,14 @@ impl Game {
                 let objs = self.resolve_objects(what, ctx);
                 crate::until::exec_exile_until(self, objs, until, ctx);
             }
-            Effect::PhaseOutUntil { what, until } => {
+            Effect::PhaseOutUntil {
+                what,
+                until,
+                tapped,
+            } => {
                 let objs = self.resolve_objects(what, ctx);
                 let before = self.phased_in_permanents();
-                crate::until::exec_phase_out_until(self, objs, until, ctx);
+                crate::until::exec_phase_out_until(self, objs, until, *tapped, ctx);
                 self.record_phased_out(before, ctx);
             }
             Effect::SelfReplace {

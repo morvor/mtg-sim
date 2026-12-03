@@ -263,7 +263,9 @@ fn sel_in_library(s: &Sel) -> bool {
             mentions_library(f)
         }
         Sel::Matching(s, f) => sel_in_library(s) || mentions_library(f),
-        Sel::AttachedAsItLeft(s) | Sel::HostOf(s) | Sel::Before(s) => sel_in_library(s),
+        Sel::AttachedAsItLeft(s) | Sel::HostOf(s) | Sel::Before(s) | Sel::Last(s) => {
+            sel_in_library(s)
+        }
         Sel::Union(v) => v.iter().any(sel_in_library),
         Sel::ThisTurn(t) | Sel::EventsDuring(_, t) => mentions_library(&**t),
         // Permanents, spells, players, targets (never in a hidden zone, CR 115.1),
@@ -288,7 +290,9 @@ fn sel_in_library(s: &Sel) -> bool {
         | Sel::TriggerSpellTargets
         | Sel::TopOfGraveyard(_)
         | Sel::LinkedNoted
-        | Sel::LinkedNotedLastKnown => false,
+        | Sel::LinkedNotedLastKnown
+        // Cards spliced onto a spell: in a hand (revealed, CR 702.47a).
+        | Sel::SplicedOnto(_) => false,
     }
 }
 
@@ -423,6 +427,10 @@ fn custom_effect_library(name: &str) -> Option<String> {
         // The card a madness ability discarded into exile notes that ability
         // (`kw/madness.rs`): no library.
         mtg_engine::kw::madness::EXILED_THIS_WAY,
+        // The entering permanent gets a counter of each variant of a keyword the cards
+        // stored before have (Indominus Rex, Alpha; `kw/keyword_variant_counters.rs`):
+        // no library.
+        mtg_engine::kw::keyword_variant_counters::VARIANT_ENTRY_COUNTERS,
     ];
     if NO_LIBRARY.iter().any(|p| name.starts_with(p)) {
         return None;

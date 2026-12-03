@@ -3,10 +3,17 @@
 use super::players::Case;
 use super::*;
 
+/// The amount of mana a mana ability produced, for its "resolves" trigger: worded as "X,
+/// where X is ...".
+pub(super) const MANA_PRODUCED: &str = "the amount of mana ~ produced";
+
 /// The amount of a trigger's event, in words: the damage of a "deals damage to a player"
 /// trigger, the cards looked at of a "whenever you scry" trigger (CR 701.22a).
 pub(super) fn event_amount_words(t: &TriggerCond) -> Option<&'static str> {
     match t {
+        // "Whenever a mana ability of ~ resolves, ... equal to the amount of mana ~
+        // produced" (CR 605.3b).
+        TriggerCond::ManaAbilityResolves(_) => Some(MANA_PRODUCED),
         TriggerCond::PlayerAction { name, .. } if name == "scry" => {
             Some("the number of cards looked at while scrying this way")
         }

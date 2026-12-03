@@ -781,6 +781,11 @@ pub struct Destination {
     pub attacking: bool,
     /// Battlefield: enters transformed (back face up).
     pub transformed: bool,
+    /// Battlefield: a flip card enters flipped (CR 710.2: with its alternative
+    /// characteristics from the start): "return it to the battlefield flipped" (Homura,
+    /// Human Ascendant).
+    #[serde(default)]
+    pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
@@ -814,6 +819,7 @@ impl Destination {
             face_down: false,
             attacking: false,
             transformed: false,
+            flipped: false,
             with_counters: vec![],
             with_mods: vec![],
             attached_to: None,
@@ -1290,6 +1296,17 @@ pub enum Sel {
     /// game were about ("~ and at least two other creatures attacked this combat"), like
     /// [`Sel::ThisTurn`] (see `history_query.rs`).
     EventsDuring(HistoryWindow, Box<TriggerCond>),
+    /// The last of the selected objects, in the order the selection gives them (the order
+    /// of the events for [`Sel::ThisTurn`]): "the last card you drew this turn" (Jandor's
+    /// Ring), "the last red instant or sorcery spell that dealt damage to you this turn"
+    /// (Suffocation). Nothing if the selection is empty.
+    Last(Box<Sel>),
+    /// The cards spliced onto the selected spells as they were cast (CR 702.47a, 702.47c):
+    /// "each card with the same name as a card spliced onto that spell" (Minamo's
+    /// Meddling). Read from this turn's events (`splice.rs` reports each card spliced and
+    /// the spell; a spell is on the stack only within one turn); the cards are revealed,
+    /// so they're found wherever they are.
+    SplicedOnto(Box<Sel>),
 }
 
 /// Where an [`Effect::InTurnOrder`] instruction starts.
@@ -1764,6 +1781,16 @@ pub enum Filter {
     /// Has the same mana value as one of the selected objects ("protection from each mana
     /// value among artifacts you control", CR 202.3, 702.16a).
     SharesManaValue(Box<Sel>),
+    /// Could produce a type of mana one of the selected objects could produce, using any
+    /// of their mana abilities (CR 106.7): "lands that player controls that could produce
+    /// any type of mana that land could produce" (Mana Web).
+    CouldProduceManaTypeOf(Box<Sel>),
+    /// Has an ability with exactly this (normalized) text: "If it doesn't have \"At the
+    /// beginning of your upkeep, destroy ~ unless you pay {1} for each music counter on
+    /// it,\" it gains that ability." (Musician). Abilities with the same words are the same
+    /// ability for this purpose, wherever they came from (its rulings: a creature gains it
+    /// only once however many Musicians target it).
+    HasAbilityText(SmolStr),
     HasKeyword(KeywordKind),
     HasCounter(Option<CounterKind>),
     /// The number of counters of a kind (of all kinds: None) on it compared with a value
@@ -2461,6 +2488,11 @@ pub enum Duration {
     /// is (Peace Talks' rulings); it becomes [`Duration::EndOfTurn`] as the next turn
     /// begins (`turn.rs`).
     ThisTurnAndNextTurn,
+    /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
+    /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
+    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// player casting it.
+    UntilSpellCast(Filter),
 }
 
 /// Which part of a player's next turn an [`Effect::DuringNext`] effect applies during.
@@ -2476,6 +2508,11 @@ pub enum NextTurnPart {
     /// Nothing waits if it added none; the effect is dropped if that combat phase doesn't
     /// begin this turn.
     AddedCombatPhase,
+    /// "during [player]'s next untap step, as [they] untap [their] permanents": performed
+    /// once, during that player's next untap step, as their permanents untap (CR 502.3; no
+    /// player gets priority then, CR 502.4, so it isn't a triggered ability): Undiscovered
+    /// Paradise's rulings. See `next_turn::untap_step`.
+    UntapStep,
 }
 
 /// A phase or step an effect adds to a turn (CR 500.8–500.10).
@@ -4208,6 +4245,10 @@ pub enum GameRule {
     /// assigned to does so." (Camouflage, "this turn"): replaces the declaration of
     /// blockers (CR 509.1, 614.1) for every defending player.
     BlockersByRandomPiles,
+    /// "[Players] reveal each card they draw" (Booby Trap: "The chosen player reveals each
+    /// card they draw."): each card a matching player draws is revealed as it's drawn
+    /// (CR 121.1, 701.20a; see `kw/reveal_drawn.rs`).
+    RevealsDrawnCards(PlayerFilter),
     /// "Each [spell] that would cost less than N mana to cast costs N mana to cast"
     /// (Trinisphere): a minimum for the mana in the total cost of a matching spell (X
     /// counted as chosen), applied after every other cost increase and reduction with
@@ -4852,6 +4893,12 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
+    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
+    /// matching the filter (one that says the state), and doesn't trigger again for that
+    /// permanent while that ability is waiting to be put on the stack or is on the stack.
+    /// Event object = the permanent.
+    StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),
     /// "Whenever a player loses the game".
@@ -4983,6 +5030,11 @@ pub enum TriggerCond {
         who: PlayerRel,
         filter: Filter,
     },
+    /// "Whenever a mana ability of [filter] resolves" (CR 605.3b): a mana ability of a
+    /// matching object was activated and resolved, whether or not it produced mana (and
+    /// whatever its cost). Event object = that object, player = the player who activated
+    /// it, amount = the amount of mana it produced ("the amount of mana ~ produced").
+    ManaAbilityResolves(Filter),
     /// Keyword-provided and card-specific triggers implemented in code, by name.
     Custom(SmolStr),
 }
@@ -6016,10 +6068,14 @@ pub enum Effect {
         what: Sel,
         until: UntilEvent,
     },
-    /// "[Permanents] phase out until [event]" (CR 610.4).
+    /// "[Permanents] phase out until [event]" (CR 610.4). With `tapped`, they're tapped as
+    /// they phase in when the event happens ("Tap that creature as it phases in this way.",
+    /// Oubliette): they phase in tapped, without becoming tapped.
     PhaseOutUntil {
         what: Sel,
         until: UntilEvent,
+        #[serde(default)]
+        tapped: bool,
     },
     /// Performs `effect`, with `replacement` applying to the events it causes as a
     /// self-replacement effect (CR 614.15): "Counter target spell. If that spell is

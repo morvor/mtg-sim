@@ -1,4 +1,4 @@
-//! Minamo's Meddling (hand-written, `src/cards/minamos_meddling.rs`).
+//! Minamo's Meddling (formerly hand-written; compiled by `src/oracle/patterns/spliced_onto.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
