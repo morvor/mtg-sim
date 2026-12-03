@@ -41,6 +41,9 @@ fn without_you_control(f: &Filter) -> Filter {
 impl Renderer<'_> {
     /// [`Effect::Procedure`]'s wording.
     pub(crate) fn procedure_effect(&mut self, e: &Effect) -> Option<String> {
+        if let Some(s) = self.skips_each_instance(e) {
+            return Some(s);
+        }
         let Effect::Procedure(p) = e else {
             return None;
         };
@@ -150,11 +153,59 @@ impl Renderer<'_> {
             Procedure::SearchThenTheyName { .. } => {
                 "search that player's library for a card, then that player chooses a card name. If you searched for a creature card that doesn't have that name, you may put it onto the battlefield under your control. Then that player shuffles".into()
             }
+            Procedure::ReverseTurnOrder => "reverse the game's turn order".into(),
+            Procedure::HighestLifeTotalWins { tie_is_draw } => {
+                let mut s = "the player with the highest life total wins the game".to_string();
+                if *tie_is_draw {
+                    s.push_str(". If two or more players are tied for highest life total, the game is a draw");
+                }
+                s
+            }
+            Procedure::PlanarTopTwo => "look at the top two cards of your planar deck, put one on the bottom of your planar deck and the other on top".into(),
             Procedure::Redeal { first, then } => {
                 let a = type_list(first);
                 let b = type_list(then);
                 format!("each player shuffles all permanents they own into their library, then reveals that many cards from the top of their library. Each player puts all {a} cards revealed this way onto the battlefield, then does the same for {b} cards, then puts all cards revealed this way that weren't put onto the battlefield on the bottom of their library")
             }
         })
+    }
+
+    /// "that player chooses draw step, main phase, or combat phase. The player skips each
+    /// instance of the chosen step or phase this turn." (`skips_each_instance` options).
+    fn skips_each_instance(&mut self, e: &Effect) -> Option<String> {
+        let Effect::ChooseOne { who, options } = e else {
+            return None;
+        };
+        let mut words = Vec::new();
+        for (w, o) in options {
+            let Effect::AsPlayer { who: w2, effect } = o else {
+                return None;
+            };
+            let Effect::AddReplacement {
+                def,
+                duration: Duration::EndOfTurn,
+                uses: None,
+            } = effect.as_ref()
+            else {
+                return None;
+            };
+            if format!("{w2:?}") != format!("{who:?}")
+                || !matches!(
+                    def.event,
+                    ReplacementEvent::SkipStep {
+                        whose: PlayerRel::You,
+                        ..
+                    }
+                )
+            {
+                return None;
+            }
+            words.push(w.clone());
+        }
+        let p = self.player(who, Case::Subj);
+        let l = join_list(&words, "or");
+        Some(format!(
+            "{p} chooses {l}. The player skips each instance of the chosen step or phase this turn"
+        ))
     }
 }

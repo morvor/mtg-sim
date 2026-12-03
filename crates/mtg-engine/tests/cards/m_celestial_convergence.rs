@@ -1,4 +1,4 @@
-//! Celestial Convergence (hand-written, `src/cards/celestial_convergence.rs`).
+//! Celestial Convergence (compiled: `Procedure::HighestLifeTotalWins`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

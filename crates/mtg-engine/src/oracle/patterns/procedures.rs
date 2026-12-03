@@ -528,3 +528,156 @@ fn a_redeal(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
 }
 
 inventory::submit! { AbilityPattern { name: "procedures: each player shuffles their permanents into their library and puts revealed cards onto the battlefield", priority: 100, parse: a_redeal } }
+
+// ---------------------------------------------------------------------------------------
+// Game state and turn structure.
+// ---------------------------------------------------------------------------------------
+
+/// "reverse the game's turn order".
+fn p_reverse_turn_order(l: &str, _b: &mut Builder) -> Option<Effect> {
+    (end(l) == "reverse the game's turn order").then(|| proc(Procedure::ReverseTurnOrder))
+}
+
+inventory::submit! { EffectPattern { name: "procedures: reverse the game's turn order", priority: 100, parse: p_reverse_turn_order } }
+
+/// "the player with the highest life total wins the game" (with a tie, nobody: see the
+/// followup).
+fn p_highest_life_total_wins(l: &str, _b: &mut Builder) -> Option<Effect> {
+    (end(l) == "the player with the highest life total wins the game")
+        .then(|| proc(Procedure::HighestLifeTotalWins { tie_is_draw: false }))
+}
+
+inventory::submit! { EffectPattern { name: "procedures: the player with the highest life total wins the game", priority: 100, parse: p_highest_life_total_wins } }
+
+/// The procedure `e` is or ends with (behind conditions), mutably.
+fn last_procedure(e: &mut Effect) -> Option<&mut Procedure> {
+    match e {
+        Effect::Procedure(p) => Some(p),
+        Effect::If { then, .. } => last_procedure(then),
+        Effect::Seq(v) => v.last_mut().and_then(last_procedure),
+        _ => None,
+    }
+}
+
+/// "If two or more players are tied for highest life total, the game is a draw." after
+/// "[if ...,] the player with the highest life total wins the game": the alternative to
+/// that win, under the same condition (register
+/// `highest-life-total-tie-is-part-of-the-win`).
+fn f_tie_is_draw(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+    if end(s) != "if two or more players are tied for highest life total, the game is a draw" {
+        return false;
+    }
+    match last_procedure(prev) {
+        Some(Procedure::HighestLifeTotalWins { tie_is_draw }) if !*tie_is_draw => {
+            *tie_is_draw = true;
+            true
+        }
+        _ => false,
+    }
+}
+
+inventory::submit! { FollowupPattern { name: "procedures: if two or more players are tied for highest life total, the game is a draw", priority: 100, apply: f_tie_is_draw } }
+
+/// "look at the top two cards of your planar deck, put one on the bottom of your planar
+/// deck and the other on top[, then planeswalk]".
+fn p_planar_top_two(l: &str, _b: &mut Builder) -> Option<Effect> {
+    let l = end(l);
+    let rest = l.strip_prefix(
+        "look at the top two cards of your planar deck, put one on the bottom of your planar deck and the other on top",
+    )?;
+    let top = proc(Procedure::PlanarTopTwo);
+    match rest {
+        "" => Some(top),
+        ", then planeswalk" => Some(Effect::Seq(vec![
+            top,
+            Effect::KeywordAction {
+                action: KeywordAction::Planeswalk,
+                who: PlayerRef::You,
+                what: Sel::None,
+                n: Value::c(1),
+            },
+        ])),
+        _ => None,
+    }
+}
+
+inventory::submit! { EffectPattern { name: "procedures: look at the top two cards of your planar deck, put one on the bottom and the other on top", priority: 100, parse: p_planar_top_two } }
+
+/// The steps and phases "chooses draw step, main phase, or combat phase" lists.
+fn step_or_phase(w: &str) -> Option<StepKind> {
+    Some(match w {
+        "untap step" => StepKind::Untap,
+        "upkeep step" => StepKind::Upkeep,
+        "draw step" => StepKind::Draw,
+        "main phase" => StepKind::Main,
+        "combat phase" => StepKind::Combat,
+        "end step" => StepKind::End,
+        _ => return None,
+    })
+}
+
+/// "that player chooses draw step, main phase, or combat phase": a choice among steps
+/// and phases (what follows says what the choice does).
+fn p_choose_step_or_phase(l: &str, b: &mut Builder) -> Option<Effect> {
+    let list = end(l).strip_prefix("that player chooses ")?;
+    let (a, last) = list.rsplit_once(", or ")?;
+    let words: Vec<&str> = a.split(", ").chain(std::iter::once(last)).collect();
+    if words.iter().any(|w| step_or_phase(w).is_none()) {
+        return None;
+    }
+    Some(Effect::ChooseOne {
+        who: b.it_player.clone(),
+        options: words
+            .into_iter()
+            .map(|w| (w.to_string(), Effect::Noop))
+            .collect(),
+    })
+}
+
+inventory::submit! { EffectPattern { name: "procedures: that player chooses draw step, main phase, or combat phase", priority: 100, parse: p_choose_step_or_phase } }
+
+/// What a chosen option skips: each instance of that step or phase this turn, for the
+/// player (a one-shot "skip" replacement effect of theirs that isn't used up, CR 614.10).
+pub(crate) fn skips_each_instance(who: PlayerRef, step: StepKind) -> Effect {
+    Effect::AsPlayer {
+        who,
+        effect: Box::new(Effect::AddReplacement {
+            def: ReplacementDef {
+                event: ReplacementEvent::SkipStep {
+                    step,
+                    whose: PlayerRel::You,
+                },
+                action: ReplacementAction::Prevent,
+                self_replacement: false,
+                optional: false,
+            },
+            duration: Duration::EndOfTurn,
+            uses: None,
+        }),
+    }
+}
+
+/// "The player skips each instance of the chosen step or phase this turn." after "that
+/// player chooses [steps and phases]" (Fatespinner's ruling: also one added after the
+/// ability resolved).
+fn f_skips_each_instance(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+    if end(s) != "the player skips each instance of the chosen step or phase this turn" {
+        return false;
+    }
+    let Effect::ChooseOne { who, options } = prev else {
+        return false;
+    };
+    if options.iter().any(|(_, e)| !matches!(e, Effect::Noop)) {
+        return false;
+    }
+    let who = who.clone();
+    for (w, e) in options.iter_mut() {
+        let Some(step) = step_or_phase(w) else {
+            return false;
+        };
+        *e = skips_each_instance(who.clone(), step);
+    }
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "procedures: the player skips each instance of the chosen step or phase this turn", priority: 100, apply: f_skips_each_instance } }

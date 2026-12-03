@@ -3038,6 +3038,8 @@ pub enum ReplaceableAction {
     Explore,
     Connive,
     Learn,
+    /// Planeswalking (CR 701.31).
+    Planeswalk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

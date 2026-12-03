@@ -1,4 +1,4 @@
-//! Fatespinner (hand-written, `src/cards/fatespinner.rs`).
+//! Fatespinner (compiled: a choice of steps and phases skipped this turn, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

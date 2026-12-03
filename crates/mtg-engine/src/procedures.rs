@@ -120,6 +120,17 @@ pub enum Procedure {
         first: Vec<CardType>,
         then: Vec<CardType>,
     },
+    /// "Reverse the game's turn order.": play proceeds the other way around the table
+    /// ([`Game::seat_in_turn_order`]); seats don't move; reversing again restores the
+    /// original direction (Aeon Engine's rulings).
+    ReverseTurnOrder,
+    /// "the player with the highest life total wins the game", and with `tie_is_draw` "If
+    /// two or more players are tied for highest life total, the game is a draw." (CR
+    /// 104.2b, 104.4a). Without it, a tie wins nobody the game.
+    HighestLifeTotalWins { tie_is_draw: bool },
+    /// "look at the top two cards of your planar deck, put one on the bottom of your
+    /// planar deck and the other on top" (CR 901): with fewer than two cards, nothing.
+    PlanarTopTwo,
 }
 
 impl Procedure {
@@ -166,6 +177,23 @@ pub fn perform(g: &mut Game, p: &Procedure, ctx: &mut Ctx) {
             let c = ctx.clone();
             g.atomically(|g| redeal(g, first, then, &c));
         }
+        Procedure::ReverseTurnOrder => {
+            g.turn_order_reversed = !g.turn_order_reversed;
+            g.log(|g| {
+                format!(
+                    "Turn order reversed: play now proceeds to the {}",
+                    if g.turn_order_reversed {
+                        "right"
+                    } else {
+                        "left"
+                    }
+                )
+            });
+        }
+        Procedure::HighestLifeTotalWins { tie_is_draw } => {
+            highest_life_total_wins(g, *tie_is_draw, ctx)
+        }
+        Procedure::PlanarTopTwo => planar_top_two(g, ctx),
     }
 }
 
@@ -937,4 +965,50 @@ fn redeal(g: &mut Game, first: &[CardType], then: &[CardType], ctx: &Ctx) {
     for (p, cs) in &revealed {
         crate::library::put_on_bottom(g, *p, cs);
     }
+}
+
+fn highest_life_total_wins(g: &mut Game, tie_is_draw: bool, ctx: &Ctx) {
+    let players = g.players_in_game();
+    let Some(best) = players.iter().map(|p| g.player(*p).life).max() else {
+        return;
+    };
+    let top: Vec<PlayerId> = players
+        .into_iter()
+        .filter(|p| g.player(*p).life == best)
+        .collect();
+    if top.len() == 1 {
+        g.players_win(&top);
+    } else if tie_is_draw {
+        // CR 104.4a: the game is a draw.
+        g.game_is_a_draw(ctx.controller);
+    }
+}
+
+fn planar_top_two(g: &mut Game, ctx: &Ctx) {
+    let p = ctx.controller;
+    let top: Vec<ObjectId> = crate::planechase::planar_deck(g, p)
+        .into_iter()
+        .take(2)
+        .collect();
+    if top.len() < 2 {
+        return;
+    }
+    let ans = g.ask_objects(
+        p,
+        ctx.source,
+        "Put a card on the bottom of your planar deck",
+        top.clone(),
+        1,
+        1,
+    );
+    // Default: keep the top card on top.
+    let bottom = ans
+        .first()
+        .copied()
+        .filter(|o| top.contains(o))
+        .unwrap_or(top[1]);
+    // The planar deck is the face-down planar cards of the command zone, top first.
+    g.command.retain(|c| *c != bottom);
+    g.command.push(bottom);
+    g.dirty = true;
 }

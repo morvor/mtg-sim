@@ -3673,6 +3673,7 @@ impl Renderer<'_> {
                     K::Explore => ("explore", None),
                     K::Connive => ("connive", None),
                     K::Learn => ("learn", None),
+                    K::Planeswalk => ("planeswalk", None),
                 };
                 let w = match objects {
                     Some(f) => self.noun_det(f, Det::A),

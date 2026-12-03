@@ -1,4 +1,4 @@
-//! Time Vault (hand-written, `src/cards/time_vault.rs`): "If you would begin your turn
+//! Time Vault (compiled: a "skip that turn instead" replacement, `oracle/patterns/replacement_grammar_scopes.rs`): "If you would begin your turn
 //! while ~ is tapped, you may skip that turn instead. If you do, untap ~." (CR 614.10).
 
 use mtg_engine::testing::*;
