@@ -69,3 +69,56 @@ fn play_while_on_top(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
 }
 
 inventory::submit! { super::AbilityPattern { name: "until end of turn, for as long as that card remains on top of your library, you may play it", priority: 60, parse: play_while_on_top } }
+
+const YOURS_AND_LESSER: &str = "you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs.";
+const THOSE: &str = "you may play those cards without paying their mana costs.";
+
+/// "... exiles the top card of their library. Until end of turn, you may play the card you
+/// own exiled this way and each other card exiled this way with lesser mana value than it
+/// without paying their mana costs." (Triple Triad): the compiled "you may play those
+/// cards without paying their mana costs" for the cards exiled this way that you own or
+/// whose mana value is less than that of the one you own (X is 0 off the stack, CR
+/// 202.3e; Triple Triad's ruling).
+fn yours_and_lesser(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    let block = block.trim();
+    if block.contains('\n') {
+        return None;
+    }
+    let i = block.find(YOURS_AND_LESSER)?;
+    let plain = format!("{}{}{}", &block[..i], THOSE, &block[i + YOURS_AND_LESSER.len()..]);
+    let v = crate::oracle::parse_ability(&plain, ctx)?;
+    let [a] = v.as_slice() else {
+        return None;
+    };
+    let mut kind = a.kind.clone();
+    let body = match &mut kind {
+        AbilityKind::Activated(act) => &mut act.body,
+        AbilityKind::Triggered(t) => &mut t.body,
+        AbilityKind::Spell(s) => &mut s.body,
+        _ => return None,
+    };
+    let Effect::Seq(v) = &mut body.effect else {
+        return None;
+    };
+    let Some(Effect::WithPlayTerms { effect, .. }) = v.last_mut() else {
+        return None;
+    };
+    let Effect::GrantPlayPermission { what, free: true, .. } = effect.as_mut() else {
+        return None;
+    };
+    let exiled = what.clone();
+    if !matches!(exiled, Sel::Var(_)) {
+        return None;
+    }
+    let yours = Sel::Matching(Box::new(exiled.clone()), Filter::OwnedBy(PlayerRel::You));
+    *what = Sel::Matching(
+        Box::new(exiled),
+        Filter::Or(vec![
+            Filter::OwnedBy(PlayerRel::You),
+            Filter::ManaValue(Cmp::Lt, Box::new(Value::ManaValueOf(Box::new(yours)))),
+        ]),
+    );
+    Some(vec![AbilityDef::new(kind, block)])
+}
+
+inventory::submit! { super::AbilityPattern { name: "you may play the card you own exiled this way and each other card exiled this way with lesser mana value", priority: 60, parse: yours_and_lesser } }

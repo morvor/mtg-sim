@@ -1,4 +1,5 @@
-//! Triple Triad (hand-written, `src/cards/triple_triad.rs`).
+//! Triple Triad (compiled; was hand-written): free plays of the cards exiled this way that
+//! you own or with lesser mana value than yours.
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
