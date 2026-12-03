@@ -3219,10 +3219,11 @@ Bears (none); none bears on a survivor beyond what the tests cite. No new judgme
   filter; Ornithopter's spell is the only candidate, Sol Ring isn't; it fails with the
   implementer's version).
 - The report's pool counts were corrected: the implementer's probe counted 526 spell-target
-  slots the old function said allow no permanent, taking in 14 of cards out of scope (legal in
-  no format, Alchemy) and counting a card's identical slots once (Ghost-Lit Warder's two
-  abilities, Echo Mage's two level abilities, two of Insidious Will's modes); over the cards in
-  scope it's 515 of 544, and Aang's is still the only one whose answer the fix changes.
+  slots the old function said allow no permanent, taking in 14 slots of cards out of scope
+  (legal in no format, Alchemy) and counting a card's identical slots once (Ghost-Lit
+  Warder's two abilities, Echo Mage's two level abilities, two of Insidious Will's modes);
+  over the cards in scope it's 515 of 544, and Aang's is still the only one whose answer the
+  fix changes.
 - No judgment call: the "you may choose two" default was the engine's before the item (only
   its description is new), and it follows `default-yes-no`'s rule; the register text was moved
   out of the parenthetical about repeated modes, says the default takes the available modes in
