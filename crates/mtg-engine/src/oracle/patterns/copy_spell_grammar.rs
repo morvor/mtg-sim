@@ -120,7 +120,10 @@ fn spell_copy_exceptions(s: &str, b: &Builder) -> Option<Vec<Modification>> {
         s.to_string()
     };
     let (masked, quotes) = super::statics::mask_quotes(&s)?;
+    // A spell copy keeps no color of its own ("doesn't copy that creature's color" is for
+    // an object becoming a copy).
     super::tokens_copies_copy::copy_exceptions(&masked, &quotes, b.ctx)
+        .filter(|m| !m.iter().any(|m| matches!(m, Modification::KeepsOwnColor)))
 }
 
 fn copy_spell(l: &str, b: &mut Builder) -> Option<Effect> {

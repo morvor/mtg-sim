@@ -325,9 +325,7 @@ fn a_tap_to_save(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (tap, rest) = rest.split_once(" they control. for each creature tapped this way, that player chooses up to ")?;
     let (n, rest) = rest.split_once(' ')?;
     let (save, rest) = rest.split_once(". then destroy all ")?;
-    if rest != format!("{save} that weren't chosen this way by any player") {
-        return None;
-    }
+    let doomed = rest.strip_suffix(" that weren't chosen this way by any player")?;
     let (tap_f, true, "") = parse_object_phrase(tap)? else {
         return None;
     };
@@ -339,6 +337,13 @@ fn a_tap_to_save(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (save_f, _, "") = parse_object_phrase(save)? else {
         return None;
     };
+    // "up to one Forest ... destroy all Forests": the same permanents.
+    let (doomed_f, _, "") = parse_object_phrase(doomed)? else {
+        return None;
+    };
+    if format!("{save_f:?}") != format!("{doomed_f:?}") {
+        return None;
+    }
     let e = proc(Procedure::TapToSave {
         tap: tap_f,
         per: num(n)?,

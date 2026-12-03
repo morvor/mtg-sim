@@ -85,9 +85,11 @@ impl Renderer<'_> {
             }
             Procedure::TapToSave { tap, per, save } => {
                 let tap = self.noun(tap, Num::Many);
+                let num = if *per == 1 { Num::One } else { Num::Many };
+                let chosen = self.noun(save, num);
                 let save = self.noun(save, Num::Many);
                 let n = number_word(*per as i32);
-                format!("each player may tap any number of untapped {tap} they control. For each creature tapped this way, that player chooses up to {n} {save}. Then destroy all {save} that weren't chosen this way by any player")
+                format!("each player may tap any number of untapped {tap} they control. For each creature tapped this way, that player chooses up to {n} {chosen}. Then destroy all {save} that weren't chosen this way by any player")
             }
             Procedure::KeepOneOfEachColor { discard } => {
                 let d = self.noun(discard, Num::Many);
