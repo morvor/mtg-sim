@@ -67,6 +67,15 @@ pub struct TurnMarker {
     /// `skip::queue_extra_turn`).
     #[serde(default)]
     pub extra_actions: Vec<(Ctx, Effect)>,
+    /// Players who left the game whose turns would have begun as the marker passed over
+    /// them, or once their wait was over, before its holder's turn begins
+    /// (`departed_passed`, `departed_waits_over`).
+    #[serde(default)]
+    pub departed_begun: Vec<PlayerId>,
+    /// Players who left the game the marker passed over whose turns would still be waiting
+    /// to begin (CR 807.4d; `departed_waits_over`).
+    #[serde(default)]
+    pub departed_waiting: Vec<PlayerId>,
 }
 
 /// Grand Melee bookkeeping.
@@ -180,6 +189,8 @@ pub fn ensure(g: &mut Game) {
             then_normal_turn: false,
             ctx: None,
             extra_actions: vec![],
+            departed_begun: vec![],
+            departed_waiting: vec![],
         });
     }
     let turns = g.turn.number;
@@ -376,6 +387,7 @@ fn marker_on_right(g: &Game, i: usize, p: PlayerId) -> bool {
 /// Begins the turns of markers whose holders were waiting and may now begin
 /// (CR 807.4d, 807.4i). Leaves the current marker unchanged.
 fn start_waiting(g: &mut Game) {
+    departed_waits_over(g);
     let cur = gm(g).current;
     let n = gm(g).markers.len();
     for i in 0..n {
@@ -521,6 +533,10 @@ fn pass_marker(g: &mut Game, i: usize) {
             m.taking_turn = false;
             m.keep_for_extra = false;
         }
+        departed_passed(g, i, holder, next);
+        // The marker moved on: a departed player waiting with another marker may now
+        // begin (CR 807.4d).
+        departed_waits_over(g);
         if !can_begin(g, i) {
             return;
         }
@@ -533,6 +549,103 @@ fn pass_marker(g: &mut Game, i: usize) {
         begin_marker_turn(g, i, false);
         return;
     }
+}
+
+/// Marker `i` passed from `from` to `to` over players who left the game (CR 807.4c): had
+/// one of them been in the game, the marker would have come to them, and their turn would
+/// have begun (CR 800.4k) at once unless another marker's holder sat within the three seats
+/// to their left (CR 807.4d), which are `to`'s seat and the two after it. Their turns that
+/// could have begun now would have begun now (CR 800.4m: their "until your next turn"
+/// effects end; CR 800.4i), not as `to`'s turn begins, which may wait; the others would
+/// have waited until no other marker was within those seats (`departed_waits_over`), which
+/// is no later than `to`'s turn begins. Register
+/// `grand-melee-departed-turn-as-the-marker-passes`.
+fn departed_passed(g: &mut Game, i: usize, from: PlayerId, to: PlayerId) {
+    let passed = super::left_players_seated_between(g, from, to);
+    if passed.is_empty() {
+        return;
+    }
+    let (now, waiting): (Vec<PlayerId>, Vec<PlayerId>) = passed
+        .into_iter()
+        .partition(|q| departed_could_begin(g, i, *q));
+    gm_mut(g).markers[i].departed_waiting.extend(waiting);
+    departed_turns_begin(g, i, now, to);
+}
+
+/// Whether `q`, who left the game, could have begun a turn with marker `i`: no other
+/// marker's holder within the three seats to their left (CR 807.4d), counting the players
+/// still in the game.
+fn departed_could_begin(g: &Game, i: usize, q: PlayerId) -> bool {
+    (1..=3).all(|k| {
+        let s = seat_left(g, q, k);
+        !gm(g)
+            .markers
+            .iter()
+            .enumerate()
+            .any(|(j, m)| j != i && m.holder == s)
+    })
+}
+
+/// The turns of `qs`, players who left the game, would have begun with marker `i` (CR
+/// 800.4k, 800.4m), unless one would have been skipped: then it isn't their next turn
+/// (register `departed-players-next-turn`). Either way they aren't found again by seat as
+/// its holder's turn begins. Their phased-out permanents phase in during the untap step of
+/// `next`'s turn (CR 702.26n).
+fn departed_turns_begin(g: &mut Game, i: usize, qs: Vec<PlayerId>, next: PlayerId) {
+    if qs.is_empty() {
+        return;
+    }
+    let mut begun = Vec::new();
+    for q in qs {
+        if !crate::skip::consume_turn_skip(g, q) {
+            super::departed_players_turn_would_have_begun(g, q);
+            begun.push(q);
+        }
+        gm_mut(g).markers[i].departed_begun.push(q);
+    }
+    crate::kw::phasing::turns_would_have_begun(g, &begun, next);
+}
+
+/// The departed players waiting with a marker (`departed_passed`) whose wait is over: the
+/// other markers have moved on from the three seats to their left (CR 807.4d, "that player
+/// waits until the player four seats to their left takes the other turn marker").
+fn departed_waits_over(g: &mut Game) {
+    if !is_grand_melee(g) || !markers_set(g) {
+        return;
+    }
+    for i in 0..gm(g).markers.len() {
+        if gm(g).markers[i].departed_waiting.is_empty() {
+            continue;
+        }
+        let waiting = std::mem::take(&mut gm_mut(g).markers[i].departed_waiting);
+        let (now, still): (Vec<PlayerId>, Vec<PlayerId>) = waiting
+            .into_iter()
+            .partition(|q| departed_could_begin(g, i, *q));
+        gm_mut(g).markers[i].departed_waiting = still;
+        let holder = gm(g).markers[i].holder;
+        departed_turns_begin(g, i, now, holder);
+    }
+}
+
+/// As the current marker's holder begins their turn: the players who left the game whose
+/// turns already began (or were passed over) with the marker (`departed_turns_begin`), who
+/// aren't found again by seat, and those still waiting with it, whose turns would have
+/// begun no later than now.
+pub(crate) fn take_departed(g: &mut Game) -> (Vec<PlayerId>, Vec<PlayerId>) {
+    if !is_grand_melee(g) || !markers_set(g) {
+        return (Vec::new(), Vec::new());
+    }
+    let i = gm(g).current;
+    gm_mut(g)
+        .markers
+        .get_mut(i)
+        .map(|m| {
+            (
+                std::mem::take(&mut m.departed_begun),
+                std::mem::take(&mut m.departed_waiting),
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// Removes marker `i` (CR 807.4g); if it was designated for removal more than once, the

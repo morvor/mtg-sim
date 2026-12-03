@@ -41,16 +41,22 @@ fn players_last_turn(g: &Game, p: PlayerId) -> Option<usize> {
     g.past_turns.iter().rposition(|t| t.active.contains(&p))
 }
 
-/// [`players_last_turn`] as an effect can still find it ("during their last turn"): none
-/// for a player who has left the game once their next turn after leaving would have begun
-/// (CR 800.4i: "it can find the actions that were taken by a player who has left the game
-/// only until that player's next turn after leaving the game would have begun").
-fn last_turn_findable(g: &Game, p: PlayerId) -> Option<usize> {
-    if g.multiplayer
+/// Whether `p` has left the game and their next turn after leaving would have begun: what
+/// they did during their "last turn" can no longer be found (CR 800.4i: "it can find the
+/// actions that were taken by a player who has left the game only until that player's next
+/// turn after leaving the game would have begun").
+fn last_turn_gone(g: &Game, p: PlayerId) -> bool {
+    g.multiplayer
         .departed
         .get(&p)
         .is_some_and(|d| d.next_turn_would_have_begun)
-    {
+}
+
+/// [`players_last_turn`] as an effect can still find it ("during their last turn"): none
+/// for a player who has left the game once their next turn after leaving would have begun
+/// ([`last_turn_gone`]).
+fn last_turn_findable(g: &Game, p: PlayerId) -> Option<usize> {
+    if last_turn_gone(g, p) {
         return None;
     }
     players_last_turn(g, p)
@@ -113,6 +119,7 @@ pub fn window_events<'a>(g: &'a Game, w: &HistoryWindow, ctx: &Ctx) -> Vec<&'a E
                 .collect()
         }
         HistoryWindow::PlayersLastCombat(r) => player(r)
+            .filter(|p| !last_turn_gone(g, *p))
             .map(|p| players_last_combat(g, p))
             .unwrap_or_default(),
         HistoryWindow::SinceLastUpkeep(r) => {
