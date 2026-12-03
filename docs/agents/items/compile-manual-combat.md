@@ -152,10 +152,11 @@ Review (Dec 3):
   before the payment, tapped after it, including "tap rather than pay" ones), not a
   tapped permanent a cost used otherwise ("Remove two +1/+1 counters from a Soldier you
   control").
-- Arboria's "who put it there" is the zone change's player, the one the instruction has
-  put it there (Oath of Druids' "that player puts", Second Sunrise's "each player
-  returns", Show and Tell's "each player may put"; probed): the ruling's reading, not a
-  judgment call. Pygmy Hippo's "If you do" after "you may have defending player ..." is
+- Arboria's "who put it there" is the player the zone change records: who cast it,
+  played it (CR 305.1) or performed the instruction that put it there, whoever controls
+  that instruction (Oath of Druids' "that player puts", Second Sunrise's "each player
+  returns", Show and Tell's "each player may put"; probed, Oath of Druids tested): the
+  ruling's reading, not a judgment call. Pygmy Hippo's "If you do" after "you may have defending player ..." is
   true when you choose to, whatever was lost (CR 118.12), so the delayed mana ability is
   created for 0 mana too: the rule's reading.
 - Blocks made by Camouflage's piles and by the exchanges of blocks are judged creature

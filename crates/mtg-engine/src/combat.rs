@@ -3341,7 +3341,8 @@ fn assign_among(
         recipients.push(Entity::Player(dp));
     }
     recipients.extend(creatures.iter().map(|c| Entity::Object(*c)));
-    if recipients.is_empty() {
+    // (Undivided, the damage goes to one creature: there must be one.)
+    if recipients.is_empty() || (!divided && creatures.is_empty()) {
         return None;
     }
     let chooser = crate::kw::combat_damage_assigner(g, id).unwrap_or(g.obj(id).controller);

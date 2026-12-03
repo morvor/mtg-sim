@@ -50,6 +50,7 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 20 cards, every-card report target/every-card-partial.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results)
 - 7 cards, every-card report target/every-card-cmc-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results)
 - 18 cards, every-card report target/every-card-partial.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-combat)
+- 18 cards, every-card report target/every-card-combat-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-combat's review)
 
 ## Regenerating
 
