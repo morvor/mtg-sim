@@ -2618,13 +2618,14 @@ attachment subtype it has (a land creature such as Dryad Arbor can be both equip
 fortified); the 704.5m check asks `legal_aura_attachment` (the Aura rules alone), so an Aura
 illegal as an Aura goes to the graveyard (704.5m), and one legal as an Aura but not as an
 Equipment becomes unattached (704.5n), then goes to the graveyard as an unattached Aura
-(704.5m) on the next check. Not a judgment call: 701.3a and 704.5n read the same for an object
-with one subtype or several, and Bludgeon Brawl's ruling ("If you try to attach the Aura
-Equipment to a creature it can't legally be attached to, it remains where it is.") already
-holds an Aura Equipment to its Aura rules; no ruling of Bludgeon Brawl, Mycosynth Lattice, Wild
-Growth, Curse of the Pierced Heart, Holy Strength, Darksteel Garrison or Dryad Arbor says
-otherwise. Regression tests (`tests/cr/r704_005n_several_attachment_subtypes.rs`, both fail
-without the fix): `an_aura_equipment_on_a_land_or_a_player_becomes_unattached_then_goes_to_the_graveyard`
+(704.5m) on the next check. The implementer called this no judgment call (701.3a and 704.5n
+read the same for an object with one subtype or several, and Bludgeon Brawl's ruling, "If you
+try to attach the Aura Equipment to a creature it can't legally be attached to, it remains
+where it is.", holds an Aura Equipment to its Aura rules); the review registered the order of
+704.5n and 704.5m, with the entry rules and 704.5n's scope, as the provisional
+`aura-equipment-legal-as-each-subtype` (below). Regression tests
+(`tests/cr/r704_005n_several_attachment_subtypes.rs`, both fail without the fix):
+`an_aura_equipment_on_a_land_or_a_player_becomes_unattached_then_goes_to_the_graveyard`
 (Holy Strength on a creature stays, with both bonuses) and
 `a_fortification_that_is_also_an_equipment_attaches_only_to_a_land_creature` (Darksteel
 Garrison under Bludgeon Brawl falls off its Forest, equipping Grizzly Bears and fortifying a
@@ -2636,3 +2637,56 @@ Lattice's rulings), an Aura or Equipment Song of the Dryads makes a land, Clues 
 Equipment (Armed with Proof), and bestowed Auras (their own state-based action) are all tested
 already; an Equipment attached to a player becomes unattached (`legal_attachment` allows only
 Auras on players).
+
+**Review** (the reviewer of `mutation-2` for sba.rs):
+
+- The survivor's equivalence holds at `5ec4cd1` and at the fixed commit (the expression is
+  unchanged, at `301:50` after the fix). cargo-mutants replaces the operator's text, so the
+  mutant compiles as `!(is_aura || (is_equipment && is_fortification))` (`&&` binds tighter):
+  it differs only for a permanent that isn't an Aura and is exactly one of Equipment and
+  Fortification, which reaches the last `else if` only as a creature or a battle. The counts
+  above match `target/mutants/sba/` (16 caught, 1 missed) and `sba-rerun/` (1 missed); the
+  file had 168 mutants at `5ec4cd1` (`cargo mutants --list`), so shard 1/10 is mutants 1, 11,
+  ..., 161.
+- Both regression tests fail with the fix reverted (`attach.rs` and `sba.rs` as at `5ec4cd1`:
+  Wild Growth and the Curse stay attached; Darksteel Garrison equips Grizzly Bears).
+- Two problems in the fix, not counted as engine bugs (the implementer's unlanded code), both
+  from `can_attach` now judging every subtype. (1) An Aura Equipment could enter the
+  battlefield only attached to something legal as both: under Mycosynth Lattice and Bludgeon
+  Brawl, Replenish left Wild Growth and Curse of the Pierced Heart in the graveyard, Show and
+  Tell left Wild Growth in hand, and an effect putting Wild Growth onto the battlefield
+  attached to a Forest left it where it was. Before the fix it entered by the Aura rules, as
+  CR 303.4f ("a legal object or player according to the Aura’s enchant ability and any other
+  applicable effects") and 303.4i ("can’t legally enchant", which 301.5e names for an
+  Equipment that's also an Aura) say. Entry now asks `attach::can_enchant` (the Aura rules
+  alone; `aura_entry_hosts`, `entry_attachment`): the Aura Equipment enters, then becomes
+  unattached and goes to the graveyard. (2) Animate Dead under Lattice and Brawl, an Aura
+  Equipment attached to a creature card in a graveyard, was unattached by the new 704.5n
+  branch (`legal_attachment` refuses an Equipment off the battlefield) and put into the
+  graveyard before its ability returned the creature. 704.5n is about "an illegal permanent
+  or ... a player", so that branch now unattaches only from a permanent or a player; Animate
+  Dead returns the Bears and attaches to them (-1/-0 and +2/+0).
+- Register: the reading is a judgment call (no rule or ruling addresses an Aura Equipment
+  attached to something it can't equip, and a judge could read 701.3a as making the land or
+  player illegal for 704.5m too, putting it into the graveyard by the first check), now the
+  provisional `aura-equipment-legal-as-each-subtype`, with the entry rules and 704.5n's scope.
+  Every ruling of Bludgeon Brawl, Mycosynth Lattice, Encroaching Mycosynth, Animate Dead,
+  Replenish, Wild Growth, Danitha, Benalia's Hope, Darksteel Garrison and Dan Lewis was read
+  (Holy Strength and Curse of the Pierced Heart have none); the nearest the CR comes, 303.4d's
+  Aura that's also a creature ("becomes unattached, then is put into its owner’s graveyard"),
+  and Mycosynth Lattice's 2009-10-01 ruling agree with the order chosen.
+- Review tests (same file): `an_aura_equipment_enters_by_the_aura_rules_then_becomes_unattached`
+  (Replenish, and a move attached to a Forest, with Darksteel Garrison entering unattached by
+  301.5e) and `an_aura_equipment_attached_to_a_card_in_a_graveyard_stays_attached` (Animate
+  Dead). Each fails with its change reverted (the entry change whole and for a named host
+  alone, the 704.5n scope); with the other reading (the Aura Equipment put into the
+  graveyard by the first check) the implementer's first test and the entry test fail.
+- Checked, no regression: the other callers of `can_attach` and `legal_attachment` (the attach
+  primitive behind equip, fortify and "attach" effects, `attach_each`, `attach_choice`, bestow's
+  state-based action; Retether, Takklemaggot, Storm Herald and aura swap judge cards in hand or
+  graveyards, which Bludgeon Brawl doesn't make Equipment, and their entry then goes through
+  `entry_attachment`); equip targets "target creature you control", and an equip it can't
+  complete does nothing as it resolves (CR 701.3b). Noted, not changed: Show and Tell offers an
+  Aura with nothing it could enchant (its choice is a stored selection, which `only_enterable`
+  doesn't filter); the card then stays in hand (CR 303.4g), and none of Show and Tell's rulings
+  forbids the choice (Thieves' Auction's does, for its own card).

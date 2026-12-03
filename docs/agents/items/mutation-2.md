@@ -157,8 +157,14 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   player (Curse of the Pierced Heart), and Darksteel Garrison made an Equipment could equip a
   creature that isn't a land; `legal_attachment` now checks each subtype, and an Aura legal
   only as an Aura becomes unattached (704.5n) before going to the graveyard. Two regression
-  tests (`tests/cr/r704_005n_several_attachment_subtypes.rs`); no register entry (701.3a reads
-  the same for one subtype or several). Report: docs/MUTATION.md, "sba.rs (fresh sample)".
+  tests (`tests/cr/r704_005n_several_attachment_subtypes.rs`). Review: two problems in the fix
+  (not counted: an Aura Equipment could enter only where legal as both, so under Lattice and
+  Brawl Replenish left Wild Growth in the graveyard, where CR 303.4f/303.4i judge it as an
+  Aura, now `attach::can_enchant`; Animate Dead attached to a card in a graveyard was
+  unattached by 704.5n, which is about permanents and players) and two review tests; the
+  reading registered as the provisional `aura-equipment-legal-as-each-subtype` (a judge could
+  put the Aura Equipment into the graveyard by the first check). Report: docs/MUTATION.md,
+  "sba.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
   (`SAMPLE_SHARD=1`): turn, eval, stack, resolve, actions, layers, casting, combat and
   `multiplayer/range.rs`.
