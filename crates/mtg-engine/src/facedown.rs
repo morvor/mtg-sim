@@ -382,6 +382,8 @@ pub fn turn_face_up_by(g: &mut Game, id: ObjectId, by: PlayerId) -> bool {
         }
         for (uid, mut ctx, e) in effects {
             applied.push(uid);
+            // The structure log: this replacement applied (`mtg-tools verified`).
+            crate::structure::record_replacement(g, id, uid);
             let before = g.effects.len();
             g.exec(&e, &mut ctx);
             crate::layers::as_enters_copiable(g, id, before);
