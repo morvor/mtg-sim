@@ -30,6 +30,11 @@ impl Renderer<'_> {
                 parts.push("{Q}".into());
             }
         }
+        // "Exile ~ and artifacts you control named Eye of Vecna and Hand of Vecna".
+        if let Some(s) = self.self_and_named(c) {
+            parts.push(s);
+            return parts.join(", ");
+        }
         // "Remove three quest counters from ~ and sacrifice it": a later cost names the
         // object again as "it".
         let mut named_self = false;

@@ -8546,6 +8546,14 @@ impl Renderer<'_> {
         for a in &spec.abilities {
             match &a.kind {
                 AbilityKind::Keyword(k) => kws.push(self.keyword_lower(k)),
+                // "all triggered abilities of the exiled cards"
+                // (`patterns/token_abilities_of_exiled.rs`).
+                _ if crate::oracle::patterns::token_abilities_of_exiled::is_abilities_of_exiled(
+                    a,
+                ) =>
+                {
+                    kws.push("all triggered abilities of the exiled cards".into())
+                }
                 // The characteristic-defining ability the changeling keyword implies.
                 _ if changeling && super::is_changeling_cda(a) => {}
                 _ => {

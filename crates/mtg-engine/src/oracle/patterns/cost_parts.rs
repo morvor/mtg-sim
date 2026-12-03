@@ -545,6 +545,9 @@ pub fn parse_compound(p: &str) -> Option<Vec<CostPart>> {
     if !matches!(verb, "sacrifice" | "exile") {
         return None;
     }
+    if let Some(v) = self_and_one_of_each_name(verb, rest) {
+        return Some(v);
+    }
     let items = and_list(rest)?;
     let mut out = Vec::new();
     for it in items {
@@ -556,6 +559,41 @@ pub fn parse_compound(p: &str) -> Option<Vec<CostPart>> {
     // "Sacrifice ~ and a creature you control": ~ is paid for first so it isn't chosen
     // again.
     out.sort_by_key(|c| !matches!(c, CostPart::SacrificeSelf | CostPart::ExileSelf));
+    Some(out)
+}
+
+/// "Exile ~ and artifacts you control named Eye of Vecna and Hand of Vecna" (The Book of
+/// Vile Darkness): the source and one object with each name (a plural noun with names
+/// joined by "and" is one object of each name).
+fn self_and_one_of_each_name(verb: &str, rest: &str) -> Option<Vec<CostPart>> {
+    let r = rest.strip_prefix("~ and ")?;
+    let (noun, names) = r.split_once(" named ")?;
+    let (f, plural, tail) = crate::oracle::phrases::parse_object_phrase(noun)?;
+    if !plural || !end(tail).is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = names.split(" and ").map(str::trim).collect();
+    if names.len() < 2 || names.iter().any(|n| n.is_empty() || n.contains(',')) {
+        return None;
+    }
+    let mut out = vec![match verb {
+        "exile" => CostPart::ExileSelf,
+        _ => CostPart::SacrificeSelf,
+    }];
+    for n in names {
+        let filter = Filter::and(vec![f.clone(), Filter::Named(n.into())]);
+        out.push(match verb {
+            "exile" => CostPart::Exile {
+                filter,
+                zone: ZoneKind::Battlefield,
+                count: Value::Const(1),
+            },
+            _ => CostPart::Sacrifice {
+                filter,
+                count: Value::Const(1),
+            },
+        });
+    }
     Some(out)
 }
 

@@ -23,6 +23,7 @@ pub mod compare;
 mod condition_terms;
 mod copy_exceptions;
 mod cost_amounts;
+mod cost_named_set;
 mod cost_paid_copies;
 mod costs;
 mod counter_replacements;

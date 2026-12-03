@@ -52,3 +52,30 @@ fn characteristics_of_the_last_card_exiled_with_it() {
     )
     .is_err());
 }
+
+#[test]
+fn self_and_one_object_of_each_name_as_a_cost() {
+    let a = compile(
+        "Sacrifice ~ and creatures you control named Grizzly Bears and Hill Giant: Draw a card.",
+        "Artifact",
+    )
+    .expect("compiles");
+    let s = format!("{a:?}");
+    assert!(s.contains("SacrificeSelf") && s.matches("Named").count() == 2, "{s}");
+}
+
+#[test]
+fn token_with_the_triggered_abilities_of_the_cards_the_cost_exiled() {
+    let a = compile(
+        "{T}, Exile ~ and artifacts you control named Alpha and Beta: Create a 4/4 black Horror creature token with flying and all triggered abilities of the exiled cards.",
+        "Artifact",
+    )
+    .expect("compiles");
+    assert!(format!("{a:?}").contains("AddAbilitiesOf"));
+    // Without a cost that exiled them, "the exiled cards" has no referent here.
+    assert!(compile(
+        "{T}: Create a 4/4 black Horror creature token with flying and all triggered abilities of the exiled cards.",
+        "Artifact",
+    )
+    .is_err());
+}

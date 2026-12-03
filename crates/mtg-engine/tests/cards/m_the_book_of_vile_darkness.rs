@@ -1,4 +1,5 @@
-//! The Book of Vile Darkness (hand-written, `src/cards/the_book_of_vile_darkness.rs`).
+//! The Book of Vile Darkness (formerly hand-written; compiled by
+//! `src/oracle/patterns/token_abilities_of_exiled.rs` and `cost_parts.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
