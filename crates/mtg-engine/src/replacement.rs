@@ -1863,6 +1863,15 @@ impl Game {
         batch.as_ref().is_some_and(|v| v.contains(&id))
     }
 
+    /// Regenerates `obj` (CR 701.19a): all damage removed, tapped, removed from combat.
+    pub(crate) fn regenerate_now(&mut self, obj: ObjectId) {
+        let o = &mut self.objects[obj.0 as usize];
+        o.damage = 0;
+        o.deathtouch_damage = false;
+        self.tap(obj);
+        crate::combat::remove_from_combat(self, obj);
+    }
+
     fn apply_replacement(
         &mut self,
         cand: &Candidate,
@@ -2423,13 +2432,13 @@ impl Game {
             }
             (ReplacementAction::Prevent, _) => vec![],
             (ReplacementAction::Regenerate, ReplEvent::Destroy { obj, .. }) => {
-                // CR 701.19a: remove all damage, tap it, remove it from combat.
+                // CR 701.19a: remove all damage, tap it, remove it from combat (during a
+                // state-based action check, with the check's other actions: `check_sbas`).
                 self.history.regenerated.push(obj);
-                let o = &mut self.objects[obj.0 as usize];
-                o.damage = 0;
-                o.deathtouch_damage = false;
-                self.tap(obj);
-                crate::combat::remove_from_combat(self, obj);
+                match self.zones.sba_regenerated.as_mut() {
+                    Some(v) => v.push(obj),
+                    None => self.regenerate_now(obj),
+                }
                 if let Some(id) = cand.instance {
                     self.replacements.retain(|r| r.id != id);
                     // "When it regenerates this way, ...": the shield's rider, about the

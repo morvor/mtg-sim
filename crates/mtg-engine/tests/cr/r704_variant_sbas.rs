@@ -224,3 +224,41 @@ fn the_planar_controller_planeswalks_away_from_a_phenomenon_after_its_ability() 
     assert_eq!(face_up_names(&t), vec!["The Fourth Sphere"]);
     assert_eq!(t.stack_len(), 0);
 }
+
+/// GI19: the planar controller planeswalks away from a phenomenon with the check's other
+/// state-based actions (CR 704.3, a single event): a creature dying in that check has its
+/// last known information from before the new plane's effects ("All creatures get +2/+2.",
+/// Krosa), so it dies a 2/2 (and doesn't survive as a 4/4 with 2 damage).
+#[test]
+fn a_creature_dying_as_the_phenomenon_is_left_has_its_power_from_before() {
+    cr!("704.3", "704.6f", "704.5g");
+    use crate::r107_planechase::{add_planar_deck, face_up_names, planechase_game, roll};
+    use mtg_engine::planechase::{self, PlanarFace};
+    supported("Mutual Epiphany");
+    supported("Krosa");
+    let mut t = planechase_game(2, false);
+    add_planar_deck(&mut t, P0, &["Goldmeadow", "Mutual Epiphany", "Krosa"]);
+    planechase::set_starting_plane(&mut t.g);
+    let ledger = crate::r105_util::card_from_text(
+        "Power Ledger",
+        "{0}",
+        "Enchantment",
+        None,
+        "Whenever a creature you control dies, you gain life equal to its power.",
+    );
+    t.custom(P0, ledger, mtg_engine::object::Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    roll(&mut t, P0, PlanarFace::Planeswalker);
+    t.resolve();
+    assert_eq!(face_up_names(&t), vec!["Mutual Epiphany"]);
+    // The phenomenon's ability resolves; then the Bears is dealt lethal damage and the
+    // next check both destroys it and planeswalks.
+    t.g.settle();
+    t.g.resolve_top();
+    t.g.objects[bears.0 as usize].damage = 2;
+    t.g.settle();
+    t.resolve_all();
+    assert_eq!(face_up_names(&t), vec!["Krosa"]);
+    assert!(!t.on_battlefield(bears));
+    assert_eq!(t.life(P0), 22);
+}

@@ -69,7 +69,9 @@ impl KeywordRules for SpaceSculptor {
         &[KeywordKind::SpaceSculptor]
     }
 
-    fn state_based_actions(&self, g: &mut Game) -> bool {
+    // CR 704.5u, performed after the check's zone changes: a creature leaving in the same
+    // check gets no sector designation first (CR 704.3: a single event).
+    fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
         if !sculptor_on_battlefield(g) {
             // CR 702.158b: a permanent keeps its sector designation only until no player
             // controls a permanent with space sculptor or an ability whose source has it.

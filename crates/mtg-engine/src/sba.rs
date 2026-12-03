@@ -391,15 +391,16 @@ impl Game {
             }
         }
 
-        // 704.5aa: start your engines!
+        // 704.5aa: start your engines! The speed is set with the check's other actions,
+        // after its zone changes, so a permanent leaving in the same check keeps its last
+        // known information from before (CR 704.3: "a single event").
+        let mut speed_starts: Vec<PlayerId> = Vec::new();
         for &id in &perms {
             let o = self.obj(id);
             if o.has_keyword(KeywordKind::StartYourEngines) {
                 let p = o.controller;
-                if self.player(p).speed.is_none() {
-                    self.players[p.idx()].speed = Some(1);
-                    // Effects that use the speed apply anew (CR 611.3a).
-                    self.dirty = true;
+                if self.player(p).speed.is_none() && !speed_starts.contains(&p) {
+                    speed_starts.push(p);
                     performed = true;
                 }
             }
@@ -422,8 +423,9 @@ impl Game {
         }
         self.commander_moved_since_last_sba.clear();
 
-        // 704.6e/f: archenemy and planechase.
-        performed |= crate::variants::variant_sbas(self);
+        // 704.6e/f: archenemy and planechase, performed with the check's zone changes,
+        // after them (below): a permanent leaving in the same check keeps its last known
+        // information from before a new plane's effects (CR 704.3: a single event).
 
         // --- Perform everything simultaneously ---------------------------------
         to_graveyard.sort();
@@ -441,6 +443,8 @@ impl Game {
             || !sacrifice.is_empty()
             || !commander_moves.is_empty();
         if !any {
+            start_speeds(self, &speed_starts);
+            performed |= crate::variants::variant_sbas(self);
             return crate::kw::state_based_actions_after_moves(self) || performed;
         }
 
@@ -465,6 +469,11 @@ impl Game {
                 source: None,
             });
         }
+        // What replacement effects do instead of destroying a permanent (regenerating it,
+        // CR 701.19) happens with the check's zone changes, after them, so the permanents
+        // leaving keep their last known information from before (CR 704.3).
+        let mut instead: Vec<ReplEvent> = Vec::new();
+        let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
         for id in &to_destroy {
             // Lethal damage destroys it: no spell or ability does (CR 701.8b, 704.5g–h).
             for e in self.replace(ReplEvent::Destroy {
@@ -485,10 +494,12 @@ impl Game {
                             source: None,
                         });
                     }
-                    other => self.execute_repl_event(other),
+                    other => instead.push(other),
                 }
             }
         }
+        let regenerated = std::mem::replace(&mut self.zones.sba_regenerated, outer_regenerated)
+            .unwrap_or_default();
         for id in &sacrifice {
             let owner = self.obj(*id).owner;
             let ctl = self.obj(*id).controller;
@@ -563,6 +574,16 @@ impl Game {
                 }
             }
         }
+        for e in instead {
+            self.execute_repl_event(e);
+        }
+        for id in regenerated {
+            if self.is_live(id) {
+                self.regenerate_now(id);
+            }
+        }
+        start_speeds(self, &speed_starts);
+        crate::variants::variant_sbas(self);
         // Unattaching and removing counters happen at the same time as the zone changes
         // above. They're done afterward so that the last known information of a
         // permanent that left is from before any of these actions (CR 704.8); a
@@ -628,5 +649,15 @@ impl Game {
                 Some(StackKind::Triggered { source, ability }) if *source == id && which(ability)
             )
         })
+    }
+}
+
+/// CR 704.5aa: the players' speed becomes 1; effects that use it apply anew (CR 611.3a).
+fn start_speeds(g: &mut Game, players: &[PlayerId]) {
+    for p in players {
+        if g.player(*p).speed.is_none() {
+            g.players[p.idx()].speed = Some(1);
+            g.dirty = true;
+        }
     }
 }

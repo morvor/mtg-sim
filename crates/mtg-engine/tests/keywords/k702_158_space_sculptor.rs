@@ -263,3 +263,25 @@ fn a_creature_is_never_in_more_than_one_sector() {
     assert!(assigners(&t, from).is_empty());
     assert_eq!(sector(&t, theirs).as_deref(), Some("beta"));
 }
+
+/// GI19: a creature that dies in the same state-based action check that would give it a
+/// sector designation gets none (the check's actions are one event, CR 704.3): its
+/// controller isn't asked to choose one for it.
+#[test]
+fn a_creature_dying_in_the_check_isnt_given_a_sector() {
+    cr!("704.3", "704.5u", "704.5g");
+    assert_supported(BELEREN);
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.settle();
+    t.g.objects[bears.0 as usize].damage = 2;
+    let from = t.asked().len();
+    choose(&mut t, P1, 1);
+    t.battlefield(P0, BELEREN);
+    t.settle();
+    assert!(!t.on_battlefield(bears));
+    // Only the Giant was given a sector (and Space Beleren itself isn't a creature).
+    assert_eq!(assigners(&t, from), vec![P1]);
+    assert_eq!(sector(&t, giant).as_deref(), Some("beta"));
+}
