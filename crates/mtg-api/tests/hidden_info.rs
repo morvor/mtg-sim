@@ -890,7 +890,7 @@ fn emissary_of_grudges_chosen_opponent_is_secret_until_revealed() {
 
 #[test]
 fn every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library() {
-    cr!("401.4");
+    cr!("401.2");
     ruling!(
         "Tolarian Contempt",
         "Every player gets to know whether a card is going to the top or bottom of any library."
@@ -933,6 +933,17 @@ fn every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library() 
             feed.contains("was put on the bottom of P1's library"),
             "{feed}"
         );
+    }
+    // Nobody, its owner included, is given the card's id in the library (CR 401.2: players
+    // can't look at the cards in a library), which would let them follow it there.
+    for viewer in [P0, P1, P2] {
+        let views = describe_events(&t.g, Some(viewer), &events);
+        let at: Vec<_> = views
+            .iter()
+            .filter(|e| e.kind == "library_position")
+            .collect();
+        assert_eq!(at.len(), 1, "{views:?}");
+        assert!(at[0].objects.is_empty(), "{:?}", at[0]);
     }
 }
 

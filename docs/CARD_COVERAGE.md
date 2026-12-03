@@ -47,6 +47,7 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 32673 cards, every-card report target/every-card.tsv written 2026-11-20
 - 32 cards, every-card report target/every-card-review.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results)
 - 1748 cards, every-card report target/every-card-partial.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results)
+- 27 cards, every-card report target/every-card-gf1-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results)
 
 ## Regenerating
 

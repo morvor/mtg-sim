@@ -1065,7 +1065,9 @@ they wait for the user, not for a fix (their tests pin today's behavior).
   (`a_phyrexian_symbol_may_be_paid_with_mana_of_any_type_or_still_with_life`,
   `a_hybrid_phyrexian_symbol_may_be_paid_with_mana_of_any_type`), `tests/cr/r601_cast_permissions.rs`
   (`a_phyrexian_symbol_is_paid_with_mana_of_any_type_or_2_life_under_such_a_permission`); register
-  `one-spell-spend-permission` updated.
+  `one-spell-spend-permission` updated. Review (`4882f11`): the hybrid test also pins the way announced
+  for {G/W/P} (2 life, or mana of any type), and the announcement of 2 life is matched in the
+  announcement's numbering when a colored reduction drops announcements.
 - **A per-player required target that must differ from another required target** (no card; work
   item ruling-conflicts-7's "Remaining gaps", Nov 12): `stack::required_slots` leaves per-player
   slots out of the check that a spell's required targets can be chosen together (CR 601.2c: "... The
@@ -1267,6 +1269,15 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   the instruction's creation (`Game::replace_later_token_kind`, as `replace_later_entering_counters`
   for GI03); doubling, "that many" more and effects changing the tokens still apply to each kind. Test:
   `tests/rulings/for_each_one_event.rs` (`clone_legions_copies_of_different_creatures_are_one_creation`).
+  Review (`4882f11`): only the adders that could apply to the first kind were left out, so one that
+  couldn't (Stridehangar Automaton's "If one or more artifact tokens would be created ...", the first
+  copy not an artifact) added a Thopter to each later kind; now those that could apply to any earlier
+  kind, or to what it became (Peregrin Took's Food is an artifact token), are left out. Test:
+  `clone_legions_copies_get_one_thopter_from_stridehangar_whichever_kind_is_first`. Still open: several
+  kinds named in one create instruction ("Create a 1/1 green Snake creature token, a 2/2 green Wolf
+  creature token, and a 3/3 green Elephant creature token.", Bestial Menace) compile to one
+  `CreateToken` each, separate creations entering one after another (with Peregrin Took, three Foods):
+  listed for gaps-fixes-2.
 - **GI09. Sacred Boon compiles one delayed trigger per point of damage prevented.** Oracle: "At the beginning of the
   next end step, put a +0/+1 counter on that creature for each 1 damage prevented this way." One delayed triggered
   ability puts all the counters (one event); the compiled form makes one delayed trigger per point, each putting one
@@ -1289,6 +1300,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   counters. Before, a card with only hexproof from black gave a full hexproof counter. Test:
   `tests/rulings/kathril_hexproof_variants.rs`. Not done: Indominus Rex, Alpha's "The same is true for
   ... hexproof ..." (an "enters with" replacement) still gives one hexproof counter for any variant.
+  Review (`4882f11`): "Hexproof from each color" (Breaker of Creation, five abilities) gave no counter,
+  its variants unnamed; now a counter for each color (test
+  `hexproof_from_each_color_is_a_variant_for_each_color`).
 - **GI11. Henzie "Toolbox" Torre: a modal double-faced card's back face can't be cast with the blitz Henzie grants.**
   Ruling (2022-04-29): "If the back face of a modal double-faced card is a creature with mana value 4 or greater, you
   may cast it using the blitz ability granted by Henzie." A spell is cast with one `CastMethod`, and the back face is
@@ -1307,6 +1321,17 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   describes to every player ("a hidden card was put on the bottom of P1's library"), naming the card
   only to those who could see it. Test: `crates/mtg-api/tests/hidden_info.rs`
   (`every_player_is_told_whether_a_card_goes_to_the_top_or_bottom_of_a_library`).
+  Review (`73dc382`): two more problems with the card. (1) Its per-player targets were moved by one
+  `ChooseOne` of the first target's owner, so a second opponent never chose and their creature went
+  where the first chose (ruling, 2023-05-12: "Each affected creature's owner chooses whether to put it
+  on the top or bottom of their library."); it compiles now as Aetherspouts' "For each attacking
+  creature, its owner puts it ..." (each owner chooses for each creature, then one simultaneous move).
+  Tests: `tests/rulings/tolarian_contempt_each_owner_chooses.rs`. (2) The feed listed the events of one
+  simultaneous move in the order the cards were put into the library, so other players learned how an
+  owner arranged several cards put into the same position (CR 401.4; ruling: "other players don't get
+  to know the relative order of those cards"); within a batch, mtg-api now lists those arrivals by their
+  previous ids (`events::hide_arranged_library_order`). Test:
+  `the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden`.
 - **GI13. C1's `FirstTimeEachTurn` form** (mutation-2/triggers half 1, "Latent, not fixed"): "the first time [A] or
   [one or more B] ... each turn" wraps the `AnyOf` whole, so its batched alternative never triggers (CR 603.2c). No
   card. Open.
@@ -1380,7 +1405,10 @@ In this order (supported cards first; each needs a regression test citing its ru
    mutants that run is measuring).
 
 Done by gaps-fixes-1 (Dec 2): steps 0–3 (North Star `8fef869`, GI06's leftover `e33fb2f`, GI09 `7c2a8dc`, GI07
-and GI08 `a79e9cc`, GI10 `42338b8`, GI11 `701176b`, GI12 `199697d`; marked on the entries above).
+and GI08 `a79e9cc`, GI10 `42338b8`, GI11 `701176b`, GI12 `199697d`; marked on the entries above). Its review
+(`4882f11`, `73dc382`): GI08's adders over every kind, GI10's "hexproof from each color", North Star's announced
+way, and on GI12's card Tolarian Contempt each owner's choice and the feed's order of cards put into one library
+position (marked on the entries above).
 
 ### Left for gaps-fixes-2 (gaps-fixes-1, Dec 2)
 
@@ -1394,12 +1422,23 @@ and GI08 `a79e9cc`, GI10 `42338b8`, GI11 `701176b`, GI12 `199697d`; marked on th
 2. Found by gaps-fixes-1: Indominus Rex, Alpha's "It enters with a flying counter on it if a card discarded this way has
    flying. The same is true for ... hexproof ..." gives one hexproof counter for any hexproof variant (Kathril's ruling
    on variants applies by analogy; Indominus Rex's rulings, 2023-11-10, say only "one of each kind of counter"): the
-   variant counters exist now (GI10), its "enters with" replacement doesn't use them.
+   variant counters exist now (GI10), its "enters with" replacement doesn't use them. A reading by analogy, so it needs
+   a register entry (provisional: no ruling of Indominus Rex's speaks of variants). Repro (review): discarding Knight of
+   Grace (hexproof from black) and Gladecover Scout (hexproof) gives a first strike and a hexproof counter (two cards
+   drawn); by Kathril's ruling, a hexproof counter and a hexproof from black counter too (three).
 3. Found by gaps-fixes-1: a permission to spend mana as though it were mana of any type (North Star, `pay_with_any_mana`)
    turns a colored symbol into generic mana, so "For each {B} in a cost, you may pay 2 life rather than pay that mana"
    (K'rrik, Son of Yawgmoth) no longer applies to that symbol, though CR 609.4b says the permission "doesn't change
-   that cost". No test covers the pair.
+   that cost". No test covers the pair. Not caused by gaps-fixes-1 (its review checked: the colored-to-generic
+   conversion is older than `PhyrexianAny`). Repro: K'rrik, North Star's permission used for Doom Blade with one
+   Mountain: the cast fails, though the Mountain pays {1} and 2 life could pay {B}.
 4. Step 5 (the cleanup list below), after the triggers.rs half-2 mutation run.
+5. Found by gaps-fixes-1's review: a create instruction naming several kinds of tokens ("Create a 1/1 green Snake
+   creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token.", Bestial Menace)
+   compiles to one `CreateToken` each, so the kinds are separate creations that enter one after another (with
+   Peregrin Took, three Foods); one instruction's tokens are one creation under the decided
+   `for-each-tokens-counters-life-one-event`, and they enter at the same time (CR 608.2f). Needs the instruction
+   compiled as one creation of several kinds (`create_tokens_together`, as Clone Legion's copies are since GI08).
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
