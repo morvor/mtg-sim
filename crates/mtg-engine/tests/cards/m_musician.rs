@@ -1,4 +1,4 @@
-//! Musician (hand-written, `src/cards/musician.rs`): a creature gains "At the beginning
+//! Musician (formerly hand-written; compiled by `src/oracle/patterns/has_quoted_ability.rs`).
 //! of your upkeep, destroy this creature unless you pay {1} for each music counter on it"
 //! only if it doesn't already have it.
 

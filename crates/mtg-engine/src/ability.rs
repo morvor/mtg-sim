@@ -1759,6 +1759,12 @@ pub enum Filter {
     /// of their mana abilities (CR 106.7): "lands that player controls that could produce
     /// any type of mana that land could produce" (Mana Web).
     CouldProduceManaTypeOf(Box<Sel>),
+    /// Has an ability with exactly this (normalized) text: "If it doesn't have \"At the
+    /// beginning of your upkeep, destroy ~ unless you pay {1} for each music counter on
+    /// it,\" it gains that ability." (Musician). Abilities with the same words are the same
+    /// ability for this purpose, wherever they came from (its rulings: a creature gains it
+    /// only once however many Musicians target it).
+    HasAbilityText(SmolStr),
     HasKeyword(KeywordKind),
     HasCounter(Option<CounterKind>),
     /// The number of counters of a kind (of all kinds: None) on it compared with a value

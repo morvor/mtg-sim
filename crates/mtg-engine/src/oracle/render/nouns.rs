@@ -937,6 +937,9 @@ impl Renderer<'_> {
                     "that could produce any type of mana {s} could produce"
                 ));
             }
+            // "with \"[ability]\"" (Musician's condition is worded by
+            // `render/triggers_memory.rs`).
+            Filter::HasAbilityText(t) => np.with.push(format!("\"{t}\"")),
             Filter::HasKeyword(k) => np.with.push(self.keyword_kind_word(*k)),
             Filter::HasCounter(k) => np.with_on.push(match k {
                 Some(k) => counter_name(k),

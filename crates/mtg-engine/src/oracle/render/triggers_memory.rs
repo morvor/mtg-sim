@@ -30,6 +30,37 @@ impl Renderer<'_> {
         None
     }
 
+    /// The instruction, if it's one this module words.
+    pub(crate) fn triggers_memory_effect(&mut self, e: &Effect) -> Option<String> {
+        // "If it doesn't have \"[ability],\" it gains that ability."
+        // (`oracle/patterns/has_quoted_ability.rs`).
+        if let Effect::If {
+            cond: Condition::Not(c),
+            then,
+            otherwise,
+        } = e
+        {
+            if let (
+                Condition::SelMatches(it, Filter::HasAbilityText(_)),
+                Effect::Modify { what, mods, .. },
+                Effect::Noop,
+            ) = (c.as_ref(), then.as_ref(), otherwise.as_ref())
+            {
+                if let [Modification::AddAbility(a)] = mods.as_slice() {
+                    if format!("{it:?}") == format!("{what:?}") {
+                        let w = self.sel(it, super::players::Case::Subj);
+                        let q = self.nested_ability(a);
+                        let q = q.trim_end_matches('.');
+                        return Some(format!(
+                            "if {w} doesn't have \"{q},\" {w} gains that ability"
+                        ));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// The condition, if it's one this module words.
     pub(crate) fn triggers_memory_condition(&mut self, c: &Condition) -> Option<String> {
         let key = format!("{c:?}");

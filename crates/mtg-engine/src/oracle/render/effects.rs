@@ -509,6 +509,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_effect(e) {
             return s;
         }
+        if let Some(s) = self.triggers_memory_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;

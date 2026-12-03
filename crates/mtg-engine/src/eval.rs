@@ -990,6 +990,7 @@ impl Game {
                         .iter()
                         .any(|t| types.contains(t))
             }
+            Filter::HasAbilityText(t) => c.abilities.iter().any(|a| a.text == t.as_str()),
             Filter::HasKeyword(k) => c.has_keyword(*k),
             Filter::HasCounter(k) => match k {
                 Some(k) => o.counter(k) > 0,
