@@ -1533,7 +1533,8 @@ counters (`0dd088e`).
    `ManaSymbol::AnyType` (keeping its colors), {C} the new `ManaSymbol::AnyTypeColorless`, never generic mana: delve and
    improvise can't pay them, convoke pays a colored one only with a creature of one of its colors (an unpaid one stays
    in the cost rather than turning generic). Test `tests/cr/r609_004b_spend_permission_keeps_the_cost.rs` (North Star
-   with Treasure Cruise, Reverse Engineer and Stoke the Flames).
+   with Treasure Cruise, Reverse Engineer and Stoke the Flames). Also (`c9d713c`): a cost's {C} that mana of any type
+   may pay still counts as {C} for "Spend this mana only to ... pay a cost that contains {C}" (Cultivator Drone).
 
 Also fixed by gaps-fixes-3 (from its brief, Dec 3):
 - turn.rs mutation-sample leftovers (`7c772b3`): a departed player's "last turn" (and "last combat") information can't
