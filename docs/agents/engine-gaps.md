@@ -1561,7 +1561,10 @@ card sets it up).
 ### Readings (for register-sweep-2, not registered here)
 
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
-Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card).
+Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
+the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
+(both provisional; with P1's Vorinclex doubling the tribute part, the part does change the total: 4 counters where
+the controller choosing the part could have 5).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
   permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
@@ -1590,6 +1593,40 @@ Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card
   Monstrous Raider halving one part): the first part, its controller's (`Game::replace_later_entering_counters`;
   recorded in `entering-counter-modifiers-after-enters-with`, the user's accepted deviation); with effects that add or
   double, every choice gives the same total. No rule or ruling covers it.
+
+### Handed over by register-sweep-3 (Dec 3)
+
+Work item register-sweep-3 read every "Remaining", "Left", "Not done", "Not pursued", "Noted", "deviation",
+"approximation", "reading" and "equivalent" passage written since Dec 2 18:00 (report:
+docs/agents/reports/register-sweep-3.md). It fixed the two plain bugs it found that were small (CR 800.4i: a departed
+player's "last turn" was found after their next turn would have begun, Avenge, `2886e0c`, which also settles that part
+of gaps-fixes-3's brief, step 2; CR 702.29c: Abandoned Sarcophagus's "it wasn't cycled" counted a discard for any
+ability of the card, latent, `61f6753`) and the pool payment's disagreement with the payment planner under Celestial
+Dawn (latent, `2886e0c`; register `only-as-colorless-before-other-spend-permissions`). Every other plain bug the
+passages name was already on a list: gaps-fixes-2's brief (Lifeline, Wonderscape Sage, the loop fingerprint, Krenko's
+Buzzcrusher, Squirrel-Whackers, Liesa, Island Sanctuary, Show and Tell, K'rrik, Bestial Menace, GI13–GI23), item
+`if-you-do-replaced-action` (held for the user) and compile-manual-triggers-memory-2 (Lagrella, the Magpie's "this
+way", whose ruling of 2022-04-29 limits it to the cards returning because Lagrella left: "This way" refers to cards
+entering the battlefield as a result of Lagrella leaving the battlefield.). gaps-fixes-2, landed during the item, fixed
+most of its list; what it left (Lifeline, the loop fingerprint's remaining ids, Krenko's Buzzcrusher for the user, the
+latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed players and delve under a
+spend-as-any-type permission on gaps-fixes-3's brief. New here:
+
+- **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
+  in a swept passage; now the provisional `modified-event-caused-only-by-a-resolving-spell-or-ability`, with Kalitas,
+  Traitor of Ghet and Hero of Bretagard, and Lich's Mirror, read the same way): "Whenever a spell or ability causes a
+  player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
+  spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
+  `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
+  replaced (`event_causes.rs`; Felidar Umbra's ruling of 2024-06-07: "Instead, the spell or ability will destroy the
+  Aura"). So a Darksteel Colossus milled by Glimpse the Unthinkable and shuffled in triggers Psychogenic Probe, but
+  one sacrificed as a cost (Ashnod's Altar) or put into a graveyard by a state-based action doesn't, though its own
+  static ability makes the shuffle (CR 609.1: "Static abilities may create one or more continuous effects."; Cosi's
+  Trickster's ruling of 2009-10-01 speaks of a player "instructed to do so by a spell or ability that specifically
+  contains the word “shuffle” in its text"). Probed (Dec 3): 20 life after the cost, 18 after Glimpse. Not a plain
+  bug: Felidar Umbra's ruling (2024-06-07, "Umbra armor doesn't destroy the Aura; rather, it changes the effects of
+  the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
+  Altar's cost.
 
 ### Cleanup (dead code named by mutation reports)
 

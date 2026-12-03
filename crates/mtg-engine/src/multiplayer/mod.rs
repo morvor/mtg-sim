@@ -38,6 +38,10 @@ pub struct DepartedPlayer {
     pub hand: usize,
     pub library: usize,
     pub graveyard: usize,
+    /// Their next turn after leaving would have begun: what they did during their "last
+    /// turn" can no longer be found (CR 800.4i; `history_query::last_turn_findable`).
+    #[serde(default)]
+    pub next_turn_would_have_begun: bool,
 }
 
 /// The number of cards in a player's hand, library or graveyard: for a player who has
@@ -141,6 +145,9 @@ pub(crate) fn departed_extra_turn_would_have_begun(g: &mut Game, p: PlayerId) ->
 fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
     end_at_departed_players_turn(g, q);
     g.expire_until_next_turn(q);
+    if let Some(d) = g.multiplayer.departed.get_mut(&q) {
+        d.next_turn_would_have_begun = true;
+    }
 }
 
 /// CR 800.4m: the effects of a player who left the game that last until a specific point
@@ -205,6 +212,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         hand: zone_size(g, p, ZoneKind::Hand),
         library: zone_size(g, p, ZoneKind::Library),
         graveyard: zone_size(g, p, ZoneKind::Graveyard),
+        next_turn_would_have_begun: false,
     };
     g.multiplayer.departed.insert(p, info);
     // Objects owned by the player leave the game — except in the ante zone (CR 800.4n).
