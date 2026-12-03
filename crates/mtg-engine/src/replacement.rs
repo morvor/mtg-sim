@@ -446,37 +446,42 @@ impl Game {
 
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
     /// player ("For each creature target player controls, create a token that's a copy of
-    /// that creature.", Clone Legion), when `earlier` is the creation of an earlier kind:
-    /// the tokens are one creation (register `for-each-tokens-counters-life-one-event`;
-    /// engine-gaps GI08), but the pipeline's creation event carries one kind, so each kind
-    /// is replaced on its own. An effect that adds a fixed number of tokens to the creation
-    /// ("those tokens plus an additional Food token", Peregrin Took; "that many plus one")
-    /// gets one opportunity for all of them (CR 614.5): one that could apply to `earlier`
-    /// doesn't apply to this kind again. Effects whose result for the whole creation is
-    /// their result for each kind together (doubling, "that many" more, changing what the
-    /// tokens are) still apply to each kind.
+    /// that creature.", Clone Legion), when `earlier` are the creation events of the earlier
+    /// kinds and the events they became: the tokens are one creation (register
+    /// `for-each-tokens-counters-life-one-event`; engine-gaps GI08), but the pipeline's
+    /// creation event carries one kind, so each kind is replaced on its own. An effect that
+    /// adds a fixed number of tokens to the creation ("those tokens plus an additional Food
+    /// token", Peregrin Took; "If one or more artifact tokens would be created ..., those
+    /// tokens plus an additional 1/1 colorless Thopter ...", Stridehangar Automaton; "that
+    /// many plus one") gets one opportunity for all of them (CR 614.5): one that could
+    /// apply to an earlier kind, or to what an earlier kind became (the Food Peregrin Took
+    /// added is an artifact token), doesn't apply to this kind again. Effects whose result
+    /// for the whole creation is their result for each kind together (doubling, "that
+    /// many" more, changing what the tokens are) still apply to each kind.
     pub(crate) fn replace_later_token_kind(
         &mut self,
         ev: ReplEvent,
-        earlier: &ReplEvent,
+        earlier: &[ReplEvent],
     ) -> Vec<ReplEvent> {
         let mut applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
         if self.dirty {
             self.recompute();
         }
-        let adders: Vec<ReplKey> = self
-            .replacement_candidates(earlier, &applied, CandScope::All)
-            .into_iter()
-            .filter(|c| match &c.def.action {
-                ReplacementAction::Add(v) => !matches!(v, Value::EventAmount),
-                ReplacementAction::PlusTokens { count, .. } => {
-                    !format!("{count:?}").contains("EventAmount")
-                }
-                _ => false,
-            })
-            .map(|c| c.key)
-            .collect();
-        applied.extend(adders);
+        for e in earlier {
+            let adders: Vec<ReplKey> = self
+                .replacement_candidates(e, &applied, CandScope::All)
+                .into_iter()
+                .filter(|c| match &c.def.action {
+                    ReplacementAction::Add(v) => !matches!(v, Value::EventAmount),
+                    ReplacementAction::PlusTokens { count, .. } => {
+                        !format!("{count:?}").contains("EventAmount")
+                    }
+                    _ => false,
+                })
+                .map(|c| c.key)
+                .collect();
+            applied.extend(adders);
+        }
         self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
     }
 

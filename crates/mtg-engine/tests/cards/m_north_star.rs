@@ -199,4 +199,24 @@ fn a_hybrid_phyrexian_symbol_may_be_paid_with_mana_of_any_type() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Ajani, Sleeper Agent").len(), 1);
     assert_eq!(t.life(P0), 1);
+
+    // The way announced for {G/W/P} as Ajani was cast (CR 601.2b) still holds under the
+    // permission: announced 2 life (the fourth option, after "either way", {G} and {W}),
+    // P0 pays 2 life though four red mana could pay the whole cost; announced {W}, mana of
+    // any type pays it.
+    for (way, life, untapped) in [(3, 18, 1), (2, 20, 0)] {
+        let mut t = activated(4);
+        let ajani = t.hand(P0, "Ajani, Sleeper Agent");
+        t.answer(P0, DecisionKind::Option, Answer::Index(way));
+        t.answer_yes(P0, true);
+        t.cast(P0, ajani).go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Ajani, Sleeper Agent").len(), 1);
+        assert_eq!(t.life(P0), life, "announced way {way}");
+        let mountains =
+            t.g.permanents()
+                .filter(|o| o.chars.name == "Mountain" && !o.tapped)
+                .count();
+        assert_eq!(mountains, untapped, "announced way {way}");
+    }
 }

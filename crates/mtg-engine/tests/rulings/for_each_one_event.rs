@@ -303,7 +303,12 @@ fn tempt_with_bunnies_your_rabbits_for_each_opponent_who_does_are_one_creation()
             .iter()
             .filter(|o| {
                 t.g.obj(**o).controller == p
-                    && t.g.obj(**o).chars.subtypes.iter().any(|s| s.as_str() == "Rabbit")
+                    && t.g
+                        .obj(**o)
+                        .chars
+                        .subtypes
+                        .iter()
+                        .any(|s| s.as_str() == "Rabbit")
             })
             .count()
     };
@@ -345,4 +350,53 @@ fn clone_legions_copies_of_different_creatures_are_one_creation() {
     assert_eq!(mine("Grizzly Bears"), 1, "{}", t.dump_log());
     assert_eq!(mine("Hill Giant"), 1);
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn clone_legions_copies_get_one_thopter_from_stridehangar_whichever_kind_is_first() {
+    // Stridehangar Automaton: "If one or more artifact tokens would be created under your
+    // control, those tokens plus an additional 1/1 colorless Thopter artifact creature
+    // token with flying are created instead." Clone Legion copies P1's Grizzly Bears (not
+    // an artifact: the effect can't apply to that kind), Memnite and Phyrexian Walker (two
+    // kinds it can apply to): one creation, so one Thopter (engine-gaps GI08; before the
+    // review of gaps-fixes-1 each later kind it could apply to got a Thopter).
+    cr!("608.2f", "614.1a", "614.5", "707.2");
+    interp!("for-each-tokens-counters-life-one-event");
+    supported("Clone Legion");
+    supported("Stridehangar Automaton");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Stridehangar Automaton");
+    t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P1, "Memnite");
+    t.battlefield(P1, "Phyrexian Walker");
+    t.lands(P0, "Island", 9);
+    let s = t.hand(P0, "Clone Legion");
+    t.cast(P0, s).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    let tokens = |name: &str| {
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token() && o.chars.name == name)
+            .count()
+    };
+    assert_eq!(tokens("Grizzly Bears"), 1, "{}", t.dump_log());
+    assert_eq!(tokens("Memnite"), 1);
+    assert_eq!(tokens("Phyrexian Walker"), 1);
+    assert_eq!(with_subtype(&t, P0, "Thopter").len(), 1, "{}", t.dump_log());
+
+    // With Peregrin Took too ("those tokens plus an additional Food token"): applied to
+    // the Bears first, its Food is an artifact token, so Stridehangar Automaton applies to
+    // that kind's creation, and to none of the later kinds: one Food, one Thopter.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Stridehangar Automaton");
+    t.battlefield(P0, "Peregrin Took");
+    t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P1, "Memnite");
+    t.lands(P0, "Island", 9);
+    let s = t.hand(P0, "Clone Legion");
+    t.cast(P0, s).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+    assert_eq!(with_subtype(&t, P0, "Thopter").len(), 1, "{}", t.dump_log());
 }

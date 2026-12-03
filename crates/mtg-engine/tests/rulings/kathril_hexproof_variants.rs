@@ -67,3 +67,29 @@ fn a_hexproof_from_counter_protects_only_from_its_quality() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
 }
+
+#[test]
+fn hexproof_from_each_color_is_a_variant_for_each_color() {
+    cr!("122.1b", "702.11d");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "If cards in your graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and hexproof from black), a counter of each variant kind will be put onto a creature."
+    );
+    // Breaker of Creation's "Hexproof from each color" is five hexproof abilities (as
+    // "protection from each color", CR 702.16h), so it has five variants: a counter of
+    // each (before the review of gaps-fixes-1, none, as its variants couldn't be named).
+    let mut t = TestGame::new(2);
+    t.graveyard(P0, "Breaker of Creation");
+    let k = t.enter(P0, "Kathril, Aspect Warper");
+    t.resolve_all();
+    for c in ["white", "blue", "black", "red", "green"] {
+        assert_eq!(
+            t.counters(k, &format!("hexproof from {c}")),
+            1,
+            "{c}: {}",
+            t.dump_log()
+        );
+    }
+    assert_eq!(t.counters(k, "hexproof"), 0);
+    assert_eq!(t.counters(k, "+1/+1"), 5);
+}

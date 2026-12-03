@@ -389,10 +389,16 @@ pub fn choose_payment_ways_for(
         .filter(|s| matches!(payment_options(**s), Some((_, true))))
         .count();
     if ways.len() > phyrexian_left {
-        let life_pick = mana.symbols.iter().find_map(|s| match payment_options(*s) {
-            Some((o, true)) => Some(o.len() + 1),
-            _ => None,
-        });
+        // The option announcing 2 life, as the announcement numbered it (for the original
+        // symbol, before a permission made it `PhyrexianAny`).
+        let life_pick = mana
+            .symbols
+            .iter()
+            .find_map(|s| match (payment_options(*s), s) {
+                (Some(_), ManaSymbol::PhyrexianAny(_, Some(_))) => Some(3),
+                (Some((o, true)), _) => Some(o.len() + 1),
+                _ => None,
+            });
         let mut extra = ways.len() - phyrexian_left;
         ways.retain(|w| {
             if extra > 0 && Some(*w) != life_pick {

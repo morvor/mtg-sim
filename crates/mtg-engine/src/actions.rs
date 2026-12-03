@@ -2408,8 +2408,10 @@ impl Game {
         // The same tokens for the same player are one creation (one "for each"
         // instruction's tokens: `for_each_events`); so are different tokens (token copies
         // of several objects), which the pipeline replaces kind by kind, the effects that
-        // add a number of tokens once (`Game::replace_later_token_kind`).
-        let mut first_kinds: Vec<(PlayerId, Option<ObjectId>, usize, ReplEvent)> = Vec::new();
+        // add a number of tokens once (`Game::replace_later_token_kind`): the creation
+        // events of the earlier kinds of each creation, and what they became.
+        type CreationKey = (PlayerId, Option<ObjectId>, usize);
+        let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
@@ -2428,17 +2430,27 @@ impl Game {
                 count,
                 source,
             };
-            let earlier = first_kinds
-                .iter()
-                .find(|(p, s, g, _)| *p == controller && *s == source && *g == group)
-                .map(|(_, _, _, e)| e.clone());
-            let replaced = match earlier {
-                Some(earlier) => self.replace_later_token_kind(ev, &earlier),
+            let key: CreationKey = (controller, source, group);
+            let k = match earlier_kinds.iter().position(|(c, _)| *c == key) {
+                Some(k) => k,
                 None => {
-                    first_kinds.push((controller, source, group, ev.clone()));
-                    self.replace(ev)
+                    earlier_kinds.push((key, Vec::new()));
+                    earlier_kinds.len() - 1
                 }
             };
+            let replaced = if earlier_kinds[k].1.is_empty() {
+                self.replace(ev.clone())
+            } else {
+                let earlier = earlier_kinds[k].1.clone();
+                self.replace_later_token_kind(ev.clone(), &earlier)
+            };
+            earlier_kinds[k].1.push(ev);
+            earlier_kinds[k].1.extend(
+                replaced
+                    .iter()
+                    .filter(|e| matches!(e, ReplEvent::CreateTokens { .. }))
+                    .cloned(),
+            );
             for e in replaced {
                 match e {
                     ReplEvent::CreateTokens {

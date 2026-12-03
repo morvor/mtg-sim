@@ -1873,6 +1873,10 @@ pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
     ] {
         candidates.extend(rest.split(sep).map(str::to_string));
     }
+    // "Hexproof from each color" (Breaker of Creation) is five abilities, one for each
+    // color (as "protection from each color", CR 702.16h): each one's quality is a color
+    // its text doesn't name.
+    candidates.extend(["white", "blue", "black", "red", "green"].map(str::to_string));
     candidates.into_iter().find_map(|c| {
         let name = format!("{base} from {}", c.trim());
         let k = keyword_counter(&name)?;
