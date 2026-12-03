@@ -1,4 +1,4 @@
-//! Homura, Human Ascendant (hand-written, `src/cards/homura_human_ascendant.rs`).
+//! Homura, Human Ascendant (formerly hand-written; compiled by `src/oracle/patterns/return_flipped.rs`).
 
 use mtg_engine::object::FaceState;
 use mtg_engine::testing::*;

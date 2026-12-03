@@ -38,6 +38,8 @@ pub(crate) struct PreparedDestination {
     counters: Vec<(CounterKind, u32)>,
     face_down: bool,
     transformed: bool,
+    /// Enters flipped (CR 710.2).
+    flipped: bool,
     /// Enters attacking: each object's controller chooses what it attacks (CR 508.4).
     attacking: bool,
     with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
@@ -115,6 +117,7 @@ impl Game {
             counters,
             face_down: to.face_down,
             transformed: to.transformed,
+            flipped: to.flipped,
             attacking: to.attacking,
             with_mods,
             attach_to,
@@ -234,6 +237,9 @@ impl PreparedDestination {
             etb.arranged_by = self.arranged_by;
         }
         etb.transformed |= self.transformed;
+        if self.flipped && battlefield {
+            etb.face = Some(crate::object::FaceState::Flipped);
+        }
         if attack.is_some() {
             etb.attacking = attack;
         }

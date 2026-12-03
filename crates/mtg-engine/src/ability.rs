@@ -781,6 +781,11 @@ pub struct Destination {
     pub attacking: bool,
     /// Battlefield: enters transformed (back face up).
     pub transformed: bool,
+    /// Battlefield: a flip card enters flipped (CR 710.2: with its alternative
+    /// characteristics from the start): "return it to the battlefield flipped" (Homura,
+    /// Human Ascendant).
+    #[serde(default)]
+    pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
@@ -814,6 +819,7 @@ impl Destination {
             face_down: false,
             attacking: false,
             transformed: false,
+            flipped: false,
             with_counters: vec![],
             with_mods: vec![],
             attached_to: None,

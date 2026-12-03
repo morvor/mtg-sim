@@ -7590,6 +7590,9 @@ impl Renderer<'_> {
             if to.transformed {
                 s.push_str(" transformed");
             }
+            if to.flipped {
+                s.push_str(" flipped");
+            }
             // CR 110.2a: an object put onto the battlefield enters under the control of
             // the player putting it there; cards still say "under your control" when the
             // object isn't theirs, and "under its owner's control" when it goes back.
