@@ -99,9 +99,9 @@ with the reason.
   replaces with those abilities as the token is created (copiable values, CR 111.3; the Book's 2021-07-23
   rulings). "The exiled cards" includes the source when "Exile ~" is part of the cost (`COST_MOVED_SELF` in
   exile), as the hand-written version did (its test counts the Book's own trigger).
-- **Duplicant**: "the last creature card exiled with it" is the last of the linked cards (in the order they
-  were exiled, `Sel::Last` over `Sel::Linked`), not the latest timestamp; the two agree except for cards
-  exiled simultaneously, where the link order is the move order.
+- **Duplicant**: "the last creature card exiled with it" is `Sel::Last` over `Sel::Linked`, which now lists the
+  linked cards in timestamp order (`eval.rs`; CR 613.7d, 712.21b: the cards of a melded permanent exiled in the
+  order its controller chose; `tests/cr/r712_examples.rs`).
 - **Curse of Leeches**: "attach it to a player" is `Effect::Attach { to: Sel::Players(EachPlayer) }`;
   `attach::choose_recipient` asks the controller only when more than one player is legal (register
   `attach-as-it-transforms-to-a-legal-player`, code reference updated).

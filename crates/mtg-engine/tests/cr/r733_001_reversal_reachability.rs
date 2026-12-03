@@ -291,6 +291,8 @@ fn sel_in_library(s: &Sel) -> bool {
         | Sel::TopOfGraveyard(_)
         | Sel::LinkedNoted
         | Sel::LinkedNotedLastKnown
+        // A card noted in a graveyard (Magar of the Magic Strings).
+        | Sel::NotedCard
         // Cards spliced onto a spell: in a hand (revealed, CR 702.47a).
         | Sel::SplicedOnto(_) => false,
     }
