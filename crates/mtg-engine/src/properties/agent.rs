@@ -161,9 +161,10 @@ pub fn full_text(g: &Game) -> String {
 /// goes (a delayed trigger as it triggers, a Clue's ability as it's investigated), so two
 /// runs of the same game in one process number them differently; they're compared up to
 /// renaming, like objects. Renamed: `uid: N` and `ability: N` fields, and map keys that
-/// are ability ids (`activations_this_turn: {N: 1}`). Also renamed: `key: N` fields, which
-/// identify a replacement effect by a mix of its object and ability ids, links of
-/// abilities effects give (`link: N` from 0x8000 on) and mana riders' ids.
+/// are ability ids (`activations_this_turn: {N: 1}`, listed in the order of the new
+/// names). Also renamed: `key: N` fields, which identify a replacement effect by a mix of
+/// its object and ability ids, links of abilities effects give (`link: N` from 0x8000 on)
+/// and mana riders' ids.
 pub fn rename_uids(s: &str) -> String {
     use regex::Regex;
     use std::collections::HashMap;
@@ -177,8 +178,10 @@ pub fn rename_uids(s: &str) -> String {
         Regex::new(r"\b(uid|ability|ability_uid|key): (\d+)|(ObjectId\(\d+\)), (\d+)\)").unwrap()
     });
     let key = KEY.get_or_init(|| {
-        Regex::new(r"\b(activations_this_turn|activations|triggers_this_turn): \{([^}]*)\}")
-            .unwrap()
+        Regex::new(
+            r"\b(activations_this_turn|activations|triggers_this_turn|triggers_ever): \{([^}]*)\}",
+        )
+        .unwrap()
     });
     let mut names: HashMap<String, usize> = HashMap::new();
     let num = |c: &regex::Captures| c.get(2).or(c.get(4)).unwrap().as_str().to_string();
@@ -194,32 +197,40 @@ pub fn rename_uids(s: &str) -> String {
         }
     });
     // The maps keyed by ability ids (`activations_this_turn`, `activations`,
-    // `triggers_this_turn`), whose keys may carry flags in the high bits (see
-    // `triggers::turn_keys`): the ability id is renamed, the flags kept.
+    // `triggers_this_turn`, `triggers_ever`), whose keys may carry flags in the high bits
+    // (see `triggers::turn_keys`): the ability id is renamed, the flags kept, and the
+    // entries listed in the order of the new names. The maps list them in the order of the
+    // ids, which can differ between two runs: an ability created during the first run and
+    // cached for every later game keeps its id in the second run, where abilities the game
+    // created before it get newer, larger ids (a Jace token's loyalty abilities,
+    // `--property determinism --seed 43 --only 82 --players 3`).
     let mut names = names;
-    let mut rename_key = |n: &str| -> String {
-        let Ok(n) = n.parse::<u64>() else {
-            return n.to_string();
-        };
+    let mut rename_key = |n: &str| -> Option<((usize, u64), String)> {
+        let n = n.parse::<u64>().ok()?;
         let flags = n & (3 << 62);
         let base = (n & !(3 << 62)).to_string();
         let len = names.len();
         let k = *names.entry(base).or_insert(len);
-        if flags != 0 {
+        let name = if flags != 0 {
             format!("u{k}+{flags:x}")
         } else {
             format!("u{k}")
-        }
+        };
+        Some(((k, flags), name))
     };
     let s = key.replace_all(&s, |c: &regex::Captures| {
-        let entries: Vec<String> = c[2]
+        let mut entries: Vec<((usize, u64), String)> = c[2]
             .split(", ")
             .filter(|e| !e.is_empty())
-            .map(|e| match e.split_once(": ") {
-                Some((k, v)) => format!("{}: {v}", rename_key(k)),
-                None => e.to_string(),
+            .enumerate()
+            .map(|(i, e)| {
+                e.split_once(": ")
+                    .and_then(|(k, v)| rename_key(k).map(|(at, k)| (at, format!("{k}: {v}"))))
+                    .unwrap_or(((usize::MAX, i as u64), e.to_string()))
             })
             .collect();
+        entries.sort_by_key(|(at, _)| *at);
+        let entries: Vec<String> = entries.into_iter().map(|(_, e)| e).collect();
         format!("{}: {{{}}}", &c[1], entries.join(", "))
     });
     // Links of abilities effects give (CR 607.5; numbered per game now, see
