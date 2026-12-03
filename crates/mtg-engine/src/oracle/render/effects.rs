@@ -494,7 +494,7 @@ impl Renderer<'_> {
     }
 
     /// The instructions of a reflexive triggered ability (CR 603.12).
-    fn reflexive_body(&mut self, body: &Body) -> String {
+    pub(crate) fn reflexive_body(&mut self, body: &Body) -> String {
         // A reflexive trigger without targets of its own refers to the targets of the
         // ability that created it ("destroy that permanent").
         if body.targets.is_empty() && body.modal.is_none() && !self.targets.is_empty() {

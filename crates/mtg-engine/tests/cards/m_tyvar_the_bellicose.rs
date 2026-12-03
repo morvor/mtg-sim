@@ -1,4 +1,4 @@
-//! Tyvar the Bellicose (hand-written, `src/cards/tyvar_the_bellicose.rs`).
+//! Tyvar the Bellicose (formerly hand-written; compiled by `src/oracle/patterns/mana_ability_resolves.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -18,4 +18,27 @@ fn creatures_get_counters_for_mana_they_produce_once_each_turn() {
     t.activate(P0, elf, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.counters(elf, "+1/+1"), 1);
+}
+
+#[test]
+fn as_many_counters_as_the_mana_produced() {
+    cr!("605.3b", "603.2");
+    // Palladium Myr: "{T}: Add {C}{C}."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tyvar the Bellicose");
+    let myr = t.battlefield(P0, "Palladium Myr");
+    t.activate(P0, myr, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(myr, "+1/+1"), 2);
+}
+
+#[test]
+fn an_opponents_creature_doesnt_have_it() {
+    cr!("605.3b", "611.3a");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tyvar the Bellicose");
+    let elf = t.battlefield(P1, "Llanowar Elves");
+    t.activate(P1, elf, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(elf, "+1/+1"), 0);
 }

@@ -2077,6 +2077,26 @@ impl Game {
                 }
             }
             (
+                TriggerCond::ManaAbilityResolves(filter),
+                Event::Custom {
+                    name,
+                    obj: Some(obj),
+                    player: Some(player),
+                    amount,
+                },
+            ) if name == crate::casting::MANA_ABILITY_RESOLVED => {
+                if self.matches(*obj, filter, &ctx) {
+                    one(EventInfo {
+                        object: Some(*obj),
+                        player: Some(*player),
+                        amount: *amount,
+                        ..Default::default()
+                    })
+                } else {
+                    none()
+                }
+            }
+            (
                 TriggerCond::TappedForMana { who, filter },
                 Event::TappedForMana { obj, player, mana },
             ) => {

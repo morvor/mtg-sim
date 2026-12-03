@@ -148,6 +148,10 @@ fn term(s: &str, b: &mut Builder) -> Option<(Value, String)> {
 }
 
 fn atom(s: &str, b: &mut Builder) -> Option<(Value, String)> {
+    // "the amount of mana ~ produced" (`mana_ability_resolves`).
+    if let Some(v) = super::mana_ability_resolves::amount_produced(s, b) {
+        return Some(v);
+    }
     // Results of earlier steps and group referents (`referents_values_5`).
     if let Some(v) = super::referents_values_5::atom(s, b) {
         return Some(v);

@@ -4830,6 +4830,11 @@ pub enum TriggerCond {
         who: PlayerRel,
         filter: Filter,
     },
+    /// "Whenever a mana ability of [filter] resolves" (CR 605.3b): a mana ability of a
+    /// matching object was activated and resolved, whether or not it produced mana (and
+    /// whatever its cost). Event object = that object, player = the player who activated
+    /// it, amount = the amount of mana it produced ("the amount of mana ~ produced").
+    ManaAbilityResolves(Filter),
     /// Keyword-provided and card-specific triggers implemented in code, by name.
     Custom(SmolStr),
 }

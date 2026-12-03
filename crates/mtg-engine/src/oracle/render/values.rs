@@ -777,6 +777,14 @@ impl Renderer<'_> {
                 (format!("{w} {}", plural(noun)), None)
             }
             Value::X => (format!("X {}", plural(noun)), None),
+            Value::EventAmount
+                if self.extra.event_amount == Some(super::more_terms::MANA_PRODUCED) =>
+            {
+                (
+                    format!("X {}", plural(noun)),
+                    Some(format!(", where X is {}", super::more_terms::MANA_PRODUCED)),
+                )
+            }
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }

@@ -2033,6 +2033,11 @@ impl Renderer<'_> {
                 let e = self.trigger_event(inner, det);
                 Ev::new(e.subj, e.vp.replacen("damage", "noncombat damage", 1))
             }
+            // "Whenever a mana ability of ~ resolves" (CR 605.3b).
+            TriggerCond::ManaAbilityResolves(f) => {
+                let o = self.noun_det(f, Det::A);
+                Ev::new(format!("a mana ability of {o}"), "resolves")
+            }
             TriggerCond::TappedForMana { who, filter } => {
                 // "Whenever you tap a land for mana": only its controller can activate a
                 // permanent's mana abilities (CR 602.2), so it's a land you control that's
@@ -2233,6 +2238,8 @@ fn names_another_object(trig: &str) -> bool {
         "graveyards",
         "library",
         "hand",
+        // "Whenever a mana ability of ~ resolves".
+        "mana",
     ];
     for (i, w) in words.iter().enumerate() {
         let quantity = (*w == "more" && i >= 2 && words[i - 1] == "or")
