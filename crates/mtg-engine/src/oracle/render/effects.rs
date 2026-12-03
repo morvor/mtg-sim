@@ -2562,6 +2562,13 @@ impl Renderer<'_> {
             }
             Effect::AddReplacement {
                 def,
+                duration: Duration::EndOfTurn,
+                uses: None,
+            } if self.enter_from_exile_shuffled(def).is_some() => {
+                self.enter_from_exile_shuffled(def).unwrap_or_default()
+            }
+            Effect::AddReplacement {
+                def,
                 duration,
                 uses,
             } => {

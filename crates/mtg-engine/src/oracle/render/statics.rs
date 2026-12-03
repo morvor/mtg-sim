@@ -3217,6 +3217,9 @@ impl Renderer<'_> {
         if let Some(s) = self.qualified_replacement(def) {
             return s;
         }
+        if let Some(s) = self.unless_cycled_replacement(def) {
+            return s;
+        }
         if let Some(s) = self.one_off_replacement(def) {
             return s;
         }
