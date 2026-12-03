@@ -220,3 +220,34 @@ fn a_hybrid_phyrexian_symbol_may_be_paid_with_mana_of_any_type() {
         assert_eq!(mountains, untapped, "announced way {way}");
     }
 }
+
+#[test]
+fn krrik_still_lets_life_pay_a_black_symbol_mana_of_any_type_may_pay() {
+    cr!("609.4b");
+    ruling!(
+        "K'rrik, Son of Yawgmoth",
+        "K'rrik's ability doesn't modify or reduce costs you pay. It changes only how you may pay those costs."
+    );
+    // Doom Blade ({1}{B}) with K'rrik, the permission and one Mountain: the permission
+    // doesn't change the cost, so {B} is still a {B} that K'rrik lets 2 life pay, and the
+    // Mountain pays {1}.
+    let mut t = activated(1);
+    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let blade = t.hand(P0, "Doom Blade");
+    t.answer_yes(P0, true);
+    t.cast(P0, blade).target(Entity::Object(bears)).go();
+    assert_eq!(t.life(P0), 18);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    // With two Mountains, red mana may pay {B} as well (as mana of any type).
+    let mut t = activated(2);
+    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let blade = t.hand(P0, "Doom Blade");
+    t.answer_yes(P0, true);
+    t.cast(P0, blade).target(Entity::Object(bears)).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    assert_eq!(t.life(P0), 20);
+}
