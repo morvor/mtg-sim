@@ -25,15 +25,14 @@ pub fn spends_as_any_color(g: &Game, p: PlayerId) -> bool {
 
 /// The mana a player needs to pay for a cost. If they may spend mana as though it were
 /// mana of any color, any mana can pay a colored symbol — but the cost itself and the
-/// mana actually spent don't change (CR 609.4b): a symbol one of whose colors `p` may pay
-/// with life rather than mana ("For each {B} in a cost, you may pay 2 life rather than pay
-/// that mana", K'rrik, Son of Yawgmoth) can still be paid with that life
-/// ([`ManaSymbol::paid_with_any_mana_by`]).
+/// mana actually spent don't change (CR 609.4b): the symbol isn't generic mana, and one of
+/// whose colors `p` may pay with life rather than mana ("For each {B} in a cost, you may pay
+/// 2 life rather than pay that mana", K'rrik, Son of Yawgmoth) can still be paid with that
+/// life ([`ManaSymbol::paid_with_any_mana_by`]).
 pub fn payment_cost(g: &Game, p: PlayerId, cost: &ManaCost) -> ManaCost {
     if !has(g, p, SPEND_AS_ANY_COLOR) {
         return cost.clone();
     }
-    let life_for = crate::payment_rules::life_for_mana(g, p);
     let mut c = cost.clone();
     for s in c.symbols.iter_mut() {
         if matches!(
@@ -43,9 +42,7 @@ pub fn payment_cost(g: &Game, p: PlayerId, cost: &ManaCost) -> ManaCost {
                 | ManaSymbol::TwoHybrid(_)
                 | ManaSymbol::ColorlessHybrid(_)
         ) {
-            *s = s
-                .paid_with_any_mana_by(&life_for)
-                .unwrap_or(ManaSymbol::Generic(1));
+            *s = s.paid_with_any_mana_by().unwrap_or(ManaSymbol::Generic(1));
         }
     }
     c
