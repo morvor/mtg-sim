@@ -225,9 +225,10 @@ alternative at medium confidence:
 >
 > docs/agents/reports/judge-audit-2.md: "The judge said yes, with medium confidence: the continuing effect is still the static ability's effect, which 611.3a says isn't locked in, and 611.3c applies it as a permanent enters."
 
-For keeping the engine: the card's older wording (the artifacts "return to normal" after the turn,
-recalled, not in the data) points to the locked reading. Switching would change one assertion of
-one test (`the_effect_continues_until_end_of_turn_after_it_leaves`, q4).
+For keeping the engine, the entry's Why recalls the card's original printed wording, where the
+artifacts "return to normal" after the turn (that text isn't in the repository's data); it points to
+the locked reading. Switching would change one assertion of one test
+(`the_effect_continues_until_end_of_turn_after_it_leaves`, q4).
 
 **Cards affected.** Titania's Song only.
 
@@ -1161,12 +1162,13 @@ extra counter?
 > Oracle, Vorinclex, Monstrous Raider: "If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead. / If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down."
 
 **The engine now.** Always the first part, the controller's. Example: P1's Vorinclex, P0's Hardened
-Scales and Master Biomancer (power 2), P1 paying tribute 1 on P0's Fanatic of Xenagos: 4 or 3
-counters.
+Scales and Master Biomancer (power 2), P1 paying tribute 1 on P0's Fanatic of Xenagos. P0's part is
+2 halved, then one more (2), or 2 plus one, then halved (1); P1's part is 1 doubled (2): 4 or 3
+counters in all.
 
-**The alternative.** The controller chooses which part gets it (616.1): in the example, P1's part,
-then doubled, for 5 counters. (Adding up the parts first isn't open: the rulings make who puts the
-counters matter.)
+**The alternative.** The controller chooses which part gets it (616.1): in the example, P1's part (1
+plus one, then doubled: 4) with P0's 2 halved (1), for 5 counters. (Adding up the parts first isn't
+open: the rulings make who puts the counters matter.)
 
 **Rules.**
 
