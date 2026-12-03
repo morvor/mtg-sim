@@ -426,6 +426,10 @@ fn custom_effect_library(name: &str) -> Option<String> {
         // The card a madness ability discarded into exile notes that ability
         // (`kw/madness.rs`): no library.
         mtg_engine::kw::madness::EXILED_THIS_WAY,
+        // The entering permanent gets a counter of each variant of a keyword the cards
+        // stored before have (Indominus Rex, Alpha; `kw/keyword_variant_counters.rs`):
+        // no library.
+        mtg_engine::kw::keyword_variant_counters::VARIANT_ENTRY_COUNTERS,
     ];
     if NO_LIBRARY.iter().any(|p| name.starts_with(p)) {
         return None;

@@ -1466,7 +1466,7 @@ Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, 
 tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
 exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
 Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional),
-Krenko's Buzzcrusher's per-land process (`fc5cf6c`), the loop fingerprint's effects by object and its command zone,
+the loop fingerprint's effects by object and its command zone,
 monarch and initiative (`78cc78a`), the properties' (object, ability) sets (`53d8f6a`), Show and Tell's Aura offer
 (`7a5f9a3`; register `unenterable-aura-not-chosen`, provisional); of the latent ones GI20 (`83d489d`) and GI17's
 counters (`0dd088e`).
@@ -1497,6 +1497,14 @@ counters (`0dd088e`).
    (`stack::required_slots` leaves `per_player` slots out of `distinct_slots_possible`: each player's part needs to
    be a slot of its own with candidates that player's).
 6. The cleanup list below, after the triggers.rs half-2 mutation run.
+7. Krenko's Buzzcrusher's per-object search process (ruling-conflicts-14): held for the user. gaps-fixes-2 changed it
+   to one land's process (search, put, shuffle) after another, as `processes-of-several-players-one-after-another`
+   (provisional) reads a process performed for each object (`fc5cf6c`), and reverted that (`5c2dd13`): the user's
+   decided `choices-for-each-player-made-in-turn` (Nov 19) names Krenko's Buzzcrusher, one search for a player's
+   several lands (CR 701.23h), the cards found moving together and the library shuffled once, and its tests pin it
+   (`tests/cr/r701_023h_one_search_for_each_object.rs`,
+   `tests/cr/r701_023i_each_player_searches_then_cards_move.rs`). The two entries conflict for this card; the user
+   decides which applies.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
