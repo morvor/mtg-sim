@@ -563,6 +563,43 @@ impl Game {
         crate::ability::without_ability_uids(|| self.loop_fingerprint_inner())
     }
 
+    /// `s` (the debug text of an effect's modifications, or of a mana pool) with the object
+    /// ids in it replaced by what those objects are ([`Game::loop_object_key`]) and the
+    /// links effects hand out (`link: N` from 0x8000 on, `ability_grants.rs`) renamed in
+    /// order of first appearance: an object that changes zones each time around is a new
+    /// object (CR 400.7), and abilities gained anew get new links (CR 607.5), yet the game
+    /// state is the same (CR 732.3).
+    fn loop_canon_ids(&self, s: &str) -> String {
+        use std::sync::OnceLock;
+        static IDS: OnceLock<regex::Regex> = OnceLock::new();
+        let re = IDS.get_or_init(|| {
+            regex::Regex::new(r"ObjectId\((\d+)\)|\blink: (\d+)").expect("a valid pattern")
+        });
+        let mut links: Vec<String> = Vec::new();
+        re.replace_all(s, |c: &regex::Captures| {
+            if let Some(n) = c.get(1) {
+                let key = n
+                    .as_str()
+                    .parse::<u32>()
+                    .ok()
+                    .map(ObjectId)
+                    .filter(|o| (o.0 as usize) < self.objects.len())
+                    .map_or_else(|| "?".to_string(), |o| self.loop_object_key(o));
+                return format!("Object[{key}]");
+            }
+            let n = &c[2];
+            if n.parse::<u32>().is_ok_and(|v| v < 0x8000) {
+                return c[0].to_string();
+            }
+            let k = links.iter().position(|l| l == n).unwrap_or_else(|| {
+                links.push(n.to_string());
+                links.len() - 1
+            });
+            format!("link: L{k}")
+        })
+        .into_owned()
+    }
+
     fn loop_fingerprint_inner(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         // Everything that could make a repetition end on its own must be part of the
@@ -592,14 +629,14 @@ impl Game {
                     crate::game::Affected::Objects(ids) => format!("{:?}", sorted(ids)),
                     f => format!("{f:?}"),
                 };
+                let mods = self.loop_canon_ids(&format!("{:?}|{:?}", e.mods, e.layer1));
                 format!(
-                    "{:?}|{}|{:?}|{}|{:?}|{:?}|{}",
+                    "{:?}|{}|{:?}|{}|{}|{}",
                     e.source.map(obj),
                     e.controller.0,
                     e.duration,
                     affected,
-                    e.mods,
-                    e.layer1,
+                    mods,
                     e.created_turn
                 )
             })
@@ -623,7 +660,7 @@ impl Game {
                     r.id = 0;
                 }
             }
-            format!("{pool:?}").hash(&mut h);
+            self.loop_canon_ids(&format!("{pool:?}")).hash(&mut h);
             p.library.len().hash(&mut h);
             sorted(&p.hand).hash(&mut h);
             sorted(&p.graveyard).hash(&mut h);
@@ -758,5 +795,57 @@ mod tests {
         assert_ne!(monarch, initiative);
         t.command(P0, "Grizzly Bears");
         assert_ne!(initiative, t.g.loop_fingerprint());
+    }
+
+    /// An effect naming an object in its modifications, created anew each time around with
+    /// a new object (CR 400.7) that is the same as the last one's, leaves the same game
+    /// state (CR 732.3): the loop watch describes the objects an effect names, not their
+    /// ids, and renames the links effects hand out (CR 607.5).
+    #[test]
+    fn the_loop_fingerprint_names_the_objects_in_an_effect_by_what_they_are() {
+        mtg_data::cr!("732.3", "400.7", "607.5");
+        use crate::ability::{Duration, Filter, Modification};
+        use crate::game::{Affected, ContinuousEffect};
+        let mut t = TestGame::new(2);
+        let a = t.battlefield(P0, "Grizzly Bears");
+        let b = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let effect = |o: crate::types::ObjectId, link: u16| ContinuousEffect {
+            id: 1,
+            source: None,
+            controller: P0,
+            timestamp: 1,
+            duration: Duration::EndOfTurn,
+            affected: Affected::Objects(vec![]),
+            mods: vec![
+                Modification::AddKeywordsOf {
+                    kinds: vec![],
+                    from: Filter::Objects(vec![o]),
+                },
+                // An ability the effect gives, with the link it handed out.
+                Modification::AddAbility(crate::ability::AbilityDef::with_link(
+                    crate::ability::AbilityKind::Unsupported("gained".into()),
+                    "gained",
+                    link,
+                )),
+            ],
+            layer1: None,
+            created_turn: 1,
+        };
+        let with = |t: &mut TestGame, e: ContinuousEffect| {
+            t.g.effects.push(e);
+            let fp = t.g.loop_fingerprint();
+            t.g.effects.pop();
+            fp
+        };
+        let fa = with(&mut t, effect(a, 0));
+        assert_eq!(fa, with(&mut t, effect(b, 0)));
+        assert_ne!(fa, with(&mut t, effect(giant, 0)));
+        // Links from 0x8000 on are renamed in order of appearance; a card's own aren't.
+        assert_eq!(
+            with(&mut t, effect(a, 0xC001)),
+            with(&mut t, effect(a, 0xC008))
+        );
+        assert_ne!(with(&mut t, effect(a, 5)), with(&mut t, effect(a, 6)));
     }
 }
