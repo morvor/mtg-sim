@@ -73,4 +73,46 @@ with the reason.
 
 ## RULES NOTES
 
+- **Linked-object store** (`linked_notes.rs`, Dec 3): `LinkedNotes` keeps, besides the CR 607 notes of
+  `Effect::NoteLinked`, typed **records** (`Vec<Noted>`: `Object`, `Player`, `Number`, `Turn`, `Name`,
+  `Counters`) under a `LinkKey`: `Ability(source, link)` (an object's linked abilities, CR 607.1; carried with
+  the notes as an object enters, `carry`) or `Rule(name)` (the memory of a rule implemented in code). API:
+  `records`, `push`, `insert` (dedup), `retain`, `contains`, `all_records`; `followed(g, id)` finds the
+  object a noted object became where the rules let an effect find it (CR 400.7a-d spell to permanent, 400.7j
+  public zone). `CardState` and `Game::cards` are deleted; every former user is migrated (Ertai's Meddling,
+  Fatespinner, Illusionary Mask, Takklemaggot, Tawnos's Coffin, `kw/game_rules_4.rs`; Arboria, Camouflage,
+  Peace Talks, Raging River, Season of the Witch and Vodalian War Machine were compiled upstream meanwhile).
+  Compiled referents reading it: `Sel::NotedCard` ("the card with the noted name", rule `NOTED_CARDS`), the
+  custom filter `kw/counters_with_source.rs` (counters a source's abilities put/removed), the custom filter
+  `until::RETURNED_BY_UNTIL` (cards an "until" effect returned).
+- **"This way" returns** (Lagrella): `until::check_untils` records each exiled card it returns
+  (`[card in exile, until id, until source]`); the delayed trigger requires `Filter::Custom(RETURNED_BY_UNTIL)`
+  on the trigger's LKI. Register `delayed-this-way-triggers-once` updated (gap closed).
+- **"For the rest of the game"** delayed triggers: `TriggerCond::ForRestOfGame(inner)` in an
+  `Effect::DelayedTrigger`; `resolve.rs` unwraps it and sets `DelayedTrigger::for_rest_of_game` (no change in
+  `triggers.rs`).
+- **Lingering static effects** (Titania's Song): `StaticAbility::lingers: Option<Duration>`; the rule is
+  `kw/lingering_statics.rs` (the hand-written rule generalized; register
+  `static-effect-continuing-after-its-source-leaves-keeps-its-objects`, provisional, kept).
+- **Tokens with abilities of the cards a cost exiled** (The Book of Vile Darkness): the token spec carries a
+  static `AddAbilitiesOf` from the resolving effect's variables, which `tokens::token_characteristics_in`
+  replaces with those abilities as the token is created (copiable values, CR 111.3; the Book's 2021-07-23
+  rulings). "The exiled cards" includes the source when "Exile ~" is part of the cost (`COST_MOVED_SELF` in
+  exile), as the hand-written version did (its test counts the Book's own trigger).
+- **Duplicant**: "the last creature card exiled with it" is the last of the linked cards (in the order they
+  were exiled, `Sel::Last` over `Sel::Linked`), not the latest timestamp; the two agree except for cards
+  exiled simultaneously, where the link order is the move order.
+- **Curse of Leeches**: "attach it to a player" is `Effect::Attach { to: Sel::Players(EachPlayer) }`;
+  `attach::choose_recipient` asks the controller only when more than one player is legal (register
+  `attach-as-it-transforms-to-a-legal-player`, code reference updated).
+
 ## Left for compile-manual-triggers-memory-3
+
+Four cards stay hand-written (Dec 3); their records are in the linked-object store now.
+
+| Card | What's missing |
+|---|---|
+| Tawnos's Coffin | "Note the number and kind of counters that were on that creature" as an instruction noting `Noted::Counters` for the ability's link (the card file already records them in the store); a `Destination` whose counters come from a note ("tapped with the noted number and kind of counters on it"); "If you do, return the other exiled cards to the battlefield under their owner's control attached to that permanent" (a return of several linked exiled cards attached to the returned permanent, those that can't legally enchant it staying exiled, CR 303.4f) |
+| Takklemaggot | unchanged from the previous item's table: a return with a choice by another player ("that creature's controller chooses a creature that ~ could enchant"), a return as a non-Aura enchantment (type change on entry) and a granted trigger aimed at a noted player (the player is now a store record, rule `PLAYERS`) |
+| Ertai's Meddling | unchanged: exiling a spell "with X delay counters on it" and putting the card onto the stack "as a copy of the original spell" (its choices, CR 707.10) from a per-card delayed trigger; its records (exiled card, player, original spell, spliced cards) are typed store records |
+| Illusionary Mask | unchanged (see compile-manual-casting-costs "Left manual"): a replacement of tapping/dealing/being dealt/assigning damage by a face-down object; the link from that replacement to "the creature that spell becomes" (now a store record followed with `linked_notes::followed`, CR 400.7a-d); the choice of a creature card "whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}" and casting it face down from an ability's resolution |
