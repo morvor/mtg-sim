@@ -348,6 +348,9 @@ impl Renderer<'_> {
         t: &TriggerCond,
         det: &super::nouns::Det,
     ) -> Option<(String, String)> {
+        if let Some(r) = self.triggers_memory_event(t) {
+            return Some(r);
+        }
         let TriggerCond::Where { trigger, cond } = t else {
             return None;
         };

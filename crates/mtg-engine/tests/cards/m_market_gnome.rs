@@ -1,4 +1,4 @@
-//! Market Gnome (hand-written, `src/cards/market_gnome.rs`).
+//! Market Gnome (formerly hand-written; compiled by `src/oracle/patterns/while_activating_craft.rs`).
 
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::testing::*;
