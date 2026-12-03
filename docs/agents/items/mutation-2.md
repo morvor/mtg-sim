@@ -193,6 +193,29 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   (`tests/cr/r800_004m_a_departed_players_next_turn.rs`, renamed, `r514_003a_...`,
   `k702_026_phasing.rs`). Report: docs/MUTATION.md, "turn.rs (fresh sample)" (with the table
   rows for sba.rs, which was missing, and turn.rs).
+- `eval.rs` fresh sample (Dec 3, branch `wip/mutation-2-eval`; run at `80b7aa3`, tests in
+  `50052cc`): `REV=80b7aa3 SAMPLE_SHARD=1 scripts/mutants.sh eval`, round-robin shard 1/10
+  (October's was 0/10), 40 of 400 mutants in 102 minutes: 33 caught, 5 missed, 2 unviable,
+  86.8% (33/38) → 92.1% (35/38) after (`RERUN=1` at `50052cc` caught `890:54` and `2195:13`).
+  Two (b): `890:54` (`ControlledSinceTurnBegan` for a creature whose control began with the
+  turn's first timestamp: Keldon Twilight, with Dryad Arbor played first under Eon Hub and
+  Necropotence) and `2195:13` (alternatives in different zones inside an `And`, which no card
+  compiles to: a hand-built Lo and Li, Twin Tutors). Three equivalent: `826:37` (an object
+  with `left_battlefield` always has `next`), `984:56` (no permanent's counter map holds a
+  kind with 0 counters) and `2011:50` (`Value::Pow`'s only base is Mathemagics's 2). The
+  implementer found no engine bug. Review: test errors (3: the 302.6 test's hand-size check
+  was a tautology and it cited a sentence of Eon Hub's ruling its turn doesn't show; the 109.2
+  test's filter kept "you control" in each alternative, so its shared-qualifier assertion
+  couldn't fail; both rewritten, each still failing with its mutant); two engine bugs next to
+  `826:37`'s last-known status, both CR 603.10/603.10a, with regression tests
+  (`tests/cr/r603_010a_leaving_together_as_they_were.rs`): R1 a permanent leaving together with
+  its Aura or Equipment was enchanted or equipped as it last existed only if it moved first
+  (Stone Haven Outfitter with a Bonesplitter that entered first, Hateful Eidolon with Holy
+  Strength put into the graveyard first; `move_objects` now takes the whole last known status
+  before any move); R2 a blocker that died was "blocking ~" only through the source's own last
+  known blocks (Baneclaw Marauder's "Whenever a creature blocking this creature dies" never
+  triggered while it survived; `Game::left_block`). No judgment call. Report: docs/MUTATION.md,
+  "eval.rs (fresh sample)".
 - Next: `triggers.rs` half 2 (being run by another session); the remaining fresh samples
-  (`SAMPLE_SHARD=1`): eval, stack, resolve, actions, layers, casting, combat and
+  (`SAMPLE_SHARD=1`): stack, resolve, actions, layers, casting, combat and
   `multiplayer/range.rs`.
