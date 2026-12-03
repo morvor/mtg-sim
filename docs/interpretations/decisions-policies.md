@@ -35,12 +35,12 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Status: decided
 - Rules: 603.5 "Some triggered abilities’ effects are optional (they contain “may,” as in “At the beginning of your upkeep, you may draw a card”). ... The choice is made when the ability resolves. ..." / 118.12 "... “[A player] may [do something]. If [that player] [does, doesn’t, or can’t], [effect].” The action [do something] is a cost, paid when the spell or ability resolves. ..."
 - Question: What does a player choose for a "you may" or "unless [a player] pays" question when the agent doesn't say?
-- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Each call site sets the default, following one rule: yes for doing what an optional instruction or ability offers at no further cost ("you may draw", "you may search", optional replacement effects, casting a card for free, revealing a miracle); no for paying an optional cost or accepting a drawback ("unless that player pays {1}", "pay N life?", exert, tribute, intentional draws, choosing new targets for a copy).
+- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Each call site sets the default, following one rule: yes for doing what an optional instruction or ability offers at no further cost ("you may draw", "you may search", optional replacement effects, casting a card for free, revealing a miracle); no for paying an optional cost or accepting a drawback ("unless that player pays {1}", "pay N life?", exert, tribute, intentional draws, choosing new targets for a copy). A resolving "you may [instruction]. If you do, ..." whose instruction isn't a payment of mana or life is an optional instruction (`Effect::May`, yes) even though 118.12 calls the instruction a cost: "you may sacrifice a creature. If you do, ...", and since item compile-manual-combat (Dec 3) Tahngarth, First Mate's "you may have that opponent gain control of ~ until end of combat. If you do, ..." and Pygmy Hippo's "you may have defending player activate a mana ability of each land they control and lose all unspent mana. If you do, ..." (their hand-written abilities answered no; compiled, they follow this rule).
 - Alternatives: Always no: every "may" left undone. Always yes: agents would pay every tax and life cost.
 - Why: The defaults stand in for an uninterested player: take free value, don't spend resources.
 - Affects: every yes/no decision (about 50 call sites).
 - Code: `crates/mtg-engine/src/game.rs` (`ask_yes_no`, its `default` argument at each call site); `crates/mtg-engine/src/resolve.rs` (`Effect::May`: yes; `Effect::PayOptional`: no).
-- Tests: `tests/cr/interp_decision_defaults.rs` (`default_yes_no_does_what_you_may_but_doesnt_pay_optional_costs`).
+- Tests: `tests/cr/interp_decision_defaults.rs` (`default_yes_no_does_what_you_may_but_doesnt_pay_optional_costs`); `tests/cards/m_tahngarth_first_mate.rs` (`by_default_it_joins_the_attack`); `tests/cards/m_pygmy_hippo.rs` (`by_default_you_have_them_lose_the_mana`); `tests/cards/m_winters_chill.rs` (`by_default_no_one_pays_and_each_creature_is_destroyed`).
 
 ## default-first-listed-choice: Default choices take the first listed options: objects, options, targets, modes, casting method, replacement effect
 - Kind: policy
@@ -148,7 +148,7 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Why: The other way isn't an extra thing the creature does but a different assignment of the same damage; the rules' usual assignment is the least commitment, as `default-damage-assignment` keeps the rules' order.
 - Affects: Cunning Giant, Butcher Orgg, Thorn Elemental and the other "may assign ... as though it weren't blocked" rules (`Restriction::AssignAsThoughUnblocked { may: true }`).
 - Code: `crates/mtg-engine/src/combat.rs` (`assign_among`); `crates/mtg-engine/src/kw/assign_as_though_unblocked.rs`.
-- Tests: `tests/cards/m_cunning_giant.rs` (`by_default_it_assigns_its_damage_to_the_player`).
+- Tests: `tests/cards/m_cunning_giant.rs` (`by_default_it_assigns_its_damage_to_the_player`); `tests/cards/m_butcher_orgg.rs` (`an_invalid_division_gives_it_all_to_the_defending_player`).
 
 ## default-scry-surveil: Default scry and surveil keep every card on top in its order
 - Kind: policy

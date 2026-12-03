@@ -92,3 +92,25 @@ fn it_can_divide_its_damage_among_several_creatures() {
     assert!(!t.on_battlefield(b1));
     assert!(!t.on_battlefield(b2));
 }
+
+#[test]
+fn an_invalid_division_gives_it_all_to_the_defending_player() {
+    cr!("510.1c");
+    interp!("default-alternative-damage-assignment-declined");
+    ruling!(
+        "Butcher Orgg",
+        "you must choose at least one creature or the defending player"
+    );
+    let mut t = TestGame::new(2);
+    let orgg = t.battlefield(P0, "Butcher Orgg");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_yes(P0, true);
+    // Nothing to anyone: not a division of its 6 damage. The other way still applies (all
+    // to the first recipient offered, the defending player), not the usual assignment to
+    // its blocker.
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![0, 0]));
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(orgg, Entity::Player(P1))], &[(giant, orgg)]);
+    assert_eq!(t.life(P1), 14);
+    assert!(t.on_battlefield(giant));
+}

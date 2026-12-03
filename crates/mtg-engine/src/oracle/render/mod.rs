@@ -75,11 +75,6 @@ mod results_5;
 mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
-
-/// The wording of [`crate::ability::Effect::LeftRightPiles`].
-pub fn combat_procedures_wording() -> &'static str {
-    combat_procedures::LEFT_RIGHT_PILES
-}
 mod statics;
 mod tail_filters;
 mod tail_parts;

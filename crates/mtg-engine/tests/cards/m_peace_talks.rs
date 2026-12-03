@@ -121,3 +121,45 @@ fn it_can_be_cast_after_your_attack() {
     t.attack(&[(a, Entity::Player(P1))], &[]);
     assert_eq!(t.life(P1), 16);
 }
+
+#[test]
+fn an_extra_turn_taken_next_is_the_next_turn() {
+    cr!("500.7", "611.2a");
+    ruling!(
+        "Peace Talks",
+        "This could affect the same player twice if they have two turns in a row"
+    );
+    let mut t = TestGame::new(2);
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    // "Target player takes an extra turn after this one."
+    t.lands(P0, "Island", 5);
+    let warp = t.hand(P0, "Time Warp");
+    t.cast(P0, warp).target(P0).go();
+    t.resolve();
+    peace(&mut t);
+    // P0's extra turn is the next turn: no attacks.
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    // P1's turn after it is the third: attacks again.
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn creatures_and_permanents_arriving_later_are_covered_too() {
+    cr!("611.2c", "508.1c", "115.4");
+    let mut t = TestGame::new(2);
+    peace(&mut t);
+    // A rule of the game for this turn and the next, not a set of objects (CR 611.2c).
+    let late = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    assert!(t.cast(P0, bolt).target(late).try_go().is_err());
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(late, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 20);
+}

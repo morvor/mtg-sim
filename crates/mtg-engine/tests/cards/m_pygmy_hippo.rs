@@ -68,3 +68,56 @@ fn the_mana_comes_at_your_next_main_phase_this_turn_only() {
     t.resolve_all();
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
 }
+
+#[test]
+fn by_default_you_have_them_lose_the_mana() {
+    cr!("603.5", "118.12");
+    interp!("default-yes-no");
+    let mut t = TestGame::new(2);
+    let hippo = t.battlefield(P0, "Pygmy Hippo");
+    let lands = t.lands(P1, "Forest", 2);
+    t.attack(&[(hippo, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    assert!(lands.iter().all(|l| t.obj_now(*l).tapped));
+}
+
+#[test]
+fn with_nothing_to_lose_it_still_assigns_no_combat_damage() {
+    cr!("118.12", "603.7a");
+    let mut t = TestGame::new(2);
+    let hippo = t.battlefield(P0, "Pygmy Hippo");
+    // P1's only land is tapped: no mana ability can be activated, no mana is lost.
+    let land = t.lands(P1, "Forest", 1)[0];
+    t.g.tap(land);
+    t.answer_yes(P0, true);
+    t.attack(&[(hippo, Entity::Player(P1))], &[]);
+    // "If you do" asks whether you chose to (CR 118.12), whatever happened: no combat
+    // damage, and the delayed mana ability is created (for no mana).
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.g.delayed_triggers.len(), 1);
+    t.advance_to(P0, Step::PostcombatMain);
+    t.resolve_all();
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+#[test]
+fn if_the_turn_ends_before_another_main_phase_no_mana_comes() {
+    cr!("724.1d", "514.2");
+    let mut t = TestGame::new(2);
+    let hippo = t.battlefield(P0, "Pygmy Hippo");
+    t.lands(P1, "Forest", 3);
+    t.answer_yes(P0, true);
+    t.attack(&[(hippo, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    // "{1}, {T}: End the turn.": no main phase this turn, and "your next main phase this
+    // turn" doesn't wait for the next turn.
+    let sundial = t.battlefield(P0, "Sundial of the Infinite");
+    t.lands(P0, "Plains", 1);
+    t.activate(P0, sundial, 0, &[]).unwrap();
+    t.resolve_all();
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.resolve_all();
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    assert!(t.g.delayed_triggers.is_empty());
+}

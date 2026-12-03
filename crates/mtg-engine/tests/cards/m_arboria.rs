@@ -119,3 +119,53 @@ fn a_token_doesnt_count() {
     t.attack(&[(b, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 19);
 }
+
+#[test]
+fn a_permanent_that_left_the_battlefield_that_turn_still_counts() {
+    cr!("508.1c", "305.1");
+    ruling!(
+        "Arboria",
+        "The same is true if a player put a nontoken permanent onto the battlefield during their last turn, but that permanent left the battlefield before their turn ended."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Arboria");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
+    let land = t.hand(P0, "Forest");
+    t.play_land(P0, land).unwrap();
+    let forest = t.g.current(land);
+    t.g.destroy(forest, None);
+    t.settle();
+    assert!(!t.on_battlefield(land));
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn the_player_who_puts_it_there_counts_not_the_abilitys_controller() {
+    cr!("508.1c");
+    ruling!(
+        "Arboria",
+        "It’s unusual for an ability to care who put a permanent onto the battlefield"
+    );
+    // P1's Oath of Druids: "At the beginning of each player's upkeep, that player chooses
+    // target player who controls more creatures than they do and is their opponent. The
+    // first player may reveal cards from the top of their library until they reveal a
+    // creature card. If the first player does, that player puts that card onto the
+    // battlefield ...": in P0's upkeep, P0 puts it there (P0 cast nothing, played nothing).
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Arboria");
+    t.battlefield(P1, "Oath of Druids");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.library_top(P0, "Hill Giant");
+    t.set_step(P1, Step::End);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 18);
+}

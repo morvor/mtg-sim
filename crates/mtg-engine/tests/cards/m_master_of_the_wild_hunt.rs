@@ -25,10 +25,14 @@ fn wolves_gang_up_and_take_damage_back() {
 
 #[test]
 fn the_wolves_are_tapped_by_the_effect_and_only_they_take_damage_back() {
-    cr!("120.3", "608.2b");
+    cr!("120.3", "608.2c");
     ruling!(
         "Master of the Wild Hunt",
         "All Wolves you control are tapped as part of the activated ability's effect, not as a cost."
+    );
+    ruling!(
+        "Master of the Wild Hunt",
+        "Only a Wolf creature tapped as part of the ability's effect can be dealt damage"
     );
     let mut t = TestGame::new(2);
     let master = t.battlefield(P0, "Master of the Wild Hunt");
@@ -38,6 +42,8 @@ fn the_wolves_are_tapped_by_the_effect_and_only_they_take_damage_back() {
     let giant = t.battlefield(P1, "Hill Giant");
     // The Giant (3/3) is dealt 2 and deals 3 back, all to the one Wolf tapped this way.
     t.activate(P0, master, 0, &[Entity::Object(giant)]).unwrap();
+    // Not a cost: the Wolf is still untapped while the ability waits to resolve.
+    assert!(!t.obj_now(wolf).tapped);
     t.resolve_all();
     assert_eq!(t.obj_now(giant).damage, 2);
     assert!(!t.on_battlefield(wolf));

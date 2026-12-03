@@ -73,3 +73,30 @@ fn the_prevention_lasts_this_combat() {
     t.advance_to(P0, Step::PostcombatMain);
     assert!(t.g.replacements.is_empty());
 }
+
+#[test]
+fn an_additional_combat_this_turn_isnt_covered() {
+    cr!("615.1a", "611.2a", "511.2");
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, "Suppressor Skyguard");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    let ogre = t.battlefield(P0, "Gray Ogre");
+    t.attack(&[(bear, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    // "Untap all creatures that attacked this turn. After this main phase, there is an
+    // additional combat phase followed by an additional main phase."
+    t.advance_to(P0, Step::PostcombatMain);
+    t.lands(P0, "Mountain", 4);
+    let assault = t.hand(P0, "Relentless Assault");
+    t.cast(P0, assault).go();
+    t.resolve();
+    // In the additional combat P0 attacks both opponents (no trigger): the first combat's
+    // prevention is over.
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.attack(
+        &[(bear, Entity::Player(P1)), (ogre, Entity::Player(P2))],
+        &[],
+    );
+    assert_eq!(t.life(P1), 18);
+    assert_eq!(t.life(P2), 18);
+}

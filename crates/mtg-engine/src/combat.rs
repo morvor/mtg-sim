@@ -1677,9 +1677,23 @@ pub fn declare_attackers_step(g: &mut Game) {
     let ap = g.turn.active;
     let options = attack_options(g);
     // The creatures that could be declared as attackers ("except for creatures that
-    // couldn't attack", Season of the Witch's rulings).
+    // couldn't attack", Season of the Witch's rulings): able to attack something, with
+    // what it costs to attack that payable (CR 508.1: a declaration whose costs can't be
+    // paid is illegal; `could-attack-is-an-attack-option-as-attackers-are-declared`).
     for (c, targets) in &options {
-        if !targets.is_empty() && !g.history.could_attack.contains(c) {
+        if g.history.could_attack.contains(c) {
+            continue;
+        }
+        let able = targets.iter().any(|t| {
+            let decl = [(*c, *t)];
+            g.can_pay_cost(
+                ap,
+                &total_attack_cost(g, &decl),
+                None,
+                &declaring_ctx(ap, std::iter::once(*c)),
+            )
+        });
+        if able {
             g.history.could_attack.push(*c);
         }
     }

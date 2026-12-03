@@ -459,6 +459,10 @@ fn a_three_way_payment(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     let (x, rest) = rest.split_once(&format!(". If that player pays only {a}, "))?;
     let y = rest.strip_suffix('.')?;
     let (cost_a, cost_b) = (mana_cost(a)?, mana_cost(bb)?);
+    // "pays only {A}": {A} is the smaller payment, part of what {B} would pay.
+    if cost_a.mana.as_ref()?.mana_value() >= cost_b.mana.as_ref()?.mana_value() {
+        return None;
+    }
     let mut abilities = crate::oracle::parse_ability(&format!("{first}."), ctx)?;
     let [ab] = abilities.as_mut_slice() else {
         return None;
@@ -639,11 +643,13 @@ pub(crate) fn value_phrase(s: &str, b: &Builder) -> Option<(Value, String)> {
 /// into a "left" pile and a "right" pile. Then, for each attacking creature you control,
 /// choose "left" or "right." That creature can't be blocked this combat except by
 /// creatures with flying and creatures in a pile with the chosen label." (Raging River).
+/// (The renderer has its own copy of the wording: the round trip compares two independent
+/// texts.)
 fn a_left_right_piles(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    const BODY: &str = "each defending player divides all creatures without flying they control into a \"left\" pile and a \"right\" pile. then, for each attacking creature you control, choose \"left\" or \"right.\" that creature can't be blocked this combat except by creatures with flying and creatures in a pile with the chosen label";
     not_spell(ctx)?;
     let lower = block.trim().to_lowercase();
-    let body = crate::oracle::render::combat_procedures_wording();
-    let trigger = lower.strip_suffix(&format!(", {}.", body.to_lowercase()))?;
+    let trigger = lower.strip_suffix(&format!(", {BODY}."))?;
     if !trigger.starts_with("whenever ") {
         return None;
     }

@@ -26,6 +26,13 @@ fn compiled(name: &str, type_line: &str, text: &str) -> mtg_engine::card::CardDe
     def
 }
 
+/// A creature definition with power and toughness.
+fn with_pt(mut def: mtg_engine::card::CardDef, p: i32, t: i32) -> mtg_engine::card::CardDef {
+    def.faces[0].chars.power = Some(p);
+    def.faces[0].chars.toughness = Some(t);
+    def
+}
+
 /// The compiled definition of a custom card with `text`, which the compiler doesn't
 /// understand.
 fn not_compiled(name: &str, type_line: &str, text: &str) -> bool {
@@ -74,6 +81,19 @@ fn source_and_another_creature_attacking_different_players() {
     );
     assert!(def.faces[0].chars.abilities.iter().any(|a| matches!(&a.kind,
         AbilityKind::Triggered(t) if matches!(t.trigger, TriggerCond::AttackDifferentPlayers { .. }))));
+    // Attacking two players with it and another creature: it triggers; attacking one
+    // player with both: it doesn't.
+    for (split, gained) in [(true, 1), (false, 0)] {
+        let mut t = TestGame::new(3);
+        let courier = t.custom(P0, with_pt(def.clone(), 1, 1), Zone::Battlefield);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let other = if split { P2 } else { P1 };
+        t.attack(
+            &[(courier, Entity::Player(P1)), (bears, Entity::Player(other))],
+            &[],
+        );
+        assert_eq!(t.life(P0), 20 + gained, "split: {split}");
+    }
 }
 
 #[test]
@@ -125,6 +145,18 @@ fn destroy_except_creatures_that_couldnt_attack_with_another_group() {
         panic!("not a triggered ability");
     };
     assert!(format!("{:?}", tr.body.effect).contains("CouldAttackThisTurn"));
+    // A tapped creature that could attack and didn't is destroyed too (no "untapped" in
+    // this wording); a summoning-sick one couldn't attack.
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, Zone::Battlefield);
+    let idle = t.battlefield(P0, "Grizzly Bears");
+    let sick = t.battlefield_sick(P0, "Hill Giant");
+    t.advance_to(P0, Step::PostcombatMain);
+    t.g.tap(idle);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(!t.on_battlefield(idle));
+    assert!(t.on_battlefield(sick));
 }
 
 #[test]
@@ -133,10 +165,32 @@ fn objects_tapped_to_pay_for_its_abilities_of_another_type() {
     let def = compiled(
         "Drill Sergeant",
         "Creature — Human",
-        "Tap an untapped Soldier you control: This creature gets +1/+1 until end of turn.\nWhen this creature dies, destroy all Soldiers tapped this turn to pay for its abilities.",
+        "Tap an untapped Soldier you control: This creature gets +1/+1 until end of turn.\nRemove a +1/+1 counter from a Soldier you control: This creature gets +1/+0 until end of turn.\nWhen this creature dies, destroy all Soldiers tapped this turn to pay for its abilities.",
     );
     assert!(format!("{:?}", def.faces[0].chars.abilities)
         .contains("TappedToPayForAbilitiesOf(This)"));
+    let mut t = TestGame::new(2);
+    let sergeant = t.custom(P0, with_pt(def, 1, 1), Zone::Battlefield);
+    let tapped_for_it = t.battlefield(P0, "Eager Cadet");
+    // Already tapped, with a counter the second ability removes: used, not tapped, to pay.
+    let used = t.battlefield(P0, "Eager Cadet");
+    t.g.tap(used);
+    t.g.add_counters(Entity::Object(used), "+1/+1", 1, None);
+    let idle = t.battlefield(P0, "Eager Cadet");
+    t.g.add_counters(Entity::Object(idle), "+1/+1", 1, None);
+    t.answer_choose(P0, &[Entity::Object(tapped_for_it)]);
+    t.activate(P0, sergeant, 0, &[]).unwrap();
+    t.resolve_all();
+    t.answer_choose(P0, &[Entity::Object(used)]);
+    t.activate(P0, sergeant, 1, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(used, "+1/+1"), 0);
+    assert_eq!(t.counters(idle, "+1/+1"), 1);
+    t.g.destroy(sergeant, None);
+    t.resolve_all();
+    assert!(!t.on_battlefield(tapped_for_it));
+    assert!(t.on_battlefield(used));
+    assert!(t.on_battlefield(idle));
 }
 
 #[test]
@@ -154,6 +208,24 @@ fn three_way_payment_with_other_costs_and_instructions() {
         if matches!(effect.as_ref(), Effect::PayOptional { otherwise, .. }
             if matches!(otherwise.as_ref(), Effect::PayOptional { otherwise: x, .. }
                 if matches!(x.as_ref(), Effect::Tap { .. })))));
+    // The first creature's controller pays only {1} (-1/-0), the second's nothing (tapped).
+    let mut t = TestGame::new(2);
+    let toll = t.custom(P0, def, Zone::Hand(P0));
+    t.lands(P0, "Island", 1);
+    t.lands(P1, "Forest", 4);
+    let a = t.battlefield(P1, "Grizzly Bears");
+    let b = t.battlefield(P1, "Hill Giant");
+    for yes in [false, true, false, false] {
+        t.answer_yes(P1, yes);
+    }
+    t.cast(P0, toll)
+        .targets(&[Entity::Object(a), Entity::Object(b)])
+        .go();
+    t.resolve();
+    assert_eq!(t.pt(a), (1, 2));
+    assert!(!t.obj_now(a).tapped);
+    assert_eq!(t.pt(b), (3, 3));
+    assert!(t.obj_now(b).tapped);
 }
 
 #[test]
@@ -180,7 +252,6 @@ fn cant_attack_a_player_unless_they_cast_a_spell_last_turn() {
 
 #[test]
 fn wordings_the_engine_doesnt_implement_stay_unsupported() {
-    cr!("508.1c");
     // Another subject or other actions than the grammar knows.
     assert!(not_compiled(
         "Odd Grove",
@@ -191,5 +262,11 @@ fn wordings_the_engine_doesnt_implement_stay_unsupported() {
         "Odd Courier",
         "Creature — Human",
         "Whenever this creature and another Human attack different players, draw a card.",
+    ));
+    // "Pays only {A}" with {A} the larger payment says nothing the grammar implements.
+    assert!(not_compiled(
+        "Odd Toll",
+        "Instant",
+        "Choose two target creatures. For each of those creatures, its controller may pay {3} or {1}. If that player doesn't, tap that creature. If that player pays only {3}, that creature gets -1/-0 until end of turn.",
     ));
 }

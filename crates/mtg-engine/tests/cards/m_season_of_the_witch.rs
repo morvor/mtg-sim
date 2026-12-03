@@ -88,3 +88,33 @@ fn its_upkeep_cost_is_two_life() {
     assert_eq!(t.life(P0), 18);
     assert!(t.on_battlefield(season));
 }
+
+#[test]
+fn a_creature_whose_cost_to_attack_could_be_paid_could_attack() {
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    cr!("508.1", "508.1h");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    // "Creatures can't attack you unless their controller pays {2} for each creature they
+    // control that's attacking you."
+    t.battlefield(P1, "Propaganda");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Plains", 2);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears), "P0 could have paid {{2}} to attack with it");
+}
+
+#[test]
+fn a_creature_whose_cost_to_attack_couldnt_be_paid_couldnt_attack() {
+    interp!("could-attack-if-its-cost-to-attack-could-be-paid");
+    cr!("508.1", "508.1j");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Season of the Witch");
+    t.battlefield(P1, "Propaganda");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    // No mana: declaring it as an attacker would have been illegal.
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(bears));
+}

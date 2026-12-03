@@ -84,3 +84,27 @@ fn by_default_it_joins_the_attack() {
     // to choose is P0.
     assert_eq!(t.life(P0), 13);
 }
+
+#[test]
+fn in_multiplayer_it_attacks_whom_that_opponent_attacks_until_end_of_combat() {
+    cr!("508.4", "506.4", "511.2");
+    let mut t = TestGame::new(3);
+    let tahn = t.battlefield(P0, "Tahngarth, First Mate");
+    t.g.objects[tahn.0 as usize].tapped = true;
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::BeginningOfCombat);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Player(P2)]);
+    // P1 attacks P2: P0's Tahngarth joins P1's attack on P2.
+    t.attack(&[(bear, Entity::Player(P2))], &[]);
+    assert_eq!(t.life(P2), 13);
+    assert_eq!(t.life(P0), 20);
+    // "Until end of combat": still P1's in the end of combat step (CR 511.2), P0's once
+    // the combat phase is over, and still tapped.
+    assert_eq!(t.g.turn.step, Step::EndOfCombat);
+    assert_eq!(t.obj_now(tahn).controller, P1);
+    t.advance_to_step(Step::PostcombatMain);
+    assert_eq!(t.obj_now(tahn).controller, P0);
+    assert!(!t.g.is_attacking(tahn));
+    assert!(t.obj_now(tahn).tapped);
+}
