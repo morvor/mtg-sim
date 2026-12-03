@@ -822,3 +822,48 @@ fn a_copy_with_a_new_target_has_its_period_start_with_that_target() {
     assert_eq!(controller(&t, bears), P0);
     assert_eq!(controller(&t, lions), P1);
 }
+
+/// GI22: in Grand Melee each turn played at the same time keeps its own events (CR 807.4);
+/// what happens to a source during another marker's turn while its ability waits still ends
+/// the period (CR 611.2b). Old Man of the Sea's ability waits on P0's turn's stack; during
+/// P4's turn the Old Man is untapped and tapped again: the ability gains nothing.
+#[test]
+fn a_source_untapped_during_another_grand_melee_turn_ends_the_waiting_period() {
+    cr!("611.2b", "807.4");
+    ruling!(
+        "Old Man of the Sea",
+        "If Old Man of the Sea stops being tapped before its ability resolves — even if it becomes tapped again right away — you won’t gain control of the targeted creature at all."
+    );
+    interp!("for-as-long-as-checked-continually-from-activation");
+    supported("Old Man of the Sea");
+    use mtg_engine::game::GameConfig;
+    use mtg_engine::multiplayer::grand_melee;
+    let run = |retap: bool| {
+        let mut t = TestGame::with_config(
+            10,
+            GameConfig {
+                starting_player: Some(P0),
+                ..GameConfig::grand_melee()
+            },
+        );
+        grand_melee::ensure(&mut t.g);
+        let old = t.battlefield(P0, "Old Man of the Sea");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        activate(&mut t, P0, old, "Gain control", &[obj(bears)]);
+        assert_eq!(t.stack_len(), 1);
+        // P4's turn, played at the same time.
+        grand_melee::switch_to(&mut t.g, 1);
+        if retap {
+            let id = t.g.current(old);
+            t.g.untap(id);
+            t.g.tap(id);
+            t.g.flush_events();
+        }
+        grand_melee::switch_to(&mut t.g, 0);
+        assert_eq!(t.stack_len(), 1);
+        t.resolve_all();
+        controller(&t, bears)
+    };
+    assert_eq!(run(false), P0);
+    assert_eq!(run(true), P1);
+}

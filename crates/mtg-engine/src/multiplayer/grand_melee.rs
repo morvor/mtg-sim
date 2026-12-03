@@ -98,6 +98,11 @@ pub struct GrandMelee {
     /// combat" effect belongs to, by effect id.
     #[serde(default)]
     effect_turns: BTreeMap<u32, u32>,
+    /// How many of the current marker's turn events had happened as it became the current
+    /// one: the later ones happened while the other markers' stacks waited
+    /// (`switch_to`, `duration_windows::note_while_away`).
+    #[serde(default)]
+    entered_at: usize,
 }
 
 /// Whether this is a Grand Melee game.
@@ -119,6 +124,7 @@ static NO_MARKERS: GrandMelee = GrandMelee {
     extra_before_actions: Vec::new(),
     rotation: 0,
     effect_turns: BTreeMap::new(),
+    entered_at: 0,
 };
 
 fn gm(g: &Game) -> &GrandMelee {
@@ -202,6 +208,7 @@ pub fn ensure(g: &mut Game) {
         extra_before_actions: vec![],
         rotation: 0,
         effect_turns: BTreeMap::new(),
+        entered_at: 0,
     });
     // The other markers' turns begin at the same time.
     for i in 1..n {
@@ -248,6 +255,18 @@ pub fn switch_to(g: &mut Game, i: usize) {
     }
     // What was created during the outgoing turn belongs to it.
     tag_turn(g);
+    // The abilities waiting on the other markers' stacks see what happened during it (the
+    // turns' events are kept apart: CR 611.2b, `duration_windows::note_while_away`).
+    let waiting: Vec<ObjectId> = gm(g)
+        .markers
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != cur)
+        .filter_map(|(_, m)| m.ctx.as_ref())
+        .flat_map(|c| c.stack.iter().copied())
+        .collect();
+    let from = gm(g).entered_at;
+    crate::duration_windows::note_while_away(g, &waiting, from);
     let out = MarkerContext {
         turn: std::mem::replace(&mut g.turn, TurnState::new(PlayerId(0))),
         stack: std::mem::take(&mut g.stack),
@@ -272,6 +291,7 @@ pub fn switch_to(g: &mut Game, i: usize) {
         g.spells_cast_last_turn_by_active = ctx.spells_cast_last_turn_by_active;
     }
     gm_mut(g).current = i;
+    gm_mut(g).entered_at = g.turn_events.len();
     g.dirty = true;
 }
 
