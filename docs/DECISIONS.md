@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (9): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (84): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (37): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (38): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (81): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-253 register entries: 123 decided by the user, 9 by the sources, 84 by the coordinator or a worker (5 of them naming no decider), 37 provisional, 0 needing a source line.
+254 register entries: 123 decided by the user, 9 by the sources, 84 by the coordinator or a worker (5 of them naming no decider), 38 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -652,6 +652,10 @@ Awaiting the user.
   - Its Status is provisional, but its Decision line says "Decided by the worker of item register-sweep-3 (Dec 3)".
   - Question: A creature with tribute whose tribute is paid enters with +1/+1 counters two players put: the opponent's (702.104a) and its controller's (an "enters with" effect such as Master Biomancer's). …
   - Reading proposed: Registering the engine's existing behavior (work item gaps-inventory, Dec 2). To the first part proposed: the controller's counters if it puts any, otherwise the first other player's. The other parts are replaced without the effects that could apply to the first part and add a number (`Game::replace_later_entering_counters`). …
+- **`enters-with-one-hexproof-counter-for-any-hexproof-ability`**: Indominus Rex, Alpha enters with a hexproof counter if a card discarded this way has hexproof or a "hexproof from" ability, and with no counter of a variant kind (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#enters-with-one-hexproof-counter-for-any-hexproof-ability-indominus-rex-alpha-enters-with-a-hexproof-counter-if-a-card-discarded-this-way-has-hexproof-or-a-hexproof-from-ability-and-with-no-counter-of-a-variant-kind))
+  - Its Status is provisional, but its Decision line says "Decided by the worker of item register-sweep-3 (Dec 3)".
+  - Question: Indominus Rex, Alpha "enters with a flying counter on it if a card discarded this way has flying. The same is true for ... hexproof ...". A card discarded this way may have a variant of hexproof ("hexproof from black", Knight of Grace), which 702.11e makes a card with hexproof for an effect that looks for one, and which a keyword counter can be (122.1b). …
+  - Reading proposed: Registering the engine's existing behavior. As written: "a hexproof counter" if a card discarded this way has hexproof or a "hexproof from" ability (702.11e), one in all (its ruling: "only one of each kind of counter"); never a counter of a variant kind. …
 - **`choice-in-an-activation-cost-is-made-with-the-modes`**: A choice the activation cost asks for ("Choose flying, first strike, trample, or shadow") is made before targets (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#choice-in-an-activation-cost-is-made-with-the-modes-a-choice-the-activation-cost-asks-for-choose-flying-first-strike-trample-or-shadow-is-made-before-targets))
   - Question: Phyrexian Splicer's "{2}, {T}, Choose flying, first strike, trample, or shadow: Until end of turn, target creature with the chosen ability loses it and another target creature gains it." makes the choice part of the cost, which is paid after targets are chosen (601.2h), yet the first target must have the chosen ability. …
   - Reading proposed: As the ability is activated, with the modes, before targets (601.2b): the ability is compiled as one mode per listed keyword, so the targets are checked against the chosen keyword as they're chosen and again on resolution.
