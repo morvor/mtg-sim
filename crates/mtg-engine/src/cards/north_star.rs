@@ -7,7 +7,8 @@
 //! paying its mana cost, they may use it for that spell (the `use_spend_permission`
 //! hook): each mana symbol of the spell's mana cost (colored, hybrid or colorless) may
 //! then be paid with one mana of any type (CR 609.4b: how the cost is paid, not what it
-//! is), and the permission is used up. Mana symbols the total cost has beyond those of
+//! is), a Phyrexian one with one mana of any type or 2 life (CR 107.4f), and the
+//! permission is used up. Mana symbols the total cost has beyond those of
 //! the mana cost (additional costs, cost increases) are paid normally (reminder text);
 //! a spell cast for an alternative cost isn't paying its mana cost (CR 118.9), so the
 //! permission doesn't apply to it (interpretation `one-spell-spend-permission`).
@@ -73,9 +74,15 @@ fn apply(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
         return false;
     };
     let mut changed = false;
-    for s in mana_cost.symbols.iter().filter(|s| convertible(s)) {
+    for s in mana_cost.symbols.iter() {
+        // A Phyrexian symbol: one mana of any type, or still 2 life (CR 107.4f).
+        let to = match s.paid_with_any_mana() {
+            Some(any) => any,
+            None if convertible(s) => ManaSymbol::Generic(1),
+            None => continue,
+        };
         if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
-            *t = ManaSymbol::Generic(1);
+            *t = to;
             changed = true;
         }
     }

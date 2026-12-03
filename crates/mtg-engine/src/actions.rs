@@ -1055,6 +1055,13 @@ impl Game {
             by: m.by,
             lookback,
         });
+        // Where in the library it went, for every player to know (Tolarian Contempt's
+        // ruling; `zones::library_position_event`).
+        if let Zone::Library(p) = m.to {
+            if let Some(e) = crate::zones::library_position_event(p, new_id, m.pos) {
+                self.emit(e);
+            }
+        }
         if m.to == Zone::Battlefield {
             // A permanent entering the battlefield attached to an object or player becomes
             // attached to it (CR 303.4a, 603.2e): "whenever an Aura becomes attached"
@@ -2430,7 +2437,12 @@ impl Game {
         let mut moves = Vec::new();
         let mut made_by = Vec::new();
         // The same tokens for the same player are one creation (one "for each"
-        // instruction's tokens: `for_each_events`).
+        // instruction's tokens: `for_each_events`); so are different tokens (token copies
+        // of several objects), which the pipeline replaces kind by kind, the effects that
+        // add a number of tokens once (`Game::replace_later_token_kind`): the creation
+        // events of the earlier kinds of each creation, and what they became.
+        type CreationKey = (PlayerId, Option<ObjectId>, usize);
+        let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
@@ -2438,12 +2450,39 @@ impl Game {
                 continue;
             }
             let start = moves.len();
-            for e in self.replace(ReplEvent::CreateTokens {
+            let group = parts
+                .first()
+                .and_then(|(i, _)| groups.get(*i))
+                .copied()
+                .unwrap_or(0);
+            let ev = ReplEvent::CreateTokens {
                 controller,
                 spec: Box::new(spec),
                 count,
                 source,
-            }) {
+            };
+            let key: CreationKey = (controller, source, group);
+            let k = match earlier_kinds.iter().position(|(c, _)| *c == key) {
+                Some(k) => k,
+                None => {
+                    earlier_kinds.push((key, Vec::new()));
+                    earlier_kinds.len() - 1
+                }
+            };
+            let replaced = if earlier_kinds[k].1.is_empty() {
+                self.replace(ev.clone())
+            } else {
+                let earlier = earlier_kinds[k].1.clone();
+                self.replace_later_token_kind(ev.clone(), &earlier)
+            };
+            earlier_kinds[k].1.push(ev);
+            earlier_kinds[k].1.extend(
+                replaced
+                    .iter()
+                    .filter(|e| matches!(e, ReplEvent::CreateTokens { .. }))
+                    .cloned(),
+            );
+            for e in replaced {
                 match e {
                     ReplEvent::CreateTokens {
                         controller,

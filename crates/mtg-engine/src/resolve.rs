@@ -2365,13 +2365,21 @@ impl Game {
                 // Into their owners' libraries (CR 701.24c).
                 let objs = self.resolve_objects(what, ctx);
                 // No player named: the instruction's player, its controller (CR 608.2c).
-                crate::shuffle_rules::shuffle_into(
+                let moved: Vec<Entity> = crate::shuffle_rules::shuffle_into(
                     self,
                     &objs,
                     Vec::new(),
                     ctx,
                     Some(ctx.controller),
-                );
+                )
+                .into_iter()
+                .map(Entity::Object)
+                .collect();
+                // What was shuffled in, as for `ShuffleIntoLibrary`.
+                ctx.prev_value = moved.len() as i64;
+                ctx.prev_happened = !moved.is_empty();
+                ctx.prev_affected = moved.clone();
+                ctx.set_var(vars::IT, moved);
             }
             Effect::ShuffleIntoLibrary { what, library } => {
                 let libraries = self.eval_players(library, ctx);

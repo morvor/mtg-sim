@@ -447,6 +447,26 @@ fn functions_on_battlefield(m: &Modification) -> bool {
 /// evoke {4} as you cast them", CR 610.5). Those that offer a way to cast it (an
 /// alternative cost, CR 601.2b, 601.3) must be known before it's cast.
 pub fn cast_grant_keywords(g: &Game, p: PlayerId, card: ObjectId) -> Vec<crate::keywords::Keyword> {
+    cast_grant_keywords_with(g, p, card, None)
+}
+
+/// [`cast_grant_keywords`] for `card` cast with the characteristics `chars` (a face other
+/// than its front, CR 601.3e, 712.11b: the back face of a modal double-faced card).
+pub fn cast_grant_keywords_as(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &crate::object::Characteristics,
+) -> Vec<crate::keywords::Keyword> {
+    cast_grant_keywords_with(g, p, card, Some(chars))
+}
+
+fn cast_grant_keywords_with(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: Option<&crate::object::Characteristics>,
+) -> Vec<crate::keywords::Keyword> {
     let mut out = Vec::new();
     for id in g.live_objects() {
         let o = g.obj(id);
@@ -467,7 +487,12 @@ pub fn cast_grant_keywords(g: &Game, p: PlayerId, card: ObjectId) -> Vec<crate::
             if s.condition.as_ref().is_some_and(|c| !g.eval_cond(c, &ctx)) {
                 continue;
             }
-            if !g.matches(card, &crate::casting::as_spell_filter(affected), &ctx) {
+            let filter = crate::casting::as_spell_filter(affected);
+            let matches = match chars {
+                Some(c) => crate::casting::matches_with_chars(g, card, c, &filter, &ctx),
+                None => g.matches(card, &filter, &ctx),
+            };
+            if !matches {
                 continue;
             }
             for m in mods {
@@ -478,7 +503,9 @@ pub fn cast_grant_keywords(g: &Game, p: PlayerId, card: ObjectId) -> Vec<crate::
                         out.push(crate::layers::own_cost_keyword(
                             k,
                             *reduce,
-                            &g.characteristics_to_cast(card),
+                            &chars
+                                .cloned()
+                                .unwrap_or_else(|| g.characteristics_to_cast(card)),
                         ))
                     }
                     _ => {}

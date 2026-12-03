@@ -1412,10 +1412,11 @@ fn p_shuffle_object(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     }
-    Some(Effect::ShuffleIntoLibrary {
-        library: PlayerRef::OwnerOf(Box::new(what.clone())),
-        what,
-    })
+    // No player named: the instruction's player shuffles each library (register
+    // `shuffle-into-owners-library-by-the-instructions-player`), "Then they shuffle each
+    // nonland permanent they control into its owner's library" (Teferi, Temporal Pilgrim)
+    // the named player, another owner's library included.
+    Some(Effect::ShuffleInto { what })
 }
 
 inventory::submit! { EffectPattern { name: "hand/graveyard grammar: shuffle [object] into its owner's library", priority: 960, parse: p_shuffle_object } }

@@ -21,7 +21,9 @@ pub enum EffKey {
     Resolved(usize),
     /// A static ability: (source object, ability uid).
     Static(ObjectId, u64),
-    /// The keyword counters of one kind on an object (index into [`KEYWORD_COUNTERS`]),
+    /// The keyword counters of one kind on an object (index into [`KEYWORD_COUNTERS`], or,
+    /// past its end, of a variant of one of those keywords, "hexproof from white", the
+    /// counter kind's position among the object's counters: [`keyword_counter_kind`]),
     /// which grant their keyword in layer 6 at the counters' timestamp (CR 613.1f, 613.7c).
     KwCounter(ObjectId, u8),
 }
@@ -999,14 +1001,20 @@ impl Game {
             // than the battlefield.
             for id in live {
                 let o = self.obj(*id);
-                for (k, n) in &o.counters {
+                for (pos, (k, n)) in o.counters.iter().enumerate() {
                     if *n == 0 {
                         continue;
                     }
-                    let Some(idx) = KEYWORD_COUNTERS.iter().position(|c| *c == k.as_str()) else {
+                    // A variant of one of those keywords ("hexproof from white", CR 122.1b).
+                    let idx = match KEYWORD_COUNTERS.iter().position(|c| *c == k.as_str()) {
+                        Some(i) => i,
+                        None if keyword_counter(k).is_some() => KEYWORD_COUNTERS.len() + pos,
+                        None => continue,
+                    };
+                    let Ok(idx) = u8::try_from(idx) else {
                         continue;
                     };
-                    let key = EffKey::KwCounter(*id, idx as u8);
+                    let key = EffKey::KwCounter(*id, idx);
                     if done.contains(&key) {
                         continue;
                     }
@@ -1329,9 +1337,8 @@ impl Game {
                 }
             }
             EffKey::KwCounter(obj, idx) => {
-                if let Some(kw) = KEYWORD_COUNTERS
-                    .get(*idx as usize)
-                    .and_then(|k| keyword_counter(k))
+                let name = keyword_counter_kind(self.obj(*obj), *idx);
+                if let Some((name, kw)) = name.and_then(|k| Some((k.clone(), keyword_counter(&k)?)))
                 {
                     // Each keyword counter is one instance of the keyword (CR 122.1b):
                     // a creature with two exalted counters has exalted twice.
@@ -1339,10 +1346,10 @@ impl Game {
                         .obj(*obj)
                         .counters
                         .iter()
-                        .find(|(k, _)| k.as_str() == KEYWORD_COUNTERS[*idx as usize])
+                        .find(|(k, _)| **k == name)
                         .map_or(1, |(_, n)| (*n).max(1));
                     for i in 0..n {
-                        let a = keyword_counter_ability(&kw, i);
+                        let a = keyword_counter_ability(&name, &kw, i);
                         if !trial {
                             // Abilities the keyword stands for have the counters'
                             // timestamp (CR 613.7a, 613.7c).
@@ -1866,8 +1873,72 @@ pub fn parse_pt_counter(k: &str) -> Option<(i32, i32)> {
     Some((p, t))
 }
 
-/// Keyword counters (CR 122.1b).
+/// The counter kind of [`EffKey::KwCounter`]'s index on `o`.
+fn keyword_counter_kind(o: &crate::object::GameObject, idx: u8) -> Option<CounterKind> {
+    let idx = idx as usize;
+    match KEYWORD_COUNTERS.get(idx) {
+        Some(k) => Some(CounterKind::new(k)),
+        None => o.counters.keys().nth(idx - KEYWORD_COUNTERS.len()).cloned(),
+    }
+}
+
+/// The counter kind for an instance of one of the keywords keyword counters can be, or of
+/// a variant of one ("hexproof from white", CR 122.1b): the keyword's name, with the one
+/// quality of a variant ("from white"); `None` for a variant whose wording can't be told
+/// (its text names several qualities none of which is this one's alone).
+pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
+    let base = KEYWORD_COUNTERS
+        .iter()
+        .find(|k| keyword_counter(k).is_some_and(|b| b.kind == kw.kind))?;
+    let Some(f) = &kw.filter else {
+        return Some(CounterKind::new(base));
+    };
+    let text = kw.text.as_ref()?.to_lowercase();
+    let rest = text.strip_prefix(&format!("{base} from "))?;
+    let want = format!("{f:?}");
+    let mut candidates = vec![rest.to_string()];
+    for sep in [
+        ", and from ",
+        " and from ",
+        ", from ",
+        ", and ",
+        " and ",
+        ", ",
+    ] {
+        candidates.extend(rest.split(sep).map(str::to_string));
+    }
+    // "Hexproof from each color" (Breaker of Creation) is five abilities, one for each
+    // color (as "protection from each color", CR 702.16h): each one's quality is a color
+    // its text doesn't name.
+    candidates.extend(["white", "blue", "black", "red", "green"].map(str::to_string));
+    candidates.into_iter().find_map(|c| {
+        let name = format!("{base} from {}", c.trim());
+        let k = keyword_counter(&name)?;
+        k.filter
+            .as_ref()
+            .is_some_and(|g| format!("{g:?}") == want)
+            .then(|| CounterKind::new(name))
+    })
+}
+
+/// Keyword counters (CR 122.1b), and those of a variant of one of the keywords they can be
+/// ("hexproof from white": "The keywords that a keyword counter can be are flying, ... as
+/// well as any variants of those keywords.").
 pub fn keyword_counter(k: &str) -> Option<Keyword> {
+    if let Some(rest) = k.strip_prefix("hexproof from ") {
+        let mut kw = Keyword::new(KeywordKind::Hexproof);
+        kw.text = Some(k.into());
+        if let Some(f) = crate::kw::hexproof::ability_quality(rest) {
+            kw.filter = Some(f);
+            return Some(kw);
+        }
+        let mut qualities = crate::oracle::keywords::protection_qualities(rest)?;
+        if qualities.len() != 1 {
+            return None;
+        }
+        kw.filter = qualities.pop();
+        return Some(kw);
+    }
     let kind = match k {
         "flying" => KeywordKind::Flying,
         "first strike" => KeywordKind::FirstStrike,
@@ -1891,14 +1962,21 @@ pub fn keyword_counter(k: &str) -> Option<Keyword> {
 
 /// The ability the `i`th keyword counter of a kind grants; each instance has its own
 /// uid, so instances that aren't redundant (exalted) each work.
-fn keyword_counter_ability(kw: &Keyword, i: u32) -> Ability {
+fn keyword_counter_ability(name: &str, kw: &Keyword, i: u32) -> Ability {
     use std::sync::OnceLock;
-    type Cache = HashMap<(KeywordKind, u32), Ability>;
+    type Cache = HashMap<(String, u32), Ability>;
     static CACHE: OnceLock<std::sync::Mutex<Cache>> = OnceLock::new();
     let m = CACHE.get_or_init(Default::default);
     let mut g = m.lock().unwrap();
-    g.entry((kw.kind, i))
-        .or_insert_with(|| AbilityDef::new(AbilityKind::Keyword(kw.clone()), kw.kind.name()))
+    g.entry((name.to_string(), i))
+        .or_insert_with(|| {
+            let text = if kw.filter.is_some() {
+                name.to_string()
+            } else {
+                kw.kind.name().to_string()
+            };
+            AbilityDef::new(AbilityKind::Keyword(kw.clone()), &text)
+        })
         .clone()
 }
 

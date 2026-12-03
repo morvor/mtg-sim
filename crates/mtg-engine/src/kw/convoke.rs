@@ -53,6 +53,11 @@ fn slots(m: &ManaCost) -> (Vec<Slot>, Vec<ManaSymbol>) {
                 },
                 n as usize,
             )),
+            // Mana of any type pays it: as generic mana.
+            ManaSymbol::PhyrexianAny(..) => generic.push(Slot {
+                colors: None,
+                symbol: *s,
+            }),
             ManaSymbol::Colored(_)
             | ManaSymbol::Hybrid(..)
             | ManaSymbol::Phyrexian(_)

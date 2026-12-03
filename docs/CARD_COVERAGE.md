@@ -19,9 +19,9 @@ Checks failed by compiled cards (a card can fail several):
 |---|---:|---|
 | round-trip | 3321 | the compiled abilities don't render back to the Oracle text |
 | manual-check | 0 | a hand-written ability fails `manual-check` |
-| structure | 9558 | an ability structure no test exercises |
+| structure | 9556 | an ability structure no test exercises |
 | fuzz-swept | 0 | not in the every-card report |
-| fuzz-cast | 74 | the sweep never cast or played it |
+| fuzz-cast | 75 | the sweep never cast or played it |
 | fuzz-clean | 1 | a panic, hang, slow game or rules violation in its games, or in another game whose failure names it |
 
 | Format | Cards | Verified | % | Round-trip or better | % | Compiled (fully supported) | % |
@@ -48,6 +48,8 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 32 cards, every-card report target/every-card-review.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results)
 - 32 cards, every-card report target/every-card-partial.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results; compile-manual-grammar's)
 - 22 cards, every-card report target/every-card-partial.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results; compile-manual-rule-statics's)
+- 1748 cards, every-card report target/every-card-partial.tsv written 2026-12-02 (a partial sweep, merged over the carried-over results; gaps-fixes-1's)
+- 27 cards, every-card report target/every-card-gf1-review.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; gaps-fixes-1's review)
 
 ## Regenerating
 
