@@ -2043,6 +2043,17 @@ pub fn apply_mod(
     match m {
         Modification::SetController(_) => {}
         Modification::ChangeText { from, to } => crate::text_change::change_text(c, from, to),
+        Modification::ColorWordsToChosen => {
+            if let Some(to) = ctx.source.and_then(|s| g.obj(s).choices.color) {
+                for from in crate::types::Color::ALL {
+                    if from != to {
+                        crate::text_change::change_text(c, from.word(), to.word());
+                    }
+                }
+            }
+        }
+        // Replaced as the copy effect is created.
+        Modification::KeepsOwnColor => {}
         Modification::SetName(n) => {
             // CR 612.8: the object loses its other names (CR 201.3a included).
             c.name = n.clone();
@@ -2150,6 +2161,20 @@ pub fn apply_mod(
         Modification::RemoveAllCreatureTypes => {
             c.subtypes.retain(|s| !is_creature_type(s));
             c.all_creature_types = false;
+        }
+        // "has the creature types of the last creature card exiled with it" (Duplicant):
+        // those the object has now; with none selected, nothing changes.
+        Modification::CreatureTypesOf(sel) => {
+            if let Some(t) = g.eval_sel_objects(sel, ctx).first() {
+                let from = &g.obj(*t).chars;
+                c.subtypes.retain(|s| !is_creature_type(s));
+                for s in from.subtypes.iter().filter(|s| is_creature_type(s)) {
+                    if !c.subtypes.contains(s) {
+                        c.subtypes.push(s.clone());
+                    }
+                }
+                c.all_creature_types = from.all_creature_types;
+            }
         }
         Modification::SetBasicLandType(ts) => {
             // CR 305.7: loses all land types and abilities from its rules text, gains the

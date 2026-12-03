@@ -151,6 +151,11 @@ pub fn note(e: &mut Effect, b: &mut Builder) -> Option<Effect> {
 /// creatures only if the spell was kicked, so the group is recorded only then.
 fn place_store(e: &mut Effect, store: &Effect) -> Option<bool> {
     let branch = match e {
+        // "~ deals 2 damage to each opponent and 1 damage to each creature your opponents
+        // control": one instruction, one damage event (CR 608.2c, `deals_damage_together`);
+        // the group is recorded before all of it rather than between its parts, which
+        // would split it into two events.
+        Effect::Seq(v) if crate::trigger_timing::deals_damage_together(v) => return None,
         Effect::Seq(v) => {
             let n = v.len();
             return match place_store(v.last_mut()?, store) {

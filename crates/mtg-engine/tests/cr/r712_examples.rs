@@ -162,6 +162,11 @@ fn village_ironsmith_keeps_its_pump_as_it_transforms_into_ironfang() {
 fn duplicants_controller_chooses_which_card_of_chittering_host_was_exiled_last() {
     cr!("712.21b", "607.2a");
     cr_example!("712.21b", "Duplicant");
+    // "The last creature card exiled with it" is the one with the latest timestamp.
+    ruling!(
+        "Duplicant",
+        "If a melded permanent or a merged permanent is exiled by Duplicant's triggered ability, that ability's controller chooses the relative timestamp of the exiled cards. Duplicant looks at the information of the one with the latest timestamp."
+    );
     supported("Duplicant");
     // Answered as the cards are exiled: bottom to top (first to last) is the order the
     // components are given in: Graf Rats, then Midnight Scavengers.

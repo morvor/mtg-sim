@@ -293,6 +293,7 @@ fn rain_of_gore_turns_life_a_spell_gives_its_controller_into_life_loss() {
 #[test]
 fn island_sanctuary_skips_a_draw_step_draw_and_keeps_out_ground_attackers() {
     cr!("614.1a", "504.1", "508.1c");
+    interp!("player-cant-be-attacked-at-declaration");
     ruling!("Island Sanctuary", "Since the draw is replaced");
     assert_supported(&["Island Sanctuary"]);
     let mut t = TestGame::new(2);

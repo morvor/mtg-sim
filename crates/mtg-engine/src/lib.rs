@@ -142,6 +142,7 @@ pub mod piles;
 pub mod planechase;
 pub mod player_control;
 pub mod prevention;
+pub mod procedures;
 pub mod prohibitions;
 pub mod properties;
 pub mod radiation;

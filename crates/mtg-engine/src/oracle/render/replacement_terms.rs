@@ -123,6 +123,20 @@ impl Renderer<'_> {
                     "if a spell or ability{by} causes {w} to discard {c}, {may}{reveal}put it {dest} {{alt:instead of putting it into your graveyard|instead of putting it anywhere else|instead}}"
                 ))
             }
+            // "If you would begin your turn while ~ is tapped, you may skip that turn
+            // instead. If you do, untap ~."
+            (E::Where { event, cond }, A::Instead(_))
+                if def.optional && matches!(event.as_ref(), E::SkipStep { .. }) =>
+            {
+                let inner = ReplacementDef {
+                    event: event.as_ref().clone(),
+                    ..def.clone()
+                };
+                let s = self.qualified_replacement(&inner)?;
+                let c = self.condition(cond);
+                let (head, rest) = s.split_once(", ")?;
+                Some(format!("{head} while {c}, {rest}"))
+            }
             (E::Where { event, cond }, action) => {
                 self.qualified_where_replacement(event, cond, action)
             }

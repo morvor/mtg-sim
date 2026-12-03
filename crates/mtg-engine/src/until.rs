@@ -189,6 +189,13 @@ pub fn phased_in_otherwise(g: &mut Game, id: ObjectId) {
     });
 }
 
+/// The linked-object store's rule ([`crate::linked_notes::LinkKey::Rule`]) recording the
+/// exiled cards an "until" effect returned: records `[card in exile, until effect id,
+/// until effect's source]`. The filter of the same name ([`Filter::Custom`]) matches such
+/// a card (as it last existed in exile), so "when an exiled card enters ... this way"
+/// tells the return from another effect putting the card onto the battlefield.
+pub const RETURNED_BY_UNTIL: &str = "returned by the until effect that exiled it";
+
 /// Performs the second one-shot effects of every "until" effect whose event has
 /// happened. All returns are performed simultaneously (CR 610.3d, 610.4d). Returned
 /// objects come back under their owners' control (CR 610.3c).
@@ -216,6 +223,14 @@ pub fn check_untils(g: &mut Game) {
                         continue;
                     }
                     let owner = g.obj(o).owner;
+                    g.linked_notes.insert(
+                        crate::linked_notes::LinkKey::rule(RETURNED_BY_UNTIL),
+                        vec![
+                            crate::linked_notes::Noted::Object(o),
+                            crate::linked_notes::Noted::Number(i64::from(u.id)),
+                            crate::linked_notes::Noted::Object(u.source),
+                        ],
+                    );
                     let to = match zone {
                         Zone::Battlefield => Zone::Battlefield,
                         Zone::Hand(_) => Zone::Hand(owner),

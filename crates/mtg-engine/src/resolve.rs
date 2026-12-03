@@ -1921,6 +1921,12 @@ impl Game {
                 let mods: Vec<Modification> = mods
                     .iter()
                     .map(|m| match m {
+                        // "except it doesn't copy that creature's color": the entering
+                        // object's own (CR 707.9b).
+                        Modification::KeepsOwnColor => match ctx.source {
+                            Some(s) => Modification::SetColors(self.obj(s).copiable.colors),
+                            None => m.clone(),
+                        },
                         Modification::SetPT(..) => self
                             .fix_mods(std::slice::from_ref(m), ctx)
                             .into_iter()
@@ -2585,18 +2591,23 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
+                // "... for the rest of the game" (CR 603.7b).
+                let (trigger, for_rest_of_game) = match trigger {
+                    TriggerCond::ForRestOfGame(t) => (&**t, true),
+                    t => (t, false),
+                };
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
                     controller,
                     trigger: trigger.clone(),
                     body: (**body).clone(),
-                    once: *once,
+                    once: *once && !for_rest_of_game,
                     ctx: saved,
                     created_turn: self.turn.number,
                     created_step: Some(self.turn.step),
                     created_steps: self.turn.step_log.len(),
-                    for_rest_of_game: false,
+                    for_rest_of_game,
                     performer,
                 });
                 // Which one it is, for a special action that stops it (Glass Asp).
@@ -3069,6 +3080,7 @@ impl Game {
             Effect::RollDice(spec) => crate::dice::roll(self, spec, ctx),
             Effect::Piles(action) => crate::piles::perform(self, action, ctx),
             Effect::Exchange(spec) => crate::exchange::perform(self, spec, ctx),
+            Effect::Procedure(p) => crate::procedures::perform(self, p, ctx),
             Effect::FlipCoins(spec) => crate::dice::flip(self, spec, ctx),
             Effect::Custom(name) => crate::custom::custom_effect(self, name, ctx),
             Effect::TokensEnterWithCounters { counters, effect } => {

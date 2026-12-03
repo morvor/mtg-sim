@@ -183,6 +183,16 @@ pub fn apply_copy_extras(
     for x in applying {
         match &x.effect {
             Effect::Noop => {}
+            // "until ~ is turned face down, it becomes a copy ..." (Vesuvan Shapeshifter):
+            // the copy effect it enters with lasts that long.
+            Effect::Procedure(p) => {
+                if let crate::procedures::Procedure::CopyEffectLasts(d) = p.as_ref() {
+                    if let Some(e) = g.effects.iter_mut().find(|e| e.id == eid) {
+                        e.duration = d.clone();
+                    }
+                    g.dirty = true;
+                }
+            }
             Effect::EnterWithCounters { kind, n } => {
                 let mut c = x.ctx.clone();
                 c.source = Some(id);

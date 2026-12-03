@@ -1,4 +1,4 @@
-//! Gluntch, the Bestower (hand-written, `src/cards/gluntch_the_bestower.rs`).
+//! Gluntch, the Bestower (compiled: `Effect::Procedure`, `oracle/patterns/procedures.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;

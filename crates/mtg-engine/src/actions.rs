@@ -1917,16 +1917,20 @@ impl Game {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
-        (self.player(p).life - before).max(0) as u32
+        (i64::from(self.player(p).life) - i64::from(before)).clamp(0, i64::from(u32::MAX)) as u32
     }
 
     fn perform_gain_life(&mut self, p: PlayerId, n: u32) {
         if n == 0 || self.cant_gain_life(p) {
             return;
         }
-        self.players[p.idx()].life += n as i32;
+        // Life totals are 32-bit numbers: a gain stops at the largest (register
+        // `life-totals-and-life-stakes-bounded`).
+        let life = &mut self.players[p.idx()].life;
+        *life = life.saturating_add(i32::try_from(n).unwrap_or(i32::MAX));
         crate::life_totals::share_team_life(self, p);
-        *self.history.life_gained.entry(p).or_insert(0) += n;
+        let gained = self.history.life_gained.entry(p).or_insert(0);
+        *gained = gained.saturating_add(n);
         // Life totals feed conditional statics and P/T-defining values (CR 611.3a).
         self.dirty = true;
         self.emit(Event::LifeGained {
@@ -1948,16 +1952,20 @@ impl Game {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
-        (before - self.player(p).life).max(0) as u32
+        (i64::from(before) - i64::from(self.player(p).life)).clamp(0, i64::from(u32::MAX)) as u32
     }
 
     fn perform_lose_life(&mut self, p: PlayerId, n: u32) {
         if n == 0 || self.cant_lose_life(p) {
             return;
         }
-        self.players[p.idx()].life -= n as i32;
+        // A loss stops at the smallest 32-bit number (register
+        // `life-totals-and-life-stakes-bounded`).
+        let life = &mut self.players[p.idx()].life;
+        *life = life.saturating_sub(i32::try_from(n).unwrap_or(i32::MAX));
         crate::life_totals::share_team_life(self, p);
-        *self.history.life_lost.entry(p).or_insert(0) += n;
+        let lost = self.history.life_lost.entry(p).or_insert(0);
+        *lost = lost.saturating_add(n);
         self.dirty = true;
         self.emit(Event::LifeLost {
             player: p,

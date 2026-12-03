@@ -16,6 +16,7 @@
 //!   then does so; this goes on after the Mask has left the battlefield (rulings). As it's
 //!   turned face up its "enters" and "as enters" abilities don't apply (CR 708.8).
 
+use crate::linked_notes::{followed, LinkKey, Noted};
 use super::{map_effect, parse, ManualAbility};
 use crate::ability::Effect;
 use crate::casting::CastOption;
@@ -61,9 +62,14 @@ fn masked(g: &Game, obj: ObjectId) -> bool {
     let Some(o) = g.try_obj(obj) else {
         return false;
     };
+    // The permanent the noted spell became as it resolved (CR 400.7a-d).
     o.face_down
         && o.zone == Zone::Battlefield
-        && o.prev.is_some_and(|p| g.cards.get(SPELLS).iter().any(|r| r[0] == p.0 as i64))
+        && g.linked_notes
+            .records(&LinkKey::rule(SPELLS))
+            .iter()
+            .filter_map(|r| r[0].object())
+            .any(|s| g.obj(s).zone == Zone::Stack && followed(g, s) == Some(obj))
 }
 
 /// Turns `obj` face up instead, if it's such a permanent.
@@ -75,8 +81,8 @@ fn reveal_instead(g: &mut Game, obj: ObjectId) {
     g.log(|g| format!("{} is turned face up (Illusionary Mask)", g.describe(obj)));
     crate::facedown::turn_face_up_by(g, obj, by);
     if let Some(p) = g.obj(obj).prev {
-        let p = p.0 as i64;
-        g.cards.retain(SPELLS, |r| r[0] != p);
+        g.linked_notes
+            .retain(&LinkKey::rule(SPELLS), |r| r[0] != Noted::Object(p));
     }
 }
 
@@ -132,7 +138,8 @@ impl KeywordRules for Rules {
         opt.alt_cost = Some(crate::ability::Cost::free());
         opt.any_time = true;
         if let Ok(spell) = g.cast_with_option(p, card, opt) {
-            g.cards.push(SPELLS, vec![spell.0 as i64]);
+            g.linked_notes
+                .push(LinkKey::rule(SPELLS), vec![Noted::Object(spell)]);
         }
         true
     }

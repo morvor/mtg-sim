@@ -891,9 +891,8 @@ pub struct Game {
     /// Multiplayer bookkeeping: ranges of influence, Grand Melee turn markers (CR 800–811).
     pub multiplayer: crate::multiplayer::MultiplayerState,
     pub planechase: crate::planechase::PlanarState,
-    /// Records kept by hand-written card abilities (see `cards/`).
-    pub cards: crate::cards::CardState,
-    /// Players and objects abilities noted for their linked abilities (CR 607.1).
+    /// Players and objects abilities noted for their linked abilities (CR 607.1), and the
+    /// linked-object store's records (see `linked_notes.rs`).
     pub linked_notes: crate::linked_notes::LinkedNotes,
     /// The links handed out to abilities resolving effects give (CR 607.5).
     pub fresh_links: crate::ability_grants::FreshLinks,
@@ -1049,7 +1048,6 @@ impl Game {
             modal_history: Default::default(),
             multiplayer: Default::default(),
             planechase: Default::default(),
-            cards: Default::default(),
             linked_notes: Default::default(),
             fresh_links: Default::default(),
             acquired_links: Default::default(),

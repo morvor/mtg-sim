@@ -789,3 +789,81 @@ fn a_restriction_lasting_while_the_source_remains_tapped_and_more_is_checked_whi
         assert_eq!(is_tapped(&t, thopter), !retapped, "retapped={retapped}");
     }
 }
+
+/// GI22: a copy of an ability with new targets has its period start with those targets (CR
+/// 707.10c: "Once the player has decided what the copy's targets will be, the copy is put
+/// onto the stack with those targets."): Old Man of the Sea's ability, its target pumped
+/// past the Old Man's power while it waits, is copied by Lithoform Engine with a new target
+/// whose power is low enough: the copy gains control of it (its conditions were first
+/// checked with the original's target, as the copy was created, and so never started).
+#[test]
+fn a_copy_with_a_new_target_has_its_period_start_with_that_target() {
+    cr!("707.10c", "611.2b");
+    interp!("copied-ability-duration-starts-as-the-copy-is-created");
+    supported("Old Man of the Sea");
+    supported("Lithoform Engine");
+    let mut t = TestGame::new(2);
+    let engine = t.battlefield(P0, "Lithoform Engine");
+    t.lands(P0, "Wastes", 3);
+    let old = t.battlefield(P0, "Old Man of the Sea");
+    let lions = t.battlefield(P1, "Savannah Lions");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    activate(&mut t, P0, old, "Gain control", &[obj(lions)]);
+    pump(&mut t, lions, 2);
+    let ability = *t.g.stack.last().expect("the Old Man's ability");
+    t.answer_targets(P0, &[Entity::Object(ability)]);
+    activate_containing(&mut t, P0, engine, "Copy target").unwrap();
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[obj(bears)]);
+    t.settle();
+    t.resolve();
+    assert_eq!(t.stack_len(), 2, "the copy and the original");
+    t.resolve_all();
+    assert_eq!(controller(&t, bears), P0);
+    assert_eq!(controller(&t, lions), P1);
+}
+
+/// GI22: in Grand Melee each turn played at the same time keeps its own events (CR 807.4);
+/// what happens to a source during another marker's turn while its ability waits still ends
+/// the period (CR 611.2b). Old Man of the Sea's ability waits on P0's turn's stack; during
+/// P4's turn the Old Man is untapped and tapped again: the ability gains nothing.
+#[test]
+fn a_source_untapped_during_another_grand_melee_turn_ends_the_waiting_period() {
+    cr!("611.2b", "807.4");
+    ruling!(
+        "Old Man of the Sea",
+        "If Old Man of the Sea stops being tapped before its ability resolves — even if it becomes tapped again right away — you won’t gain control of the targeted creature at all."
+    );
+    interp!("for-as-long-as-checked-continually-from-activation");
+    supported("Old Man of the Sea");
+    use mtg_engine::game::GameConfig;
+    use mtg_engine::multiplayer::grand_melee;
+    let run = |retap: bool| {
+        let mut t = TestGame::with_config(
+            10,
+            GameConfig {
+                starting_player: Some(P0),
+                ..GameConfig::grand_melee()
+            },
+        );
+        grand_melee::ensure(&mut t.g);
+        let old = t.battlefield(P0, "Old Man of the Sea");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        activate(&mut t, P0, old, "Gain control", &[obj(bears)]);
+        assert_eq!(t.stack_len(), 1);
+        // P4's turn, played at the same time.
+        grand_melee::switch_to(&mut t.g, 1);
+        if retap {
+            let id = t.g.current(old);
+            t.g.untap(id);
+            t.g.tap(id);
+            t.g.flush_events();
+        }
+        grand_melee::switch_to(&mut t.g, 0);
+        assert_eq!(t.stack_len(), 1);
+        t.resolve_all();
+        controller(&t, bears)
+    };
+    assert_eq!(run(false), P0);
+    assert_eq!(run(true), P1);
+}

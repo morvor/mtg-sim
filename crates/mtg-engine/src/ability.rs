@@ -413,6 +413,7 @@ pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
             }
             TriggerCond::ThisTurn(t)
             | TriggerCond::UntilYourNextTurn(t)
+            | TriggerCond::ForRestOfGame(t)
             | TriggerCond::ThisCombat(t)
             | TriggerCond::ForAsLongAs(t, _)
             | TriggerCond::Where { trigger: t, .. } => from_mana_ability(t),
@@ -474,6 +475,11 @@ pub struct StaticAbility {
     /// that applies only while its source still applies to the spell (CR 611.3a-b).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_cast: bool,
+    /// "If ~ leaves the battlefield, this effect continues until end of turn" (Titania's
+    /// Song): as the source leaves the battlefield, its continuous effect goes on for this
+    /// long for the objects it was affecting (see `kw/lingering_statics.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lingers: Option<Duration>,
 }
 
 impl StaticAbility {
@@ -484,6 +490,7 @@ impl StaticAbility {
             zone: FunctionZone::Battlefield,
             is_cda: false,
             as_cast: false,
+            lingers: None,
         }
     }
 }
@@ -1183,7 +1190,9 @@ pub mod vars {
     /// ("each artifact that became a creature this way").
     pub const MODIFIED: Var = USER + 14_020;
     /// The object a [`Value::OfChosen`] had the controller choose ("the mana value of a
-    /// commander you own on the battlefield or in the command zone").
+    /// commander you own on the battlefield or in the command zone"): the first of 16
+    /// stores, one for each such value of an ability, by position
+    /// (`chosen_object_value::number_and_hoist`).
     pub const CHOSEN_FOR_VALUE: Var = USER + 14_040;
 }
 
@@ -1273,6 +1282,11 @@ pub enum Sel {
     /// CR 607.1, 607.2e): "the last chosen card" (Koh, the Face Stealer). An object that
     /// has since changed zones is a new object the note doesn't find (CR 400.7).
     LinkedNoted,
+    /// "the card with the noted name" (Magar of the Magic Strings): the card a "note the
+    /// name of [card] and put it onto the battlefield" instruction noted, that became the
+    /// source, as it last existed where it was noted (CR 707.14; `linked_notes.rs`,
+    /// [`crate::linked_notes::NOTED_CARDS`]).
+    NotedCard,
     /// The objects the linked abilities of the source noted, as they last existed, even if
     /// they have since changed zones (last known information, CR 608.2h): "~'s power and
     /// toughness are each equal to the number of Forests sacrificed as it entered" (Wood
@@ -2133,10 +2147,11 @@ pub enum Value {
     /// Stinging Study): as the effect resolves, its controller chooses one of the objects
     /// matching `filter` (CR 608.2d; with two commanders, CR 702.124e), and the value is
     /// `of` measured with that object in [`vars::TESTED`]. The choice is made by the
-    /// instruction that defines X ([`Effect::StoreValue`], [`Effect::SetX`]) before the
-    /// value is evaluated (`crate::chosen_object_value`) and kept in `store`; evaluated
-    /// before it is made, the value is that of the first candidate (policy
-    /// `default-first-listed-choice`), and 0 with no candidate.
+    /// instruction that defines X ([`Effect::StoreValue`], [`Effect::SetX`]), or by one
+    /// the compiler puts before an instruction that holds the value, before the value is
+    /// evaluated (`crate::chosen_object_value`), and kept in `store`, one for each value
+    /// of the ability; evaluated before it is made, the value is that of the first
+    /// candidate (policy `default-first-listed-choice`), and 0 with no candidate.
     OfChosen {
         filter: Filter,
         of: Box<Value>,
@@ -2586,6 +2601,9 @@ pub enum Modification {
     /// "is every creature type" (changeling, CR 702.73).
     AllCreatureTypes,
     RemoveAllCreatureTypes,
+    /// "has the creature types of [object]" (Duplicant): its creature types are replaced
+    /// by those the selected object has now (every creature type if it has them all).
+    CreatureTypesOf(Box<Sel>),
     /// Lands become a basic land type, losing other land types (CR 305.7).
     SetBasicLandType(Vec<Subtype>),
     /// "is the chosen type in addition to its other types": adds the creature type or
@@ -2692,6 +2710,19 @@ pub enum Modification {
     /// that object's copiable values, or its leaving the battlefield, don't change them).
     /// Applied in layer 1 with the copy effects (see `static_copy.rs`).
     CopyOf(Box<Sel>),
+    /// "All instances of color words in the text of [objects] are changed to the chosen
+    /// color word" (CR 612.2): every other color word becomes the color word the effect's
+    /// source chose ("As ~ enters, choose a color word."); with none chosen, nothing
+    /// changes.
+    ColorWordsToChosen,
+    /// A copy exception: "except it doesn't copy that creature's color" (CR 707.9b, 707.9c):
+    /// the object keeps the color its copiable values have as the copy effect is created
+    /// (as it enters, or as it becomes a copy). Replaced by a [`SetColors`] of that color
+    /// as the effect is created (`EnterCopyExceptions`, `copy::become_copy`); on its own
+    /// it changes nothing.
+    ///
+    /// [`SetColors`]: Modification::SetColors
+    KeepsOwnColor,
 }
 
 impl Modification {
@@ -2708,6 +2739,7 @@ impl Modification {
             | AddText { .. }
             | AllCreatureNames
             | NameSticker { .. }
+            | ColorWordsToChosen
             | NoManaCost => Layer::L3Text,
             AddTypes(_)
             | RemoveTypes(_)
@@ -2718,11 +2750,12 @@ impl Modification {
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
+            | CreatureTypesOf(_)
             | SetBasicLandType(_)
             | AddChosenType
             | SetChosenBasicLandType => Layer::L4Type,
             SetColors(_) | AddColors(_) | SetLinkedChosenColor | SetChosenColor
-            | SetChosenColors | AddChosenColor => Layer::L5Color,
+            | SetChosenColors | AddChosenColor | KeepsOwnColor => Layer::L5Color,
             AddAbility(_)
             | AddThisAbility
             | AddKeyword(_)
@@ -3038,6 +3071,8 @@ pub enum ReplaceableAction {
     Explore,
     Connive,
     Learn,
+    /// Planeswalking (CR 701.31).
+    Planeswalk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -4157,6 +4192,16 @@ pub enum GameRule {
     /// planeswalkers and battles a creature can attack (CR 506.3c, 508.1b); one already
     /// being attacked stays attacked.
     CantBeAttacked(Filter),
+    /// "You can't be attacked" (Personal Decoy), "you can't be attacked except by creatures
+    /// with flying and/or islandwalk" (Island Sanctuary): the players `who` can't be
+    /// declared as the player a creature attacks, unless the creature matches `except` (a
+    /// restriction on the declaration of attackers, CR 508.1b-c; not on creatures put onto
+    /// the battlefield attacking, CR 508.4c: register `player-cant-be-attacked-at-declaration`).
+    PlayersCantBeAttacked {
+        who: PlayerFilter,
+        #[serde(default)]
+        except: Option<Filter>,
+    },
     /// "Attacking doesn't cause [creatures] to tap" (Johan): they don't tap as they're
     /// declared as attackers (CR 508.1f), as though they had vigilance.
     AttacksWithoutTapping(Filter),
@@ -5011,6 +5056,11 @@ pub enum TriggerCond {
     /// next turn, whenever …", CR 603.7b): removed as that turn begins, even if its untap
     /// step is skipped.
     UntilYourNextTurn(Box<TriggerCond>),
+    /// A delayed triggered ability that triggers each time for the rest of the game ("at the
+    /// beginning of each of your upkeeps for the rest of the game, ...", Cyclopean Tomb;
+    /// CR 603.7b: its stated duration). [`Effect::DelayedTrigger`] creates it with the
+    /// inner condition, lasting for the rest of the game.
+    ForRestOfGame(Box<TriggerCond>),
     /// A delayed triggered ability that lasts for as long as the condition holds ("For as
     /// long as ~ remains tapped, ... at the beginning of each of your draw steps, ...",
     /// Giant Oyster; CR 603.7b, 611.2b): it's removed for good once the condition is false
@@ -6129,6 +6179,9 @@ pub enum Effect {
     Piles(Box<crate::piles::PileAction>),
     /// Exchanging numerical values or the contents of zones (CR 701.12d, 701.12g).
     Exchange(Box<crate::exchange::ExchangeSpec>),
+    /// A one-shot procedure with choices and moves of its own (see
+    /// [`crate::procedures::Procedure`]).
+    Procedure(Box<crate::procedures::Procedure>),
     /// Card-specific behavior implemented in code, by name.
     Custom(SmolStr),
 }

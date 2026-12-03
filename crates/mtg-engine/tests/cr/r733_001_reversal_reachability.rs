@@ -291,6 +291,8 @@ fn sel_in_library(s: &Sel) -> bool {
         | Sel::TopOfGraveyard(_)
         | Sel::LinkedNoted
         | Sel::LinkedNotedLastKnown
+        // A card noted in a graveyard (Magar of the Magic Strings).
+        | Sel::NotedCard
         // Cards spliced onto a spell: in a hand (revealed, CR 702.47a).
         | Sel::SplicedOnto(_) => false,
     }
@@ -835,6 +837,39 @@ fn effect_now(e: &Effect, now: &mut Now) {
                 now.lib(Other, &s);
             }
         }
+        // One-shot procedures (`procedures.rs`): what each does.
+        Effect::Procedure(p) => {
+            use mtg_engine::procedures::Procedure as P;
+            match &**p {
+                P::AlternatingPicks { .. }
+                | P::ColorPairPicks { .. }
+                | P::ExileTopThenDamageEach
+                | P::SearchThenTheyName { .. }
+                | P::Redeal { .. } => now.lib(Other, "a procedure with library cards"),
+                P::PayLifeOrPutBack { .. } => now.lib(Into, "puts cards on top of a library"),
+                P::TapToSave { .. } => now.events.push(Ev::Destroy),
+                P::DamageTheyMayRedirect { .. } => now.events.push(Ev::DamageToPermanent),
+                P::CreateThenFightDifferent { create, .. } => {
+                    effect_now(create, now);
+                    now.events.push(Ev::DamageToPermanent);
+                }
+                P::OneAtATime { each, .. } => effect_now(each, now),
+                P::DifferentPlayers(v) => v.iter().for_each(|(_, x)| effect_now(x, now)),
+                P::HighestLifeTotalWins { .. } => now.events.push(Ev::LoseGame),
+                P::KeepOneOfEachColor { .. } => now.events.push(Ev::DiscardByEffect),
+                P::LookAtHandTopAndFaceDown { .. } => {
+                    now.lib(Other, "looks at the top card of a library")
+                }
+                P::PhaseInAndOut { .. }
+                | P::ToggleTapped { .. }
+                | P::DoublingCoinFlips { .. }
+                | P::ReturnAurasOnto { .. }
+                | P::ReverseTurnOrder
+                | P::PlanarTopTwo
+                | P::EnterAsCopyOfOneExiled { .. }
+                | P::CopyEffectLasts(_) => {}
+            }
+        }
 
         // --- What not every payment causes ([`Ev`]) -------------------------------
         // Tokens with no abilities every payment may create; a token with abilities may
@@ -1362,6 +1397,8 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
             | ReplaceableAction::Connive
             | ReplaceableAction::Learn => (Reach::Library, None),
             ReplaceableAction::Proliferate => when(Ev::Proliferate),
+            // Planeswalking moves planar cards, never in the middle of a payment.
+            ReplaceableAction::Planeswalk => (Reach::Never, None),
         },
         ReplacementEvent::Countered { .. } => when(Ev::Countered),
         // "If a spell or ability that targets that creature would cause a source to deal

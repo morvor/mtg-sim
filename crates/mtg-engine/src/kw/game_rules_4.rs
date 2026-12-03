@@ -99,27 +99,31 @@ impl KeywordRules for GameRules4 {
             return true;
         };
         let src = g.current(src);
-        let turn = i64::from(g.turn.number);
-        g.cards.retain(MORE_LOYALTY_ROWS, |r| r[0] == turn);
-        g.cards.push(
-            MORE_LOYALTY_ROWS,
+        use crate::linked_notes::{LinkKey, Noted};
+        let turn = g.turn.number;
+        let key = LinkKey::rule(MORE_LOYALTY_ROWS);
+        g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
+        g.linked_notes.push(
+            key,
             vec![
-                turn,
-                i64::from(src.0),
-                i64::from(ctx.controller.0),
-                i64::from(n),
+                Noted::Turn(turn),
+                Noted::Object(src),
+                Noted::Player(ctx.controller),
+                Noted::Number(i64::from(n)),
             ],
         );
         true
     }
 
     fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
-        let turn = i64::from(g.turn.number);
-        g.cards
-            .get(MORE_LOYALTY_ROWS)
+        use crate::linked_notes::{LinkKey, Noted};
+        let row = [Noted::Turn(g.turn.number), Noted::Object(src), Noted::Player(p)];
+        g.linked_notes
+            .records(&LinkKey::rule(MORE_LOYALTY_ROWS))
             .iter()
-            .filter(|r| r[0] == turn && r[1] == i64::from(src.0) && r[2] == i64::from(p.0))
-            .map(|r| r[3] as u32)
+            .filter(|r| r[..3] == row)
+            .filter_map(|r| r[3].number())
+            .map(|n| n as u32)
             .sum()
     }
 

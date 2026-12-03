@@ -104,6 +104,12 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::DrawFromBottom(x)
         | GameRule::RevealsDrawnCards(x) => pf(x),
         GameRule::MaxVenturesPerTurn { who, .. } => pf(who),
+        GameRule::PlayersCantBeAttacked { who, except } => {
+            pf(who);
+            if let Some(x) = except {
+                f(x);
+            }
+        }
         GameRule::CommanderTaxInLife { .. } | GameRule::BlockersByRandomPiles => {}
     }
 }
@@ -113,6 +119,21 @@ pub fn cant_be_attacked(g: &Game, o: ObjectId) -> bool {
     any_matches(g, o, |r| match r {
         GameRule::CantBeAttacked(f) => Some(f),
         _ => None,
+    })
+}
+
+/// Whether `attacker` can't be declared as attacking the player `p`
+/// ([`GameRule::PlayersCantBeAttacked`], CR 508.1c).
+pub fn player_cant_be_attacked_by(g: &Game, p: PlayerId, attacker: ObjectId) -> bool {
+    active(g).any(|r| match &r.rule {
+        GameRule::PlayersCantBeAttacked { who, except } => {
+            let ctx = r.ctx();
+            g.player_filter_matches(who, p, &ctx)
+                && except
+                    .as_ref()
+                    .is_none_or(|f| !g.matches(attacker, f, &ctx))
+        }
+        _ => false,
     })
 }
 

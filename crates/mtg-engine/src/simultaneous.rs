@@ -651,6 +651,8 @@ impl Frames {
         // And the cards each player drew ("Any number of target opponents each draw a
         // card. Put an ingredient counter on ~, then put an ingredient counter on it for
         // each card drawn this way.", Communal Brewing).
+        // And the objects and players each player's part dealt damage to ("each creature
+        // dealt damage this way", CR 608.2c).
         for var in [
             vars::IT,
             vars::CREATED,
@@ -658,6 +660,8 @@ impl Frames {
             vars::SACRIFICED,
             vars::REVEALED,
             crate::draw_rules::DRAWN_THIS_WAY,
+            vars::DAMAGED,
+            vars::DAMAGED_PLAYERS,
         ] {
             if !matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
                 || !self.local_vars.contains(&var)
@@ -676,6 +680,17 @@ impl Frames {
                 }
             }
             ctx.vars.insert(var, all);
+        }
+        // "The excess damage dealt this way" (CR 120.10): each player's part's, together.
+        if matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
+            && self.local_nums.contains(&vars::EXCESS)
+        {
+            let total: i64 = self
+                .frames
+                .iter()
+                .filter_map(|f| f.nums.get(&vars::EXCESS).copied().flatten())
+                .sum();
+            ctx.nums.insert(vars::EXCESS, total);
         }
         // "Each opponent loses two times X life. You gain life equal to the life lost this
         // way.": the amount of each player's instructions, all of them together.
@@ -703,6 +718,9 @@ enum Plan {
     Move {
         moves: Vec<MoveEv>,
         battlefield: bool,
+        /// For an "exile" instruction: what it exiles and whether face down, for what
+        /// `Game::exec` records after the move (`record`).
+        exiled: Option<(Sel, bool)>,
     },
     /// Permanents to sacrifice; `chosen` if the player chose them as the instruction
     /// resolved ("sacrifice a creature").
@@ -1050,6 +1068,7 @@ fn plan(
             Plan::Move {
                 moves,
                 battlefield: to.zone == ZoneKind::Battlefield,
+                exiled: None,
             }
         }
         Effect::Exile {
@@ -1061,9 +1080,26 @@ fn plan(
                     g.record_apnap_choice(p, objs.clone());
                 }
             }
+            // As `Game::exec` exiles them: what an earlier part of the effect or the cost
+            // moved (CR 400.7j), and not what the spell or ability can't cause its player to
+            // exile (CR 101.2; The Master, Multiplied).
+            let objs: Vec<ObjectId> = objs
+                .into_iter()
+                .filter_map(|o| {
+                    let e = Entity::Object(o);
+                    let found = g.found_after_move(e, ctx);
+                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
+                })
+                .collect();
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             let moves = objs
                 .iter()
                 .filter(|o| g.is_live(**o))
+                .filter(|o| {
+                    cause.as_ref().is_none_or(|c| {
+                        !crate::rule_statics::sacrifice_causes::forbidden(g, **o, c, true)
+                    })
+                })
                 .map(|o| MoveEv {
                     obj: *o,
                     to: Zone::Exile,
@@ -1083,6 +1119,7 @@ fn plan(
             Plan::Move {
                 moves,
                 battlefield: false,
+                exiled: Some((what.clone(), *face_down)),
             }
         }
         Effect::SacrificeObjects { what } if plannable(g, e, ctx, p) => {
@@ -1556,9 +1593,15 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         }
         plans[i] = Some(plan);
     }
+    // Whether any part is an action performed for all of them at once: the first process
+    // then follows it, as a batch of its own (CR 608.2f, 603.2c).
+    let simultaneous_done = plans.iter().any(|p| {
+        p.as_ref()
+            .is_some_and(|p| !matches!(p, Plan::Nothing | Plan::Exec(_)))
+    });
     let mut outcomes = perform_plans(g, &mut plans, frames, ctx);
     g.end_apnap_choices(round);
-    let mut process_done = false;
+    let mut process_done = simultaneous_done;
     for i in 0..n {
         if frames.frames[i].actor.is_none() {
             continue;
@@ -2048,10 +2091,38 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 outcome.created.into_iter().map(Entity::Object).collect(),
             );
         }
-        Plan::Move { battlefield, .. } => {
+        Plan::Move {
+            battlefield,
+            exiled,
+            ..
+        } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 712.21c, 730.3c: a melded or merged permanent became several cards.
             let mut res = crate::merge::found_all(g, res);
+            // What `Game::exec`'s "exile" records after the move: cards looked at and exiled
+            // face down stay seen (CR 406.3), the source moved, the cards dug.
+            if let Some((what, face_down)) = &exiled {
+                if *face_down {
+                    let looked = ctx.vars.get(&vars::DUG).cloned().unwrap_or_default();
+                    let seen: Vec<ObjectId> = res
+                        .iter()
+                        .copied()
+                        .filter(|n| {
+                            g.obj(*n)
+                                .prev
+                                .is_some_and(|p| looked.contains(&Entity::Object(p)))
+                        })
+                        .collect();
+                    crate::zones::looked_then_exiled(g, ctx.controller, &seen);
+                }
+                crate::zones::note_source_moved(ctx, what, &res);
+                if matches!(what, Sel::TopOfLibrary(..)) {
+                    crate::dig_steps::set_dug(
+                        ctx,
+                        res.iter().map(|o| Entity::Object(*o)).collect(),
+                    );
+                }
+            }
             if battlefield {
                 // A card put somewhere else instead (Containment Priest, CR 614.6) didn't
                 // enter: "it" and "if they do" refer only to what's on the battlefield (as
@@ -2103,6 +2174,10 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 .filter(|e| match e {
                     Event::Damage { source, target, .. } => {
                         evs.iter().any(|(s, t, _)| s == source && t == target)
+                    }
+                    // The excess damage dealt to its recipients, not to the other parts'.
+                    Event::ExcessDamage { obj, .. } => {
+                        evs.iter().any(|(_, t, _)| *t == Entity::Object(*obj))
                     }
                     _ => true,
                 })

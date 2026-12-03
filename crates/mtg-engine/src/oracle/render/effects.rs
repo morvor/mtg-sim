@@ -198,6 +198,10 @@ impl Renderer<'_> {
                 )
             }
             Effect::LoseLife { who, n } => {
+                // "loses 2 life for each ..." (`life_for_each.rs`).
+                if let Some(s) = self.life_for_each("lose", n) {
+                    return Some((who.clone(), s, true));
+                }
                 let (a, w) = self.amount(n);
                 (
                     who.clone(),
@@ -515,6 +519,9 @@ impl Renderer<'_> {
         if let Some(s) = self.triggers_memory_effect(e) {
             return s;
         }
+        if let Some(s) = self.procedure_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -592,6 +599,7 @@ impl Renderer<'_> {
             // Worded as a whole by `combat_procedure_effect` when they're in their forms.
             Effect::SwapBlocks { .. }
             | Effect::LeftRightPiles
+            | Effect::Procedure(_)
             | Effect::DealDamageDividedAmong { .. }
             | Effect::ChooseAttackedBy { .. }
             | Effect::BecomeAttacking { .. } => self.gap(format!("{e:?}")),
@@ -1073,6 +1081,13 @@ impl Renderer<'_> {
             }
             Effect::AsPlayer { who, effect } => {
                 let w = self.player(who, Case::Subj);
+                // "At the beginning of enchanted player's upkeep, they lose 1 life" / "...,
+                // that player loses 1 life".
+                let w = if w == "that player" && matches!(who, PlayerRef::ActivePlayer) {
+                    "{alt:that player|they}".to_string()
+                } else {
+                    w
+                };
                 // Performed as that player: "you" in the instruction is that player
                 // ("target player loses 4 life").
                 let saved = std::mem::replace(&mut self.in_as_player, true);
@@ -3119,6 +3134,10 @@ impl Renderer<'_> {
                         }
                     }
                 }
+                // "attach it to a player": one its controller chooses (`r303_auras.rs`).
+                if matches!(to, Sel::Players(PlayerRef::EachPlayer)) {
+                    return format!("attach {w} to a player");
+                }
                 // "attach target Equipment to it": "it" isn't the object being attached.
                 let saved = self.other_salient;
                 if matches!(to, Sel::This) && !matches!(what, Sel::This) {
@@ -5159,6 +5178,16 @@ impl Renderer<'_> {
                 continue;
             }
             if let Some((s, used)) = self.guess_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
+            if let Some((s, used)) = self.noted_name_seq(&v[i..]) {
+                parts.push(s);
+                i += used;
+                continue;
+            }
+            if let Some((s, used)) = self.piles_seq(&v[i..]) {
                 parts.push(s);
                 i += used;
                 continue;
@@ -8540,6 +8569,14 @@ impl Renderer<'_> {
         for a in &spec.abilities {
             match &a.kind {
                 AbilityKind::Keyword(k) => kws.push(self.keyword_lower(k)),
+                // "all triggered abilities of the exiled cards"
+                // (`patterns/token_abilities_of_exiled.rs`).
+                _ if crate::oracle::patterns::token_abilities_of_exiled::is_abilities_of_exiled(
+                    a,
+                ) =>
+                {
+                    kws.push("all triggered abilities of the exiled cards".into())
+                }
                 // The characteristic-defining ability the changeling keyword implies.
                 _ if changeling && super::is_changeling_cda(a) => {}
                 _ => {
@@ -9057,6 +9094,13 @@ impl Renderer<'_> {
                     let s = self.sel(s, Case::Obj);
                     parts.push(format!("is a copy of {s}"));
                 }
+                Modification::ColorWordsToChosen => parts.push(
+                    "has all instances of color words in its text changed to the chosen color word"
+                        .into(),
+                ),
+                Modification::KeepsOwnColor => {
+                    parts.push("doesn't copy that creature's color".into())
+                }
                 // "~ has the full text of that card" (that card: the one a condition
                 // named, Volrath's Shapeshifter).
                 Modification::FullTextOf(s) => {
@@ -9136,6 +9180,10 @@ impl Renderer<'_> {
                     if mods.iter().any(|m| matches!(m, Modification::AddChosenType)) => {}
                 Modification::RemoveAllCreatureTypes => {
                     parts.push("loses all creature types".into())
+                }
+                Modification::CreatureTypesOf(sel) => {
+                    let w = self.sel(sel, Case::Obj);
+                    parts.push(format!("has the creature types of {w}"))
                 }
                 Modification::SetBasicLandType(s) => {
                     becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
@@ -9463,6 +9511,19 @@ impl Renderer<'_> {
 
     /// Copy exceptions ("it's 1/1", "it has haste", "it isn't legendary").
     pub(crate) fn exceptions(&mut self, mods: &[Modification]) -> String {
+        // "except it doesn't copy that creature's color and it has ..." (CR 707.9b).
+        if let Some(i) = mods
+            .iter()
+            .position(|m| matches!(m, Modification::KeepsOwnColor))
+        {
+            let mut rest = mods.to_vec();
+            rest.remove(i);
+            let keep = "it doesn't copy that creature's color";
+            if rest.is_empty() {
+                return keep.into();
+            }
+            return format!("{keep} and {}", self.exceptions(&rest));
+        }
         let old = self.exceptions_vp(mods);
         // Cards list the exceptions one clause each ("it's 4/3, it's a Vehicle artifact
         // ..., and it has flying"); the AST is the same.
@@ -9514,6 +9575,9 @@ impl Renderer<'_> {
             }
             // CR 205.3i: every land type.
             ChoiceKind::OneOf(v) if *v == crate::types::land_types() => "a land type".into(),
+            ChoiceKind::OneOf(v) if *v == crate::text_change::color_words() => {
+                "a color word".into()
+            }
             ChoiceKind::OneOf(v) if *v == crate::types::planeswalker_types() => {
                 "a planeswalker type".into()
             }
@@ -10632,6 +10696,9 @@ pub(crate) fn lower_first(s: &str) -> String {
 /// Third-person singular of a verb phrase in base form ("draw a card" → "draws a card").
 /// Whether an instruction exiles objects (a card exiled with a permission to play it).
 fn exiles(e: &Effect) -> bool {
+    if let Effect::Procedure(p) = e {
+        return p.moved_cards() == Some(ZoneKind::Exile);
+    }
     let d = format!("{e:?}");
     d.contains("Exile {") || d.contains("zone: Exile") || d.contains("ExileUntil")
 }

@@ -646,3 +646,37 @@ fn wildfire_elemental_affects_only_creatures_you_control_on_resolution() {
     t.settle();
     assert_eq!(t.pt(late), (2, 2));
 }
+
+/// GI14: "~ deals 2 damage to each opponent and 1 damage to each creature your opponents
+/// control. Tap those creatures.": "those creatures" refers to the group the damage
+/// instruction affected, which is recorded as the instruction begins; the record doesn't
+/// split the one "deals" into two damage events (a custom sorcery: no printed card refers
+/// back to such a group).
+#[test]
+fn blaze_commando_counts_one_deals_whose_group_a_later_sentence_refers_to() {
+    cr!("603.2c", "608.2c");
+    ruling!(
+        "Blaze Commando",
+        "Blaze Commando’s ability triggers each time an instant or sorcery spell you control deals damage (or, put another way, the number of times the word “deals” appears in its instructions), no matter how much damage is dealt or how many players or permanents are dealt damage."
+    );
+    supported("Blaze Commando");
+    let spark = crate::r_s01_common::custom_card(
+        "Spark Sweep",
+        "Sorcery",
+        "{0}",
+        None,
+        "Spark Sweep deals 2 damage to each opponent and 1 damage to each creature your opponents control. Tap those creatures.",
+    );
+    let mut t = TestGame::new(2);
+    let bc = t.battlefield(P0, "Blaze Commando");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let card = t.custom(P0, spark, mtg_engine::object::Zone::Hand(P0));
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, card).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    assert_eq!(damage_on(&t, bears), 1);
+    assert!(t.obj_now(bears).tapped, "those creatures are tapped");
+    assert_eq!(triggers_of(&t, bc), 1);
+    assert_eq!(soldiers(&t, P0), 2);
+}

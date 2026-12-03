@@ -513,6 +513,33 @@ fn land_equilibrium_makes_an_opponent_with_as_many_lands_sacrifice_one() {
     );
 }
 
+/// GI18: a modal double-faced card played as its land face is a land as it would exist on
+/// the battlefield, though in the hand it has only its front face's characteristics (an
+/// instant): Land Equilibrium's "would put a land onto the battlefield" applies to it (CR
+/// 614.12, 712.8a, 712.12).
+#[test]
+fn land_equilibrium_sees_a_modal_double_faced_card_played_as_its_land_face() {
+    cr!("614.12", "712.8a", "712.12");
+    interp!("zone-change-to-battlefield-as-it-would-exist");
+    ruling!("Land Equilibrium", "This effect applies no matter how the land would enter");
+    assert_supported("Land Equilibrium");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Land Equilibrium");
+    t.lands(P0, "Island", 2);
+    t.lands(P1, "Forest", 2);
+    let card = t.hand(P1, "Valakut Awakening // Valakut Stoneforge");
+    t.set_step(P1, Step::PrecombatMain);
+    t.play_land(P1, card).unwrap();
+    t.resolve_all();
+    // It enters as a land, then P1 sacrifices a land: still 2.
+    assert_eq!(
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is(types::CardType::Land))
+            .count(),
+        2
+    );
+}
+
 #[test]
 fn land_equilibrium_applies_to_lands_put_onto_the_battlefield_by_effects() {
     cr!("614.1a", "305.4");

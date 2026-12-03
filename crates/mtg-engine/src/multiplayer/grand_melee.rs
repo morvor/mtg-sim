@@ -98,6 +98,11 @@ pub struct GrandMelee {
     /// combat" effect belongs to, by effect id.
     #[serde(default)]
     effect_turns: BTreeMap<u32, u32>,
+    /// How many of the current marker's turn events had happened as it became the current
+    /// one: the later ones happened while the other markers' stacks waited
+    /// (`switch_to`, `duration_windows::note_while_away`).
+    #[serde(default)]
+    entered_at: usize,
 }
 
 /// Whether this is a Grand Melee game.
@@ -119,6 +124,7 @@ static NO_MARKERS: GrandMelee = GrandMelee {
     extra_before_actions: Vec::new(),
     rotation: 0,
     effect_turns: BTreeMap::new(),
+    entered_at: 0,
 };
 
 fn gm(g: &Game) -> &GrandMelee {
@@ -202,6 +208,7 @@ pub fn ensure(g: &mut Game) {
         extra_before_actions: vec![],
         rotation: 0,
         effect_turns: BTreeMap::new(),
+        entered_at: 0,
     });
     // The other markers' turns begin at the same time.
     for i in 1..n {
@@ -248,6 +255,8 @@ pub fn switch_to(g: &mut Game, i: usize) {
     }
     // What was created during the outgoing turn belongs to it.
     tag_turn(g);
+    // The abilities waiting on the other markers' stacks see what happened during it.
+    note_for_waiting(g, Some(cur));
     let out = MarkerContext {
         turn: std::mem::replace(&mut g.turn, TurnState::new(PlayerId(0))),
         stack: std::mem::take(&mut g.stack),
@@ -272,7 +281,27 @@ pub fn switch_to(g: &mut Game, i: usize) {
         g.spells_cast_last_turn_by_active = ctx.spells_cast_last_turn_by_active;
     }
     gm_mut(g).current = i;
+    gm_mut(g).entered_at = g.turn_events.len();
     g.dirty = true;
+}
+
+/// The abilities waiting on the stacks of the markers other than `except` see what happened
+/// during the current marker's turn since it became the current one (the turns' events are
+/// kept apart: CR 611.2b, 807.4; `duration_windows::note_while_away`). Done as the turn is
+/// set aside for another marker's (`switch_to`) and before its events are, as its holder
+/// ends it and the marker's next turn begins (`begin_marker_turn`) or the marker is removed
+/// (`remove_marker`).
+fn note_for_waiting(g: &mut Game, except: Option<usize>) {
+    let waiting: Vec<ObjectId> = gm(g)
+        .markers
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| Some(*j) != except)
+        .filter_map(|(_, m)| m.ctx.as_ref())
+        .flat_map(|c| c.stack.iter().copied())
+        .collect();
+    let from = gm(g).entered_at;
+    crate::duration_windows::note_while_away(g, &waiting, from);
 }
 
 /// Whether `p` has an extra turn waiting to be taken immediately before their next turn.
@@ -345,7 +374,11 @@ fn begin_marker_turn(g: &mut Game, i: usize, extra: bool) {
         m.taking_turn = true;
         m.keep_for_extra = false;
     }
+    // The turn that ended: its events are set aside as this one begins (`Game::begin_turn`),
+    // and this turn's are counted from its first.
+    note_for_waiting(g, Some(i));
     g.begin_turn(holder, extra);
+    gm_mut(g).entered_at = 0;
     let n = {
         let gm = gm_mut(g);
         gm.turns += 1;
@@ -569,7 +602,7 @@ fn departed_passed(g: &mut Game, i: usize, from: PlayerId, to: PlayerId) {
         .into_iter()
         .partition(|q| departed_could_begin(g, i, *q));
     gm_mut(g).markers[i].departed_waiting.extend(waiting);
-    departed_turns_begin(g, i, now, to);
+    departed_turns_begin(g, i, now);
 }
 
 /// Whether `q`, who left the game, could have begun a turn with marker `i`: no other
@@ -589,21 +622,16 @@ fn departed_could_begin(g: &Game, i: usize, q: PlayerId) -> bool {
 /// The turns of `qs`, players who left the game, would have begun with marker `i` (CR
 /// 800.4k, 800.4m), unless one would have been skipped: then it isn't their next turn
 /// (register `departed-players-next-turn`). Either way they aren't found again by seat as
-/// its holder's turn begins. Their phased-out permanents phase in during the untap step of
-/// `next`'s turn (CR 702.26n).
-fn departed_turns_begin(g: &mut Game, i: usize, qs: Vec<PlayerId>, next: PlayerId) {
-    if qs.is_empty() {
-        return;
-    }
-    let mut begun = Vec::new();
+/// its holder's turn begins. Their phased-out permanents phase in during the next untap
+/// step, whichever marker's turn it begins (CR 702.26n; `kw::phasing::untap_step`), which
+/// may come before the marker's holder, who may wait (CR 807.4d), begins theirs.
+fn departed_turns_begin(g: &mut Game, i: usize, qs: Vec<PlayerId>) {
     for q in qs {
         if !crate::skip::consume_turn_skip(g, q) {
             super::departed_players_turn_would_have_begun(g, q);
-            begun.push(q);
         }
         gm_mut(g).markers[i].departed_begun.push(q);
     }
-    crate::kw::phasing::turns_would_have_begun(g, &begun, next);
 }
 
 /// The departed players waiting with a marker (`departed_passed`) whose wait is over: the
@@ -622,8 +650,7 @@ fn departed_waits_over(g: &mut Game) {
             .into_iter()
             .partition(|q| departed_could_begin(g, i, *q));
         gm_mut(g).markers[i].departed_waiting = still;
-        let holder = gm(g).markers[i].holder;
-        departed_turns_begin(g, i, now, holder);
+        departed_turns_begin(g, i, now);
     }
 }
 
@@ -670,7 +697,9 @@ fn remove_marker(g: &mut Game, i: usize) {
         }
     }
     if was_current {
-        // The removed marker's turn is over; bring in another's.
+        // The removed marker's turn is over; bring in another's (the abilities waiting on
+        // the others' stacks having seen what happened during it).
+        note_for_waiting(g, None);
         let j = gm(g)
             .markers
             .iter()
@@ -688,6 +717,7 @@ fn remove_marker(g: &mut Game, i: usize) {
             g.spells_cast_last_turn_by_active = ctx.spells_cast_last_turn_by_active;
         }
         gm_mut(g).current = j;
+        gm_mut(g).entered_at = g.turn_events.len();
         g.dirty = true;
         // A marker left without a running turn begins one.
         if !gm(g).markers[j].taking_turn {
@@ -1115,4 +1145,59 @@ pub fn finish_announced(g: &mut Game, p: PlayerId, chosen: ChosenStack, done: bo
         g.turn.priority = chosen.priority;
     }
     switch_to(g, chosen.back);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::GameConfig;
+    use crate::testing::*;
+
+    /// Old Man of the Sea's ability waits on marker 0's stack while marker 1's turn gives
+    /// way to the marker's next turn, early in which the Old Man is untapped and tapped
+    /// again: that still ends the waiting period (CR 611.2b, 807.4). The outgoing turn's
+    /// events are set aside as the next turn begins, so the next turn's are counted from
+    /// its first, not from where the outgoing one stood when marker 1 became the current
+    /// one.
+    #[test]
+    fn a_source_changed_early_in_another_markers_next_turn_ends_the_waiting_period() {
+        mtg_data::cr!("611.2b", "807.4");
+        let run = |retap: bool| {
+            let mut t = TestGame::with_config(
+                10,
+                GameConfig {
+                    starting_player: Some(P0),
+                    ..GameConfig::grand_melee()
+                },
+            );
+            ensure(&mut t.g);
+            let old = t.battlefield(P0, "Old Man of the Sea");
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            t.activate(P0, old, 0, &[Entity::Object(bears)]).unwrap();
+            t.settle();
+            assert_eq!(t.g.stack.len(), 1);
+            // Marker 1's turn has events of its own when it becomes the current one.
+            switch_to(&mut t.g, 1);
+            for l in t.lands(PlayerId(4), "Forest", 10) {
+                t.g.tap(l);
+                t.g.untap(l);
+            }
+            t.g.flush_events();
+            switch_to(&mut t.g, 0);
+            switch_to(&mut t.g, 1);
+            begin_marker_turn(&mut t.g, 1, false);
+            if retap {
+                let id = t.g.current(old);
+                t.g.untap(id);
+                t.g.tap(id);
+                t.g.flush_events();
+            }
+            switch_to(&mut t.g, 0);
+            assert_eq!(t.g.stack.len(), 1);
+            t.resolve_all();
+            t.obj_now(bears).controller
+        };
+        assert_eq!(run(false), P0);
+        assert_eq!(run(true), P1);
+    }
 }

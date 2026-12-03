@@ -20,7 +20,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
 use crate::oracle::CompileContext;
-use crate::types::{CardType, Entity, ObjectId, PlayerId, Supertype};
+use crate::types::{Entity, ObjectId, PlayerId};
 
 /// `Effect::Custom` marking the ability whose player is chosen with its targets (it does
 /// nothing as the ability resolves).
@@ -100,14 +100,19 @@ fn marked(e: &Effect) -> bool {
     }
 }
 
-/// Basic land cards in `p`'s graveyard.
-fn basic_lands(g: &Game, p: PlayerId) -> usize {
+/// The cards in `p`'s graveyard the targets' filters allow with `p` the chosen player
+/// (Lodestone Bauble: its basic land cards).
+fn target_cards(g: &Game, p: PlayerId, body: &Body, ctx: &Ctx) -> usize {
+    let mut c = ctx.clone();
+    c.chosen_player = Some(p);
     g.player(p)
         .graveyard
         .iter()
-        .filter(|c| {
-            let o = g.obj(**c);
-            o.is(CardType::Land) && o.chars.supertypes.contains(Supertype::Basic)
+        .filter(|card| {
+            body.targets.iter().any(|t| match &t.what {
+                TargetKind::Object(f) => g.matches(**card, f, &c),
+                _ => false,
+            })
         })
         .count()
 }
@@ -129,13 +134,13 @@ impl KeywordRules for Rules {
             return true;
         }
         // Any player (CR 801.5a: within the controller's range of influence); by default
-        // the one with the most basic land cards in their graveyard.
+        // the one with the most cards in their graveyard the targets could be.
         let mut players: Vec<PlayerId> = g
             .players_in_game()
             .into_iter()
             .filter(|p| crate::multiplayer::range::player_in_range(g, ctx.controller, *p))
             .collect();
-        players.sort_by_key(|p| std::cmp::Reverse(basic_lands(g, *p)));
+        players.sort_by_key(|p| std::cmp::Reverse(target_cards(g, *p, body, ctx)));
         let cands = players.into_iter().map(Entity::Player).collect();
         let pick = g.ask_entities(
             ctx.controller,

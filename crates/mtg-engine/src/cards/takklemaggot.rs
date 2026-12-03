@@ -86,13 +86,13 @@ impl KeywordRules for Rules {
         let Some(src) = ctx.source else {
             return Some(false);
         };
-        let active = g.turn.active.0 as i64;
-        Some(
-            g.cards
-                .get(PLAYERS)
-                .iter()
-                .any(|r| r[0] == src.0 as i64 && r[1] == active),
-        )
+        Some(g.linked_notes.contains(
+            &crate::linked_notes::LinkKey::rule(PLAYERS),
+            &[
+                crate::linked_notes::Noted::Object(src),
+                crate::linked_notes::Noted::Player(g.turn.active),
+            ],
+        ))
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
@@ -171,8 +171,13 @@ impl KeywordRules for Rules {
         if chosen.is_none() {
             let now = g.current(card);
             if g.is_live(now) && g.obj(now).zone == Zone::Battlefield {
-                g.cards
-                    .push(PLAYERS, vec![now.0 as i64, player.0 as i64]);
+                g.linked_notes.push(
+                    crate::linked_notes::LinkKey::rule(PLAYERS),
+                    vec![
+                        crate::linked_notes::Noted::Object(now),
+                        crate::linked_notes::Noted::Player(player),
+                    ],
+                );
             }
         }
         true

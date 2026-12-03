@@ -97,6 +97,11 @@ pub struct ZoneState {
     /// move over the replacement's (so they were destroyed, sacrificed, ...).
     #[serde(skip)]
     pub sba_moves_chosen: Vec<ObjectId>,
+    /// While a state-based action check destroys permanents: the permanents regenerated
+    /// instead, whose regeneration (CR 701.19a) happens with the check's zone changes,
+    /// after them (CR 704.3: one event; `Game::check_sbas`).
+    #[serde(skip)]
+    pub sba_regenerated: Option<Vec<ObjectId>>,
 }
 
 /// CR 400.6: a state-based action and another effect would move the same object at the

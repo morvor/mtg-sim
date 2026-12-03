@@ -1,4 +1,4 @@
-//! Vesuvan Shapeshifter (hand-written, `src/cards/vesuvan_shapeshifter.rs`): "As ~ enters
+//! Vesuvan Shapeshifter (compiled: `oracle/patterns/procedures.rs`, a copy until it is turned face down): "As ~ enters
 //! or is turned face up, you may choose another creature on the battlefield. If you do,
 //! until ~ is turned face down, it becomes a copy of that creature, except it has "At the
 //! beginning of your upkeep, you may turn ~ face down."" Morph {1}{U}.

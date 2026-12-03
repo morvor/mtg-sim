@@ -671,7 +671,7 @@ impl Game {
                     if self.player(p).in_game() {
                         if crate::skip::consume_turn_skip(self, p)
                             || crate::skip::extra_turn_skipped(self, p)
-                            || crate::kw::replace_turn_begin(self, p)
+                            || crate::skip::turn_begin_replaced(self, p)
                         {
                             continue;
                         }
@@ -692,7 +692,7 @@ impl Game {
                 }
                 let next = self.next_turn_player(after);
                 if crate::skip::consume_turn_skip(self, next)
-                    || crate::kw::replace_turn_begin(self, next)
+                    || crate::skip::turn_begin_replaced(self, next)
                 {
                     after = next;
                     continue;
@@ -805,14 +805,12 @@ impl Game {
             self.turn.first_draw_skipped = true;
             return true;
         }
-        // Skips that rules of keywords and hand-written abilities define.
-        if crate::kw::skips_step(self, step, active) {
-            return true;
-        }
         let kind = match step {
             Step::Untap => StepKind::Untap,
             Step::Upkeep => StepKind::Upkeep,
             Step::Draw => StepKind::Draw,
+            // A main phase is a single step (CR 505).
+            s if s.is_main() => StepKind::Main,
             Step::BeginningOfCombat => StepKind::Combat,
             Step::End => StepKind::End,
             _ => return false,

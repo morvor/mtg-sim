@@ -103,6 +103,7 @@ fn umaro_last_mode_without_a_legal_target_is_never_chosen() {
 #[test]
 fn book_of_vile_darkness_vecna_gets_the_exiled_cards_abilities() {
     cr!("400.7", "707.2", "608.2h");
+    interp!("cost-exiled-cards-include-the-source");
     ruling!(
         "The Book of Vile Darkness",
         "In some strange cases, you might make something into a copy of the Eye and/or Hand of Vecna and then exile that copy to activate The Book of Vile Darkness's ability. The ability that creates Vecna will look at the cards in exile, not the permanents on the battlefield, so it's possible to have Vecna gain different triggered abilities."

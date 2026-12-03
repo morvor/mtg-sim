@@ -1557,7 +1557,13 @@ impl Game {
                 from.is_none_or(|z| o.zone.kind() == Some(z))
                     && to.is_none_or(|z| m.to.kind() == Some(z))
                     && locked_ok(m.obj)
-                    && self.matches(m.obj, filter, ctx)
+                    // A move to the battlefield: the permanent as it would exist there
+                    // (CR 614.12; register `zone-change-to-battlefield-as-it-would-exist`).
+                    && if m.to == Zone::Battlefield {
+                        self.matches_entering(m, filter, ctx)
+                    } else {
+                        self.matches(m.obj, filter, ctx)
+                    }
             }
             // "If [a player] would discard [a card]" (CR 701.9): a move from a hand caused
             // by discarding, e.g. madness (CR 702.35a).
@@ -1855,6 +1861,15 @@ impl Game {
             _ => return false,
         };
         batch.as_ref().is_some_and(|v| v.contains(&id))
+    }
+
+    /// Regenerates `obj` (CR 701.19a): all damage removed, tapped, removed from combat.
+    pub(crate) fn regenerate_now(&mut self, obj: ObjectId) {
+        let o = &mut self.objects[obj.0 as usize];
+        o.damage = 0;
+        o.deathtouch_damage = false;
+        self.tap(obj);
+        crate::combat::remove_from_combat(self, obj);
     }
 
     fn apply_replacement(
@@ -2417,13 +2432,13 @@ impl Game {
             }
             (ReplacementAction::Prevent, _) => vec![],
             (ReplacementAction::Regenerate, ReplEvent::Destroy { obj, .. }) => {
-                // CR 701.19a: remove all damage, tap it, remove it from combat.
+                // CR 701.19a: remove all damage, tap it, remove it from combat (during a
+                // state-based action check, with the check's other actions: `check_sbas`).
                 self.history.regenerated.push(obj);
-                let o = &mut self.objects[obj.0 as usize];
-                o.damage = 0;
-                o.deathtouch_damage = false;
-                self.tap(obj);
-                crate::combat::remove_from_combat(self, obj);
+                match self.zones.sba_regenerated.as_mut() {
+                    Some(v) => v.push(obj),
+                    None => self.regenerate_now(obj),
+                }
                 if let Some(id) = cand.instance {
                     self.replacements.retain(|r| r.id != id);
                     // "When it regenerates this way, ...": the shield's rider, about the
@@ -2937,10 +2952,7 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
                 ReplacementAction::EnterAsCopy { .. } => return 2,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).
-                ReplacementAction::AsEnters(e)
-                    if matches!(e.as_ref(), Effect::Custom(n)
-                        if crate::kw::custom_effect_enters_as_copy(n)) =>
-                {
+                ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
                     return 2
                 }
                 ReplacementAction::EnterTransformed => return 3,

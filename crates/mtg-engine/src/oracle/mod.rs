@@ -145,7 +145,11 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
                 .map(|v| v.into_iter().map(|a| with_text(a, &block)).collect())
         });
         match parsed {
-            Some(mut abilities) => out.abilities.append(&mut abilities),
+            Some(mut abilities) => {
+                // A static permission and its "this way" rider (CR 607.2h).
+                patterns::played_this_way::link_riders(&mut abilities, bi);
+                out.abilities.append(&mut abilities)
+            }
             None => {
                 out.unsupported.push(block.clone());
                 out.abilities.push(AbilityDef::new(
@@ -157,6 +161,9 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
     }
     statics::restrict_enchanted_creature(&mut out.abilities);
     patterns::other_than_attached::apply(&mut out.abilities, ctx);
+    // Each "the power of a creature you control" a choice of its own, made as the
+    // instruction that uses it is applied (CR 608.2d).
+    crate::chosen_object_value::number_and_hoist(&mut out.abilities);
     // Characteristic-defining abilities implied by the type line/P/T.
     if let Some(cda) = statics::star_pt_cda(&norm, ctx) {
         // Replace an unsupported CDA line if the star P/T was handled.

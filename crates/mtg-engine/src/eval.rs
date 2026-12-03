@@ -1657,6 +1657,9 @@ impl Game {
                 }
                 v
             }
+            // In timestamp order (CR 613.7d: the order they came to their zone; 712.21b: the
+            // cards of a melded permanent exiled in the order its controller chose): "the
+            // last creature card exiled with it".
             Sel::Linked => ctx
                 .source
                 .map(|s| {
@@ -1664,10 +1667,13 @@ impl Game {
                         .linked
                         .get(&ctx.link)
                         .map(|v| {
-                            v.iter()
-                                .filter(|o| self.obj(**o).next.is_none())
-                                .map(|o| Entity::Object(*o))
-                                .collect()
+                            let mut v: Vec<ObjectId> = v
+                                .iter()
+                                .copied()
+                                .filter(|o| self.obj(*o).next.is_none())
+                                .collect();
+                            v.sort_by_key(|o| self.obj(*o).timestamp);
+                            v.into_iter().map(Entity::Object).collect()
                         })
                         .unwrap_or_default()
                 })
@@ -1680,6 +1686,7 @@ impl Game {
                 .collect(),
             // CR 607.1, 607.2e (see `linked_notes.rs`).
             Sel::LinkedNoted => crate::linked_notes::entities(self, ctx),
+            Sel::NotedCard => crate::linked_notes::noted_card(self, ctx),
             Sel::LinkedNotedLastKnown => crate::linked_notes::noted(self, ctx)
                 .into_iter()
                 .filter(|e| matches!(e, Entity::Object(_)))

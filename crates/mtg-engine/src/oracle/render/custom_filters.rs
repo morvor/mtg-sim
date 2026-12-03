@@ -293,6 +293,12 @@ impl Renderer<'_> {
             };
             return Some(format!("that shares a creature type with {s}"));
         }
+        // Cyclopean Tomb (`kw/counters_with_source.rs`).
+        if let Some(k) = name.strip_prefix(crate::kw::counters_with_source::COUNTERS_WITH_SOURCE) {
+            return Some(format!(
+                "that a {k} counter was put onto with ~ but that a {k} counter has not been removed from with ~"
+            ));
+        }
         if let Some(j) = name.strip_prefix("basic_effects:blocked or was blocked by:") {
             let f: Filter = serde_json::from_str(j).ok()?;
             let n = match f {

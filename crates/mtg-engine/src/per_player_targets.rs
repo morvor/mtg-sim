@@ -124,9 +124,11 @@ pub fn possible(g: &Game, spec: &TargetSpec, ctx: &Ctx, stack_obj: ObjectId) -> 
 }
 
 /// Chooses the slot's targets, player by player. `exclude` are entities that can't be
-/// chosen ("another target"). Returns the targets and, for each, the player it's for;
-/// None if the players can't all get the targets the slot requires for them (CR 601.2c,
-/// 603.3d).
+/// chosen ("another target"); `keeps` says whether the slot's targets chosen so far leave
+/// the later instances of "target" that must be different objects their required
+/// targets (CR 115.3), so a target that doesn't isn't offered. Returns the targets and,
+/// for each, the player it's for; None if the players can't all get the targets the slot
+/// requires for them (CR 601.2c, 603.3d).
 pub fn choose(
     g: &mut Game,
     spec: &TargetSpec,
@@ -134,6 +136,7 @@ pub fn choose(
     stack_obj: ObjectId,
     chooser: PlayerId,
     exclude: &[Entity],
+    keeps: &dyn Fn(&Game, &[Entity]) -> bool,
 ) -> Option<(Vec<Entity>, Vec<PlayerId>)> {
     let reqs = requirements(g, spec, ctx, stack_obj, exclude);
     // An assignment of their required targets to the players from `k` on (`own` of them
@@ -170,7 +173,9 @@ pub fn choose(
             .copied()
             .filter(|e| {
                 let more = r.need.saturating_sub(1);
-                !targets.contains(e) && rest(k, Some(more), &targets, &[*e]).is_some()
+                !targets.contains(e)
+                    && rest(k, Some(more), &targets, &[*e]).is_some()
+                    && keeps(g, &[targets.as_slice(), &[*e]].concat())
             })
             .collect();
         if cands.len() < r.need {
@@ -197,14 +202,36 @@ pub fn choose(
                     && v.len() <= max
                     && v.iter().all(|e| cands.contains(e))
                     && v.iter().enumerate().all(|(i, e)| !v[..i].contains(e))
-                    && rest(k + 1, None, &targets, &v).is_some() =>
+                    && rest(k + 1, None, &targets, &v).is_some()
+                    && keeps(g, &[targets.as_slice(), &v].concat()) =>
             {
                 v
             }
-            // The fewest targets, leaving the later players theirs.
-            _ => rest(k, None, &targets, &[])
-                .and_then(|a| a.into_iter().next())
-                .unwrap_or_default(),
+            // The fewest targets, leaving the later players theirs (and the later
+            // instances of "target" theirs).
+            _ => {
+                let mut v: Vec<Entity> = Vec::new();
+                for e in &cands {
+                    if v.len() >= min {
+                        break;
+                    }
+                    let mut w = v.clone();
+                    w.push(*e);
+                    let more = min - w.len();
+                    if rest(k, Some(more), &targets, &w).is_some()
+                        && keeps(g, &[targets.as_slice(), &w].concat())
+                    {
+                        v = w;
+                    }
+                }
+                if v.len() < min {
+                    rest(k, None, &targets, &[])
+                        .and_then(|a| a.into_iter().next())
+                        .unwrap_or_default()
+                } else {
+                    v
+                }
+            }
         };
         for e in picked {
             targets.push(e);

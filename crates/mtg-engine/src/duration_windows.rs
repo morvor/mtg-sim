@@ -61,6 +61,63 @@ pub struct Window {
     pub resolving: Option<Moment>,
     /// The check of conditions about other objects ([`watch`]).
     pub others: Watch,
+    /// What happened to its source during another turn played at the same time while it
+    /// waited (Grand Melee keeps each turn's events apart, CR 807.4; [`note_while_away`]).
+    #[serde(default)]
+    pub away: AwayChanges,
+}
+
+/// What happened to an ability's source while the ability waited on a stack whose turn
+/// wasn't the one being played (see [`Window::away`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AwayChanges {
+    pub control: bool,
+    pub tapped: bool,
+    pub present: bool,
+}
+
+/// Grand Melee: the turn being played is about to be set aside, and the events of it from
+/// position `from` on happened while the abilities `waiting` (on the other turns' stacks)
+/// waited. What they did to those abilities' sources — a change of control, becoming tapped
+/// or untapped, phasing — is noted on the abilities, as [`changed_while_waiting`] reads
+/// their own turn's events (CR 611.2b: the period ends the first moment its condition is
+/// false, whichever turn's events show it).
+pub(crate) fn note_while_away(g: &mut Game, waiting: &[ObjectId], from: usize) {
+    if waiting.is_empty() {
+        return;
+    }
+    let evs: Vec<Event> = events_from(g, from).map(|(_, e)| e.clone()).collect();
+    for ab in waiting {
+        let src = match g
+            .try_obj(*ab)
+            .and_then(|o| o.stack.as_deref())
+            .map(|si| &si.kind)
+        {
+            Some(StackKind::Activated { source, .. } | StackKind::Triggered { source, .. }) => {
+                *source
+            }
+            _ => continue,
+        };
+        let mut away = AwayChanges::default();
+        for ev in &evs {
+            match ev {
+                Event::ControlChanged { obj, .. } if *obj == src => away.control = true,
+                Event::Untapped { obj } | Event::Tapped { obj, .. } if *obj == src => {
+                    away.tapped = true
+                }
+                Event::PhasedOut { obj } | Event::PhasedIn { obj } if *obj == src => {
+                    away.present = true
+                }
+                _ => {}
+            }
+        }
+        if let Some(si) = g.objects[ab.0 as usize].stack.as_mut() {
+            let w = &mut si.window.away;
+            w.control |= away.control;
+            w.tapped |= away.tapped;
+            w.present |= away.present;
+        }
+    }
 }
 
 impl Window {
@@ -116,6 +173,21 @@ fn events_from(g: &Game, from: usize) -> impl Iterator<Item = (usize, &Event)> {
         )
         .enumerate()
         .skip(from)
+}
+
+/// New targets were chosen for the copy `id` as it was created (CR 707.10c: "Once the
+/// player has decided what the copy's targets will be, the copy is put onto the stack with
+/// those targets."): its period starts now, with those targets, and its conditions about
+/// other objects are checked anew (they were first checked with the original's targets,
+/// as the copy was created).
+pub(crate) fn copy_targets_chosen(g: &mut Game, id: ObjectId) {
+    let at = now(g);
+    if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+        si.window.from = Some(at);
+        si.window.others = Watch::Unseen;
+    }
+    g.dirty = true;
+    g.recompute();
 }
 
 /// The ability `id` begins to resolve (see [`Window::resolving`]).
@@ -266,6 +338,16 @@ fn changed_while_waiting(
     n: Needs,
     controller: PlayerId,
 ) -> bool {
+    // What happened during another turn while it waited (Grand Melee).
+    let away = g
+        .obj(ab)
+        .stack
+        .as_deref()
+        .map(|si| si.window.away)
+        .unwrap_or_default();
+    if (away.control && n.control) || (away.tapped && n.tapped) || (away.present && n.present) {
+        return true;
+    }
     let Some(from) = start(g, ab) else {
         return false;
     };
