@@ -78,7 +78,8 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         GameRule::CantBeTargetedByOnly { what, .. }
         | GameRule::MinimumSpellCost { what, .. }
         | GameRule::CastOnlyFromOwn { what, .. } => f(what),
-        GameRule::CantCastSharingColorWithLastSpell(x) => pf(x),
+        GameRule::CantCastSharingColorWithLastSpell(x)
+        | GameRule::SearchFoundExiled { searchers: x } => pf(x),
         GameRule::SpendAnyTypeForOneSpell => {}
         GameRule::TapForManaOthers { what, .. } | GameRule::CastWhileSearching(what) => f(what),
         // "Until that player's next turn": counted from the turns the player whose hand

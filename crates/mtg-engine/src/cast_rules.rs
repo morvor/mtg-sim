@@ -545,3 +545,83 @@ fn was_revealed_and_unplayable(g: &Game, card: ObjectId) -> bool {
             if r.player == p && g.player(p).turns_taken == *turns && v.contains(&card))
     })
 }
+
+/// Cards `searcher` found in a search that included `owner`'s library (in any of the zones
+/// searched), before the searching effect puts them anywhere: if a
+/// [`GameRule::SearchFoundExiled`] rule applies, they're exiled instead and the rule's
+/// controller may play them (returns true: the effect doesn't move them).
+pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[ObjectId]) -> bool {
+    if searcher != owner {
+        return false;
+    }
+    // The rules that would apply, the most recently entered source first.
+    let mut rules: Vec<(ObjectId, PlayerId)> = crate::game_rules::active(g)
+        .filter(|r| {
+            matches!(&r.rule, GameRule::SearchFoundExiled { searchers }
+                if g.player_filter_matches(searchers, searcher, &r.ctx()))
+        })
+        .map(|r| (r.source, r.player))
+        .collect();
+    if rules.is_empty() {
+        return false;
+    }
+    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).timestamp));
+    // One per controller (the latest): which player gets the permissions.
+    let mut options: Vec<(ObjectId, PlayerId)> = Vec::new();
+    for r in &rules {
+        if !options.iter().any(|(_, c)| *c == r.1) {
+            options.push(*r);
+        }
+    }
+    // Each found card's owner chooses which of the replacement effects applies to it (CR
+    // 616.1); the owner is the searcher, controlled during the search by the latest
+    // source's controller, who makes that choice (Opposition Agent's ruling, CR 723.5).
+    // Default: the latest one's (the first listed).
+    let chooser = options[0].1;
+    for &card in found {
+        let i = if options.len() > 1 {
+            let names = options
+                .iter()
+                .map(|(s, c)| format!("P{}'s {}", c.idx(), g.obj(*s).chars.name))
+                .collect();
+            g.ask_option(
+                chooser,
+                Some(options[0].0),
+                "Which effect applies to the found card?",
+                names,
+            )
+        } else {
+            0
+        };
+        let (src, you) = options[i.min(options.len() - 1)];
+        let Some(n) = g.move_object_ev(crate::replacement::MoveEv {
+            obj: card,
+            to: Zone::Exile,
+            pos: LibraryPosition::Top,
+            cause: crate::events::MoveCause::Effect,
+            by: Some(searcher),
+            etb: crate::replacement::EtbInfo::default(),
+            source: Some(src),
+        }) else {
+            continue;
+        };
+        if g.obj(n).zone != Zone::Exile {
+            continue;
+        }
+        // "For as long as they remain exiled": each permission ends when its card leaves
+        // exile, as it becomes a new object.
+        crate::casting::grant_play_permission(
+            g,
+            you,
+            vec![n],
+            Duration::Permanent,
+            false,
+            Some(src),
+        );
+        let turn = g.turn.number;
+        g.special
+            .any_color_mana
+            .push((you, n, Duration::Permanent, Some(src), turn));
+    }
+    true
+}

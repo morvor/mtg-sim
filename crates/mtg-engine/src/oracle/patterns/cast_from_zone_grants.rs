@@ -122,3 +122,26 @@ fn yours_and_lesser(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
 }
 
 inventory::submit! { super::AbilityPattern { name: "you may play the card you own exiled this way and each other card exiled this way with lesser mana value", priority: 60, parse: yours_and_lesser } }
+
+/// "While an opponent is searching their library, they exile each card they find. You may
+/// play those cards for as long as they remain exiled, and you may spend mana as though it
+/// were mana of any color to cast them." ([`GameRule::SearchFoundExiled`]).
+fn search_found_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if ctx.is_spell() {
+        return None;
+    }
+    let t = block.trim();
+    if t != "While an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them." {
+        return None;
+    }
+    Some(vec![AbilityDef::new(
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Rule(
+            GameRule::SearchFoundExiled {
+                searchers: PlayerFilter::Opponent,
+            },
+        ))),
+        t,
+    )])
+}
+
+inventory::submit! { super::AbilityPattern { name: "while an opponent is searching their library, they exile each card they find", priority: 60, parse: search_found_exiled } }

@@ -4205,6 +4205,17 @@ pub enum GameRule {
     /// 305.2; rulings: only that card, which other effects can still put onto the
     /// battlefield). See `cast_rules::revealed_and_unplayable`.
     RevealedAndUnplayable { what: Filter, turns: u32 },
+    /// "While an opponent is searching their library, they exile each card they find. You
+    /// may play those cards for as long as they remain exiled, and you may spend mana as
+    /// though it were mana of any color to cast them." (Opposition Agent): the cards a
+    /// player matching `searchers` finds in a search of their own library are exiled
+    /// instead of being put where the effect says (the rest of the effect still happens,
+    /// ruling), and the rule's controller may play them for as long as they remain exiled,
+    /// spending mana as though any color to cast them (CR 609.4b). With several such rules
+    /// of different players, the owner of each card (under the control of the latest's
+    /// controller, CR 723) chooses which applies (CR 616.1; ruling). See
+    /// `cast_rules::search_found`.
+    SearchFoundExiled { searchers: PlayerFilter },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

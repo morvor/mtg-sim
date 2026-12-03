@@ -183,7 +183,11 @@ impl Renderer<'_> {
                 let me = self.me();
                 format!("while you're searching your library, you may cast {me} from your library")
             }
+            GameRule::SearchFoundExiled {
+                searchers: PlayerFilter::Opponent,
+            } => "while an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them".to_string(),
             GameRule::CastWhileSearching(_)
+            | GameRule::SearchFoundExiled { .. }
             | GameRule::RevealedAndUnplayable { .. }
             | GameRule::OnlyMoreSpellsThisTurn { .. }
             | GameRule::SpendAnyTypeForOneSpell

@@ -86,19 +86,6 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         true
     }
-    /// Cards `searcher` found in a search that included `owner`'s library (in any of the
-    /// zones searched), before the searching effect puts them anywhere: returns true if
-    /// this implementation's rule dealt with them instead (e.g. "they exile each card they
-    /// find"), so the effect doesn't move them.
-    fn search_found(
-        &self,
-        g: &mut Game,
-        searcher: PlayerId,
-        owner: PlayerId,
-        found: &[ObjectId],
-    ) -> bool {
-        false
-    }
     /// Whether a rule this implementation defines keeps `card` revealed to all players
     /// ("plays with that card revealed in their hand"). Called for every registered
     /// implementation.
@@ -1200,13 +1187,6 @@ pub fn damage_prevention(g: &Game, source: ObjectId, target: Entity) -> Vec<Keyw
         .iter()
         .flat_map(|r| r.damage_prevention(g, source, target))
         .collect()
-}
-
-/// See [`KeywordRules::search_found`].
-pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[ObjectId]) -> bool {
-    registry()
-        .iter()
-        .any(|r| r.search_found(g, searcher, owner, found))
 }
 
 /// See [`KeywordRules::target_forbidden`].

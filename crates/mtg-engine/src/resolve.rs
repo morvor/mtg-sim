@@ -2284,7 +2284,8 @@ impl Game {
                     c.iter_player = Some(p);
                     // A rule that deals with the found cards instead ("they exile each
                     // card they find"): the rest of the effect still applies.
-                    if !found.is_empty() && crate::kw::search_found(self, p, owner, &found) {
+                    if !found.is_empty() && crate::cast_rules::search_found(self, p, owner, &found)
+                    {
                         if *shuffle {
                             self.shuffle_library(owner);
                         }
