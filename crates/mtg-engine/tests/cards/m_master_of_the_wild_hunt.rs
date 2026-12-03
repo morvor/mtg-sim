@@ -79,3 +79,20 @@ fn by_default_the_damage_back_is_divided_evenly() {
     assert!(!t.on_battlefield(w1));
     assert_eq!(t.obj_now(w2).damage, 1);
 }
+
+#[test]
+fn its_upkeep_trigger_creates_a_wolf() {
+    cr!("603.2", "111.1");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Master of the Wild Hunt");
+    t.set_step(P1, mtg_engine::turn::Step::End);
+    t.advance_to(P0, mtg_engine::turn::Step::Draw);
+    t.resolve_all();
+    let wolves = t
+        .g
+        .battlefield
+        .iter()
+        .filter(|w| t.g.obj(**w).is_token() && t.g.obj(**w).chars.has_subtype("Wolf"))
+        .count();
+    assert_eq!(wolves, 1);
+}

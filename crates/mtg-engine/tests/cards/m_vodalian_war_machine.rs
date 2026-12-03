@@ -44,3 +44,22 @@ fn merfolk_tapped_on_an_earlier_turn_or_otherwise_survive() {
     assert!(t.on_battlefield(earlier));
     assert!(t.on_battlefield(other));
 }
+
+#[test]
+fn tapping_a_merfolk_lets_it_attack_despite_defender() {
+    cr!("702.3b", "602.2b");
+    let mut t = TestGame::new(2);
+    let wm = t.battlefield(P0, "Vodalian War Machine");
+    let m = t.battlefield(P0, "Merfolk of the Pearl Trident");
+    let m2 = t.battlefield(P0, "Merfolk of the Pearl Trident");
+    t.answer_choose(P0, &[Entity::Object(m)]);
+    t.activate(P0, wm, 0, &[]).unwrap();
+    t.resolve_all();
+    // (It's 0/4: +2/+1 so that its attack shows.)
+    t.answer_choose(P0, &[Entity::Object(m2)]);
+    t.activate(P0, wm, 1, &[]).unwrap();
+    t.resolve_all();
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(wm, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 18);
+}

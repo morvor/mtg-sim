@@ -75,3 +75,16 @@ fn it_triggers_at_each_end_step_for_the_active_players_creatures() {
     assert!(!t.on_battlefield(theirs), "could attack during P1's turn and didn't");
     assert!(t.on_battlefield(mine), "couldn't attack during P1's turn");
 }
+
+#[test]
+fn its_upkeep_cost_is_two_life() {
+    cr!("118.12", "603.2");
+    let mut t = TestGame::new(2);
+    let season = t.battlefield(P0, "Season of the Witch");
+    t.set_step(P1, Step::End);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::Draw);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 18);
+    assert!(t.on_battlefield(season));
+}
