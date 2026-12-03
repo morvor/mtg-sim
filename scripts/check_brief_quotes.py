@@ -4,9 +4,10 @@
 Two modes (run from the repository root):
 
   python3 scripts/check_brief_quotes.py quotes docs/agents/reports/decisions-brief-1.md
-      Checks every quotation line of the brief: every line that starts with "> " must be one of
-      the forms below, and its quoted text must be found verbatim in the named source (whitespace
-      runs, including markdown line wraps, count as one space). A quote may leave out parts of its
+      Checks every quotation line of the brief: every line that starts with ">" (other than a
+      lone ">", which separates two quotations of one blockquote) must be one of the forms
+      below, and its quoted text must be found verbatim in the named source (whitespace runs,
+      including markdown line wraps, count as one space). A quote may leave out parts of its
       source with "..." (each piece must then be found, in order). Exit status 1 on any problem.
 
         > CR 702.2c: "..."                  rule 702.2c of data/comprehensive-rules.txt (its own
@@ -321,6 +322,8 @@ def cmd_quotes(args):
             continue
         if in_code or not line.startswith(">"):
             continue
+        if line.strip() == ">":
+            continue  # a blank line inside a blockquote, between two quotations
         m = QUOTE.match(line)
         if not m:
             problems.append(f"{args.brief}:{n}: a quotation line not in a known form: {line[:100]!r}")
