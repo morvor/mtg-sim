@@ -1196,16 +1196,6 @@ fn plan(
             {
                 return Plan::Exec(e.clone());
             }
-            // A search with its own shuffle performed for each object ("For each land
-            // destroyed this way, its controller may search their library for a basic land
-            // card, put it onto the battlefield tapped, then shuffle.", Krenko's
-            // Buzzcrusher) is a process of several steps, performed for one object after
-            // another (CR 608.2f; register `processes-of-several-players-one-after-another`):
-            // done in turn (`search_process`). An "each player" instruction's search is
-            // performed by all of them at once (CR 608.2e, 701.23i).
-            if *shuffle && p.is_none() {
-                return Plan::Exec(e.clone());
-            }
             let searcher = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // Whose library: "their library" is the searcher's, as `Game::exec` reads it
             // (which also reads the cards' description with the searcher as "they").
@@ -1684,7 +1674,7 @@ fn choose_next_object(
 /// [`perform_instruction`]).
 fn performed_individually(plan: &Option<Plan>, ins: &Instruction) -> bool {
     match plan {
-        Some(Plan::Exec(e)) => is_process(e) || search_process(e),
+        Some(Plan::Exec(e)) => is_process(e),
         None => ins.action.as_ref().is_some_and(is_process),
         Some(_) => false,
     }
@@ -1703,19 +1693,6 @@ fn is_process(e: &Effect) -> bool {
             !crate::trigger_timing::creates_tokens_together(v)
                 && v.iter().map(process_steps).sum::<usize>() > 1
         }
-        _ => false,
-    }
-}
-
-/// Whether `e` is a search that moves the cards it finds out of the library and then
-/// shuffles it, planned to be done in turn (for each object: see [`plan`]): the search,
-/// the move and the shuffle are a process of several steps.
-fn search_process(e: &Effect) -> bool {
-    match e {
-        Effect::AsPlayer { effect, .. } | Effect::May { effect, .. } => search_process(effect),
-        Effect::Search {
-            shuffle: true, to, ..
-        } => to.zone != ZoneKind::Library,
         _ => false,
     }
 }
