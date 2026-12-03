@@ -9,7 +9,26 @@ use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::{EventInfo, Zone};
-use crate::oracle::patterns::put_onto_stack::SPELL_OR_ABILITY_PUT_ONTO_STACK;
+use crate::oracle::patterns::put_onto_stack::{SPELL_OR_ABILITY_PUT_ONTO_STACK, TARGETS_CHOSEN};
+
+/// `Event::Custom` name: a player changed the targets of a spell or ability on the stack
+/// (CR 115.7; `obj` = it, `player` = that player), reported by `Effect::ChangeTargets`.
+pub const TARGETS_CHANGED: &str = "stack: targets changed";
+
+/// While this variable is set (to 1) in an effect's context, its target changes don't
+/// report [`TARGETS_CHANGED`]: "Changing targets this way doesn't trigger abilities of
+/// permanents named ~." (Psychic Battle; only "a player chooses one or more targets"
+/// triggers on that event).
+pub const QUIET_TARGET_CHANGES: crate::ability::Var = crate::ability::vars::USER + 9761;
+
+/// Whether the stack object has chosen targets.
+fn has_targets(g: &Game, id: ObjectId) -> bool {
+    g.obj(id).stack.as_deref().is_some_and(|s| {
+        s.chosen
+            .iter()
+            .any(|m| m.targets.iter().any(|v| !v.is_empty()))
+    })
+}
 use crate::types::{ObjectId, PlayerId};
 
 /// The stack object an event put onto the stack.
@@ -45,6 +64,30 @@ impl KeywordRules for PutOntoStack {
         _ctl: PlayerId,
         ev: &Event,
     ) -> Option<Vec<EventInfo>> {
+        if name == TARGETS_CHOSEN {
+            let chosen = match ev {
+                Event::Custom {
+                    name,
+                    obj: Some(id),
+                    player: Some(p),
+                    ..
+                } if name == TARGETS_CHANGED => Some((*id, *p)),
+                ev => put_on_stack(ev)
+                    .filter(|id| g.is_live(*id) && has_targets(g, *id))
+                    .map(|id| (id, g.obj(id).controller)),
+            };
+            return Some(match chosen {
+                Some((id, p)) if g.is_live(id) && g.obj(id).zone == Zone::Stack => {
+                    vec![EventInfo {
+                        object: Some(id),
+                        spell: Some(id),
+                        player: Some(p),
+                        ..Default::default()
+                    }]
+                }
+                _ => vec![],
+            });
+        }
         if name != SPELL_OR_ABILITY_PUT_ONTO_STACK {
             return None;
         }

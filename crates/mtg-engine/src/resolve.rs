@@ -1689,14 +1689,29 @@ impl Game {
                     None => None,
                 };
                 let mut changed = false;
+                let quiet = ctx
+                    .nums
+                    .get(&crate::kw::put_onto_stack::QUIET_TARGET_CHANGES)
+                    .is_some_and(|n| *n != 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::change_targets_among(
+                    let this = crate::target_rules::change_targets_among(
                         self,
                         p,
                         o,
                         *how,
                         forced.as_deref(),
                     );
+                    // A player chose new targets for it (CR 115.7): "whenever a player
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`).
+                    if this && !quiet {
+                        self.emit(crate::events::Event::Custom {
+                            name: crate::kw::put_onto_stack::TARGETS_CHANGED.into(),
+                            player: Some(p),
+                            obj: Some(o),
+                            amount: 0,
+                        });
+                    }
+                    changed |= this;
                 }
                 ctx.prev_happened = changed;
             }

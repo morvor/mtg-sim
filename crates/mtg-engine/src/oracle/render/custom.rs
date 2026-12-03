@@ -744,6 +744,10 @@ impl Renderer<'_> {
                 if n == crate::oracle::patterns::put_onto_stack::SPELL_OR_ABILITY_PUT_ONTO_STACK {
                     return "a spell or ability is put onto the stack".into();
                 }
+                // "a player chooses one or more targets" (Psychic Battle).
+                if n == crate::oracle::patterns::put_onto_stack::TARGETS_CHOSEN {
+                    return "a player chooses one or more targets".into();
+                }
                 self.gap(format!("TriggerCond::Custom({n})"))
             }
         }

@@ -13,12 +13,24 @@ use crate::ability::*;
 /// (`kw/put_onto_stack.rs`).
 pub const SPELL_OR_ABILITY_PUT_ONTO_STACK: &str = "stack: a spell or ability is put onto the stack";
 
+/// `TriggerCond::Custom`: a player chooses one or more targets (`kw/put_onto_stack.rs`):
+/// a spell or ability with targets is put onto the stack (CR 601.2c, 602.2b, 603.3d,
+/// 707.10c), or a player changes or chooses new targets for one (CR 115.7).
+pub const TARGETS_CHOSEN: &str = "stack: a player chooses one or more targets";
+
 fn put_onto_stack(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     match crate::oracle::phrases::end(t.trim()) {
         "a spell or ability is put onto the stack" => Some((
             TriggerCond::Custom(SPELL_OR_ABILITY_PUT_ONTO_STACK.into()),
             Sel::TriggerSpell,
             PlayerRef::ControllerOf(Box::new(Sel::TriggerSpell)),
+        )),
+        // "Whenever a player chooses one or more targets" (Psychic Battle): "the target or
+        // targets" are that spell's or ability's.
+        "a player chooses one or more targets" => Some((
+            TriggerCond::Custom(TARGETS_CHOSEN.into()),
+            Sel::TriggerSpell,
+            PlayerRef::TriggerPlayer,
         )),
         _ => None,
     }

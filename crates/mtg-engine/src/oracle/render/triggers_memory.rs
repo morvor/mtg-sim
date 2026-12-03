@@ -141,6 +141,9 @@ impl Renderer<'_> {
 
     /// The instruction, if it's one this module words.
     pub(crate) fn triggers_memory_effect(&mut self, e: &Effect) -> Option<String> {
+        if let Some(s) = self.reveal_contest_change_targets(e) {
+            return Some(s);
+        }
         // "If it doesn't have \"[ability],\" it gains that ability."
         // (`oracle/patterns/has_quoted_ability.rs`).
         if let Effect::If {
@@ -168,6 +171,70 @@ impl Renderer<'_> {
             }
         }
         None
+    }
+
+    /// "each player reveals the top card of their library. The player who reveals the card
+    /// with the greatest mana value may change the target or targets. If two or more cards
+    /// are tied for greatest, the target or targets remain unchanged. Changing targets this
+    /// way doesn't trigger abilities of permanents named ~." (Psychic Battle;
+    /// `oracle/patterns/change_chosen_targets.rs`).
+    fn reveal_contest_change_targets(&mut self, e: &Effect) -> Option<String> {
+        use crate::oracle::patterns::per_player_results_6::{COMPARED, GREATEST};
+        let Effect::Seq(v) = e else {
+            return None;
+        };
+        let [Effect::StoreValue {
+            var,
+            value: Value::Const(1),
+        }, inner] = v.as_slice()
+        else {
+            return None;
+        };
+        if *var != crate::kw::put_onto_stack::QUIET_TARGET_CHANGES {
+            return None;
+        }
+        let Effect::Seq(steps) = inner else {
+            return None;
+        };
+        let [Effect::Custom(reveal), Effect::Store { var: c, .. }, Effect::Store { var: g, .. }, Effect::If {
+            cond: Condition::Compare(Value::CountSel(winners), Cmp::Eq, Value::Const(1)),
+            then,
+            otherwise,
+        }] = steps.as_slice()
+        else {
+            return None;
+        };
+        if reveal != crate::kw::parley::REVEAL_TOPS
+            || *c != COMPARED
+            || *g != GREATEST
+            || !matches!(winners.as_ref(), Sel::Var(x) if *x == GREATEST)
+            || !matches!(otherwise.as_ref(), Effect::Noop)
+        {
+            return None;
+        }
+        let Effect::ForEachPlayer {
+            who: PlayerRef::Var(w),
+            effect,
+        } = then.as_ref()
+        else {
+            return None;
+        };
+        let Effect::ChangeTargets {
+            what: Sel::TriggerSpell,
+            who: PlayerRef::Iterated,
+            how: TargetChange::Any,
+            to: None,
+        } = effect.as_ref()
+        else {
+            return None;
+        };
+        if *w != GREATEST {
+            return None;
+        }
+        let me = self.me();
+        Some(format!(
+            "each player reveals the top card of their library. The player who reveals the card with the greatest mana value may change the target or targets. If two or more cards are tied for greatest, the target or targets remain unchanged. Changing targets this way doesn't trigger abilities of permanents named {me}"
+        ))
     }
 
     /// The condition, if it's one this module words.
