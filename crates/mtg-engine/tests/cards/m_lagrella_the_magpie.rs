@@ -81,3 +81,40 @@ fn a_card_you_own_another_player_controlled_returns_under_your_control_too() {
     assert_eq!(t.counters(chosen, "+1/+1"), 2);
     assert_eq!(t.counters(other, "+1/+1"), 0);
 }
+
+#[test]
+fn another_effect_putting_an_exiled_card_onto_the_battlefield_doesnt_trigger_it() {
+    cr!("603.7", "610.3");
+    ruling!("Lagrella, the Magpie", "\"This way\" refers to cards entering the battlefield as a result of Lagrella leaving the battlefield");
+    interp!("delayed-this-way-triggers-once");
+    // Another effect (not Lagrella leaving) puts the exiled Bears onto the battlefield
+    // under P0's control: not "this way", so the delayed ability doesn't trigger, and it's
+    // still waiting when the Hill Giant (P0's, controlled by P1) returns under P0's
+    // control because Lagrella left.
+    let mut t = TestGame::new(2);
+    let mine = t.battlefield(P0, "Grizzly Bears");
+    let stolen = t.battlefield(P0, "Hill Giant");
+    t.g.objects[stolen.0 as usize].controller = P1;
+    t.g.objects[stolen.0 as usize].base_controller = P1;
+    t.g.recompute();
+    t.answer_targets(P0, &[Entity::Object(mine), Entity::Object(stolen)]);
+    let lag = t.enter(P0, "Lagrella, the Magpie");
+    t.resolve_all();
+    let exiled = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
+    t.g.move_object(
+        exiled,
+        mtg_engine::object::Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
+    t.resolve_all();
+    let bear = t.named_on_battlefield("Grizzly Bears")[0];
+    assert_eq!(t.g.obj(bear).controller, P0);
+    assert_eq!(t.counters(bear, "+1/+1"), 0);
+    t.g.destroy(lag, None);
+    t.resolve_all();
+    let giant = t.named_on_battlefield("Hill Giant")[0];
+    assert_eq!(t.g.obj(giant).controller, P0);
+    assert_eq!(t.counters(giant, "+1/+1"), 2);
+    assert_eq!(t.counters(bear, "+1/+1"), 0);
+}
