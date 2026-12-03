@@ -40,3 +40,23 @@ fn wonderscape_sage_discards_unless_the_returned_land_had_a_nonbasic_land_type()
     let (before, after, gy) = sage("Island");
     assert_eq!((after, gy), (before + 1, 1));
 }
+
+#[test]
+fn wonderscape_sages_nonbasic_land_types_are_compiled_in_alphabetical_order() {
+    cr!("205.3i");
+    // The condition lists the nonbasic land types (CR 205.3i) in one order in every
+    // process (the type list is a hash set): its AST, and what fingerprints it, stay
+    // the same from run to run.
+    let def = mtg_engine::card::card("Wonderscape Sage");
+    let text = format!("{:?}", def.faces[0].chars.abilities);
+    let found: Vec<usize> = ["Cave", "Desert", "Gate", "Lair", "Locus", "Sphere", "Town"]
+        .iter()
+        .map(|t| {
+            text.find(&format!("\"{t}\""))
+                .unwrap_or_else(|| panic!("{t} not in {text}"))
+        })
+        .collect();
+    let mut sorted = found.clone();
+    sorted.sort();
+    assert_eq!(found, sorted, "{text}");
+}
