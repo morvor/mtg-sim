@@ -1,4 +1,5 @@
-//! Gale, Waterdeep Prodigy (hand-written, `src/cards/gale_waterdeep_prodigy.rs`).
+//! Gale, Waterdeep Prodigy (compiled; was hand-written): "a card of the other type"
+//! (`kw/other_type.rs`).
 
 use mtg_engine::testing::*;
 use mtg_engine::decision::Decision;

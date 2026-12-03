@@ -940,6 +940,11 @@ impl Renderer<'_> {
             // "with \"[ability]\"" (Musician's condition is worded by
             // `render/triggers_memory.rs`).
             Filter::HasAbilityText(t) => np.with.push(format!("\"{t}\"")),
+            // "spells that have a cycling ability" (Abandoned Sarcophagus): typecycling
+            // abilities are cycling abilities (CR 702.29f).
+            Filter::HasKeyword(crate::keywords::KeywordKind::Cycling) => np
+                .with
+                .push("{alt:cycling|a cycling ability}".into()),
             Filter::HasKeyword(k) => np.with.push(self.keyword_kind_word(*k)),
             Filter::HasCounter(k) => np.with_on.push(match k {
                 Some(k) => counter_name(k),

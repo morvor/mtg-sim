@@ -1,4 +1,4 @@
-//! Panglacial Wurm (hand-written, `src/cards/panglacial_wurm.rs`).
+//! Panglacial Wurm (compiled; was hand-written: `GameRule::CastWhileSearching`).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

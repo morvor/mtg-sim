@@ -65,20 +65,82 @@ pub fn zone_size(g: &Game, p: PlayerId, zone: crate::ability::ZoneKind) -> usize
     }
 }
 
-/// Called as a (non-extra or extra) turn of `active` begins, after the turn of
-/// `previous`: players within each player's range of influence are determined
-/// (CR 801.2c), and for players who left the game seated between the two, the turns
-/// that would have begun end their "until your next turn" effects (CR 800.4m).
-pub fn turn_began(g: &mut Game, previous: Option<PlayerId>, active: PlayerId, extra: bool) {
-    if let Some(prev) = previous.filter(|_| !extra) {
-        for q in left_players_seated_between(g, prev, active) {
-            end_at_departed_players_turn(g, q);
-            g.expire_until_next_turn(q);
-        }
+/// Called as a (non-extra or extra) turn begins, with the players who left the game whose
+/// turns would have begun before it or with it ([`departed_turns_beginning`]): their
+/// effects lasting until their next turn end (CR 800.4m), and players within each player's
+/// range of influence are determined (CR 801.2c).
+pub fn turn_began(g: &mut Game, departed: &[PlayerId]) {
+    for &q in departed {
+        departed_players_turn_would_have_begun(g, q);
     }
     range::determine(g);
     // CR 807.4b: the turn markers are handed out as the first turn begins.
     grand_melee::ensure(g);
+}
+
+/// The players who left the game whose next turns would have begun (CR 800.4k, 800.4m,
+/// 702.26n) as a turn of `active` begins after a turn at `previous`'s place in the turn order
+/// (for an extra turn, the place of the turn it was added after, CR 500.7):
+/// - with shared team turns, each team takes turns (CR 805.4): the players of the active
+///   team, and for a turn in the normal turn order, those seated between of a team with no
+///   player left in the game;
+/// - otherwise, for a turn in the normal turn order, those seated between (an extra turn is
+///   added directly after the turn before it), except a player whose turn would have been
+///   skipped: their next turn is the first one that isn't (CR 614.10a), and the skip is used
+///   up (register `departed-players-next-turn`).
+pub fn departed_turns_beginning(
+    g: &mut Game,
+    previous: Option<PlayerId>,
+    active: PlayerId,
+    extra: bool,
+) -> Vec<PlayerId> {
+    let between = match previous.filter(|_| !extra) {
+        Some(prev) => left_players_seated_between(g, prev, active),
+        None => Vec::new(),
+    };
+    if g.uses_shared_team_turns() {
+        let team = g.player(active).team;
+        let previous_team = previous.map(|p| g.player(p).team);
+        let team_left = |t: u8| g.players.iter().all(|p| p.team != t || !p.in_game());
+        let mut out: Vec<PlayerId> = g
+            .players
+            .iter()
+            .filter(|p| p.team == team && !p.in_game())
+            .map(|p| p.id)
+            .collect();
+        for q in between {
+            let t = g.player(q).team;
+            if t != team && Some(t) != previous_team && team_left(t) && !out.contains(&q) {
+                out.push(q);
+            }
+        }
+        return out;
+    }
+    between
+        .into_iter()
+        .filter(|q| !crate::skip::consume_turn_skip(g, *q))
+        .collect()
+}
+
+/// CR 800.4k: an extra turn of `p`, who left the game (with shared team turns, with their
+/// whole team: a team still in the game takes it, CR 805.8), would begin; it doesn't. Unless
+/// it would have been skipped (CR 614.10a; register `departed-players-next-turn`), it was
+/// their next turn (CR 500.7): their effects lasting until it end as it would have begun (CR
+/// 800.4m). Returns whether it would have begun.
+pub(crate) fn departed_extra_turn_would_have_begun(g: &mut Game, p: PlayerId) -> bool {
+    if crate::skip::consume_turn_skip(g, p) || crate::skip::extra_turn_skipped(g, p) {
+        return false;
+    }
+    departed_players_turn_would_have_begun(g, p);
+    true
+}
+
+/// CR 800.4k, 800.4m: a turn of `q`, who left the game, would have begun (a normal turn in
+/// the turn order, or an extra turn): their effects lasting until their next turn, or a point
+/// in it, end.
+fn departed_players_turn_would_have_begun(g: &mut Game, q: PlayerId) {
+    end_at_departed_players_turn(g, q);
+    g.expire_until_next_turn(q);
 }
 
 /// CR 800.4m: the effects of a player who left the game that last until a specific point
@@ -247,7 +309,8 @@ fn exile_by_rule(g: &mut Game, id: ObjectId) {
 /// no other effect gives control of it to another player in the game, and the player who
 /// controls it by default has left the game, the object is exiled. Not a state-based
 /// action: it happens as soon as the control-changing effect ends (checked whenever the
-/// game settles). Returns true if anything was exiled.
+/// game settles, and in the cleanup step as the "until end of turn" effects end). Returns
+/// true if anything was exiled.
 pub fn exile_orphaned_objects(g: &mut Game) -> bool {
     if g.players.iter().all(|p| p.in_game()) || g.players_in_game().len() <= 1 {
         return false;

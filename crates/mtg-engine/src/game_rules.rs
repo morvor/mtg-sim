@@ -75,7 +75,29 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
             f(what);
             f(by);
         }
-        GameRule::CantBeTargetedByOnly { what, .. } => f(what),
+        GameRule::CantBeTargetedByOnly { what, .. }
+        | GameRule::MinimumSpellCost { what, .. }
+        | GameRule::CastOnlyFromOwn { what, .. } => f(what),
+        GameRule::CantCastSharingColorWithLastSpell(x)
+        | GameRule::SearchFoundExiled { searchers: x } => pf(x),
+        GameRule::SpendAnyTypeForOneSpell => {}
+        GameRule::TapForManaOthers { what, .. } | GameRule::CastWhileSearching(what) => f(what),
+        // "Until that player's next turn": counted from the turns the player whose hand
+        // the card is in had taken as the effect began.
+        GameRule::RevealedAndUnplayable { what, turns } => {
+            f(what);
+            if let Filter::Objects(v) = what {
+                if let Some(crate::object::Zone::Hand(p)) =
+                    v.first().and_then(|o| g.try_obj(*o)).map(|o| o.zone)
+                {
+                    *turns = g.player(p).turns_taken;
+                }
+            }
+        }
+        // "Only one more": counted from the spells cast so far this turn.
+        GameRule::OnlyMoreSpellsThisTurn { after, .. } => {
+            *after = g.history.spells_cast.len() as u32;
+        }
         GameRule::DamageAsThoughInfect(x)
         | GameRule::DrawFromBottom(x)
         | GameRule::RevealsDrawnCards(x) => pf(x),
@@ -310,7 +332,7 @@ pub fn adapts_ignoring_counters(g: &mut Game, obj: ObjectId) -> bool {
 }
 
 /// Ends the resolved player effect `id` and the rules it gave.
-fn end_effect(g: &mut Game, id: u32) {
+pub(crate) fn end_effect(g: &mut Game, id: u32) {
     g.player_effects.retain(|e| e.id != id);
     g.statics.rules.retain(|x| x.effect != Some(id));
     g.dirty = true;

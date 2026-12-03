@@ -171,30 +171,17 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
 
 /// CR 702.26n: a permanent that phased out under the control of a player who has left
 /// the game phases in during the next untap step after that player's next turn would
-/// have begun. Called as the (non-extra) turn of `next` begins after the turn of `after`:
-/// the turns of players who left the game seated between them would have begun, so their
+/// have begun. Called as the turn of `next` begins with the players who left the game
+/// whose next turns would have begun before it or with it (normal turns in the turn order,
+/// extra turns, their team's turn; `multiplayer::departed_turns_beginning`): their
 /// phased-out permanents phase in during `next`'s untap step.
-pub fn turns_would_have_begun(g: &mut Game, after: PlayerId, next: PlayerId) {
-    let n = g.players.len();
-    if n == 0 {
-        return;
-    }
-    let mut skipped: Vec<PlayerId> = Vec::new();
-    for k in 1..n {
-        let q = g.seat_in_turn_order(after, k);
-        if q == next {
-            break;
-        }
-        if !g.player(q).in_game() {
-            skipped.push(q);
-        }
-    }
-    if skipped.is_empty() {
+pub fn turns_would_have_begun(g: &mut Game, departed: &[PlayerId], next: PlayerId) {
+    if departed.is_empty() {
         return;
     }
     for id in g.battlefield.clone() {
         let o = &mut g.objects[id.0 as usize];
-        if o.phased_out && o.phased_out_under.is_some_and(|p| skipped.contains(&p)) {
+        if o.phased_out && o.phased_out_under.is_some_and(|p| departed.contains(&p)) {
             o.phased_out_under = Some(next);
         }
     }

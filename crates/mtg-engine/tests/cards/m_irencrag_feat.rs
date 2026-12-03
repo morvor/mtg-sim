@@ -1,4 +1,5 @@
-//! Irencrag Feat (hand-written, `src/cards/irencrag_feat.rs`).
+//! Irencrag Feat (compiled; was hand-written): "You can cast only one more spell this
+//! turn" (`GameRule::OnlyMoreSpellsThisTurn`, a resolved effect until end of turn).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;

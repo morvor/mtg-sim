@@ -28,6 +28,7 @@ pub(crate) fn custom_rel(name: &str) -> Option<CustomQuality> {
     use CustomQuality::*;
     let rel = |s: &str| Some(Rel(s.to_string()));
     match name {
+        crate::kw::other_type::OTHER_TYPE => rel("of the other type"),
         crate::kw::paper_history::DAMAGED_BY_SOURCE => rel("~it has dealt damage to this game"),
         crate::kw::paper_history::NOT_SACRIFICED => rel("that wasn't sacrificed"),
         crate::kw::paper_history::NOT_FIRST_LAND_PLAYED => {
@@ -228,6 +229,13 @@ pub(crate) fn custom_predicate(name: &str) -> Option<&'static str> {
 /// your hand", "an opponent protects it", "it attacked a battle this turn".
 fn custom_clause(name: &str, subj: &str, negated: bool) -> Option<String> {
     let (yes, no) = match name {
+        // "if that spell's mana cost or that ability's activation cost contains {X}" (a
+        // trigger on casting a spell or activating an ability).
+        crate::kw::damage_history_4::COST_HAS_X => (
+            "that spell's mana cost or that ability's activation cost contains {X}".to_string(),
+            "neither that spell's mana cost nor that ability's activation cost contains {X}"
+                .to_string(),
+        ),
         crate::custom::PERMANENT_CAST_FROM_HAND => (
             format!("you cast {subj} from your hand"),
             format!("you didn't cast {subj} from your hand"),
