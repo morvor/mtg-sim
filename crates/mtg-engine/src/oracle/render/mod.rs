@@ -228,6 +228,7 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
             .or_else(|| r.ignore_this_effect_group(&abilities[i..]))
             .or_else(|| r.cast_rules_line(&abilities[i..]))
+            .or_else(|| r.copy_until_face_down_group(&abilities[i..]))
         {
             out.lines.push(line);
             skip = n - 1;

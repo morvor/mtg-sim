@@ -753,3 +753,99 @@ fn s_enter_as_copy_of_one_exiled(l: &str, text: &str, ctx: &CompileContext) -> O
 }
 
 inventory::submit! { StaticPattern { name: "procedures: as ~ enters, you may exile two [cards] from graveyards; it enters as a copy of one with counters equal to the other's power", priority: 100, parse: s_enter_as_copy_of_one_exiled } }
+
+/// "until ~ is turned face down": for as long as it's face up (CR 611.2b: once it's
+/// turned face down the effect has ended for good).
+pub(crate) fn until_turned_face_down() -> Duration {
+    Duration::WhileCondition(Condition::SelMatches(
+        Sel::This,
+        Filter::Not(Box::new(Filter::FaceDown)),
+    ))
+}
+
+/// "As ~ enters or is turned face up, you may choose another creature on the battlefield.
+/// If you do, until ~ is turned face down, it becomes a copy of that creature, except
+/// [exceptions]." Two replacement effects (CR 614.1c, 614.1e): as it enters, the
+/// "You may have ~ enter as a copy of another creature on the battlefield, except
+/// [exceptions]" it amounts to (it enters as the copy, so the copied creature's enters
+/// abilities apply: Vesuvan Shapeshifter's rulings, CR 707.5), whose copy effect lasts
+/// until it's turned face down ([`Procedure::CopyEffectLasts`], a copy exception's
+/// additional part, CR 707.9e); and as it's turned face up, it becomes a copy of the
+/// chosen creature with the same exceptions and duration (CR 707.2, 708.8).
+fn a_copy_until_turned_face_down(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    if !ctx.is_permanent() {
+        return None;
+    }
+    let lower = block.trim().to_lowercase();
+    let rest = lower.strip_prefix("as ~ enters or is turned face up, you may choose another ")?;
+    let (noun, rest) = rest.split_once(" on the battlefield. if you do, until ~ is turned face down, it becomes a copy of that ")?;
+    let rest = rest.strip_prefix(noun)?.strip_prefix(", except ")?;
+    // The exceptions as printed (a quoted ability keeps its case).
+    let exceptions = &block.trim()[block.trim().len() - rest.len()..];
+    let (f, false, "") = parse_object_phrase(noun)? else {
+        return None;
+    };
+    let entering = crate::oracle::parse_ability(
+        &format!("You may have ~ enter as a copy of another {noun} on the battlefield, except {exceptions}"),
+        ctx,
+    )?;
+    let mut out = Vec::new();
+    let mut mods = None;
+    for a in entering {
+        let mut kind = a.kind.clone();
+        if let AbilityKind::Static(StaticAbility {
+            effect:
+                StaticEffect::Replacement(ReplacementDef {
+                    action: ReplacementAction::AsEnters(e),
+                    ..
+                }),
+            ..
+        }) = &mut kind
+        {
+            let Effect::EnterCopyExceptions(m) = e.as_ref() else {
+                return None;
+            };
+            mods = Some(m.clone());
+            **e = Effect::Seq(vec![
+                Effect::EnterCopyExceptions(m.clone()),
+                Effect::EnterCopyExtra {
+                    only_if: None,
+                    mods: vec![],
+                    effect: Box::new(proc(Procedure::CopyEffectLasts(until_turned_face_down()))),
+                },
+            ]);
+        }
+        if matches!(kind, AbilityKind::Unsupported(_)) {
+            return None;
+        }
+        out.push(AbilityDef::new(kind, block));
+    }
+    let become_copy = Effect::BecomeCopyExcept {
+        what: Sel::This,
+        of: Sel::Choose {
+            chooser: PlayerRef::You,
+            filter: Filter::and(vec![
+                Filter::Other,
+                f,
+                Filter::InZone(ZoneKind::Battlefield),
+            ]),
+            count: Value::Const(1),
+            up_to: true,
+            store: None,
+        },
+        duration: until_turned_face_down(),
+        exceptions: mods?,
+    };
+    out.push(AbilityDef::new(
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
+            event: ReplacementEvent::TurnedFaceUp,
+            action: ReplacementAction::AsEnters(Box::new(become_copy)),
+            self_replacement: true,
+            optional: false,
+        }))),
+        block,
+    ));
+    Some(out)
+}
+
+inventory::submit! { AbilityPattern { name: "procedures: as ~ enters or is turned face up, you may choose another creature; until ~ is turned face down, it becomes a copy of it", priority: 100, parse: a_copy_until_turned_face_down } }

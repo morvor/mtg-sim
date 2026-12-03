@@ -235,4 +235,78 @@ impl Renderer<'_> {
             "all instances of color words in the text of {what} are changed to the chosen color word"
         ))
     }
+
+    /// "As ~ enters or is turned face up, you may choose another creature on the
+    /// battlefield. If you do, until ~ is turned face down, it becomes a copy of that
+    /// creature, except ...": the three abilities
+    /// `oracle/patterns/procedures.rs` (`a_copy_until_turned_face_down`) makes of it, as
+    /// one line. Returns how many abilities it took and the line.
+    pub(crate) fn copy_until_face_down_group(
+        &mut self,
+        abilities: &[Ability],
+    ) -> Option<(usize, String)> {
+        let [a, b, c, ..] = abilities else {
+            return None;
+        };
+        let replacement = |x: &Ability| match &x.kind {
+            AbilityKind::Static(StaticAbility {
+                effect: StaticEffect::Replacement(d),
+                condition: None,
+                ..
+            }) => Some(d.clone()),
+            _ => None,
+        };
+        let (ra, rb, rc) = (replacement(a)?, replacement(b)?, replacement(c)?);
+        let ReplacementAction::EnterAsCopy {
+            optional: true,
+            tapped: false,
+            ..
+        } = ra.action
+        else {
+            return None;
+        };
+        let ReplacementAction::AsEnters(eb) = &rb.action else {
+            return None;
+        };
+        let Effect::Seq(v) = eb.as_ref() else {
+            return None;
+        };
+        let [Effect::EnterCopyExceptions(mods), Effect::EnterCopyExtra { effect, .. }] =
+            v.as_slice()
+        else {
+            return None;
+        };
+        if !matches!(effect.as_ref(), Effect::Procedure(p) if matches!(p.as_ref(), Procedure::CopyEffectLasts(_)))
+        {
+            return None;
+        }
+        let (ReplacementEvent::TurnedFaceUp, ReplacementAction::AsEnters(ec)) =
+            (&rc.event, &rc.action)
+        else {
+            return None;
+        };
+        let Effect::BecomeCopyExcept {
+            of: Sel::Choose { filter, .. },
+            ..
+        } = ec.as_ref()
+        else {
+            return None;
+        };
+        let noun = match filter {
+            Filter::And(v)
+                if v.iter()
+                    .any(|f| matches!(f, Filter::Type(crate::types::CardType::Creature))) =>
+            {
+                "creature"
+            }
+            _ => return None,
+        };
+        let ex = self.exceptions(mods);
+        // A quoted ability's own period ends the sentence.
+        let stop = if ex.ends_with(".\"") { "" } else { "." };
+        Some((
+            3,
+            format!("As ~ enters or is turned face up, you may choose another {noun} on the battlefield. If you do, until ~ is turned face down, it becomes a copy of that {noun}, except {ex}{stop}"),
+        ))
+    }
 }
