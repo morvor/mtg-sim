@@ -4452,8 +4452,15 @@ impl Game {
             };
             let spend = &SpendContext {
                 reserve_may_tap: !cost.has_tap(),
-                // "Spend this mana only to ... pay a cost that contains {C}".
-                cost_has_colorless: m.symbols.contains(&crate::mana::ManaSymbol::Colorless),
+                // "Spend this mana only to ... pay a cost that contains {C}" (still {C}
+                // when mana of any type may pay it, CR 609.4b).
+                cost_has_colorless: m.symbols.iter().any(|s| {
+                    matches!(
+                        s,
+                        crate::mana::ManaSymbol::Colorless
+                            | crate::mana::ManaSymbol::AnyTypeColorless
+                    )
+                }),
                 // What the other parts take once the mana abilities are activated (CR
                 // 601.2g–h): the mana abilities keep enough of it.
                 cost_needs: crate::cost_needs::cost_needs(

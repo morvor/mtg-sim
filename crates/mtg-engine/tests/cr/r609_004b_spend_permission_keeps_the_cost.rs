@@ -147,3 +147,24 @@ fn convoke_and_mana_of_any_type_pay_a_colored_symbol_together() {
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
 }
+
+#[test]
+fn a_cost_with_a_colorless_symbol_mana_of_any_type_may_pay_still_contains_it() {
+    cr!("609.4b", "106.6");
+    // Cultivator Drone: "{T}: Add {C}. Spend this mana only to cast a colorless spell,
+    // activate an ability of a colorless permanent, or pay a cost that contains {C}." A blue
+    // spell costing {C}{U} cast with North Star's permission (a Mountain's red mana pays the
+    // {U}): its cost still contains {C}, so the Drone's mana may pay it.
+    let mut t = north_star_used();
+    let drone = t.battlefield(P0, "Cultivator Drone");
+    t.g.objects[drone.0 as usize].summoning_sick = false;
+    let mountain = t.battlefield(P0, "Mountain");
+    let c = crate::r105_util::card_from_text("Colorless Spark", "{C}{U}", "Instant", None, "You gain 3 life.");
+    let spark = t.custom(P0, c, Zone::Hand(P0));
+    t.answer_yes(P0, true);
+    t.cast(P0, spark).go();
+    assert!(t.obj_now(drone).tapped);
+    assert!(t.obj_now(mountain).tapped);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 23);
+}
