@@ -23,6 +23,12 @@ use crate::types::CounterKind;
 /// `Effect::Custom` prefix: then the keyword's name ("hexproof").
 pub const VARIANT_COUNTERS: &str = "a counter of each variant of the keyword on a creature you control:";
 
+/// `Effect::Custom` prefix: then the keyword's name ("hexproof"). "It enters with a
+/// hexproof counter on it if a card discarded this way has hexproof" (Indominus Rex,
+/// Alpha): the entering permanent enters with a counter of each variant of the keyword the
+/// cards in [`VARIANT_SOURCES`] have (`oracle/patterns/keyword_repetition.rs`).
+pub const VARIANT_ENTRY_COUNTERS: &str = "enters with a counter of each variant of the keyword:";
+
 /// The cards whose variants of the keyword count.
 pub const VARIANT_SOURCES: Var = vars::USER + 5107;
 
@@ -34,30 +40,28 @@ impl KeywordRules for KeywordVariantCounters {
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
+        if let Some(kind) = name
+            .strip_prefix(VARIANT_ENTRY_COUNTERS)
+            .and_then(KeywordKind::from_name)
+        {
+            for k in variants(g, kind, ctx) {
+                g.exec(
+                    &Effect::EnterWithCounters {
+                        kind: k,
+                        n: Value::c(1),
+                    },
+                    ctx,
+                );
+            }
+            return true;
+        }
         let Some(kind) = name
             .strip_prefix(VARIANT_COUNTERS)
             .and_then(KeywordKind::from_name)
         else {
             return false;
         };
-        let sources: Vec<_> = ctx
-            .vars
-            .get(&VARIANT_SOURCES)
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.object())
-            .collect();
-        // Each variant once, in the order first found (CR 122.1b).
-        let mut kinds: Vec<CounterKind> = Vec::new();
-        for o in sources {
-            for kw in g.obj(o).chars.keywords_of(kind) {
-                if let Some(k) = crate::layers::keyword_counter_name(kw) {
-                    if !kinds.contains(&k) {
-                        kinds.push(k);
-                    }
-                }
-            }
-        }
+        let kinds = variants(g, kind, ctx);
         let you_control = Filter::and(vec![
             Filter::Type(crate::types::CardType::Creature),
             Filter::ControlledBy(PlayerRel::You),
@@ -93,6 +97,29 @@ impl KeywordRules for KeywordVariantCounters {
         }
         true
     }
+}
+
+/// Each distinct variant of `kind` the cards in [`VARIANT_SOURCES`] have, as a counter
+/// kind, in the order first found (CR 122.1b).
+fn variants(g: &Game, kind: KeywordKind, ctx: &Ctx) -> Vec<CounterKind> {
+    let sources: Vec<_> = ctx
+        .vars
+        .get(&VARIANT_SOURCES)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.object())
+        .collect();
+    let mut kinds: Vec<CounterKind> = Vec::new();
+    for o in sources {
+        for kw in g.obj(o).chars.keywords_of(kind) {
+            if let Some(k) = crate::layers::keyword_counter_name(kw) {
+                if !kinds.contains(&k) {
+                    kinds.push(k);
+                }
+            }
+        }
+    }
+    kinds
 }
 
 inventory::submit! { KeywordRegistration(&KeywordVariantCounters) }

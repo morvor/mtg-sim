@@ -400,3 +400,73 @@ fn clone_legions_copies_get_one_thopter_from_stridehangar_whichever_kind_is_firs
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
     assert_eq!(with_subtype(&t, P0, "Thopter").len(), 1, "{}", t.dump_log());
 }
+
+#[test]
+fn bestial_menaces_three_kinds_of_tokens_are_one_creation() {
+    // "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3
+    // green Elephant creature token.": one instruction, one creation of three kinds of
+    // tokens (compiled as one creation effect per kind). With Peregrin Took ("If one or
+    // more tokens would be created under your control, those tokens plus an additional
+    // Food token are created instead."), one Food, not three (engine-gaps, gaps-fixes-1's
+    // review).
+    cr!("608.2f", "614.1a", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Peregrin Took",
+        "Peregrin Took's first ability applies to all kinds of tokens that its controller creates, not just Food tokens."
+    );
+    supported("Bestial Menace");
+    supported("Peregrin Took");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Peregrin Took");
+    t.lands(P0, "Forest", 5);
+    let s = t.hand(P0, "Bestial Menace");
+    t.cast(P0, s).go();
+    t.resolve_all();
+    for kind in ["Snake", "Wolf", "Elephant"] {
+        assert_eq!(with_subtype(&t, P0, kind).len(), 1, "{}", t.dump_log());
+    }
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn each_create_of_a_sentence_is_a_creation_of_its_own() {
+    // One "create" naming two kinds of tokens is one creation (one Food with Peregrin
+    // Took); two "create"s in one sentence are two instructions (CR 608.2c), two creations
+    // (two Foods), whether or not their tokens differ in being tapped (Frost Fair Lure
+    // Fish's "create two 1/1 blue Fish creature tokens and create two tapped Treasure
+    // tokens": `r_p216_food.rs`).
+    cr!("608.2c", "614.1a", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    interp!("create-verbs-of-one-sentence-separate-instructions");
+    supported("Peregrin Took");
+    for (text, foods_made) in [
+        (
+            "When this creature enters, create a Clue token and a Treasure token.",
+            1,
+        ),
+        (
+            "When this creature enters, create a Clue token and create a Treasure token.",
+            2,
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Peregrin Took");
+        let card = crate::r_s01_common::custom_card(
+            "Token Maker",
+            "Creature — Human",
+            "{1}",
+            Some((1, 1)),
+            text,
+        );
+        let maker = t.custom(P0, card, mtg_engine::object::Zone::Hand(P0));
+        t.lands(P0, "Wastes", 1);
+        t.cast(P0, maker).go();
+        t.resolve_all();
+        assert_eq!(with_subtype(&t, P0, "Clue").len(), 1, "{text}");
+        assert_eq!(treasures(&t, P0), 1, "{text}");
+        assert_eq!(foods(&t, P0), foods_made, "{text}: {}", t.dump_log());
+    }
+}

@@ -365,6 +365,52 @@ fn krrik_pays_life_for_activation_costs_and_special_actions() {
 }
 
 #[test]
+fn krrik_life_still_pays_black_symbols_mana_of_any_color_may_pay() {
+    // CR 609.4b: a permission to spend mana as though it were mana of any color "doesn't
+    // change that cost", so a {B} is still a {B} that K'rrik lets 2 life pay. Chromatic
+    // Orrery's "You may spend mana as though it were mana of any color." (every cost;
+    // tapped, so it makes no mana) and one Mountain: Doom Blade ({1}{B}) is paid with the
+    // Mountain and 2 life. (North Star's one-spell permission: `tests/cards/m_north_star.rs`.)
+    cr!("609.4b");
+    ruling!(
+        "K'rrik, Son of Yawgmoth",
+        "K'rrik's ability lets you pay 2 life for {B} in any cost you pay, including the mana costs of spells, activation costs, and even costs for special actions (such as morph). Any time you pay mana, that's a cost."
+    );
+    supported("Chromatic Orrery");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+    let orrery = t.battlefield(P0, "Chromatic Orrery");
+    t.g.objects[orrery.0 as usize].tapped = true;
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Mountain", 1);
+    let blade = t.hand(P0, "Doom Blade");
+    assert!(castable(&mut t, P0, blade));
+    t.cast(P0, blade).target(bears).go();
+    assert_eq!(t.life(P0), 18);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+}
+
+#[test]
+fn krrik_life_still_pays_black_symbols_mana_of_any_type_may_pay() {
+    // The same for mana of any type: Vizier of the Menagerie's "You can spend mana of any
+    // type to cast creature spells." and one Mountain: Child of Night ({1}{B}) is paid with
+    // the Mountain and 2 life.
+    cr!("609.4b");
+    supported("Vizier of the Menagerie");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+    t.battlefield(P0, "Vizier of the Menagerie");
+    t.lands(P0, "Mountain", 1);
+    let child = t.hand(P0, "Child of Night");
+    assert!(castable(&mut t, P0, child));
+    t.cast(P0, child).go();
+    assert_eq!(t.life(P0), 18);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Child of Night").len(), 1);
+}
+
+#[test]
 fn krrik_mana_value_is_7_even_if_life_paid_for_its_phyrexian_mana() {
     cr!("107.4f", "202.3");
     ruling!(

@@ -68,7 +68,9 @@ impl Game {
                 // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
                 // creation sentences ("Create A. Then create B.") the same shape, but no
                 // card prints creation sentences with nothing else between or around them,
-                // and a sequence with any other instruction keeps one batch per element.
+                // and a sequence with any other instruction keeps one batch per element;
+                // two "create"s in one sentence ("create A and create B") are kept apart
+                // (`oracle::effects::parse_clause`).
                 // Being one event, it's also checked for triggers as a whole (`exec` runs
                 // it atomically, see `trigger_timing`). The same goes for "~ deals 3 damage
                 // to A and 3 damage to B" (`deals_damage_together`).
@@ -77,7 +79,9 @@ impl Game {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                for (i, x) in v.iter().enumerate() {
+                // Several kinds of tokens are one creation (`for_each_events`).
+                let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                for (i, x) in v.iter().enumerate().filter(|_| !created) {
                     self.exec(x, ctx);
                     // CR 727.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
@@ -435,7 +439,8 @@ impl Game {
                 } else {
                     None
                 };
-                let mut v = self.resolve_sel(sel, ctx);
+                let narrowed = crate::kw::each_player_collect::narrow_pick(self, *var, sel, ctx);
+                let mut v = self.resolve_sel(narrowed.as_ref().unwrap_or(sel), ctx);
                 if let Some(e) = entering {
                     self.entering = e;
                 }

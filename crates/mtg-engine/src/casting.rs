@@ -1168,7 +1168,7 @@ impl Game {
         );
         let mut cost = self.base_total_cost(p, card, &chars, opt, 0);
         crate::cost_rules::spend_any_type(self, p, card, &mut cost);
-        crate::permissions::spend_terms(opt.permission.as_ref(), &mut cost);
+        crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
         let mana_cost = opt
             .alt_cost
             .is_none()
@@ -2326,7 +2326,7 @@ impl Game {
         // CR 118.14: mana of any type may be spent to cast it; or mana as though it were
         // mana of any color, as the permission it's cast with allows (CR 609.4b).
         crate::cost_rules::spend_any_type(self, p, id, &mut total);
-        crate::permissions::spend_terms(opt.permission.as_ref(), &mut total);
+        crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut total);
         // Permissions the player may choose to use for this spell (CR 609.4b).
         let mana_cost = opt
             .alt_cost
@@ -2578,12 +2578,16 @@ impl Game {
         if tax > 0 {
             if let Some(life) = crate::game_rules::commander_tax_in_life(self, card) {
                 // "Rather than pay {2} for each previous time ..., pay 2 life that many
-                // times."
+                // times.": that many payments of 2 life, each its own (what replaces or
+                // triggers on paying life sees each one).
                 add_cost(
                     &mut cost,
                     &Cost {
                         mana: None,
-                        parts: vec![CostPart::PayLife(Value::Const((tax / 2 * life) as i32))],
+                        parts: vec![
+                            CostPart::PayLife(Value::Const(life as i32));
+                            (tax / 2) as usize
+                        ],
                     },
                 );
             } else {
@@ -3162,7 +3166,7 @@ impl Game {
         // Keyword rules that change the cost (power-up, CR 702.193a).
         crate::kw::activation_cost(self, p, src, a, &mut cost);
         if any_type {
-            crate::cost_rules::pay_with_any_mana(&mut cost, true);
+            crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
         }
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
         // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
@@ -3800,6 +3804,10 @@ impl Game {
             }
         }
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx) {
+            return false;
+        }
+        // Several life payments: each from what the earlier ones left (CR 119.4).
+        if !crate::life_totals::life_payments_payable(self, p, cost, ctx) {
             return false;
         }
         if let Some(m) = &cost.mana {

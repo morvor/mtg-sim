@@ -356,8 +356,9 @@ fn peregrin_took_adds_a_food_to_any_tokens_with_the_creating_effects_other_terms
     assert_eq!(with_subtype(&t, P0, "Clue").len(), 1);
     assert_eq!(foods(&t, P0), 1);
     // Frost Fair Lure Fish: "create two 1/1 blue Fish creature tokens and create two
-    // tapped Treasure tokens": a Food with the Fish (untapped) and one with the Treasures
-    // (tapped).
+    // tapped Treasure tokens" (two "create"s, two creations): a Food with the Fish
+    // (untapped) and one with the Treasures (tapped).
+    interp!("create-verbs-of-one-sentence-separate-instructions");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Peregrin Took");
     t.enter(P0, "Frost Fair Lure Fish");

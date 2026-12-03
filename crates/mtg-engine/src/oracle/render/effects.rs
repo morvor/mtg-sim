@@ -5885,16 +5885,26 @@ impl Renderer<'_> {
                     continue;
                 }
             }
-            // "Create a Treasure token and a 2/2 blue Bird creature token with flying."
+            // "Create a Treasure token and a 2/2 blue Bird creature token with flying." (one
+            // instruction), and "create two 1/1 blue Fish creature tokens and create two
+            // tapped Treasure tokens" (two: the second in a sequence of its own, see
+            // `oracle::effects::parse_clause`).
+            let (second, apart) = match v.get(i + 1) {
+                Some(Effect::Seq(s)) if s.len() == 1 => (s.first(), true),
+                e => (e, false),
+            };
             if let (
                 Some(Effect::CreateToken { controller: c1, .. }),
-                Some(Effect::CreateToken { controller: c2, .. }),
-            ) = (v.get(i), v.get(i + 1))
+                Some(second @ Effect::CreateToken { controller: c2, .. }),
+            ) = (v.get(i), second)
             {
                 if format!("{c1:?}") == format!("{c2:?}") {
                     let a = self.effect(&v[i]);
-                    let b = self.effect(&v[i + 1]);
+                    let b = self.effect(second);
                     match b.strip_prefix("create ") {
+                        Some(rest) if a.starts_with("create ") && apart => {
+                            parts.push(format!("{a} and create {rest}"))
+                        }
                         Some(rest) if a.starts_with("create ") => {
                             parts.push(format!("{a} and {{opt:create}} {rest}"))
                         }

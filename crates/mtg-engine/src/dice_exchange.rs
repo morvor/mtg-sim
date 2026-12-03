@@ -13,7 +13,8 @@
 //! `die-result-exchange-after-modifiers`). The ability functions only on the battlefield,
 //! so the source's own as-enters rolls aren't affected (ruling), and the planar die has no
 //! numerical result to exchange (CR 706.7: planar rolls don't come here). Each such
-//! ability offers one exchange (each is a separate replacement, CR 614.5).
+//! ability offers one exchange (each is a separate replacement, CR 614.5), in the order
+//! the rolling player chooses (CR 616.1).
 
 use crate::ability::*;
 use crate::dice::{applies_to, statics, DiceStatic, RolledDie};
@@ -33,10 +34,30 @@ pub fn apply(g: &mut Game, p: PlayerId, dice: &mut [RolledDie], bonus: i64) {
             _ => None,
         })
         .collect();
-    for (src, sides) in sources {
-        if dice.iter().any(|d| d.sides == sides) {
-            exchange(g, p, src, sides, dice, bonus);
-        }
+    // Each is a replacement of the roll: the rolling player chooses which to apply next
+    // (CR 616.1, 616.1e), until none is left (616.1f).
+    let mut left: Vec<(ObjectId, u32)> = sources
+        .into_iter()
+        .filter(|(_, sides)| dice.iter().any(|d| d.sides == *sides))
+        .collect();
+    while !left.is_empty() {
+        let k = if left.len() == 1 {
+            0
+        } else {
+            let opts = left
+                .iter()
+                .map(|(src, _)| format!("{} ({src})", g.obj(*src).chars.name))
+                .collect();
+            g.ask_option(
+                p,
+                None,
+                "Choose the die-roll replacement effect to apply next",
+                opts,
+            )
+            .min(left.len() - 1)
+        };
+        let (src, sides) = left.remove(k);
+        exchange(g, p, src, sides, dice, bonus);
     }
 }
 

@@ -1,9 +1,8 @@
 //! Readings registered or cited by work item register-sweep-3 (Dec 3), pinned on the cards
 //! they're about: who shuffles a stolen Darksteel Colossus into its owner's library
-//! (`shuffle-instead-shuffled-by-the-owner`), Indominus Rex, Alpha's hexproof counter for a
-//! "hexproof from" ability (`enters-with-one-hexproof-counter-for-any-hexproof-ability`),
-//! and Círdan the Shipwright's "each player" instruction performed for all its players at
-//! once (`processes-of-several-players-one-after-another`).
+//! (`shuffle-instead-shuffled-by-the-owner`), and Círdan the Shipwright's "each player"
+//! instruction performed for all its players at once
+//! (`processes-of-several-players-one-after-another`).
 
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -89,40 +88,4 @@ fn cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battle
     // Bears and saw them enter: P1 gained 1 life. One player after the other, P0 (the
     // player whose turn it is) first, it would have entered after them: no life.
     assert_eq!(t.life(P1), 21, "{}", t.dump_log());
-}
-
-#[test]
-fn indominus_rex_gets_one_hexproof_counter_for_hexproof_from_black_and_hexproof() {
-    cr!("702.11e", "122.1b", "614.1c");
-    interp!("enters-with-one-hexproof-counter-for-any-hexproof-ability");
-    ruling!(
-        "Indominus Rex, Alpha",
-        "will give it only one of each kind of counter, even if you discard more than one creature card with the relevant ability"
-    );
-    // Indominus Rex, Alpha: "As Indominus Rex enters, discard any number of creature cards.
-    // It enters with a flying counter on it if a card discarded this way has flying. The
-    // same is true for ... hexproof ... When Indominus Rex enters, draw a card for each
-    // counter on it." Knight of Grace has first strike and hexproof from black; Gladecover
-    // Scout has hexproof.
-    for both in [true, false] {
-        let mut t = TestGame::new(2);
-        t.set_step(P0, Step::PrecombatMain);
-        let mut discard = vec![Entity::Object(t.hand(P0, "Knight of Grace"))];
-        if both {
-            discard.push(Entity::Object(t.hand(P0, "Gladecover Scout")));
-        }
-        t.answer_choose(P0, &discard);
-        let hand = t.hand_size(P0) - discard.len();
-        let rex = t.enter(P0, "Indominus Rex, Alpha");
-        t.resolve_all();
-        let rex = t.g.current(rex);
-        // A first strike counter and one hexproof counter (none of a variant kind): two
-        // cards drawn. (Under Kathril, Aspect Warper's ruling read by analogy, a "hexproof
-        // from black" counter, and with the Scout a hexproof counter too.)
-        let counters = &t.obj_now(rex).counters;
-        assert_eq!(counters.get("first strike").copied().unwrap_or(0), 1);
-        assert_eq!(counters.get("hexproof").copied().unwrap_or(0), 1);
-        assert_eq!(counters.values().sum::<u32>(), 2, "{counters:?}");
-        assert_eq!(t.hand_size(P0), hand + 2);
-    }
 }

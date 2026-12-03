@@ -32,3 +32,20 @@ Mark each gap fixed in engine-gaps.md with its commit; list what's left for gaps
 the affected cards (`--names`) and commit the tier changes; report any card whose tier drops.
 
 `cargo test --workspace` passes; yield row; follow worker.md's one-item-per-session rule and notify the coordinator.
+
+## Status (gaps-fixes-2, Dec 3)
+
+Done: 1–3; of 4, Wonderscape Sage, the Squirrel-Whackers, Liesa, the loop fingerprint (and the
+properties' sets), Show and Tell; of 5, GI20 and GI17's first part. Each is marked in docs/agents/engine-gaps.md with
+its commit. Left for gaps-fixes-3, with reasons: engine-gaps.md, "Left for gaps-fixes-3 (gaps-fixes-2, Dec 3)"
+(Lifeline is in triggers.rs; player-level "can't be attacked" and the resolved rules' rendering have no card whose
+behavior differs; Krenko's Buzzcrusher conflicts with the decided `choices-for-each-player-made-in-turn` and waits for
+the user; the other latent ones).
+
+Review (Dec 3): K'rrik's fix extended to the path the item missed ("You may spend mana as though it were mana of any
+color" for every cost: Chromatic Orrery, Mycosynth Lattice); Liesa's separate payments checked in turn (they had been
+checked one by one against the whole life total, so the cast was offered and then failed); Frost Fair Lure Fish's two
+"create"s told apart by the compiler instead of by their tapped status (register
+`create-verbs-of-one-sentence-separate-instructions`, provisional); test citations corrected (Show and Tell's,
+Indominus Rex's, the loop test's); register entries completed with every ruling of their cards (Thieves' Auction's
+2005 ruling, Ashiok's and Font of Agonies', Knight of Grace's). See the yield row.

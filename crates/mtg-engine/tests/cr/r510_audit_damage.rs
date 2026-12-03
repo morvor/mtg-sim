@@ -459,3 +459,25 @@ fn deathtouch_damage_marked_in_the_first_step_doesnt_count_as_lethal_in_the_seco
     assert_eq!(damage(&t, myr), 2);
     assert_eq!(t.life(P1), 14);
 }
+
+#[test]
+fn a_creature_with_first_strike_joining_combat_after_the_first_step_assigns_no_damage() {
+    cr!("510.4");
+    // A second Youthful Knight (2/1 first strike) stays home while the first attacks. After
+    // the first-strike damage step it joins the attack (no card does this to a creature
+    // already on the battlefield; the combat state is set directly): it had first strike
+    // as the first combat damage step began, so it assigns no damage in the second step.
+    let mut t = TestGame::new(2);
+    let knight = t.battlefield(P0, "Youthful Knight");
+    let home = t.battlefield(P0, "Youthful Knight");
+    attack(&mut t, &[(knight, Entity::Player(P1))], &[]);
+    go_to(&mut t, Step::FirstStrikeDamage);
+    assert_eq!(t.life(P1), 18);
+    let c = t.g.combat.as_mut().expect("combat");
+    let mut joined = c.attackers[0].clone();
+    joined.id = home;
+    joined.declared = false;
+    c.attackers.push(joined);
+    go_to(&mut t, Step::CombatDamage);
+    assert_eq!(t.life(P1), 18);
+}

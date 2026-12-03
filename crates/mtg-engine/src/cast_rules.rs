@@ -157,33 +157,25 @@ pub fn cast_prohibited(g: &Game, p: PlayerId, card: ObjectId, chars: &Characteri
     })
 }
 
-/// Whether `s` is a symbol mana of any type may pay under
-/// [`GameRule::SpendAnyTypeForOneSpell`]: colored, hybrid and colorless symbols (generic
-/// mana is paid with any type already).
-fn convertible(s: &ManaSymbol) -> bool {
-    matches!(
-        s,
-        ManaSymbol::Colored(_)
-            | ManaSymbol::Hybrid(..)
-            | ManaSymbol::TwoHybrid(_)
-            | ManaSymbol::ColorlessHybrid(_)
-            | ManaSymbol::Colorless
-    )
-}
-
-/// `cost` with each symbol of `mana_cost` mana of any type may pay turned into one generic
-/// mana (paid with mana of any type), a Phyrexian one into one mana of any type or 2 life
-/// (CR 107.4f). Returns whether anything changed.
-fn any_type_for(mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+/// `cost` of `p` with each symbol of `mana_cost` mana of any type may pay under
+/// [`GameRule::SpendAnyTypeForOneSpell`] (colored, hybrid and colorless symbols; generic
+/// mana is paid with any type already) turned into one generic mana (paid with mana of any
+/// type), or into the symbol that keeps the other ways of paying it: a Phyrexian one, one
+/// mana of any type or 2 life (CR 107.4f); one whose color `p` may pay with life rather
+/// than mana (K'rrik, Son of Yawgmoth), one mana of any type or that life
+/// ([`ManaSymbol::paid_with_any_mana_by`]; the permission "doesn't change that cost", CR
+/// 609.4b). Returns whether anything changed.
+fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) -> bool {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
     let Some(m) = cost.mana.as_mut() else {
         return false;
     };
     let mut changed = false;
     for s in mana_cost.symbols.iter() {
-        // A Phyrexian symbol: one mana of any type, or still 2 life (CR 107.4f).
-        let to = match s.paid_with_any_mana() {
+        let to = match s.paid_with_any_mana_by(&life_for) {
             Some(any) => any,
-            None if convertible(s) => ManaSymbol::Generic(1),
+            // {C}: one mana of any type.
+            None if *s == ManaSymbol::Colorless => ManaSymbol::Generic(1),
             None => continue,
         };
         if let Some(t) = m.symbols.iter_mut().find(|t| *t == s) {
@@ -219,7 +211,7 @@ fn one_spell_permissions(g: &Game, p: PlayerId) -> Vec<u32> {
 pub fn spend_permission(g: &Game, p: PlayerId, mana_cost: Option<&ManaCost>, cost: &mut Cost) {
     if let Some(mc) = mana_cost {
         if !one_spell_permissions(g, p).is_empty() {
-            any_type_for(mc, cost);
+            any_type_for(g, p, mc, cost);
         }
     }
 }
@@ -241,7 +233,7 @@ pub fn use_spend_permission(
         return;
     };
     let mut with = cost.clone();
-    if !any_type_for(mc, &mut with) {
+    if !any_type_for(g, p, mc, &mut with) {
         return; // nothing for it to do
     }
     let src = g

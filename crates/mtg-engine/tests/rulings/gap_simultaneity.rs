@@ -1126,3 +1126,50 @@ fn flux_each_player_discards_the_cards_they_chose() {
     assert_eq!(t.zone(forest), Zone::Hand(P0));
     assert_eq!(t.zone(swamp), Zone::Hand(P1));
 }
+
+#[test]
+fn show_and_tell_doesnt_offer_an_aura_with_nothing_it_could_enchant() {
+    // CR 303.4g: an Aura entering with nothing it could legally enchant stays where it is;
+    // a choice of one card to put onto the battlefield doesn't offer it (the register
+    // entry's reading of Thieves' Auction's rulings, cited where that card is tested:
+    // `tests/cards/loop_totals.rs`), so the player can choose another card. With no
+    // creature on the battlefield, P0's Pacifism isn't offered and Grizzly Bears is; with
+    // P1's Hill Giant there, it is, and enters enchanting it (CR 303.4f).
+    cr!("303.4g", "303.4f");
+    interp!("unenterable-aura-not-chosen");
+    supported("Show and Tell");
+    for giant in [false, true] {
+        let mut t = TestGame::new(2);
+        let hill = giant.then(|| t.battlefield(P1, "Hill Giant"));
+        let pacifism = t.hand(P0, "Pacifism");
+        let bears = t.hand(P0, "Grizzly Bears");
+        t.lands(P0, "Island", 3);
+        let spell = t.hand(P0, "Show and Tell");
+        t.answer_yes(P0, true).answer_yes(P1, false);
+        let pick = if giant { pacifism } else { bears };
+        t.answer_choose(P0, &[Entity::Object(pick)]);
+        let from = t.asked().len();
+        t.cast(P0, spell).go();
+        t.resolve_all();
+        let offered: Vec<Vec<ObjectId>> = t.asked()[from..]
+            .iter()
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities { candidates, .. } if *p == P0 => {
+                    Some(candidates.iter().filter_map(|e| e.object()).collect())
+                }
+                _ => None,
+            })
+            .collect();
+        let first = offered.first().expect("P0 chooses a card");
+        assert!(first.contains(&bears), "{first:?}");
+        assert_eq!(first.contains(&pacifism), giant, "{first:?}");
+        if let Some(hill) = hill {
+            assert!(t.on_battlefield(pacifism), "{}", t.dump_log());
+            let p = t.g.current(pacifism);
+            assert_eq!(t.g.obj(p).attached_to, Some(Entity::Object(hill)));
+        } else {
+            assert!(t.on_battlefield(bears), "{}", t.dump_log());
+            assert_eq!(t.zone(pacifism), Zone::Hand(P0));
+        }
+    }
+}
