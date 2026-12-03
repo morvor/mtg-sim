@@ -1593,9 +1593,15 @@ fn perform_instruction(g: &mut Game, ins: &Instruction, frames: &mut Frames, ctx
         }
         plans[i] = Some(plan);
     }
+    // Whether any part is an action performed for all of them at once: the first process
+    // then follows it, as a batch of its own (CR 608.2f, 603.2c).
+    let simultaneous_done = plans.iter().any(|p| {
+        p.as_ref()
+            .is_some_and(|p| !matches!(p, Plan::Nothing | Plan::Exec(_)))
+    });
     let mut outcomes = perform_plans(g, &mut plans, frames, ctx);
     g.end_apnap_choices(round);
-    let mut process_done = false;
+    let mut process_done = simultaneous_done;
     for i in 0..n {
         if frames.frames[i].actor.is_none() {
             continue;
