@@ -978,9 +978,18 @@ pub fn find_payment_with(
 }
 
 fn matches_color(m: &Mana, c: Color, any: &[ManaType], rules: &SpendRules) -> bool {
-    (m.ty.color() == Some(c) && !rules.colorless_only.contains(&m.ty))
-        || any.contains(&m.ty)
-        || rules.as_color.contains(&(m.ty, c))
+    // Mana that may be spent only as though it were colorless is colorless for the other
+    // ways it may be spent, as the payment planner widens it (`mana_abilities::
+    // solve_payment`; register `only-as-colorless-before-other-spend-permissions`): a
+    // permission for its own type doesn't reach it, one for any mana does.
+    let ty = if rules.colorless_only.contains(&m.ty) {
+        ManaType::C
+    } else {
+        m.ty
+    };
+    ty.color() == Some(c)
+        || any.contains(&ty)
+        || rules.as_color.contains(&(ty, c))
         || (rules.snow_any_color && m.snow)
 }
 
