@@ -5,7 +5,7 @@
 //! North Star: "{4}, {T}: For one spell this turn, you may spend mana as though it were mana
 //! of any type to pay that spell's mana cost."
 
-use mtg_engine::decision::Action;
+use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -107,22 +107,25 @@ fn convoke_pays_a_colored_symbol_mana_of_any_type_may_pay_only_with_its_color() 
     // Stoke the Flames ({2}{R}{R}, convoke) with four green creatures and no mana: they pay
     // the {2} but not the {R}{R}.
     let mut t = north_star_used();
-    let bears: Vec<ObjectId> = (0..4)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
+    let bears: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
     let stoke = t.hand(P0, "Stoke the Flames");
     assert!(!offered(&mut t, P0, stoke));
     t.answer_yes(P0, true);
-    assert!(t.cast(P0, stoke).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, stoke)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert_eq!(t.zone(stoke), Zone::Hand(P0));
-    // Two red creatures pay the {R}{R}, two of the Bears the {2}.
-    let goblins: Vec<ObjectId> = (0..2)
-        .map(|_| t.battlefield(P0, "Raging Goblin"))
+    // Two red and white creatures (Boros Guildmage) pay the {R}{R}, each with one of its
+    // colors, and two of the Bears the {2}.
+    let guildmages: Vec<ObjectId> = (0..2)
+        .map(|_| t.battlefield(P0, "Boros Guildmage"))
         .collect();
     assert!(offered(&mut t, P0, stoke));
     t.answer_yes(P0, true);
     t.cast(P0, stoke).target(Entity::Player(P1)).go();
-    assert!(goblins.iter().all(|g| t.obj_now(*g).tapped));
+    assert!(guildmages.iter().all(|g| t.obj_now(*g).tapped));
     assert_eq!(bears.iter().filter(|b| t.obj_now(**b).tapped).count(), 2);
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
@@ -134,9 +137,7 @@ fn convoke_and_mana_of_any_type_pay_a_colored_symbol_together() {
     // Two Forests' green mana pays Stoke the Flames' {R}{R} under North Star's permission,
     // two green creatures its {2}.
     let mut t = north_star_used();
-    let bears: Vec<ObjectId> = (0..2)
-        .map(|_| t.battlefield(P0, "Grizzly Bears"))
-        .collect();
+    let bears: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
     let forests = t.lands(P0, "Forest", 2);
     let stoke = t.hand(P0, "Stoke the Flames");
     assert!(offered(&mut t, P0, stoke));
@@ -159,7 +160,13 @@ fn a_cost_with_a_colorless_symbol_mana_of_any_type_may_pay_still_contains_it() {
     let drone = t.battlefield(P0, "Cultivator Drone");
     t.g.objects[drone.0 as usize].summoning_sick = false;
     let mountain = t.battlefield(P0, "Mountain");
-    let c = crate::r105_util::card_from_text("Colorless Spark", "{C}{U}", "Instant", None, "You gain 3 life.");
+    let c = crate::r105_util::card_from_text(
+        "Colorless Spark",
+        "{C}{U}",
+        "Instant",
+        None,
+        "You gain 3 life.",
+    );
     let spark = t.custom(P0, c, Zone::Hand(P0));
     t.answer_yes(P0, true);
     t.cast(P0, spark).go();
@@ -167,4 +174,41 @@ fn a_cost_with_a_colorless_symbol_mana_of_any_type_may_pay_still_contains_it() {
     assert!(t.obj_now(mountain).tapped);
     t.resolve_all();
     assert_eq!(t.life(P0), 23);
+}
+
+#[test]
+fn a_colored_symbol_paid_with_mana_of_any_type_rather_than_life_stays_colored() {
+    cr!("609.4b", "702.66a");
+    ruling!(
+        "Murderous Cut",
+        "You can exile cards to pay only for generic mana, and you can't exile more cards than the generic mana requirement of a spell with delve."
+    );
+    // K'rrik, Son of Yawgmoth ("For each {B} in a cost, you may pay 2 life rather than pay
+    // that mana") and Murderous Cut ({4}{B}, delve) with five cards in the graveyard and a
+    // Mountain. P0 chooses to pay the {B} with mana (of any type, under the permission)
+    // rather than life: it's still {B}, so delve pays only the {4}.
+    let mut t = north_star_used();
+    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
+    let cards: Vec<Entity> = (0..5)
+        .map(|_| Entity::Object(t.graveyard(P0, "Grizzly Bears")))
+        .collect();
+    let mountain = t.battlefield(P0, "Mountain");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let cut = t.hand(P0, "Murderous Cut");
+    t.answer_yes(P0, true);
+    // "How will you pay {B}?": either way, with mana, or 2 life.
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    // Delve: four cards exiled, the Mountain's red mana pays the {B}.
+    t.answer_choose(P0, &cards[..4]);
+    t.cast(P0, cut).target(Entity::Object(bears)).go();
+    let delve_max = t.asked().iter().find_map(|(_, d)| match d {
+        Decision::ChooseEntities { prompt, max, .. } if prompt.contains("delve") => Some(*max),
+        _ => None,
+    });
+    assert_eq!(delve_max, Some(4));
+    assert!(t.obj_now(mountain).tapped);
+    assert_eq!(t.graveyard_size(P0), 1);
+    assert_eq!(t.life(P0), 20);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
 }

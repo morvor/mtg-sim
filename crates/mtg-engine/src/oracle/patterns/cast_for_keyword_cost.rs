@@ -1,7 +1,8 @@
 //! "You may cast a spell with [keyword] from your hand. If you do, pay its [keyword] cost
 //! rather than its mana cost." (The Face of Boe, with suspend; evoke, dash, blitz and the
-//! other alternative-cost keywords of `kw::cast_for_keyword_cost::supported` too): the second sentence turns the compiled
-//! cast from the hand into a cast for the keyword's cost (`kw/cast_for_keyword_cost.rs`).
+//! other alternative-cost keywords of `kw::cast_for_keyword_cost::supported` too): the
+//! second sentence turns the compiled cast from the hand into a cast for the keyword's
+//! cost (`kw/cast_for_keyword_cost.rs`).
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -13,14 +14,22 @@ use crate::oracle::phrases::end;
 fn chosen_keyword(e: &Effect) -> Option<KeywordKind> {
     let Effect::CastCard {
         who: PlayerRef::You,
-        what: Sel::Choose { filter: Filter::And(v), up_to: true, .. },
+        what:
+            Sel::Choose {
+                filter: Filter::And(v),
+                up_to: true,
+                ..
+            },
         free: false,
         ..
     } = e
     else {
         return None;
     };
-    if !v.iter().any(|f| matches!(f, Filter::InZone(ZoneKind::Hand))) {
+    if !v
+        .iter()
+        .any(|f| matches!(f, Filter::InZone(ZoneKind::Hand)))
+    {
         return None;
     }
     // "a spell with [keyword] from your hand" and nothing more: the instruction casts any

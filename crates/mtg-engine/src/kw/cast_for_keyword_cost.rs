@@ -13,12 +13,12 @@
 //! [`supported`].
 
 use super::{KeywordRegistration, KeywordRules};
+use crate::casting::CastOption;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::CastMethod;
 use crate::types::{ObjectId, PlayerId};
-use crate::casting::CastOption;
 
 const PREFIX: &str = "cast from hand for its keyword cost:";
 

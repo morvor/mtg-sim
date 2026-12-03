@@ -285,7 +285,8 @@ fn payment_options(s: ManaSymbol) -> Option<(Vec<Half>, bool)> {
     Some(match s {
         ManaSymbol::Phyrexian(c) => (vec![Half::Color(c)], true),
         ManaSymbol::PhyrexianHybrid(..) => (halves(s)?.to_vec(), true),
-        // One mana of any type (as generic mana) or 2 life.
+        // One mana of any type (offered as "{1}"; paid as `ManaSymbol::AnyType`, which
+        // keeps its colors) or 2 life.
         ManaSymbol::PhyrexianAny(..) => (vec![Half::Generic(1)], true),
         _ => (halves(s)?.to_vec(), false),
     })
@@ -451,7 +452,15 @@ pub fn choose_payment_ways_for(
         if pick == 0 {
             out.push(s);
         } else if pick <= options.len() {
-            out.push(half_symbol(options.swap_remove(pick - 1)));
+            out.push(match s {
+                // One mana of any type: still a symbol of its colors, not generic mana
+                // (CR 609.4b), so delve, improvise and convoke pay it only as they would
+                // pay the printed symbol.
+                ManaSymbol::PhyrexianAny(a, b) | ManaSymbol::AnyType(a, b) => {
+                    ManaSymbol::AnyType(a, b)
+                }
+                _ => half_symbol(options.swap_remove(pick - 1)),
+            });
         } else if phyrexian {
             life += 2;
         } else {
