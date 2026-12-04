@@ -776,12 +776,15 @@ impl Game {
         for e in &self.effects {
             // "For as long as that creature has a bounty counter on it, it has ...": a
             // condition about the objects the effect applies to (CR 611.2b), which can't
-            // see a phased-out one (CR 702.26f).
+            // see a phased-out one (CR 702.26f), nor one of the other objects it names.
             let about_affected = match (&e.duration, &e.affected) {
                 (Duration::WhileCondition(c), Affected::Objects(v)) => {
                     let mut ctx = Ctx::new(e.source, e.controller);
                     ctx.set_var(vars::AFFECTED, self.seen_by_duration(v));
-                    Some(!self.eval_cond(c, &ctx))
+                    Some(
+                        crate::duration_refs::tracks_phased_out(self, c)
+                            || !self.eval_cond(c, &ctx),
+                    )
                 }
                 _ => None,
             };
@@ -881,7 +884,11 @@ impl Game {
                     || self.obj(s).phased_out
                     || self.obj(s).controller != controller
             }),
-            Duration::WhileCondition(c) => !self.eval_cond(c, &Ctx::new(source, controller)),
+            // Nor a phased-out permanent the condition names (CR 702.26f).
+            Duration::WhileCondition(c) => {
+                crate::duration_refs::tracks_phased_out(self, c)
+                    || !self.eval_cond(c, &Ctx::new(source, controller))
+            }
             _ => false,
         }
     }
@@ -899,7 +906,7 @@ impl Game {
             (Duration::WhileCondition(c), Some(v)) => {
                 let mut ctx = Ctx::new(source, controller);
                 ctx.set_var(vars::AFFECTED, self.seen_by_duration(v));
-                !self.eval_cond(c, &ctx)
+                crate::duration_refs::tracks_phased_out(self, c) || !self.eval_cond(c, &ctx)
             }
             // CR 611.2b: none of them has such a counter (any more).
             (Duration::WhileAffectedHasCounter(kind), Some(v)) => {
