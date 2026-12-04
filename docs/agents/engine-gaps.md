@@ -2002,7 +2002,49 @@ that stayed looked (Drizzt Do'Urden compares a dying Elesh Norn, Grand Cenobite'
 left, 3, not before, 5, so the ability triggers and he gets a counter; CR 603.10's "appearance of objects immediately
 prior to the event"), and doesn't apply to delayed triggered abilities, whose "if" the compiler folds into the trigger
 condition or the effect (Fight for the Throne checks "if you control your commander" only as it resolves, a compiler
-approximation older than this item).
+approximation older than this item). **Look-back appearance, delayed abilities' intervening "if", M1 and M2 fixed by
+triggers-fixes-2 (Dec 4), see "Done by triggers-fixes-2"; the rest stays listed there.**
+
+### Done by triggers-fixes-2 (Dec 4)
+
+What triggers-fixes left ("Left" above), real cards first. Commits on the item's branch, landed together (the landing
+commit is in docs/agents/yield.tsv).
+
+1. **Drizzt Do'Urden and a dying Elesh Norn, Grand Cenobite** (`f11f4aae`; CR 603.10, 603.4): the trigger-time check
+   of a look-back ability's intervening "if" sees the permanents that stayed as they looked immediately before the
+   event (`LookbackSnapshot::appearance`, taken when a triggered ability with an intervening "if" functions;
+   `Game::eval_intervening` puts them back for the check). Drizzt compares Norn's 4 power with his 5 and doesn't
+   trigger. Register `lookback-intervening-if-sees-the-board-before` updated. Test
+   `drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left` (`tests/cr/r603_010_lookback_intervening_if.rs`).
+2. **Delayed triggered abilities' intervening "if"** (`99340a54`; CR 603.4, 603.7, 603.10): `referent_trigger` puts the
+   "if" of "When [referent] [event] (this turn), if [condition], [effect]" in the trigger condition as well as the body
+   (as `lose_control_trigger` and `with_intervening_if` already did), and a delayed ability that looks back checks it
+   against the game immediately before the event (`delayed_intervening`). The pool's delayed "When ..., if ..." texts
+   were searched: Fight for the Throne is the only one the fold changes (Stolen Uniform already had it; Vigorous
+   Charge's "if this spell was kicked" is on a "one or more" batch, left in the body, and can't change; Xira, the
+   Golden Sting and Yume, Chronicler of Valor aren't supported). None of these cards has rulings. Tests
+   `fight_for_the_throne_checks_its_commander_as_the_creature_dies`,
+   `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`.
+3. **Keyword reflexive triggers stamped** (`f11f4aae`; CR 603.12, 611.2b): exert's and enlist's "When you do",
+   miracle's reveal trigger and mana's "When that mana is spent" record their trigger time (`Game::stamped_now`).
+   Tests `tests/cr/r603_012_reflexive_trigger_stamps.rs`.
+4. **`Game::info_sel` routing** (`f11f4aae`; CR 608.2h, 400.2): `DistinctAmong`, `Extreme` and `CountSel` fall back to
+   the trigger event's last known information; without last known information, the event's object is read only if it
+   was in a public zone (a card drawn into an opponent's hand isn't). Tests in
+   `tests/cr/r608_002h_trigger_object_last_known.rs`.
+5. **MUTATION.md M1, M2** (`4e502b04`): the event of "a creature dying causes a triggered ability to trigger" keeps the
+   dead creature's last known information (CR 801.7: judged by its controller then, not the card's owner; test
+   `a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed`); "becomes unattached from a permanent"
+   doesn't trigger on leaving a player (CR 603.10c; test `becoming_unattached_from_a_player_isnt_from_a_permanent`).
+
+Left (each needs a card-less guess or shows on no pool card): M4's qualifier limit (a combat condition under a qualifier
+other than the turn ones keeps every party; the pool's such qualifiers each name another party, see
+`range-combat-conditions-combined`), an alternative list inside an alternative, and a "one or more" batch whose events
+matched different alternatives (conservative, no card); GI13's form with a batched alternative that has a condition on
+its whole batch, or with two batched alternatives grouped differently (`first_time_over_batched` returns `None`; no
+card). M3 (a delayed "one or more creatures attack ... that many" ability; no card) and M5 (referents with no
+antecedent; no natural text uses them) stay as notes in docs/MUTATION.md. GI22's recomputation-point check stays with
+gaps-fixes-5. Phasing in the same event as a look-back check isn't undone.
 
 ### Handed over by register-sweep-4 (Dec 4)
 

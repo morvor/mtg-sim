@@ -2117,10 +2117,10 @@ a `Batched`). Findings:
   a triggered ability to trigger" copies the other ability's `object` (the card in the
   graveyard) but not its `lki`, so the range check judges the dead creature by its owner. No
   pool card: Strict Proctor, Aboleth Spawn and Firebender Ascension name entering or attacking.
-  Fix: copy `info.lki`.
+  Fix: copy `info.lki`. **Fixed (item triggers-fixes-2, Dec 4).**
 - M2 (L7): "~ becomes unattached from a permanent" doesn't require the object it left to be a
   permanent; an Aura (a Curse) with the text would trigger on leaving a player. Only Equipment
-  have it.
+  have it. **Fixed (item triggers-fixes-2, Dec 4):** the object it left must be a permanent.
 - M3: `delayed_batches::triggered_by_batch` lacks `check_batch_triggers`' special case for
   `Attacks` amounts (each attack event reports the size of the whole declaration); no card
   creates a delayed "one or more creatures attack ... that many" ability. (D5 removed the other
@@ -2136,7 +2136,7 @@ a `Batched`). Findings:
   (item triggers-fixes, Dec 4):** the event info records the alternative that matched
   (`EventInfo::alternative`, also for a batched alternative), and `names_only_its_object`
   judges that one (Cryoshatter, "attacks or becomes untapped": tests in
-  `tests/cr/r801_trigger_event_parties.rs`). The qualifier limit stays.
+  `tests/cr/r801_trigger_event_parties.rs`). The qualifier limit stays. (Shows on no pool card: item triggers-fixes-2, Dec 4.)
 - M5: compiled referents with no antecedent: the player referent of "the final chapter ability
   of a Saga you control resolves" (`2325:25`) and of "[a permanent] entering causes a triggered
   ability to trigger" (`2392:25`) is `TriggerPlayer`; no natural text uses it. They could be
