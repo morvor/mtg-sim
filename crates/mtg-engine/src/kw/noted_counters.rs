@@ -35,8 +35,11 @@ fn key(ctx: &Ctx) -> Option<LinkKey> {
     Some(LinkKey::Ability(ctx.source?, ctx.link))
 }
 
-/// The counters noted for `obj` (an object a noted one became since: the exiled card a
-/// noted creature became) by the abilities linked to the one `ctx` is about.
+/// The counters noted for `obj` (or for the object it was before its latest zone change:
+/// the exiled card a noted creature became) by the abilities linked to the one `ctx` is
+/// about. Only that object's: a card the same ability exiled before, which returned and
+/// was exiled again, is a new object each time (CR 400.7), and an earlier note is about
+/// an earlier object.
 pub fn noted_for(g: &Game, ctx: &Ctx, obj: ObjectId) -> Vec<(CounterKind, u32)> {
     let Some(k) = key(ctx) else {
         return vec![];
@@ -47,7 +50,7 @@ pub fn noted_for(g: &Game, ctx: &Ctx, obj: ObjectId) -> Vec<(CounterKind, u32)> 
         .filter(|r| {
             r.first()
                 .and_then(Noted::object)
-                .is_some_and(|o| o == obj || g.current(o) == obj)
+                .is_some_and(|o| o == obj || g.obj(o).next == Some(obj))
         })
         .filter_map(|r| r.get(1).and_then(Noted::counters))
         .flatten()

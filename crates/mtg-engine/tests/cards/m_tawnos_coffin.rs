@@ -62,12 +62,45 @@ fn the_creature_returns_tapped_with_its_counters_and_its_auras() {
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }
 
+/// The Coffin exiles the same card twice (it returned in between): it comes back the
+/// second time with the counters the second note recorded, not with those of the first
+/// note too, which was about an earlier object (CR 400.7).
+#[test]
+fn a_card_exiled_again_returns_with_only_the_latest_noted_counters() {
+    cr!("400.7", "607.2e");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.add_counters(Entity::Object(bears), "+1/+1", 2, None);
+    let coffin = coffin_exiles(&mut t, bears);
+    t.g.untap(coffin);
+    t.settle();
+    t.resolve_all();
+    let back = t.named_on_battlefield("Grizzly Bears");
+    assert_eq!(back.len(), 1);
+    assert_eq!(t.counters(back[0], "+1/+1"), 2);
+    // One more counter, then the Coffin exiles it again (three +1/+1 counters noted).
+    t.g.add_counters(Entity::Object(back[0]), "+1/+1", 1, None);
+    t.lands(P0, "Swamp", 3);
+    t.activate(P0, coffin, 0, &[Entity::Object(back[0])])
+        .unwrap();
+    t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears"));
+    t.g.untap(coffin);
+    t.settle();
+    t.resolve_all();
+    let again = t.named_on_battlefield("Grizzly Bears");
+    assert_eq!(again.len(), 1);
+    assert_eq!(t.counters(again[0], "+1/+1"), 3);
+}
+
 #[test]
 fn the_card_returns_when_the_coffin_leaves_the_battlefield() {
-    cr!("603.7", "603.10a");
+    cr!("603.7", "603.10a", "607.2e");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let giant = t.battlefield(P1, "Hill Giant");
+    t.g.add_counters(Entity::Object(giant), "+1/+1", 1, None);
     let coffin = coffin_exiles(&mut t, giant);
     assert!(t.in_exile("Hill Giant"));
     t.g.destroy(coffin, None);
@@ -77,6 +110,8 @@ fn the_card_returns_when_the_coffin_leaves_the_battlefield() {
     assert_eq!(back.len(), 1);
     assert!(t.obj_now(back[0]).tapped);
     assert_eq!(t.obj_now(back[0]).controller, P1);
+    // The note is found though the Coffin has left the battlefield.
+    assert_eq!(t.counters(back[0], "+1/+1"), 1);
 }
 
 #[test]
