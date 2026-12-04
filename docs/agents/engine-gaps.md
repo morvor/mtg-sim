@@ -1334,7 +1334,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   `the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden`.
 - **GI13. C1's `FirstTimeEachTurn` form** (mutation-2/triggers half 1, "Latent, not fixed"): "the first time [A] or
   [one or more B] ... each turn" wraps the `AnyOf` whole, so its batched alternative never triggers (CR 603.2c). No
-  card. Open.
+  card. Open. **Fixed (triggers-fixes, Dec 4, see "Done by triggers-fixes").**
 - **GI14. C5's referenced-records case** (mutation-2/trigger_timing.rs, compiler fix C5): a damage text whose
   pronoun records are referred to keeps them among the instructions `join_instructions` reads, so "deals A and B"
   sentences of such a text can still be split into two damage events (or separate sentences merged), against CR
@@ -1342,7 +1342,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 - **GI15. triggers.rs L4** (mutation-2/triggers half 1): `trigger_in_range`'s exemption for combat conditions
   (`range-combat-trigger-events`) covers only bare `Attacks`, `Blocks`, `BecomesBlocked` and
   `BlocksOrBecomesBlocked`, not wrapped ones ("attacks alone", "enters or attacks"), so under limited range of
-  influence (CR 801.7) those are range-checked as ordinary events. Open.
+  influence (CR 801.7) those are range-checked as ordinary events. Open. **Fixed:** the wrapped ones by mutation-2
+  half 2's D1/D2 (`c78e743`), alternatives of another kind ("enters or attacks", M4) by triggers-fixes (Dec 4).
 - **GI16. simultaneous.rs L1–L4, L6, L7** (mutation-2/simultaneous, "Not engine bugs, or not fixed"; no card reaches
   them): a part's "that many" detected by a change of value (L1, L2); two parts planning the same damage counting both
   events (L3); the planned `Exile` skipping checks `Game::exec`'s makes (L4); a mixed instruction's first process
@@ -1384,7 +1385,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   at recomputations only; a copy's conditions about a new target are first checked with the original's targets;
   Grand Melee's simultaneous turns keep separate event lists (also in register-sweep-2's hand-over above). Open.
   **Copies and Grand Melee fixed (gaps-fixes-4, Dec 3, `e031273`, `afe3db8`)**; the trigger time (triggers.rs) and
-  the recomputation-point check left, see "Left for gaps-fixes-5".
+  the recomputation-point check left, see "Left for gaps-fixes-5". **Trigger time fixed (triggers-fixes, Dec 4).**
 - **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap; also in
   register-sweep-2's hand-over above). No card. **Fixed (gaps-fixes-4, Dec 3, `59b3b1e`)**, with the wider form
   gaps-fixes-3 found (below).
@@ -1392,7 +1393,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
   per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
   no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open. (North Star: fixed by
-  gaps-fixes-1. The per-player required target: fixed by gaps-fixes-4, `cc30e34`. The stamps: in triggers.rs.)
+  gaps-fixes-1. The per-player required target: fixed by gaps-fixes-4, `cc30e34`. The stamps: fixed by
+  triggers-fixes, Dec 4.)
 - **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
   who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
   the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
@@ -1497,7 +1499,8 @@ counters (`0dd088e`).
 1. Lifeline when every creature dies at once (compile-manual-grammar): the trigger-time check of an intervening "if"
    about the game state is made after the event (CR 603.10a, 603.4; Lifeline's ruling of 2010-03-01 has it trigger
    and do nothing on resolution, so a creature put onto the battlefield in response would make it return them). The
-   check is in triggers.rs (`detect_triggers`), which waits for the triggers.rs half-2 mutation run.
+   check is in triggers.rs (`detect_triggers`), which waits for the triggers.rs half-2 mutation run. **Fixed
+   (triggers-fixes, Dec 4).**
 2. Player-level "can't be attacked" as a GameRule (compile-manual-rule-statics): no in-scope card's behavior differs.
    Island Sanctuary's "you can't be attacked except by creatures with flying and/or islandwalk" is compiled as
    "creatures without flying or islandwalk can't attack you", which allows and forbids the same attacks; its round
@@ -1762,7 +1765,8 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
 
 1. Everything in triggers.rs (Lifeline, GI13, GI15, the delayed-trigger stamps, the cleanup list) and GI22's first
    part (reflexive, delayed and state triggers start their "for as long as" period as they're put on the stack: their
-   trigger time is recorded in triggers.rs): after the triggers.rs half-2 mutation run.
+   trigger time is recorded in triggers.rs): after the triggers.rs half-2 mutation run. **Done by triggers-fixes
+   (Dec 4), see "Done by triggers-fixes".**
 2. Held for the user: Krenko's Buzzcrusher's per-object search process; Thieves' Auction; `if-you-do-replaced-action`.
 3. GI16 L1, L2 (a part's "that many" detected by a change of value): needs a "number was set" flag in `Ctx` (eval.rs,
    under a mutation run) or at each of the 36 places that set `ctx.prev_value`. L3 (two parts planning the same
@@ -1882,10 +1886,49 @@ spend-as-any-type permission on gaps-fixes-3's brief. New here:
   the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
   Altar's cost.
 
+### Done by triggers-fixes (Dec 4)
+
+The triggers.rs work held for the half-2 mutation run ("Left for gaps-fixes-5" item 1, "Left for gaps-fixes-3" item
+1, "Cleanup"), and that run's findings. Commits on the item's branch, landed together (the landing commit is in
+docs/agents/yield.tsv).
+
+1. **Narci, Fable Singer's "that Saga's mana value"** (mutation-2 half 2's found-not-fixed bug; CR 608.2h, 113.7a):
+   a value or player read from a trigger event's object that went to a zone hidden from the ability's controller
+   (`Sel::TriggerObject` finds nothing) uses its last known information (`Sel::TriggerLki`): `Game::info_sel`, used
+   by power, toughness, mana value, loyalty, counters, X, base power, aggregates (`aggregates::aggregate`) and "its
+   controller" / "its owner". Test `tests/cr/r608_002h_trigger_object_last_known.rs` (the Saga put into its owner's
+   library; a stolen Saga returned to its owner's hand).
+2. **Lifeline when every creature dies at once** (CR 603.10, 603.10a, 603.4; Lifeline's 2010-03-01 ruling): the
+   trigger-time check of an intervening "if" of an ability that looks back sees the permanents immediately before
+   the event (`Game::lookback_battlefield`, `Ctx::battlefield_before`) and the event's object as it was then.
+   Register `lookback-intervening-if-sees-the-board-before` (new, provisional). Tests in `tests/cards/m_lifeline.rs`.
+3. **GI13** (`first_time_over_batched`: "the first time [A] or [one or more B] each turn" detected per batch as one
+   condition; tests in `tests/cr/r603_002c_qualified_alternatives.rs`); **GI15** (fixed by D1/D2 and item 5);
+   **the delayed-trigger stamps** (delayed triggered abilities are stamped with `turn_events_seen` as they trigger,
+   one-shot ones before `fire_once_delayed` and batched ones in `delayed_pending`).
+4. **GI22's first part**: delayed, state and reflexive triggered abilities record their trigger time
+   (`Game::stamped_now`), and `duration_windows::start` starts their "for as long as" period then (CR 611.2b,
+   603.12); register `for-as-long-as-checked-continually-from-activation` updated. Test
+   `tests/cr/r611_002b_trigger_time_starts_the_period.rs`.
+5. **M4** (CR 801.7): the event info records which alternative of an `AnyOf` matched (`EventInfo::alternative`;
+   for a batched alternative too), and `names_only_its_object` judges that alternative: Cryoshatter on a creature
+   within range dealt damage by a source out of range triggers; "attacks or becomes untapped" ignores the defending
+   player. Registers `range-combat-conditions-combined` and `range-damage-received-events` updated. Tests in
+   `tests/cr/r801_trigger_event_parties.rs`.
+6. **Cleanup**: `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of `looks_back`, the initiative
+   pre-check's filter, and half 2's dead code (the `main_phases > 1` guard, `TriggerStep::Turn` and its arm, the
+   first-strike exception of `BeginningOf`, the catch-all cause arm of `AbilityTriggered`) deleted.
+
+Left: M4's qualifier limit (a combat condition under a qualifier other than the turn conditions keeps every party),
+an alternative list inside an alternative, and a batch whose events matched different alternatives of one batched
+condition (both conservative); M1–M3, M5 of the half-2 report; GI22's recomputation-point check (gaps-fixes-5's
+item 5).
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
-  `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`).
+  `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`). **Deleted (triggers-fixes,
+  Dec 4).**
 
 ---
 

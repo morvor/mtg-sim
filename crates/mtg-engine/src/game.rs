@@ -704,6 +704,12 @@ pub struct Game {
     /// excess damage dealt along with the damage being looked at). Filled once per batch
     /// and emptied from the front as its events are processed.
     pub batch_ahead: std::collections::VecDeque<Event>,
+    /// While triggers are detected for a batch of simultaneous events: the permanents
+    /// immediately before that batch (the permanents now, less those that entered in it or
+    /// in a later batch of the same flush, plus those that left, as they last existed).
+    /// Abilities that look back in time check their intervening "if" against them as they
+    /// trigger (CR 603.10, 603.4; `lookback-intervening-if-sees-the-board-before`).
+    pub lookback_battlefield: Option<std::sync::Arc<Vec<ObjectId>>>,
     /// The events of the latest turns before this one, for "last turn", "during your last
     /// turn" and "since your last turn" (see `history_query.rs`).
     pub past_turns: Vec<crate::history_query::PastTurn>,
@@ -976,6 +982,7 @@ impl Game {
             events: vec![],
             turn_events: vec![],
             batch_ahead: Default::default(),
+            lookback_battlefield: None,
             past_turns: vec![],
             turn_start: Default::default(),
             game_events: vec![],

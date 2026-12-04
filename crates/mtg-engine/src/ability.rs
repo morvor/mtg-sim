@@ -5144,8 +5144,6 @@ pub enum TriggerStep {
     PostcombatMain,
     End,
     Cleanup,
-    /// "At the beginning of each turn".
-    Turn,
 }
 
 /// Instructions performed as a spell or ability resolves.

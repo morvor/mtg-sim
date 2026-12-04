@@ -32,6 +32,12 @@ pub struct Ctx {
     #[serde(default)]
     pub tallies: Vec<(Var, PlayerId, i64)>,
     pub event: Option<EventInfo>,
+    /// The permanents immediately before the trigger event, while the intervening "if" of
+    /// an ability that looks back in time is checked as it triggers (CR 603.10,
+    /// 603.4; see `Game::lookback_battlefield`): conditions about the battlefield see
+    /// these instead of the permanents now.
+    #[serde(skip)]
+    pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     pub prev_happened: bool,
@@ -1374,8 +1380,11 @@ impl Game {
             }
         }
         let zone = f.zone().unwrap_or(ZoneKind::Battlefield);
-        self.objects_in_zone_kind(zone)
-            .into_iter()
+        let ids = match (&ctx.battlefield_before, zone) {
+            (Some(before), ZoneKind::Battlefield) => before.to_vec(),
+            _ => self.objects_in_zone_kind(zone),
+        };
+        ids.into_iter()
             .filter(|id| self.matches(*id, f, ctx))
             .collect()
     }

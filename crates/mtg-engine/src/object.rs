@@ -407,6 +407,12 @@ pub struct EventInfo {
     /// interpretation `first-time-is-about-the-trigger-event`).
     #[serde(default)]
     pub turn_events_seen: Option<usize>,
+    /// For a trigger condition with alternatives ("becomes tapped or is dealt damage",
+    /// `TriggerCond::AnyOf`): which of them the event matched (the outermost such list's
+    /// index). The parties of the event are those of that alternative (CR 801.7; see
+    /// `multiplayer::range::trigger_in_range`).
+    #[serde(default)]
+    pub alternative: Option<u8>,
 }
 
 /// The kind of object on the stack.

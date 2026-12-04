@@ -2664,10 +2664,11 @@ impl Game {
                 // It triggers on the action its resolving ability took, not on the event
                 // that made that ability trigger: an enters ability's "When you do" isn't
                 // an ability a permanent entering caused to trigger (Strict Proctor).
-                let event = EventInfo {
+                // Stamped with this moment, its trigger time (GI22).
+                let event = self.stamped_now(EventInfo {
                     triggered_by: None,
                     ..ctx.event.clone().unwrap_or_default()
-                };
+                });
                 for i in 0..times {
                     if i > 0 {
                         self.trigger_order += 1;

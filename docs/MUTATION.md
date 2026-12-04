@@ -1774,9 +1774,12 @@ Line numbers below are the run's (`45bb684`). At `6b08efb` the code from line 36
 - C1's `FirstTimeEachTurn` form: "the first time [A] or [one or more B] ... each turn" also wraps
   the `AnyOf` whole, so its batched alternative never triggers; it can't simply be distributed
   ("the first time X or Y happens" isn't "the first X, and the first Y"). No card.
+  **Fixed (item triggers-fixes, Dec 4, GI13):** such a condition is detected per batch as one
+  batched condition over the alternatives (`first_time_over_batched`); tests in
+  `tests/cr/r603_002c_qualified_alternatives.rs`.
 - Dead code to delete later: `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed`
   arm of `looks_back`, and the no-op filter of the initiative pre-check (`319:36`). Deleting it
-  removes five of the equivalent survivors.
+  removes five of the equivalent survivors. **Deleted (item triggers-fixes, Dec 4).**
 
 **Half 2**: run and triaged in December, see "triggers.rs, half 2 (mutants 299–586)" below.
 
@@ -2081,6 +2084,10 @@ a `Batched`). Findings:
   the ability's controller (right for an effect that acts on it), and `Value::ManaValueOf` has
   no fallback to its last known information (`Sel::TriggerLki`), which 608.2h says an effect
   that needs information from it uses. (The `2323:25` test exiles the Saga instead.)
+  **Fixed (item triggers-fixes, Dec 4):** a value or player read from such an object
+  (`Game::info_sel`: power, toughness, mana value, loyalty, counters, X, base power,
+  aggregates, its controller or owner) falls back to `Sel::TriggerLki`;
+  `tests/cr/r608_002h_trigger_object_last_known.rs`.
 - Register: `range-combat-conditions-combined` no longer lists Cloak of Confusion among the
   cards affected (it enchants only a creature its controller controls), and says what the six
   rulings that mention a range of influence are about (one is a draw, Divine Intervention's);
@@ -2116,7 +2123,11 @@ a `Batched`). Findings:
   tapped or is dealt damage") keeps the source of the damage in its event, against
   `range-damage-received-events`. Whether a party is part of the event depends on the
   alternative that matched, which `trigger_in_range` doesn't know: the `AnyOf` arm of
-  `trigger_event_infos` would have to record it in the event info.
+  `trigger_event_infos` would have to record it in the event info. **Fixed for alternatives
+  (item triggers-fixes, Dec 4):** the event info records the alternative that matched
+  (`EventInfo::alternative`, also for a batched alternative), and `names_only_its_object`
+  judges that one (Cryoshatter, "attacks or becomes untapped": tests in
+  `tests/cr/r801_trigger_event_parties.rs`). The qualifier limit stays.
 - M5: compiled referents with no antecedent: the player referent of "the final chapter ability
   of a Saga you control resolves" (`2325:25`) and of "[a permanent] entering causes a triggered
   ability to trigger" (`2392:25`) is `TriggerPlayer`; no natural text uses it. They could be
@@ -2124,7 +2135,10 @@ a `Batched`). Findings:
 - Dead code to delete later (four of this half's equivalent survivors): the `main_phases > 1`
   guard (`1739`), `TriggerStep::Turn` and its `TurnBegan` arm (`1766`), the first-strike
   exception's second conjunct (`1737`), the catch-all cause arm of `AbilityTriggered`
-  (`2386`).
+  (`2386`). **Deleted (item triggers-fixes, Dec 4):** the guard, the variant and its arm, the
+  whole first-strike exception (with its first conjunct true the second always is, since
+  both damage steps are `TriggerStep::CombatDamage`), and the catch-all arm (an uncompiled
+  cause is `false`).
 - `scripts/mutants.sh` saves one diff per position (`mutants.out/diff/<file>_line_L_col_C.diff`),
   so when several mutants share a position the saved diff is the last one tested (`1739:94`'s is
   the caught `>=`, `2427:21`'s the caught `false`). The re-run's matching isn't affected: it
