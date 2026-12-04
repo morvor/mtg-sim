@@ -77,12 +77,15 @@ Outcomes, as register-sweep-4's:
    again. With the fix reverted (one build) the test fails at the second loss (the Bonesplitter still on
    P0's Bears under P1's control); the three earlier Stolen Uniform tests pass either way. The other "this
    turn" delayed abilities, by a compile of the pool: 59 delayed abilities have a stated duration and were
-   compiled to trigger once, Stolen Uniform's and 58 on 55 other cards, and each of the 58 says "next"
-   ("When you next cast an instant or sorcery spell this turn", Doublecast and 37 others; "copy the next
-   instant or sorcery spell you cast this turn", Sea Gate Stormcaller; "At this turn's next end of combat",
-   Glyph of Doom, Gaze of the Gorgon, Venomous Breath, Triton Tactics; "at the beginning of your next main
-   phase this turn", Pygmy Hippo, Conduit of Storms; "When you next attack this turn", All-Out Assault),
-   which triggers once (603.7b: "the next time its trigger event occurs"). Of the 317 delayed abilities
+   compiled to trigger once, Stolen Uniform's and 58 on 55 other cards, and each of the 58 says "next": 43
+   the next spell cast ("When you next cast an instant or sorcery spell this turn", Doublecast; "copy the
+   next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it", Sea Gate
+   Stormcaller), 5 the next spell cast or ability activated (Magus Lucea Kane, Repeated Reverberation,
+   Dynaheir, Invoker Adept, Jaya's Phoenix, Pit Automaton), 4 "At this turn's next end of combat" (Glyph of
+   Doom, Gaze of the Gorgon, Venomous Breath, Triton Tactics), 1 the next combat phase (Feral Encounter), 4
+   the next main phase ("at the beginning of your next main phase this turn", Pygmy Hippo, both faces of
+   Conduit of Storms, Vivien's Stampede), 1 "When you next attack this turn" (All-Out Assault); each
+   triggers once (603.7b: "the next time its trigger event occurs"). Of the 317 delayed abilities
    without a stated duration (all compiled once), none lost one: the cards among them with a "When" or
    "Whenever ... this turn" sentence without "next" (Dalkovan Encampment's "Whenever you attack this turn",
    Pure Intentions' "Whenever a spell or ability an opponent controls causes you to discard cards this
@@ -129,7 +132,7 @@ Outcomes, as register-sweep-4's:
      so locking every other amount needs each told apart, over restrictions of every kind. Listed (item 4 of
      "Handed over by register-sweep-5"). → **gaps**.
    - A payment that does something itself and also has an alternative is still counted as an optional action
-     in a loop. Probed: a compile of the pool finds five such payments, on Rhystic Lightning ("deals 4 damage
+     in a loop. Probed: a compile of the pool finds six such payments, on five cards: Rhystic Lightning ("deals 4 damage
      to any target unless that permanent's controller or that player pays {2}. If they do, ..."), Crooked
      Scales ("destroy target creature you control unless you pay {3} and repeat this process"), Imprison's two
      abilities and Transmute Artifact ("If you do, [C]. If you don't, [A]", compiled into one payment), and
@@ -428,7 +431,15 @@ Stolen Uniform fix was made):
   --check`: 280 entries (58 provisional), 0 problems; docs/INTERPRETATIONS.md and docs/DECISIONS.md
   regenerated ("280 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a
   worker (0 of them naming no decider), 58 provisional, 0 needing a source line").
-- `cargo test --workspace`: see the last lines of this section.
+- The every-card sweep (`--names`) of Stolen Uniform after the fix: 2 games, 0 failures, cast (it stays
+  compiled: its round trip fails as before, `mtg-tools roundtrip --card "Stolen Uniform"`).
+- `rustfmt --check` on the touched source and test files and `cargo fmt --all -- --check`: clean; `cargo build
+  --workspace --all-targets`: no warnings (the scratch probe removed).
+- `cargo test --workspace` on the final code (with the scratch probe, whose three tests return at once
+  without its environment variable): 34,565 tests passed, 0 failed (mtg-engine: cards 6,895 with the new one,
+  cr 3,352, rulings 22,066, keywords 1,680, actions 259, properties 26; mtg-api, mtg-data with the register's
+  and the discrepancy log's checks, mtg-sim, mtg-tools); `cargo test -p mtg-data` is part of it; the edits after it
+  (engine-gaps.md and this report) are to files no test reads.
 
 ## The new or changed provisional entries, in full (copied from the register)
 

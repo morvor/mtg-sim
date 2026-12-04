@@ -2156,8 +2156,9 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
      ("destroy target creature you control unless you pay {3} and repeat this process") say "unless" in so many words;
      Imprison, Transmute Artifact and Winter's Chill ("If you do, [C]. If you don't, [A]" in one payment) are
      "unless"s under the registered reading `if-you-dont-pay-as-unless-in-loops` (provisional; the entry says so). A
-     compile of the pool finds these five and no other; none can be part of a loop of mandatory actions (spells, an
-     activated ability, and Imprison's abilities triggered by an activation or by an attack or block). Not small:
+     compile of the pool finds these five cards (six payments) and no other; none can be part of a loop of
+     mandatory actions (spells, an activated ability, and Imprison's abilities triggered by an activation or by an
+     attack or block). Not small:
      `shortcuts::is_unless_payment` can't simply count every payment with an alternative, since the Adversaries' "you
      may pay {1}{G} any number of times" compiles to one whose alternative only records that the paying stopped, and
      17 chained payments ("unless that player sacrifices a nonland permanent of their choice or discards a card",
@@ -2178,8 +2179,8 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
   compares a creature with permanents that stayed sees them as they look after the event unless an ability with an
   intervening "if" that can look back keeps their appearance (CR 603.10: "using the existence of those abilities and
   the appearance of objects immediately prior to the event"): Kraven the Hunter (compiled) with an opponent's lord
-  that pumped only the surviving creature dying beside the creature. And a permanent that left in a later batch of
-  the same events is seen as it last existed then (both stated as engine limits in
+  that pumped only the surviving creature dying beside the creature. Also, latent: a permanent that left in a later
+  batch of the same events is seen as it last existed then (both stated as engine limits in
   `lookback-intervening-if-sees-the-board-before`).
 - **Not gaps**: M5 (a compiled referent, `TriggerPlayer` of "the final chapter ability of a Saga you control
   resolves", that no natural text produces); a phasing in the same events as a look-back check (no ability in the
