@@ -678,11 +678,14 @@ mod tests {
                 passing.push(def);
             }
         }
-        // Another of its abilities stops rendering back: no longer passes.
-        let mut def = (*passing[0]).clone();
-        let text = format!("{}\nHexproof", def.faces[0].chars.rules_text);
-        def.faces[0].chars.rules_text = text.into();
-        assert!(!round_trip_passes(&def));
+        // Another of its abilities stops rendering back: no longer passes. (Since
+        // compile-manual-triggers-memory-3 no card is hand-written, so there's none to try.)
+        if let Some(first) = passing.first() {
+            let mut def = (**first).clone();
+            let text = format!("{}\nHexproof", def.faces[0].chars.rules_text);
+            def.faces[0].chars.rules_text = text.into();
+            assert!(!round_trip_passes(&def));
+        }
         // A card without hand-written abilities needs the plain round trip.
         let mut bears = (*db.get("Grizzly Bears").unwrap()).clone();
         assert!(round_trip_passes(&bears));
