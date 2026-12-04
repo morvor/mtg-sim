@@ -587,6 +587,8 @@ Dec 4, by the reviewer of register-sweep-5, on the implementer's commits (`dba7d
   the single-player form of the "each player" number: none reads a number an earlier instruction set); the CR
   rules quoted by engine-gaps.md's new section (603.7b, 801.7, 603.2, 608.2h, 611.2d, 732.6, 722.3c, 603.10,
   603.4, 610.4).
+- The every-card sweep (`--names`) of Lifeline, Oubliette, The Moment, Out of Time and Planar Cleansing after the
+  review's fix: 10 games, 0 failures, each cast (no tier change).
 - `mtg-tools interpretations --check` (after the review's register edit; docs/INTERPRETATIONS.md regenerated,
   docs/DECISIONS.md unchanged): 280 entries (58 provisional), 0 problems. `rulings-coverage --check`: texts=33955
   cited=31884 exempt=200 open=7 (unchanged: the review's test cites an Oubliette ruling already cited).
