@@ -147,7 +147,7 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Why: The rulings give the reasoning (the event is "N counters were put", so kN counters is k of them), the same for every N and every card with the template; Ajani, Nacatl Avenger's ruling counts the same way for tokens created ("once for each Cat Warrior you made this way").
 - Affects: Craig Boone, Novac Guard; Etched Slith; and with a counter-adding replacement effect, the other cards named above.
 - Code: `crates/mtg-engine/src/resolve.rs` (`Effect::AddCounters` sets `Ctx::reflexive_times`; `Effect::Reflexive` uses it up and triggers that many times; `Game::exec` clears it for other instructions); `crates/mtg-engine/src/eval.rs` (`Ctx::reflexive_times`).
-- Tests: `tests/rulings/r_p050_timing.rs` (`craig_boone_reflexive_trigger_for_every_two_quest_counters`, `etched_slith_reflexive_trigger_once_for_each_counter_put`, `red_hulk_reflexive_trigger_once_for_every_counter_put`, `reflexive_count_per_n_counters_rounds_down_and_needs_a_counter_put`).
+- Tests: `tests/rulings/r_p050_timing.rs` (`craig_boone_reflexive_trigger_for_every_two_quest_counters`, `etched_slith_reflexive_trigger_once_for_each_counter_put`, `red_hulk_reflexive_trigger_once_for_every_counter_put`, `reflexive_count_per_n_counters_rounds_down_and_needs_a_counter_put`); `tests/cr/r608_002c_if_you_do_after_counters.rs` (`putting_counters_on_several_creatures_triggers_when_you_do_once`: an instruction putting counters on several objects, a custom card).
 
 ## loses-the-game-trigger-leaves-with-the-loser: A "loses the game" ability of an object that leaves the game with the loser doesn't trigger
 - Kind: interpretation
@@ -183,7 +183,7 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Why: Ajani's ruling counts each creation of the specified token as an occurrence of the trigger event (603.12a); Craig Boone's ruling applies the same counting to an instruction with a number, so the same is done for tokens.
 - Affects: Ajani, Nacatl Avenger; Faebloom Trick, Diregraf Horde, Eastfarthing Farmer, Forum Filibuster, Generous Plunderer and the other "create ... token(s). When you do" cards, and Turntimber Ranger's "If you do", with Doubling Season-like effects or token replacement effects. (Princess Snowfall's "create a token that's a copy of Seven Dwarves" is a token copy, which this doesn't change.)
 - Code: `crates/mtg-engine/src/resolve.rs` (`Effect::CreateToken`: `prev_happened` and `reflexive_times`).
-- Tests: `tests/rulings/r_p138_misc.rs` (`ajani_reflexive_trigger_once_per_cat_warrior_created`, `token_creation_counts_the_specified_tokens_for_when_and_if_you_do`).
+- Tests: `tests/rulings/r_p138_misc.rs` (`ajani_reflexive_trigger_once_per_cat_warrior_created`, `ajani_reflexive_trigger_not_for_copies_of_a_cat_warrior_created_instead`, `token_creation_counts_the_specified_tokens_for_when_and_if_you_do`).
 
 ## for-as-long-as-checked-continually-from-activation: A "for as long as" duration of an ability's effect is checked continually from when the ability is activated or triggers; once ended, it doesn't begin again before the ability resolves
 - Kind: interpretation

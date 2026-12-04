@@ -274,5 +274,33 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   found and not fixed (CR 608.2h, eval.rs): Narci's "that Saga's mana value" is 0 once the Saga
   has gone to another player's hand or a library; `scripts/mutants.sh` reports re-run matches
   at exactly 0.50 as weak.
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve, actions, layers, casting,
-  combat and `multiplayer/range.rs`.
+- `resolve.rs` fresh sample (Dec 4, branch `wip/mutation-2-resolve`; run at `d4ef10b4`, tests
+  in `19b61d96`): `REV=d4ef10b4 SAMPLE_SHARD=1 scripts/mutants.sh resolve`, round-robin shard
+  1/10 (October's was 0/10), 52 of 516 mutants in 198 minutes: 37 caught, 11 missed, 4
+  unviable, 77.1% (37/48) → 93.8% (45/48) after (`RERUN=1` at `19b61d96` caught the 8 killed,
+  the 3 left equivalent). Eight (b), killed by 8 new tests, each checked with its mutant
+  applied: `306:30` (a declined payment that isn't an "unless" interrupts the loop detection:
+  "Then if any player pays {1}, ..." in a loop isn't a draw, CR 104.4b), `942:55` ("put a
+  counter on each creature you control. When you do" triggers once; register
+  `reflexive-per-counters-put`), `1008:43` and `1090:39` ("If you do" after "remove up to two
+  counters" and after "put the same number and kind of counters"), `1371:33` (Ajani, Nacatl
+  Avenger with Mirrormind Crown on a Wild Nacatl: copies of a Cat Warrior made instead aren't
+  the specified tokens; register `reflexive-trigger-per-specified-token`), `3411:66`
+  (Excavator: landwalk of the sacrificed land's land types only, not a Living Terrain
+  Forest's Treefolk), `3520:24` (a custom modification after "Add {R}" isn't "becomes that
+  color"), `4548:9` ("{X}: Creatures with power X or less don't untap during target
+  player's next untap step": X fixed as the effect begins). Six of them use custom cards with
+  compiled text (no card in scope has the wording). Three equivalent: `2566:31` ("that
+  combat" is recorded only for one added combat phase, the only form with a referent),
+  `2672:26` (a skipped `trigger_order` number changes no order) and `4658:20` (October's
+  `3407:20`: the controller as its own performer). No engine bug; found, not fixed (no card in
+  scope reaches them): L1, a restriction's game-information amount ("the number of cards in
+  your hand", "this creature's power") isn't fixed as the effect begins (CR 608.2h,
+  `lock_filter_amounts`); L2, declining "you may pay {1}. If you do, ..." counts as declining
+  an "unless" in the loop detection (CR 732.6; whether "If you don't, [A]" is an "unless" is
+  the user's call). `scripts/mutants.sh`: `RESUME=1` of an interrupted sample now tests the
+  sample's untested mutants by name (with `--iterate`/`-E` cargo-mutants shifted the
+  round-robin shard to 47 other mutants). Report: docs/MUTATION.md, "resolve.rs (fresh
+  sample)".
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): actions, layers, casting, combat and
+  `multiplayer/range.rs`.
