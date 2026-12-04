@@ -635,16 +635,19 @@ impl Game {
             if m.etb.transformed {
                 n.face = FaceState::Back;
             }
-            // A flip card put onto the battlefield flipped is flipped (CR 710.2); another
-            // card can't be.
+            // A permanent put onto the battlefield flipped is flipped (CR 110.5b), a card
+            // that isn't a flip card too (its status, CR 110.5c, which a copy effect makes
+            // relevant, CR 707.3); only a flip card has its alternative characteristics
+            // (CR 710.2), and anywhere else a card isn't flipped.
             if n.face == FaceState::Flipped {
                 let flip_card = n
                     .card
                     .as_ref()
                     .is_some_and(|c| c.layout == crate::card::Layout::Flip && c.faces.len() > 1);
-                if flip_card && m.to == Zone::Battlefield {
+                if m.to == Zone::Battlefield {
                     n.flipped = true;
-                } else {
+                }
+                if !(flip_card && m.to == Zone::Battlefield) {
                     n.face = FaceState::Front;
                 }
             }
