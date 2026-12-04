@@ -12,16 +12,33 @@ use crate::game::{Game, PendingTrigger};
 use crate::object::EventInfo;
 use crate::types::*;
 
-/// The batched condition of a delayed trigger, under its duration.
-fn batched(t: &TriggerCond) -> Option<(&TriggerCond, BatchPer)> {
+/// The batched condition of a delayed trigger, under its duration, with its intervening
+/// "if" (CR 603.4: "Whenever that creature deals combat damage this turn, if this spell was
+/// kicked, ...", `TriggerCond::Where` around the batch), if it has one.
+fn batched(t: &TriggerCond) -> Option<(&TriggerCond, BatchPer, Option<&Condition>)> {
     match t {
         TriggerCond::ThisTurn(i)
         | TriggerCond::UntilYourNextTurn(i)
         | TriggerCond::ThisCombat(i)
         | TriggerCond::ForAsLongAs(i, _) => batched(i),
-        TriggerCond::Batched { trigger, per } => Some((trigger, *per)),
+        TriggerCond::Batched { trigger, per } => Some((trigger, *per, None)),
+        TriggerCond::Where { trigger, cond } => match &**trigger {
+            TriggerCond::Batched { trigger, per } => Some((trigger, *per, Some(cond))),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// Whether `ev` is a zone change that `trigger` looks back in time at (CR 603.10a).
+fn looked_back(trigger: &TriggerCond, ev: &Event) -> bool {
+    matches!(
+        ev,
+        Event::ZoneChange {
+            lookback: Some(_),
+            ..
+        }
+    ) && crate::triggers::looks_back(trigger, ev)
 }
 
 /// The delayed triggered abilities a batch of simultaneous events triggers. Those that
@@ -39,13 +56,13 @@ pub fn triggered_by_batch(
 ) -> Vec<PendingTrigger> {
     let mut out = Vec::new();
     for d in g.delayed_triggers.clone() {
-        let Some((trigger, per)) = batched(&d.trigger) else {
+        let Some((trigger, per, intervening)) = batched(&d.trigger) else {
             continue;
         };
         let mut base = d.ctx.clone();
         base.source = d.source;
         base.controller = d.performer.unwrap_or(d.controller);
-        let infos: Vec<EventInfo> = batch
+        let events: Vec<&Event> = batch
             .iter()
             .zip(entering_off)
             .filter(|(ev, off)| !**off || g.matched_leaving_as_it_entered(trigger, &base, ev))
@@ -60,8 +77,19 @@ pub fn triggered_by_batch(
                         g.matched_leaving_as_it_entered(trigger, &base, ev),
                     )
             })
-            .flat_map(|(ev, _)| g.trigger_matches_ctx(trigger, &base, ev))
+            .map(|(ev, _)| ev)
             .collect();
+        // An event that looks back in time is matched against the game immediately before
+        // the batch (CR 603.10, `Game::looking_back_at`), as for a single event.
+        let mut infos: Vec<EventInfo> = Vec::new();
+        for ev in events {
+            if looked_back(trigger, ev) {
+                infos
+                    .extend(g.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev)));
+            } else {
+                infos.extend(g.trigger_matches_ctx(trigger, &base, ev));
+            }
+        }
         if infos.is_empty() {
             continue;
         }
@@ -84,13 +112,7 @@ pub fn triggered_by_batch(
                 None => groups.push(vec![info]),
             }
         }
-        if per == BatchPer::AnyPlayer {
-            groups.truncate(1);
-        }
-        if d.once {
-            groups.truncate(1);
-            g.delayed_triggers.retain(|x| x.id != d.id);
-        }
+        let mut ready: Vec<EventInfo> = Vec::new();
         for grp in groups {
             let mut info = grp[0].clone();
             // The opponent the group is for (`that-opponent-fixed-as-it-triggers`).
@@ -120,6 +142,29 @@ pub fn triggered_by_batch(
                     }
                 }
             }
+            // An intervening "if" is checked for each group it would trigger for (CR 603.4:
+            // "The ability triggers only if it is; otherwise it does nothing."), against the
+            // game immediately before the events when it looks back in time (CR 603.10,
+            // `Game::eval_intervening`). (It's checked again as it resolves: the body's "if".)
+            if let Some(c) = intervening {
+                let mut ctx = base.clone();
+                ctx.event = Some(info.clone());
+                let looking_back = batch.iter().any(|ev| looked_back(trigger, ev));
+                if !g.eval_intervening(c, &ctx, looking_back) {
+                    continue;
+                }
+            }
+            ready.push(info);
+        }
+        // "One or more opponents each ...", and one that triggers only once (CR 603.7b): the
+        // first group that meets the intervening "if".
+        if per == BatchPer::AnyPlayer || d.once {
+            ready.truncate(1);
+        }
+        if d.once && !ready.is_empty() {
+            g.delayed_triggers.retain(|x| x.id != d.id);
+        }
+        for info in ready {
             g.trigger_order += 1;
             out.push(g.delayed_pending(&d, info));
         }

@@ -114,6 +114,7 @@ pub mod library;
 pub mod life_totals;
 pub mod linked_notes;
 pub mod liveness;
+pub mod lookback_reads;
 pub mod mana;
 pub mod mana_abilities;
 pub mod mana_change;

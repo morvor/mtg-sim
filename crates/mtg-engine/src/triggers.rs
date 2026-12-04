@@ -360,7 +360,12 @@ impl Game {
     /// battlefield", with every creature dying at once, is true as it triggers (its ruling
     /// has it check again, and do nothing, as it resolves); interpretation
     /// `lookback-intervening-if-sees-the-board-before`.
-    fn eval_intervening(&mut self, cond: &Condition, ctx: &Ctx, looking_back: bool) -> bool {
+    pub(crate) fn eval_intervening(
+        &mut self,
+        cond: &Condition,
+        ctx: &Ctx,
+        looking_back: bool,
+    ) -> bool {
         if !looking_back || self.lookback_battlefield.is_none() {
             return self.eval_cond(cond, ctx);
         }
@@ -383,19 +388,25 @@ impl Game {
     /// they looked then (`Game::lookback_appearance`, kept only while a triggered or
     /// delayed ability that can look back has an intervening "if",
     /// `Game::lookback_snapshot`): their objects are put back for `f` and restored after it
-    /// (`f` only reads the game). (Those that left keep their last known information, with
-    /// how they left the battlefield: not replaced.)
-    fn looking_back_at<R>(&mut self, ctx: &Ctx, f: impl FnOnce(&Game, &Ctx) -> R) -> R {
+    /// (`f` only reads the game). (Those that left in the batch keep their last known
+    /// information, with how they left the battlefield: not replaced; those that left in a
+    /// later batch of the same events are seen as they were before this one.)
+    pub(crate) fn looking_back_at<R>(&mut self, ctx: &Ctx, f: impl FnOnce(&Game, &Ctx) -> R) -> R {
         let Some(before) = self.lookback_battlefield.clone() else {
             return f(self, ctx);
         };
         let mut c = ctx.clone();
-        c.battlefield_before = Some(before);
+        c.battlefield_before = Some(before.clone());
         let mut swapped: Vec<crate::object::GameObject> = Vec::new();
         if let Some(app) = self.lookback_appearance.clone() {
+            // The permanents still on the battlefield, and those that left in a later batch
+            // of the same events (an "instead" instruction in the middle of an event splits
+            // it, `Game::end_event_batch`): seen as they were immediately before this batch,
+            // not as they last existed when they left. (Those that left in this batch keep
+            // their last known information: `appearance_before` leaves them out.)
             for o in app.iter() {
                 let i = o.id.0 as usize;
-                if self.battlefield.contains(&o.id) {
+                if self.battlefield.contains(&o.id) || before.contains(&o.id) {
                     swapped.push(std::mem::replace(&mut self.objects[i], o.clone()));
                 }
             }
@@ -3224,17 +3235,40 @@ pub(crate) fn delayed_intervening(
 }
 
 /// How the permanents looked immediately before the first of `events` (a batch): the
-/// appearance taken by the batch's first zone change that took one (CR 603.10).
+/// appearance taken by the batch's first zone change that took one (CR 603.10), less the
+/// permanents that left the battlefield in the batch (they keep their last known
+/// information, with how they left).
 fn appearance_before(events: &[Event]) -> Option<Arc<Vec<crate::object::GameObject>>> {
-    events
-        .iter()
-        .take_while(|e| !matches!(e, Event::BatchBoundary))
-        .find_map(|e| match e {
+    let batch = || {
+        events
+            .iter()
+            .take_while(|e| !matches!(e, Event::BatchBoundary))
+    };
+    let app = batch().find_map(|e| match e {
+        Event::ZoneChange {
+            lookback: Some(lb), ..
+        } => lb.appearance.clone(),
+        _ => None,
+    })?;
+    let left: Vec<ObjectId> = batch()
+        .filter_map(|e| match e {
             Event::ZoneChange {
-                lookback: Some(lb), ..
-            } => lb.appearance.clone(),
+                old,
+                from: Zone::Battlefield,
+                ..
+            } => Some(*old),
             _ => None,
         })
+        .collect();
+    if !app.iter().any(|o| left.contains(&o.id)) {
+        return Some(app);
+    }
+    Some(Arc::new(
+        app.iter()
+            .filter(|o| !left.contains(&o.id))
+            .cloned()
+            .collect(),
+    ))
 }
 
 /// "The first time [A] or [one or more B] ... each turn" (`FirstTimeEachTurn(AnyOf(..))`
