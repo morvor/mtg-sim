@@ -319,7 +319,9 @@ item's base and has 275 (54 provisional) now.
   that creature's color" keeps the color its copiable values have as the copy effect begins: a
   Doppelganger Cytoshaped red before its upkeep copy stays a red Serra Angel after Cytoshape ends; the
   alternatives are (A) the earlier copy effects' color worked out again (blue then) and (B) its own
-  original color (blue throughout).
+  original color (blue throughout). The standing policies decide none of it: no "an opponent chooses",
+  no battle, no "a player" ruling older than Dominaria, no ruling contradicting its card's Oracle text
+  (every ruling of the three cards, 26, quoted and checked).
 
 **Changed entries**: the five decided entries naming no decider now name it (Part 1, item 1; no other
 field changed).
