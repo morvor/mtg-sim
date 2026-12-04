@@ -1896,9 +1896,10 @@ For gaps-fixes-5 (its brief's step 4):
   `move_objects` call, which asks); Ezuri's Predation paired the Beasts with the first creatures counted when fewer
   Beasts than creatures were created (its ruling of 2015-11-04: "You choose which Beast is fighting which creature an
   opponent controls."; latent for cards in scope: only Halving Season, legal in no format, halves the tokens).
-- **Handed over**: nothing so far. The other plain gaps the swept passages name are on a list already (the triggers.rs
-  ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on gaps-fixes-5's), and the
-  readings are registered by the item. Any later ones are added here.
+- **Handed over**: nothing (the sweep is complete). The other plain gaps the swept passages name are on a list already
+  (the triggers.rs ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on
+  gaps-fixes-5's), and the one reading found unregistered is registered by the item
+  (`copy-exception-color-fixed-as-the-copy-begins`, provisional: Vesuvan Doppelganger's kept color).
 
 ### Cleanup (dead code named by mutation reports)
 
