@@ -181,6 +181,10 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         ob.phased_out_indirectly = false;
         ob.phased_out_under = None;
     }
+    // A permanent that phases in prepared gets a new copy of its prepare spell (CR 722.3c).
+    for o in &all {
+        crate::designations::phased_in(g, *o);
+    }
     g.emit(Event::PhasedIn { obj: id });
     g.dirty = true;
 }

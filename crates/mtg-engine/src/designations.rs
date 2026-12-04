@@ -65,9 +65,36 @@ pub fn become_prepared(g: &mut Game, o: ObjectId) {
     {
         return;
     }
-    let Some(card) = prepare_card(g, o) else {
+    if let Some(id) = create_prepare_copy(g, o) {
+        g.objects[o.0 as usize].prepared = Some(id);
+        g.dirty = true;
+    }
+}
+
+/// A prepared permanent phased in (CR 722.3c: "as a permanent with a prepare spell ...
+/// phases in prepared, its controller creates a copy of that object in exile"). Its copy
+/// ceased to exist while it was phased out, treated as though it didn't exist (CR
+/// 702.26b, 704.5e; [`is_prepared_copy`]); it stays prepared, and gets a new copy if it
+/// has a prepare spell. (A copy still in exile, the permanent having phased in again
+/// before state-based actions were checked, is kept: one copy per permanent.)
+pub fn phased_in(g: &mut Game, o: ObjectId) {
+    let Some(old) = g.obj(o).prepared else {
         return;
     };
+    if g.is_live(old) && g.obj(old).zone == Zone::Exile {
+        return;
+    }
+    if let Some(id) = create_prepare_copy(g, o) {
+        g.objects[o.0 as usize].prepared = Some(id);
+        g.dirty = true;
+    }
+}
+
+/// Creates the copy of permanent `o` in exile with only its prepare spell's
+/// characteristics (CR 722.3c), controlled by its controller. `None` if it has no
+/// prepare spell.
+fn create_prepare_copy(g: &mut Game, o: ObjectId) -> Option<ObjectId> {
+    let card = prepare_card(g, o)?;
     let controller = g.obj(o).controller;
     // Only the prepare spell's characteristics, ignoring copy exceptions that apply to
     // the permanent (CR 722.3c).
@@ -86,8 +113,7 @@ pub fn become_prepared(g: &mut Game, o: ObjectId) {
         c.base_controller = controller;
     }
     g.exile.push(id);
-    g.objects[o.0 as usize].prepared = Some(id);
-    g.dirty = true;
+    Some(id)
 }
 
 /// The permanent becomes unprepared (CR 722.3b). Its prepare-spell copy then ceases to
@@ -99,11 +125,14 @@ pub fn become_unprepared(g: &mut Game, o: ObjectId) {
 }
 
 /// Whether an exiled card copy is the prepare-spell copy of a prepared permanent (the
-/// exception to CR 704.5e in CR 722.3c).
+/// exception to CR 704.5e in CR 722.3c). Not while that permanent is phased out: it's
+/// treated as though it doesn't exist (CR 702.26b), so it doesn't remain on the
+/// battlefield, and the copy ceases to exist (it gets a new one as it phases in prepared,
+/// [`phased_in`]).
 pub fn is_prepared_copy(g: &Game, copy: ObjectId) -> bool {
     g.battlefield
         .iter()
-        .any(|p| g.obj(*p).prepared == Some(copy))
+        .any(|p| !g.obj(*p).phased_out && g.obj(*p).prepared == Some(copy))
 }
 
 /// A prepare-spell copy left exile (it was cast): the permanent loses the prepared
@@ -117,11 +146,11 @@ pub fn prepared_copy_left_exile(g: &mut Game, copy: ObjectId) {
 }
 
 /// Prepare-spell copies the player may cast: those of prepared permanents they control
-/// (CR 722.3c).
+/// (CR 722.3c), phased in (CR 702.26b).
 pub fn castable_prepared_copies(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.battlefield
         .iter()
-        .filter(|x| g.obj(**x).controller == p)
+        .filter(|x| g.obj(**x).controller == p && !g.obj(**x).phased_out)
         .filter_map(|x| g.obj(*x).prepared)
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile)
         .collect()
