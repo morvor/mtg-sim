@@ -52,15 +52,19 @@ pub enum PermissionKind {
 /// ([`GameObject::played_with`]): "When you cast a spell this way", "If you cast a
 /// creature spell this way" (CR 400.7h, 400.7i). `way` identifies the effect that gave
 /// an effect's permission (a [`crate::casting::PlayGrant`]); 0 for a static ability's
-/// permission, identified by its source and the ability's `link`, which its "this way"
-/// rider shares (CR 607.2h; `oracle::patterns::played_this_way::link_riders`), so two
-/// static permissions of one source are told apart.
+/// permission, identified by its source, the ability's `link`, which its "this way" rider
+/// shares (CR 607.2h; `oracle::patterns::played_this_way::link_riders`), and the ability
+/// itself (`ability`, its uid), so two static permissions of one source are told apart
+/// even when they share a link (a permission that reads what's kept under link 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PermissionUse {
     pub source: Option<ObjectId>,
     pub way: u32,
     #[serde(default)]
     pub link: u16,
+    /// The uid of the static ability that gives the permission (0 for an effect's).
+    #[serde(default)]
+    pub ability: u64,
 }
 
 /// `ctx.nums[THIS_WAY]`: the permissions the resolving effect gave ("You may play that
@@ -79,7 +83,35 @@ pub fn played_this_way(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     };
     match ctx.nums.get(&THIS_WAY) {
         Some(w) => *w != 0 && u.way as i64 == *w,
-        None => u.way == 0 && u.source.is_some() && u.source == ctx.source && u.link == ctx.link,
+        None => {
+            u.way == 0
+                && u.source.is_some()
+                && u.source == ctx.source
+                && u.link == ctx.link
+                && same_paragraph(g, &u, ctx)
+        }
+    }
+}
+
+/// Whether the static permission `u` records is the one printed in the paragraph of the
+/// triggered ability asking (`ctx.ability_uid`): "each of those triggered abilities is
+/// linked to the static ability" of its paragraph (CR 607.2h), so a rider refers to its
+/// own permission, not to another static permission of the same source that shares its
+/// link (both keep link 0 when one reads what's kept there, `link_riders`). The abilities
+/// of one paragraph are compiled with its text. When either ability can't be found on the
+/// source (no triggered ability asking), the source and link decide.
+fn same_paragraph(g: &Game, u: &PermissionUse, ctx: &Ctx) -> bool {
+    let Some(o) = u.source.and_then(|s| g.try_obj(s)) else {
+        return true;
+    };
+    let find = |uid: u64| {
+        (uid != 0)
+            .then(|| o.chars.abilities.iter().find(|a| a.uid == uid))
+            .flatten()
+    };
+    match (find(u.ability), find(ctx.ability_uid)) {
+        (Some(perm), Some(rider)) => perm.text == rider.text,
+        _ => true,
     }
 }
 
@@ -90,6 +122,8 @@ pub struct CastPermission {
     pub way: u32,
     /// The link of the static ability that gives it (0 for an effect's).
     pub link: u16,
+    /// The uid of the static ability that gives it (0 for an effect's).
+    pub ability: u64,
     pub kind: PermissionKind,
     /// The object whose ability or effect gives it.
     pub source: Option<ObjectId>,
@@ -270,6 +304,7 @@ pub fn allowing(
         out.push(CastPermission {
             way: gr.terms.way,
             link: 0,
+            ability: 0,
             kind: PermissionKind::Grant(i),
             source: gr.source,
             free: gr.free,
@@ -283,7 +318,8 @@ pub fn allowing(
     // cast spells "with certain qualities" only by a player who may look at it (and then
     // only if the resulting spell has those qualities).
     let hidden = o.zone == Zone::Exile && o.face_down && !crate::zones::may_look(g, p, card);
-    for (i, (src, ctl, perm, once, link)) in g.statics.play_permissions.iter().enumerate() {
+    for (i, (src, ctl, perm, once, link, ability)) in g.statics.play_permissions.iter().enumerate()
+    {
         if hidden || (land && !perm.lands) || (!land && !perm.spells) {
             continue;
         }
@@ -322,6 +358,7 @@ pub fn allowing(
         out.push(CastPermission {
             way: 0,
             link: *link,
+            ability: *ability,
             kind: PermissionKind::Static(i),
             source: Some(*src),
             free,
@@ -400,7 +437,7 @@ pub fn may_be_permitted(g: &Game, p: PlayerId, card: ObjectId) -> bool {
         || g.statics
             .play_permissions
             .iter()
-            .any(|(src, ctl, perm, _, _)| {
+            .any(|(src, ctl, perm, _, _, _)| {
                 g.player_rel_matches(perm.who, p, &Ctx::new(Some(*src), *ctl))
                     && in_permission_zone(g, p, card, perm)
             })
@@ -412,7 +449,7 @@ pub fn effect_permitted_cards(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     if own_only() {
         return out;
     }
-    for (src, ctl, perm, _, link) in &g.statics.play_permissions {
+    for (src, ctl, perm, _, link, _) in &g.statics.play_permissions {
         let mut ctx = Ctx::new(Some(*src), *ctl);
         ctx.link = *link;
         if !g.player_rel_matches(perm.who, p, &ctx) {
@@ -889,6 +926,7 @@ pub fn spell_cast_with(g: &mut Game, perm: Option<&CastPermission>, spell: Objec
         source: c.source,
         way: c.way,
         link: c.link,
+        ability: c.ability,
     });
     // "If you cast a creature spell this way, it gains haste until end of turn."
     if let Some(e) = &c.terms.on_cast {
@@ -998,6 +1036,7 @@ pub fn land_played_with(g: &mut Game, perm: Option<&CastPermission>, land: Objec
             source: c.source,
             way: c.way,
             link: c.link,
+            ability: c.ability,
         });
         // "If you do, it gains \"...\"" (CR 400.7i).
         if let Some(e) = &c.terms.on_land {

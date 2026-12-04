@@ -1349,7 +1349,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   events (L3); the planned `Exile` skipping checks `Game::exec`'s makes (L4); a mixed instruction's first process
   sharing the single actions' batch (L6); "dealt damage this way" and "excess damage" not combined across players
   (L7). Open. **L4, L6 and L7 fixed (gaps-fixes-4, Dec 3):** L4 `820a5ea`, L6 `bde951a`, L7 `c812305`; L1-L3
-  open (see "Left for gaps-fixes-5" below).
+  open (see "Left for gaps-fixes-5" below). **L1-L3 fixed (gaps-fixes-5, Dec 4, `a4046c62`).**
 - **GI17. replacement.rs latent, no card** (mutation-2/replacement, batch 4): `with_hypothetical_entry` keeps the
   counters the object had in its previous zone (CR 122.2, 400.7); the hypothetical face-down permanent's
   characteristics as a layer 4–7 effect rather than layer 1b; keyword counters' timestamps in the hypothetical
@@ -1357,6 +1357,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   **First part fixed (gaps-fixes-2, Dec 3, `0dd088e`):** the hypothetical permanent has only the counters it enters
   with (or keeps them under `counters_remain`); test `tests/cr/r614_012_audit_as_it_would_exist.rs`
   (`a_card_entering_from_a_graveyard_doesnt_bring_its_counters_to_how_it_would_exist`). The other three stay open.
+  **Keyword counters' timestamps and the face-down characteristics fixed (gaps-fixes-5, Dec 4, `a4046c62`)**; the step
+  bound stays the registered deviation `replacement-chain-step-bound`.
 - **GI18. replacement audit: entry effects matched as zone changes to the battlefield see the card where it is**
   (engine-audit-1/replacement's "Remaining"), not as it would exist on the battlefield (CR 614.12). No card found.
   Open. **Fixed (gaps-fixes-4, Dec 3, `5825c36`)**: Land Equilibrium with a modal double-faced card's land face.
@@ -1787,6 +1789,66 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
    or rider reads what's kept under link 0 (cards linked to the source, a chosen value) keeps link 0, so a second
    static permission of that source with link 0 would trigger its rider again (the use would need to record the
    permission ability itself, not a link).
+
+### Done by gaps-fixes-5 (Dec 4)
+
+From "Left for gaps-fixes-5" above (its points 3, 4 and 6; 1, 2 and 5 weren't in the brief):
+
+- **3. GI16 L1, L2** (`a4046c62`): `Ctx::prev_value_set`, set by `Ctx::set_prev_value` at every place that sets an
+  instruction's number (resolve.rs, simultaneous.rs's planned actions, the keyword and rule modules: 34 places; the field is private, so a new write must go through it), and
+  cleared as each part of an "each player" instruction begins (`Frames::enter`); a part counts as setting "that many"
+  ("the life lost this way") by the flag, not by a change of value, so a part setting it to the value it had (L1), or
+  every part doing so (L2: the total was the number from before), counts. CR 608.2c: "... Don’t just apply effects
+  step by step without thinking in these cases—read the whole text and apply the rules of English to the text."
+  Tests `tests/cr/r608_002e_each_player_instruction_parts.rs` (`a_part_setting_the_number_to_the_value_it_had_counts`,
+  `every_part_setting_the_number_to_the_value_it_had_counts`). An "each player" instruction no part of which sets the
+  number (every part's condition failed) leaves it as it was, as `Effect::If` does for one player. A scan of the
+  pool's compiled abilities (Dec 4) found six cards reading the number after an "each player" instruction (Debt to the
+  Deathless, Blood Tribute, Shard of the Nightbringer, Spiteful Repossession, Truce, Temporary Truce), none with a
+  number set before it: no printed card changes. **L3**: registered and fixed rather than registered as it was (each
+  part counted the whole event, so the total counted shared damage once for each part, and so did a shared
+  recipient's excess damage): the damage from one source to one recipient is one merged event
+  (`deal_damage_batch`), and `simultaneous::claim_damage` shares it out, each part in APNAP order counting up to the
+  damage it planned (an increase to the first, a prevention taken from the last), and a shared recipient's excess
+  damage counts once (CR 120.10: "If those sources together dealt an amount of damage to a creature greater than
+  lethal damage, excess damage equal to the difference was dealt to that creature."). Register
+  `each-player-shared-damage-counted-once` (new, provisional; CR 608.2f, 608.2c, 120.4b, 120.10). Tests
+  `tests/cr/r608_002f_each_players_damage_this_way.rs` (`damage_two_parts_deal_to_the_same_recipient_is_counted_once`,
+  `each_part_counts_the_damage_it_dealt_to_a_shared_recipient`, `excess_damage_to_a_shared_recipient_is_counted_once`;
+  hand-built bodies).
+- **6. Two static permissions sharing link 0** (`a4046c62`): a static permission's use records the permission ability
+  itself (`PermissionUse::ability`, its uid, carried in `ActiveStatics::play_permissions` and `CastPermission`), and a
+  rider refers to it only if it's the permission printed in the rider's paragraph (`permissions::same_paragraph`: the
+  abilities of one paragraph are compiled with its text, which grants and copies keep). CR 607.2h: "If an object has
+  both a static ability and one or more triggered abilities printed on it in the same paragraph, each of those
+  triggered abilities is linked to the static ability. Each triggered ability refers only to actions taken as a result
+  of the static ability." Tests `tests/cr/r601_003_played_this_way_other_permissions.rs`
+  (`a_static_permissions_rider_ignores_another_static_permission_with_the_same_link`, links forced to 0;
+  `a_rider_reading_a_chosen_value_ignores_another_static_permission_of_the_source`, compiled with link 0). No printed
+  card changes: Galea, Kindler of Hope, The Fourth Doctor ("When you do") and Share the Spoils ("When they do") have
+  such riders, each with one permission sharing the rider's text.
+- **4. GI17's other parts** (`a4046c62`): the hypothetical permanent (`Game::with_hypothetical_entry`) gives
+  timestamps in `perform_move`'s order: its own, its "as this enters" effects, the effect saying what it "is" as it
+  enters, the counters it enters with (each kind its own, so a keyword counter is later than that effect, register
+  `entering-counters-after-what-the-effect-says-it-is`, new, provisional: CR 611.2e, 613.7b,
+  "A continuous effect generated by the resolution of a spell or ability receives a timestamp at the time it’s
+  created."; 613.7c, "Each counter receives a timestamp as it’s put on an object or player. ..."), then what "as this
+  enters" replacements did. The characteristics listed for a permanent put onto the battlefield face down are a
+  `Duration::WhileFaceDown` effect there too, so layer 1b (CR 708.2: "... Any listed characteristics are the copiable
+  values of that object’s characteristics."; 613.2b), and the way it's put there face down is recorded as it enters,
+  there and in the real entry (`EtbInfo::face_down_way`): a cloaked card had the plain face-down characteristics as
+  it entered and got its ward {2} only afterwards (CR 701.58a: "To cloak a card, turn it face down. It becomes a 2/2
+  face-down creature card with ward {2}, no name, no subtypes, and no mana cost. ..."), so "Creatures with ward
+  enter tapped" missed it (found by the review). The real entry already
+  applied listed face-down characteristics in layer 1b (`perform_move`'s `WhileFaceDown`, since Nov 20, applied by
+  `apply_face_down_listed`): the note above that it puts them in layers 4-7 was about the hypothetical permanent only,
+  so no layers change was needed. Tests `tests/cr/r614_012_hypothetical_entry_order.rs` (a flying counter with an
+  effect that removes flying; a face-down 4/4 under a "base power and toughness 1/1" static; a disguised spell's ward,
+  a regression test; Cryptic Coat's cloaked card, citing its ruling "It becomes a 2/2 face-down creature card with
+  ward {2} and no name, mana cost, or creature types." (2024-02-02)). The replacement step bound stays the registered deviation `replacement-chain-step-bound`.
+
+Left: GI22's recomputation-point check, the triggers.rs items (point 1) and the held ones (point 2), as the brief
+says; nothing else of the list.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 

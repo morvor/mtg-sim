@@ -673,7 +673,8 @@ impl Game {
                     n.cast = m.etb.cast.clone().map(Box::new);
                     if let Some(k) = m.etb.face_down {
                         n.face_down = true;
-                        n.choices.text = Some(k.name().into());
+                        n.choices.text =
+                            Some(m.etb.face_down_way.clone().unwrap_or(k.name().into()));
                     }
                     if let Some(to) = m.etb.attach_to {
                         n.attached_to = Some(to);

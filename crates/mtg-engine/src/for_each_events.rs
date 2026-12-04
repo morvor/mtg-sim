@@ -237,7 +237,7 @@ pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
         .flatten()
         .collect();
     g.link_to_creator(ctx, &created);
-    ctx.prev_value = created.len() as i64;
+    ctx.set_prev_value(created.len() as i64);
     ctx.prev_happened = !created.is_empty();
     ctx.reflexive_times = None;
     ctx.set_var(

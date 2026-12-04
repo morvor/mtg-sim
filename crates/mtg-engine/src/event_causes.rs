@@ -73,11 +73,10 @@ impl Cause {
 /// while `p` performs part of it ([`Effect::AsPlayer`]): a player under Sigarda, Host of
 /// Herons can't sacrifice a permanent to pay an opponent's (its rulings).
 pub fn payer_ctx(ctx: &Ctx, p: PlayerId) -> Ctx {
-    Ctx {
-        controller: p,
-        resolving_controller: Some(ctx.resolving_controller.unwrap_or(ctx.controller)),
-        ..ctx.clone()
-    }
+    let mut c = ctx.clone();
+    c.controller = p;
+    c.resolving_controller = Some(ctx.resolving_controller.unwrap_or(ctx.controller));
+    c
 }
 
 /// Who puts counters, and how (CR 122.6, 122.6a).

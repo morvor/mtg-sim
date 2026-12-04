@@ -172,3 +172,47 @@ fn the_life_lost_this_way_counts_only_the_players_who_lost_life() {
         );
     }
 }
+
+/// GI16 L1 (docs/MUTATION.md, simultaneous.rs): a part that sets the number to the value it
+/// already had still counts. "Draw a card. Each opponent who controls a creature loses 1
+/// life. You gain life equal to the life lost this way.": the draw made the number 1, and
+/// P1 and P2 each lose 1 life, which is 1 again for each of them; the life lost this way is
+/// 2 (CR 608.2c, 119.3), not the 1 left from the draw.
+#[test]
+fn a_part_setting_the_number_to_the_value_it_had_counts() {
+    cr!("608.2c", "119.3");
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P2, "Grizzly Bears");
+    cast_body(&mut t, drain_after_draw(1));
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (22, 19, 19));
+}
+
+/// GI16 L2: with every part setting the number to the value it had, the total was the number
+/// from before the instruction (the draw's 2), not the parts' 2 + 2.
+#[test]
+fn every_part_setting_the_number_to_the_value_it_had_counts() {
+    cr!("608.2c", "119.3");
+    let body = Effect::Seq(vec![
+        draw(2),
+        Effect::ForEachPlayer {
+            who: PlayerRef::EachOpponent,
+            effect: Box::new(Effect::AsPlayer {
+                who: PlayerRef::Iterated,
+                effect: Box::new(Effect::LoseLife {
+                    who: PlayerRef::You,
+                    n: Value::c(2),
+                }),
+            }),
+        },
+        Effect::GainLife {
+            who: PlayerRef::You,
+            n: Value::Prev,
+        },
+    ]);
+    let mut t = TestGame::new(3);
+    cast_body(&mut t, body);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (24, 18, 18));
+}

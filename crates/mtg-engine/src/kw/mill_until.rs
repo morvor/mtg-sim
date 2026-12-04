@@ -98,7 +98,7 @@ impl KeywordRules for MillUntil {
                 }
             }
         }
-        ctx.prev_value = put.len() as i64;
+        ctx.set_prev_value(put.len() as i64);
         ctx.set_var(vars::IT, put);
         true
     }
