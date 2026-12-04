@@ -211,7 +211,6 @@ fn kraven_sees_a_creature_destroyed_by_a_later_mode_as_it_was_before_the_first()
     assert_eq!(t.hand_size(P0), hand - 1, "{}", t.dump_log());
 }
 
-
 /// The same comparison when the creature that stayed leaves in a later batch of the same
 /// events, before triggers are checked: one atomic action destroys Lord of Atlantis and
 /// Grizzly Bears, ends the batch (as an "instead" instruction in the middle of an event
@@ -243,4 +242,53 @@ fn kraven_sees_a_creature_leaving_in_a_later_batch_as_it_was_before_the_first() 
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
     assert_eq!(t.counters(kraven, "+1/+1"), 1);
+}
+
+/// (Review.) A permanent that left in a later batch of the same events is seen, by an ability
+/// looking back at an earlier batch, as it was immediately before that batch, and as the
+/// object that left: with its last known status, still attacking. A custom enchantment,
+/// "Whenever a creature dies, if you control an attacking creature, you gain 1 life.", and
+/// P0's Grizzly Bears attacking: one atomic action destroys P1's Llanowar Elves, ends the batch
+/// (as an "instead" instruction in the middle of an event does), and destroys the Bears.
+/// Immediately before the Elves died P0 controlled the attacking Bears (CR 603.10: "the
+/// appearance of objects immediately prior to the event"), so the ability triggers for the
+/// Elves, and again for the Bears (attacking as they last existed, CR 603.10a); each checks
+/// the "if" again as it resolves (CR 603.4), when P0 controls no attacking creature, and does
+/// nothing. Before the review the Bears, swapped in for the Elves' look-back with their
+/// appearance, were no longer the object that left (live, without their last known
+/// information), so their combat status was read from the combat they had been removed from:
+/// not attacking, and the ability didn't trigger for the Elves.
+#[test]
+fn a_creature_leaving_in_a_later_batch_is_still_attacking_for_the_look_back() {
+    cr!("603.4", "603.10", "603.10a");
+    interp!("lookback-intervening-if-sees-the-board-before");
+    let watcher = crate::basic_effects_common::oracle_card(
+        "Attack Watcher",
+        "Enchantment",
+        "Whenever a creature dies, if you control an attacking creature, you gain 1 life.",
+    );
+    let mut t = TestGame::new(2);
+    t.custom(P0, watcher, mtg_engine::object::Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let elves = t.battlefield(P1, "Llanowar Elves");
+    t.advance_to(P0, Step::PrecombatMain);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, Entity::Player(P1))]),
+    );
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.settle();
+    assert!(t.g.is_attacking(bears));
+    let life = t.life(P0);
+    t.g.atomically(|g| {
+        g.destroy_all(vec![elves], None, false);
+        g.end_event_batch();
+        g.destroy_all(vec![bears], None, false);
+    });
+    t.g.flush_events();
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.life(P0), life);
 }

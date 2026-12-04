@@ -2235,14 +2235,20 @@ batch" limit (commit `5991957f`; tests `tests/cards/triggers_fixes_3.rs`; regist
    that reads other permanents (`lookback_reads::reads_other_permanents`: an aggregate over permanents, a comparison
    with another object, another object's characteristic), and the condition reads it (it was already checked through
    `Game::looking_back_at`). The pool's printed abilities this keeps it for: Kraven the Hunter, and Syr Vondam, Sunstar
-   Exemplar (its "while its power is 4 or greater" is about the leaving permanent itself: no difference). Cost, `mtg-sim
-   --games 200` (games/s, five runs each, the same machine): before 14.3, 14.2, 13.8, 14.9, 15.0; after 15.3, 14.7,
-   14.6, 14.2, 14.7 (no measurable change); `--random-decks --games 200`: 2.5 before, 2.4 after (one run each).
+   Exemplar (its "while its power is 4 or greater" is about the leaving permanent itself: no difference). (The review
+   added a player controlling a number of permanents, devotion, domain and a value picked among objects to the forms
+   read, and stopped counting the event's object as it last existed, `Sel::TriggerLki`, as another object; no card of
+   the pool changes.) Cost, `mtg-sim --games 200` (games/s, five runs each, the same machine): before 14.3, 14.2,
+   13.8, 14.9, 15.0; after 15.3, 14.7, 14.6, 14.2, 14.7 (no measurable change); `--random-decks --games 200`: 2.5
+   before, 2.4 after (one run each).
 3. **The "later batch" limit**: a permanent that left in a later batch of the same events (an "instead" instruction
    in the middle of an event splits it, CR 603.10) is seen, by an ability looking back at an earlier batch, as it was
    immediately before that batch when the appearance is kept (`Game::looking_back_at` swaps it in for every permanent
    of the look-back battlefield; `appearance_before` leaves out those that left in the batch itself, which keep their
-   last known information).
+   last known information). The review (Dec 4) kept such a permanent the object that left (not live, with its last
+   known status, `GameObject::left_battlefield`): swapped in whole, a creature attacking as it left was read as removed
+   from combat, so "if you control an attacking creature" didn't see it (test
+   `a_creature_leaving_in_a_later_batch_is_still_attacking_for_the_look_back`).
 
 Left: an ability that starts to function or wait within the events (after the zone change that would have kept the
 appearance) doesn't have it; a batch's events use the appearance of its first zone change that kept one (both stated

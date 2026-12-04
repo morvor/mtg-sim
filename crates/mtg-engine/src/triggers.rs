@@ -386,11 +386,12 @@ impl Game {
     /// (`Ctx::battlefield_before`: those that left under their old ids, as they last
     /// existed, and not those that entered), and the permanents that stayed are seen as
     /// they looked then (`Game::lookback_appearance`, kept only while a triggered or
-    /// delayed ability that can look back has an intervening "if",
-    /// `Game::lookback_snapshot`): their objects are put back for `f` and restored after it
-    /// (`f` only reads the game). (Those that left in the batch keep their last known
-    /// information, with how they left the battlefield: not replaced; those that left in a
-    /// later batch of the same events are seen as they were before this one.)
+    /// delayed ability that can look back has an intervening "if" or a trigger condition
+    /// reading other permanents, `Game::lookback_snapshot`): their objects are put back for
+    /// `f` and restored after it (`f` only reads the game). (Those that left in the batch
+    /// keep their last known information, with how they left the battlefield: not replaced;
+    /// those that left in a later batch of the same events are seen as they were before
+    /// this one, still as the objects that left, with their last known status.)
     pub(crate) fn looking_back_at<R>(&mut self, ctx: &Ctx, f: impl FnOnce(&Game, &Ctx) -> R) -> R {
         let Some(before) = self.lookback_battlefield.clone() else {
             return f(self, ctx);
@@ -406,8 +407,18 @@ impl Game {
             // their last known information: `appearance_before` leaves them out.)
             for o in app.iter() {
                 let i = o.id.0 as usize;
-                if self.battlefield.contains(&o.id) || before.contains(&o.id) {
+                if self.battlefield.contains(&o.id) {
                     swapped.push(std::mem::replace(&mut self.objects[i], o.clone()));
+                } else if before.contains(&o.id) {
+                    // One that left in a later batch is still the object that left (not
+                    // live), with its last known status: whether it was attacking, blocking,
+                    // enchanted or equipped, what was attached to it (CR 608.2h), which its
+                    // appearance doesn't hold (its combat is the game's, and it was removed
+                    // from combat as it left, CR 506.4).
+                    let mut x = o.clone();
+                    x.next = self.objects[i].next;
+                    x.left_battlefield = self.objects[i].left_battlefield.clone();
+                    swapped.push(std::mem::replace(&mut self.objects[i], x));
                 }
             }
         }
