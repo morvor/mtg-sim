@@ -410,3 +410,38 @@ fn spell_countered_abilities_look_back_in_time() {
     t.resolve_all();
     assert_eq!(t.life(P0), 20);
 }
+
+#[test]
+fn becoming_unattached_from_a_player_isnt_from_a_permanent() {
+    cr!("603.10c", "303.4");
+    // An Aura with "Enchant player" and "Whenever this Aura becomes unattached from a
+    // permanent, you gain 2 life." moves from P1 to P0: it became unattached from a player,
+    // not a permanent, so the ability doesn't trigger (MUTATION.md M2). Destroyed while
+    // enchanting a creature, a creature Aura with the ability does trigger.
+    let def = |name: &str, enchant: &str| {
+        super::r506_common::custom_card(
+            name,
+            "Enchantment — Aura",
+            None,
+            &format!(
+                "Enchant {enchant}\nWhenever {name} becomes unattached from a permanent, you gain 2 life."
+            ),
+        )
+    };
+    let mut t = TestGame::new(2);
+    let curse = t.custom(P0, def("Wandering Hex", "player"), Zone::Battlefield);
+    assert!(t.g.attach(curse, Entity::Player(P1)));
+    t.settle();
+    assert!(t.g.attach(curse, Entity::Player(P0)));
+    t.g.flush_events();
+    t.settle();
+    assert_eq!(t.stack_len(), 0, "{}", t.dump_log());
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let aura = t.custom(P0, def("Parting Hex", "creature"), Zone::Battlefield);
+    assert!(t.g.attach(aura, Entity::Object(bears)));
+    t.settle();
+    t.g.destroy(aura, None);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22, "{}", t.dump_log());
+}

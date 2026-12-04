@@ -2377,8 +2377,9 @@ impl Game {
                     none()
                 }
             }
+            // "Becomes unattached from a permanent": not from a player (MUTATION.md M2).
             (TriggerCond::BecomesUnattached(f), Event::Unattached { obj, from }) => {
-                if self.matches(*obj, f, &ctx) {
+                if from.object().is_some() && self.matches(*obj, f, &ctx) {
                     one(EventInfo {
                         object: from.object(),
                         other: Some(*obj),
@@ -2514,6 +2515,10 @@ impl Game {
                 if cause_ok && self.matches(*s, source, &ctx) {
                     one(EventInfo {
                         object: info.object,
+                        // The creature that died as it last existed (its controller then
+                        // decides whether the event is within a range of influence, CR
+                        // 801.7; MUTATION.md M1).
+                        lki: info.lki,
                         spell: Some(*ability),
                         player: Some(self.obj(*ability).controller),
                         ..Default::default()

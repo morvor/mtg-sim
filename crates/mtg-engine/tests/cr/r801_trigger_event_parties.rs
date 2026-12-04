@@ -400,3 +400,57 @@ fn a_crime_committed_outside_range_doesnt_trigger_patrolling_peacemaker() {
         assert_eq!(peacemakers, triggers as usize, "{criminal}");
     }
 }
+
+#[test]
+fn a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed() {
+    cr!("801.7", "603.3b", "603.10a");
+    // Range 1 at a table of five: P1 is within P0's range, P2 isn't. P1 controls a Grizzly
+    // Bears P2 owns, and it dies: the card in the graveyard is P2's, but the creature that
+    // died was P1's (its last known information), within P0's range. P1's "whenever a
+    // creature dies" ability triggers, and so does P0's "whenever a creature dying causes
+    // a triggered ability to trigger" (MUTATION.md M1).
+    use super::r600_common::{gain, trig, CB};
+    let mut t = ranged(5, 1);
+    let watcher = CB::new("Dying Watcher")
+        .creature(1, 1)
+        .ability(trig(
+            TriggerCond::AbilityTriggered {
+                cause: Box::new(TriggerCond::Dies(Filter::creature())),
+                source: Filter::Any,
+            },
+            Body::effect(gain(4)),
+        ))
+        .build();
+    t.custom(P0, watcher, Zone::Battlefield);
+    let mourner = custom_card(
+        "Mourner",
+        "Creature — Human",
+        Some((1, 1)),
+        "Whenever a creature dies, you gain 1 life.",
+    );
+    t.custom(P1, mourner, Zone::Battlefield);
+    let bears = bear(&mut t, P2);
+    run_effect(
+        &mut t,
+        P1,
+        None,
+        Effect::GainControl {
+            what: Sel::Target(0),
+            who: PlayerRef::You,
+            duration: Duration::Permanent,
+        },
+        &[Entity::Object(bears)],
+    );
+    assert_eq!(t.obj_now(bears).controller, P1);
+    t.g.move_object(
+        bears,
+        Zone::Graveyard(P2),
+        events::MoveCause::Effect,
+        Some(P1),
+    )
+    .unwrap();
+    t.g.flush_events();
+    t.settle();
+    t.resolve_all();
+    assert_eq!((t.life(P1), t.life(P0)), (21, 24), "{}", t.dump_log());
+}
