@@ -1,4 +1,5 @@
-//! Tawnos's Coffin (hand-written, `src/cards/tawnos_coffin.rs`): it exiles a creature and
+//! Tawnos's Coffin (compiled: `oracle/patterns/exile_with_auras_noted_counters.rs`,
+//! `kw/noted_counters.rs`): it exiles a creature and
 //! its Auras, noting the creature's counters; when the Coffin leaves the battlefield or
 //! becomes untapped, the card returns tapped with those counters, and then its Auras
 //! return attached to it.
@@ -11,7 +12,8 @@ use mtg_engine::*;
 fn coffin_exiles(t: &mut TestGame, target: ObjectId) -> ObjectId {
     let coffin = t.battlefield(P0, "Tawnos's Coffin");
     t.lands(P0, "Swamp", 3);
-    t.activate(P0, coffin, 0, &[Entity::Object(target)]).unwrap();
+    t.activate(P0, coffin, 0, &[Entity::Object(target)])
+        .unwrap();
     t.resolve_all();
     coffin
 }
@@ -20,7 +22,10 @@ fn coffin_exiles(t: &mut TestGame, target: ObjectId) -> ObjectId {
 fn the_creature_returns_tapped_with_its_counters_and_its_auras() {
     cr!("607.2e", "603.7b", "303.4f");
     ruling!("Tawnos's Coffin", "The creature returns to the battlefield tapped. It does not return to the battlefield and then tap afterwards.");
-    ruling!("Tawnos's Coffin", "the exiled card will suffer from summoning sickness upon its return");
+    ruling!(
+        "Tawnos's Coffin",
+        "the exiled card will suffer from summoning sickness upon its return"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -102,7 +107,10 @@ fn a_token_ceases_to_exist_and_its_auras_stay_exiled() {
 #[test]
 fn if_the_coffin_leaves_before_the_ability_resolves_the_creature_stays_exiled() {
     cr!("603.7a");
-    ruling!("Tawnos's Coffin", "If Tawnos’s Coffin leaves the battlefield before its ability has resolved");
+    ruling!(
+        "Tawnos's Coffin",
+        "If Tawnos’s Coffin leaves the battlefield before its ability has resolved"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P1, "Grizzly Bears");

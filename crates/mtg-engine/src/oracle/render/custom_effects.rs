@@ -43,6 +43,19 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_effect_more(&mut self, name: &str) -> Option<String> {
+        // Illusionary Mask (`kw/face_down_cast.rs`).
+        if crate::kw::face_down_cast::cast_var(name).is_some() {
+            return Some(
+                "you may cast that card face down as a 2/2 creature spell without paying its mana cost"
+                    .into(),
+            );
+        }
+        if name == crate::kw::face_down_cast::TURNS_UP_INSTEAD {
+            return Some(
+                "if the creature that spell becomes as it resolves has not been turned face up and would assign or deal damage, be dealt damage, or become tapped, instead it's turned face up and assigns or deals damage, is dealt damage, or becomes tapped"
+                    .into(),
+            );
+        }
         // Tawnos's Coffin (`kw/noted_counters.rs`): the variable holds "that creature".
         if crate::kw::noted_counters::note_var(name).is_some() {
             return Some("note the number and kind of counters that were on that creature".into());

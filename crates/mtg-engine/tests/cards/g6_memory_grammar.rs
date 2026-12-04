@@ -173,3 +173,25 @@ fn a_spell_exiled_with_counters_put_back_as_a_copy() {
     )
     .is_err());
 }
+
+/// "{X}: You may choose a creature card in your hand whose mana cost could be paid by some
+/// amount of, or all of, the mana you spent on {X}. If you do, you may cast that card face
+/// down as a 2/2 creature spell without paying its mana cost. If the creature that spell
+/// becomes ... instead it's turned face up and ..." (Illusionary Mask's constructs): with
+/// another activation restriction; "the mana you spent on {X}" needs the cost {X}.
+#[test]
+fn a_creature_card_cast_face_down_for_the_mana_spent_on_x() {
+    cr!("708.4", "614.1a");
+    let body = "You may choose a creature card in your hand whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}. If you do, you may cast that card face down as a 2/2 creature spell without paying its mana cost. If the creature that spell becomes as it resolves has not been turned face up and would assign or deal damage, be dealt damage, or become tapped, instead it's turned face up and assigns or deals damage, is dealt damage, or becomes tapped.";
+    let a = compile(
+        &format!("{{X}}: {body} Activate only once each turn."),
+        "Artifact",
+    )
+    .expect("compiles");
+    let s = format!("{a:?}");
+    assert!(
+        s.contains("face down as a 2/2") && s.contains("max_per_turn: Some(1)"),
+        "{s}"
+    );
+    assert!(compile(&format!("{{2}}: {body}"), "Artifact").is_err());
+}
