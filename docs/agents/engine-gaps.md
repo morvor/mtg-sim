@@ -2239,7 +2239,7 @@ batch" limit (commit `5991957f`; tests `tests/cards/triggers_fixes_3.rs`; regist
    added a player controlling a number of permanents, devotion, domain and a value picked among objects to the forms
    read, and stopped counting the event's object as it last existed, `Sel::TriggerLki`, as another object; no card of
    the pool changes.) Cost, `mtg-sim --games 200` (games/s, five runs each, the same machine): before 14.3, 14.2,
-   13.8, 14.9, 15.0; after 15.3, 14.7, 14.6, 14.2, 14.7 (no measurable change); `--random-decks --games 200`: 2.5
+   13.8, 14.9, 15.0; after 15.3, 14.7, 14.6, 14.2, 14.7 (no measurable change); after the review's fix, interleaved with the before binary later on a slower machine: before 12.4, 13.4, 12.6, after 11.9, 12.4, 12.1, at most about 5%, within the runs' spread); `--random-decks --games 200`: 2.5
    before, 2.4 after (one run each).
 3. **The "later batch" limit**: a permanent that left in a later batch of the same events (an "instead" instruction
    in the middle of an event splits it, CR 603.10) is seen, by an ability looking back at an earlier batch, as it was
