@@ -323,16 +323,14 @@ impl Game {
             }
         }
         // The permanents that stayed are seen as they looked then: their objects are put
-        // back for the check and restored after it (the check only reads the game).
+        // back for the check and restored after it (the check only reads the game). (Those
+        // that left keep their last known information under their old ids, with how they
+        // left the battlefield: not replaced.)
         let mut swapped: Vec<crate::object::GameObject> = Vec::new();
         if let Some(app) = self.lookback_appearance.clone() {
             for o in app.iter() {
                 let i = o.id.0 as usize;
-                if self
-                    .objects
-                    .get(i)
-                    .is_some_and(|now| now.zone == Zone::Battlefield)
-                {
+                if self.battlefield.contains(&o.id) {
                     swapped.push(std::mem::replace(&mut self.objects[i], o.clone()));
                 }
             }

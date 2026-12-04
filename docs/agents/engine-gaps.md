@@ -2020,9 +2020,13 @@ commit is in docs/agents/yield.tsv).
    "if" of "When [referent] [event] (this turn), if [condition], [effect]" in the trigger condition as well as the body
    (as `lose_control_trigger` and `with_intervening_if` already did), and a delayed ability that looks back checks it
    against the game immediately before the event (`delayed_intervening`). The pool's delayed "When ..., if ..." texts
-   were searched: Fight for the Throne is the only one the fold changes (Stolen Uniform already had it; Vigorous
-   Charge's "if this spell was kicked" is on a "one or more" batch, left in the body, and can't change; Xira, the
-   Golden Sting and Yume, Chronicler of Valor aren't supported). None of these cards has rulings. Tests
+   were searched: the fold changes Fight for the Throne (no rulings) and Xira, the Golden Sting ("When that creature
+   dies, if it has an egg counter on it, ...", checked against the creature as it last existed; its one ruling,
+   2022-09-09, "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no
+   longer on the battlefield when that creature dies.", is unaffected and still passes). Stolen Uniform already had
+   it; Vigorous Charge's "if this spell was kicked" is on a "one or more" batch, stays in the body, and can't change;
+   Yume, Chronicler of Valor isn't supported. The Oracle renderer renders such a trigger from its bare condition
+   (`intervening_bare` in `oracle/render/effects.rs`), so Xira keeps round-tripping. Tests
    `fight_for_the_throne_checks_its_commander_as_the_creature_dies`,
    `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`.
 3. **Keyword reflexive triggers stamped** (`f11f4aae`; CR 603.12, 611.2b): exert's and enlist's "When you do",

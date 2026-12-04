@@ -3766,6 +3766,16 @@ impl Renderer<'_> {
                 if let Some(s) = self.next_step_if(trigger, body, *once) {
                     return s;
                 }
+                // "When that creature dies, if it has an egg counter on it, ...": an
+                // intervening "if" is in the trigger condition and the body (CR 603.4); the
+                // body says it.
+                if let Some(bare) = intervening_bare(trigger, body) {
+                    return self.effect_inner(&Effect::DelayedTrigger {
+                        trigger: bare,
+                        body: body.clone(),
+                        once: *once,
+                    });
+                }
                 // A one-shot delayed trigger at a step: "at the beginning of the next end
                 // step" (CR 603.7).
                 let delay = if *once { self.delay_text(trigger) } else { None };
@@ -10987,5 +10997,25 @@ fn for_each_opponent(e: &Effect) -> bool {
                 })
         }
         other => each(other),
+    }
+}
+
+/// A delayed triggered ability's trigger condition without its intervening "if" (a
+/// `Where` condition, also under "this turn", that the whole body checks again: "if
+/// [condition], [effect]"), when it has one.
+fn intervening_bare(t: &TriggerCond, body: &Body) -> Option<TriggerCond> {
+    match t {
+        TriggerCond::Where { trigger, cond } => match &body.effect {
+            Effect::If {
+                cond: c, otherwise, ..
+            } if matches!(**otherwise, Effect::Noop) && format!("{c:?}") == format!("{cond:?}") => {
+                Some((**trigger).clone())
+            }
+            _ => None,
+        },
+        TriggerCond::ThisTurn(inner) => {
+            intervening_bare(inner, body).map(|t| TriggerCond::ThisTurn(Box::new(t)))
+        }
+        _ => None,
     }
 }
