@@ -110,3 +110,44 @@ fn noted_counters_and_the_other_exiled_cards_returned_attached() {
     )
     .is_err());
 }
+
+/// "that creature's controller chooses a creature that ~ could enchant. If they do, return
+/// ~ ... attached to that creature. If the player doesn't, return ~ ... as a non-Aura
+/// enchantment. It loses "enchant creature" and gains "..."" (Takklemaggot's construct),
+/// with another quoted ability about "that player" (fixed as the Aura returns,
+/// `granted_captures::CAPTURED_PLAYER`).
+#[test]
+fn an_aura_returns_attached_to_a_chosen_creature_or_as_a_non_aura_enchantment() {
+    cr!("303.4f", "611.2e", "608.2h");
+    let text = "Enchant creature\nWhen enchanted creature is put into a graveyard, that creature's controller chooses a creature that ~ could enchant. If they do, return ~ to the battlefield under your control attached to that creature. If the player doesn't, return ~ to the battlefield under your control as a non-Aura enchantment. It loses \"enchant creature\" and gains \"At the beginning of that player's upkeep, that player loses 1 life.\"";
+    compile(text, "Enchantment — Aura").expect("compiles");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let aura = enter(
+        &mut t,
+        P0,
+        custom("Neutral Leech", "Enchantment — Aura", None, text),
+    );
+    t.g.attach(aura, Entity::Object(bears));
+    t.g.destroy(bears, None);
+    t.settle();
+    t.resolve_all();
+    let back = t.named_on_battlefield("Neutral Leech");
+    assert_eq!(back.len(), 1);
+    let o = t.obj_now(back[0]);
+    assert_eq!(o.controller, P0);
+    assert!(o.attached_to.is_none() && !o.chars.has_subtype("Aura"));
+    // P1 (the dead creature's controller) loses life at the beginning of their upkeep;
+    // the Aura's controller doesn't at theirs.
+    t.advance_to(P1, Step::Draw);
+    assert_eq!(t.life(P1), 19);
+    t.advance_to(P0, Step::Draw);
+    assert_eq!((t.life(P0), t.life(P1)), (20, 19));
+    // The quoted ability may refer only to "that player": its "you" would be read as them.
+    assert!(compile(
+        "Enchant creature\nWhen enchanted creature dies, that creature's controller chooses a creature that ~ could enchant. If they do, return ~ to the battlefield under your control attached to that creature. If the player doesn't, return ~ to the battlefield under your control as a non-Aura enchantment. It loses \"enchant creature\" and gains \"At the beginning of that player's upkeep, you draw a card and that player loses 1 life.\"",
+        "Enchantment — Aura",
+    )
+    .is_err());
+}

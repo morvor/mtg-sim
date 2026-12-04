@@ -12,6 +12,7 @@
 
 mod ability_cost_terms;
 mod activation_triggers;
+mod aura_returns;
 mod behold_terms;
 mod block_pairs;
 mod cast_from_among;

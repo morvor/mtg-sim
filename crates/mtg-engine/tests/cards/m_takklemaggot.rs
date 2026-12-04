@@ -1,10 +1,11 @@
-//! Takklemaggot (hand-written, `src/cards/takklemaggot.rs`): when the enchanted creature
-//! dies, its controller chooses a creature for it to enchant; with none, it returns as a
-//! non-Aura enchantment that damages that player each upkeep.
+//! Takklemaggot (compiled: `oracle/patterns/return_aura_chosen_host_or_non_aura.rs`): when
+//! the enchanted creature dies, its controller chooses a creature for it to enchant; with
+//! none, it returns as a non-Aura enchantment that damages that player each upkeep.
 
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::object::Zone;
 use mtg_engine::*;
 
 fn takk_now(t: &TestGame) -> ObjectId {
@@ -23,7 +24,10 @@ fn kill(t: &mut TestGame, creature: ObjectId) {
 #[test]
 fn it_returns_attached_to_a_creature_its_controller_chooses() {
     cr!("303.4f");
-    ruling!("Takklemaggot", "The player who controlled the creature that went to the graveyard");
+    ruling!(
+        "Takklemaggot",
+        "The player who controlled the creature that went to the graveyard"
+    );
     ruling!("Takklemaggot", "The player who controlled it when it left the battlefield is the same player that controls it");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -44,7 +48,10 @@ fn it_returns_attached_to_a_creature_its_controller_chooses() {
 #[test]
 fn with_no_creature_it_returns_as_a_non_aura_enchantment_that_damages_that_player() {
     cr!("303.4i");
-    ruling!("Takklemaggot", "Takklemaggot returns to the battlefield as a non-Aura enchantment");
+    ruling!(
+        "Takklemaggot",
+        "Takklemaggot returns to the battlefield as a non-Aura enchantment"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -107,4 +114,53 @@ fn it_returns_only_if_still_in_the_graveyard() {
     t.resolve_all();
     assert!(t.named_on_battlefield("Takklemaggot").is_empty());
     assert!(t.in_exile("Takklemaggot"));
+}
+
+#[test]
+fn the_choice_doesnt_target_but_must_be_a_creature_it_could_enchant() {
+    cr!("303.4f", "702.16b", "702.18a");
+    ruling!("Takklemaggot", "The ability doesn't target a creature, so a creature with shroud, for example, can be chosen. However, only a creature that can be legally enchanted by Takklemaggot can be chosen");
+    ruling!(
+        "Takklemaggot",
+        "If the player can choose a creature, they must do so, no matter who controls it."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    // Protection from black: Takklemaggot can't enchant it.
+    let knight = t.battlefield(P1, "White Knight");
+    // Shroud: it can't be targeted, but it can be chosen.
+    let swallower = t.battlefield(P0, "Simic Sky Swallower");
+    let takk = t.battlefield(P0, "Takklemaggot");
+    t.g.attach(takk, Entity::Object(bears));
+    // P1 asks for the Knight (not a legal choice) and gets the only creature that is one,
+    // their opponent's.
+    t.answer_choose(P1, &[Entity::Object(knight)]);
+    kill(&mut t, bears);
+    let now = takk_now(&t);
+    assert_eq!(t.obj_now(now).attached_to, Some(Entity::Object(swallower)));
+    assert_eq!(t.obj_now(now).controller, P0);
+}
+
+#[test]
+fn with_only_creatures_it_cant_enchant_it_returns_as_a_non_aura_enchantment() {
+    cr!("303.4f", "702.16b", "611.2e");
+    ruling!("Takklemaggot", "If the player can't choose a creature, Takklemaggot returns to the battlefield as a non-Aura enchantment, and that player is the player that Takklemaggot will deal damage to.");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let knight = t.battlefield(P1, "White Knight");
+    let takk = t.battlefield(P0, "Takklemaggot");
+    t.g.attach(takk, Entity::Object(bears));
+    kill(&mut t, bears);
+    let now = takk_now(&t);
+    let o = t.obj_now(now);
+    assert_eq!(o.attached_to, None);
+    assert!(!o.chars.has_subtype("Aura"));
+    assert!(!o.chars.keywords().any(|k| k.kind == KeywordKind::Enchant));
+    assert!(t.on_battlefield(knight));
+    // That player (the creature's controller, not Takklemaggot's) is dealt the damage.
+    t.advance_to(P1, Step::Draw);
+    assert_eq!(t.life(P1), 19);
+    assert_eq!(t.life(P0), 20);
 }

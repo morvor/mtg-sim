@@ -1596,6 +1596,9 @@ pub enum PlayerRel {
     /// The players stored in a variable: "that player" captured when a delayed triggered
     /// ability was created ("at the beginning of that player's next end step", CR 603.7c).
     Var(Var),
+    /// One player, fixed as the effect that granted the ability was created ("gains "At
+    /// the beginning of that player's upkeep, ..."", Takklemaggot; `granted_captures.rs`).
+    Player(PlayerId),
 }
 
 /// The four kinds of stickers (CR 123.1).

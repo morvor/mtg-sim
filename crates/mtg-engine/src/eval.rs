@@ -327,6 +327,7 @@ impl Game {
                 .vars
                 .get(&v)
                 .is_some_and(|e| e.contains(&Entity::Player(p))),
+            PlayerRel::Player(q) => p == q,
         }
     }
 
