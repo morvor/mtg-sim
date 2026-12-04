@@ -161,12 +161,19 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         return;
     }
     let groups = instructions(body);
+    // CR 732.6: "That player may pay {1}. If that player doesn't, ..." (Tidal Flats), as
+    // for a sequence of instructions (`shortcuts::unless_follows`).
+    let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
     for (i, group) in groups.iter().enumerate() {
         if i > 0 {
             // The previous instruction is done (CR 608.2c, 608.2e).
             g.action_boundary();
             g.check_state_triggers();
         }
+        let next = groups
+            .get(i + 1)
+            .and_then(|n| n.pre.first().or(n.action.as_ref()));
+        crate::shortcuts::mark_unless(ctx, next, outer);
         // One instruction, one event.
         g.end_event_batch();
         g.batch_hold += 1;
@@ -180,6 +187,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             break;
         }
     }
+    crate::shortcuts::restore_unless_mark(ctx, outer);
     frames.finish(ctx);
 }
 
@@ -1292,9 +1300,11 @@ fn plan(
         Effect::PayOptional {
             who,
             cost,
+            then,
             otherwise,
-            ..
         } if plannable(g, e, ctx, p) => {
+            // CR 732.6: whether a decline is declining the [B] of "[A] unless [B]".
+            let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
             if let (Some(q), Some(part)) = (g.eval_player(who, ctx), choice_cost(cost)) {
                 // "You" in the cost is the player who pays it ("for each opponent, you
                 // create ... unless that player sacrifices a creature"), and paying it is
@@ -1318,7 +1328,7 @@ fn plan(
                     Some(cands) => plan_choice_cost(g, q, part, cands, &payer),
                     None => {
                         // CR 732.6: declining the [B] of "[A] unless [B]".
-                        if can {
+                        if can && unless {
                             crate::shortcuts::declined_unless(g);
                         }
                         token_plan(g, otherwise, ctx)
@@ -1352,7 +1362,7 @@ fn plan(
                 Plan::PayLife { player: q, cost }
             } else {
                 // CR 732.6: declining the [B] of "[A] unless [B]".
-                if can {
+                if can && unless {
                     crate::shortcuts::declined_unless(g);
                 }
                 token_plan(g, otherwise, ctx).unwrap_or_else(|| plan(g, otherwise, ctx, p, earlier))

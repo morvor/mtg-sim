@@ -215,10 +215,13 @@ fn excavator_grants_landwalk_of_each_type_of_a_multi_typed_basic_land() {
 /// A basic land that is also a creature with a creature type (a Forest enchanted by Living
 /// Terrain, a Treefolk) gives landwalk of its land types only: forestwalk, not
 /// "treefolkwalk", so a defending player whose only land is an Island Treefolk (also
-/// enchanted by Living Terrain) can block.
+/// enchanted by Living Terrain) can block. (Excavator's ruling that a basic land with
+/// several subtypes gives landwalk of "all those types" is about its land types: the
+/// Oracle text says "each of the land types", and a landwalk names a land type (CR
+/// 702.14a), which Treefolk, a creature type, isn't.)
 #[test]
 fn excavator_grants_landwalk_of_the_land_types_only() {
-    cr!("702.14a", "702.14c", "205.3i", "608.2h");
+    cr!("702.14a", "702.14c", "205.3i");
     supported("Living Terrain");
     let mut t = TestGame::new(2);
     let ex = t.battlefield(P0, "Excavator");

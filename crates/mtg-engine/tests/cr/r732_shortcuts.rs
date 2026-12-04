@@ -1,6 +1,7 @@
 //! CR 732: taking shortcuts, and loops.
 
 use crate::r506_common::custom_card;
+use crate::r601_audit_common::supported;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::Decision;
 use mtg_engine::object::{CastMethod, Zone};
@@ -312,6 +313,77 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
     // P1 stopped tapping the Bears.
     assert!(!t.g.obj(bears).tapped);
     assert!(t.g.actions_taken < 300);
+}
+
+/// Declining "you may pay 2 life. If you do, draw a card" (Erebos, Bleak-Hearted, which
+/// compiles to a payment that does nothing either way followed by "if you do") isn't
+/// declining the [B] of "[A] unless [B]" (732.6): paying is an optional action, and a loop
+/// in which it's declined each time around isn't a draw. (Erebos isn't a creature here,
+/// its devotion being 1; its ability triggers all the same, or the loop would be one of
+/// mandatory actions and a draw.)
+#[test]
+fn a_loop_with_a_declined_if_you_do_payment_isnt_a_draw() {
+    cr!("104.4b");
+    ruling!(
+        "Erebos, Bleak-Hearted",
+        "The abilities of Gods function as long as"
+    );
+    interp!("mandatory-loop-detection");
+    supported("Erebos, Bleak-Hearted");
+    let mut t = TestGame::new(2);
+    // P1's turn: P1's trigger goes on the stack first and P0's on top of it (APNAP), so
+    // Erebos's resolves before the Husk returns, the same way each time around (neither
+    // player has two triggers to order).
+    t.set_step(P1, Step::PrecombatMain);
+    let e = custom_card(
+        "Endless Return",
+        "Enchantment",
+        None,
+        "Whenever a creature dies, return that card to the battlefield under its owner's control.",
+    );
+    t.custom(P1, e, Zone::Battlefield);
+    let erebos = t.battlefield(P0, "Erebos, Bleak-Hearted");
+    let z = custom_card("Hollow Husk", "Creature — Construct", Some((0, 0)), "");
+    let husk = t.custom(P0, z, Zone::Graveyard(P0));
+    t.g.move_object(
+        husk,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
+    assert!(!t.obj_now(erebos).chars.is(CardType::Creature));
+    t.g.run_until(1500, |g| g.is_over());
+    assert_eq!(
+        t.g.result, None,
+        "no draw: the loop contains an optional action"
+    );
+    assert_eq!(t.life(P0), 20, "P0 declined to pay each time");
+    assert!(
+        t.g.actions_taken > 500,
+        "the loop went on past where a mandatory one ends"
+    );
+}
+
+/// "You may pay {1}. If you don't, [A]" is read as "[A] unless you pay {1}" (732.6): a
+/// loop in which the payment is declined each time around continues as though [A] were
+/// mandatory, and the game is a draw. Also when the text names who may pay ("its owner
+/// may pay {1}. If that player doesn't, ...", the form of Mind Whip and Tidal Flats).
+#[test]
+fn a_loop_with_a_declined_if_you_dont_payment_is_a_draw() {
+    cr!("732.6");
+    interp!("if-you-dont-pay-as-unless-in-loops");
+    for text in [
+        "Whenever a creature dies, you may pay {1}. If you don't, return that card to the battlefield under its owner's control.",
+        "Whenever a creature dies, its owner may pay {1}. If that player doesn't, return that card to the battlefield under its owner's control.",
+    ] {
+        let mut t = TestGame::new(2);
+        loop_game(&mut t, text);
+        // P0 could pay {1} each time, but declines.
+        t.lands(P0, "Wastes", 3);
+        t.g.run_until(4000, |g| g.is_over());
+        assert_eq!(t.g.result, Some(GameResult::Draw), "{text}");
+        assert!(t.g.actions_taken < 500, "recognized quickly: {text}");
+    }
 }
 
 #[test]

@@ -293,14 +293,31 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   compiled text (no card in scope has the wording). Three equivalent: `2566:31` ("that
   combat" is recorded only for one added combat phase, the only form with a referent),
   `2672:26` (a skipped `trigger_order` number changes no order) and `4658:20` (October's
-  `3407:20`: the controller as its own performer). No engine bug; found, not fixed (no card in
-  scope reaches them): L1, a restriction's game-information amount ("the number of cards in
-  your hand", "this creature's power") isn't fixed as the effect begins (CR 608.2h,
-  `lock_filter_amounts`); L2, declining "you may pay {1}. If you do, ..." counts as declining
-  an "unless" in the loop detection (CR 732.6; whether "If you don't, [A]" is an "unless" is
-  the user's call). `scripts/mutants.sh`: `RESUME=1` of an interrupted sample now tests the
-  sample's untested mutants by name (with `--iterate`/`-E` cargo-mutants shifted the
-  round-robin shard to 47 other mutants). Report: docs/MUTATION.md, "resolve.rs (fresh
-  sample)".
+  `3407:20`: the controller as its own performer). The implementer found no engine bug, and
+  left two latent problems it judged no card in scope reaches: L1, a restriction's
+  game-information amount ("the number of cards in your hand", "this creature's power") isn't
+  fixed as the effect begins (CR 608.2h, `lock_filter_amounts`); L2, declining "you may pay
+  [B]. If you do, ..." counts as declining an "unless" in the loop detection (CR 732.6;
+  whether "If you don't, [A]" is an "unless" is the user's call). `scripts/mutants.sh`:
+  `RESUME=1` of an interrupted sample now tests the sample's untested mutants by name (with
+  `--iterate`/`-E` cargo-mutants shifted the round-robin shard to 47 other mutants). Report:
+  docs/MUTATION.md, "resolve.rs (fresh sample)". Review (the landing commit): the 8 kills
+  re-applied one at a time (each test fails with its mutant, for its stated reason); the
+  three equivalences confirmed over the 32,079 cards in scope (the reasons of `2566:31` and
+  `2672:26` and four pool counts corrected); L1 unreached; L2 reached by 178 cards in scope
+  (Erebos, Bleak-Hearted's "you may pay 2 life. If you do, draw a card", whose compiled
+  payment does nothing of its own; the report's example compiles otherwise). Two engine
+  bugs, fixed with regression tests that fail before the fixes: R1 (CR 400.7) Captain Marvel,
+  Apex Avenger or Bold Plagiarist gone before its ability resolved still got the counters (a
+  debug-build panic; `kw/counter_groups.rs`); R2 (CR 104.4b, 732.6; L2) a declined "you may
+  pay [B]. If you do, [C]" counted as an "unless" decline, so a loop with Erebos's ability
+  declined each time around was a draw (`shortcuts::is_unless_payment`, the next instruction
+  marked by `Effect::Seq` and the frames' `run`). Provisional register entry
+  `if-you-dont-pay-as-unless-in-loops` (the engine's reading of the 69 cards with "If you
+  don't" payments, now stated in code). Test errors (3): the Excavator test's 608.2h
+  citation (not exercised); the `1008:43` and `1090:39` tests checked one of the two outcomes
+  their names state. Latent, not fixed: a payment that does something itself and has an
+  alternative (Rhystic Lightning, Imprison) is still an optional action; none can be in a
+  loop of mandatory actions.
 - Next: the remaining fresh samples (`SAMPLE_SHARD=1`): actions, layers, casting, combat and
   `multiplayer/range.rs`.

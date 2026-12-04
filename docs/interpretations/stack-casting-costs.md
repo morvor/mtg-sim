@@ -170,7 +170,7 @@ index: `docs/INTERPRETATIONS.md`.
 - Why: Removing zero counters removes nothing; the outcome for Tetravus is identical either way.
 - Affects: Tetravus.
 - Code: `crates/mtg-engine/src/oracle/patterns/set_results.rs` (`if_you_do_that_many_removed`).
-- Tests: `tests/cards/c5_costs_sets.rs` (`tetravus_turns_the_counters_removed_into_tetravites`).
+- Tests: `tests/cards/c5_costs_sets.rs` (`tetravus_turns_the_counters_removed_into_tetravites`); `tests/cr/r608_002c_if_you_do_after_counters.rs` (`if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed`: "you may remove up to two +1/+1 counters ... If you do", a custom card, with two removed and with none).
 
 ## may-gain-control-if-you-do-follows-the-choice: "You may gain control of [a permanent]. If you do, ..." follows the choice, even when the player gaining control already controls it
 - Kind: interpretation

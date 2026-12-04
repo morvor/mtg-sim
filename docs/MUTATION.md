@@ -3575,8 +3575,9 @@ test). 37 caught, 11 missed, no timeout, 4 unviable: kill rate **77.1%** (37/48)
 `19b61d96`; the re-run (`RERUN=1 REV=19b61d96 scripts/mutants.sh resolve`, 2026-12-04 13:46 to 14:36 UTC)
 found all 11 survivors at their lines, caught the 8 killed below and missed `2566:31`,
 `2672:26` and `4658:20` again, as triaged. After: **93.8%** (45/48), the three survivors left
-equivalent. No engine bug was found; two latent problems no card in scope reaches are
-recorded below (not fixed).
+equivalent. The implementer found no engine bug and recorded two latent problems (L1, L2
+below); the review found L2 reachable by 178 cards in scope and fixed it, with a second
+engine bug next to `1090:39` (R1, R2 in the review below).
 Line numbers below are the run's (`d4ef10b4`).
 
 A note on the run: a `RESUME=1` started by mistake while the run was still testing its
@@ -3611,8 +3612,10 @@ names and tests those without an outcome one by one (`SAMPLE_SHARD=1 RESUME=1 RE
   `putting_counters_on_several_creatures_triggers_when_you_do_once`
   (`tests/cr/r608_002c_if_you_do_after_counters.rs`: a custom "When this creature enters,
   put a +1/+1 counter on each creature you control. When you do, you gain 1 life." with two
-  other creatures: 1 life, the mutant 3). The pool's 27 "counter ... When you do" texts all put
-  counters on one object.
+  other creatures: 1 life, the mutant 3). Compiling the pool, the 9 cards whose "put ...
+  counters" comes right before "When you do" (Craig Boone, Etched Slith, Red Hulk, ...) put
+  them on one object, the permanent itself or one target (corrected by the review; the
+  report said the pool's 27 "counter ... When you do" texts).
 - `resolve.rs:1008:43: replace > with < in Game::exec_effect` (`RemoveCountersUpTo`'s "did
   it": some counter removed): **(b) missing test**. With `<` "you may remove up to two
   counters ... If you do, ..." never did. No card in scope reads it: Tetravus ("If you do,
@@ -3646,17 +3649,23 @@ names and tests those without an outcome one by one (`SAMPLE_SHARD=1 RESUME=1 RE
   which combat phase "that combat" is only when it added exactly one turn part list starting
   with a combat phase): **(a) equivalent**. The recorded number is read only by an instruction
   waiting for "that combat" (`NextTurnPart::AddedCombatPhase`, `next_turn::schedule`), and the
-  number is cleared before each `AddTurnParts`. Every text in the pool with "that combat"
-  (Bumi, Unleashed; Illusionist's Gambit; Last Night Together; Moraug, Fury of Akoum; Swinging
-  Ship; Throat Wolf; World at War) adds one combat phase first (Swinging Ship and World at War
-  through `added_combat_phases::after_nth`, not this arm); with several added phases or none
-  first "that combat" has no referent, so nothing reads the number the mutant records.
+  number is cleared before each `AddTurnParts`. Every text in scope with "that combat" for an
+  added combat phase (Bumi, Unleashed; Illusionist's Gambit; Last Night Together; Moraug,
+  Fury of Akoum; Swinging Ship; World at War) adds one combat phase first (Swinging Ship and
+  World at War through `added_combat_phases::after_nth`, not this arm); with several added
+  phases or none first "that combat" has no referent, so nothing reads the number the mutant
+  records. (Throat Wolf, listed here before the review, is legal in no format; Noctis, Heir
+  Apparent's "that combat" is the combat it returns attacking in.)
 - `resolve.rs:2672:26: replace > with >= in Game::exec_effect` (a reflexive ability
   triggering several times takes a new `trigger_order` for each time after the first):
   **(a) equivalent**. The mutant increments it once more, before the first pending trigger
   as well; `trigger_order` is used only to sort pending triggers (`triggers.rs`,
-  `mine.sort_by_key(|t| t.order)`) and every other source of it reads the current value
-  after incrementing, so a skipped number changes no order.
+  `mine.sort_by_key(|t| t.order)`), and the extra increment shifts the number of the
+  reflexive ability and of every trigger created after it by the same one: earlier triggers
+  stay before it, later ones after it, and radiation's trigger (`counter_rules.rs`, which
+  reads the number before incrementing it) ties with the same trigger either way, so no order
+  changes (the reason corrected by the review: not every source reads it after
+  incrementing).
 - `resolve.rs:3411:66: replace && with || in Game::fix_mods` (Excavator's "landwalk of each
   of the land types of the sacrificed land": its subtypes that are land types, once each):
   **(b) missing test**. With `||` every subtype of the sacrificed land gave a landwalk: a basic
@@ -3696,12 +3705,14 @@ names and tests those without an outcome one by one (`SAMPLE_SHARD=1 RESUME=1 RE
   stays the same, `resolving_controller` becomes `Some(controller)`, which every reader takes
   as `unwrap_or(controller)` (`event_causes`, the frames of `simultaneous.rs`, the payer
   context of `casting.rs`, `delayed_controller` again), and the helpers that read a body's
-  structure see through `AsPlayer`. A departed controller's delayed triggers are removed
+  structure see through `AsPlayer` or read it unwrapped (`is_triggered_mana_ability` reads
+  a delayed ability's body before `delayed_pending` wraps it; a reflexive ability is never a
+  mana ability). A departed controller's delayed triggers are removed
   (`multiplayer::remove_player_objects`), so `AsPlayer`'s player is never missing. Re-run alone
   at `d4ef10b4` (see above), missed again.
 
-Found, not fixed (no card in scope reaches either; both reach the engine only through custom
-wordings the compiler accepts):
+Found by the implementer, not fixed (they judged that no card in scope reaches either; the
+review found L1 unreached and L2 reached and fixed, R2 below):
 
 - L1 (CR 608.2h): `lock_filter_amounts` fixes a restriction's amount as the effect begins
   only when the amount refers to the resolution (X, a stored value, a choice, a target's or
@@ -3711,10 +3722,104 @@ wordings the compiler accepts):
   again each time the restriction is checked (found while writing the 4548:9 test, whose first
   version used that wording and failed unmutated). The pool's class restrictions use
   constants, X, "that number" or targets.
-- L2 (CR 732.6, 104.4b): "you may pay {1}. If you do, you gain 1 life" compiles to a payment
-  with no effect of its own (`PayOptional { then: Noop, otherwise: Noop }`) followed by an
-  "if you do", like "you may pay {1}. If you don't, [A]", so the arm `306:30` guards counts
-  declining it as declining the [B] of "[A] unless [B]" (not interrupting the stretch), while
-  register `mandatory-loop-detection` names only "unless". Telling them apart needs the
-  instruction after the payment, and whether "If you don't, [A]" is an "unless" under 732.6 is
-  a judgment call (the CR names the wording "[A] unless [B]"); left for the user.
+- L2 (CR 732.6, 104.4b): "you may pay [B]. If you do, [C]" compiled to a payment with no
+  effect of its own (`PayOptional { then: Noop, otherwise: Noop }`) followed by the "if you
+  do" has the shape of "you may pay [B]. If you don't, [A]", so the arm `306:30` guards
+  counted declining it as declining the [B] of "[A] unless [B]" (not interrupting the
+  stretch), while register `mandatory-loop-detection` names only "unless". Telling them apart
+  needs the instruction after the payment, and whether "If you don't, [A]" is an "unless"
+  under 732.6 is a judgment call (the CR names the wording "[A] unless [B]"). (The report's
+  example, "you may pay {1}. If you do, you gain 1 life", compiles to `PayOptional { then:
+  GainLife }`, whose decline already interrupted the stretch; but 178 cards in scope have the
+  shape, Erebos, Bleak-Hearted's "you may pay 2 life. If you do, draw a card" among them:
+  corrected and fixed by the review, R2.)
+
+**Review** (the reviewer of `mutation-2` for resolve.rs):
+
+- The counts above match `target/mutants/resolve/` (37 caught, 11 missed, 4 unviable; the
+  baseline 325 s to build and 372 s to test; 09:46:01 to 13:03:51 UTC) and `resolve-rerun/`
+  (8 caught, 3 missed), and the 52 run are exactly round-robin shard 1/10 of the 516 mutants
+  `cargo mutants --list` gives at `d4ef10b4` (mutants 1, 11, ..., 511, counting from 0). Each
+  of the 8 kills was re-applied alone to the reviewed tree (8 builds) and fails its test for
+  the reason the test states (`306:30` a draw; `942:55` 23 life, not 21; `1008:43` 20, not 23;
+  `1090:39` 20, not 21; `1371:33` the reflexive ability on the stack; `3411:66` the Hill Giant
+  can't block, treefolkwalk; `3520:24` the Forest keeps its land type; `4548:9` the Grizzly
+  Bears untaps), and passes without it. `4625:5` and `4658:20` were the run's last two
+  mutants, tested as the mistaken `RESUME=1` re-extracted the source tree; the implementer's
+  re-checks of both stand.
+- The three equivalences hold (two reasons corrected above). Compiling the 32,079 cards in
+  scope: `2566:31`: the only instructions waiting for "that combat" are Bumi's, Illusionist's
+  Gambit's, Last Night Together's and Moraug's, each after one `AddTurnParts` of one combat
+  phase (the original's case), and World at War's and Swinging Ship's, after `after_nth`; the
+  other `AddTurnParts` (Full Throttle's two combat phases, Cyclonus's and the Second Sun
+  cards' beginning phase, The Ninth Doctor's, Paradox Haze's and Obeka's upkeep, Y'shtola
+  Rhul's end step) record a number only with the mutant, in resolutions where nothing reads
+  it. `2672:26`: the shift argument above (radiation's read-then-increment included).
+  `4658:20`: every reader of `resolving_controller` (`event_causes`, `payer_ctx`,
+  `casting.rs`'s payer context, the frames of `simultaneous.rs`, whose actor is the controller
+  unless `as_player`) gives `Some(controller)` and `None` the same meaning.
+- Pool counts checked with the same compile: 9 cards put counters right before "When you do",
+  each on one object (corrected above); nothing reads "did it" after `RemoveCountersUpTo`
+  (Tetravus's "If you do" compares the number removed) or `PutEventCounters` (Captain Marvel,
+  Apex Avenger; Bold Plagiarist; Aragorn, Company Leader); the only custom modification in a
+  resolution that adds mana is Foraging Wickermaw's (Ultima, Origin of Oblivion's "loses all
+  land types" comes with the "{T}: Add {C}" it grants, which adds nothing as it resolves);
+  Blinding Beam's is the only "don't untap during ... next untap step" restriction; every
+  amount of a class restriction in the pool is a constant, X, a stored value or a target's,
+  a variable's or the triggering spell's (L1 is unreached, as reported).
+- Engine bug R1 (CR 400.7), next to `1090:39`: `put_event_counters` (`kw/counter_groups.rs`)
+  put the counters on the object `Sel::This` named even after it had left the battlefield, so
+  Captain Marvel, Apex Avenger or Bold Plagiarist leaving with its ability on the stack
+  panicked a debug build (the liveness assertion of `Game::put_counters`; a release build put
+  nothing, as the rule says). It now skips objects that have left their zones, as
+  `Effect::AddCounters` and `Effect::RemoveCounters` do. Regression test
+  `the_same_counters_arent_put_on_a_creature_gone_before_its_ability_resolves` (both cards,
+  Battlegrowth putting the counter); `if_you_do_after_putting_the_same_counters_follows_whether_any_were_put`
+  now also has the Squire gone (no counter, no life). Both panic with the fix reverted.
+- Engine bug R2 (CR 104.4b, 732.6; L2, reachable): 178 cards in scope compile "[a player] may
+  pay [B]. If [they] do, [C]" (or "When you do") to a payment that does nothing either way
+  followed by the "if you do" (Erebos, Bleak-Hearted; Genesis; Crypt Lurker; Mtenda Lion;
+  Paralyze; Horn of Plenty; ...), and declining any of them counted as declining the [B] of
+  "[A] unless [B]", so a loop in which one was declined each time around was a draw, against
+  `mandatory-loop-detection` (any other action interrupts the stretch). Fixed generally
+  (`shortcuts::is_unless_payment`): a declined payment is an "unless" decline only when paying
+  does nothing more and not paying does something, the payment's alternative ("[A] unless
+  [B]") or the instruction after it (`shortcuts::unless_follows`: "If you don't, [A]", "If you
+  do, [C]. Otherwise, [A]", "enters tapped unless you revealed ... or you control ..."), which
+  a sequence of instructions marks as it performs each one (`UNLESS_FOLLOWS`, set by
+  `resolve.rs`'s `Effect::Seq` and by `simultaneous.rs`'s `run`, for Tidal Flats's "for each
+  ... If that player doesn't"); a decline that only offers the next of alternative payments
+  ("pay {R}{R} or 2 life", Emberwilde Djinn; Isu the Abominable) is an optional action.
+  Regression test `a_loop_with_a_declined_if_you_do_payment_isnt_a_draw` (Erebos's ability in
+  a loop: a draw with the fix reverted). A model of the rule run over the compiled pool: 178
+  cards change from "unless" to optional, none the other way; the 69 cards with an "If you
+  don't" payment (most of them lands that enter tapped unless their controller pays life)
+  keep the engine's reading, registered as the provisional `if-you-dont-pay-as-unless-in-loops`
+  (the user's call the implementer named), pinned by
+  `a_loop_with_a_declined_if_you_dont_payment_is_a_draw` (two wordings; fails with the mark
+  ignored). The guard `306:30` mutated is now `!pays && unless`; its analog `||` is caught by
+  the `306:30` test and by the Erebos test. Latent, not fixed: a payment that does something
+  itself and has an alternative ("[A] unless [B]. If they do, [C]", Rhystic Lightning; "If you
+  do, [C]. If you don't, [A]" compiled into one payment, Imprison, Transmute Artifact) is
+  still an optional action, as before the review; none of them can be part of a loop of
+  mandatory actions (instants, sorceries, abilities a player activates or triggered by one),
+  and the Adversaries' "pay ... any number of times" has their shape, so telling them apart
+  would need the wording.
+- Test errors (3): the Excavator test cited CR 608.2h, which it doesn't exercise (forestwalk
+  alone comes from the sacrificed Forest's last known information and from its card alike;
+  dropped); the `1008:43` and `1090:39` tests were named for both outcomes ("follows whether
+  any were removed", "... put") and checked only the one where counters moved (now also none
+  removed, citing the decided `if-you-do-any-number-removed`, and the Squire gone).
+- Checked, no change: the `scripts/mutants.sh` change (its branches under `set -euo
+  pipefail` for a slice, a slice resumed, a sample resumed, a full run resumed and no
+  resume); every ruling of the cards in the tests (Ajani, Nacatl Pariah // Ajani, Nacatl
+  Avenger 15; Mirrormind Crown 5; Wild Nacatl 1; Excavator 1; Living Terrain 3; Erebos,
+  Bleak-Hearted 16; Bold Plagiarist 1; Wastes 3; Captain Marvel, Apex Avenger, Battlegrowth,
+  Raging Goblin, Hill Giant, Grizzly Bears, Forest and Island none): none contradicts a test.
+  Excavator's "If a land with the supertype 'basic' somehow has multiple subtypes, then the
+  creature will gain landwalk of all those types" (2005-11-01) is about its land types (the
+  Oracle text says "each of the land types", and a landwalk names a land type, CR 702.14a),
+  so the Living Terrain test agrees with it (noted in the test). Erebos's "The abilities of
+  Gods function as long as they're on the battlefield, regardless of whether they're
+  creatures." (2020-01-24) is cited by the Erebos test (Erebos isn't a creature there).
+  Kill rates unchanged: 77.1% (37/48) before, 93.8% (45/48) after.
