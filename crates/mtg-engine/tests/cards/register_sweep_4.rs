@@ -99,6 +99,39 @@ fn the_mimeoplasm_entering_from_a_graveyard_cant_exile_itself() {
     assert!(!t.in_exile("The Mimeoplasm"));
 }
 
+/// Rise of the Dark Realms puts every creature card in every graveyard onto the battlefield
+/// at once: The Mimeoplasm can't exile any of the others, entering the battlefield at the
+/// same time as it (CR 614.13a), so with no two cards to choose it exiles none, isn't asked,
+/// and enters as itself, a 0/0 that dies (CR 704.5f); Hill Giant and Craw Wurm stay on the
+/// battlefield under P0's control.
+#[test]
+fn the_mimeoplasm_cant_exile_cards_entering_the_battlefield_with_it() {
+    cr!("614.13a", "704.5f");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.graveyard(P0, "The Mimeoplasm");
+    t.graveyard(P1, "Hill Giant");
+    t.graveyard(P1, "Craw Wurm");
+    t.lands(P0, "Swamp", 9);
+    let rise = t.hand(P0, "Rise of the Dark Realms");
+    t.cast(P0, rise).go();
+    t.resolve_all();
+    assert!(
+        !t.asked().into_iter().any(|(_, d)| matches!(
+            d,
+            Decision::ChooseEntities { prompt, .. } if prompt == "Choose two cards"
+        )),
+        "no two cards could be chosen"
+    );
+    for name in ["Hill Giant", "Craw Wurm"] {
+        let on = t.named_on_battlefield(name);
+        assert_eq!(on.len(), 1, "{name} entered");
+        assert_eq!(t.obj(on[0]).controller, P0);
+        assert!(!t.in_exile(name));
+    }
+    assert!(t.in_graveyard(P0, "The Mimeoplasm"));
+}
+
 /// Sylvan Library: "For each of those cards, pay 4 life or put the card on top of your
 /// library." The cards put back go on top at the same time (CR 608.2f), so their owner
 /// arranges them (CR 401.4): P0 is asked the order, and putting the Mountain there last

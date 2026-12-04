@@ -147,17 +147,23 @@ Outcomes, as register-sweep-3's:
   at the same time and Fatespinner's skippable main phases → **fixed** (the item); Memories Returning
   with five cards only → **none** (a compile scope); Time Vault's untap as the next turn's first thing →
   **none** (CR 614.10b, and its ruling of 2008-10-01, which the item checked); **Vesuvan Doppelganger's
-  `KeepsOwnColor` "fixed as a `SetColors` as the copy effect is created"** → **registered**
-  `copy-exception-color-fixed-as-the-copy-begins` (copy, provisional). Probed: P0's Doppelganger (a blue
-  Grizzly Bears) is made a copy of the red Hill Giant by Cytoshape in response to its upkeep ability,
-  which then makes it a copy of the white Serra Angel: it's a red Serra Angel, and stays red after
-  Cytoshape's effect ends. The alternatives: (A) the color the earlier copy effects give it, worked out
-  again in layer 1a (613.2a, 613.7), blue once Cytoshape ends, as Cytoshape's ruling has the creature
-  revert ("At the end of the turn, the creature reverts to what it was before."), and Mirrorweave's
-  too; (B) its own original color, blue throughout. 707.9c
-  ("the affected objects instead retain their original values") doesn't say when the values are read,
-  and 707.2b/707.2c fix the values a copy takes as it begins; no ruling covers it. The exception refused
-  for token and spell copies → **none** (a compile scope). Vesuvan Shapeshifter's
+  `KeepsOwnColor` "fixed as a `SetColors` as the copy effect is created"** → **fixed** (by this item's
+  review) and **registered** `copy-exception-color-retained-from-earlier-copy-effects` (copy,
+  provisional). Probed: P0's Doppelganger (a blue Grizzly Bears) is made a copy of the red Hill Giant by
+  Cytoshape in response to its upkeep ability, which then makes it a copy of the white Serra Angel: it
+  was a red Serra Angel, and stayed red after Cytoshape's effect ended. That last part is a bug the CR
+  settles (the implementer registered it as a reading, `copy-exception-color-fixed-as-the-copy-begins`;
+  the review replaced it): once Cytoshape's effect has ended it applies to nothing (CR 514.2: "all
+  “until end of turn” and “this turn” effects end"; 613.1: "Then all applicable continuous effects are
+  applied in a series of layers"), and the upkeep copy effect sets no color (707.9c: "the affected
+  objects instead retain their original values"), as Cytoshape's ruling has the creature revert ("At the
+  end of the turn, the creature reverts to what it was before."); nothing fixes a value a copy effect
+  leaves alone (707.2b fixes the copied object's values). The color is now worked out in layer 1a with
+  the copy effects applied before the Doppelganger's own (613.2a, 613.7): red while Cytoshape's effect
+  applies, blue after. What's left is a reading: while Cytoshape's effect applies, (A) the color those
+  earlier copy effects give it (red, the engine) or (B) its printed color (blue, "their original values"
+  read as the values it starts with). The exception refused for token and spell copies → **none** (a
+  compile scope). Vesuvan Shapeshifter's
   `CopyEffectLasts(until turned face down)` → **none** (the duration of the copy effect it enters with;
   its six rulings of 2021-03-19 checked, none about the duration). "Gaps a later item may take": the
   natural parameters only → **none** (a compile scope); `KeepsOwnColor` for several objects at once →
@@ -305,65 +311,81 @@ Every row's note was read; each row's item is above, and these passages are only
 ## Summary
 
 **Counts** (one outcome per tag in Parts 1 and 2; a tag may cover several behaviors of one passage,
-as "D1–D5 → fixed" does): 1 registered, 23 cited, 33 fixed (3 here, Part 1's; 30 by the items themselves
-or by later items), 11 on a fix list already (gaps: triggers-fixes' brief, gaps-fixes-5's brief), 53 not
-a difference; 121 outcomes, besides the 5 deciders set (Part 1, item 1). By source: Part 1 4 (3 fixed,
-1 cited); docs/agents/items 40 (1 registered, 10 cited, 7 fixed, 22 none); docs/agents/reports 4 (1
-cited, 1 fixed, 2 none); docs/MUTATION.md 27 (2 cited, 8 fixed, 3 gaps, 14 none); docs/agents/engine-gaps.md
-36 (8 cited, 12 fixed, 8 gaps, 8 none); docs/agents/yield.tsv 10 (1 cited, 2 fixed, 7 none). The register had 274 entries (53 provisional) at this
-item's base and has 275 (54 provisional) now.
+as "D1–D5 → fixed" does): 1 registered, 23 cited, 34 fixed (4 here: Part 1's 3 and the review's
+Vesuvan Doppelganger; 30 by the items themselves or by later items), 11 on a fix list already (gaps:
+triggers-fixes' brief, gaps-fixes-5's brief), 53 not a difference; 122 outcomes, besides the 5 deciders
+set (Part 1, item 1). By source: Part 1 4 (3 fixed, 1 cited); docs/agents/items 41 (1 registered, 10
+cited, 8 fixed, 22 none); docs/agents/reports 4 (1 cited, 1 fixed, 2 none); docs/MUTATION.md 27 (2 cited,
+8 fixed, 3 gaps, 14 none); docs/agents/engine-gaps.md 36 (8 cited, 12 fixed, 8 gaps, 8 none);
+docs/agents/yield.tsv 10 (1 cited, 2 fixed, 7 none). The register had 274 entries (53 provisional) at
+this item's base and has 275 (54 provisional) now (the review replaced the implementer's new entry; see
+Review).
 
-**New register entry** (provisional, the engine's existing behavior; in full below):
+**New register entry** (provisional; in full below):
 
-- `copy-exception-color-fixed-as-the-copy-begins` (copy): Vesuvan Doppelganger's "except it doesn't copy
-  that creature's color" keeps the color its copiable values have as the copy effect begins: a
-  Doppelganger Cytoshaped red before its upkeep copy stays a red Serra Angel after Cytoshape ends; the
-  alternatives are (A) the earlier copy effects' color worked out again (blue then) and (B) its own
-  original color (blue throughout). The standing policies decide none of it: no "an opponent chooses",
-  no battle, no "a player" ruling older than Dominaria, no ruling contradicting its card's Oracle text
+- `copy-exception-color-retained-from-earlier-copy-effects` (copy, the review's, replacing the
+  implementer's `copy-exception-color-fixed-as-the-copy-begins`): Vesuvan Doppelganger's "except it
+  doesn't copy that creature's color" retains the color the object has without that copy effect, its
+  own as modified by the copy effects applied before it in layer 1a, worked out again each time: a
+  Doppelganger Cytoshaped red in response to its upkeep ability is a red Serra Angel while Cytoshape's
+  effect applies and a blue one after (the engine since the review). The alternative is (B) its printed
+  color, blue throughout; the engine's former reading, (C) the color fixed as the copy effect began (red
+  also after Cytoshape's effect ended), is listed as a bug the CR settles (514.2, 613.1; Cytoshape's and
+  Mirrorweave's "revert" rulings). The standing policies decide none of it: no "an opponent chooses", no
+  battle, no "a player" ruling older than Dominaria, no ruling contradicting its card's Oracle text
   (every ruling of the three cards, 26, quoted and checked).
 
 **Changed entries**: the five decided entries naming no decider now name it (Part 1, item 1; no other
-field changed).
+field changed). Removed by the review: `copy-exception-color-fixed-as-the-copy-begins` (the
+implementer's, landed early with `e2d0f96`), replaced by the new entry above.
 
-**Fixed here** (3, compile-manual-procedures' "Left"; commit `e2d0f96`, `crates/mtg-engine/src/procedures.rs`;
-each test fails with procedures.rs as before, checked in one build): The Mimeoplasm choosing itself as it
-enters from a graveyard (CR 614.13a; The Mimeoplasm is verified); Sylvan Library's cards put back one at
-a time with no order question (CR 608.2f, 401.4; verified); Ezuri's Predation pairing the Beasts with the
-first creatures counted when fewer Beasts were created (its ruling; verified, the case latent). The
-every-card sweep of the three and Vesuvan Doppelganger after the fixes: 8 games, 0 failures, each card
-cast (no tier change).
+**Fixed here** (4). Three by the implementer (compile-manual-procedures' "Left"; commit `e2d0f96`,
+`crates/mtg-engine/src/procedures.rs`; each test fails with procedures.rs as before, checked in one
+build): The Mimeoplasm choosing itself as it enters from a graveyard (CR 614.13a; The Mimeoplasm is
+verified); Sylvan Library's cards put back one at a time with no order question (CR 608.2f, 401.4;
+verified); Ezuri's Predation pairing the Beasts with the first creatures counted when fewer Beasts were
+created (its ruling; verified, the case latent). The every-card sweep of the three and Vesuvan
+Doppelganger after the fixes: 8 games, 0 failures, each card cast (no tier change). One by the review:
+Vesuvan Doppelganger's kept color fixed as its copy effect began, so a color an earlier copy effect gave
+it outlived that effect (CR 707.9c, 613.1, 613.2a, 613.7, 514.2; `layers.rs`, `copy.rs`, `resolve.rs`;
+verified; see Review).
 
-**Judgment calls this item made**: the new entry (the engine's existing behavior, registered as it is);
+**Judgment calls this item made**: the new entry (the reading of "their original values" while an
+earlier copy effect applies, the engine's behavior then both before and after the review's fix);
+calling Vesuvan Doppelganger's color after that effect ends a bug rather than a reading (the review);
 calling Sylvan Library's put-back a gap rather than a reading (608.2f's "In most cases, each such action
 is processed simultaneously" and the card's own ruling contrasting one Library with two); the scope
 boundary (`c349223c`, the last first-parent commit before Dec 3 04:48 UTC); and classing M1–M3 and M5,
 and the other "no card" latents, as no difference, as register-sweep-3 did for latents no card in scope
 reaches.
 
-**Tests added**: `tests/cards/register_sweep_4.rs` (4: The Mimeoplasm reanimated, Sylvan Library's order
-question, Ezuri's Predation with a token-halving custom enchantment, Vesuvan Doppelganger with Cytoshape).
+**Tests added**: `tests/cards/register_sweep_4.rs` (6: The Mimeoplasm reanimated and returned with other
+creatures at once (the review's), Sylvan Library's order question, Ezuri's Predation with a
+token-halving custom enchantment, and Vesuvan Doppelganger with Cytoshape twice, while Cytoshape's
+effect applies (the entry's reading) and after it ends (the fix); the last two replace the
+implementer's one).
 
 **Handed over**: nothing. engine-gaps.md's new section "Handed over by register-sweep-4" was landed
 early (`7d82e24`, by scripts/land.sh, as the brief allowed: 34,490 tests passed) to tell gaps-fixes-5,
 which runs at the same time, that the three Part 1 gaps are fixed here and not for it; its final wording
-(`905811c`, not landed) says nothing was handed over. Every other plain gap the passages name is on
-triggers-fixes' or gaps-fixes-5's brief already.
+(`905811c`, landed with the review) says nothing was handed over, and names the review's fix. Every
+other plain gap the passages name is on triggers-fixes' or gaps-fixes-5's brief already.
 
 **Noticed while probing** (not in a swept passage): Reanimate making its caster lose no life when The
 Mimeoplasm (or a creature exiled by Containment Priest, or kept in the graveyard by Grafdigger's Cage)
 never arrives is the user's accepted edge case (b) of `returned-card-values-by-wording` (decided Nov 12,
 on the "Revisit later" list); nothing to do.
 
-**Remaining**: the provisional entries (54, the new one included) and the deviations await the user;
+**Remaining**: the provisional entries (54, the review's new one included) and the deviations await the user;
 GI16 L3, a reading, is gaps-fixes-5's to register (its brief, step 1); triggers-fixes has Narci's 608.2h
 bug, M4, the trigger times, the delayed-trigger stamps and the cleanup; M1–M3 and M5 stay recorded in
 docs/MUTATION.md as latent with no card in scope.
 
-## Checks
+## Checks (the implementer's)
 
 Dec 4, in this worktree (branch wip/register-sweep-4, based on `cdd015a7`; origin hadn't moved when
-the early hand-over landed, `7d82e24`):
+the early hand-over landed, `7d82e24`). The review's checks are in its section below; the entry these
+name, `copy-exception-color-fixed-as-the-copy-begins`, was replaced by the review:
 
 - The three fixes' tests fail with procedures.rs as at the base (one build: "P0 is asked the order
   once" 0 against 1, The Mimeoplasm offered, Serra Angel alive) and pass with the fixes; the related
@@ -390,22 +412,135 @@ the early hand-over landed, `7d82e24`):
   properties 26; mtg-api, mtg-data with the register's and the discrepancy log's checks, mtg-sim,
   mtg-tools); `cargo test -p mtg-data` again after the last register edit: passes.
 
+## Review
+
+Dec 4, by the reviewer of register-sweep-4, on the implementer's commits (`df1d957` to `16e31ca`; the
+first three landed early with the hand-over, `7d82e24`, before any review: land.sh built and tested
+them, and this review covers them all).
+
+**Found and changed:**
+
+1. **Vesuvan Doppelganger's kept color: a bug the CR settles, and a reading.** The implementer
+   registered the engine's behavior, the color fixed as the copy effect began
+   (`copy-exception-color-fixed-as-the-copy-begins`), with (A) the color the earlier copy effects give
+   it, worked out again, and (B) its printed color, as alternatives. Under (A) and (B) alike, once
+   Cytoshape's effect has ended the Doppelganger is blue again; only the engine's reading kept it red,
+   and that needs an effect that has ended to go on applying: CR 514.2 ends "until end of turn" effects
+   in the cleanup step ("all “until end of turn” and “this turn” effects end"), 613.1 determines the
+   characteristics by starting with the object and applying "all applicable continuous effects", and
+   the upkeep copy effect sets no color (707.9c: "the affected objects instead retain their original
+   values"; 707.2b fixes only the copied object's values: "Once an object has been copied, changing the
+   copiable values of the original object won’t cause the copy to change."), as Cytoshape's ruling
+   (2006-05-01: "At the end of the turn, the creature reverts to what it was before.") and Mirrorweave's
+   (2008-05-01: "As the turn ends, the other creatures revert to what they were before.") have it. The
+   hand-written ability had done the same since before compile-manual-procedures ("remember its color
+   before becoming a copy"), which kept it. **Fixed** (`layers.rs`, `copy.rs`, `resolve.rs`, `ability.rs`'s
+   doc): `Modification::KeepsOwnColor` stays in the copy effect's exceptions (`copy::become_copy` and
+   `Effect::EnterCopyExceptions` no longer turn it into a `SetColors`) and `Game::apply_copy_values`
+   applies it in layer 1a, giving the object the color of its layer-1a values so far (its own as
+   modified by the copy effects applied before, in timestamp order, CR 613.2a, 613.7);
+   `copy::drop_overridden_cdas` counts it as a color exception (CR 707.9d), as it did the `SetColors`;
+   `become_copy` makes one effect for all its objects again, as before compile-manual-procedures (so
+   that item's "`KeepsOwnColor` for several objects at once gives each its own copy effect" no longer
+   holds). What stays a reading is the color while the earlier copy effect applies: (A), red, the
+   engine's before and after the fix, or (B), the printed blue ("their original values" read as the
+   values the object starts with). That is the new provisional entry
+   `copy-exception-color-retained-from-earlier-copy-effects`, which replaces the implementer's (removed;
+   its (C) records the old behavior and why it's a bug); the standing policies decide none of it. Tests:
+   the implementer's test, which asserted the red after Cytoshape's effect ended, is replaced by
+   `vesuvan_doppelganger_retains_the_color_an_earlier_copy_effect_gives_it` (the reading, `interp!`,
+   with the Doppelganger ruling it exercises: Serra Angel's mana cost, not its color) and
+   `vesuvan_doppelganger_is_its_own_color_again_once_the_earlier_copy_effect_ends` (the fix: CR 514.2,
+   613.1, 707.9c and Cytoshape's ruling), sharing their setup. Deliberate breaks (2 builds): with the
+   copy code as the implementer left it (and procedures.rs as at the base), the fix's test fails (red)
+   and the reading's passes; with (B) put in as the object's own printed values' color, the reading's
+   test fails (blue) and the fix's passes (`m_vesuvan_doppelganger.rs`'s green token copy test fails
+   too: its token's color comes from its own copy effect, which that stand-in skips). The entry
+   quotes 10 CR rules and every ruling of the three cards it names (26: Vesuvan Doppelganger 12,
+   Cytoshape 8, Mirrorweave 6), each checked verbatim by script, and `check_brief_quotes.py
+   rules-fields` finds all 26 quoted (the other names it lists are inside those rulings' own
+   examples). The every-card sweep (`--names`) of Vesuvan Doppelganger, Cytoshape, Mirrorweave and
+   Vesuvan Shapeshifter after the fix: 8 games, 0 failures, each cast (no tier change). Counted as one
+   engine bug and one test error.
+2. The report (Part 2's Doppelganger passage, Summary, counts: 122 outcomes, 34 fixed, 4 of them here),
+   engine-gaps.md's "Handed over by register-sweep-4" (the fix, the new entry's id) and
+   compile-manual-procedures' construct row (a note of the change) follow it.
+
+**Checked, no change:**
+
+- Part 1, item 1: the five deciders, against git. Each register file parsed at every commit that
+  touched docs/interpretations/ up to `cdd015a7` and compared with all its parents: `power-value-capped`
+  and `ability-damage-cant-be-prevented-while-it-resolves` added by `944e6db` (compile-manual-grammar),
+  whose review `a458324` changed only the first one's Why; `state-trigger-for-each-object` and
+  `with-this-ability-is-this-objects-ability` added by `710a730` (compile-manual-triggers-memory), whose
+  review `53dbced` changed only the second one's Rules (the 607.2c quote);
+  `shuffle-into-owners-library-by-the-instructions-player` added by `9e666d0`, its Decision changed by
+  `d2ad506` (the worker: Void Stalker), `5f1dff8` (the review: Omen spells) and `e33fb2f` (gaps-fixes-1's
+  worker, not its review: Teferi), then only its Affects (`2886e0c`). The five Decision lines say so.
+- Part 1, item 2: each of the three tests fails with procedures.rs as at the base (one build: "P0 is
+  asked the order once", the Mimeoplasm offered, Serra Angel alive) and passes with the fix.
+  `Game::entering` holds the old ids of every object entering in the move (`actions.rs`), so the fix
+  also covers 614.13a's "or any other object entering the battlefield at the same time as that
+  object": the review's test `the_mimeoplasm_cant_exile_cards_entering_the_battlefield_with_it` (Rise
+  of the Dark Realms returns The Mimeoplasm, Hill Giant and Craw Wurm at once: no two cards can be
+  chosen, so none is asked for, The Mimeoplasm enters as a 0/0 and dies, the others stay; it and the
+  reanimation test fail with the `Game::entering` check taken out, one build). Sylvan Library: the doubt about a `cast-order-as-chosen`-like
+  reading doesn't hold. Before the fix the order of the answer to "Choose 2 cards drawn this turn" gave
+  the order the cards went back, so every order was already open to the player (as
+  `cast-order-as-chosen` encodes an order in an answer); what was wrong is that they went back as
+  separate moves, where 608.2f has one simultaneous action, and the engine's way for 401.4 is the order
+  question `move_objects` asks for a simultaneous move (which also keeps the order out of the other
+  players' feed, as gaps-fixes-1's review made it, `73dc382`); `cast-order-as-chosen` is about spells cast
+  one at a time (608.2g), not a simultaneous move. Ezuri's Predation: with as many Beasts or more
+  (Doubling Season, whose extra tokens "won't fight any creature") the pairing code is the old one.
+- Part 1, item 3: `default-first-listed-choice`'s Decision names the "you may choose two" default in its
+  history and body, both tests of `r700_002b_you_may_choose_two_by_default.rs` cite it, and the
+  mutation review says no judgment call; a default for an agent that doesn't answer, combining two decided
+  policies' rules: no user confirmation needed, as the report says.
+- M1–M3 and M5 (triggers.rs half 2, "Latent, not fixed") → none stands: an Oracle search finds "dying
+  causes a triggered ability" only in the static "triggers an additional time" abilities (Teysa
+  Karlov, Drivnod, The Masamune), not as a trigger condition, and "becomes unattached from a permanent"
+  only on four Equipment (Captain's Hook, Grafted Exoskeleton, Grafted Wargear, Stitcher's Graft); no
+  card reaches M3's or M5's code. As register-sweep-3 classed latents no card in scope reaches; they stay
+  recorded in docs/MUTATION.md (triggers-fixes owns triggers.rs now).
+- GI16 L3, a reading no rule or card settles, is step 1 of gaps-fixes-5's brief ("register it
+  (provisional) if it isn't"), which runs now: not registered here, so the two items don't write
+  competing entries.
+- Sampled "none" and "cited" outcomes, each against its passage and the data: Arboria's "who put it
+  there" (its four rulings of 2022-12-08), Pygmy Hippo's "If you do" (118.12's "regardless of what events
+  actually occurred"), Time Vault's untap (614.10b; its rulings of 2008-10-01), Duplicant's "last" (its
+  2020-08-07 ruling), Vesuvan Shapeshifter's duration (its six rulings of 2021-03-19), Spy Network's
+  look-at (engine-gaps.md's "Not engine rules gaps"), `counters_with_source`'s records, the keyword-cost
+  instruction and emerge (an Oracle search: only The Face of Boe, with suspend), `Unblocked` and
+  `AttackingPlayer` without last known information (an Oracle search of dies and leaves triggers: only
+  "attacking creature" ones, Ares, Brazen Cannonade, Death Tyrant, which have it), Spawnbroker's slot,
+  the dead `divide_after_costs` branch, `1608:29`/`1618:29` (no variant combines shared team turns, 805,
+  with a limited range, 801: Emperor, 809.3a, has the range without them), GI19's battle protectors
+  (the Sieges' 2023-04-14 rulings), the decisions brief's row 37 (the entry now says Oblivion Sower's
+  return doesn't trigger Lagrella's ability); and every entry the report cites exists with the status it
+  gives and an `interp!` test (26 checked by script).
+- The report's own quotations of the CR and rulings in Parts 1 and 2 (614.13a, Sutured Ghoul's
+  2011-09-22 ruling, 608.2f, 401.4, Sylvan Library's and Ezuri's Predation's rulings, Arboria's, 118.12,
+  Duplicant's): verbatim. The counts, recounted from the tags by section: as the Summary gives them.
+
 ## The new entry, in full (copied from the register)
 
-Provisional, for the user. It quotes its CR rules verbatim and every ruling of the cards it involves,
-with dates (from data/: CR effective 2026-09-25, Scryfall rulings of 2026-09-24), and gives the
+Provisional, for the user: the review's, replacing the implementer's
+`copy-exception-color-fixed-as-the-copy-begins` (removed; its reading is alternative (C), recorded as a
+bug the review fixed). It quotes its CR rules verbatim and every ruling of the cards it involves, with
+dates (from data/: CR effective 2026-09-25, Scryfall rulings of 2026-09-24), and gives the
 alternatives.
 
 (`docs/interpretations/copy.md`)
 
-### copy-exception-color-fixed-as-the-copy-begins: "Except it doesn't copy that creature's color" keeps the color the copy had as the copy effect began, also after an earlier copy effect that gave it that color ends
+### copy-exception-color-retained-from-earlier-copy-effects: "Except it doesn't copy that creature's color" retains the color the copy effects applied before it give the object, worked out again in layer 1a
 - Kind: interpretation
 - Status: provisional
-- Rules: 707.9c "Some copy effects specifically state that they don’t copy certain characteristics and the affected objects instead retain their original values. Copy effects may also simply state that certain characteristics are not copied." / 707.2b "Once an object has been copied, changing the copiable values of the original object won’t cause the copy to change." / 707.2c "If a static ability generates a continuous effect that’s a copy effect, the copiable values that effect grants are determined only at the time that effect first starts to apply." / 707.4 "Some effects cause a permanent that’s copying a permanent to copy a different object while remaining on the battlefield. ..." / 613.2a "Layer 1a: Copiable effects are applied. This includes copy effects (see rule 707, “Copying Objects”) ..." / 613.7 "Within a layer or sublayer, determining which order effects are applied in is usually done using a timestamp system. An effect with an earlier timestamp is applied before an effect with a later timestamp." / Vesuvan Doppelganger's rulings (2004-10-04) "When changing forms, any text changes that exist on the Doppelganger are applied to the new text, if appropriate." and "When it takes on the characteristics of the other card, it is no longer of creature type Shapeshifter." and "When the Doppelganger switches creatures, the creature it used to be is not considered to have left the battlefield. Such effects will consider the creature to have left the battlefield when the Doppelganger leaves the battlefield." and "Damage is not removed when it changes forms." and "Can switch to the same creature it is currently a copy of."; (2004-12-01) "If a Doppelganger is flipped, and it copies a flip card in any state, it will copy both "sides" of that card but use the flipped side. If a Doppelganger is unflipped, and it copies a flip card in any state, it will copy both "sides" of that card but use the unflipped side. In the second case, if it ever meets the flip conditions of its new ability, it will flip and used the flipped side of what it is copying."; (2007-09-16) "Although Vesuvan Doppelganger's triggered ability is targeted, its "as this creature enters" ability is not." and "When Vesuvan Doppelganger's triggered ability triggers, you must choose a target for it. You determine whether to have the Doppelganger become a copy of that target when the ability resolves." and "Vesuvan Doppelganger's triggered ability may cause it to become a copy of itself. A Vesuvan Doppelganger that becomes a copy of a Vesuvan Doppelganger (either itself or a different one) will gain another instance of its triggered ability. Each instance of that ability will trigger during its controller's upkeep. They'll all be put on the stack and resolve one at a time. The last one to resolve determines the Doppelganger's characteristics for the rest of the turn." and "Vesuvan Doppelganger copies a face-down creature, it becomes a face-up 2/2 blue creature with no name and no abilities other than the one it gives itself." and "Vesuvan Doppelganger copies the mana cost of the creature it's copying but doesn't copy its color." and "If another creature copies Vesuvan Doppelganger, the new creature will become a copy of whatever Vesuvan Doppelganger is copying except for its color, will copy Vesuvan Doppelganger's color, and will gain Vesuvan Doppelganger's triggered ability." / Cytoshape's rulings (2006-05-01) "This effect can cause the target to stop being a creature. For example, if it becomes a copy of an animated Blinkmoth Nexus, the printed wording will be copied and it will become an unanimated Blinkmoth Nexus." and "If the creature copies a creature that’s copying a creature, it will become whatever the chosen creature is copying." and "If the creature becomes a copy of a face-down creature, it will become a 2/2 creature with no name, creature type, abilities, mana cost, or color. It will not become face-down and thus can’t be turned face up." and "Only the creature that’s becoming a copy is targeted. The creature that it will copy isn’t chosen until Cytoshape resolves." and "A creature may become a copy of itself this way. This generally won’t have any visible effect." and "The creature copies the printed values of the chosen creature, plus any copy effects that have been applied to it. It won’t copy counters on that creature. It won’t copy effects that have changed the creature’s power, toughness, types, color, or so on." and "At the end of the turn, the creature reverts to what it was before. If two Cytoshapes affect the same creature on the same turn, they’ll both wear off at the same time." and "Effects that have already applied to the target creature will continue to apply to it. For example, if Giant Growth had given it +3/+3 earlier in the turn, then Cytoshape makes it a copy of Grizzly Bears, it will be a 5/5 Grizzly Bears." / Mirrorweave's rulings (2008-05-01) "Each other creature copies the printed values of the targeted creature, plus any copy effects that have been applied to that creature. They won’t copy other effects that have changed the targeted creature’s power, toughness, types, color, or so on. They also won’t copy counters on the targeted creature (they’ll each just retain the counters they already have)." and "If the targeted creature is a token, each other creature copies the original characteristics of that token as stated by the effect that put it onto the battlefield. Those creatures don’t become tokens." and "Noncopy effects that have already applied to the other creatures will continue to apply to them. For example, if Giant Growth had given one of them +3/+3 earlier in the turn, then Mirrorweave made it a copy of Grizzly Bears, it will be a 5/5 Grizzly Bears." and "As the turn ends, the other creatures revert to what they were before. If two Mirrorweaves are cast on the same turn, they’ll both wear off at the same time." and "If the targeted creature is itself copying a creature, each other creature will become whatever it’s copying, as modified by that copy effect. For example, if you target a Cemetery Puca that’s copying a Grizzly Bears (a 2/2 creature with no abilities), each other creature will become a Grizzly Bears with the Cemetery Puca ability." and "This effect can cause each other creature to stop being a creature. For example, if you target an animated Mutavault (a land with an activated ability that turns it into a creature), only the printed wording will be copied — the “becomes a creature” effect won’t. Each other creature will become an unanimated Mutavault." / Grizzly Bears, Hill Giant and Serra Angel (the test's other cards) have no rulings
-- Question: Vesuvan Doppelganger: "You may have this creature enter as a copy of any creature on the battlefield, except it doesn't copy that creature's color and it has "At the beginning of your upkeep, you may have this creature become a copy of target creature, except it doesn't copy that creature's color and it has this ability."" Its upkeep ability resolves while an earlier copy effect with a duration applies to it (Cytoshape, cast in response, made it a copy of the red Hill Giant until end of turn), and it becomes a copy of the white Serra Angel. Which color does it keep, and which does it have once Cytoshape's effect has ended?
-- Decision: Decided by the worker of item register-sweep-4 (Dec 4), registering the engine's existing behavior (compile-manual-procedures' compiled form, Dec 3). The color its copiable values have as the copy effect begins, for as long as that copy effect applies: the exception becomes a color-setting one when the effect is created (`Modification::KeepsOwnColor` turned into `SetColors` of the object's copiable colors then). In the example it's a red Serra Angel, and it stays red after Cytoshape's effect ends in the cleanup step. With no other copy effect applying to it, every reading gives the Doppelganger its own color, blue, as its rulings say; (A) below differs from the engine only once an earlier copy effect stops applying, (B) whenever another copy effect applies.
-- Alternatives: (A) The color the earlier copy effects give it, worked out again whenever its characteristics are (613.2a and 613.7: layer 1a in timestamp order; 707.9c's "original values" read as the values the object has without this copy effect): red while Cytoshape's effect applies, blue once it has ended, as Cytoshape's ruling ("At the end of the turn, the creature reverts to what it was before.") and Mirrorweave's ("As the turn ends, the other creatures revert to what they were before.") have it. (B) The object's own original color, its printed one (for a token or a copy, the one the effect that made it gave it), whatever other copy effects apply: blue throughout, also while Cytoshape's effect applies.
-- Why: 707.2b and 707.2c fix the values a copy takes as it begins; the engine reads the color a copy keeps as one of the values its copy effect grants, fixed then, so the Doppelganger's color never changes with what happens to an earlier effect. No rule says when "their original values" are read, and no ruling covers another copy effect applied before the exception's: the Doppelganger's rulings speak of its own color (and give a copy of it that color), Cytoshape's and Mirrorweave's of the creature reverting at the end of the turn, which (A) carries furthest. The case needs another copy effect applied to the Doppelganger before its upkeep ability resolves (in response to it, during the upkeep), and for (A) one that ends.
-- Affects: Vesuvan Doppelganger (the only card with a "doesn't copy that creature's color" exception; the compiler refuses one for token and spell copies), with another copy effect applied to it before its upkeep ability resolves: Cytoshape, Mirrorweave or another one with a duration, which ends.
-- Code: `crates/mtg-engine/src/copy.rs` (`KeepsOwnColor` turned into `SetColors` of the copiable colors as the copy effect is created); `crates/mtg-engine/src/resolve.rs` (`Effect::EnterCopyExceptions`, the same as it enters); `crates/mtg-engine/src/layers.rs` (`apply_copy_values`).
-- Tests: `tests/cards/register_sweep_4.rs` (`vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy`).
+- Rules: 707.9c "Some copy effects specifically state that they don’t copy certain characteristics and the affected objects instead retain their original values. Copy effects may also simply state that certain characteristics are not copied." / 707.9d "When applying a copy effect that doesn’t copy a certain characteristic, retains one or more original values for a certain characteristic, or provides a specific set of values for a certain characteristic, any characteristic-defining ability (see rule 604.3) of the object being copied that defines that characteristic is not copied. If that characteristic is color, any color indicator (see rule 204) of that object is also not copied. ..." / 707.2 "... The copiable values are the values derived from the text printed on the object (that text being name, mana cost, color indicator, card type, subtype, supertype, rules text, power, toughness, and/or loyalty), as modified by other copy effects, by its face-down status, and by “as . . . enters” and “as . . . is turned face up” abilities that set power and toughness (and may also set additional characteristics). ..." / 707.2b "Once an object has been copied, changing the copiable values of the original object won’t cause the copy to change." / 707.4 "Some effects cause a permanent that’s copying a permanent to copy a different object while remaining on the battlefield. ..." / 613.1 "The values of an object’s characteristics are determined by starting with the actual object. For a card, that means the values of the characteristics printed on that card. For a token or a copy of a spell or card, that means the values of the characteristics defined by the effect that created it. Then all applicable continuous effects are applied in a series of layers in the following order:" / 613.2a "Layer 1a: Copiable effects are applied. This includes copy effects (see rule 707, “Copying Objects”) ..." / 613.7 "Within a layer or sublayer, determining which order effects are applied in is usually done using a timestamp system. An effect with an earlier timestamp is applied before an effect with a later timestamp." / 514.2 "Second, the following actions happen simultaneously: all damage marked on permanents (including phased-out permanents) is removed and all “until end of turn” and “this turn” effects end. ..." / 205.1b "Some effects change an object’s card type, supertype, or subtype but specify that the object retains a prior card type, supertype, or subtype. In such cases, all the object’s prior card types, supertypes, and subtypes are retained. ..." / Vesuvan Doppelganger's rulings (2004-10-04) "When changing forms, any text changes that exist on the Doppelganger are applied to the new text, if appropriate." and "When it takes on the characteristics of the other card, it is no longer of creature type Shapeshifter." and "When the Doppelganger switches creatures, the creature it used to be is not considered to have left the battlefield. Such effects will consider the creature to have left the battlefield when the Doppelganger leaves the battlefield." and "Damage is not removed when it changes forms." and "Can switch to the same creature it is currently a copy of."; (2004-12-01) "If a Doppelganger is flipped, and it copies a flip card in any state, it will copy both "sides" of that card but use the flipped side. If a Doppelganger is unflipped, and it copies a flip card in any state, it will copy both "sides" of that card but use the unflipped side. In the second case, if it ever meets the flip conditions of its new ability, it will flip and used the flipped side of what it is copying."; (2007-09-16) "Although Vesuvan Doppelganger's triggered ability is targeted, its "as this creature enters" ability is not." and "When Vesuvan Doppelganger's triggered ability triggers, you must choose a target for it. You determine whether to have the Doppelganger become a copy of that target when the ability resolves." and "Vesuvan Doppelganger's triggered ability may cause it to become a copy of itself. A Vesuvan Doppelganger that becomes a copy of a Vesuvan Doppelganger (either itself or a different one) will gain another instance of its triggered ability. Each instance of that ability will trigger during its controller's upkeep. They'll all be put on the stack and resolve one at a time. The last one to resolve determines the Doppelganger's characteristics for the rest of the turn." and "Vesuvan Doppelganger copies a face-down creature, it becomes a face-up 2/2 blue creature with no name and no abilities other than the one it gives itself." and "Vesuvan Doppelganger copies the mana cost of the creature it's copying but doesn't copy its color." and "If another creature copies Vesuvan Doppelganger, the new creature will become a copy of whatever Vesuvan Doppelganger is copying except for its color, will copy Vesuvan Doppelganger's color, and will gain Vesuvan Doppelganger's triggered ability." / Cytoshape's rulings (2006-05-01) "This effect can cause the target to stop being a creature. For example, if it becomes a copy of an animated Blinkmoth Nexus, the printed wording will be copied and it will become an unanimated Blinkmoth Nexus." and "If the creature copies a creature that’s copying a creature, it will become whatever the chosen creature is copying." and "If the creature becomes a copy of a face-down creature, it will become a 2/2 creature with no name, creature type, abilities, mana cost, or color. It will not become face-down and thus can’t be turned face up." and "Only the creature that’s becoming a copy is targeted. The creature that it will copy isn’t chosen until Cytoshape resolves." and "A creature may become a copy of itself this way. This generally won’t have any visible effect." and "The creature copies the printed values of the chosen creature, plus any copy effects that have been applied to it. It won’t copy counters on that creature. It won’t copy effects that have changed the creature’s power, toughness, types, color, or so on." and "At the end of the turn, the creature reverts to what it was before. If two Cytoshapes affect the same creature on the same turn, they’ll both wear off at the same time." and "Effects that have already applied to the target creature will continue to apply to it. For example, if Giant Growth had given it +3/+3 earlier in the turn, then Cytoshape makes it a copy of Grizzly Bears, it will be a 5/5 Grizzly Bears." / Mirrorweave's rulings (2008-05-01) "Each other creature copies the printed values of the targeted creature, plus any copy effects that have been applied to that creature. They won’t copy other effects that have changed the targeted creature’s power, toughness, types, color, or so on. They also won’t copy counters on the targeted creature (they’ll each just retain the counters they already have)." and "If the targeted creature is a token, each other creature copies the original characteristics of that token as stated by the effect that put it onto the battlefield. Those creatures don’t become tokens." and "Noncopy effects that have already applied to the other creatures will continue to apply to them. For example, if Giant Growth had given one of them +3/+3 earlier in the turn, then Mirrorweave made it a copy of Grizzly Bears, it will be a 5/5 Grizzly Bears." and "As the turn ends, the other creatures revert to what they were before. If two Mirrorweaves are cast on the same turn, they’ll both wear off at the same time." and "If the targeted creature is itself copying a creature, each other creature will become whatever it’s copying, as modified by that copy effect. For example, if you target a Cemetery Puca that’s copying a Grizzly Bears (a 2/2 creature with no abilities), each other creature will become a Grizzly Bears with the Cemetery Puca ability." and "This effect can cause each other creature to stop being a creature. For example, if you target an animated Mutavault (a land with an activated ability that turns it into a creature), only the printed wording will be copied — the “becomes a creature” effect won’t. Each other creature will become an unanimated Mutavault." / Grizzly Bears, Hill Giant and Serra Angel (the test's other cards) have no rulings
+- Question: Vesuvan Doppelganger: "You may have this creature enter as a copy of any creature on the battlefield, except it doesn't copy that creature's color and it has "At the beginning of your upkeep, you may have this creature become a copy of target creature, except it doesn't copy that creature's color and it has this ability."" Its upkeep ability resolves while an earlier copy effect applies to it (Cytoshape, cast in response, made it a copy of the red Hill Giant until end of turn), and it becomes a copy of the white Serra Angel. Which color does it have while Cytoshape's effect applies? (Once that effect has ended it applies to nothing, 514.2 and 613.1, and the upkeep copy effect sets no color: the Doppelganger is blue again under every reading below. Until register-sweep-4's review the engine fixed the kept color as the copy effect began, so it stayed red: a bug, (C) below.)
+- Decision: Decided in the review of item register-sweep-4 (Dec 4). (A) The color the object has without this copy effect, worked out again whenever its characteristics are: its own color as modified by the copy effects applied before this one in layer 1a, in timestamp order (`Modification::KeepsOwnColor` takes the color of the object's layer-1a values so far, `apply_copy_values`; the review's fix, the engine having fixed the color as the copy effect began, (C) below). In the example it's a red Serra Angel while Cytoshape's effect applies, and a blue one once that effect has ended in the cleanup step. With no other copy effect applying to it, it's its own color, blue, as its rulings say, and a copy of it (or a token copy of it given another color) keeps the color it has that way.
+- Alternatives: (B) The object's original color as 613.1 starts it, its printed one (for a token, the one the effect that created it gave it), whatever other copy effects apply: a blue Serra Angel throughout, also while Cytoshape's effect applies ("their original values" read as the values the object starts with, as Mirrorweave's ruling calls a token's values "the original characteristics of that token as stated by the effect that put it onto the battlefield"). (C) The color the object has as the copy effect begins, fixed for as long as that effect applies (the engine until this review: the hand-written ability's design, kept by compile-manual-procedures, Dec 3): red throughout, also after Cytoshape's effect has ended. Not a reading: it keeps an effect that has ended applying (514.2, 613.1), against Cytoshape's and Mirrorweave's rulings ("At the end of the turn, the creature reverts to what it was before."; "As the turn ends, the other creatures revert to what they were before."), and nothing in the CR fixes a value a copy effect leaves alone (707.2b fixes the copied object's values, not the copy's own).
+- Why: The characteristics are determined each time by applying the continuous effects that apply then (613.1), the copy effects in layer 1a in timestamp order (613.2a, 613.7); as the later upkeep copy effect applies, the object's color is the one Cytoshape's effect gave it, and the exception doesn't copy color, so the object "retain[s]" that one (707.9c), as an effect that lets an object keep its other types keeps "all the object’s prior card types, supertypes, and subtypes" whatever gave them (205.1b). The copiable values it gets are the copied ones with that color (707.2: "as modified by other copy effects"; the Doppelganger's ruling: a creature that copies it "will copy Vesuvan Doppelganger's color"). Provisional because 707.9c's "their original values" could be read as the values the object starts with (B), and no ruling covers another copy effect applied before the exception's (every ruling of the three cards was read: the Doppelganger's speak of its own color with no other copy effect, Cytoshape's and Mirrorweave's of the creature reverting at the end of the turn).
+- Affects: Vesuvan Doppelganger (the only card with a "doesn't copy that creature's color" exception; the compiler refuses one for token and spell copies) as its upkeep ability resolves with another copy effect applying to it, in practice one created while that ability is on the stack (a copy effect without the ability takes it away, 707.2): Cytoshape, Mirrorweave or another copy effect with a duration.
+- Code: `crates/mtg-engine/src/layers.rs` (`apply_copy_values`: `KeepsOwnColor` takes the color of the object's layer-1a values so far); `crates/mtg-engine/src/copy.rs` (`become_copy`, which keeps the exception as it is; `drop_overridden_cdas`: the copied object's color-defining abilities and color indicator aren't copied, 707.9d); `crates/mtg-engine/src/resolve.rs` (`Effect::EnterCopyExceptions`, the same as it enters).
+- Tests: `tests/cards/register_sweep_4.rs` (`vesuvan_doppelganger_retains_the_color_an_earlier_copy_effect_gives_it`; `vesuvan_doppelganger_is_its_own_color_again_once_the_earlier_copy_effect_ends`, what every reading agrees on).
