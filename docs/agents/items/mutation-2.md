@@ -292,6 +292,18 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   by casting, which `casting.rs` handles: a probe found none in the engine suite or 300
   random-deck games), `1853:34` (`assert_live` panics first in test builds), `1924:19` and
   `2162:80` (no life gain of 0 or by a player who can't gain life, and no damage event of 0,
-  reaches the guard). Report: docs/MUTATION.md, "actions.rs (fresh sample)".
+  reaches the guard). Review: the six equivalences confirmed (the review's own probe, asserts
+  in `perform_move_now`, held over the whole engine suite and 200 debug random-deck games);
+  the kills re-checked with their mutants and the fix reverted alone; a problem in the fix, not
+  counted (a card returned flipped that also enters transformed, Tavern Ruffian at night, lost
+  the flipped status; fixed, night test); a test error (1: both flipped tests cited 110.5c
+  without showing a status retained; the day test now checks it after transforming, the Clone
+  test no longer cites it; Oracle quotes in comments corrected); one engine bug found by the
+  review (CR 722.3c, 702.26b, 704.5e: a prepared permanent's prepare-spell copy stayed in
+  exile, castable, while the permanent was phased out, and none was created as it phased in;
+  fixed in `designations.rs` and `kw/phasing.rs`, test
+  `tests/cr/r722_003c_phases_in_prepared.rs`); the register entry extended (the transformed
+  case, 712.14a's alternative, the Red Herring ruling's card named). Report: docs/MUTATION.md,
+  "actions.rs (fresh sample)".
 - Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve (in progress elsewhere), layers,
   casting, combat and `multiplayer/range.rs`.
