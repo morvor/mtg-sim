@@ -1013,6 +1013,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | eval.rs (fresh sample, shard 1/10) | 40 of 400 | 33 | 5 | 0 | 2 | 86.8% (33/38) | 92.1% (35/38): 2 survivors caught by the re-run, the 3 left equivalent |
 | stack.rs (fresh sample, shard 1/10) | 45 of 445 | 39 | 6 | 0 | 0 | 86.7% (39/45) | 91.1% (41/45): 2 survivors caught by the re-run, the 3 left equivalent, 1 gone with code the fix removed (93.3%, 42/45, counting the engine problem as killed) |
 | actions.rs (fresh sample, shard 1/10) | 47 of 464 | 34 | 8 | 2 | 3 | 81.8% (36/44) | 86.4% (38/44): 2 survivors caught by the re-run (one, `644:76`, after the engine fix), the 6 left equivalent |
+| layers.rs (fresh sample, shard 1/10) | 54 of 540 | 45 | 4 | 0 | 5 | 91.8% (45/49) | 93.9% (46/49): 1 survivor caught by the re-run, the 2 left equivalent, 1 gone with the dead code it was in (95.9%, 47/49, counting that one as killed) |
 
 ### simultaneous.rs (full run)
 
@@ -3789,3 +3790,81 @@ what the tests cite. Grizzly Bears, Swamp and Island have none.
   Polymorphous Rush (10), Emeritus of Conflict (18, none about phasing; corrected above from
   17), Reality Ripple (none), Homura (1), Clone (8), Vesuvan Doppelganger (12) and both Red
   Herrings (5 and 1) for the register; none bears beyond what the tests cite. Mountain has none.
+
+### layers.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=25eea602 SAMPLE_SHARD=1 scripts/mutants.sh layers`) of the file at
+`25eea602`: round-robin shard 1/10 (both earlier runs were 0/10, of 423 and 524 mutants), 54 of
+its 540 mutants, 2026-12-04 16:05 to 18:25 UTC (140 minutes; the unmutated baseline took 321 s
+to build and 321 s to test). 45 caught, 4 missed, no timeouts, 5 unviable (the five
+`Default::default()` replacements, for types without a default): kill rate **91.8%** (45/49).
+The test and the dead-code deletion are `a181fdc6`; the re-run (`RERUN=1 REV=a181fdc6
+scripts/mutants.sh layers`, 2026-12-04 18:57 to 19:22 UTC) caught `2480:12` (at `2472:12`),
+missed `913:13` and `1840:5` again, and matched `801:48`, whose code is gone, weakly (similarity
+0.00) to an unrelated mutant of the same kind, `830:21`, which it caught. After: **93.9%**
+(46/49), the two survivors left equivalent (95.9%, 47/49, counting `801:48`, gone with the dead
+code, as killed). No engine bug. Line numbers below are the run's (`25eea602`).
+
+- `layers.rs:801:48: replace || with && in Game::expire_dependent_effects` (the
+  `Duration::UntilHostLeaves` branch: an effect ends once none of its objects is on the
+  battlefield): **(a) equivalent (dead path)**, as the October and November runs found
+  (`766:48`): `Duration::UntilHostLeaves` was never constructed (only this branch and the
+  Oracle renderer named it). Deleted with its branch (`ability.rs`, `layers.rs`,
+  `oracle/render/values.rs`); the survivor is gone with it.
+- `layers.rs:913:13: delete match arm (Duration::WhileAffectedHasCounter(kind), Some(v)) in
+  Game::rule_effect_expired` (a rule effect "for as long as it has a [kind] counter on it" ends
+  once none of its locked objects has one, CR 611.2b): **(a) equivalent**. Without the arm the
+  duration falls to `effect_expired`, which never ends it, but the effect does nothing more:
+  every recomputation first narrows its locked objects to those that have the counter (the
+  rule-effect loop at the top of `expire_dependent_effects`, the same `has_counter_seen`
+  test), and a rule effect locked to no objects restricts nothing (`restriction_applies`
+  needs the object among the locked ones; `turn.rs` drops only untap-step durations). The
+  other caller, `resolve.rs` creating the effect, would create one whose objects have no
+  counter (Dread Wight's or Promise of Loyalty's counter replaced away, Solemnity); it is
+  narrowed to no objects at the recomputation that follows the instruction (`dirty`), before
+  any restriction is read. The pool's rule effects with this duration are Dread Wight's
+  ("doesn't untap ... for as long as it has a paralyzation counter on it") and Promise of
+  Loyalty's ("can't attack you or planeswalkers you control for as long as it has a vow counter
+  on it"), both locked to the objects; the extra effect left in `rule_effects` changes only the
+  bookkeeping (`dependent_effects_shape` compares it before and after, unchanged).
+- `layers.rs:1840:5: replace key_order -> (u8, u64) with (1, 1)` (the tie-break among
+  candidate effects with the same timestamp in a layer, after `(ts, key_order)` sorting):
+  **(a) equivalent in practice**. With the tie-break constant the stable sort keeps the order
+  `layer_candidates` gathers them in: resolved effects by index (the same as `Resolved(i)`),
+  each live object's static abilities in ability order with its keyword-derived ones after,
+  then effects of removed abilities that started in an earlier layer (CR 613.6, from a
+  `HashMap`), then keyword counters (after the statics in both orders). Effects of different
+  objects or of resolution never share a timestamp (each comes from its own
+  `new_timestamp()`; a sticker's effect is second-ordered by its own), so only one object's
+  effects can tie, and only an ability order that differs from uid order or the `HashMap`'s
+  order can change anything. A probe logging every layer pass where the gathered order and the
+  `(ts, key_order)` order differed found 129 in the whole `mtg-engine` suite and 4,006 in 300
+  random-deck games (`mtg-sim --random-decks --games 300 --seed 777`), all in layer 7c and all
+  between two static abilities of one Aura or Equipment (Tahngarth's Rage, Nyx Infusion, Gift
+  of Fangs, Clutch of Undeath, Sea Legs: "gets +3/+0 as long as it's attacking. Otherwise, it
+  gets -2/-1", compiled as two abilities whose uids aren't in ability order; Bride's Gown,
+  Groom's Finery, Tenza, Godo's Maul) or of one creature (Flourishing Bloom-Kin, Iron Man, Tony
+  Stark, Demon of Wailing Agonies, Leafcrown Dryad): additions of amounts that don't depend on
+  the creature's power or toughness, which commute. No started effect of a removed ability tied
+  with another.
+- `layers.rs:2480:12: delete ! in drop_ungainable_subtypes` (the "every creature type" a copy
+  effect's exception adds is dropped if the copy is neither a creature nor a kindred, CR
+  205.3d): **(b) missing test**, the October run's `2018:12` ("No card found gives a copy of a
+  noncreature permanent all creature types as a copy exception"). The pool still has none: "except
+  it has changeling" (Omni-Changeling, Moritte of the Frost) gives the keyword, whose
+  characteristic-defining ability applies in layer 4, and no copy exception or copiable "as ...
+  enters" effect compiles to `AllCreatureTypes` (checked against the compiler's exception
+  grammar and the Oracle texts). Killed by two tests on a hand-built Omni-Changeling whose
+  exception is `AllCreatureTypes` itself
+  (`tests/cr/r205_003d_copy_exception_every_creature_type.rs`):
+  `a_creature_copy_is_every_creature_type_by_its_copy_exception` (copying Grizzly Bears, it's a
+  Goblin; the mutant drops the types from a creature) and
+  `a_noncreature_copy_cant_gain_every_creature_type_by_its_copy_exception` (copying an animated
+  Mishra's Factory it's the land, CR 707.2, with no creature types, and once its own ability
+  makes it an Assembly-Worker creature it still isn't a Goblin, CR 707.9b, as Glasspool Mimic's
+  ruling has it for a copy's subtypes; the mutant keeps the flag on the land, which layer 4
+  hides until it's a creature). Both fail with the mutant applied and pass without.
+
+Rulings read, every one: Omni-Changeling (14; the non-copy-effects one cited), Mishra's Factory
+(2), Wastes (3), Promise of Loyalty (3), Solemnity (10), Tahngarth's Rage (1), Nyx Infusion (1);
+none bears on a survivor beyond what the test cites. Grizzly Bears and Dread Wight have none.

@@ -305,5 +305,19 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   `tests/cr/r722_003c_phases_in_prepared.rs`); the register entry extended (the transformed
   case, 712.14a's alternative, the Red Herring ruling's card named). Report: docs/MUTATION.md,
   "actions.rs (fresh sample)".
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve (in progress elsewhere), layers,
+- `layers.rs` fresh sample (Dec 4, branch `wip/mutation-2-layers`; run at `25eea602`, test and
+  dead-code deletion in `a181fdc6`): `REV=25eea602 SAMPLE_SHARD=1 scripts/mutants.sh layers`,
+  round-robin shard 1/10 (both earlier runs were 0/10), 54 of 540 mutants in 140 minutes: 45
+  caught, 4 missed, 5 unviable, 91.8% (45/49) → 93.9% (46/49) after (`RERUN=1` at `a181fdc6`
+  caught `2480:12`; 95.9% counting `801:48`, gone with the dead code it was in, as killed). One
+  (b): `2480:12` (CR 205.3d, the October run's `2018:12`: a copy exception that makes a copy every
+  creature type, which no card compiles to, so a hand-built Omni-Changeling; a creature copy
+  keeps it, a land copy never gains it, not even once animated). Two equivalent: `913:13` (a
+  rule effect's locked objects are narrowed to those with the counter first, and one locked to
+  none restricts nothing) and `1840:5` (`key_order`'s tie-break: only one object's effects can
+  tie, and a probe over the suite and 300 random-deck games found the gathered order different
+  only for commuting layer-7c additions). `801:48` was in the never-constructed
+  `Duration::UntilHostLeaves`, deleted. No engine bug, no judgment call. Report:
+  docs/MUTATION.md, "layers.rs (fresh sample)".
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve (in progress elsewhere),
   casting, combat and `multiplayer/range.rs`.
