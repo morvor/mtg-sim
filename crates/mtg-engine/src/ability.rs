@@ -795,6 +795,11 @@ pub struct Destination {
     pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
+    /// "With the noted number and kind of counters on it": each object enters with the
+    /// counters the ability noted for it (`Effect::Custom` of `kw/noted_counters.rs`,
+    /// CR 607.2e), as part of the move (CR 122.6).
+    #[serde(default)]
+    pub noted_counters: bool,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
@@ -828,6 +833,7 @@ impl Destination {
             transformed: false,
             flipped: false,
             with_counters: vec![],
+            noted_counters: false,
             with_mods: vec![],
             attached_to: None,
             position_choice: vec![],
@@ -1590,6 +1596,9 @@ pub enum PlayerRel {
     /// The players stored in a variable: "that player" captured when a delayed triggered
     /// ability was created ("at the beginning of that player's next end step", CR 603.7c).
     Var(Var),
+    /// One player, fixed as the effect that granted the ability was created ("gains "At
+    /// the beginning of that player's upkeep, ..."", Takklemaggot; `granted_captures.rs`).
+    Player(PlayerId),
 }
 
 /// The four kinds of stickers (CR 123.1).

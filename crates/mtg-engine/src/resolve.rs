@@ -4021,7 +4021,12 @@ impl Game {
         let mut moves: Vec<MoveEv> = Vec::with_capacity(objs.len());
         for o in &objs {
             let owner = self.obj(*o).owner;
-            let etb = self.destination_etb(&dest, owner, ctx);
+            let mut etb = self.destination_etb(&dest, owner, ctx);
+            // "With the noted number and kind of counters on it" (CR 607.2e).
+            if to.noted_counters {
+                etb.counters
+                    .extend(crate::kw::noted_counters::noted_for(self, ctx, *o));
+            }
             // "Each player may put a card from their hand onto the battlefield": each card
             // is put there by the player who chose it (CR 101.4, 110.2a).
             let by = crate::kw::each_player_collect::putter(ctx, *o).unwrap_or(ctx.controller);

@@ -1,5 +1,7 @@
-//! Ertai's Meddling (hand-written, `src/cards/ertais_meddling.rs`).
+//! Ertai's Meddling (compiled: `oracle/patterns/delayed_spell_copy.rs`,
+//! `kw/put_onto_stack_as_copy.rs`).
 
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -7,7 +9,10 @@ use mtg_engine::*;
 #[test]
 fn the_spell_comes_back_when_its_delay_counters_run_out() {
     cr!("608.2", "707.10");
-    ruling!("Ertai's Meddling", "it does not have its controller cast the spell again");
+    ruling!(
+        "Ertai's Meddling",
+        "it does not have its controller cast the spell again"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 1);
@@ -29,7 +34,9 @@ fn the_spell_comes_back_when_its_delay_counters_run_out() {
 
 #[test]
 fn more_counters_wait_more_upkeeps() {
-    cr!("608.2");
+    // "At the beginning of each of that player's upkeeps": the delayed triggered ability
+    // triggers more than once (CR 603.7b: it would trigger only once without that).
+    cr!("608.2", "603.7b");
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 1);
@@ -48,4 +55,102 @@ fn more_counters_wait_more_upkeeps() {
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
+}
+
+/// A counter comes off only at the beginning of that player's upkeeps, and only while the
+/// card is still exiled (an intervening "if", CR 603.4): once it has left exile, it's a new
+/// object (CR 400.7) and nothing happens to it.
+#[test]
+fn counters_come_off_at_that_players_upkeeps_while_the_card_is_exiled() {
+    cr!("603.4", "603.7c", "400.7");
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let spell = t.cast(P1, bolt).target(P0).go();
+    t.lands(P0, "Island", 4);
+    let em = t.hand(P0, "Ertai's Meddling");
+    t.cast(P0, em).x(3).target(spell).go();
+    t.resolve();
+    let card =
+        t.g.zone_objects(Zone::Exile)
+            .into_iter()
+            .find(|o| t.obj_now(*o).chars.name == "Lightning Bolt")
+            .expect("the Bolt in exile");
+    assert_eq!(t.counters(card, "delay"), 3);
+    // P0's own upkeep: nothing.
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(card, "delay"), 3);
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(card, "delay"), 2);
+    // The card leaves exile: the ability doesn't trigger any more.
+    t.g.move_object(
+        card,
+        Zone::Graveyard(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
+    let back = t.g.current(card);
+    t.g.move_object(
+        back,
+        Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P1, Step::Upkeep);
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
+    let again = t.g.current(back);
+    assert_eq!(t.counters(again, "delay"), 0);
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+}
+
+/// The delayed triggered ability is the Meddling's controller's (CR 603.7d), who follows
+/// its instructions (CR 608.2c): P0 removes the delay counter from P1's card; "the player"
+/// (P1, whose spell it was) puts the card onto the stack, and controls the spell.
+#[test]
+fn the_meddlings_controller_removes_the_counter_and_that_player_puts_it_back() {
+    cr!("603.7d", "608.2c");
+    ruling!(
+        "Ertai's Meddling",
+        "Ertai's Meddling has the spell's controller put the spell back onto the stack"
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let spell = t.cast(P1, bolt).target(P0).go();
+    t.lands(P0, "Island", 2);
+    let em = t.hand(P0, "Ertai's Meddling");
+    t.cast(P0, em).x(1).target(spell).go();
+    t.resolve();
+    let card = t.g.current(bolt);
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P1, Step::Upkeep);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    let trigger = t.g.stack[0];
+    assert_eq!(t.obj_now(trigger).controller, P0);
+    let from = t.g.turn_events.len();
+    t.resolve();
+    let events = &t.g.turn_events[from..];
+    assert!(events.iter().any(|e| matches!(
+        e,
+        mtg_engine::events::Event::CountersRemoved { target, kind, by: Some(P0), .. }
+            if *target == Entity::Object(card) && kind.as_str() == "delay"
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        mtg_engine::events::Event::ZoneChange { old, from: Zone::Exile, to: Zone::Stack, by: Some(P1), .. }
+            if *old == card
+    )));
+    let back = t.g.current(card);
+    assert_eq!(t.zone(back), Zone::Stack);
+    assert_eq!(t.obj_now(back).controller, P1);
 }

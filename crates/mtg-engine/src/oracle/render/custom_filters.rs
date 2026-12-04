@@ -293,6 +293,13 @@ impl Renderer<'_> {
             };
             return Some(format!("that shares a creature type with {s}"));
         }
+        // Illusionary Mask (`kw/face_down_cast.rs`).
+        if name == crate::kw::face_down_cast::PAYABLE_WITH_SPENT {
+            return Some(
+                "whose mana cost could be paid by some amount of, or all of, the mana you spent on {X}"
+                    .into(),
+            );
+        }
         // Cyclopean Tomb (`kw/counters_with_source.rs`).
         if let Some(k) = name.strip_prefix(crate::kw::counters_with_source::COUNTERS_WITH_SOURCE) {
             return Some(format!(

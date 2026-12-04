@@ -12,6 +12,7 @@
 
 mod ability_cost_terms;
 mod activation_triggers;
+mod aura_returns;
 mod behold_terms;
 mod block_pairs;
 mod cast_from_among;
@@ -34,6 +35,7 @@ mod custom_extra;
 mod custom_filters;
 mod custom_more;
 mod custom_nodes;
+mod delayed_spell_copy;
 mod dig;
 mod draft_terms;
 mod each_player;

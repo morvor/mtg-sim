@@ -7634,6 +7634,7 @@ Erratic Visionary
 Ersatz Gnomes
 Erstwhile Trooper
 Ertai Resurrected
+Ertai's Meddling
 Ertai's Scorn
 Ertai's Trickery
 Ertai, Wizard Adept
@@ -11968,6 +11969,7 @@ Illusion // Reality
 Illusion of Choice
 Illusionary Armor
 Illusionary Forces
+Illusionary Mask
 Illusionary Presence
 Illusionary Servant
 Illusionary Terrain
@@ -24456,6 +24458,7 @@ Takeno's Cavalry
 Takeno, Samurai General
 Takenuma Bleeder
 Takenuma, Abandoned Mire
+Takklemaggot
 Talara's Battalion
 Talas Air Ship
 Talas Explorer
@@ -24595,6 +24598,7 @@ Tavern Brawler
 Tavern Ruffian // Tavern Smasher
 Tavern Scoundrel
 Tavern Swindler
+Tawnos's Coffin
 Tawnos's Tinkering
 Tawnos's Wand
 Tawnos's Weaponry
