@@ -71,7 +71,8 @@ Outcomes, as register-sweep-4's:
    "until end of turn" duration ended or because someone else gained control of the Equipment with another
    effect."). `lose_control_trigger` (`oracle/patterns/delayed_grammar.rs`) set `once: true` for every
    delayed "When you lose control of ..." ability; now only for one without "this turn" (Magus of the
-   Unseen's, Ray of Command's, Ogre Geargrabber's "When you lose control of that Equipment, unattach it"
+   Unseen's "When you lose control of the artifact, tap it.", Ray of Command's "When you lose control of
+   the creature, tap it." and Ogre Geargrabber's "When you lose control of that Equipment, unattach it."
    still trigger once, the next time, as 603.7b has it), as `referent_trigger` already did (`once:
    !this_turn`). Test `stolen_uniforms_delayed_ability_triggers_each_time_control_is_lost_this_turn`
    (`tests/cards/register_sweep_5.rs`): P1 takes the Bonesplitter back with Memnarch, the ability unattaches
@@ -332,16 +333,29 @@ Outcomes, as register-sweep-4's:
 - "Done by triggers-fixes-2": 1., Drizzt Do'Urden comparing a dying Elesh Norn's power with his own as they
   looked before the event (CR 603.10) → **fixed**, with the entry's update → **cited**; 2., a delayed ability's
   intervening "if" checked as it triggers (CR 603.4, 603.7; Fight for the Throne, Xira, the Golden Sting) →
-  **fixed** (a compiler fix); Vigorous Charge's "if this spell was kicked" left in the body → **none** (whether
-  the spell was kicked can't change between the trigger and the resolution, so both checks agree); Yume,
+  **fixed** (a compiler fix); Vigorous Charge's "if this spell was kicked" left in the body → **gaps** (the
+  review's; the implementer had **none**: "whether the spell was kicked can't change between the trigger and the
+  resolution, so both checks agree"): the check as it resolves agrees, but CR 603.4 makes the check as the event
+  occurs decide whether the ability triggers at all ("The ability triggers only if it is; otherwise it does
+  nothing."), and the review's probe cast Vigorous Charge unkicked: its delayed ability went on the stack when the
+  creature dealt combat damage and did nothing as it resolved; only its presence differs (priority with it on
+  the stack, a "counter target activated or triggered ability" spell able to target it), Vigorous Charge
+  (compiled) is the only card, and the fix isn't small (`delayed_batches::triggered_by_batch` checking a `Where`
+  condition per group, `referent_trigger` folding the "if" for batches); listed in "Handed over by
+  register-sweep-5"; Yume,
   Chronicler of Valor → **none** (legal in no format, out of scope); 3., the keyword-built "When you do"
   triggers stamped (CR 603.2, 611.2b) → **fixed**; 4., `info_sel`'s routing and never-public fallback (CR
   608.2h, 400.2) → **fixed**; 5., M1 and M2 (CR 801.7a, 701.3d) → **fixed**. "Left": M4's qualifier limit, the
   nested and mixed alternatives, GI13's two forms, M3, M5 → Part 1, item 2; GI22's recomputation point →
-  above; "Phasing in the same event as a look-back check isn't undone" → **none**: no ability in the pool both
-  phases permanents and moves one onto or off the battlefield in one resolution (an Oracle search: Divine
-  Smite and Frenetic Efreet do one or the other), and the untap step's phasing (CR 502.1) comes with no zone
-  change. Its review: (1) Kraven the Hunter's trigger condition checked after the event (CR 603.10) →
+  above; "Phasing in the same event as a look-back check isn't undone" → **fixed** (by the review, `49ee11a3`;
+  the implementer had **none**: "no ability in the pool both phases permanents and moves one onto or off the
+  battlefield in one resolution (an Oracle search: Divine Smite and Frenetic Efreet do one or the other), and
+  the untap step's phasing (CR 502.1) comes with no zone change"): a permanent phased out "until" a permanent
+  leaves the battlefield (Oubliette, The Moment, Out of Time) phases in immediately after that event (CR 610.4),
+  which the engine does as the event is flushed (`until::check_untils`), before it looks for triggers, and the
+  look-back battlefield didn't undo it; Lifeline, Oubliette and the only creature destroyed at once by Planar
+  Cleansing (all four verified) made Lifeline trigger and return the creature (the review's probe and test; see
+  Review). Its review: (1) Kraven the Hunter's trigger condition checked after the event (CR 603.10) →
   **fixed**; (2) the appearance kept too often and never for a delayed ability → **fixed**; (3) a revealed card
   not read (CR 701.20a) → **fixed**; the test changes and six citations → **fixed** (a test error); the entry's
   rulings and limits → **cited**. Its "Left": a look-back trigger condition comparing with permanents that
@@ -376,22 +390,28 @@ Every row's note was read; each row's item is above, and these passages are only
 
 ## Summary
 
+Final, after the review (see Review below; the implementer's figures before it: 40 fixed, 10 gaps, 32
+none).
+
 **Counts** (one outcome per tag in Parts 1 and 2; a tag may cover several behaviors of one passage, as
-"`193:39`, ... `2162:80` → none" does): 0 registered, 14 cited, 40 fixed (1 here: Stolen Uniform; 39 by the
-items themselves), 10 gaps (8 latent and confirmed listed: M4's qualifier limit, the nested and mixed
-alternatives, GI13's two forms, M3, L1, the payments with an alternative, the "each player" number, the
-phased-in prepared copy; 2 look-back limits listed by triggers-fixes-2, Kraven's appearance, reachable, and
-the later batch, latent), 32 none; 96 outcomes. By source: Part 1 11 (1 fixed, 6 gaps, 4 none; the decided
-entries whose passages are in Part 2 counted there); docs/agents/items 13 (3 fixed, 10 none);
-docs/MUTATION.md 27 (5 cited, 15 fixed, 7 none); docs/agents/engine-gaps.md 41 (9 cited, 21 fixed, 3 gaps, 8
-none); docs/agents/yield.tsv 4 (1 gaps, 3 none). The register has 280 entries (58 provisional), as at this
-item's base: no entry added or removed.
+"`193:39`, ... `2162:80` → none" does): 0 registered, 14 cited, 41 fixed (2 here: Stolen Uniform, the
+implementer's, and the look-back phasing, the review's; 39 by the items themselves), 11 gaps (8 latent and
+confirmed listed: M4's qualifier limit, the nested and mixed alternatives, GI13's two forms, M3, L1, the
+payments with an alternative, the "each player" number, the phased-in prepared copy; 2 look-back limits
+listed by triggers-fixes-2, Kraven's appearance, reachable, and the later batch, latent; 1 found by the
+review, Vigorous Charge's intervening "if" on a batch, reachable), 30 none; 96 outcomes. By source: Part 1 11
+(1 fixed, 6 gaps, 4 none; the decided entries whose passages are in Part 2 counted there);
+docs/agents/items 13 (3 fixed, 10 none); docs/MUTATION.md 27 (5 cited, 15 fixed, 7 none);
+docs/agents/engine-gaps.md 41 (9 cited, 22 fixed, 4 gaps, 6 none); docs/agents/yield.tsv 4 (1 gaps, 3 none).
+The register has 280 entries (58 provisional), as at this item's base: no entry added or removed.
 
 **New register entries**: none. No passage named an unregistered reading: every behavior a reasonable judge
 could read differently was registered by the item that wrote the passage (the five new provisional entries
-of the window), and every other difference is a plain bug, fixed or listed.
+of the window), and every other difference is a plain bug, fixed or listed (the review's two findings are
+plain bugs too: CR 603.4 for Vigorous Charge, and CR 610.4 with 702.26b for the phasing, which no reading of
+`lookback-intervening-if-sees-the-board-before` makes a permanent that was phased out exist then).
 
-**Changed entries** (no Decision or Status of a provisional entry changed):
+**Changed entries** (no Status changed; one Decision, the look-back entry's engine limits):
 
 - `put-onto-the-battlefield-flipped-any-card` (decided): a plain consequence of CR 110.5, 110.5b and 110.5c,
   now "Decided by the rules"; its Rules field quotes 730.2h and the glossary, its Why says why no reading is
@@ -399,38 +419,46 @@ of the window), and every other difference is a plain bug, fixed or listed.
 - `if-you-dont-pay-as-unless-in-loops` (provisional): its Rules field quotes every ruling of the cards it names
   (43), its Why notes that none speaks of a loop, and its Affects line names the payments the engine doesn't
   yet follow it for (Imprison, Transmute Artifact, Winter's Chill; listed in engine-gaps.md).
-- `lookback-intervening-if-sees-the-board-before`, `range-damage-received-events` and
-  `range-combat-conditions-combined` (provisional): their Rules fields quote every ruling of the cards they
-  name (3, 34 and 47 added).
+- `lookback-intervening-if-sees-the-board-before` (provisional): its Rules field quotes Vraska, Golgari Queen's
+  3 rulings (the implementer) and 610.4, 702.26b, 702.26g and Oubliette's 9 rulings (the review); its Decision's
+  last engine limit ("and phasing in the same event isn't undone") is replaced by the review's fix (phasing from
+  the batch of the event on is undone too); its Tests line names the review's test. Its reading is unchanged.
+- `range-damage-received-events` and `range-combat-conditions-combined` (provisional): their Rules fields
+  quote every ruling of the cards they name (34 and 47 added).
 
-**Fixed here** (1): Stolen Uniform's delayed ability triggering once (CR 603.7b; its ruling of 2025-06-06),
+**Fixed here** (2): Stolen Uniform's delayed ability triggering once (CR 603.7b; its ruling of 2025-06-06),
 `dba7d95c` (`oracle/patterns/delayed_grammar.rs`, `lose_control_trigger`); compiled tier, unchanged; the
-every-card sweep of it after the fix: 2 games, 0 failures, cast.
+every-card sweep of it after the fix: 2 games, 0 failures, cast. The review's: a permanent that phased in as
+the permanent it was phased out "until" left the battlefield was on the look-back battlefield of that event
+(CR 603.10, 610.4, 702.26b), so Lifeline triggered when Planar Cleansing destroyed it, Oubliette and the only
+creature (verified cards), `49ee11a3` (`triggers.rs`, `battlefield_before`).
 
 **Judgment calls this item made**: calling `put-onto-the-battlefield-flipped-any-card` a plain consequence of
 the CR (so decided by the sources, needing no decision of the user); calling L1, the payments with an
 alternative (for the two cards that say "unless"), the "each player" number and the phased-in prepared copy
 plain bugs rather than readings, and the Kraven look-back limit and the latent ones not small; counting latent
-plain bugs as "gaps" once listed in engine-gaps.md where register-sweep-4 counted them as "none"; M5 and the
-look-back phasing as no difference (no text or card can reach them); and the scope boundary (`cdd015a7`).
+plain bugs as "gaps" once listed in engine-gaps.md where register-sweep-4 counted them as "none"; M5 as no
+difference (no text can reach it); and the scope boundary (`cdd015a7`). The review's: the look-back phasing a
+plain bug, small, fixed; Vigorous Charge's intervening "if" a plain bug (CR 603.4), not small, listed.
 
-**Tests added**: `tests/cards/register_sweep_5.rs` (1: Stolen Uniform's delayed ability triggering at each of
-two losses of control in a turn, with Memnarch and Hijack).
+**Tests added**: `tests/cards/register_sweep_5.rs` (2: Stolen Uniform's delayed ability triggering at each of
+two losses of control in a turn, with Memnarch and Hijack; the review's Lifeline, Oubliette and Planar
+Cleansing, with one Hill Giant (no trigger) and with two (two triggers, both return)).
 
 **Handed over**: nothing to a running item. engine-gaps.md's new section "Handed over by register-sweep-5"
-names the fix and lists the latent gaps confirmed (seven: triggers-fixes-2's conservative limits, GI13's two
-forms, M3, L1, the payments with an alternative, the "each player" number, the phased-in prepared copy), the
-reachable look-back limit (Kraven) and what isn't a gap (M5, the look-back phasing, GI22's recomputation
-point).
+names the two fixes and lists the latent gaps confirmed (seven: triggers-fixes-2's conservative limits, GI13's
+two forms, M3, L1, the payments with an alternative, the "each player" number, the phased-in prepared copy),
+the reachable look-back limit (Kraven), the reachable Vigorous Charge one (the review's) and what isn't a gap
+(M5, GI22's recomputation point).
 
 **Remaining**: the provisional entries (58) and the deviations await the user; the gaps listed in "Handed
-over by register-sweep-5" await an item (none is reached by a card in scope but Kraven's look-back
-appearance); the yield row is the review's to write (worker.md).
+over by register-sweep-5" await an item (Kraven's look-back appearance and Vigorous Charge's intervening "if"
+are reached by cards in scope, the rest by none).
 
-## Checks
+## Checks (the implementer's)
 
 Dec 4, in this worktree (branch wip/register-sweep-5, based on `51ecd499`; origin hadn't moved when the
-Stolen Uniform fix was made):
+Stolen Uniform fix was made). The review's checks are in its section below:
 
 - The Stolen Uniform test fails with the fix reverted (one build: the Bonesplitter still attached at the
   second loss of control) and passes with it; the three earlier Stolen Uniform tests pass.
@@ -440,7 +468,9 @@ Stolen Uniform fix was made):
   `scripts/check_brief_quotes.py rules-fields`: every ruling of the cards each entry names is quoted (but the
   land type "Desert" and the names inside rulings' own examples); the CR quotations of the eight entries this
   report names in full or changes (38), checked by script against data/comprehensive-rules.txt: verbatim; the
-  quotations of this report, checked by `scripts/check_brief_quotes.py quotes` (see below).
+  quotations of this report, checked by `scripts/check_brief_quotes.py quotes` on an extract of them (the
+  report has no ">" quotation lines, so the checker run on the report itself checks none; the review checked
+  every quotation of the report again, see Review).
 - Every provisional entry (58) is pinned by an `interp!` test (by script); `mtg-tools interpretations
   --check`: 280 entries (58 provisional), 0 problems; docs/INTERPRETATIONS.md and docs/DECISIONS.md
   regenerated ("280 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a
@@ -455,14 +485,121 @@ Stolen Uniform fix was made):
   and the discrepancy log's checks, mtg-sim, mtg-tools); `cargo test -p mtg-data` is part of it; the edits after it
   (engine-gaps.md and this report) are to files no test reads.
 
+## Review
+
+Dec 4, by the reviewer of register-sweep-5, on the implementer's commits (`dba7d95c` to `1bbcdb2b`).
+
+**Found and changed:**
+
+1. **An engine bug the implementer counted as no difference: phasing undone by the look-back.**
+   triggers-fixes-2 left "Phasing in the same event as a look-back check isn't undone", and the implementer
+   called it none: "no ability in the pool both phases permanents and moves one onto or off the battlefield in
+   one resolution". The cards that phase a permanent out "until" a permanent leaves the battlefield were
+   missed (Oubliette and The Moment, verified; Out of Time): the permanent phases in "immediately after the
+   specified event" (CR 610.4), which the engine does as the event is flushed (`until::check_untils`, first
+   thing in `flush_events_now`), before it looks for triggers, and the look-back battlefield
+   (`triggers::battlefield_before`) undid the zone changes of those events but not the phasing. Immediately
+   before the event the permanent was phased out, "treated as though it does not exist" (CR 702.26b;
+   Oubliette's ruling of 2020-08-07: "A creature phased out by Oubliette doesn't phase in during its
+   controller's untap step as normal. Rather, it phases in immediately after Oubliette leaves the
+   battlefield."). The review's probe (a scratch test, not committed): Lifeline, Out of Time with a Grizzly
+   Bears phased out, and a Hill Giant that entered later; Planar Cleansing destroys Lifeline, Out of Time and
+   the Giant at once: Lifeline's ability went on the stack and the Giant came back at the end step; with the
+   Bears kept phased out (no "until" effect) it didn't trigger. Under the registered reading the engine
+   follows (`lookback-intervening-if-sees-the-board-before`: the permanents immediately before the event) the
+   Bears wasn't there, and under its alternative (the check made immediately after the event) it is phased in
+   only by a one-shot effect created after the event (610.4), so this is a plain bug, not a reading; the fix is
+   small: `battlefield_before` undoes phasing from the batch of the first move onto or off the
+   battlefield on, as it undoes the moves (a permanent that phased in then is left out, with what is attached
+   to it, which phased in along with it, CR 702.26g; one that phased out then is put back), `49ee11a3`. Test
+   `a_creature_phasing_in_as_oubliette_leaves_wasnt_there_for_lifelines_look_back`
+   (`tests/cards/register_sweep_5.rs`: Lifeline, Oubliette on P1's Bears, Planar Cleansing; one Hill Giant: no
+   trigger, no return; two: two triggers, both return, as the Bears is on the battlefield when they resolve).
+   With `battlefield_before` as before (one build) it fails (Lifeline's ability on the stack: 1, not 0); with
+   the fix the cards (6,896) and cr (3,352) test binaries pass. The register entry's Decision loses that engine
+   limit and says what is undone; its Rules field quotes 610.4, 702.26b, 702.26g and all nine of Oubliette's
+   rulings (2020-08-07; Planar Cleansing has none, and the names `rules-fields` then finds, Awakener Druid and
+   Kitesail Freebooter, are inside Oubliette's rulings); its Tests line names the test. engine-gaps.md says so
+   under "Fixed by register-sweep-5's review". Counted as one engine bug.
+2. **A plain bug the implementer counted as no difference: Vigorous Charge's intervening "if".**
+   triggers-fixes-2 left Vigorous Charge's "if this spell was kicked" in the body of its delayed ability
+   (a "one or more" batch), and the implementer agreed it "can't change". It can't between the trigger and the
+   resolution, but CR 603.4 makes the check as the event occurs decide whether the ability triggers at all:
+   "When the trigger event occurs, the ability checks whether the stated condition is true. The ability
+   triggers only if it is; otherwise it does nothing." The review's probe cast it unkicked on an attacking
+   Grizzly Bears: at the combat damage step its delayed ability was on the stack, and it resolved doing nothing
+   (kicked: on the stack, 2 life). Only the ability's presence differs (priority with it on the stack, a
+   "counter target activated or triggered ability" spell able to target it); Vigorous Charge (compiled) is the
+   only card; the fix isn't small (`delayed_batches::triggered_by_batch` would check a `Where` condition for each
+   group it triggers for, and `referent_trigger` would fold the "if" for batches). Now **gaps**, listed in
+   engine-gaps.md ("Reachable, not small, found by the review"); not counted as a fixed bug.
+3. **The report and engine-gaps.md.** Part 1, item 1 quoted Magus of the Unseen's and Ray of Command's delayed
+   abilities as "When you lose control of that Equipment, unattach it", which is only Ogre Geargrabber's (theirs:
+   "When you lose control of the artifact, tap it.", "When you lose control of the creature, tap it."); the
+   implementer's Checks said the report's quotations were checked by `check_brief_quotes.py quotes`, which finds
+   none in the report (it has no ">" lines; the review checked them, below); engine-gaps.md's item 7 had
+   Oubliette phasing its creature in "in a resolution ... of its own" (it does so immediately after it leaves
+   the battlefield). The Summary, the two outcomes above, engine-gaps.md's section and the look-back entry in
+   full below follow the fixes.
+
+**Checked, no change:**
+
+- The Stolen Uniform fix: general (`lose_control_trigger` sets `once: !this_turn`, as `referent_trigger` does;
+  no card name); CR 603.7b and the ruling of 2025-06-06 quoted verbatim; with `once: true` put back (one build)
+  the new test fails at the second loss of control (the Bonesplitter still attached) after passing the first,
+  and with the fix the cards binary's Stolen Uniform tests pass; the earlier tests cite the same ruling's
+  "until end of turn" part (`c4_effect_triggers.rs`) and look back at the Equipment destroyed
+  (`r603_trigger_event_infos.rs`). Of the pool's "When you lose control of" texts, only Stolen Uniform's has "this
+  turn" (Oracle search: Duplicity, Gustha's Scepter and Khârn the Betrayer are printed triggers; Krovikan Vampire,
+  Seraph, Ogre Geargrabber, Ray of Command and Magus of the Unseen trigger once).
+- The search for other "this turn" delayed abilities compiled to trigger once, redone: the review's scratch test
+  compiled every card `mtg-tools` counts (playable, legal somewhere) and dumped its 536 compiled
+  `Effect::DelayedTrigger`s (on 519 cards). With the fix reverted, 59 have `ThisTurn` and `once: true` (Stolen
+  Uniform's and 58 on 55 other cards, each card's Oracle text saying "next ... this turn": the implementer's
+  list), none has `UntilYourNextTurn`, `ThisCombat`, `ForRestOfGame` or `ForAsLongAs` with `once: true`, and none
+  has such a duration nested inside a once-only trigger. Of the 313 cards with a once-only delayed ability
+  without a duration (319 abilities; the implementer, on the 32,111 cards of docs/verified-cards.tsv, counted
+  317), the 20 whose Oracle text has a "when", "whenever" or "at" sentence with a duration word were read:
+  each such sentence is a printed triggered ability, an "until end of turn" effect, or (Dalkovan Encampment,
+  Pure Intentions) compiled with its duration, repeating. Complete.
+- Part 1(d), from git: the register parsed at each of the 16 non-merge commits that touched
+  docs/interpretations/ since `cdd015a7` and compared with its parent. The only decided entry added is
+  `put-onto-the-battlefield-flipped-any-card`; the one entry added and removed in the window,
+  `copy-exception-color-fixed-as-the-copy-begins` (register-sweep-4's, replaced by its review), was
+  provisional; the decided entries changed are the five deciders' attribution, `for-as-long-as-checked-continually-from-activation` (its Decision now records the trigger time of delayed, state and reflexive
+  abilities, the decided reading's "as it triggers"), and four whose Code or Tests lines alone changed. Agreed:
+  the flipped entry is a plain consequence of 110.5, 110.5b and 110.5c (with its example), and of the glossary;
+  no rule limits "flipped" as 712.14a limits "transformed"; Homura's one ruling (2005-06-01), Vesuvan
+  Doppelganger's 12, Clone's 8, Tavern Ruffian's 9 and Dimir Doppelganger's 2 say nothing against it.
+- Quotations, by script: every double-quoted fragment of this report of 25 characters or more (324) is found
+  verbatim in the CR, a ruling, an Oracle text or the docs (but three phrases of the item brief's and this
+  report's own); every quoted ruling of 45 characters or more (169) is a ruling of the date before it; every
+  quoted CR rule (41) is in the rule it is attributed to; likewise for the seven entries this report changes or
+  gives in full. `rules-fields`: every ruling of the cards each of them names is quoted (but names inside other
+  rulings and the land type Desert). The six entries in full below are field by field the register's.
+- Outcomes sampled against their passages and the data: the 36 test functions the swept passages name exist,
+  once each; every entry cited is pinned by `interp!` tests (14 entries); Ertai's Meddling's ten rulings (the
+  2013-04-15 one has the spell's controller put the spell back, and the delay counter's remover is the delayed
+  ability's controller, CR 603.7d, 608.2c), Takklemaggot's four (CR 603.6e: the Aura card in the graveyard),
+  Tawnos's Coffin's six; Yume, Chronicler of Valor has no legal format; the Oracle texts of the payments with an
+  alternative (Rhystic Lightning, Crooked Scales, Imprison, Transmute Artifact, Winter's Chill): none can be part
+  of a loop of mandatory actions; the "this way" readers after a conditional instruction (an Oracle search for
+  the single-player form of the "each player" number: none reads a number an earlier instruction set); the CR
+  rules quoted by engine-gaps.md's new section (603.7b, 801.7, 603.2, 608.2h, 611.2d, 732.6, 722.3c, 603.10,
+  603.4, 610.4).
+- `mtg-tools interpretations --check` (after the review's register edit; docs/INTERPRETATIONS.md regenerated,
+  docs/DECISIONS.md unchanged): 280 entries (58 provisional), 0 problems. `rulings-coverage --check`: texts=33955
+  cited=31884 exempt=200 open=7 (unchanged: the review's test cites an Oubliette ruling already cited).
+
 ## The new or changed provisional entries, in full (copied from the register)
 
 For the user: the provisional entries this item changed, and those added in the window that no report has
 given in full (`copy-exception-color-retained-from-earlier-copy-effects` is in full in register-sweep-4's
 report; `entry-types-added-after-what-the-effect-says-it-is`, whose Code line alone changed, in
 decisions-brief-1, row 1). Each quotes its CR rules verbatim and every ruling of the cards it names, with
-dates (from data/: CR effective 2026-09-25, Scryfall rulings), and gives the alternatives. No Decision or
-Status changed here.
+dates (from data/: CR effective 2026-09-25, Scryfall rulings), and gives the alternatives. No Status changed
+here, and no reading: the one Decision changed is `lookback-intervening-if-sees-the-board-before`'s, whose
+last engine limit the review's fix removed.
 
 (`docs/interpretations/game-end.md`; changed here: its Rules field (every ruling of the cards it names), its Why and its Affects line)
 
@@ -478,19 +615,19 @@ Status changed here.
 - Code: `crates/mtg-engine/src/shortcuts.rs` (`unless_follows`, `is_unless_payment`, `UNLESS_FOLLOWS`, `mark_unless`); `crates/mtg-engine/src/resolve.rs` (`Effect::Seq`, `Effect::PayOptional`); `crates/mtg-engine/src/simultaneous.rs` (`run`, `plan`'s `Effect::PayOptional`).
 - Tests: `tests/cr/r732_shortcuts.rs` (`a_loop_with_a_declined_if_you_dont_payment_is_a_draw`; the "If you do" side: `a_loop_with_a_declined_if_you_do_payment_isnt_a_draw`).
 
-(`docs/interpretations/triggers-durations.md`; changed here: its Rules field (Vraska, Golgari Queen's rulings))
+(`docs/interpretations/triggers-durations.md`; changed here: its Rules field (Vraska, Golgari Queen's rulings; the review: 610.4, 702.26b, 702.26g and Oubliette's rulings), its Decision's engine limits (the review: phasing undone) and its Tests line (the review's test))
 
 ### lookback-intervening-if-sees-the-board-before: The intervening "if" of an ability that looks back in time is checked, as it triggers, against the permanents immediately before the event
 - Kind: interpretation
 - Status: provisional
-- Rules: 603.4 "A triggered ability may read “When/Whenever/At [trigger event], if [condition], [effect].” When the trigger event occurs, the ability checks whether the stated condition is true. The ability triggers only if it is; otherwise it does nothing. If the ability triggers, it checks the stated condition again as it resolves. ..." / 603.10 "Normally, objects that exist immediately after an event are checked to see if the event matched any trigger conditions, and continuous effects that exist at that time are used to determine what the trigger conditions are and what the objects involved in the event look like. However, some triggered abilities are exceptions to this rule; the game “looks back in time” to determine if those abilities trigger, using the existence of those abilities and the appearance of objects immediately prior to the event. ..." / 603.10a "Some zone-change triggers look back in time. These are leaves-the-battlefield abilities, abilities that trigger when a player sacrifices a permanent, abilities that trigger when a card leaves a graveyard, and abilities that trigger when an object that all players can see is put into a hand or library." / Lifeline's rulings: 2004-10-04 "It works for all players and has errata to remove the “your graveyard” text."; 2004-10-04 "It fails to bring the creature back if the creature is not still in the graveyard at the end of turn."; 2004-10-04 "The creature comes back even if Lifeline leaves the battlefield after triggering, but before it resolves."; 2004-10-04 "If multiple creatures are coming back, they come back one at a time, not all at once. This is because Lifeline triggered once for each creature and set up a separate “at end of turn” effect for each."; 2010-03-01 "If more than one creature is on the battlefield and all the creatures on the battlefield go to the graveyard at once, then none of them are returned at end of turn. This is because Lifeline’s ability has an intervening-if clause, which means that there must be at least one creature on the battlefield at the time the ability resolves." / Attendant of Vraska's rulings (2018-10-05): "The amount of life gained is equal to Attendant of Vraska’s power as it last existed on the battlefield."; "If you don’t control a Vraska planeswalker as Attendant of Vraska’s triggered ability resolves, possibly because Vraska left the battlefield at the same time as Attendant of Vraska, you won’t gain life."; "If Attendant of Vraska’s power was negative, you don’t lose or gain life." / Wretched Camel's rulings (2017-07-14): "For abilities that trigger only if you control a Desert or there is a Desert card in your graveyard, one condition must be true as the ability triggers and one must be true as the ability resolves. They don’t have to be the same condition, though. For example, you could sacrifice your only Desert after the ability triggers but before it has resolved."; "If an ability checks whether you control a Desert or there is a Desert card in your graveyard, having more than one doesn’t matter. Controlling one is the same as controlling five. There is also no extra bonus for both controlling one and having one in your graveyard." / Bridge from Below rulings (2018-12-07): "If Bridge from Below isn't in your graveyard immediately before a creature dies, its abilities won't trigger at all. If Bridge from Below isn't still in your graveyard as its first ability resolves, you won't create a token."; not about this: "While Bridge from Below is on the battlefield, it has no effect. It does something only if it's in a graveyard. Yes, this is a bit weird.", "If a nontoken creature you control and a creature an opponent controls die at the same time, you choose the order in which Bridge from Below's triggered abilities resolve. You can create a token before you exile Bridge from Below." and "Neither ability cares who controlled the creature that died, only which graveyard it was put into. This means that if an opponent controls a creature you own, its death causes Bridge from Below's first ability to trigger, not its second." / Kodama of the Center Tree rulings (2005-02-01): "Soulshift is a leaves the battlefield trigger, so the gamestate is referenced immediately before the Soulshift trigger to determine the value of X. Soulshift X includes Kodama of the Center Tree. So, X is always at least 1."; "Kodama of the Center Tree can return itself to its owner’s hand if you control five or more Spirits when it is put into a graveyard from the battlefield." / Drizzt Do'Urden ruling (2021-07-23), on "Whenever a creature dies, if it had power greater than Drizzt's power, ...": "Drizzt's last ability checks his power both at the time the creature dies and at the time the ability resolves. Notably, this means that if several creatures with power greater than Drizzt's die at the same time, Drizzt's ability will trigger that many times, but some of those abilities may not put counters on him as they resolve." / Xira, the Golden Sting ruling (2022-09-09), not about this: "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no longer on the battlefield when that creature dies." / Elesh Norn, Grand Cenobite ruling (2017-11-17), not about this: "If a second Elesh Norn, Grand Cenobite comes under your control, you'll put one into its owner's graveyard due to the “legend rule” at the same time that any of your opponents' creatures getting -4/-4 are put into their owner's graveyard for having 0 or less toughness." / Wrath of God, Lightning Bolt, Planar Cleansing, Vraska, Golgari Queen, Murder, Grizzly Bears, Hill Giant, Gray Ogre and Llanowar Elves (the other cards of the tests) have no rulings on this; Fight for the Throne has none. / (Added by work item register-sweep-5, Dec 4, which found them missing here; not about this, they are about Vraska's own abilities:) Vraska, Golgari Queen's rulings (2018-10-05) "You choose whether to sacrifice a permanent (and which one to sacrifice) while Vraska's first ability is resolving. No player may take actions between the time you choose which permanent to sacrifice and the time you do so." and "If a permanent has {X} in its mana cost, X is considered to be 0." and "Tokens that aren't a copy of something else don't have a mana cost. Anything without a mana cost normally has a mana value of 0."
+- Rules: 603.4 "A triggered ability may read “When/Whenever/At [trigger event], if [condition], [effect].” When the trigger event occurs, the ability checks whether the stated condition is true. The ability triggers only if it is; otherwise it does nothing. If the ability triggers, it checks the stated condition again as it resolves. ..." / 603.10 "Normally, objects that exist immediately after an event are checked to see if the event matched any trigger conditions, and continuous effects that exist at that time are used to determine what the trigger conditions are and what the objects involved in the event look like. However, some triggered abilities are exceptions to this rule; the game “looks back in time” to determine if those abilities trigger, using the existence of those abilities and the appearance of objects immediately prior to the event. ..." / 603.10a "Some zone-change triggers look back in time. These are leaves-the-battlefield abilities, abilities that trigger when a player sacrifices a permanent, abilities that trigger when a card leaves a graveyard, and abilities that trigger when an object that all players can see is put into a hand or library." / Lifeline's rulings: 2004-10-04 "It works for all players and has errata to remove the “your graveyard” text."; 2004-10-04 "It fails to bring the creature back if the creature is not still in the graveyard at the end of turn."; 2004-10-04 "The creature comes back even if Lifeline leaves the battlefield after triggering, but before it resolves."; 2004-10-04 "If multiple creatures are coming back, they come back one at a time, not all at once. This is because Lifeline triggered once for each creature and set up a separate “at end of turn” effect for each."; 2010-03-01 "If more than one creature is on the battlefield and all the creatures on the battlefield go to the graveyard at once, then none of them are returned at end of turn. This is because Lifeline’s ability has an intervening-if clause, which means that there must be at least one creature on the battlefield at the time the ability resolves." / Attendant of Vraska's rulings (2018-10-05): "The amount of life gained is equal to Attendant of Vraska’s power as it last existed on the battlefield."; "If you don’t control a Vraska planeswalker as Attendant of Vraska’s triggered ability resolves, possibly because Vraska left the battlefield at the same time as Attendant of Vraska, you won’t gain life."; "If Attendant of Vraska’s power was negative, you don’t lose or gain life." / Wretched Camel's rulings (2017-07-14): "For abilities that trigger only if you control a Desert or there is a Desert card in your graveyard, one condition must be true as the ability triggers and one must be true as the ability resolves. They don’t have to be the same condition, though. For example, you could sacrifice your only Desert after the ability triggers but before it has resolved."; "If an ability checks whether you control a Desert or there is a Desert card in your graveyard, having more than one doesn’t matter. Controlling one is the same as controlling five. There is also no extra bonus for both controlling one and having one in your graveyard." / Bridge from Below rulings (2018-12-07): "If Bridge from Below isn't in your graveyard immediately before a creature dies, its abilities won't trigger at all. If Bridge from Below isn't still in your graveyard as its first ability resolves, you won't create a token."; not about this: "While Bridge from Below is on the battlefield, it has no effect. It does something only if it's in a graveyard. Yes, this is a bit weird.", "If a nontoken creature you control and a creature an opponent controls die at the same time, you choose the order in which Bridge from Below's triggered abilities resolve. You can create a token before you exile Bridge from Below." and "Neither ability cares who controlled the creature that died, only which graveyard it was put into. This means that if an opponent controls a creature you own, its death causes Bridge from Below's first ability to trigger, not its second." / Kodama of the Center Tree rulings (2005-02-01): "Soulshift is a leaves the battlefield trigger, so the gamestate is referenced immediately before the Soulshift trigger to determine the value of X. Soulshift X includes Kodama of the Center Tree. So, X is always at least 1."; "Kodama of the Center Tree can return itself to its owner’s hand if you control five or more Spirits when it is put into a graveyard from the battlefield." / Drizzt Do'Urden ruling (2021-07-23), on "Whenever a creature dies, if it had power greater than Drizzt's power, ...": "Drizzt's last ability checks his power both at the time the creature dies and at the time the ability resolves. Notably, this means that if several creatures with power greater than Drizzt's die at the same time, Drizzt's ability will trigger that many times, but some of those abilities may not put counters on him as they resolve." / Xira, the Golden Sting ruling (2022-09-09), not about this: "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no longer on the battlefield when that creature dies." / Elesh Norn, Grand Cenobite ruling (2017-11-17), not about this: "If a second Elesh Norn, Grand Cenobite comes under your control, you'll put one into its owner's graveyard due to the “legend rule” at the same time that any of your opponents' creatures getting -4/-4 are put into their owner's graveyard for having 0 or less toughness." / Wrath of God, Lightning Bolt, Planar Cleansing, Vraska, Golgari Queen, Murder, Grizzly Bears, Hill Giant, Gray Ogre and Llanowar Elves (the other cards of the tests) have no rulings on this; Fight for the Throne has none. / (Added by work item register-sweep-5, Dec 4, which found them missing here; not about this, they are about Vraska's own abilities:) Vraska, Golgari Queen's rulings (2018-10-05) "You choose whether to sacrifice a permanent (and which one to sacrifice) while Vraska's first ability is resolving. No player may take actions between the time you choose which permanent to sacrifice and the time you do so." and "If a permanent has {X} in its mana cost, X is considered to be 0." and "Tokens that aren't a copy of something else don't have a mana cost. Anything without a mana cost normally has a mana value of 0." / (Added by the review of work item register-sweep-5, Dec 4, for the phasing the look-back undoes:) 610.4 "Some one-shot effects cause a permanent to phase out “until” a specified event occurs. A second one-shot effect is created immediately after the specified event. This second one-shot effect causes the permanent to phase in." / 702.26b "If a permanent phases out, its status changes to “phased out.” Except for rules and effects that specifically mention phased-out permanents, a phased-out permanent is treated as though it does not exist. It can’t affect or be affected by anything else in the game. A permanent that phases out is removed from combat. (See rule 506.4.)" / 702.26g "When a permanent phases out, any Auras, Equipment, or Fortifications attached to that permanent phase out at the same time. This alternate way of phasing out is known as phasing out “indirectly.” An Aura, Equipment, or Fortification that phased out indirectly won’t phase in by itself, but instead phases in along with the permanent it’s attached to." / Oubliette's rulings (2020-08-07), all nine: "If Oubliette leaves the battlefield before its triggered ability resolves, the target creature won't be phased out or tapped." and "Abilities that trigger when a creature becomes tapped won't trigger when the creature phases in tapped." and "Choices made for permanents as they entered the battlefield are remembered when they phase in." and "Any one-shot effects that are waiting “until [this] leaves the battlefield,” such as that of Kitesail Freebooter, won't happen when a permanent phases out." and "While a permanent is phased out, it's treated as though it doesn't exist. It can't be the target of spells or abilities, its static abilities have no effect on the game, its triggered abilities can't trigger, it can't attack or block, and so on." and "A creature phased out by Oubliette doesn't phase in during its controller's untap step as normal. Rather, it phases in immediately after Oubliette leaves the battlefield." and "Phasing out doesn't cause any “leaves the battlefield” abilities to trigger. Similarly, phasing in won't cause any “enters the battlefield” abilities to trigger." and "Each Aura and Equipment attached to a permanent that's phasing out also phases out. They will phase in with that permanent and still be attached to it. Similarly, permanents that phase out with counters phase in with those counters." and "Any continuous effects with a “for as long as” duration such as that of Awakener Druid ignore phased-out objects. Any such effects will expire if their conditions are no longer met after ignoring the phased-out objects." / Planar Cleansing, the other card of the test, has no rulings.
 - Question: Lifeline: "Whenever a creature dies, if another creature is on the battlefield, return the first card to the battlefield under its owner's control at the beginning of the next end step." Every creature dies at once. Does the ability trigger (the condition checked against the battlefield immediately before the event, as the look-back of 603.10 determines whether such abilities trigger) and then do nothing as it resolves, or not trigger at all (the condition checked immediately after the event)? The difference shows when a creature is put onto the battlefield while the abilities wait: then they return the creatures.
-- Decision: Provisional (item triggers-fixes, Dec 4). For an ability that looks back in time (CR 603.10a), the trigger-time check of its intervening "if" sees the permanents as they were immediately before the event (those that left in the event as they last existed, without those that entered in it or later in the same flush of events), and the event's object as it was then (so the dying creature isn't "another creature"). Lifeline triggers for each creature when every creature dies at once and does nothing as it resolves unless a creature is on the battlefield then; the only creature dying alone doesn't trigger it. Conditions not about the battlefield (life totals, cards in hands, this turn's events) are read as before. Attendant of Vraska dying at the same time as the only Vraska planeswalker its controller controls triggers, and does nothing as it resolves unless a Vraska is on the battlefield under that player's control then (its ruling). The permanents that stayed are seen as they looked immediately before the event too (603.10: "the appearance of objects immediately prior to the event"; since item triggers-fixes-2, Dec 4): Drizzt Do'Urden's "if it had power greater than Drizzt's power", with Elesh Norn, Grand Cenobite (4/7, "Other creatures you control get +2/+2") dying, compares her 4 power with Drizzt's 5 before the event, so the ability doesn't trigger (before, his 3 after it, and he got a counter); as it resolves, Drizzt's ruling has the check made again against his power then. A delayed triggered ability's intervening "if" is an intervening "if" too (CR 603.4, 603.7): the compiler puts it in the trigger condition and the body (Fight for the Throne's "When the creature an opponent controls dies this turn, if you control your commander, you become the monarch.", before Dec 4 checked only as it resolved), and a delayed ability that looks back checks it against the game immediately before the event: Fight for the Throne's fight killing both the commander and the opponent's creature triggers the ability, which makes its controller the monarch only if they control their commander again as it resolves. The trigger condition of such an ability is checked against the same game, as CR 603.10 says outright (since the review of item triggers-fixes-2, Dec 4: Kraven the Hunter's "a creature an opponent controls with the greatest power among creatures that player controls dies" compares the creature with those dying with it). Engine limits: the permanents' appearance (`LookbackSnapshot::appearance`) is kept by a zone change that can be looked back at only while a triggered ability that can look back and has an intervening "if" functions, or a delayed one waits (`may_look_back`; since the review of item triggers-fixes-2, Dec 4: before, while any triggered ability with an intervening "if" functioned, and never for a delayed one); a batch's events use the appearance of its first zone change that kept one; a permanent that left in a later batch of the same events is seen as it last existed then; and phasing in the same event isn't undone.
+- Decision: Provisional (item triggers-fixes, Dec 4). For an ability that looks back in time (CR 603.10a), the trigger-time check of its intervening "if" sees the permanents as they were immediately before the event (those that left in the event as they last existed, without those that entered in it or later in the same flush of events), and the event's object as it was then (so the dying creature isn't "another creature"). Lifeline triggers for each creature when every creature dies at once and does nothing as it resolves unless a creature is on the battlefield then; the only creature dying alone doesn't trigger it. Conditions not about the battlefield (life totals, cards in hands, this turn's events) are read as before. Attendant of Vraska dying at the same time as the only Vraska planeswalker its controller controls triggers, and does nothing as it resolves unless a Vraska is on the battlefield under that player's control then (its ruling). The permanents that stayed are seen as they looked immediately before the event too (603.10: "the appearance of objects immediately prior to the event"; since item triggers-fixes-2, Dec 4): Drizzt Do'Urden's "if it had power greater than Drizzt's power", with Elesh Norn, Grand Cenobite (4/7, "Other creatures you control get +2/+2") dying, compares her 4 power with Drizzt's 5 before the event, so the ability doesn't trigger (before, his 3 after it, and he got a counter); as it resolves, Drizzt's ruling has the check made again against his power then. A delayed triggered ability's intervening "if" is an intervening "if" too (CR 603.4, 603.7): the compiler puts it in the trigger condition and the body (Fight for the Throne's "When the creature an opponent controls dies this turn, if you control your commander, you become the monarch.", before Dec 4 checked only as it resolved), and a delayed ability that looks back checks it against the game immediately before the event: Fight for the Throne's fight killing both the commander and the opponent's creature triggers the ability, which makes its controller the monarch only if they control their commander again as it resolves. The trigger condition of such an ability is checked against the same game, as CR 603.10 says outright (since the review of item triggers-fixes-2, Dec 4: Kraven the Hunter's "a creature an opponent controls with the greatest power among creatures that player controls dies" compares the creature with those dying with it). Engine limits: the permanents' appearance (`LookbackSnapshot::appearance`) is kept by a zone change that can be looked back at only while a triggered ability that can look back and has an intervening "if" functions, or a delayed one waits (`may_look_back`; since the review of item triggers-fixes-2, Dec 4: before, while any triggered ability with an intervening "if" functioned, and never for a delayed one); a batch's events use the appearance of its first zone change that kept one; a permanent that left in a later batch of the same events is seen as it last existed then. Phasing from the batch of the event on is undone too (since the review of item register-sweep-5, Dec 4; before, it wasn't): a permanent phased out "until" a permanent leaves the battlefield phases in immediately after that event (CR 610.4), and before it the permanent was treated as though it didn't exist (702.26b), so Lifeline doesn't trigger when Planar Cleansing destroys it, Oubliette and the only creature at once, though Oubliette's creature has phased in by the time the engine looks for triggers (Oubliette's ruling: "it phases in immediately after Oubliette leaves the battlefield"); what phased in with such a permanent, attached to it (702.26g), is left out with it, and a permanent that phased out in those events is seen as it was before.
 - Alternatives: Check the condition immediately after the event, for every ability (the engine before Dec 4): Lifeline wouldn't trigger when every creature dies at once, so a creature put onto the battlefield in response couldn't bring them back; the same visible outcome as the ruling's in every game without such a response.
 - Why: 603.10 makes the game look back "to determine if those abilities trigger", and the intervening "if" is part of whether an ability triggers (603.4: "The ability triggers only if it is"). Two rulings suppose the ability triggered when the permanents the condition is about left the battlefield at the same time as the event: Lifeline's 2010 ruling explains why nothing returns by the check "at the time the ability resolves" (under the other reading the explanation would be that it never triggers), and Attendant of Vraska's 2018 ruling speaks of the ability resolving when "Vraska left the battlefield at the same time as Attendant of Vraska", which only the check against the game immediately before the event lets it trigger for. Bridge from Below's ruling looks at the game "immediately before a creature dies" for whether its abilities (with their intervening "if" about the card itself) trigger, and Kodama of the Center Tree's has the game state "referenced immediately before" for a leaves-the-battlefield trigger's X. No rule says in so many words which moment the trigger-time check of a look-back ability uses, so the entry stays provisional.
 - Affects: Lifeline, Attendant of Vraska, Drizzt Do'Urden (a creature that pumped him dying), Fight for the Throne and Xira, the Golden Sting (delayed abilities; Xira's ruling, 2022-09-09: "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no longer on the battlefield when that creature dies.") and Wretched Camel ("if you control a Desert or there is a Desert card in your graveyard"), the compiled abilities with such a condition about the battlefield (the pool was searched for leaves-the-battlefield, dies, sacrifice, leaves-a-graveyard, put-into-a-hand-or-library, countered, unattached and loses-the-game triggers with an intervening "if" about permanents); every other look-back ability with an intervening "if" about the permanents on the battlefield, or about the event's object (Urza's Miter's "if it wasn't sacrificed" reads the same either way).
 - Code: `crates/mtg-engine/src/triggers.rs` (`battlefield_before`, `appearance_before`, `Game::eval_intervening` and `Game::looking_back_at`, used by `detect_triggers`, the delayed triggers' detection with `delayed_intervening`, and `check_batch_triggers`; `Game::lookback_battlefield`, `Game::lookback_appearance`); `crates/mtg-engine/src/actions.rs` (`Game::lookback_snapshot`, `LookbackSnapshot::appearance`, kept while `triggers::may_look_back` finds an ability that needs it); `crates/mtg-engine/src/eval.rs` (`Ctx::battlefield_before`, read by `objects_matching_anywhere`); `crates/mtg-engine/src/oracle/patterns/delayed_grammar.rs` (`referent_trigger`: a delayed ability's intervening "if").
-- Tests: `tests/cards/m_lifeline.rs` (`creatures_dying_all_at_once_trigger_it_and_return_if_a_creature_entered_in_response`, `the_only_creature_dying_doesnt_trigger_it`); `tests/cr/r603_010_lookback_intervening_if.rs` (`attendant_of_vraska_dying_with_vraska_triggers_and_does_nothing`, `drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left`, `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`, `the_appearance_is_kept_only_for_an_intervening_if_that_can_look_back`).
+- Tests: `tests/cards/m_lifeline.rs` (`creatures_dying_all_at_once_trigger_it_and_return_if_a_creature_entered_in_response`, `the_only_creature_dying_doesnt_trigger_it`); `tests/cr/r603_010_lookback_intervening_if.rs` (`attendant_of_vraska_dying_with_vraska_triggers_and_does_nothing`, `drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left`, `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`, `the_appearance_is_kept_only_for_an_intervening_if_that_can_look_back`); `tests/cards/register_sweep_5.rs` (`a_creature_phasing_in_as_oubliette_leaves_wasnt_there_for_lifelines_look_back`).
 
 (`docs/interpretations/players-multiplayer.md`; changed here: its Rules field (every ruling of the cards it names); changed in the window by triggers-fixes (Cryoshatter))
 

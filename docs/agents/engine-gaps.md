@@ -2050,7 +2050,8 @@ matched different alternatives (conservative, no card); GI13's form with a batch
 its whole batch, or with two batched alternatives grouped differently (`first_time_over_batched` returns `None`; no
 card). M3 (a delayed "one or more creatures attack ... that many" ability; no card) and M5 (referents with no
 antecedent; no natural text uses them) stay as notes in docs/MUTATION.md. GI22's recomputation-point check stays with
-gaps-fixes-5. Phasing in the same event as a look-back check isn't undone.
+gaps-fixes-5. Phasing in the same event as a look-back check isn't undone. **Fixed by register-sweep-5's review (Dec 4),
+see "Handed over by register-sweep-5".**
 
 Review (Dec 4). Engine: (1) a look-back ability's trigger condition, not only its intervening "if", is checked against
 the permanents immediately before the event (CR 603.10, `Game::looking_back_at`, shared with `eval_intervening`):
@@ -2079,7 +2080,8 @@ compiled-tier card; keeping the appearance for every look-back ability would clo
 change); a permanent that left in a later batch of the same events is seen as it last existed then. Seen in passing, not
 this item's: Stolen Uniform's delayed ability is compiled to trigger only once (`lose_control_trigger` always sets
 `once: true`), though its "this turn" (CR 603.7b) and its ruling (2025-06-06: "The reflexive triggered ability will
-trigger any time you lose control of that Equipment this turn, ...") let it trigger again the same turn.
+trigger any time you lose control of that Equipment this turn, ...") let it trigger again the same turn. **Fixed by
+register-sweep-5 (Dec 4).**
 
 ### Handed over by register-sweep-4 (Dec 4)
 
@@ -2122,6 +2124,17 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
   delayed abilities with a stated duration compiled to trigger once, and every one says "next" ("When you next cast an
   instant or sorcery spell this turn", "At this turn's next end of combat", "at the beginning of your next main phase
   this turn"), which triggers once (603.7b: "the next time its trigger event occurs").
+- **Fixed by register-sweep-5's review** (`49ee11a3`): the look-back battlefield (`triggers::battlefield_before`)
+  didn't undo phasing in the same events, and `until::check_untils` phases in a permanent phased out "until" a
+  permanent leaves the battlefield as those events are flushed (CR 610.4: "A second one-shot effect is created
+  immediately after the specified event. This second one-shot effect causes the permanent to phase in."), so Lifeline
+  ("Whenever a creature dies, if another creature is on the battlefield, ...") triggered when Planar Cleansing
+  destroyed it, Oubliette and the only creature at once, seeing the creature Oubliette had phased out (treated as
+  though it didn't exist then, CR 702.26b), and the dead creature returned at the end step. The implementer had
+  counted this engine limit as no difference ("no ability in the pool phases permanents and moves one onto or off the
+  battlefield in one resolution"); Oubliette, The Moment (verified) and Out of Time phase permanents out until they
+  leave the battlefield. Test `tests/cards/register_sweep_5.rs`
+  (`a_creature_phasing_in_as_oubliette_leaves_wasnt_there_for_lifelines_look_back`).
 - **Latent gaps, confirmed listed** (plain bugs the CR settles that no card in scope shows, so none is a reading; each
   needs more than a small change):
   1. triggers-fixes-2's conservative limits ("Done by triggers-fixes-2" above), CR 801.7 ("A triggered ability doesn’t
@@ -2174,7 +2187,8 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
      copy keeps the old copy (`designations::phased_in`) rather than getting a new one. No card: nothing in the pool
      phases a permanent out and in again without a state-based action check in between (the cards that phase
      permanents in, Time and Tide, The Pandorica, Oubliette, The Doctor's Childhood Barn, do it in a resolution or a
-     turn-based action of its own).
+     turn-based action of its own, or, Oubliette's, immediately after it leaves the battlefield, CR 610.4, long after
+     the creature phased out).
 - **Reachable, not small** (listed above, "Done by triggers-fixes-2", review): a look-back trigger condition that
   compares a creature with permanents that stayed sees them as they look after the event unless an ability with an
   intervening "if" that can look back keeps their appearance (CR 603.10: "using the existence of those abilities and
@@ -2182,11 +2196,18 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
   that pumped only the surviving creature dying beside the creature. Also, latent: a permanent that left in a later
   batch of the same events is seen as it last existed then (both stated as engine limits in
   `lookback-intervening-if-sees-the-board-before`).
+- **Reachable, not small, found by the review** (triggers-fixes-2 had called it "can't change"): a delayed
+  triggered ability on a "one or more" batch keeps its intervening "if" in its body only, so it triggers and goes on
+  the stack when the condition is false, against CR 603.4 ("When the trigger event occurs, the ability checks whether
+  the stated condition is true. The ability triggers only if it is; otherwise it does nothing."): Vigorous Charge
+  (compiled; "Whenever that creature deals combat damage this turn, if this spell was kicked, you gain life equal to
+  that damage."), cast unkicked, puts its delayed ability on the stack each time the creature deals combat damage
+  (the review's probe), where it does nothing. Only its presence differs (priority with it on the stack; a "counter
+  target activated or triggered ability" spell can target it). The fix needs `delayed_batches::triggered_by_batch` to
+  check a `Where` condition for each group it triggers for, and `referent_trigger` to fold the "if" for batches too.
 - **Not gaps**: M5 (a compiled referent, `TriggerPlayer` of "the final chapter ability of a Saga you control
-  resolves", that no natural text produces); a phasing in the same events as a look-back check (no ability in the
-  pool phases permanents and moves one onto or off the battlefield in one resolution: Divine Smite and Frenetic Efreet
-  do one or the other, and the untap step's phasing, CR 502.1, comes with no zone change); GI22's recomputation-point
-  check (no engine action changes and restores such a condition without a recomputation, as register-sweep-4 found).
+  resolves", that no natural text produces); GI22's recomputation-point check (no engine action changes and restores
+  such a condition without a recomputation, as register-sweep-4 found).
 
 ### Cleanup (dead code named by mutation reports)
 
