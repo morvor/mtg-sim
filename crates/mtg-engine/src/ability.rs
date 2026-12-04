@@ -788,9 +788,10 @@ pub struct Destination {
     pub attacking: bool,
     /// Battlefield: enters transformed (back face up).
     pub transformed: bool,
-    /// Battlefield: a flip card enters flipped (CR 710.2: with its alternative
-    /// characteristics from the start): "return it to the battlefield flipped" (Homura,
-    /// Human Ascendant).
+    /// Battlefield: enters flipped (CR 110.5b): "return it to the battlefield flipped"
+    /// (Homura, Human Ascendant). A flip card has its alternative characteristics from the
+    /// start (CR 710.2); any other card (the card of a copy of Homura) has its normal ones
+    /// and the flipped status (register `put-onto-the-battlefield-flipped-any-card`).
     #[serde(default)]
     pub flipped: bool,
     /// Counters it enters with.

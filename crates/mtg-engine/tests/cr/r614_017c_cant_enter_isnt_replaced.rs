@@ -2,8 +2,8 @@
 //! self-replacement effect). A creature card a "can't enter" effect keeps in a graveyard
 //! (Grafdigger's Cage: "Creature cards in graveyards and libraries can't enter the
 //! battlefield.") isn't exiled instead by a replacement effect that would apply to it
-//! entering (Containment Priest: "If a nontoken creature would enter the battlefield and it
-//! wasn't cast, exile it instead."): it stays in the graveyard. (mutation-2, actions.rs
+//! entering (Containment Priest: "If a nontoken creature would enter and it wasn't cast,
+//! exile it instead."): it stays in the graveyard. (mutation-2, actions.rs
 //! `109:64`: with the check before the replacement effects reduced to the one after them,
 //! Containment Priest's effect replaced the move and the card was exiled.)
 

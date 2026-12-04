@@ -629,24 +629,25 @@ impl Game {
             let face = m.etb.face;
             let n = &mut self.objects[new_id.0 as usize];
             n.zone = m.to;
+            // A permanent put onto the battlefield flipped is flipped (CR 110.5b), a card
+            // that isn't a flip card too, and one that also enters transformed (daybound at
+            // night): its status, CR 110.5c, which a copy effect makes relevant (CR 707.3).
+            if face == Some(FaceState::Flipped) && m.to == Zone::Battlefield {
+                n.flipped = true;
+            }
             if let Some(f) = face {
                 n.face = f;
             }
             if m.etb.transformed {
                 n.face = FaceState::Back;
             }
-            // A permanent put onto the battlefield flipped is flipped (CR 110.5b), a card
-            // that isn't a flip card too (its status, CR 110.5c, which a copy effect makes
-            // relevant, CR 707.3); only a flip card has its alternative characteristics
-            // (CR 710.2), and anywhere else a card isn't flipped.
+            // Only a flip card has its alternative characteristics (CR 710.2), and only on
+            // the battlefield; any other card has its normal ones.
             if n.face == FaceState::Flipped {
                 let flip_card = n
                     .card
                     .as_ref()
                     .is_some_and(|c| c.layout == crate::card::Layout::Flip && c.faces.len() > 1);
-                if m.to == Zone::Battlefield {
-                    n.flipped = true;
-                }
                 if !(flip_card && m.to == Zone::Battlefield) {
                     n.face = FaceState::Front;
                 }
