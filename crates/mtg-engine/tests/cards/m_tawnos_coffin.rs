@@ -161,7 +161,7 @@ fn if_the_coffin_leaves_before_the_ability_resolves_the_creature_stays_exiled() 
 
 #[test]
 fn an_aura_that_cant_enchant_the_returned_permanent_stays_exiled() {
-    cr!("303.4f", "702.16c");
+    cr!("303.4f", "303.4i", "702.16c");
     ruling!("Tawnos's Coffin", "it now can’t be enchanted by an Aura that was also exiled by Tawnos’s Coffin, that Aura will remain exiled");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

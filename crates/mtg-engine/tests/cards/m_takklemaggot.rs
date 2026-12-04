@@ -49,7 +49,8 @@ fn it_returns_attached_to_a_creature_its_controller_chooses() {
 
 #[test]
 fn with_no_creature_it_returns_as_a_non_aura_enchantment_that_damages_that_player() {
-    cr!("303.4i");
+    // It enters as a non-Aura enchantment (CR 611.2e), so it needn't enchant anything.
+    cr!("611.2e");
     ruling!(
         "Takklemaggot",
         "Takklemaggot returns to the battlefield as a non-Aura enchantment"
