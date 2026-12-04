@@ -1457,6 +1457,12 @@ impl Renderer<'_> {
                 self.var_defs.push((*var, Sel::This, false));
                 String::new()
             }
+            // "The other exiled cards" (`one_off_sel`): bookkeeping.
+            Effect::Store { var, .. }
+                if *var == crate::oracle::patterns::exile_with_auras_noted_counters::OTHER_EXILED =>
+            {
+                String::new()
+            }
             Effect::Store { sel, var } => match sel {
                 // The player a delayed trigger waits for ("at the beginning of that
                 // player's next end step"): named there.
@@ -7670,6 +7676,7 @@ impl Renderer<'_> {
             if to.flipped {
                 s.push_str(" flipped");
             }
+            let before_control = s.len();
             // CR 110.2a: an object put onto the battlefield enters under the control of
             // the player putting it there; cards still say "under your control" when the
             // object isn't theirs, and "under its owner's control" when it goes back.
@@ -7707,6 +7714,21 @@ impl Renderer<'_> {
                 None if !yours && !self.in_as_player => s.push_str(" {opt:under your control}"),
                 None => {}
             }
+            // "under its owner's control tapped" (Tawnos's Coffin): the status said either
+            // side of the control.
+            let control = s[before_control..].to_string();
+            if to.tapped
+                && !to.attacking
+                && !to.transformed
+                && !to.flipped
+                && !control.is_empty()
+                && !control.contains('{')
+                && s[..before_control].ends_with(" tapped")
+            {
+                let head = &s[..before_control - " tapped".len()];
+                let c = control.trim_start();
+                s = format!("{head} {{alt:tapped {c}|{c} tapped}}");
+            }
             if let Some(a) = &to.attached_to {
                 let a = self.sel(a, Case::Obj);
                 s.push_str(&format!(" attached to {a}"));
@@ -7719,6 +7741,10 @@ impl Renderer<'_> {
                 .collect();
             if !cs.is_empty() {
                 s.push_str(&format!(" with {} on it", join_list(&cs, "and")));
+            }
+            // `kw/noted_counters.rs`.
+            if to.noted_counters {
+                s.push_str(" with the noted number and kind of counters on it");
             }
             if !to.with_mods.is_empty() {
                 let vp = self.mods_vp(&to.with_mods, true);

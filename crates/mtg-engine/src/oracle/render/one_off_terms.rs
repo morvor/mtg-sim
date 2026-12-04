@@ -476,6 +476,20 @@ impl Renderer<'_> {
 impl Renderer<'_> {
     /// The selection, if it's one this module words.
     pub(crate) fn one_off_sel(&mut self, s: &Sel, case: players::Case) -> Option<String> {
+        // "the other exiled cards" (Tawnos's Coffin,
+        // `oracle/patterns/exile_with_auras_noted_counters.rs`): the cards an exile moved
+        // other than "that card", still in exile.
+        if let Sel::All(Filter::And(v)) = s {
+            use crate::oracle::patterns::exile_with_auras_noted_counters::OTHER_EXILED;
+            if let [Filter::In(var), Filter::InZone(ZoneKind::Exile)] = v.as_slice() {
+                if matches!(var.as_ref(), Sel::Var(x) if *x == OTHER_EXILED) {
+                    return Some(match case {
+                        players::Case::Poss => "the other exiled cards'".into(),
+                        _ => "the other exiled cards".into(),
+                    });
+                }
+            }
+        }
         // "equipped creature or a creature you control named Vecna" (Hand of Vecna): one
         // object chosen from a specific one and a kind.
         if let Sel::Choose {

@@ -1,0 +1,112 @@
+//! Grammar of the constructs compile-manual-triggers-memory-3 compiled, on neutral
+//! wordings (the cards' own wordings are tested in `m_<card>.rs`): each checks what the
+//! wording compiles to, plays it out on a custom card where that's cheap, and checks that
+//! wordings the engine doesn't implement stay unsupported.
+
+use mtg_engine::ability::*;
+use mtg_engine::card::CardDef;
+use mtg_engine::events::MoveCause;
+use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+/// The abilities `text` compiles to on a card named "Neutral" with type line `tl`, or the
+/// unsupported text.
+fn compile(text: &str, tl: &str) -> Result<Vec<Ability>, Vec<String>> {
+    let tl = mtg_engine::types::TypeLine::parse(tl);
+    let ctx = mtg_engine::oracle::CompileContext {
+        card_name: "Neutral",
+        full_name: "Neutral",
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: Some("2"),
+        toughness: Some("2"),
+    };
+    let c = mtg_engine::oracle::compile(text, &ctx);
+    if c.unsupported.is_empty() {
+        Ok(c.abilities)
+    } else {
+        Err(c.unsupported)
+    }
+}
+
+/// A custom card named `name` with type line `tl`, power and toughness `pt` and `text`,
+/// every ability of which compiles.
+fn custom(name: &str, tl: &str, pt: Option<(i32, i32)>, text: &str) -> CardDef {
+    let abilities = compile(text, tl).expect("compiles");
+    let tl = mtg_engine::types::TypeLine::parse(tl);
+    CardDef::custom(mtg_engine::object::Characteristics {
+        name: name.into(),
+        supertypes: tl.supertypes,
+        card_types: tl.card_types,
+        subtypes: tl.subtypes.into_iter().collect(),
+        power: pt.map(|p| p.0),
+        toughness: pt.map(|p| p.1),
+        abilities,
+        rules_text: std::sync::Arc::from(text),
+        ..Default::default()
+    })
+}
+
+/// `def` enters the battlefield under `p`'s control (its enters triggers trigger).
+fn enter(t: &mut TestGame, p: PlayerId, def: CardDef) -> ObjectId {
+    let id =
+        t.g.create_card_object(std::sync::Arc::new(def), p, Zone::Nowhere);
+    t.g.move_object(id, Zone::Battlefield, MoveCause::Effect, Some(p))
+        .expect("entered")
+}
+
+/// "Note the number and kind of counters that were on that creature" and a return "with
+/// the noted number and kind of counters on it", then "the other cards exiled this way"
+/// attached to it (Tawnos's Coffin's construct, `kw/noted_counters.rs`), with another
+/// delayed trigger and the other wordings of the last sentence.
+#[test]
+fn noted_counters_and_the_other_exiled_cards_returned_attached() {
+    cr!("607.2e", "122.6", "303.4f", "603.7a");
+    let text = "{1}: Exile target creature and all Auras attached to it. Note the number and kind of counters that were on that creature. At the beginning of the next end step, return that exiled card to the battlefield under its owner's control with the noted number and kind of counters on it. If you do, return the other cards exiled this way to the battlefield under their owners' control attached to that creature.";
+    let a = compile(text, "Artifact").expect("compiles");
+    let s = format!("{a:?}");
+    assert!(
+        s.contains("noted counters") && s.contains("noted_counters: true"),
+        "{s}"
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.add_counters(Entity::Object(bears), "+1/+1", 1, None);
+    t.g.add_counters(Entity::Object(bears), "charge", 2, None);
+    let aura = t.battlefield(P1, "Holy Strength");
+    t.g.attach(aura, Entity::Object(bears));
+    let gadget = enter(&mut t, P0, custom("Noting Gadget", "Artifact", None, text));
+    t.lands(P0, "Swamp", 1);
+    t.activate(P0, gadget, 0, &[Entity::Object(bears)]).unwrap();
+    t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears") && t.in_exile("Holy Strength"));
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    let back = t.named_on_battlefield("Grizzly Bears");
+    assert_eq!(back.len(), 1);
+    let b = back[0];
+    assert_eq!(t.counters(b, "+1/+1"), 1);
+    assert_eq!(t.counters(b, "charge"), 2);
+    // Not tapped: this wording doesn't say so.
+    assert!(!t.obj_now(b).tapped);
+    let auras = t.named_on_battlefield("Holy Strength");
+    assert_eq!(auras.len(), 1);
+    assert_eq!(t.obj_now(auras[0]).attached_to, Some(Entity::Object(b)));
+    // A note without the return "with the noted ... counters", or the reverse, isn't
+    // accepted (nothing would read the note, or there'd be no note to read).
+    assert!(compile(
+        "{1}: Exile target creature and all Auras attached to it. Note the number and kind of counters that were on that creature. At the beginning of the next end step, return that exiled card to the battlefield under its owner's control. If you do, return the other cards exiled this way to the battlefield under their owners' control attached to that creature.",
+        "Artifact",
+    )
+    .is_err());
+    assert!(compile(
+        "{1}: Exile target creature and all Auras attached to it. At the beginning of the next end step, return that exiled card to the battlefield under its owner's control with the noted number and kind of counters on it. If you do, return the other cards exiled this way to the battlefield under their owners' control attached to that creature.",
+        "Artifact",
+    )
+    .is_err());
+}

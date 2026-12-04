@@ -795,6 +795,11 @@ pub struct Destination {
     pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
+    /// "With the noted number and kind of counters on it": each object enters with the
+    /// counters the ability noted for it (`Effect::Custom` of `kw/noted_counters.rs`,
+    /// CR 607.2e), as part of the move (CR 122.6).
+    #[serde(default)]
+    pub noted_counters: bool,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
@@ -828,6 +833,7 @@ impl Destination {
             transformed: false,
             flipped: false,
             with_counters: vec![],
+            noted_counters: false,
             with_mods: vec![],
             attached_to: None,
             position_choice: vec![],

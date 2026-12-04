@@ -43,6 +43,10 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn custom_effect_more(&mut self, name: &str) -> Option<String> {
+        // Tawnos's Coffin (`kw/noted_counters.rs`): the variable holds "that creature".
+        if crate::kw::noted_counters::note_var(name).is_some() {
+            return Some("note the number and kind of counters that were on that creature".into());
+        }
         if name == crate::kw::double_x::DOUBLE_X {
             return Some("double the value of X".into());
         }
