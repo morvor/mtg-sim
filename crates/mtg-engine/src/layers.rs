@@ -794,14 +794,6 @@ impl Game {
                 // Every object it applied to has left its zone: it can never apply again
                 // (CR 400.7).
                 remove.push(e.id);
-            } else if let (Duration::UntilHostLeaves, Affected::Objects(v)) =
-                (&e.duration, &e.affected)
-            {
-                if v.iter()
-                    .all(|o| !self.is_live(*o) || self.obj(*o).zone != Zone::Battlefield)
-                {
-                    remove.push(e.id);
-                }
             }
         }
         let gone =
