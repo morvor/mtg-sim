@@ -42,3 +42,50 @@ Renders: `oracle/render/aura_returns.rs`, `oracle/render/delayed_spell_copy.rs`,
 `custom_filters.rs`, `one_off_terms.rs`. Round trip: 28780 pass (+4), mismatches unchanged
 (3296). Grammar tests: `tests/cards/g6_memory_grammar.rs`. No register entries: every reading
 is the CR's or a ruling's (checked every ruling of the four cards; all were already cited).
+
+## Review (Dec 4)
+
+Fixed by the review:
+
+- Engine bug (Tawnos's Coffin's behaviour changes; re-sweep it): `kw/noted_counters.rs`'s
+  `noted_for` matched a note whenever the noted object's latest incarnation (`Game::current`,
+  the whole chain of zone changes) was the returning card. Notes are kept per source and link,
+  so a Coffin that exiled the same card twice (returned in between, a new object each time,
+  CR 400.7) returned it with both notes' counters. A note now matches only the object itself
+  or the object it became with its latest zone change. Regression test in `m_tawnos_coffin.rs`
+  (fails on the old match); the Coffin-leaves test now checks the counters too (the note is
+  read through the delayed trigger's link after its source left).
+- Tests: the hand-written round-trip unit test in `card_tiers.rs` (guarded into a no-op by the
+  item: no hand-written card left) builds a hand-written card itself again, so
+  `round_trip_passes`'s hand-written branch stays tested; the grammar tests that only compiled
+  (`g6`: the delayed spell copy, the face-down cast) play their constructs out on custom cards,
+  and the Aura return plays both branches; new pins: Takklemaggot's "this card could enchant"
+  is about the card in the graveyard (CR 603.6e; a Takklemaggot made white on the battlefield
+  can't go on a creature with protection from black), Ertai's Meddling's delay counter is
+  removed by the Meddling's controller (CR 603.7d, 608.2c: the compiled form's behaviour change,
+  right) while that player puts the card onto the stack and controls it, and Tawnos's Coffin
+  returns each Aura under its own owner's control.
+- Citations: 702.16b (protection from targeting) where 702.16c (can't be enchanted) is
+  exercised (two Takklemaggot tests), 603.7b where 603.7c is (Ertai's Meddling), 303.4i where
+  611.2e is (Takklemaggot's non-Aura return); 115.10a, 303.4i, 603.7b added where exercised.
+
+Checked, not changed:
+
+- Takklemaggot's `Filter::CanBeAttachedBy(~)` is evaluated for the card in the graveyard:
+  as the ability resolves its source is that card (stack.rs, CR 603.6e), as the hand-written
+  version had it.
+- Flickerform isn't taken by the new pattern (still compiled by the earlier one, still a round
+  trip mismatch as before); only the four cards have the patterns' wordings. Round trip 28780
+  pass, 3296 mismatches.
+- Illusionary Mask: `kw/face_down_cast.rs` is the hand-written logic unchanged (the choice now
+  a `Sel::Choose` over the same cards).
+- No register entries: each reading is the CR's (603.6e, 603.7d, 608.2c, 608.2h, 400.7, 303.4i)
+  or a ruling's. One wording left as is: Ertai's Meddling's 2004-10-04 ruling says a copy of a
+  spell "ceases to exist when exiled. It will not gain counters"; the compiled exile puts the
+  counters on the copy in exile, which ceases to exist at the next state-based action check
+  (CR 704.5e, 707.10a; a state-based effect in the CR of 2004-10-01 too, 420.5j and 503.10a).
+  Nothing can see it (counters "put" on an object are counted only on the battlefield,
+  CR 122.6; no player gets priority before), so the ruling stays cited for what it observes.
+- The second paragraph's pattern (the delayed copy) compiles on its own, with referents only
+  the first paragraph's pattern stores ("that player", "that card", "the original spell"); no
+  other card has the wording.
