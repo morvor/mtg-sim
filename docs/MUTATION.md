@@ -1120,9 +1120,13 @@ Line numbers below are the run's (`e08e631`); the fixes moved the code by 4 to 8
   setting it to the value it had drops out of the total, and with no part setting it the total
   is the stale number from before. No compiled card has a number-setting instruction before a
   conditional each-player life change. Not fixed (needs a "number was set" flag in `Ctx`).
-  Fixed by gaps-fixes-5 (Dec 4): `Ctx::prev_value_set`.
+  Fixed by gaps-fixes-5 (Dec 4): `Ctx::prev_value_set`, so a part that sets the number to the
+  value it had counts (L1), as does every part doing so (L2's stale total). With no part
+  setting it at all (every part's condition failed), the number from before stays, as after
+  an `Effect::If` whose condition didn't hold: left as it is (engine-gaps.md, gaps-fixes-5).
 - L3: two parts planning the same (source, recipient) damage each count both events (no card).
-  Fixed by gaps-fixes-5 (Dec 4): each event counts for one part (`claim_damage`; register
+  Fixed by gaps-fixes-5 (Dec 4): the damage of the (merged) event is shared out among the
+  parts, and a shared recipient's excess damage counts once (`claim_damage`; register
   `each-player-shared-damage-counted-once`).
 - L4: the planned `Exile` skips some checks `Game::exec`'s `Exile` makes (the "can't cause you
   to exile" restriction, `found_after_move`, the face-down `looked_then_exiled`,

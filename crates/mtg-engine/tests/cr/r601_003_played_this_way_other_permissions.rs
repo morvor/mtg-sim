@@ -78,7 +78,11 @@ fn enchantment(name: &str, text: &str) -> mtg_engine::card::CardDef {
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: smol_str::SmolStr::new(name),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),

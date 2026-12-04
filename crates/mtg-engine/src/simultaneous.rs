@@ -507,7 +507,7 @@ impl Frames {
                     vars: BTreeMap::new(),
                     nums: BTreeMap::new(),
                     prev_happened: ctx.prev_happened,
-                    prev_value: ctx.prev_value,
+                    prev_value: ctx.prev_value(),
                     prev_set: false,
                     prev_affected: ctx.prev_affected.clone(),
                     x: ctx.x,
@@ -574,7 +574,7 @@ impl Frames {
             ctx.vars.insert(var, vec![e]);
         }
         ctx.prev_happened = f.prev_happened;
-        ctx.prev_value = f.prev_value;
+        ctx.restore_prev_value(f.prev_value);
         // Whether this part sets the number is seen by the flag, not by a change of value:
         // a part setting it to the value it had still counts.
         let outer_set = std::mem::replace(&mut ctx.prev_value_set, false);
@@ -594,7 +594,7 @@ impl Frames {
         let f = &mut self.frames[i];
         f.prev_happened = ctx.prev_happened;
         f.prev_set |= ctx.prev_value_set;
-        f.prev_value = ctx.prev_value;
+        f.prev_value = ctx.prev_value();
         ctx.prev_value_set |= before.prev_value_set;
         f.prev_affected = ctx.prev_affected.clone();
         f.x = ctx.x;
@@ -807,7 +807,7 @@ struct Outcome {
     damage_to: usize,
     /// The damage events (positions in `Game::events`) that count as this part's: each
     /// event of the instruction's damage counts for one part (`claim_damage`).
-    damage_events: Vec<usize>,
+    damage_events: Vec<(usize, u32)>,
 }
 
 /// Whether frame `i`'s player's choices for `e` can all be made before anyone performs
@@ -2052,37 +2052,74 @@ fn perform_plans(
     out
 }
 
-/// Which part each damage event dealt by the instruction's damage (`Game::events[from..to]`)
-/// counts for: the first part in APNAP order that planned damage from that source to that
-/// recipient and doesn't yet have an event for each such planned damage, else the first
-/// that planned it at all (an event a replacement effect added). Two parts dealing damage
-/// from the same source to the same recipient at once each count their own, so "the damage
-/// dealt this way" of the parts together is the damage dealt (register
-/// `each-player-shared-damage-counted-once`). One positions list per plan.
-fn claim_damage(g: &Game, plans: &[Option<Plan>], from: usize, to: usize) -> Vec<Vec<usize>> {
-    let planned: Vec<Vec<(ObjectId, Entity)>> = plans
-        .iter()
-        .map(|p| match p {
-            Some(Plan::Damage { evs, .. }) => evs.iter().map(|(s, t, _)| (*s, *t)).collect(),
-            _ => vec![],
-        })
-        .collect();
-    let mut left = planned.clone();
-    let mut out: Vec<Vec<usize>> = vec![Vec::new(); plans.len()];
+/// How much of each damage event dealt by the instruction's damage (`Game::events[from..to]`)
+/// counts for each part. The damage from one source to one recipient is one event however
+/// many parts dealt it (`Game::deal_damage_batch` merges it), so it's shared out: each part
+/// that planned damage from that source to that recipient, in APNAP order, counts up to the
+/// damage it planned; damage a replacement effect added counts for the first of them, and
+/// damage prevented is taken from the last ones. The excess damage dealt to a recipient
+/// counts for the first part with damage counted to it (CR 120.10: what "those sources
+/// together" dealt). So "the damage dealt this way" of the parts together is the damage
+/// dealt, each part's own is what it dealt (register
+/// `each-player-shared-damage-counted-once`). One list of (event position, amount) per plan.
+fn claim_damage(
+    g: &Game,
+    plans: &[Option<Plan>],
+    from: usize,
+    to: usize,
+) -> Vec<Vec<(usize, u32)>> {
+    let planned = |i: usize, pair: (ObjectId, Entity)| -> u32 {
+        match &plans[i] {
+            Some(Plan::Damage { evs, .. }) => evs
+                .iter()
+                .filter(|(s, t, _)| (*s, *t) == pair)
+                .map(|(_, _, a)| *a)
+                .sum(),
+            _ => 0,
+        }
+    };
+    let mut out: Vec<Vec<(usize, u32)>> = vec![Vec::new(); plans.len()];
     for k in from..to.min(g.events.len()) {
-        let Event::Damage { source, target, .. } = &g.events[k] else {
-            continue;
-        };
-        let pair = (*source, *target);
-        let part = left
-            .iter()
-            .position(|l| l.contains(&pair))
-            .or_else(|| planned.iter().position(|l| l.contains(&pair)));
-        if let Some(i) = part {
-            if let Some(j) = left[i].iter().position(|x| *x == pair) {
-                left[i].remove(j);
+        match &g.events[k] {
+            Event::Damage {
+                source,
+                target,
+                amount,
+                ..
+            } => {
+                let pair = (*source, *target);
+                let parts: Vec<(usize, u32)> = (0..plans.len())
+                    .map(|i| (i, planned(i, pair)))
+                    .filter(|(_, a)| *a > 0)
+                    .collect();
+                if parts.is_empty() {
+                    continue;
+                }
+                let mut left = *amount;
+                let mut shares: Vec<(usize, u32)> = Vec::new();
+                for (i, a) in &parts {
+                    let share = left.min(*a);
+                    left -= share;
+                    shares.push((*i, share));
+                }
+                shares[0].1 += left;
+                for (i, share) in shares {
+                    if share > 0 {
+                        out[i].push((k, share));
+                    }
+                }
             }
-            out[i].push(k);
+            Event::ExcessDamage { obj, amount, .. } => {
+                let to_it = |i: usize| {
+                    out[i].iter().any(|(e, _)| {
+                        matches!(&g.events[*e], Event::Damage { target, .. } if *target == Entity::Object(*obj))
+                    })
+                };
+                if let Some(i) = (0..plans.len()).find(|i| to_it(*i)) {
+                    out[i].push((k, *amount));
+                }
+            }
+            _ => {}
         }
     }
     out
@@ -2217,21 +2254,37 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(crate::discard_rules::DISCARDED, discarded.clone());
             ctx.set_var(vars::IT, discarded);
         }
-        Plan::Damage { srcs, evs } => {
+        Plan::Damage { srcs, .. } => {
             // This player's part of the damage: the events from its sources to its
             // recipients that count for it (`claim_damage`).
             let from = outcome.damage_from.min(g.events.len());
             let to = outcome.damage_to.min(g.events.len());
             let mine: Vec<Event> = (from..to)
-                .filter(|k| match &g.events[*k] {
-                    Event::Damage { .. } => outcome.damage_events.contains(k),
-                    // The excess damage dealt to its recipients, not to the other parts'.
-                    Event::ExcessDamage { obj, .. } => {
-                        evs.iter().any(|(_, t, _)| *t == Entity::Object(*obj))
+                .filter_map(|k| {
+                    let share = || {
+                        outcome
+                            .damage_events
+                            .iter()
+                            .find(|(e, _)| *e == k)
+                            .map(|(_, a)| *a)
+                    };
+                    match g.events[k].clone() {
+                        Event::Damage {
+                            source,
+                            target,
+                            combat,
+                            ..
+                        } => share().map(|amount| Event::Damage {
+                            source,
+                            target,
+                            amount,
+                            combat,
+                        }),
+                        // The excess damage dealt to its recipients that counts for it.
+                        e @ Event::ExcessDamage { .. } => share().map(|_| e),
+                        e => Some(e),
                     }
-                    _ => true,
                 })
-                .map(|k| g.events[k].clone())
                 .collect();
             let mut damaged: Vec<Entity> = Vec::new();
             let mut players: Vec<Entity> = Vec::new();

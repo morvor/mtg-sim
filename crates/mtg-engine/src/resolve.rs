@@ -1949,9 +1949,10 @@ impl Game {
                 let saved = ctx.clone();
                 if let Some(e) = ctx.entering.as_mut() {
                     e.copy_extras.push(crate::copy_rules::CopyExtra {
-                        ctx: Ctx {
-                            entering: None,
-                            ..saved
+                        ctx: {
+                            let mut c = saved;
+                            c.entering = None;
+                            c
                         },
                         only_if: only_if.clone(),
                         mods: mods.clone(),

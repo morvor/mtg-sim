@@ -73,6 +73,11 @@ pub struct EtbInfo {
     /// power and toughness (CR 707.2), applied after any copy effect it enters with.
     pub copiable_mods: Vec<Modification>,
     pub face_down: Option<KeywordKind>,
+    /// The way it's put onto the battlefield face down when that isn't a keyword
+    /// ("Cloak", "Manifest", `kwa::manifest`): its face-down characteristics are that way's
+    /// (a cloaked permanent has ward {2}, CR 701.58a) from the moment it enters, also as it
+    /// would exist there (CR 614.12). `None`: `face_down`'s name.
+    pub face_down_way: Option<smol_str::SmolStr>,
     pub transformed: bool,
     pub attacking: Option<Entity>,
     pub blocking: Option<ObjectId>,
@@ -1348,7 +1353,7 @@ impl Game {
                 // battlefield face down (a cloaked permanent has ward {2}, CR 701.58a), as
                 // `perform_move` records it.
                 o.face_down = true;
-                o.choices.text = Some(k.name().into());
+                o.choices.text = Some(m.etb.face_down_way.clone().unwrap_or(k.name().into()));
             }
             for (k, n) in &m.etb.counters {
                 *o.counters.entry(k.clone()).or_insert(0) += n;
@@ -1578,10 +1583,9 @@ impl Game {
         // Ranges of influence are applied to the candidates afterwards (CR 801.13).
         let unranged;
         let ctx = if crate::multiplayer::range::option_used(self) {
-            unranged = Ctx {
-                ignore_range: true,
-                ..ctx.clone()
-            };
+            let mut c = ctx.clone();
+            c.ignore_range = true;
+            unranged = c;
             &unranged
         } else {
             ctx

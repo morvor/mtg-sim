@@ -38,7 +38,10 @@ pub struct Ctx {
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
-    pub prev_value: i64,
+    /// The number of the last instruction that set one (`Value::Prev`): read with
+    /// [`Ctx::prev_value`], set with [`Ctx::set_prev_value`] (private, so every write sets
+    /// `prev_value_set`).
+    prev_value: i64,
     /// Whether an instruction set `prev_value` ("that many", "the life lost this way") since
     /// this was last cleared: an "each player" instruction clears it as each player's part
     /// begins, so a part that sets the number to the value it already had still counts
@@ -168,6 +171,15 @@ impl Ctx {
     pub fn set_prev_value(&mut self, n: i64) {
         self.prev_value = n;
         self.prev_value_set = true;
+    }
+    /// The number of the last instruction that set one ("that many", CR 608.2c).
+    pub fn prev_value(&self) -> i64 {
+        self.prev_value
+    }
+    /// Puts back a number saved earlier without counting it as set (an "each player"
+    /// part's own view, `simultaneous::Frames::enter`).
+    pub(crate) fn restore_prev_value(&mut self, n: i64) {
+        self.prev_value = n;
     }
     pub fn for_object(g: &Game, id: ObjectId) -> Ctx {
         Ctx::new(Some(id), g.obj(id).controller)
@@ -1831,7 +1843,7 @@ impl Game {
                     .count() as i64
             }),
             Value::EventAmount => ctx.event.as_ref().map_or(0, |e| e.amount as i64),
-            Value::Prev => ctx.prev_value,
+            Value::Prev => ctx.prev_value(),
             Value::Var(v) => ctx.nums.get(v).copied().unwrap_or(0),
             Value::PlayerTally { var, who } => self
                 .eval_players_unranged(who, ctx)

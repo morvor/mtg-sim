@@ -43,16 +43,23 @@ fn return_with(counters: Vec<(&str, i32)>, mods: Vec<Modification>, face_down: b
 
 /// A creature card returned with a flying counter by an effect that says it loses flying:
 /// the counter is put on it after the effect is created, so it has flying on the
-/// battlefield (CR 613.7b, 613.7c), and "Creatures with flying enter tapped." applies to it
+/// battlefield (CR 613.7b, 613.7c; no rule orders the two, register
+/// `entering-counters-after-what-the-effect-says-it-is`), and "Creatures with flying enter tapped." applies to it
 /// as it would exist there. Before, the hypothetical permanent's counter had the
 /// permanent's own timestamp, earlier than the effect's, so it entered untapped with
 /// flying.
 #[test]
 fn a_keyword_counter_it_enters_with_is_later_than_the_effect_it_enters_with() {
     cr!("614.12", "613.7b", "613.7c", "122.1b");
+    interp!("entering-counters-after-what-the-effect-says-it-is");
     for counter in [true, false] {
         let mut t = TestGame::new(2);
-        enchantment(&mut t, P1, "Grounded Gate", "Creatures with flying enter tapped.");
+        enchantment(
+            &mut t,
+            P1,
+            "Grounded Gate",
+            "Creatures with flying enter tapped.",
+        );
         let bears = t.graveyard(P0, "Grizzly Bears");
         let counters = if counter { vec![("flying", 1)] } else { vec![] };
         cast_body(
@@ -66,7 +73,11 @@ fn a_keyword_counter_it_enters_with_is_later_than_the_effect_it_enters_with() {
         t.resolve_all();
         let b = t.g.current(bears);
         assert!(t.on_battlefield(b), "counter {counter}");
-        assert_eq!(t.obj_now(b).has_keyword(KeywordKind::Flying), counter, "counter {counter}");
+        assert_eq!(
+            t.obj_now(b).has_keyword(KeywordKind::Flying),
+            counter,
+            "counter {counter}"
+        );
         assert_eq!(t.obj_now(b).tapped, counter, "counter {counter}");
     }
 }
@@ -107,7 +118,10 @@ fn listed_face_down_characteristics_are_copiable_values_as_it_would_exist() {
         );
         t.resolve_all();
         let b = t.g.current(bears);
-        assert!(t.on_battlefield(b) && t.obj_now(b).face_down, "shrink {shrink}");
+        assert!(
+            t.on_battlefield(b) && t.obj_now(b).face_down,
+            "shrink {shrink}"
+        );
         let pt = if shrink { (1, 1) } else { (4, 4) };
         assert_eq!(t.pt(b), pt, "shrink {shrink}");
         assert_eq!(t.obj_now(b).tapped, !shrink, "shrink {shrink}");
@@ -123,7 +137,12 @@ fn listed_face_down_characteristics_are_copiable_values_as_it_would_exist() {
 fn a_disguised_permanent_has_ward_as_it_would_exist() {
     cr!("614.12", "702.168a", "708.2");
     let mut t = TestGame::new(2);
-    enchantment(&mut t, P1, "Warded Gate", "Creatures with ward enter tapped.");
+    enchantment(
+        &mut t,
+        P1,
+        "Warded Gate",
+        "Creatures with ward enter tapped.",
+    );
     let card = t.hand(P0, "Nightdrinker Moroii");
     t.g.players[P0.idx()]
         .mana_pool
@@ -137,4 +156,31 @@ fn a_disguised_permanent_has_ward_as_it_would_exist() {
     assert!(t.on_battlefield(id) && t.obj_now(id).face_down);
     assert!(t.obj_now(id).has_keyword(KeywordKind::Ward));
     assert!(t.obj_now(id).tapped);
+}
+
+/// A cloaked card is a 2/2 face-down creature with ward {2} as it enters (CR 701.58a), and
+/// so as it would exist on the battlefield: "Creatures with ward enter tapped." applies to
+/// it. Before, it entered as a plain face-down 2/2 whose way was recorded only after it
+/// entered, so it entered untapped (with ward).
+#[test]
+fn a_cloaked_permanent_has_ward_as_it_would_exist() {
+    cr!("614.12", "701.58a", "708.2");
+    ruling!(
+        "Cryptic Coat",
+        "It becomes a 2/2 face-down creature card with ward {2} and no name, mana cost, or creature types."
+    );
+    let mut t = TestGame::new(2);
+    enchantment(
+        &mut t,
+        P1,
+        "Warded Gate",
+        "Creatures with ward enter tapped.",
+    );
+    let card = t.library_top(P0, "Hill Giant");
+    t.enter(P0, "Cryptic Coat");
+    t.resolve_all();
+    let c = t.g.current(card);
+    assert!(t.on_battlefield(c) && t.obj_now(c).face_down);
+    assert!(t.obj_now(c).has_keyword(KeywordKind::Ward));
+    assert!(t.obj_now(c).tapped);
 }
