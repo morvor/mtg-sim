@@ -1,0 +1,240 @@
+//! Work item register-sweep-4 (Dec 4): the three behaviors compile-manual-procedures left
+//! (The Mimeoplasm choosing itself as it enters from a graveyard, CR 614.13a; Sylvan
+//! Library's cards put back at once, ordered by their owner, CR 608.2f and 401.4; Ezuri's
+//! Predation's pairing when fewer tokens than creatures were created, its ruling), fixed
+//! here, and the reading registered from the item's sweep, Vesuvan Doppelganger's kept
+//! color (`copy-exception-color-fixed-as-the-copy-begins`).
+
+use mtg_engine::card::CardDef;
+use mtg_engine::decision::Decision;
+use mtg_engine::object::{Characteristics, Zone};
+use mtg_engine::oracle::{self, CompileContext};
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::*;
+use mtg_engine::*;
+use smol_str::SmolStr;
+use std::sync::Arc;
+
+/// A custom card compiled from Oracle text with the real compiler.
+fn custom_card(name: &str, type_line: &str, text: &str) -> CardDef {
+    let tl = TypeLine::parse(type_line);
+    let ctx = CompileContext {
+        card_name: name,
+        full_name: name,
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = oracle::compile(text, &ctx);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{name}: unsupported text {:?}",
+        compiled.unsupported
+    );
+    CardDef::custom(Characteristics {
+        name: SmolStr::new(name),
+        supertypes: tl.supertypes,
+        card_types: tl.card_types,
+        subtypes: tl.subtypes.into_iter().collect(),
+        abilities: compiled.abilities,
+        rules_text: Arc::from(text),
+        ..Default::default()
+    })
+}
+
+fn name_of(t: &TestGame, id: ObjectId) -> String {
+    t.obj(id).chars.name.to_string()
+}
+
+/// Reanimate puts The Mimeoplasm onto the battlefield from P0's graveyard: "As The
+/// Mimeoplasm enters, you may exile two creature cards from graveyards." can't choose The
+/// Mimeoplasm itself, the card that will become the permanent (CR 614.13a). Before the fix
+/// it was offered first, and the default answer (the first two cards) exiled it with Hill
+/// Giant, so it never entered.
+#[test]
+fn the_mimeoplasm_entering_from_a_graveyard_cant_exile_itself() {
+    cr!("614.13a", "614.1c", "707.5");
+    ruling!(
+        "The Mimeoplasm",
+        "The two creature cards may come from the same graveyard or different graveyards."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let m = t.graveyard(P0, "The Mimeoplasm");
+    t.graveyard(P1, "Hill Giant");
+    t.graveyard(P1, "Craw Wurm");
+    t.lands(P0, "Swamp", 1);
+    let reanimate = t.hand(P0, "Reanimate");
+    t.cast(P0, reanimate).target(m).go();
+    t.resolve_all();
+    let offered: Vec<Vec<Entity>> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities {
+                prompt, candidates, ..
+            } if p == P0 && prompt == "Choose two cards" => Some(candidates),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 1, "asked for the two cards once");
+    assert!(!offered[0].contains(&Entity::Object(m)));
+    assert_eq!(offered[0].len(), 2);
+    // By default it copies the first card exiled (Hill Giant, 3/3) with counters equal to
+    // the other's power (Craw Wurm, 6).
+    let now = t.named_on_battlefield("Hill Giant");
+    assert_eq!(
+        now.len(),
+        1,
+        "The Mimeoplasm entered as a copy of Hill Giant"
+    );
+    assert_eq!(t.counters(now[0], "+1/+1"), 6);
+    assert!(t.in_exile("Hill Giant") && t.in_exile("Craw Wurm"));
+    assert!(!t.in_exile("The Mimeoplasm"));
+}
+
+/// Sylvan Library: "For each of those cards, pay 4 life or put the card on top of your
+/// library." The cards put back go on top at the same time (CR 608.2f), so their owner
+/// arranges them (CR 401.4): P0 is asked the order, and putting the Mountain there last
+/// leaves it on top. Before the fix they were moved one at a time in the order they were
+/// chosen, with no order question, which left the Island on top.
+#[test]
+fn sylvan_librarys_cards_are_put_back_at_once_in_the_order_their_owner_chooses() {
+    cr!("608.2f", "401.4");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Sylvan Library");
+    t.library_top(P0, "Forest");
+    t.library_top(P0, "Island");
+    t.library_top(P0, "Mountain");
+    t.set_step(P1, Step::End);
+    // Draw two more; by default the two cards chosen are the first drawn this turn (the
+    // Mountain, then the Island); put both back.
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    // The order they're put there in: the Island first, then the Mountain.
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
+    t.advance_to(P0, Step::Draw);
+    t.resolve_all();
+    let orders: Vec<Vec<String>> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::Order { items, .. } if p == P0 => Some(items),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(orders.len(), 1, "P0 is asked the order once");
+    assert_eq!(orders[0].len(), 2);
+    assert_eq!(t.hand_size(P0), 1);
+    assert_eq!(t.life(P0), 20);
+    let top = t.g.library_top(P0).expect("a library");
+    assert_eq!(name_of(&t, top), "Mountain");
+    let lib = &t.g.player(P0).library;
+    assert_eq!(name_of(&t, lib[lib.len() - 2]), "Island");
+}
+
+/// Ezuri's Predation creates a Beast "for each creature your opponents control", and each
+/// Beast "fights a different one of those creatures". With fewer Beasts than creatures (an
+/// opponent's effect halving the tokens P0 creates: three creatures, one Beast), P0 still
+/// chooses which Beast fights which creature, so which creatures go unfought (its ruling).
+/// Before the fix the Beast was always paired with the first creature counted.
+#[test]
+fn ezuris_predation_with_fewer_beasts_than_creatures_its_controller_chooses_their_creatures() {
+    cr!("701.14a", "614.1a");
+    ruling!(
+        "Ezuri's Predation",
+        "You choose which Beast is fighting which creature an opponent controls."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    // Halving Season's first ability (the card is legal in no format, docs/DEFERRED.md).
+    let halving = custom_card(
+        "Halving Test",
+        "Enchantment",
+        "If an opponent would create one or more tokens, they create half that many of each of those kinds of tokens instead, rounded down.",
+    );
+    t.custom(P1, halving, Zone::Battlefield);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.lands(P0, "Forest", 8);
+    let predation = t.hand(P0, "Ezuri's Predation");
+    // The one Beast fights Serra Angel.
+    t.answer_choose(P0, &[Entity::Object(angel)]);
+    t.cast(P0, predation).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Serra Angel"));
+    assert!(t.on_battlefield(bears) && t.on_battlefield(giant));
+    let beasts: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.obj(*id).controller == P0 && t.obj(*id).chars.is(CardType::Creature))
+            .collect();
+    assert!(
+        beasts.is_empty(),
+        "the Beast and Serra Angel, both 4/4, destroyed each other"
+    );
+    assert_eq!(t.g.player(P1).graveyard.len(), 1);
+}
+
+/// Vesuvan Doppelganger's upkeep ability resolves after Cytoshape made it a copy of the red
+/// Hill Giant until end of turn: it becomes a copy of the white Serra Angel "except it
+/// doesn't copy that creature's color", keeping the color its copiable values have as that
+/// copy effect begins, red, and stays red after Cytoshape's effect has ended. (Under
+/// `copy-exception-color-fixed-as-the-copy-begins`'s alternative (A) it would be blue
+/// again then; under (B), blue throughout.)
+#[test]
+fn vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy() {
+    cr!("707.9c", "707.4", "613.2a");
+    interp!("copy-exception-color-fixed-as-the-copy-begins");
+    ruling!(
+        "Vesuvan Doppelganger",
+        "copies the mana cost of the creature it's copying but doesn't copy its color"
+    );
+    ruling!(
+        "Cytoshape",
+        "Only the creature that’s becoming a copy is targeted. The creature that it will copy isn’t chosen until Cytoshape resolves."
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.lands(P0, "Island", 5);
+    let dopp = t.hand(P0, "Vesuvan Doppelganger");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    t.cast(P0, dopp).go();
+    t.resolve();
+    let dopp = t.g.current(dopp);
+    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Blue));
+    // At P0's upkeep the ability targets Serra Angel; in response Cytoshape makes the
+    // Doppelganger a copy of Hill Giant until end of turn.
+    t.advance_to(P1, Step::Upkeep);
+    t.answer_targets(P0, &[Entity::Object(angel)]);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Island", 2);
+    let cytoshape = t.hand(P0, "Cytoshape");
+    t.answer_choose(P0, &[Entity::Object(giant)]);
+    t.cast(P0, cytoshape).target(dopp).go();
+    t.resolve();
+    assert_eq!(name_of(&t, dopp), "Hill Giant");
+    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Red));
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(name_of(&t, dopp), "Serra Angel");
+    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Red));
+    // Cytoshape's effect ends in the cleanup step; the Doppelganger stays a red Serra Angel.
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(name_of(&t, dopp), "Serra Angel");
+    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Red));
+    assert_eq!(t.pt(dopp), (4, 4));
+}
