@@ -728,7 +728,9 @@ impl Game {
         chars: &Characteristics,
     ) -> Option<crate::permissions::CastPermission> {
         let mut found: Option<crate::permissions::CastPermission> = None;
-        for (i, (src, ctl, perm, once, link)) in self.statics.play_permissions.iter().enumerate() {
+        for (i, (src, ctl, perm, once, link, ability)) in
+            self.statics.play_permissions.iter().enumerate()
+        {
             let free = perm.cost.as_ref().is_some_and(Cost::is_free);
             if !free || !perm.spells || perm.zone != ZoneKind::Hand {
                 continue;
@@ -749,6 +751,7 @@ impl Game {
             let c = crate::permissions::CastPermission {
                 way: 0,
                 link: *link,
+                ability: *ability,
                 kind: crate::permissions::PermissionKind::Static(i),
                 source: Some(*src),
                 free: true,

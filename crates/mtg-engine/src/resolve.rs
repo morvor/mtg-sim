@@ -631,7 +631,7 @@ impl Game {
                 for (_, o) in chosen {
                     ctx.prev_affected.push(Entity::Object(o));
                 }
-                ctx.prev_value = all.len() as i64;
+                ctx.set_prev_value(all.len() as i64);
                 ctx.prev_happened = !all.is_empty();
                 ctx.set_var(vars::IT, all);
                 // "The sacrificed creature" (its last known information).
@@ -787,15 +787,17 @@ impl Game {
                     self.record_damaged(&srcs, before, ctx);
                     // "The damage dealt this way": the total actually dealt to all the
                     // recipients, as modified by replacement and prevention (CR 120.4b).
-                    ctx.prev_value = self.events[before.min(self.events.len())..]
-                        .iter()
-                        .map(|e| match e {
-                            Event::Damage { source, amount, .. } if srcs.contains(source) => {
-                                *amount as i64
-                            }
-                            _ => 0,
-                        })
-                        .sum();
+                    ctx.set_prev_value(
+                        self.events[before.min(self.events.len())..]
+                            .iter()
+                            .map(|e| match e {
+                                Event::Damage { source, amount, .. } if srcs.contains(source) => {
+                                    *amount as i64
+                                }
+                                _ => 0,
+                            })
+                            .sum(),
+                    );
                     // "The excess damage dealt this way" (CR 120.10).
                     let from = before.min(self.events.len());
                     let excess = crate::excess_damage::excess_in(&self.events[from..]);
@@ -826,7 +828,7 @@ impl Game {
                         excess_total += excess;
                     }
                     self.deal_damage_batch(evs, false);
-                    ctx.prev_value = excess_total as i64;
+                    ctx.set_prev_value(excess_total as i64);
                 }
             }
             Effect::DealDividedDamage { source, slot } => {
@@ -975,7 +977,7 @@ impl Game {
                         }
                     }
                 }
-                ctx.prev_value = total as i64;
+                ctx.set_prev_value(total as i64);
                 // "Remove a counter from it. If you do, …" (CR 608.2c).
                 ctx.prev_happened = total > 0;
             }
@@ -1004,7 +1006,7 @@ impl Game {
                         ctx.source,
                     );
                 }
-                ctx.prev_value = total as i64;
+                ctx.set_prev_value(total as i64);
                 ctx.prev_happened = total > 0;
             }
             Effect::MoveCounters { from, to, kind, n } => {
@@ -1040,7 +1042,7 @@ impl Game {
                         );
                     }
                 }
-                ctx.prev_value = total as i64;
+                ctx.set_prev_value(total as i64);
             }
             Effect::CountersFromAmong {
                 from,
@@ -1060,7 +1062,7 @@ impl Game {
                     *each_missing_kind,
                     ctx,
                 );
-                ctx.prev_value = n as i64;
+                ctx.set_prev_value(n as i64);
                 ctx.prev_happened = n > 0;
             }
             Effect::DistributeCounters {
@@ -1081,12 +1083,12 @@ impl Game {
                     *up_to,
                     ctx,
                 );
-                ctx.prev_value = n as i64;
+                ctx.set_prev_value(n as i64);
                 ctx.prev_happened = n > 0;
             }
             Effect::PutEventCounters { to, one_each } => {
                 let n = crate::kw::counter_groups::put_event_counters(self, to, *one_each, ctx);
-                ctx.prev_value = n as i64;
+                ctx.set_prev_value(n as i64);
                 ctx.prev_happened = n > 0;
             }
             Effect::PutCountersOf { from, to, kind } => {
@@ -1112,7 +1114,7 @@ impl Game {
                         );
                     }
                 }
-                ctx.prev_value = total as i64;
+                ctx.set_prev_value(total as i64);
             }
             Effect::Modify {
                 what,
@@ -1356,7 +1358,7 @@ impl Game {
                     created.extend(self.create_tokens_maybe_attacking(p, tc, n, *attacking, ctx));
                 }
                 self.link_to_creator(ctx, &created);
-                ctx.prev_value = created.len() as i64;
+                ctx.set_prev_value(created.len() as i64);
                 // "Create a ... token. When you do, ...": whether one was created — one of
                 // the tokens the instruction specifies: tokens a replacement effect creates
                 // instead (Divine Visitation's Angels) aren't (Ajani, Nacatl Avenger
@@ -1433,7 +1435,7 @@ impl Game {
                     }
                 }
                 self.link_to_creator(ctx, &created);
-                ctx.prev_value = created.len() as i64;
+                ctx.set_prev_value(created.len() as i64);
                 // "Create a ... token. When you do, ...": whether one was created.
                 ctx.prev_happened = !created.is_empty();
                 // "Create a Monster Role token attached to target creature you control.
@@ -2069,7 +2071,7 @@ impl Game {
                 // effects ("draw two cards instead"). See The Royal Scions rulings. ("You
                 // may draw ... If you do" is about the choice: see `Effect::May`.)
                 ctx.prev_happened = k > 0 && total(self).saturating_sub(before) >= expected;
-                ctx.prev_value = drawn.len() as i64;
+                ctx.set_prev_value(drawn.len() as i64);
                 ctx.set_var(
                     vars::REVEALED,
                     drawn.into_iter().map(Entity::Object).collect(),
@@ -2129,7 +2131,7 @@ impl Game {
                     discarded.push(Entity::Object(n));
                 }
                 self.end_apnap_choices(round);
-                ctx.prev_value = discarded.len() as i64;
+                ctx.set_prev_value(discarded.len() as i64);
                 ctx.prev_happened = !discarded.is_empty();
                 ctx.prev_affected = discarded.clone();
                 ctx.set_var(crate::discard_rules::DISCARDED, discarded.clone());
@@ -2150,7 +2152,7 @@ impl Game {
                     .collect();
                 // "for each card discarded this way". A hand of no cards is discarded too
                 // ("you may discard your hand. If you do, ..."): it still happened.
-                ctx.prev_value = discarded.len() as i64;
+                ctx.set_prev_value(discarded.len() as i64);
                 ctx.set_var(crate::discard_rules::DISCARDED, discarded.clone());
                 ctx.set_var(vars::IT, discarded);
             }
@@ -2166,7 +2168,7 @@ impl Game {
                     all.extend(milled);
                 }
                 ctx.prev_happened = each_did;
-                ctx.prev_value = all.len() as i64;
+                ctx.set_prev_value(all.len() as i64);
                 // "From among them", "the milled cards" (`dig_steps.rs`).
                 crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
                 ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
@@ -2187,7 +2189,7 @@ impl Game {
                 for p in self.eval_players(who, ctx) {
                     total += self.lose_life(p, k);
                 }
-                ctx.prev_value = total as i64;
+                ctx.set_prev_value(total as i64);
             }
             Effect::SetLife { who, n } => {
                 // CR 119.5: gaining or losing the difference.
@@ -2214,7 +2216,7 @@ impl Game {
                 };
                 // "If you lost life this way, draw that many cards." (CR 119.5: exchanging
                 // life totals is gaining or losing the difference).
-                ctx.prev_value = (before - self.player(me).life).max(0) as i64;
+                ctx.set_prev_value((before - self.player(me).life).max(0) as i64);
             }
             Effect::AddMana {
                 who,
@@ -2429,7 +2431,7 @@ impl Game {
                 .map(Entity::Object)
                 .collect();
                 // What was shuffled in, as for `ShuffleIntoLibrary`.
-                ctx.prev_value = moved.len() as i64;
+                ctx.set_prev_value(moved.len() as i64);
                 ctx.prev_happened = !moved.is_empty();
                 ctx.prev_affected = moved.clone();
                 ctx.set_var(vars::IT, moved);
@@ -2448,7 +2450,7 @@ impl Game {
                             .map(Entity::Object)
                             .collect()
                     };
-                ctx.prev_value = moved.len() as i64;
+                ctx.set_prev_value(moved.len() as i64);
                 ctx.prev_happened = !moved.is_empty();
                 ctx.prev_affected = moved.clone();
                 ctx.set_var(vars::IT, moved);

@@ -144,7 +144,7 @@ pub fn record(grant: Option<&Grant>, ctx: &mut Ctx) {
     let changed = grant.map_or(0, |g| g.changed);
     ctx.prev_happened = changed > 0;
     if grant.is_some() {
-        ctx.prev_value = changed as i64;
+        ctx.set_prev_value(changed as i64);
     }
 }
 

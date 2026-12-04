@@ -106,3 +106,38 @@ fn each_parts_excess_damage_is_its_own_and_together_after() {
     );
     assert_eq!(t.life(P0), 25);
 }
+
+/// GI16 L3 (docs/MUTATION.md, simultaneous.rs): two parts dealing damage from the same
+/// source to the same recipient at once. "Each player: ~ deals 1 damage to each creature.
+/// You gain life equal to the damage dealt this way.": Craw Wurm is dealt 1 damage by
+/// each of the three parts, 3 in all, and P0 gains 3 life; before, every part counted all
+/// three events (9). Each event counts for one part (register
+/// `each-player-shared-damage-counted-once`).
+#[test]
+fn damage_two_parts_deal_to_the_same_recipient_is_counted_once() {
+    cr!("608.2c", "608.2f", "120.3e");
+    interp!("each-player-shared-damage-counted-once");
+    let mut t = TestGame::new(3);
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    cast_body(
+        &mut t,
+        Effect::Seq(vec![
+            Effect::ForEachPlayer {
+                who: PlayerRef::EachPlayer,
+                effect: Box::new(Effect::AsPlayer {
+                    who: PlayerRef::Iterated,
+                    effect: Box::new(deal(
+                        1,
+                        Sel::All(Filter::Type(CardType::Creature)),
+                    )),
+                }),
+            },
+            Effect::GainLife {
+                who: PlayerRef::You,
+                n: Value::Prev,
+            },
+        ]),
+    );
+    assert_eq!(t.obj_now(wurm).damage, 3);
+    assert_eq!(t.life(P0), 23);
+}

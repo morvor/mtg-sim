@@ -1343,8 +1343,12 @@ impl Game {
             if let Some(card) = o.card.clone() {
                 o.base = card.characteristics(o.face);
             }
-            if m.etb.face_down.is_some() {
+            if let Some(k) = m.etb.face_down {
+                // Its face-down characteristics are those of the way it's put onto the
+                // battlefield face down (a cloaked permanent has ward {2}, CR 701.58a), as
+                // `perform_move` records it.
                 o.face_down = true;
+                o.choices.text = Some(k.name().into());
             }
             for (k, n) in &m.etb.counters {
                 *o.counters.entry(k.clone()).or_insert(0) += n;
@@ -1353,6 +1357,16 @@ impl Game {
                 *o.counters.entry(k.clone()).or_insert(0) += n;
             }
         }
+        // Timestamps in the order `perform_move` gives them: the permanent's, then the
+        // effects its "as this enters" abilities created, the effect that says what it "is"
+        // as it enters, the counters it enters with (each kind its own, CR 613.7c: a
+        // keyword counter's ability is later than that effect), and what "as this enters"
+        // replacements already applied do.
+        let mut ts = saved_next_ts;
+        let mut next_ts = || {
+            ts += 1;
+            ts
+        };
         self.battlefield.push(id);
         // Its copiable values as "as this enters" abilities that set them have them (CR
         // 707.2, as `perform_move` applies them: exceptions of the copy effect it enters
@@ -1415,29 +1429,54 @@ impl Game {
         for e in &m.etb.as_enters_effects {
             let mut e = e.clone();
             e.affected = Affected::Objects(vec![id]);
-            e.timestamp = saved_next_ts;
+            e.timestamp = next_ts();
             self.effects.push(e);
         }
         // What an effect says the permanent "is" as it enters (CR 611.3c, 614.1c).
+        // Characteristics listed for a permanent put onto the battlefield face down are its
+        // face-down characteristics, its copiable values (layer 1b, CR 708.2, 613.2b), as
+        // `perform_move` has them.
         if let Some((source, ctl, mods)) = &m.etb.with_mods {
             self.effects.push(ContinuousEffect {
                 id: 0,
                 source: *source,
                 controller: *ctl,
-                timestamp: saved_next_ts + 1,
-                duration: Duration::Permanent,
+                timestamp: next_ts(),
+                duration: if m.etb.face_down.is_some() {
+                    Duration::WhileFaceDown
+                } else {
+                    Duration::Permanent
+                },
                 affected: Affected::Objects(vec![id]),
                 mods: mods.clone(),
                 layer1: None,
                 created_turn: self.turn.number,
             });
         }
+        {
+            let kinds = m
+                .etb
+                .counters
+                .iter()
+                .map(|(k, _)| k)
+                .chain(m.etb.counters_by.iter().map(|(k, _, _)| k));
+            let mut stamped: Vec<CounterKind> = Vec::new();
+            for k in kinds {
+                if !stamped.contains(k) {
+                    stamped.push(k.clone());
+                    let t = next_ts();
+                    self.objects[id.0 as usize]
+                        .counter_timestamps
+                        .insert(k.clone(), t);
+                }
+            }
+        }
         // What replacement effects already applied have it enter as ("enters ... as a
         // Mutant in addition to its other types", Master Biomancer; "enters with haste"):
         // performed as it's put onto the battlefield (`EtbInfo::as_enters`), they're part
         // of the permanent as it would exist there, which later effects check (CR 614.12,
         // 616.2: a Mutant entering under Metallic Mimic naming Mutant gets its counter).
-        for (k, (_, e)) in m.etb.as_enters.iter().enumerate() {
+        for (_, e) in m.etb.as_enters.iter() {
             if let Effect::Modify {
                 what: Sel::This,
                 mods,
@@ -1449,7 +1488,7 @@ impl Game {
                     id: 0,
                     source: Some(id),
                     controller,
-                    timestamp: saved_next_ts + 2 + k as Timestamp,
+                    timestamp: next_ts(),
                     duration: Duration::Permanent,
                     affected: Affected::Objects(vec![id]),
                     mods: if sets_pt { vec![] } else { mods.clone() },

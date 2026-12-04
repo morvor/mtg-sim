@@ -39,6 +39,12 @@ pub struct Ctx {
     #[serde(default)]
     pub prev_chosen: bool,
     pub prev_value: i64,
+    /// Whether an instruction set `prev_value` ("that many", "the life lost this way") since
+    /// this was last cleared: an "each player" instruction clears it as each player's part
+    /// begins, so a part that sets the number to the value it already had still counts
+    /// (`simultaneous::Frames`). Set by [`Ctx::set_prev_value`].
+    #[serde(default)]
+    pub prev_value_set: bool,
     /// How many times the event of a reflexive triggered ability that follows happened,
     /// set by an instruction that can happen "several times over": putting N counters on
     /// one object puts N counters once for every N counters put (a replacement such as
@@ -156,6 +162,12 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
+    /// `prev_value` and notes that it was set (`prev_value_set`).
+    pub fn set_prev_value(&mut self, n: i64) {
+        self.prev_value = n;
+        self.prev_value_set = true;
     }
     pub fn for_object(g: &Game, id: ObjectId) -> Ctx {
         Ctx::new(Some(id), g.obj(id).controller)

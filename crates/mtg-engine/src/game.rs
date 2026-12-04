@@ -635,8 +635,16 @@ pub struct ActiveStatics {
     pub replacements: Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>,
     /// (source, controller, permission, the once-each-turn use it is, if it's one: see
     /// `kw/once_each_turn_cast.rs`; the ability's link, for "cards exiled with ~" of an
-    /// ability a copy effect gave, CR 607.5, 707.7)
-    pub play_permissions: Vec<(ObjectId, PlayerId, PlayPermission, Option<SmolStr>, u16)>,
+    /// ability a copy effect gave, CR 607.5, 707.7; the ability's uid, 0 for an effect's
+    /// permission: which permission a spell was cast with, `permissions::PermissionUse`)
+    pub play_permissions: Vec<(
+        ObjectId,
+        PlayerId,
+        PlayPermission,
+        Option<SmolStr>,
+        u16,
+        u64,
+    )>,
     pub flash_permissions: Vec<(ObjectId, PlayerId, PlayerRel, Filter)>,
     pub customs: Vec<(ObjectId, PlayerId, SmolStr)>,
     /// The active rule-modifying effects ([`crate::ability::GameRule`]): static abilities'

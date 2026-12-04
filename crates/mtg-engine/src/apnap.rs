@@ -262,6 +262,6 @@ pub fn keep_and_sacrifice_rest(
     let res = g.sacrifice_simultaneously(&sacrifice);
     g.end_apnap_choices(round);
     ctx.set_var(KEPT, all_kept.into_iter().map(Entity::Object).collect());
-    ctx.prev_value = res.len() as i64;
+    ctx.set_prev_value(res.len() as i64);
     ctx.prev_happened = !res.is_empty();
 }
