@@ -342,9 +342,11 @@ reaches.
 **Tests added**: `tests/cards/register_sweep_4.rs` (4: The Mimeoplasm reanimated, Sylvan Library's order
 question, Ezuri's Predation with a token-halving custom enchantment, Vesuvan Doppelganger with Cytoshape).
 
-**Handed over**: nothing new to gaps-fixes-5 so far (engine-gaps.md, "Handed over by register-sweep-4",
-landed early with commit `7d82e24`: the three Part 1 gaps fixed here, not for gaps-fixes-5). Every other
-plain gap the passages name is on triggers-fixes' or gaps-fixes-5's brief already.
+**Handed over**: nothing. engine-gaps.md's new section "Handed over by register-sweep-4" was landed
+early (`7d82e24`, by scripts/land.sh, as the brief allowed: 34,490 tests passed) to tell gaps-fixes-5,
+which runs at the same time, that the three Part 1 gaps are fixed here and not for it; its final wording
+(`905811c`, not landed) says nothing was handed over. Every other plain gap the passages name is on
+triggers-fixes' or gaps-fixes-5's brief already.
 
 **Noticed while probing** (not in a swept passage): Reanimate making its caster lose no life when The
 Mimeoplasm (or a creature exiled by Containment Priest, or kept in the graveyard by Grafdigger's Cage)
