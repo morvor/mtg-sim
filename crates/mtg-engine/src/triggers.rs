@@ -385,10 +385,13 @@ impl Game {
                 continue;
             };
             // A condition on a whole batch ("whenever ~ is dealt 3 or more damage": the
-            // damage dealt to it at once, in total) is checked with the batch's totals.
+            // damage dealt to it at once, in total) is checked with the batch's totals. (So
+            // is the qualifier of "the first time [A] or [one or more B] each turn during
+            // your turn", whose events are detected only here, as the batch's.)
             let (batched, batch_cond) = match &t.trigger {
                 TriggerCond::Where { trigger, cond }
-                    if matches!(**trigger, TriggerCond::Batched { .. }) =>
+                    if matches!(**trigger, TriggerCond::Batched { .. })
+                        || first_time_over_batched(trigger).is_some() =>
                 {
                     (&**trigger, Some(cond))
                 }
@@ -2984,12 +2987,12 @@ impl Game {
     }
 }
 
-/// The events of the batch of simultaneous events that `events` starts with (up to the
-/// next [`Event::BatchBoundary`]).
 /// The permanents immediately before the first of `events` (a batch and those after it in
 /// the same flush), when any of them moved a permanent onto or off the battlefield: the
 /// permanents now, less those that entered, plus those that left, under their old ids (as
-/// they last existed, CR 603.10). `None` when the battlefield is the same.
+/// they last existed, CR 603.10). `None` when the battlefield is the same. (Only which
+/// permanents there were: those that stayed are seen as they are now, and phasing isn't
+/// undone.)
 fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> {
     let mut entered: BTreeSet<ObjectId> = BTreeSet::new();
     let mut left: Vec<ObjectId> = Vec::new();
@@ -3061,6 +3064,8 @@ fn first_time_over_batched(c: &TriggerCond) -> Option<(Box<TriggerCond>, BatchPe
     ))
 }
 
+/// The events of the batch of simultaneous events that `events` starts with (up to the
+/// next [`Event::BatchBoundary`]).
 fn batch_of(events: &[Event]) -> std::collections::VecDeque<Event> {
     events
         .iter()

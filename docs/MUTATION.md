@@ -1776,7 +1776,9 @@ Line numbers below are the run's (`45bb684`). At `6b08efb` the code from line 36
   ("the first time X or Y happens" isn't "the first X, and the first Y"). No card.
   **Fixed (item triggers-fixes, Dec 4, GI13):** such a condition is detected per batch as one
   batched condition over the alternatives (`first_time_over_batched`); tests in
-  `tests/cr/r603_002c_qualified_alternatives.rs`.
+  `tests/cr/r603_002c_qualified_alternatives.rs`. (In its review: also when the whole condition
+  is qualified, "... for the first time each turn during your turn", `Where { FirstTimeEachTurn
+  (..), YourTurn }`, which had stopped triggering at all.)
 - Dead code to delete later: `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed`
   arm of `looks_back`, and the no-op filter of the initiative pre-check (`319:36`). Deleting it
   removes five of the equivalent survivors. **Deleted (item triggers-fixes, Dec 4).**
@@ -2136,9 +2138,9 @@ a `Batched`). Findings:
   guard (`1739`), `TriggerStep::Turn` and its `TurnBegan` arm (`1766`), the first-strike
   exception's second conjunct (`1737`), the catch-all cause arm of `AbilityTriggered`
   (`2386`). **Deleted (item triggers-fixes, Dec 4):** the guard, the variant and its arm, the
-  whole first-strike exception (with its first conjunct true the second always is, since
-  both damage steps are `TriggerStep::CombatDamage`), and the catch-all arm (an uncompiled
-  cause is `false`).
+  whole first-strike exception (whenever the step matched, its second conjunct was false,
+  since both damage steps are `TriggerStep::CombatDamage`), and the catch-all arm (an
+  uncompiled cause is `false`).
 - `scripts/mutants.sh` saves one diff per position (`mutants.out/diff/<file>_line_L_col_C.diff`),
   so when several mutants share a position the saved diff is the last one tested (`1739:94`'s is
   the caught `>=`, `2427:21`'s the caught `false`). The re-run's matching isn't affected: it
