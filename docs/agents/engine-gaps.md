@@ -2077,7 +2077,8 @@ and Xira's, quoted; its engine limits restated. Left: a look-back trigger condit
 stayed (Kraven, with a lord that pumped only the surviving creature dying beside the creature) sees them as they look
 after the event unless an ability with an intervening "if" that can look back keeps the appearance (a corner of a
 compiled-tier card; keeping the appearance for every look-back ability would clone the permanents at nearly every zone
-change); a permanent that left in a later batch of the same events is seen as it last existed then. Seen in passing, not
+change); a permanent that left in a later batch of the same events is seen as it last existed then. (Both fixed by
+triggers-fixes-3, Dec 4.) Seen in passing, not
 this item's: Stolen Uniform's delayed ability is compiled to trigger only once (`lose_control_trigger` always sets
 `once: true`), though its "this turn" (CR 603.7b) and its ruling (2025-06-06: "The reflexive triggered ability will
 trigger any time you lose control of that Equipment this turn, ...") let it trigger again the same turn. **Fixed by
@@ -2195,7 +2196,8 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
   the appearance of objects immediately prior to the event"): Kraven the Hunter (compiled) with an opponent's lord
   that pumped only the surviving creature dying beside the creature. Also, latent: a permanent that left in a later
   batch of the same events is seen as it last existed then (both stated as engine limits in
-  `lookback-intervening-if-sees-the-board-before`).
+  `lookback-intervening-if-sees-the-board-before`). **Both fixed by triggers-fixes-3 (Dec 4, `5991957f`), see "Done by
+  triggers-fixes-3".**
 - **Reachable, not small, found by the review** (triggers-fixes-2 had called it "can't change"): a delayed
   triggered ability on a "one or more" batch keeps its intervening "if" in its body only, so it triggers and goes on
   the stack when the condition is false, against CR 603.4 ("When the trigger event occurs, the ability checks whether
@@ -2204,10 +2206,53 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
   that damage."), cast unkicked, puts its delayed ability on the stack each time the creature deals combat damage
   (the review's probe), where it does nothing. Only its presence differs (priority with it on the stack; a "counter
   target activated or triggered ability" spell can target it). The fix needs `delayed_batches::triggered_by_batch` to
-  check a `Where` condition for each group it triggers for, and `referent_trigger` to fold the "if" for batches too.
+  check a `Where` condition for each group it triggers for, and `referent_trigger` to fold the "if" for batches too. **Fixed by
+  triggers-fixes-3 (Dec 4, `5991957f`), see "Done by triggers-fixes-3".**
 - **Not gaps**: M5 (a compiled referent, `TriggerPlayer` of "the final chapter ability of a Saga you control
   resolves", that no natural text produces); GI22's recomputation-point check (no engine action changes and restores
   such a condition without a recomputation, as register-sweep-4 found).
+
+### Done by triggers-fixes-3 (Dec 4)
+
+Work item triggers-fixes-3 fixed the two reachable trigger gaps register-sweep-5 handed over, and the latent "later
+batch" limit (commit `5991957f`; tests `tests/cards/triggers_fixes_3.rs`; register entry
+`lookback-intervening-if-sees-the-board-before` updated).
+
+1. **Vigorous Charge's intervening "if"** (CR 603.4: "When the trigger event occurs, the ability checks whether the
+   stated condition is true. The ability triggers only if it is; otherwise it does nothing."): `referent_trigger` folds a
+   delayed ability's intervening "if" into its trigger condition for a "one or more" batch too
+   (`Where { Batched .. }` under its duration), and `delayed_batches::triggered_by_batch` checks it for each group it
+   would trigger for (against the game immediately before the events when it looks back, `Game::eval_intervening`);
+   a delayed ability that triggers only once is used up only by a group that meets it, and "one or more opponents
+   each" keeps the first such group, as for printed abilities. Its events that look back are matched against the game
+   before them too (`Game::looking_back_at`; latent: no delayed batch ability in the pool looks back). Cast unkicked,
+   Vigorous Charge's delayed ability no longer goes on the stack. A compile of the pool's delayed batch abilities
+   (15 cards) finds Vigorous Charge the only one with an intervening "if"; Garruk, Curse Breaker's and Pure Intentions'
+   conditions are on each event (`Batched { Where .. }`) and unchanged.
+2. **Kraven the Hunter's look-back comparison** (CR 603.10: "using the existence of those abilities and the
+   appearance of objects immediately prior to the event"): the permanents' appearance is kept at a zone change that
+   can be looked back at also while a triggered ability (or a delayed one) that can look back has a trigger condition
+   that reads other permanents (`lookback_reads::reads_other_permanents`: an aggregate over permanents, a comparison
+   with another object, another object's characteristic), and the condition reads it (it was already checked through
+   `Game::looking_back_at`). The pool's printed abilities this keeps it for: Kraven the Hunter, and Syr Vondam, Sunstar
+   Exemplar (its "while its power is 4 or greater" is about the leaving permanent itself: no difference). (The review
+   added a player controlling a number of permanents, devotion, domain and a value picked among objects to the forms
+   read, and stopped counting the event's object as it last existed, `Sel::TriggerLki`, as another object; no card of
+   the pool changes.) Cost, `mtg-sim --games 200` (games/s, five runs each, the same machine): before 14.3, 14.2,
+   13.8, 14.9, 15.0; after 15.3, 14.7, 14.6, 14.2, 14.7 (no measurable change); after the review's fix, interleaved with the before binary later on a slower machine: before 12.4, 13.4, 12.6, after 11.9, 12.4, 12.1, at most about 5%, within the runs' spread); `--random-decks --games 200`: 2.5
+   before, 2.4 after (one run each).
+3. **The "later batch" limit**: a permanent that left in a later batch of the same events (an "instead" instruction
+   in the middle of an event splits it, CR 603.10) is seen, by an ability looking back at an earlier batch, as it was
+   immediately before that batch when the appearance is kept (`Game::looking_back_at` swaps it in for every permanent
+   of the look-back battlefield; `appearance_before` leaves out those that left in the batch itself, which keep their
+   last known information). The review (Dec 4) kept such a permanent the object that left (not live, with its last
+   known status, `GameObject::left_battlefield`): swapped in whole, a creature attacking as it left was read as removed
+   from combat, so "if you control an attacking creature" didn't see it (test
+   `a_creature_leaving_in_a_later_batch_is_still_attacking_for_the_look_back`).
+
+Left: an ability that starts to function or wait within the events (after the zone change that would have kept the
+appearance) doesn't have it; a batch's events use the appearance of its first zone change that kept one (both stated
+as engine limits in the register entry; no card known to show either).
 
 ### Cleanup (dead code named by mutation reports)
 

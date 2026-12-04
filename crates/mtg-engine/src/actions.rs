@@ -480,12 +480,18 @@ impl Game {
         // every permanent at every zone change that can be looked back at would be wasted
         // on the far more common "When this enters, if ..." and "At the beginning of ...,
         // if ...").
+        // (Also for a trigger condition of such an ability that reads other permanents:
+        // Kraven the Hunter's "a creature an opponent controls with the greatest power among
+        // creatures that player controls dies", `lookback_reads`.)
+        use crate::lookback_reads::reads_other_permanents;
         use crate::triggers::{delayed_intervening, may_look_back};
         let appearance = (sources.iter().any(|(_, _, a)| {
             matches!(&a.kind, crate::ability::AbilityKind::Triggered(t)
-                if t.intervening_if.is_some() && may_look_back(&t.trigger))
+                if may_look_back(&t.trigger)
+                    && (t.intervening_if.is_some() || reads_other_permanents(&t.trigger)))
         }) || self.delayed_triggers.iter().any(|d| {
             delayed_intervening(&d.trigger, &d.body).is_some_and(|(t, _)| may_look_back(&t))
+                || (may_look_back(&d.trigger) && reads_other_permanents(&d.trigger))
         }))
         .then(|| Arc::new(self.permanents().cloned().collect::<Vec<_>>()));
         LookbackSnapshot {

@@ -19,7 +19,7 @@ Checks failed by compiled cards (a card can fail several):
 |---|---:|---|
 | round-trip | 3296 | the compiled abilities don't render back to the Oracle text |
 | manual-check | 0 | a hand-written ability fails `manual-check` |
-| structure | 9531 | an ability structure no test exercises |
+| structure | 9529 | an ability structure no test exercises |
 | fuzz-swept | 0 | not in the every-card report |
 | fuzz-cast | 75 | the sweep never cast or played it |
 | fuzz-clean | 1 | a panic, hang, slow game or rules violation in its games, or in another game whose failure names it |
@@ -68,7 +68,9 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 26 cards, every-card report target/every-card-partial.tsv written 2026-12-03 (a partial sweep, merged over the carried-over results; compile-manual-procedures's)
 - 25 cards, every-card report target/every-card-partial.tsv written 2026-12-04 (a partial sweep, merged over the carried-over results; gaps-fixes-5's)
 - 7 cards, every-card report target/every-card-partial.tsv written 2026-12-04 (a partial sweep, merged over the carried-over results; triggers-fixes's)
+- 12 cards, every-card report target/every-card-partial.tsv written 2026-12-04 (a partial sweep, merged over the carried-over results; triggers-fixes-2's)
 - 4 cards, every-card report target/every-card-cmtm3-final.tsv written 2026-12-04 (a partial sweep, merged over the carried-over results; compile-manual-triggers-memory-3's, Tawnos's Coffin from its review)
+- 103 cards, every-card report target/every-card-tf3-review.tsv written 2026-12-04 (a partial sweep, merged over the carried-over results; triggers-fixes-3's review)
 
 ## Regenerating
 
