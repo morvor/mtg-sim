@@ -178,3 +178,37 @@ fn an_aura_that_cant_enchant_the_returned_permanent_stays_exiled() {
     assert!(t.named_on_battlefield("Unholy Strength").is_empty());
     assert!(t.in_exile("Unholy Strength"));
 }
+
+/// "Return the other exiled cards to the battlefield under their owner's control": each
+/// Aura under its own owner's control (P0's Holy Strength and P1's Unholy Strength on P1's
+/// creature), both attached to the returned creature (CR 110.2a: the effect states the
+/// control).
+#[test]
+fn each_aura_returns_under_its_owners_control() {
+    cr!("110.2", "110.2a");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let holy = t.battlefield(P0, "Holy Strength");
+    t.g.attach(holy, Entity::Object(bears));
+    let unholy = t.battlefield(P1, "Unholy Strength");
+    t.g.attach(unholy, Entity::Object(bears));
+    let coffin = coffin_exiles(&mut t, bears);
+    assert!(t.in_exile("Holy Strength") && t.in_exile("Unholy Strength"));
+    t.g.untap(coffin);
+    t.settle();
+    t.resolve_all();
+    let b = t.named_on_battlefield("Grizzly Bears")[0];
+    for (name, owner) in [("Holy Strength", P0), ("Unholy Strength", P1)] {
+        let a = t.named_on_battlefield(name);
+        assert_eq!(a.len(), 1, "{name}");
+        assert_eq!(t.obj_now(a[0]).controller, owner, "{name}");
+        assert_eq!(
+            t.obj_now(a[0]).attached_to,
+            Some(Entity::Object(b)),
+            "{name}"
+        );
+    }
+    // 2/2 + Holy Strength's +1/+2 + Unholy Strength's +2/+1.
+    assert_eq!(t.pt(b), (5, 5));
+}
