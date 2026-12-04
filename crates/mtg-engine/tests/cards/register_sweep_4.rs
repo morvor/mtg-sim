@@ -2,8 +2,10 @@
 //! (The Mimeoplasm choosing itself as it enters from a graveyard, CR 614.13a; Sylvan
 //! Library's cards put back at once, ordered by their owner, CR 608.2f and 401.4; Ezuri's
 //! Predation's pairing when fewer tokens than creatures were created, its ruling), fixed
-//! here, and the reading registered from the item's sweep, Vesuvan Doppelganger's kept
-//! color (`copy-exception-color-fixed-as-the-copy-begins`).
+//! here, and Vesuvan Doppelganger's kept color, worked out in layer 1a with the copy effects
+//! applied before its own (its review: the engine had fixed it as the copy effect began),
+//! whose reading while an earlier copy effect applies is registered
+//! (`copy-exception-color-retained-from-earlier-copy-effects`).
 
 use mtg_engine::card::CardDef;
 use mtg_engine::decision::Decision;
@@ -183,20 +185,12 @@ fn ezuris_predation_with_fewer_beasts_than_creatures_its_controller_chooses_thei
     assert_eq!(t.g.player(P1).graveyard.len(), 1);
 }
 
-/// Vesuvan Doppelganger's upkeep ability resolves after Cytoshape made it a copy of the red
-/// Hill Giant until end of turn: it becomes a copy of the white Serra Angel "except it
-/// doesn't copy that creature's color", keeping the color its copiable values have as that
-/// copy effect begins, red, and stays red after Cytoshape's effect has ended. (Under
-/// `copy-exception-color-fixed-as-the-copy-begins`'s alternative (A) it would be blue
-/// again then; under (B), blue throughout.)
-#[test]
-fn vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy() {
-    cr!("707.9c", "707.4", "613.2a");
-    interp!("copy-exception-color-fixed-as-the-copy-begins");
-    ruling!(
-        "Vesuvan Doppelganger",
-        "copies the mana cost of the creature it's copying but doesn't copy its color"
-    );
+/// P0's Vesuvan Doppelganger, which entered as a copy of P1's Grizzly Bears (blue, its own
+/// color), has its upkeep ability on the stack targeting P1's white Serra Angel; in
+/// response Cytoshape makes it a copy of P1's red Hill Giant until end of turn; then the
+/// ability resolves and it becomes a copy of Serra Angel, "except it doesn't copy that
+/// creature's color".
+fn doppelganger_cytoshaped_before_its_upkeep_copy() -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
@@ -208,6 +202,7 @@ fn vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy() {
     t.cast(P0, dopp).go();
     t.resolve();
     let dopp = t.g.current(dopp);
+    assert_eq!(name_of(&t, dopp), "Grizzly Bears");
     assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Blue));
     // At P0's upkeep the ability targets Serra Angel; in response Cytoshape makes the
     // Doppelganger a copy of Hill Giant until end of turn.
@@ -227,10 +222,41 @@ fn vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!(name_of(&t, dopp), "Serra Angel");
+    assert_eq!(t.pt(dopp), (4, 4));
+    (t, dopp)
+}
+
+/// While Cytoshape's effect applies, the Doppelganger's upkeep copy effect, applied after it
+/// in layer 1a (timestamp order), leaves the color it gives alone: a red Serra Angel.
+/// (Alternative (B) of `copy-exception-color-retained-from-earlier-copy-effects`, its
+/// printed color throughout, would make it blue.)
+#[test]
+fn vesuvan_doppelganger_retains_the_color_an_earlier_copy_effect_gives_it() {
+    cr!("707.9c", "707.4", "613.2a", "613.7");
+    interp!("copy-exception-color-retained-from-earlier-copy-effects");
+    ruling!(
+        "Vesuvan Doppelganger",
+        "copies the mana cost of the creature it's copying but doesn't copy its color"
+    );
+    let (t, dopp) = doppelganger_cytoshaped_before_its_upkeep_copy();
     assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Red));
-    // Cytoshape's effect ends in the cleanup step; the Doppelganger stays a red Serra Angel.
+    assert_eq!(t.g.mana_value_of(dopp), 5, "Serra Angel's mana cost");
+}
+
+/// Cytoshape's effect ends in the cleanup step (CR 514.2), and an effect that has ended
+/// applies to nothing (CR 613.1): the Doppelganger, still a copy of Serra Angel by its
+/// upkeep ability, has its own color again, blue. Before register-sweep-4's review the
+/// engine fixed the kept color as the copy effect began, and it stayed red.
+#[test]
+fn vesuvan_doppelganger_is_its_own_color_again_once_the_earlier_copy_effect_ends() {
+    cr!("707.9c", "613.1", "514.2");
+    ruling!(
+        "Cytoshape",
+        "At the end of the turn, the creature reverts to what it was before."
+    );
+    let (mut t, dopp) = doppelganger_cytoshaped_before_its_upkeep_copy();
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(name_of(&t, dopp), "Serra Angel");
-    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Red));
     assert_eq!(t.pt(dopp), (4, 4));
+    assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Blue));
 }

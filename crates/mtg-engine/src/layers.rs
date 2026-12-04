@@ -655,6 +655,15 @@ impl Game {
         let ctx = Ctx::new(source, controller);
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
+            // "except it doesn't copy that creature's color": the object retains the color
+            // it has without this copy effect (CR 707.9c), its own as modified by the copy
+            // effects applied before this one (layer 1a in timestamp order, CR 613.2a,
+            // 613.7), worked out again each time, so an earlier copy effect that ends
+            // stops coloring it (CR 613.1, 514.2).
+            if matches!(m, Modification::KeepsOwnColor) {
+                v.colors = self.objects[t.0 as usize].chars.colors;
+                continue;
+            }
             apply_mod(&mut v, m, self, &ctx, t);
         }
         // A copy exception can't give power and toughness to a copy that isn't a
@@ -2052,7 +2061,7 @@ pub fn apply_mod(
                 }
             }
         }
-        // Replaced as the copy effect is created.
+        // Applied by the copy effect it's an exception of, in layer 1a (`apply_copy_values`).
         Modification::KeepsOwnColor => {}
         Modification::SetName(n) => {
             // CR 612.8: the object loses its other names (CR 201.3a included).
