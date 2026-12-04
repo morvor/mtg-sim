@@ -65,13 +65,7 @@ fn a_shortcut_must_be_a_legal_sequence_of_choices() {
     // doesn't get priority first.
     assert!(propose(&mut t.g, P0, &[(P1, Action::Pass)], 1).is_err());
     // P1 can't activate P0's artifact.
-    assert!(propose(
-        &mut t.g,
-        P0,
-        &[(P0, Action::Pass), (P1, pump.clone())],
-        1
-    )
-    .is_err());
+    assert!(propose(&mut t.g, P0, &[(P0, Action::Pass), (P1, pump.clone())], 1).is_err());
     // Nothing happened.
     assert_eq!(t.life(P0), 20);
     assert!(t.g.stack.is_empty());
@@ -165,7 +159,12 @@ fn a_fragmented_loop_is_broken_by_the_active_player() {
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(2);
     let tapper = custom_card("Tapping Rod", "Artifact", None, "{0}: Tap target creature.");
-    let untapper = custom_card("Untapping Rod", "Artifact", None, "{0}: Untap target creature.");
+    let untapper = custom_card(
+        "Untapping Rod",
+        "Artifact",
+        None,
+        "{0}: Untap target creature.",
+    );
     let tap_rod = t.custom(P0, tapper, Zone::Battlefield);
     let untap_rod = t.custom(P1, untapper, Zone::Battlefield);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -190,9 +189,8 @@ fn a_fragmented_loop_is_broken_by_the_active_player() {
     );
     // Each player's independent actions bring back the same game state; after it
     // repeats, P0 (the active player) must make a different choice, and the game goes on.
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -266,7 +264,12 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
     interp!("mandatory-loop-detection");
     let mut t = TestGame::new(3);
     let tapper = custom_card("Tapping Rod", "Artifact", None, "{0}: Tap target creature.");
-    let untapper = custom_card("Untapping Rod", "Artifact", None, "{0}: Untap target creature.");
+    let untapper = custom_card(
+        "Untapping Rod",
+        "Artifact",
+        None,
+        "{0}: Untap target creature.",
+    );
     let tap_rod = t.custom(P1, tapper, Zone::Battlefield);
     let untap_rod = t.custom(P2, untapper, Zone::Battlefield);
     let bears = t.battlefield(P2, "Grizzly Bears");
@@ -299,9 +302,8 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
         DecisionKind::Priority,
         Answer::Action(Action::PlayLand { card: mountain }),
     );
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -310,4 +312,31 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
     // P1 stopped tapping the Bears.
     assert!(!t.g.obj(bears).tapped);
     assert!(t.g.actions_taken < 300);
+}
+
+#[test]
+fn a_loop_with_a_declined_payment_that_isnt_an_unless_isnt_a_draw() {
+    // Unlike the [B] of "[A] unless [B]" (732.6), the payment of "if any player pays {1},
+    // [A]" is an optional action: both players declining it each time around keeps the
+    // loop from being one of mandatory actions only.
+    cr!("104.4b", "732.4");
+    interp!("mandatory-loop-detection");
+    let mut t = TestGame::new(2);
+    loop_game(
+        &mut t,
+        "Whenever a creature dies, return that card to the battlefield under its owner's control. Then if any player pays {1}, you gain 1 life.",
+    );
+    // Either player could pay {1} each time, but both decline.
+    t.lands(P0, "Wastes", 3);
+    t.lands(P1, "Wastes", 3);
+    t.g.run_until(1500, |g| g.is_over());
+    assert_eq!(
+        t.g.result, None,
+        "no draw: the loop contains an optional action"
+    );
+    assert_eq!(t.life(P0), 20, "nobody paid");
+    assert!(
+        t.g.actions_taken > 500,
+        "the loop went on past where a mandatory one ends"
+    );
 }

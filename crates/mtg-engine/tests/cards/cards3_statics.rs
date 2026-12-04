@@ -111,10 +111,16 @@ fn haktos_has_protection_from_every_mana_value_but_the_chosen_one() {
     supported("Haktos the Unscarred");
     let mut t = TestGame::new(2);
     let haktos = t.enter(P0, "Haktos the Unscarred");
-    let mvs: Vec<ObjectId> = ["Savannah Lions", "Grizzly Bears", "Gray Ogre", "Hill Giant", "Craw Wurm"]
-        .iter()
-        .map(|n| t.battlefield(P1, n))
-        .collect();
+    let mvs: Vec<ObjectId> = [
+        "Savannah Lions",
+        "Grizzly Bears",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+    ]
+    .iter()
+    .map(|n| t.battlefield(P1, n))
+    .collect();
     t.g.recompute();
     let unprotected: Vec<usize> = (0..mvs.len())
         .filter(|i| !t.g.protected_from(haktos, mvs[*i]))
@@ -162,9 +168,15 @@ fn excavator_grants_landwalk_of_the_sacrificed_lands_types() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Island"));
     crate::combat2_common::declare(&mut t, P0, &[(bears, Entity::Player(P1))]);
-    assert!(crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
     t.battlefield(P1, "Island");
-    assert!(!crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(!crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
 }
 
 #[test]
@@ -175,7 +187,10 @@ fn excavator_grants_landwalk_of_each_type_of_a_multi_typed_basic_land() {
     let ex = t.battlefield(P0, "Excavator");
     let island = t.battlefield(P0, "Island");
     // A basic land that is somehow both an Island and a Swamp.
-    t.g.objects[island.0 as usize].base.subtypes.push("Swamp".into());
+    t.g.objects[island.0 as usize]
+        .base
+        .subtypes
+        .push("Swamp".into());
     t.g.dirty = true;
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blocker = t.battlefield(P1, "Hill Giant");
@@ -185,10 +200,59 @@ fn excavator_grants_landwalk_of_each_type_of_a_multi_typed_basic_land() {
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Island"));
     crate::combat2_common::declare(&mut t, P0, &[(bears, Entity::Player(P1))]);
-    assert!(crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
     // A Swamp (not an Island) is enough: swampwalk.
     t.battlefield(P1, "Swamp");
-    assert!(!crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(!crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
+}
+
+/// A basic land that is also a creature with a creature type (a Forest enchanted by Living
+/// Terrain, a Treefolk) gives landwalk of its land types only: forestwalk, not
+/// "treefolkwalk", so a defending player whose only land is an Island Treefolk (also
+/// enchanted by Living Terrain) can block.
+#[test]
+fn excavator_grants_landwalk_of_the_land_types_only() {
+    cr!("702.14a", "702.14c", "205.3i", "608.2h");
+    supported("Living Terrain");
+    let mut t = TestGame::new(2);
+    let ex = t.battlefield(P0, "Excavator");
+    let forest = t.battlefield(P0, "Forest");
+    let terrain = t.battlefield(P0, "Living Terrain");
+    assert!(t.g.attach(terrain, Entity::Object(forest)));
+    let island = t.battlefield(P1, "Island");
+    let terrain2 = t.battlefield(P1, "Living Terrain");
+    assert!(t.g.attach(terrain2, Entity::Object(island)));
+    t.g.recompute();
+    for land in [forest, island] {
+        assert!(t
+            .obj_now(land)
+            .chars
+            .subtypes
+            .iter()
+            .any(|s| s == "Treefolk"));
+    }
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let blocker = t.battlefield(P1, "Hill Giant");
+    t.set_step(P0, Step::PrecombatMain);
+    t.activate(P0, ex, 0, &[Entity::Object(bears)]).unwrap();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Forest"));
+    crate::combat2_common::declare(&mut t, P0, &[(bears, Entity::Player(P1))]);
+    assert!(crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
+    t.battlefield(P1, "Forest");
+    assert!(!crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
 }
 
 /// The index of `word` among the options of the first "choose one of" instruction of
@@ -231,14 +295,24 @@ fn barbarian_guides_snow_landwalk_of_the_chosen_type() {
     t.battlefield(P1, "Swamp");
     t.set_step(P0, Step::PrecombatMain);
     let i = choice_index(&t, guides, "Swamp");
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(i),
+    );
     t.activate(P0, guides, 0, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
     crate::combat2_common::declare(&mut t, P0, &[(bears, Entity::Player(P1))]);
     // A Swamp that isn't snow doesn't count.
-    assert!(crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
     t.battlefield(P1, "Snow-Covered Swamp");
-    assert!(!crate::combat2_common::legal_blocks(&mut t, &[(blocker, bears)]));
+    assert!(!crate::combat2_common::legal_blocks(
+        &mut t,
+        &[(blocker, bears)]
+    ));
     // The creature returns to its owner's hand at the beginning of the next end step.
     t.advance_to(P0, Step::End);
     t.resolve_all();
@@ -276,8 +350,8 @@ fn teferi_phased_out_creatures_stay_out_until_after_your_next_turn() {
 fn viral_spawning_has_flashback_only_while_an_opponent_is_corrupted() {
     cr!("113.6b", "702.34a");
     supported("Viral Spawning");
-    use mtg_engine::object::CastMethod;
     use mtg_engine::keywords::KeywordKind;
+    use mtg_engine::object::CastMethod;
     let mut t = TestGame::new(2);
     let spawn = t.graveyard(P0, "Viral Spawning");
     t.lands(P0, "Forest", 3);
@@ -408,12 +482,11 @@ fn old_growth_troll_returns_as_an_aura_whose_forest_can_make_a_troll() {
     t.activate(P0, forest, 2, &[]).unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Forest"));
-    let tokens: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Warrior") && o.chars.has_subtype("Troll"))
-        .map(|o| o.id)
-        .collect();
+    let tokens: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Warrior") && o.chars.has_subtype("Troll"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(tokens.len(), 1);
     assert!(t.g.obj(tokens[0]).tapped);
     assert_eq!(t.pt(tokens[0]), (4, 4));

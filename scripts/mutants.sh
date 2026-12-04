@@ -11,6 +11,8 @@
 #   FULL=1 scripts/mutants.sh simultaneous       # the same: a full run (every mutant, no shard)
 #   FULL=1 RESUME=1 scripts/mutants.sh simultaneous   # continue an interrupted run of the same
 #                                                # commit (same SAMPLE/FULL), skipping what it tested
+#   SAMPLE_SHARD=1 RESUME=1 REV=abc1234 scripts/mutants.sh resolve   # continue an interrupted
+#                                                # sample: its untested mutants, by name
 #   FULL=1 REV=abc1234 scripts/mutants.sh x   # measure commit abc1234, not HEAD (RESUME too)
 #   FULL=1 SHARD=0/2 scripts/mutants.sh triggers     # a full run of one contiguous slice of the
 #                                                # file's mutants in `cargo mutants --list` order
@@ -170,9 +172,16 @@ PY
     # --iterate/-E here (cargo-mutants shards after those filters, which would shift the
     # slice), so it tests the slice's mutants that have no outcome yet itself.
     args+=(--shard "$SHARD" --sharding slice)
-    if [[ -z "${RESUME:-}" ]]; then
+    [[ -z "${RESUME:-}" ]] &&
       (cd "$MS" && cargo mutants --list -f "$file" --shard "$SHARD" --sharding slice) >"$OUT/$stem.shard"
-    else
+  elif [[ -n "${RESUME:-}" ]] && ((k > 1)); then
+    # A sample's RESUME likewise tests the sample's untested mutants by name: --iterate/-E
+    # would shift the round-robin shard as well (the resolve.rs fresh sample, Dec 4).
+    (cd "$MS" && cargo mutants --list -f "$file" --shard "${SAMPLE_SHARD:-0}/$k" \
+      --sharding round-robin) >"$OUT/$stem.shard"
+  fi
+  if [[ -n "${SHARD:-}" ]] || { [[ -n "${RESUME:-}" ]] && ((k > 1)); }; then
+    if [[ -n "${RESUME:-}" ]]; then
       mo=$OUT/$stem/mutants.out
       mkdir -p "$mo"
       touch "$mo"/{caught,missed,timeout,unviable}.txt
@@ -181,7 +190,7 @@ PY
       while IFS= read -r name; do
         grep -qxF -- "$name" "$mo"/{caught,missed,timeout,unviable}.txt || names+=("$name")
       done <"$OUT/$stem.shard"
-      echo "== $stem: shard $SHARD, resuming ${#names[@]} of $(wc -l <"$OUT/$stem.shard") mutants"
+      echo "== $stem: shard ${SHARD:-${SAMPLE_SHARD:-0}/$k (sample)}, resuming ${#names[@]} of $(wc -l <"$OUT/$stem.shard") mutants"
       ((${#names[@]} > 0)) && test_names
       c() { wc -l <"$mo/$1.txt"; }
       echo "== $stem: caught $(c caught) missed $(c missed) timeout $(c timeout) unviable $(c unviable)"

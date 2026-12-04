@@ -374,6 +374,45 @@ fn ajani_reflexive_trigger_once_per_cat_warrior_created() {
     }
 }
 
+/// A replacement effect making copies of a creature that has the specified token's card
+/// types and subtypes (Mirrormind Crown on a Wild Nacatl, a Cat Warrior) still creates
+/// different tokens instead: they aren't Cat Warrior tokens "made this way" (they're named
+/// Wild Nacatl), so the reflexive ability doesn't trigger.
+#[test]
+fn ajani_reflexive_trigger_not_for_copies_of_a_cat_warrior_created_instead() {
+    cr!("603.12", "614.1a", "707.2");
+    ruling!(
+        "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
+        "If a replacement effect causes you to create different tokens instead (for example, the effect of Divine Visitation), the creation of those tokens won't cause the reflexive ability to trigger."
+    );
+    interp!("reflexive-trigger-per-specified-token");
+    supported("Mirrormind Crown");
+    const AJANI: &str = "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger";
+    let mut t = TestGame::new(2);
+    let crown = t.battlefield(P0, "Mirrormind Crown");
+    let nacatl = t.battlefield(P0, "Wild Nacatl");
+    t.lands(P0, "Wastes", 2);
+    t.activate(P0, crown, 0, &[obj(nacatl)]).expect("equip");
+    t.resolve_all();
+    t.battlefield(P0, "Raging Goblin");
+    let card = t.graveyard(P0, AJANI);
+    let ajani = put_onto_battlefield(&mut t, P0, card, true).expect("entered");
+    // Mirrormind Crown's replacement: copies of Wild Nacatl instead of the Cat Warrior.
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[pl(P1)]);
+    t.activate(P0, ajani, 1, &[]).expect("0 ability");
+    t.resolve();
+    assert_eq!(tokens(&t, P0).len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Wild Nacatl").len(),
+        2,
+        "a copy was made"
+    );
+    assert_eq!(t.stack_len(), 0, "no reflexive trigger");
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20);
+}
+
 /// The rest of the register entry: "Create two ... tokens. When you do" with Doubling
 /// Season (four created: it triggers twice, the provisional part), and "If you do" after a
 /// creation Divine Visitation replaced (no Wolf was created: no counter).
@@ -411,9 +450,14 @@ fn token_creation_counts_the_specified_tokens_for_when_and_if_you_do() {
         t.resolve_all();
         let what = format!("Divine Visitation {visitation}");
         assert_eq!(tokens(&t, P0).len(), 1, "{what}");
-        let angels = t.named_on_battlefield("Angel").len() + t.named_on_battlefield("Angel Token").len();
+        let angels =
+            t.named_on_battlefield("Angel").len() + t.named_on_battlefield("Angel Token").len();
         assert_eq!(angels, usize::from(visitation), "{what}");
-        assert_eq!(t.counters(ranger, counters::PLUS1), u32::from(!visitation), "{what}");
+        assert_eq!(
+            t.counters(ranger, counters::PLUS1),
+            u32::from(!visitation),
+            "{what}"
+        );
     }
 }
 
@@ -541,11 +585,17 @@ fn rush_of_dread_second_opponent_sees_the_first_sacrifice() {
     t.hand(P2, "Grizzly Bears");
     t.hand(P2, "Hill Giant");
     let seen = watch(&mut t, P2, is_choose, |g| {
-        g.permanents().filter(|o| o.controller == PlayerId(1)).count()
+        g.permanents()
+            .filter(|o| o.controller == PlayerId(1))
+            .count()
     });
     lots(&mut t, P0);
     let c = t.hand(P0, "Rush of Dread");
-    t.cast(P0, c).modes(&[0, 1]).target(pl(P1)).target(pl(P2)).go();
+    t.cast(P0, c)
+        .modes(&[0, 1])
+        .target(pl(P1))
+        .target(pl(P2))
+        .go();
     t.resolve_all();
     assert_eq!(creatures(&t, P1).len(), 1);
     assert_eq!(t.hand_size(P2), 1);
@@ -717,7 +767,10 @@ fn single_combat_lasts_until_the_left_players_turn_would_have_begun() {
 #[test]
 fn an_opponents_unless_sacrifice_cost_cant_be_paid_under_sigarda() {
     cr!("118.12", "701.21a", "701.9a");
-    ruling!("Sigarda, Host of Herons", "you can't choose to sacrifice a permanent");
+    ruling!(
+        "Sigarda, Host of Herons",
+        "you can't choose to sacrifice a permanent"
+    );
     ruling!(
         "Tajuru Preserver",
         "you can’t choose to sacrifice a permanent. You must perform the action"
@@ -749,7 +802,12 @@ fn an_opponents_unless_sacrifice_cost_cant_be_paid_under_sigarda() {
         to_upkeep(&mut t, P1);
         t.resolve_all();
         let expected = if protected { (true, 18) } else { (false, 20) };
-        assert_eq!((t.on_battlefield(bears), t.life(P1)), expected, "{}", what("Mogis"));
+        assert_eq!(
+            (t.on_battlefield(bears), t.life(P1)),
+            expected,
+            "{}",
+            what("Mogis")
+        );
 
         // "Whenever Ogre Marauder attacks, it gains 'can't be blocked' until end of turn
         // unless defending player sacrifices a creature of their choice."
@@ -765,7 +823,12 @@ fn an_opponents_unless_sacrifice_cost_cant_be_paid_under_sigarda() {
         attack_with(&mut t, &[(ogre, pl(P1))]);
         t.resolve_all();
         assert_eq!(t.on_battlefield(b1), protected, "{}", what("Ogre Marauder"));
-        assert_eq!(t.g.can_block(b2, ogre), !protected, "{}", what("Ogre Marauder"));
+        assert_eq!(
+            t.g.can_block(b2, ogre),
+            !protected,
+            "{}",
+            what("Ogre Marauder")
+        );
 
         // "For each opponent, you create a 2/2 black Zombie creature token unless that
         // player sacrifices a creature of their choice": P1 (protected) and P2 both try.
@@ -801,7 +864,11 @@ fn an_opponents_unless_sacrifice_cost_cant_be_paid_under_sigarda() {
         let c = t.hand(P0, "Torment of Hailfire");
         t.cast(P0, c).x(1).go();
         t.resolve_all();
-        let expected = if protected { (true, 1, 17) } else { (false, 1, 20) };
+        let expected = if protected {
+            (true, 1, 17)
+        } else {
+            (false, 1, 20)
+        };
         assert_eq!(
             (t.on_battlefield(ring), t.hand_size(P1), t.life(P1)),
             expected,
@@ -819,5 +886,8 @@ fn an_opponents_unless_sacrifice_cost_cant_be_paid_under_sigarda() {
     let c = t.hand(P0, "Torment of Hailfire");
     t.cast(P0, c).x(1).go();
     t.resolve_all();
-    assert_eq!((t.on_battlefield(ring), t.hand_size(P1), t.life(P1)), (true, 0, 20));
+    assert_eq!(
+        (t.on_battlefield(ring), t.hand_size(P1), t.life(P1)),
+        (true, 0, 20)
+    );
 }
