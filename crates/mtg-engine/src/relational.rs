@@ -49,7 +49,8 @@ pub fn history_holds(g: &Game, id: ObjectId, cond: &Condition, ctx: &Ctx) -> boo
 /// there are none).
 pub fn extreme(g: &Game, of: &Value, sel: &Sel, greatest: bool, ctx: &Ctx) -> i64 {
     let vals = g
-        .eval_sel_objects(sel, ctx)
+        // The trigger event's object as it last existed when it can't be found (CR 608.2h).
+        .info_sel_objects(sel, ctx)
         .into_iter()
         .map(|o| g.eval_value(of, &testing(ctx, o)));
     if greatest {

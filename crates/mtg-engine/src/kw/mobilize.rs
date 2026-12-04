@@ -121,7 +121,7 @@ impl KeywordRules for Mobilize {
             };
             created.extend(g.create_tokens(p, tc, k, ctx.source));
         }
-        ctx.prev_value = created.len() as i64;
+        ctx.set_prev_value(created.len() as i64);
         ctx.set_var(
             vars::CREATED,
             created.into_iter().map(Entity::Object).collect(),

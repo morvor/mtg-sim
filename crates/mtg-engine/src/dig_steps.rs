@@ -101,7 +101,7 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 all.extend(a);
                 found.extend(f);
             }
-            ctx.prev_value = found.len() as i64;
+            ctx.set_prev_value(found.len() as i64);
             ctx.prev_happened = !all.is_empty();
             set_dug(ctx, entities(&all));
             ctx.set_var(vars::REVEALED, entities(&all));
@@ -392,7 +392,7 @@ fn take(
     let mut taken = ctx.vars.get(&vars::DUG_TAKEN).cloned().unwrap_or_default();
     taken.extend(entities(&placed));
     ctx.set_var(vars::DUG_TAKEN, taken);
-    ctx.prev_value = n as i64;
+    ctx.set_prev_value(n as i64);
     ctx.prev_happened = n > 0;
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".

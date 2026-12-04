@@ -78,11 +78,12 @@ impl KeywordRules for ExertAsItAttacks {
                         source: a,
                         controller: ap,
                         ability,
-                        event: EventInfo {
+                        // Stamped with its trigger time (CR 603.2, 611.2b).
+                        event: g.stamped_now(EventInfo {
                             object: Some(a),
                             player: Some(ap),
                             ..Default::default()
-                        },
+                        }),
                         source_lki: None,
                         saved: None,
                         body: None,

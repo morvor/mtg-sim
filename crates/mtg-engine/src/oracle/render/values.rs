@@ -2599,7 +2599,6 @@ impl Renderer<'_> {
             TriggerStep::PostcombatMain => "postcombat main phase",
             TriggerStep::End => "end step",
             TriggerStep::Cleanup => "cleanup step",
-            TriggerStep::Turn => "turn",
         }
     }
 }

@@ -227,7 +227,10 @@ pub const PERMISSION_LINK: u16 = 0x3e00;
 /// already (cards exiled with the source) keeps it and the rider takes it; otherwise both
 /// get one of their own, numbered by the block (`block`), unless the permission or the
 /// rider reads something kept under link 0 (cards linked to the source, a chosen value),
-/// which a new link would lose: then both keep 0, enough for a source with one permission.
+/// which a new link would lose: then both keep 0, and a spell cast with another static
+/// permission of the source that has link 0 too is told apart by the permission ability
+/// its use records (`permissions::PermissionUse::ability`, matched to the rider's
+/// paragraph).
 pub(crate) fn link_riders(abilities: &mut [Ability], block: usize) {
     let is_permission = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::PlayPermission(_)))

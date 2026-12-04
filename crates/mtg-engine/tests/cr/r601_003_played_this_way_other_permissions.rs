@@ -78,7 +78,11 @@ fn enchantment(name: &str, text: &str) -> mtg_engine::card::CardDef {
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
         name: smol_str::SmolStr::new(name),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
@@ -104,6 +108,64 @@ fn a_static_permissions_rider_ignores_another_static_permission_of_the_same_sour
         enchantment("Two Doors", text),
         mtg_engine::object::Zone::Battlefield,
     );
+    t.lands(P0, "Forest", 4);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(bears)));
+    assert_eq!(t.life(P0), 20, "cast with the second permission");
+    let top = t.library_top(P0, "Grizzly Bears");
+    t.cast(P0, top).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 23, "cast with the first");
+}
+
+/// Two static permissions of one source that share a link: a permission whose rider reads
+/// something kept under link 0 (a chosen value, cards exiled with the source) keeps link 0
+/// (`link_riders`), and so does another static permission of the source. The rider still
+/// refers only to the permission printed in its paragraph (CR 607.2h): the use of a
+/// permission records the permission ability itself (`PermissionUse::ability`). Here both
+/// abilities of Two Doors are given link 0, as such a source's are: before, a creature
+/// spell cast from the graveyard with the second permission triggered the first's rider.
+#[test]
+fn a_static_permissions_rider_ignores_another_static_permission_with_the_same_link() {
+    cr!("607.2h", "603.11", "601.3", "603.2");
+    let text = "You may cast creature spells from the top of your library. When you cast a creature spell this way, you gain 3 life.\nYou may cast creature spells from your graveyard.";
+    let mut def = enchantment("Two Doors", text);
+    for a in def.faces[0].chars.abilities.iter_mut() {
+        *a = mtg_engine::ability::AbilityDef::with_link(a.kind.clone(), a.text.clone(), 0);
+    }
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, mtg_engine::object::Zone::Battlefield);
+    t.lands(P0, "Forest", 4);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(bears)));
+    assert_eq!(t.life(P0), 20, "cast with the second permission");
+    let top = t.library_top(P0, "Grizzly Bears");
+    t.cast(P0, top).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 23, "cast with the first");
+}
+
+/// A permission whose rider reads a chosen value keeps link 0 (`link_riders`): compiled,
+/// "As ~ enters, choose a creature type." and the permission of the chosen type, with its
+/// rider, and another static permission, all with link 0; the rider ignores a spell cast
+/// with the other permission (CR 607.2h).
+#[test]
+fn a_rider_reading_a_chosen_value_ignores_another_static_permission_of_the_source() {
+    cr!("607.2h", "603.11", "601.3", "603.2");
+    let text = "As Chosen Doors enters, choose a creature type.\nYou may cast creature spells of the chosen type from the top of your library. When you cast a creature spell this way, you gain 3 life.\nYou may cast creature spells from your graveyard.";
+    let def = enchantment("Chosen Doors", text);
+    assert!(
+        def.faces[0].chars.abilities.iter().all(|a| a.link == 0),
+        "{:#?}",
+        def.faces[0].chars.abilities
+    );
+    let mut t = TestGame::new(2);
+    let doors = t.custom(P0, def, mtg_engine::object::Zone::Battlefield);
+    t.g.objects[doors.0 as usize].choices.creature_type = Some("Bear".into());
     t.lands(P0, "Forest", 4);
     let bears = t.graveyard(P0, "Grizzly Bears");
     t.cast(P0, bears).go();

@@ -24,17 +24,27 @@ pub const CAPTURED_EXILED: Var = vars::USER + 51_301;
 /// "you" of the granting effect ("Only you may activate this ability.", Martyrdom): its
 /// controller as the effect is created.
 pub const CAPTURED_YOU: Var = vars::USER + 51_302;
+/// "that player": the player the granting effect stored here before granting ("It loses
+/// "enchant creature" and gains "At the beginning of that player's upkeep, ~ deals 1 damage
+/// to that player."", Takklemaggot), as a player reference or a player relation
+/// ([`PlayerRel::Player`]).
+pub const CAPTURED_PLAYER: Var = vars::USER + 51_303;
 
 fn is_captured(v: Var) -> bool {
-    v == CAPTURED_CASTER || v == CAPTURED_EXILED || v == CAPTURED_YOU
+    v == CAPTURED_CASTER || v == CAPTURED_EXILED || v == CAPTURED_YOU || v == CAPTURED_PLAYER
 }
 
 /// Whether the ability refers to a captured referent.
 pub fn mentions(a: &Ability) -> bool {
     let s = serde_json::to_string(&a.kind).unwrap_or_default();
-    [CAPTURED_CASTER, CAPTURED_EXILED, CAPTURED_YOU]
-        .iter()
-        .any(|v| s.contains(&format!("{{\"Var\":{v}}}")))
+    [
+        CAPTURED_CASTER,
+        CAPTURED_EXILED,
+        CAPTURED_YOU,
+        CAPTURED_PLAYER,
+    ]
+    .iter()
+    .any(|v| s.contains(&format!("{{\"Var\":{v}}}")))
 }
 
 /// The caster of the spell `ctx` resolves (none for a copy that wasn't cast).
@@ -59,6 +69,15 @@ fn substitute(v: &mut serde_json::Value, g: &Game, ctx: &Ctx) {
                     if var == CAPTURED_YOU {
                         *v = serde_json::to_value(PlayerRef::Player(ctx.controller))
                             .unwrap_or(J::Null);
+                    } else if var == CAPTURED_PLAYER {
+                        // `PlayerRef::Player` and `PlayerRel::Player` serialize alike.
+                        let p = ctx
+                            .vars
+                            .get(&var)
+                            .and_then(|v| v.iter().find_map(|e| e.player()));
+                        if let Some(p) = p {
+                            *v = serde_json::to_value(PlayerRef::Player(p)).unwrap_or(J::Null);
+                        }
                     } else if var == CAPTURED_CASTER {
                         if let Some(p) = caster(g, ctx) {
                             *v = serde_json::to_value(PlayerRef::Player(p)).unwrap_or(J::Null);

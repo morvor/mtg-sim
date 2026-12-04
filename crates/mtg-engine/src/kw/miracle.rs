@@ -70,11 +70,12 @@ impl KeywordRules for Miracle {
             source: card,
             controller: p,
             ability,
-            event: EventInfo {
+            // Stamped with its trigger time (CR 603.2, 611.2b).
+            event: g.stamped_now(EventInfo {
                 object: Some(card),
                 player: Some(p),
                 ..Default::default()
-            },
+            }),
             source_lki: Some(lki),
             saved: None,
             body: Some(body),

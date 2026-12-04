@@ -1893,10 +1893,10 @@ fn perform_attack_declaration(
                     )),
                     "reflexive trigger",
                 ),
-                event: EventInfo {
+                event: g.stamped_now(EventInfo {
                     object: Some(a),
                     ..Default::default()
-                },
+                }),
                 source_lki: None,
                 saved: None,
                 body: Some(body),
