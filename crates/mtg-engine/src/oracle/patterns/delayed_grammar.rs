@@ -1390,6 +1390,25 @@ pub(crate) fn referent_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
             effect
         };
         stores.insert(0, Effect::Store { var: REFERENT, sel });
+        // "When the creature an opponent controls dies this turn, if you control your
+        // commander, you become the monarch." (Fight for the Throne): an intervening "if"
+        // (CR 603.4), checked as the delayed ability triggers (the trigger condition) and
+        // again as it resolves (the body's own "if"), as `lose_control_trigger` has it. (A
+        // "one or more" event is checked per batch; its "if" stays in the body.)
+        let trigger = match &effect {
+            Effect::If {
+                cond, otherwise, ..
+            } if eff.starts_with("if ")
+                && matches!(**otherwise, Effect::Noop)
+                && !matches!(trigger, TriggerCond::Batched { .. }) =>
+            {
+                TriggerCond::Where {
+                    trigger: Box::new(trigger),
+                    cond: cond.clone(),
+                }
+            }
+            _ => trigger,
+        };
         let trigger = if this_turn {
             TriggerCond::ThisTurn(Box::new(trigger))
         } else {

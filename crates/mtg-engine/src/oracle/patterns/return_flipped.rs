@@ -1,7 +1,8 @@
 //! "Return it to the battlefield flipped." (Homura, Human Ascendant: "When Homura, Human
 //! Ascendant dies, return it to the battlefield flipped."): a flip card put onto the
 //! battlefield with its alternative characteristics from the start (CR 710.2;
-//! [`Destination::flipped`]). Only on a flip card's own text.
+//! [`Destination::flipped`]). Only on a flip card's own text; a copy of it has the ability
+//! too, and returns its own card, which enters flipped whatever card it is (CR 110.5b).
 
 use super::EffectPattern;
 use crate::ability::*;

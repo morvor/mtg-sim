@@ -90,7 +90,6 @@ fn step_of(ts: TriggerStep) -> Option<Step> {
         TriggerStep::EndOfCombat => Step::EndOfCombat,
         TriggerStep::End => Step::End,
         TriggerStep::Cleanup => Step::Cleanup,
-        TriggerStep::Turn => return None,
     })
 }
 

@@ -22,7 +22,7 @@ fn combine(op: AggOp, vals: impl Iterator<Item = i64>) -> i64 {
 
 /// [`Value::Aggregate`].
 pub fn aggregate(g: &Game, op: AggOp, stat: &Stat, sel: &Sel, ctx: &Ctx) -> i64 {
-    let objs = g.eval_sel_objects(sel, ctx);
+    let objs = g.info_sel_objects(sel, ctx);
     let of = |id: ObjectId| -> i64 {
         let o = g.obj(id);
         match stat {
@@ -48,7 +48,8 @@ pub fn aggregate(g: &Game, op: AggOp, stat: &Stat, sel: &Sel, ctx: &Ctx) -> i64 
 
 /// [`Value::DistinctAmong`].
 pub fn distinct_among(g: &Game, what: Among, sel: &Sel, ctx: &Ctx) -> i64 {
-    let objs = g.eval_sel_objects(sel, ctx);
+    // The trigger event's object as it last existed when it can't be found (CR 608.2h).
+    let objs = g.info_sel_objects(sel, ctx);
     let chars = || objs.iter().map(|o| &g.obj(*o).chars);
     match what {
         Among::CardTypes | Among::PermanentTypes => {

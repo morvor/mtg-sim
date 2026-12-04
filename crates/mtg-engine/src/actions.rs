@@ -472,8 +472,25 @@ impl Game {
     /// Snapshot of the triggered abilities that function right now, with their sources and
     /// controllers, for abilities that look back in time (CR 603.10).
     pub fn lookback_snapshot(&self) -> LookbackSnapshot {
+        let sources = self.current_trigger_sources();
+        // How the permanents look now, for an intervening "if" checked as an ability that
+        // looks back triggers (CR 603.10: "the appearance of objects immediately prior to
+        // the event"); only when there's such a condition to check: a functioning
+        // triggered ability, or a delayed one, that can look back and has one (cloning
+        // every permanent at every zone change that can be looked back at would be wasted
+        // on the far more common "When this enters, if ..." and "At the beginning of ...,
+        // if ...").
+        use crate::triggers::{delayed_intervening, may_look_back};
+        let appearance = (sources.iter().any(|(_, _, a)| {
+            matches!(&a.kind, crate::ability::AbilityKind::Triggered(t)
+                if t.intervening_if.is_some() && may_look_back(&t.trigger))
+        }) || self.delayed_triggers.iter().any(|d| {
+            delayed_intervening(&d.trigger, &d.body).is_some_and(|(t, _)| may_look_back(&t))
+        }))
+        .then(|| Arc::new(self.permanents().cloned().collect::<Vec<_>>()));
         LookbackSnapshot {
-            sources: self.current_trigger_sources(),
+            appearance,
+            sources,
             additional_triggers: self
                 .statics
                 .other
@@ -629,22 +646,26 @@ impl Game {
             let face = m.etb.face;
             let n = &mut self.objects[new_id.0 as usize];
             n.zone = m.to;
+            // A permanent put onto the battlefield flipped is flipped (CR 110.5b), a card
+            // that isn't a flip card too, and one that also enters transformed (daybound at
+            // night): its status, CR 110.5c, which a copy effect makes relevant (CR 707.3).
+            if face == Some(FaceState::Flipped) && m.to == Zone::Battlefield {
+                n.flipped = true;
+            }
             if let Some(f) = face {
                 n.face = f;
             }
             if m.etb.transformed {
                 n.face = FaceState::Back;
             }
-            // A flip card put onto the battlefield flipped is flipped (CR 710.2); another
-            // card can't be.
+            // Only a flip card has its alternative characteristics (CR 710.2), and only on
+            // the battlefield; any other card has its normal ones.
             if n.face == FaceState::Flipped {
                 let flip_card = n
                     .card
                     .as_ref()
                     .is_some_and(|c| c.layout == crate::card::Layout::Flip && c.faces.len() > 1);
-                if flip_card && m.to == Zone::Battlefield {
-                    n.flipped = true;
-                } else {
+                if !(flip_card && m.to == Zone::Battlefield) {
                     n.face = FaceState::Front;
                 }
             }
@@ -673,7 +694,8 @@ impl Game {
                     n.cast = m.etb.cast.clone().map(Box::new);
                     if let Some(k) = m.etb.face_down {
                         n.face_down = true;
-                        n.choices.text = Some(k.name().into());
+                        n.choices.text =
+                            Some(m.etb.face_down_way.clone().unwrap_or(k.name().into()));
                     }
                     if let Some(to) = m.etb.attach_to {
                         n.attached_to = Some(to);

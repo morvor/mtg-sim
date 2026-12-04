@@ -34,7 +34,7 @@
 //!   set it up: "you may have an opponent gain control of it. If you do, it's goaded for as
 //!   long as they control it").
 
-use crate::ability::{vars, AbilityKind, Condition, Duration, Effect, Filter, TriggerCond};
+use crate::ability::{vars, AbilityKind, Condition, Duration, Effect, Filter};
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
@@ -201,21 +201,17 @@ pub(crate) fn resolution_begins(g: &mut Game, id: ObjectId) {
 /// Where the period of the durations of the ability `ab` on the stack started, as a
 /// position in this turn's events: as a copy was put onto the stack, as a triggered ability
 /// triggered (after its trigger event and the events simultaneous with it,
-/// `EventInfo::turn_events_seen`), or as the ability became activated or (a triggered
-/// ability whose trigger time isn't recorded) was put onto the stack. A reflexive triggered
-/// ability (CR 603.12) triggers during the resolution of the ability that created it, whose
-/// trigger event it carries: its period starts as it's put onto the stack, right after that
-/// resolution.
+/// `EventInfo::turn_events_seen`; a delayed, state or reflexive triggered ability as it
+/// triggered too: a reflexive one, CR 603.12, during the resolution of the ability that
+/// created it, as the action it refers to is taken), or as the ability became activated or
+/// (a triggered ability whose trigger time isn't recorded) was put onto the stack.
 fn start(g: &Game, ab: ObjectId) -> Option<usize> {
     let si = g.obj(ab).stack.as_deref()?;
     if let Some(m) = si.window.from {
         return (m.turn == g.turn.number).then_some(m.pos as usize);
     }
-    let reflexive = matches!(&si.kind, StackKind::Triggered { ability, .. }
-        if matches!(&ability.kind, AbilityKind::Triggered(t)
-            if matches!(&t.trigger, TriggerCond::Custom(n) if n.as_str() == "reflexive")));
     let triggered = si.event.as_ref().and_then(|e| e.turn_events_seen);
-    if let Some(pos) = triggered.filter(|p| !reflexive && *p <= now(g).pos as usize) {
+    if let Some(pos) = triggered.filter(|p| *p <= now(g).pos as usize) {
         return Some(pos);
     }
     events_from(g, 0).find_map(|(i, ev)| match ev {

@@ -120,6 +120,6 @@ fn keep_total_power(g: &mut Game, ctx: &mut Ctx, max: i32) {
     sacrifice.retain(|(o, _)| !g.sacrifice_forbidden(*o, cause.as_ref()));
     let res = g.sacrifice_simultaneously(&sacrifice);
     g.end_apnap_choices(round);
-    ctx.prev_value = res.len() as i64;
+    ctx.set_prev_value(res.len() as i64);
     ctx.prev_happened = !res.is_empty();
 }

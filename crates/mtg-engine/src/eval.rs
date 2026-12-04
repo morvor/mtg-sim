@@ -32,13 +32,28 @@ pub struct Ctx {
     #[serde(default)]
     pub tallies: Vec<(Var, PlayerId, i64)>,
     pub event: Option<EventInfo>,
+    /// The permanents immediately before the trigger event, while the intervening "if" of
+    /// an ability that looks back in time is checked as it triggers (CR 603.10,
+    /// 603.4; see `Game::lookback_battlefield`): conditions about the battlefield see
+    /// these instead of the permanents now.
+    #[serde(skip)]
+    pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     pub prev_happened: bool,
     /// Whether the previous "you may" was taken (`Condition::PrevChosen`).
     #[serde(default)]
     pub prev_chosen: bool,
-    pub prev_value: i64,
+    /// The number of the last instruction that set one (`Value::Prev`): read with
+    /// [`Ctx::prev_value`], set with [`Ctx::set_prev_value`] (private, so every write sets
+    /// `prev_value_set`).
+    prev_value: i64,
+    /// Whether an instruction set `prev_value` ("that many", "the life lost this way") since
+    /// this was last cleared: an "each player" instruction clears it as each player's part
+    /// begins, so a part that sets the number to the value it already had still counts
+    /// (`simultaneous::Frames`). Set by [`Ctx::set_prev_value`].
+    #[serde(default)]
+    pub prev_value_set: bool,
     /// How many times the event of a reflexive triggered ability that follows happened,
     /// set by an instruction that can happen "several times over": putting N counters on
     /// one object puts N counters once for every N counters put (a replacement such as
@@ -156,6 +171,21 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// An instruction's number ("that many", "the life lost this way", CR 608.2c): sets
+    /// `prev_value` and notes that it was set (`prev_value_set`).
+    pub fn set_prev_value(&mut self, n: i64) {
+        self.prev_value = n;
+        self.prev_value_set = true;
+    }
+    /// The number of the last instruction that set one ("that many", CR 608.2c).
+    pub fn prev_value(&self) -> i64 {
+        self.prev_value
+    }
+    /// Puts back a number saved earlier without counting it as set (an "each player"
+    /// part's own view, `simultaneous::Frames::enter`).
+    pub(crate) fn restore_prev_value(&mut self, n: i64) {
+        self.prev_value = n;
     }
     pub fn for_object(g: &Game, id: ObjectId) -> Ctx {
         Ctx::new(Some(id), g.obj(id).controller)
@@ -327,6 +357,7 @@ impl Game {
                 .vars
                 .get(&v)
                 .is_some_and(|e| e.contains(&Entity::Player(p))),
+            PlayerRel::Player(q) => p == q,
         }
     }
 
@@ -575,7 +606,7 @@ impl Game {
                 .unwrap_or_default(),
             PlayerRef::ControllerOf(sel) => {
                 let mut v: Vec<PlayerId> = self
-                    .eval_sel(sel, ctx)
+                    .info_sel(sel, ctx)
                     .into_iter()
                     .filter_map(|e| match e {
                         Entity::Object(o) => Some(self.obj(o).controller),
@@ -624,7 +655,7 @@ impl Game {
             }
             PlayerRef::OwnerOf(sel) => {
                 let mut v: Vec<PlayerId> = self
-                    .eval_sel(sel, ctx)
+                    .info_sel(sel, ctx)
                     .into_iter()
                     .filter_map(|e| match e {
                         Entity::Object(o) => Some(self.obj(o).owner),
@@ -1374,8 +1405,11 @@ impl Game {
             }
         }
         let zone = f.zone().unwrap_or(ZoneKind::Battlefield);
-        self.objects_in_zone_kind(zone)
-            .into_iter()
+        let ids = match (&ctx.battlefield_before, zone) {
+            (Some(before), ZoneKind::Battlefield) => before.to_vec(),
+            _ => self.objects_in_zone_kind(zone),
+        };
+        ids.into_iter()
             .filter(|id| self.matches(*id, f, ctx))
             .collect()
     }
@@ -1728,6 +1762,45 @@ impl Game {
         }
     }
 
+    /// The objects or players a value needs information from (CR 608.2h): those `sel`
+    /// finds, except that the object a trigger event was about ("that Saga's mana value"),
+    /// when it has gone to a zone hidden from the ability's controller and can't be found
+    /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
+    /// "if it's no longer in that zone ... the effect uses the object's last known
+    /// information".
+    ///
+    /// Without last known information (an event about a card in a hidden zone, such as a
+    /// card an opponent drew), the event's object is read only if it was in a public zone
+    /// as it last existed, or is revealed (an opponent's hand revealed by Telepathy, CR
+    /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
+    /// waits): a card that was never public isn't looked at (CR 400.2).
+    pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
+        let found = self.eval_sel(sel, ctx);
+        if found.is_empty() && matches!(sel, Sel::TriggerObject) {
+            let Some(e) = ctx.event.as_ref() else {
+                return found;
+            };
+            let known = |o: &ObjectId| {
+                self.obj(*o).zone.is_public() || crate::reveal::is_revealed(self, *o)
+            };
+            return e
+                .lki
+                .or_else(|| e.object.filter(known))
+                .map(Entity::Object)
+                .into_iter()
+                .collect();
+        }
+        found
+    }
+
+    /// The objects of [`Game::info_sel`].
+    pub fn info_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
+        self.info_sel(sel, ctx)
+            .into_iter()
+            .filter_map(|e| e.object())
+            .collect()
+    }
+
     pub fn eval_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
         self.eval_sel(sel, ctx)
             .into_iter()
@@ -1747,10 +1820,10 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
                     as i64
             }),
-            Value::CountSel(s) => self.eval_sel(s, ctx).len() as i64,
+            Value::CountSel(s) => self.info_sel(s, ctx).len() as i64,
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| {
                     self.obj(crate::zones::exiled_card_lki(self, s, *o, ctx))
@@ -1760,7 +1833,7 @@ impl Game {
             // CR 607.3: several objects ("the total toughness of creatures you control")
             // give several answers, which are summed.
             Value::ToughnessOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| {
                     self.obj(crate::zones::exiled_card_lki(self, s, *o, ctx))
@@ -1769,16 +1842,16 @@ impl Game {
                 .sum(),
             // CR 607.3: several objects give several answers, which are summed.
             Value::ManaValueOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| self.mana_value_of(*o) as i64)
                 .sum(),
             Value::LoyaltyOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .map_or(0, |o| self.obj(*o).loyalty() as i64),
             Value::CountersOn(s, k) => self
-                .eval_sel(s, ctx)
+                .info_sel(s, ctx)
                 .iter()
                 .map(|e| match e {
                     Entity::Object(o) => match k {
@@ -1819,7 +1892,7 @@ impl Game {
                     .count() as i64
             }),
             Value::EventAmount => ctx.event.as_ref().map_or(0, |e| e.amount as i64),
-            Value::Prev => ctx.prev_value,
+            Value::Prev => ctx.prev_value(),
             Value::Var(v) => ctx.nums.get(v).copied().unwrap_or(0),
             Value::PlayerTally { var, who } => self
                 .eval_players_unranged(who, ctx)
@@ -1942,7 +2015,7 @@ impl Game {
                 .source
                 .map_or(1, |s| self.obj(s).class_level.max(1) as i64),
             Value::XOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .map_or(0, |o| crate::object::x_value_of(self.obj(*o)) as i64),
             Value::ColorPairsAmong(f) => {
@@ -1975,7 +2048,7 @@ impl Game {
                 .max()
                 .unwrap_or(0),
             Value::BasePowerOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .and_then(|o| self.obj(*o).base_pt.0)
                 .unwrap_or(0) as i64,

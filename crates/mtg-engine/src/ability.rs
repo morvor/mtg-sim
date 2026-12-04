@@ -788,13 +788,19 @@ pub struct Destination {
     pub attacking: bool,
     /// Battlefield: enters transformed (back face up).
     pub transformed: bool,
-    /// Battlefield: a flip card enters flipped (CR 710.2: with its alternative
-    /// characteristics from the start): "return it to the battlefield flipped" (Homura,
-    /// Human Ascendant).
+    /// Battlefield: enters flipped (CR 110.5b): "return it to the battlefield flipped"
+    /// (Homura, Human Ascendant). A flip card has its alternative characteristics from the
+    /// start (CR 710.2); any other card (the card of a copy of Homura) has its normal ones
+    /// and the flipped status (register `put-onto-the-battlefield-flipped-any-card`).
     #[serde(default)]
     pub flipped: bool,
     /// Counters it enters with.
     pub with_counters: Vec<(CounterKind, Value)>,
+    /// "With the noted number and kind of counters on it": each object enters with the
+    /// counters the ability noted for it (`Effect::Custom` of `kw/noted_counters.rs`,
+    /// CR 607.2e), as part of the move (CR 122.6).
+    #[serde(default)]
+    pub noted_counters: bool,
     /// Battlefield: "that permanent is [characteristic]" — a continuous effect of the
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
@@ -828,6 +834,7 @@ impl Destination {
             transformed: false,
             flipped: false,
             with_counters: vec![],
+            noted_counters: false,
             with_mods: vec![],
             attached_to: None,
             position_choice: vec![],
@@ -1590,6 +1597,9 @@ pub enum PlayerRel {
     /// The players stored in a variable: "that player" captured when a delayed triggered
     /// ability was created ("at the beginning of that player's next end step", CR 603.7c).
     Var(Var),
+    /// One player, fixed as the effect that granted the ability was created ("gains "At
+    /// the beginning of that player's upkeep, ..."", Takklemaggot; `granted_captures.rs`).
+    Player(PlayerId),
 }
 
 /// The four kinds of stickers (CR 123.1).
@@ -2716,12 +2726,12 @@ pub enum Modification {
     /// changes.
     ColorWordsToChosen,
     /// A copy exception: "except it doesn't copy that creature's color" (CR 707.9b, 707.9c):
-    /// the object keeps the color its copiable values have as the copy effect is created
-    /// (as it enters, or as it becomes a copy). Replaced by a [`SetColors`] of that color
-    /// as the effect is created (`EnterCopyExceptions`, `copy::become_copy`); on its own
-    /// it changes nothing.
-    ///
-    /// [`SetColors`]: Modification::SetColors
+    /// the object retains the color it has without the copy effect, its own as modified by
+    /// the copy effects applied before it in layer 1a (CR 613.2a, 613.7), worked out again
+    /// whenever its characteristics are (`Game::apply_copy_values`), so an earlier copy
+    /// effect that ends stops coloring it. The copied object's color-defining abilities and
+    /// color indicator aren't copied (CR 707.9d). On its own (outside a copy effect's
+    /// exceptions) it changes nothing.
     KeepsOwnColor,
 }
 
@@ -5144,8 +5154,6 @@ pub enum TriggerStep {
     PostcombatMain,
     End,
     Cleanup,
-    /// "At the beginning of each turn".
-    Turn,
 }
 
 /// Instructions performed as a spell or ability resolves.

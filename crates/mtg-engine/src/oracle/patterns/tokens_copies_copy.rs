@@ -379,7 +379,7 @@ pub(crate) fn copy_exceptions(
             continue;
         }
         // "it doesn't copy that creature's color" (Vesuvan Doppelganger): it keeps its
-        // own color (CR 707.9b).
+        // own color (CR 707.9c).
         if c == "it doesn't copy that creature's color" {
             out.push(Modification::KeepsOwnColor);
             continue;

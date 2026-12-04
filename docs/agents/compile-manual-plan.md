@@ -7,6 +7,14 @@ compiler-supported and the hooks the hand-written cards added become constructs 
 use; it comes after rulings coverage. Each item below gets its brief in docs/agents/items/ when
 it is started, from this plan's row and the card table in section 6.
 
+**Status (Dec 4, 2026): done.** `compile-manual-triggers-memory-3` compiled the last four
+(Tawnos's Coffin, Takklemaggot, Ertai's Meddling, Illusionary Mask); `src/cards/` holds only
+`mod.rs` and `mtg-tools manual-check` reports 0 hand-written abilities. The sections below are
+the plan as written (inventory of Nov 9). Illusionary Mask's three hooks (`before_tap`,
+`before_damage`, `before_combat_damage_assignment`, section 4) stayed hooks, implemented by the
+general construct `kw/face_down_cast.rs` (any card compiling to `TURNS_UP_INSTEAD`), not folded
+into a `ReplacementEvent::Action`.
+
 
 Source of the "later" item: `docs/agents/verification-plan.md:342` ("Compile every hand-written card", user, Nov 4):
 every `ManualAbility` must become compiler-supported, and the rules hooks the manual cards added become compiled

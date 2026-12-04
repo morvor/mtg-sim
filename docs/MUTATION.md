@@ -1012,6 +1012,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | turn.rs (fresh sample, shard 1/10) | 27 of 266 | 23 | 3 | 0 | 1 | 88.5% (23/26) | 100% (26/26): the 3 survivors caught by the re-run |
 | eval.rs (fresh sample, shard 1/10) | 40 of 400 | 33 | 5 | 0 | 2 | 86.8% (33/38) | 92.1% (35/38): 2 survivors caught by the re-run, the 3 left equivalent |
 | stack.rs (fresh sample, shard 1/10) | 45 of 445 | 39 | 6 | 0 | 0 | 86.7% (39/45) | 91.1% (41/45): 2 survivors caught by the re-run, the 3 left equivalent, 1 gone with code the fix removed (93.3%, 42/45, counting the engine problem as killed) |
+| actions.rs (fresh sample, shard 1/10) | 47 of 464 | 34 | 8 | 2 | 3 | 81.8% (36/44) | 86.4% (38/44): 2 survivors caught by the re-run (one, `644:76`, after the engine fix), the 6 left equivalent |
 | resolve.rs (fresh sample, shard 1/10) | 52 of 516 | 37 | 11 | 0 | 4 | 77.1% (37/48) | 93.8% (45/48): 8 survivors caught by the re-run, the 3 left equivalent |
 
 ### simultaneous.rs (full run)
@@ -1121,7 +1122,14 @@ Line numbers below are the run's (`e08e631`); the fixes moved the code by 4 to 8
   setting it to the value it had drops out of the total, and with no part setting it the total
   is the stale number from before. No compiled card has a number-setting instruction before a
   conditional each-player life change. Not fixed (needs a "number was set" flag in `Ctx`).
+  Fixed by gaps-fixes-5 (Dec 4): `Ctx::prev_value_set`, so a part that sets the number to the
+  value it had counts (L1), as does every part doing so (L2's stale total). With no part
+  setting it at all (every part's condition failed), the number from before stays, as after
+  an `Effect::If` whose condition didn't hold: left as it is (engine-gaps.md, gaps-fixes-5).
 - L3: two parts planning the same (source, recipient) damage each count both events (no card).
+  Fixed by gaps-fixes-5 (Dec 4): the damage of the (merged) event is shared out among the
+  parts, and a shared recipient's excess damage counts once (`claim_damage`; register
+  `each-player-shared-damage-counted-once`).
 - L4: the planned `Exile` skips some checks `Game::exec`'s `Exile` makes (the "can't cause you
   to exile" restriction, `found_after_move`, the face-down `looked_then_exiled`,
   `note_source_moved`, `set_dug`); no card reaches it.
@@ -1775,9 +1783,14 @@ Line numbers below are the run's (`45bb684`). At `6b08efb` the code from line 36
 - C1's `FirstTimeEachTurn` form: "the first time [A] or [one or more B] ... each turn" also wraps
   the `AnyOf` whole, so its batched alternative never triggers; it can't simply be distributed
   ("the first time X or Y happens" isn't "the first X, and the first Y"). No card.
+  **Fixed (item triggers-fixes, Dec 4, GI13):** such a condition is detected per batch as one
+  batched condition over the alternatives (`first_time_over_batched`); tests in
+  `tests/cr/r603_002c_qualified_alternatives.rs`. (In its review: also when the whole condition
+  is qualified, "... for the first time each turn during your turn", `Where { FirstTimeEachTurn
+  (..), YourTurn }`, which had stopped triggering at all.)
 - Dead code to delete later: `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed`
   arm of `looks_back`, and the no-op filter of the initiative pre-check (`319:36`). Deleting it
-  removes five of the equivalent survivors.
+  removes five of the equivalent survivors. **Deleted (item triggers-fixes, Dec 4).**
 
 **Half 2**: run and triaged in December, see "triggers.rs, half 2 (mutants 299–586)" below.
 
@@ -2082,6 +2095,10 @@ a `Batched`). Findings:
   the ability's controller (right for an effect that acts on it), and `Value::ManaValueOf` has
   no fallback to its last known information (`Sel::TriggerLki`), which 608.2h says an effect
   that needs information from it uses. (The `2323:25` test exiles the Saga instead.)
+  **Fixed (item triggers-fixes, Dec 4):** a value or player read from such an object
+  (`Game::info_sel`: power, toughness, mana value, loyalty, counters, X, base power,
+  aggregates, its controller or owner) falls back to `Sel::TriggerLki`;
+  `tests/cr/r608_002h_trigger_object_last_known.rs`.
 - Register: `range-combat-conditions-combined` no longer lists Cloak of Confusion among the
   cards affected (it enchants only a creature its controller controls), and says what the six
   rulings that mention a range of influence are about (one is a draw, Divine Intervention's);
@@ -2102,10 +2119,10 @@ a `Batched`). Findings:
   a triggered ability to trigger" copies the other ability's `object` (the card in the
   graveyard) but not its `lki`, so the range check judges the dead creature by its owner. No
   pool card: Strict Proctor, Aboleth Spawn and Firebender Ascension name entering or attacking.
-  Fix: copy `info.lki`.
+  Fix: copy `info.lki`. **Fixed (item triggers-fixes-2, Dec 4).**
 - M2 (L7): "~ becomes unattached from a permanent" doesn't require the object it left to be a
   permanent; an Aura (a Curse) with the text would trigger on leaving a player. Only Equipment
-  have it.
+  have it. **Fixed (item triggers-fixes-2, Dec 4):** the object it left must be a permanent.
 - M3: `delayed_batches::triggered_by_batch` lacks `check_batch_triggers`' special case for
   `Attacks` amounts (each attack event reports the size of the whole declaration); no card
   creates a delayed "one or more creatures attack ... that many" ability. (D5 removed the other
@@ -2117,7 +2134,11 @@ a `Batched`). Findings:
   tapped or is dealt damage") keeps the source of the damage in its event, against
   `range-damage-received-events`. Whether a party is part of the event depends on the
   alternative that matched, which `trigger_in_range` doesn't know: the `AnyOf` arm of
-  `trigger_event_infos` would have to record it in the event info.
+  `trigger_event_infos` would have to record it in the event info. **Fixed for alternatives
+  (item triggers-fixes, Dec 4):** the event info records the alternative that matched
+  (`EventInfo::alternative`, also for a batched alternative), and `names_only_its_object`
+  judges that one (Cryoshatter, "attacks or becomes untapped": tests in
+  `tests/cr/r801_trigger_event_parties.rs`). The qualifier limit stays. (Shows on no pool card: item triggers-fixes-2, Dec 4.)
 - M5: compiled referents with no antecedent: the player referent of "the final chapter ability
   of a Saga you control resolves" (`2325:25`) and of "[a permanent] entering causes a triggered
   ability to trigger" (`2392:25`) is `TriggerPlayer`; no natural text uses it. They could be
@@ -2125,7 +2146,10 @@ a `Batched`). Findings:
 - Dead code to delete later (four of this half's equivalent survivors): the `main_phases > 1`
   guard (`1739`), `TriggerStep::Turn` and its `TurnBegan` arm (`1766`), the first-strike
   exception's second conjunct (`1737`), the catch-all cause arm of `AbilityTriggered`
-  (`2386`).
+  (`2386`). **Deleted (item triggers-fixes, Dec 4):** the guard, the variant and its arm, the
+  whole first-strike exception (whenever the step matched, its second conjunct was false,
+  since both damage steps are `TriggerStep::CombatDamage`), and the catch-all arm (an
+  uncompiled cause is `false`).
 - `scripts/mutants.sh` saves one diff per position (`mutants.out/diff/<file>_line_L_col_C.diff`),
   so when several mutants share a position the saved diff is the last one tested (`1739:94`'s is
   the caught `>=`, `2427:21`'s the caught `false`). The re-run's matching isn't affected: it
@@ -3565,6 +3589,207 @@ Bears (none); none bears on a survivor beyond what the tests cite. No new judgme
   "other than that creature") say their zone or keep the battlefield, so only Espers to
   Magicite's takes `among_selected`. Not pursued: the resize branch of `divide_after_costs` is
   dead code (`i < divided.len()` always), kept as a guard.
+
+### actions.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=cdd015a7 SAMPLE_SHARD=1 scripts/mutants.sh actions`) of the file at
+`cdd015a7`: round-robin shard 1/10 (October's was 0/10, of 390 mutants then), 47 of its 464
+mutants, 2026-12-04 09:53 to 12:28 UTC (156 minutes; the unmutated baseline took 297 s to build
+and 304 s to test). 34 caught, 8 missed, 2 timeouts (`325:13`, `368:9`), 3 unviable: kill rate
+**81.8%** (36/44). The tests and the fix of the engine bug one survivor showed are `7d1c30b1`;
+the re-run (`RERUN=1 REV=7d1c30b1 scripts/mutants.sh actions`, 2026-12-04 13:09 to 14:21
+UTC) found every survivor and timeout (those after the fix 3 lines lower), caught `109:64` and
+`644:76` (at `646:76`), missed the six triaged equivalent again and timed out on `325:13` and
+`368:9` again.
+After: **86.4%** (38/44), the six survivors left equivalent. Line numbers below are the run's (`cdd015a7`).
+
+- `actions.rs:109:64: replace || with && in Game::move_objects` (`m.to == Zone::Battlefield &&
+  self.cant_enter(m) || self.move_forbidden(m)`, checked before a move's replacement effects
+  apply, becomes `... && self.move_forbidden(m)`): **(b) missing test**. The same checks run
+  again after the replacement effects (`120:...`), so only a move that a replacement effect
+  takes somewhere else shows the difference: a "can't enter" effect stops the event, which
+  then can't be replaced (CR 614.17c, 614.17d). Reanimate on a creature card while P1 controls
+  Grafdigger's Cage ("Creature cards in graveyards and libraries can't enter the
+  battlefield.") and Containment Priest ("If a nontoken creature would enter and it wasn't
+  cast, exile it instead."): the card stays in the graveyard; with the mutant
+  the Priest's effect applied and the card was exiled. Killed by
+  `a_creature_card_that_cant_enter_isnt_exiled_by_containment_priest`
+  (`tests/cr/r614_017c_cant_enter_isnt_replaced.rs`, with a control without the Cage, where
+  the Priest exiles it).
+- `actions.rs:193:39: replace match guard m.to == Zone::Exile && m.etb.face_down.is_some() with
+  true in Game::move_objects` (which moves record a face-down pile, CR 406.4): **(a)
+  equivalent**. `zones::face_down_exiled` keeps only the records of live objects in exile face
+  down, and a card is exiled face down only through `etb.face_down` (`perform_move_now`'s
+  exile arm; undoing an illegal action, `reversal.rs`, turns a card it put back into exile
+  face down after the move and records its pile itself), so every record the mutant adds is
+  dropped in the same call. The mutant also
+  makes that call prune earlier records whenever anything moves, not only at a face-down
+  exile; the only records it prunes early are of cards turned face up in exile
+  (`facedown::turn_exiled_face_up`, the same object), which `pile_of` never reads (only for a
+  hidden card) and `piles::in_pile_order` reads only for `PileAction::Top`/`PutOnLibrary`, on
+  piles that are shuffled face down just before or are their source's own linked face-down
+  exiles (Parallel Thoughts, Mangara's Tome, Triumph of Saint Katherine: no card turns another
+  card's linked face-down exiles face up).
+- `actions.rs:229:24: replace match guard m.to != Zone::Battlefield &&
+  self.obj(m.obj).zone == Zone::Battlefield with true in Game::move_objects` (which moves get
+  the status before any of them left, CR 603.10): **(a) equivalent**. The status is written
+  only to an object whose `left_battlefield` is set, which only `perform_move_now` does, for a
+  move from the battlefield; with the guard true the only extra case is a move from the
+  battlefield to the battlefield. No path makes one: a temporary probe logging such moves (and
+  `570:40`'s) found none in the whole `mtg-engine` suite (34,381 tests) or in 300 random-deck
+  games (`mtg-sim --random-decks --games 300`).
+- `actions.rs:570:40: replace == with != in Game::perform_move_now` (`from == Zone::Exile &&
+  kind == ObjKind::CardCopy`: a prepared permanent's prepare-spell copy leaving exile
+  unprepares it): **(a) equivalent**. The copy leaves exile by being cast, and casting moves
+  it without `perform_move_now` (`casting.rs` unprepares the permanent itself, CR 601.2i,
+  722.3c, as Emeritus of Conflict's ruling cited in `tests/rulings/r_p221_prepared.rs` has
+  it); otherwise nothing moves a card copy out of exile: `Filter::Card` excludes card copies
+  (Pull from Eternity can't target it, checked), a player leaving the game removes their
+  objects without a move, and so does the state-based action that makes a copy cease to exist
+  (CR 704.5e); a restart (727) and a subgame's end (729) carry only cards; the same probe found
+  no such move. With the mutant, a card
+  leaving exile calls `prepared_copy_left_exile` for an id no permanent's `prepared` holds,
+  which does nothing.
+- `actions.rs:644:76: replace && with || in Game::perform_move_now` (whether a card put onto
+  the battlefield "flipped" is a flip card, `c.layout == Flip && c.faces.len() > 1`): **(c)
+  engine bug** (CR 110.5b, 110.5c, 707.3). The only "return it to the battlefield flipped" is
+  Homura, Human Ascendant's dies ability, and a copy of Homura that dies returns its own card,
+  which needn't be a flip card. The engine put any card that isn't a flip card onto the
+  battlefield unflipped; but flipped is a status any permanent may have (110.5), a permanent
+  enters unflipped "unless a spell or ability says otherwise" (110.5b), keeps a status that
+  isn't relevant to it (110.5c, with its Dimir Doppelganger example), and a copy's copiable
+  values are "as modified by the copy's status" (707.3); the Vesuvan Doppelganger (2004-12-01)
+  and Red Herring (2019-11-12) rulings have permanents that aren't flip cards flipped. Fixed:
+  such a card enters flipped with its normal characteristics, front face up (710.2: only a
+  flip card has the alternative ones), or back face up and flipped if it also enters
+  transformed (completed in the review, below). Regression test
+  `a_clone_returned_flipped_enters_as_a_flipped_copy_of_homura`
+  (`tests/cr/r110_005b_enters_flipped_by_an_ability.rs`: a Clone that copied P1's Homura is
+  destroyed, returns flipped and enters as a copy of Homura: Homura's Essence; before the fix
+  it was Homura, unflipped). The mutant, on the fixed code, keeps a double-faced card's face
+  "flipped" instead of front: killed by
+  `a_double_faced_card_returned_flipped_is_front_face_up_and_still_transforms` (Tavern Ruffian
+  made a copy of Homura by Polymorphous Rush returns flipped, front face up, and transforms as
+  it becomes night, Tavern Ruffian's ruling; with the mutant its face stayed "flipped" and it
+  never transformed). Register `put-onto-the-battlefield-flipped-any-card` (decided).
+  The review added `a_daybound_card_returned_flipped_at_night_enters_transformed_and_flipped`.
+- `actions.rs:1853:34: replace match guard !self.is_live(o) with false in
+  Game::remove_counters_by` (no counters removed from an object that has left its zone):
+  **(a) equivalent** in every test build: the function opens with `assert_live`, a
+  `debug_assert!` that panics on such an object before the guard is reached, with or without
+  the mutant. Callers pass live objects (`Game::present`); the guard is a release-build
+  fallback.
+- `actions.rs:1924:19: replace || with && in Game::perform_gain_life` (`n == 0 ||
+  self.cant_gain_life(p)`): **(a) equivalent**. `perform_gain_life` runs only for a final
+  `ReplEvent::GainLife`, which starts in `gain_life` after the same two checks (0 life returns
+  at once; a player who can't gain life gets only self-replacement effects, and their
+  `GainLife` isn't performed); replacement effects keep a life gain's player (`scale_event`,
+  no redirect arm for life gain), multiply it by at least 2 or add to it, and a reduction to
+  0 drops the event ("gains no life instead" is a prevention): neither 0 nor a player who
+  can't gain life reaches the guard.
+- `actions.rs:2162:80: replace > with >= in Game::deal_damage_batch` (a final damage event is
+  dealt only if its amount is more than 0): **(a) equivalent**. 0 damage is filtered out before
+  the replacement effects (CR 120.8, 614.7a), and each that changes an amount drops an event
+  it leaves at 0: prevention (`left == 0`), reduction (`event_amount == Some(0)`), a split
+  between recipients (`moved > 0`, `amount > moved`); multiplication is by 2 or more.
+
+Each new test fails with its mutant applied (`109:64` with the fix reverted, one build: the
+Bears exiled; `644:76` on the fixed code: the Ruffian's face "flipped" and not transformed) and
+passes without; both flipped tests fail at `cdd015a7` (the Clone is Homura, unflipped; the
+Ruffian unflipped). Rulings read, every one: Grafdigger's Cage (4), Containment Priest (4),
+Reanimate (5), Clone (8), Homura, Human Ascendant (1), Polymorphous Rush (10, strive included),
+Tavern Ruffian (9, day and night; the transform one cited), Goblin Glasswright (15, prepare),
+Pull from Eternity (3) and Emeritus of Conflict (18) for `570:40`; none bears on a survivor beyond
+what the tests cite. Grizzly Bears, Swamp and Island have none.
+
+**Review** (the reviewer of `mutation-2` for actions.rs):
+
+- The counts above match `target/mutants/actions/` (34 caught, 8 missed, 2 timeouts, 3
+  unviable; `outcomes.json` has the baseline at 298 s to build and 305 s to test) and
+  `actions-rerun/` (2 caught, 6 missed, 2 timeouts); `cargo mutants --list` at `cdd015a7` gives
+  the file 464 mutants, and the 47 run are exactly round-robin shard 1/10 (mutants 1, 11, ...,
+  461, counting from 0). Re-applied to the reviewed tree, `109:64` and `644:76` (at its place
+  after the fix) in one build: the Bears exiled, the Ruffian's face "flipped"; the fix reverted
+  alone (one build): both flipped tests fail at their `flipped` assertions, the 614.17c tests
+  pass.
+- The six equivalences hold. `229:24` and `570:40`: the review's own probe, `assert!`s in
+  `perform_move_now` that no permanent moves from the battlefield to the battlefield and no card
+  copy leaves exile there, held over the whole `mtg-engine` suite (34,382 tests) and 200
+  random-deck games in a debug build (`mtg-sim --random-decks --games 200 --seed 4242`, debug
+  assertions on: no panic, no rules violation). By the code: `create_incarnation` makes a new
+  object, so only an object that left the battlefield in this batch has `left_battlefield`;
+  `Effect::Move` binds "it" only to what moved, and `found_after_move` follows an object only
+  when an earlier instruction or a cost moved it, so "return it to the battlefield" after a
+  move that didn't happen finds nothing; phasing, control changes, merging and transforming
+  move nothing. A card copy leaves
+  exile only by being cast (`casting.rs`), by ceasing to exist (CR 704.5e; the state-based
+  action sets its zone) or with a player who leaves the game (zones set directly); a restart
+  (727) and a subgame's end (729) carry only cards; `Filter::Card` excludes copies (CR 108.2,
+  109.1: a card and a copy of a card are different objects) and `Filter::Copy` only qualifies
+  ("that's a copy"). `193:39`: pile numbers are only compared for equality, and the early
+  pruning loses only records of cards turned face up in exile, which only their own source's
+  abilities do (Summoner's Egg, Clone Shell, Pyxis of Pandemonium, Grimoire Thief, The Creation
+  of Avacyn, Hostile Negotiations: the Oracle texts that turn exiled cards face up). `1924:19`:
+  the life-gain replacement effects in the pool double, add 1, prevent ("gains no life
+  instead", a `Prevent` that drops the event) or turn the gain into another event (Tainted
+  Remedy, Plague Drone, Lich, Nefarious Lich); none changes the player. `2162:80`: the compiler
+  makes `Multiply` with 2 or 3 only, `Subtract` drops an event it leaves at 0, and
+  `kw::before_damage` gets the events read-only. `1853:34`: as stated.
+- A problem in the fix, not counted as an engine bug (the implementer's unlanded code, the same
+  bug half fixed): the flipped status was set only if the card's face was still "flipped" after
+  the entering-transformed check, so a card returned flipped that also enters transformed (a
+  Tavern Ruffian returned at night, daybound's "If it is night and this permanent is
+  represented by a double-faced card, it enters transformed", CR 702.145b) entered unflipped,
+  against the register entry's own reading. Fixed: the status follows the instruction (moving
+  onto the battlefield with `etb.face` flipped), whatever face ends up up. Test
+  `a_daybound_card_returned_flipped_at_night_enters_transformed_and_flipped` (the Ruffian, a
+  copy of Homura by Polymorphous Rush, dies at night and returns as Tavern Smasher, flipped; a
+  second Polymorphous Rush makes it a copy of Homura: Homura's Essence, the Bears 4/4; it fails
+  with the implementer's version, not flipped). `644:76` applied to the revised code is still
+  killed by the day test.
+- Test error (1): both flipped tests cited 110.5c ("A permanent retains its status until a
+  spell, ability, or turn-based action changes it, even if that status is not relevant to it.")
+  without showing a status retained: the Clone's is relevant as it enters. The Clone test no
+  longer cites it; the day test now checks the Ruffian is still flipped after transforming at
+  night, and the night test shows the retained status becoming relevant. Oracle quotes in the
+  tests' comments corrected (Containment Priest's "would enter", Polymorphous Rush's "a copy of
+  that creature"), and above.
+- An engine bug found by the review (CR 722.3c, 702.26b, 704.5e), counted: a prepared
+  permanent's prepare-spell copy "remains in exile for as long as the prepared permanent remains
+  on the battlefield and has the prepared designation", and its controller creates one "as a
+  permanent with a prepare spell gains the prepared designation or phases in prepared"; a
+  phased-out permanent is treated as though it doesn't exist. The engine kept the copy in
+  exile, castable, while the permanent was phased out (`designations::is_prepared_copy` and
+  `castable_prepared_copies` counted phased-out permanents) and created none as it phased in.
+  Fixed: the copy ceases to exist (the state-based action) while its permanent is phased out,
+  and the permanent, still prepared, gets a new one as it phases in (`designations::phased_in`,
+  called from `kw::phasing::phase_in`). Test
+  `a_prepared_permanent_that_phases_out_loses_its_copy_and_gets_a_new_one_as_it_phases_in`
+  (`tests/cr/r722_003c_phases_in_prepared.rs`: Emeritus of Conflict prepared, Reality Ripple
+  phases it out, the Lightning Bolt copy is gone and can't be cast; it phases in at P0's next
+  untap step with a new copy, cast for 3 damage). It fails before the fix (the copy still in
+  exile) and with only the phase-in hook removed (no new copy).
+- Register `put-onto-the-battlefield-flipped-any-card`: its quotes are verbatim (the CR, the
+  Oracle text, the rulings and their dates); the Red Herring ruling is the Mystery Booster
+  playtest card's (two cards share the name; the Murders at Karlov Manor one's ruling is
+  unrelated), now said; 712.14a and 702.145b quoted, the alternative "the card stays in its
+  zone, as 712.14a has it for transformed" added and answered, the decision extended to a card
+  that also enters transformed and its Tests line to the night test. Decided is right: 110.5b
+  lets a spell or ability make a permanent enter flipped, and where the CR limits such an
+  instruction to some cards it says so (712.14a). `interpretations --check` and `cargo test -p
+  mtg-data` pass; `docs/INTERPRETATIONS.md` and `docs/DECISIONS.md` regenerated (no change: the
+  title and the decision's opening sentence are as before).
+- Other consequences of a flipped permanent that isn't a flip card, checked, none needing a
+  change: `layers.rs` (`apply_copy_values`: a flipped permanent copying a flip card gets its
+  flipped side, any other card's values unchanged), `flip.rs` (`can_flip`: a flipped permanent
+  can't flip again, 710.4), `merge.rs` (works from the components' faces; only a flip card
+  component has a flipped side, 730.2h), `properties/canon.rs` (prints the status, the same for
+  each seat), `mtg-api`'s view (shows it; status is public), `create_incarnation` (a new object
+  is unflipped, 710.4). Doc comments of `Destination::flipped` and `return_flipped.rs` updated.
+- Rulings read for the review's tests: Tavern Ruffian (9; the night-entry one now cited),
+  Polymorphous Rush (10), Emeritus of Conflict (18, none about phasing; corrected above from
+  17), Reality Ripple (none), Homura (1), Clone (8), Vesuvan Doppelganger (12) and both Red
+  Herrings (5 and 1) for the register; none bears beyond what the tests cite. Mountain has none.
 
 ### resolve.rs (fresh sample)
 

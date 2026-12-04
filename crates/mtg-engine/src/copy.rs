@@ -433,54 +433,23 @@ pub fn become_copy(
     }
     let duration = &crate::duration_refs::bind_duration_objects(g, duration, ctx);
     let values = Box::new(g.obj(src).copiable.clone());
-    // "except it has this ability": the resolving ability (CR 707.9a).
+    // "except it has this ability": the resolving ability (CR 707.9a). "except it doesn't
+    // copy that creature's color" stays as it is: each object retains the color it has
+    // without this effect, worked out in layer 1a (`Game::apply_copy_values`, CR 707.9c).
     let exceptions = g.fix_mods(exceptions, ctx);
-    // "except it doesn't copy that creature's color": each object keeps the color its
-    // copiable values have now (CR 707.9b), so each gets an effect of its own.
-    let keeps_color = exceptions
-        .iter()
-        .any(|m| matches!(m, crate::ability::Modification::KeepsOwnColor));
-    if keeps_color && g.dirty {
-        g.recompute();
-    }
-    let groups: Vec<(Vec<ObjectId>, Vec<crate::ability::Modification>)> = if keeps_color {
-        targets
-            .iter()
-            .map(|t| {
-                let colors = g.obj(*t).copiable.colors;
-                let ex = exceptions
-                    .iter()
-                    .map(|m| match m {
-                        crate::ability::Modification::KeepsOwnColor => {
-                            crate::ability::Modification::SetColors(colors)
-                        }
-                        m => m.clone(),
-                    })
-                    .collect();
-                (vec![*t], ex)
-            })
-            .collect()
-    } else {
-        vec![(targets, exceptions)]
-    };
+    let id = g.new_effect_id();
     let ts = g.new_timestamp();
-    for (targets, exceptions) in groups {
-        let id = g.new_effect_id();
-        g.effects.push(ContinuousEffect {
-            id,
-            source: ctx.source,
-            controller: ctx.controller,
-            timestamp: ts,
-            duration: duration.clone(),
-            affected: Affected::Objects(targets),
-            mods: vec![],
-            layer1: Some(Layer1::Copy {
-                values: values.clone(),
-                exceptions,
-            }),
-            created_turn: g.turn.number,
-        });
-    }
+    g.effects.push(ContinuousEffect {
+        id,
+        source: ctx.source,
+        controller: ctx.controller,
+        timestamp: ts,
+        duration: duration.clone(),
+        affected: Affected::Objects(targets),
+        mods: vec![],
+        layer1: Some(Layer1::Copy { values, exceptions }),
+        created_turn: g.turn.number,
+    });
     g.dirty = true;
 }
 
@@ -496,10 +465,10 @@ pub fn has_chosen_targets(g: &Game, id: ObjectId) -> bool {
 }
 
 /// CR 707.9d: when a copy effect provides specific values for a characteristic (its
-/// exceptions set power and toughness, colors, or creature types), the copied object's
-/// characteristic-defining abilities that define that characteristic aren't copied, and
-/// for color neither is its color indicator. Exceptions that only add types ("in
-/// addition to its other types") don't count.
+/// exceptions set power and toughness, colors, or creature types) or doesn't copy it (the
+/// copy retains its own color), the copied object's characteristic-defining abilities that
+/// define that characteristic aren't copied, and for color neither is its color indicator.
+/// Exceptions that only add types ("in addition to its other types") don't count.
 pub fn drop_overridden_cdas(
     v: &mut crate::object::Characteristics,
     exceptions: &[crate::ability::Modification],
@@ -511,7 +480,7 @@ pub fn drop_overridden_cdas(
         .any(|m| matches!(m, Modification::SetPT(Some(_), Some(_))));
     let sets_color = exceptions
         .iter()
-        .any(|m| matches!(m, Modification::SetColors(_)));
+        .any(|m| matches!(m, Modification::SetColors(_) | Modification::KeepsOwnColor));
     let sets_creature_types = exceptions.iter().any(|m| {
         matches!(
             m,

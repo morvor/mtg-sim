@@ -274,6 +274,37 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   found and not fixed (CR 608.2h, eval.rs): Narci's "that Saga's mana value" is 0 once the Saga
   has gone to another player's hand or a library; `scripts/mutants.sh` reports re-run matches
   at exactly 0.50 as weak.
+- `actions.rs` fresh sample (Dec 4, branch `wip/mutation-2-actions`; run at `cdd015a7`, tests and
+  fix in `7d1c30b1`): `REV=cdd015a7 SAMPLE_SHARD=1 scripts/mutants.sh actions`, round-robin shard
+  1/10 (October's was 0/10), 47 of 464 mutants in 156 minutes: 34 caught, 8 missed, 2 timeouts,
+  3 unviable, 81.8% (36/44) → 86.4% (38/44) after (`RERUN=1` at `7d1c30b1` caught `109:64` and
+  `644:76`; the six left equivalent). One (b): `109:64` (CR 614.17c: a creature card
+  Grafdigger's Cage keeps in a graveyard isn't exiled by Containment Priest's replacement
+  effect; the check before the replacement effects is the one that matters). One engine bug,
+  from `644:76` (CR 110.5b, 110.5c, 707.3): a card that isn't a flip card put onto the
+  battlefield "flipped" (Homura, Human Ascendant's dies ability on a copy of Homura) entered
+  unflipped, so a Clone returned that way entered as Homura rather than Homura's Essence; it
+  now enters flipped with its normal characteristics, front face up (the mutant, on the fixed
+  code, killed by Tavern Ruffian's transforming at night); register
+  `put-onto-the-battlefield-flipped-any-card` (decided). Six equivalent: `193:39` (face-down
+  pile records outside exile are dropped in the same call), `229:24` and `570:40` (no path
+  moves a permanent from the battlefield to the battlefield, or a card copy out of exile but
+  by casting, which `casting.rs` handles: a probe found none in the engine suite or 300
+  random-deck games), `1853:34` (`assert_live` panics first in test builds), `1924:19` and
+  `2162:80` (no life gain of 0 or by a player who can't gain life, and no damage event of 0,
+  reaches the guard). Review: the six equivalences confirmed (the review's own probe, asserts
+  in `perform_move_now`, held over the whole engine suite and 200 debug random-deck games);
+  the kills re-checked with their mutants and the fix reverted alone; a problem in the fix, not
+  counted (a card returned flipped that also enters transformed, Tavern Ruffian at night, lost
+  the flipped status; fixed, night test); a test error (1: both flipped tests cited 110.5c
+  without showing a status retained; the day test now checks it after transforming, the Clone
+  test no longer cites it; Oracle quotes in comments corrected); one engine bug found by the
+  review (CR 722.3c, 702.26b, 704.5e: a prepared permanent's prepare-spell copy stayed in
+  exile, castable, while the permanent was phased out, and none was created as it phased in;
+  fixed in `designations.rs` and `kw/phasing.rs`, test
+  `tests/cr/r722_003c_phases_in_prepared.rs`); the register entry extended (the transformed
+  case, 712.14a's alternative, the Red Herring ruling's card named). Report: docs/MUTATION.md,
+  "actions.rs (fresh sample)".
 - `resolve.rs` fresh sample (Dec 4, branch `wip/mutation-2-resolve`; run at `d4ef10b4`, tests
   in `19b61d96`): `REV=d4ef10b4 SAMPLE_SHARD=1 scripts/mutants.sh resolve`, round-robin shard
   1/10 (October's was 0/10), 52 of 516 mutants in 198 minutes: 37 caught, 11 missed, 4
@@ -319,5 +350,5 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   their names state. Latent, not fixed: a payment that does something itself and has an
   alternative (Rhystic Lightning, Imprison) is still an optional action; none can be in a
   loop of mandatory actions.
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): actions, layers, casting, combat and
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): layers, casting, combat and
   `multiplayer/range.rs`.

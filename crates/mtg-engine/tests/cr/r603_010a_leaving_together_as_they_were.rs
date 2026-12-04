@@ -185,3 +185,27 @@ fn creatures_blocking_baneclaw_marauder_that_die_with_it_were_blocking_it() {
         assert_eq!(life - t.life(P1), 2, "the Giants put there first: {giants_first}");
     }
 }
+
+#[test]
+fn kraven_compares_a_dying_creature_with_the_creatures_dying_with_it() {
+    cr!("603.10", "603.10a");
+    // Kraven the Hunter: "Whenever a creature an opponent controls with the greatest power
+    // among creatures that player controls dies, draw a card and put a +1/+1 counter on
+    // Kraven the Hunter." P1's Hill Giant (3 power) and Grizzly Bears (2) die at once and
+    // Llanowar Elves (1) stays: immediately before the event only the Giant had the
+    // greatest power among P1's creatures, so the ability triggers once, not also for the
+    // Bears, whose power is the greatest among the creatures P1 has left.
+    supported("Kraven the Hunter");
+    let mut t = TestGame::new(2);
+    let kraven = t.battlefield(P0, "Kraven the Hunter");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P1, "Llanowar Elves");
+    let hand = t.hand_size(P0);
+    t.g.destroy_all(vec![giant, bears], None, false);
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 1);
+    assert_eq!(t.counters(kraven, "+1/+1"), 1);
+}

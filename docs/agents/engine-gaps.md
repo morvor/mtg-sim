@@ -1334,7 +1334,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   `the_order_of_cards_put_into_the_same_library_position_at_once_is_hidden`.
 - **GI13. C1's `FirstTimeEachTurn` form** (mutation-2/triggers half 1, "Latent, not fixed"): "the first time [A] or
   [one or more B] ... each turn" wraps the `AnyOf` whole, so its batched alternative never triggers (CR 603.2c). No
-  card. Open.
+  card. Open. **Fixed (triggers-fixes, Dec 4, see "Done by triggers-fixes").**
 - **GI14. C5's referenced-records case** (mutation-2/trigger_timing.rs, compiler fix C5): a damage text whose
   pronoun records are referred to keeps them among the instructions `join_instructions` reads, so "deals A and B"
   sentences of such a text can still be split into two damage events (or separate sentences merged), against CR
@@ -1342,13 +1342,14 @@ are this section's; "open" means not fixed when this inventory was written (fixe
 - **GI15. triggers.rs L4** (mutation-2/triggers half 1): `trigger_in_range`'s exemption for combat conditions
   (`range-combat-trigger-events`) covers only bare `Attacks`, `Blocks`, `BecomesBlocked` and
   `BlocksOrBecomesBlocked`, not wrapped ones ("attacks alone", "enters or attacks"), so under limited range of
-  influence (CR 801.7) those are range-checked as ordinary events. Open.
+  influence (CR 801.7) those are range-checked as ordinary events. Open. **Fixed:** the wrapped ones by mutation-2
+  half 2's D1/D2 (`c78e743`), alternatives of another kind ("enters or attacks", M4) by triggers-fixes (Dec 4).
 - **GI16. simultaneous.rs L1–L4, L6, L7** (mutation-2/simultaneous, "Not engine bugs, or not fixed"; no card reaches
   them): a part's "that many" detected by a change of value (L1, L2); two parts planning the same damage counting both
   events (L3); the planned `Exile` skipping checks `Game::exec`'s makes (L4); a mixed instruction's first process
   sharing the single actions' batch (L6); "dealt damage this way" and "excess damage" not combined across players
   (L7). Open. **L4, L6 and L7 fixed (gaps-fixes-4, Dec 3):** L4 `820a5ea`, L6 `bde951a`, L7 `c812305`; L1-L3
-  open (see "Left for gaps-fixes-5" below).
+  open (see "Left for gaps-fixes-5" below). **L1-L3 fixed (gaps-fixes-5, Dec 4, `a4046c62`).**
 - **GI17. replacement.rs latent, no card** (mutation-2/replacement, batch 4): `with_hypothetical_entry` keeps the
   counters the object had in its previous zone (CR 122.2, 400.7); the hypothetical face-down permanent's
   characteristics as a layer 4–7 effect rather than layer 1b; keyword counters' timestamps in the hypothetical
@@ -1356,6 +1357,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   **First part fixed (gaps-fixes-2, Dec 3, `0dd088e`):** the hypothetical permanent has only the counters it enters
   with (or keeps them under `counters_remain`); test `tests/cr/r614_012_audit_as_it_would_exist.rs`
   (`a_card_entering_from_a_graveyard_doesnt_bring_its_counters_to_how_it_would_exist`). The other three stay open.
+  **Keyword counters' timestamps and the face-down characteristics fixed (gaps-fixes-5, Dec 4, `a4046c62`)**; the step
+  bound stays the registered deviation `replacement-chain-step-bound`.
 - **GI18. replacement audit: entry effects matched as zone changes to the battlefield see the card where it is**
   (engine-audit-1/replacement's "Remaining"), not as it would exist on the battlefield (CR 614.12). No card found.
   Open. **Fixed (gaps-fixes-4, Dec 3, `5825c36`)**: Land Equilibrium with a modal double-faced card's land face.
@@ -1384,7 +1387,7 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   at recomputations only; a copy's conditions about a new target are first checked with the original's targets;
   Grand Melee's simultaneous turns keep separate event lists (also in register-sweep-2's hand-over above). Open.
   **Copies and Grand Melee fixed (gaps-fixes-4, Dec 3, `e031273`, `afe3db8`)**; the trigger time (triggers.rs) and
-  the recomputation-point check left, see "Left for gaps-fixes-5".
+  the recomputation-point check left, see "Left for gaps-fixes-5". **Trigger time fixed (triggers-fixes, Dec 4).**
 - **GI23. Two `OfChosen` values in one effect share one choice** (user-decisions-nov10's remaining gap; also in
   register-sweep-2's hand-over above). No card. **Fixed (gaps-fixes-4, Dec 3, `59b3b1e`)**, with the wider form
   gaps-fixes-3 found (below).
@@ -1392,7 +1395,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   can't pay a Phyrexian mana symbol with mana of another color (North Star is verified; CR 107.4f, 609.4b); a
   per-player required target that must differ from another required target (ruling-conflicts-7's "Remaining gaps",
   no card); delayed triggers not stamped (ruling-conflicts-12's "Noticed", no card). Open. (North Star: fixed by
-  gaps-fixes-1. The per-player required target: fixed by gaps-fixes-4, `cc30e34`. The stamps: in triggers.rs.)
+  gaps-fixes-1. The per-player required target: fixed by gaps-fixes-4, `cc30e34`. The stamps: fixed by
+  triggers-fixes, Dec 4.)
 - **Found by judge-audit-2** (landed the same day), each with its fix item: `if-you-do-replaced-action` ("Each player
   who does" after a move a replacement effect sent elsewhere: CR 118.12 counts the player who started the action,
   the engine and its test don't); `loop-watch-determinism` (the fragmented-loop watch's game-state hashes hold
@@ -1497,7 +1501,8 @@ counters (`0dd088e`).
 1. Lifeline when every creature dies at once (compile-manual-grammar): the trigger-time check of an intervening "if"
    about the game state is made after the event (CR 603.10a, 603.4; Lifeline's ruling of 2010-03-01 has it trigger
    and do nothing on resolution, so a creature put onto the battlefield in response would make it return them). The
-   check is in triggers.rs (`detect_triggers`), which waits for the triggers.rs half-2 mutation run.
+   check is in triggers.rs (`detect_triggers`), which waits for the triggers.rs half-2 mutation run. **Fixed
+   (triggers-fixes, Dec 4).**
 2. Player-level "can't be attacked" as a GameRule (compile-manual-rule-statics): no in-scope card's behavior differs.
    Island Sanctuary's "you can't be attacked except by creatures with flying and/or islandwalk" is compiled as
    "creatures without flying or islandwalk can't attack you", which allows and forbids the same attacks; its round
@@ -1762,7 +1767,8 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
 
 1. Everything in triggers.rs (Lifeline, GI13, GI15, the delayed-trigger stamps, the cleanup list) and GI22's first
    part (reflexive, delayed and state triggers start their "for as long as" period as they're put on the stack: their
-   trigger time is recorded in triggers.rs): after the triggers.rs half-2 mutation run.
+   trigger time is recorded in triggers.rs): after the triggers.rs half-2 mutation run. **Done by triggers-fixes
+   (Dec 4), see "Done by triggers-fixes".**
 2. Held for the user: Krenko's Buzzcrusher's per-object search process; Thieves' Auction; `if-you-do-replaced-action`.
 3. GI16 L1, L2 (a part's "that many" detected by a change of value): needs a "number was set" flag in `Ctx` (eval.rs,
    under a mutation run) or at each of the 36 places that set `ctx.prev_value`. L3 (two parts planning the same
@@ -1783,6 +1789,66 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
    or rider reads what's kept under link 0 (cards linked to the source, a chosen value) keeps link 0, so a second
    static permission of that source with link 0 would trigger its rider again (the use would need to record the
    permission ability itself, not a link).
+
+### Done by gaps-fixes-5 (Dec 4)
+
+From "Left for gaps-fixes-5" above (its points 3, 4 and 6; 1, 2 and 5 weren't in the brief):
+
+- **3. GI16 L1, L2** (`a4046c62`): `Ctx::prev_value_set`, set by `Ctx::set_prev_value` at every place that sets an
+  instruction's number (resolve.rs, simultaneous.rs's planned actions, the keyword and rule modules: 34 places; the field is private, so a new write must go through it), and
+  cleared as each part of an "each player" instruction begins (`Frames::enter`); a part counts as setting "that many"
+  ("the life lost this way") by the flag, not by a change of value, so a part setting it to the value it had (L1), or
+  every part doing so (L2: the total was the number from before), counts. CR 608.2c: "... Don’t just apply effects
+  step by step without thinking in these cases—read the whole text and apply the rules of English to the text."
+  Tests `tests/cr/r608_002e_each_player_instruction_parts.rs` (`a_part_setting_the_number_to_the_value_it_had_counts`,
+  `every_part_setting_the_number_to_the_value_it_had_counts`). An "each player" instruction no part of which sets the
+  number (every part's condition failed) leaves it as it was, as `Effect::If` does for one player. A scan of the
+  pool's compiled abilities (Dec 4) found six cards reading the number after an "each player" instruction (Debt to the
+  Deathless, Blood Tribute, Shard of the Nightbringer, Spiteful Repossession, Truce, Temporary Truce), none with a
+  number set before it: no printed card changes. **L3**: registered and fixed rather than registered as it was (each
+  part counted the whole event, so the total counted shared damage once for each part, and so did a shared
+  recipient's excess damage): the damage from one source to one recipient is one merged event
+  (`deal_damage_batch`), and `simultaneous::claim_damage` shares it out, each part in APNAP order counting up to the
+  damage it planned (an increase to the first, a prevention taken from the last), and a shared recipient's excess
+  damage counts once (CR 120.10: "If those sources together dealt an amount of damage to a creature greater than
+  lethal damage, excess damage equal to the difference was dealt to that creature."). Register
+  `each-player-shared-damage-counted-once` (new, provisional; CR 608.2f, 608.2c, 120.4b, 120.10). Tests
+  `tests/cr/r608_002f_each_players_damage_this_way.rs` (`damage_two_parts_deal_to_the_same_recipient_is_counted_once`,
+  `each_part_counts_the_damage_it_dealt_to_a_shared_recipient`, `excess_damage_to_a_shared_recipient_is_counted_once`;
+  hand-built bodies).
+- **6. Two static permissions sharing link 0** (`a4046c62`): a static permission's use records the permission ability
+  itself (`PermissionUse::ability`, its uid, carried in `ActiveStatics::play_permissions` and `CastPermission`), and a
+  rider refers to it only if it's the permission printed in the rider's paragraph (`permissions::same_paragraph`: the
+  abilities of one paragraph are compiled with its text, which grants and copies keep). CR 607.2h: "If an object has
+  both a static ability and one or more triggered abilities printed on it in the same paragraph, each of those
+  triggered abilities is linked to the static ability. Each triggered ability refers only to actions taken as a result
+  of the static ability." Tests `tests/cr/r601_003_played_this_way_other_permissions.rs`
+  (`a_static_permissions_rider_ignores_another_static_permission_with_the_same_link`, links forced to 0;
+  `a_rider_reading_a_chosen_value_ignores_another_static_permission_of_the_source`, compiled with link 0). No printed
+  card changes: Galea, Kindler of Hope, The Fourth Doctor ("When you do") and Share the Spoils ("When they do") have
+  such riders, each with one permission sharing the rider's text.
+- **4. GI17's other parts** (`a4046c62`): the hypothetical permanent (`Game::with_hypothetical_entry`) gives
+  timestamps in `perform_move`'s order: its own, its "as this enters" effects, the effect saying what it "is" as it
+  enters, the counters it enters with (each kind its own, so a keyword counter is later than that effect, register
+  `entering-counters-after-what-the-effect-says-it-is`, new, provisional: CR 611.2e, 613.7b,
+  "A continuous effect generated by the resolution of a spell or ability receives a timestamp at the time it’s
+  created."; 613.7c, "Each counter receives a timestamp as it’s put on an object or player. ..."), then what "as this
+  enters" replacements did. The characteristics listed for a permanent put onto the battlefield face down are a
+  `Duration::WhileFaceDown` effect there too, so layer 1b (CR 708.2: "... Any listed characteristics are the copiable
+  values of that object’s characteristics."; 613.2b), and the way it's put there face down is recorded as it enters,
+  there and in the real entry (`EtbInfo::face_down_way`): a cloaked card had the plain face-down characteristics as
+  it entered and got its ward {2} only afterwards (CR 701.58a: "To cloak a card, turn it face down. It becomes a 2/2
+  face-down creature card with ward {2}, no name, no subtypes, and no mana cost. ..."), so "Creatures with ward
+  enter tapped" missed it (found by the review). The real entry already
+  applied listed face-down characteristics in layer 1b (`perform_move`'s `WhileFaceDown`, since Nov 20, applied by
+  `apply_face_down_listed`): the note above that it puts them in layers 4-7 was about the hypothetical permanent only,
+  so no layers change was needed. Tests `tests/cr/r614_012_hypothetical_entry_order.rs` (a flying counter with an
+  effect that removes flying; a face-down 4/4 under a "base power and toughness 1/1" static; a disguised spell's ward,
+  a regression test; Cryptic Coat's cloaked card, citing its ruling "It becomes a 2/2 face-down creature card with
+  ward {2} and no name, mana cost, or creature types." (2024-02-02)). The replacement step bound stays the registered deviation `replacement-chain-step-bound`.
+
+Left: GI22's recomputation-point check, the triggers.rs items (point 1) and the held ones (point 2), as the brief
+says; nothing else of the list.
 
 ### Fixed since Nov 10 (marked here; details in the items)
 
@@ -1882,10 +1948,169 @@ spend-as-any-type permission on gaps-fixes-3's brief. New here:
   the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
   Altar's cost.
 
+### Done by triggers-fixes (Dec 4)
+
+The triggers.rs work held for the half-2 mutation run ("Left for gaps-fixes-5" item 1, "Left for gaps-fixes-3" item
+1, "Cleanup"), and that run's findings. Commits on the item's branch, landed together (the landing commit is in
+docs/agents/yield.tsv).
+
+1. **Narci, Fable Singer's "that Saga's mana value"** (mutation-2 half 2's found-not-fixed bug; CR 608.2h, 113.7a):
+   a value or player read from a trigger event's object that went to a zone hidden from the ability's controller
+   (`Sel::TriggerObject` finds nothing) uses its last known information (`Sel::TriggerLki`): `Game::info_sel`, used
+   by power, toughness, mana value, loyalty, counters, X, base power, aggregates (`aggregates::aggregate`) and "its
+   controller" / "its owner". Test `tests/cr/r608_002h_trigger_object_last_known.rs` (the Saga put into its owner's
+   library; a stolen Saga returned to its owner's hand).
+2. **Lifeline when every creature dies at once** (CR 603.10, 603.10a, 603.4; Lifeline's 2010-03-01 ruling): the
+   trigger-time check of an intervening "if" of an ability that looks back sees the permanents immediately before
+   the event (`Game::lookback_battlefield`, `Ctx::battlefield_before`) and the event's object as it was then.
+   Register `lookback-intervening-if-sees-the-board-before` (new, provisional). Tests in `tests/cards/m_lifeline.rs`.
+3. **GI13** (`first_time_over_batched`: "the first time [A] or [one or more B] each turn" detected per batch as one
+   condition; tests in `tests/cr/r603_002c_qualified_alternatives.rs`); **GI15** (fixed by D1/D2 and item 5);
+   **the delayed-trigger stamps** (delayed triggered abilities are stamped with `turn_events_seen` as they trigger,
+   one-shot ones before `fire_once_delayed` and batched ones in `delayed_pending`).
+4. **GI22's first part**: delayed, state and reflexive triggered abilities record their trigger time
+   (`Game::stamped_now`), and `duration_windows::start` starts their "for as long as" period then (CR 611.2b,
+   603.12); register `for-as-long-as-checked-continually-from-activation` updated. Test
+   `tests/cr/r611_002b_trigger_time_starts_the_period.rs`.
+5. **M4** (CR 801.7): the event info records which alternative of an `AnyOf` matched (`EventInfo::alternative`;
+   for a batched alternative too), and `names_only_its_object` judges that alternative: Cryoshatter on a creature
+   within range dealt damage by a source out of range triggers; "attacks or becomes untapped" ignores the defending
+   player. Registers `range-combat-conditions-combined` and `range-damage-received-events` updated. Tests in
+   `tests/cr/r801_trigger_event_parties.rs`.
+6. **Cleanup**: `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of `looks_back`, the initiative
+   pre-check's filter, and half 2's dead code (the `main_phases > 1` guard, `TriggerStep::Turn` and its arm, the
+   first-strike exception of `BeginningOf`, the catch-all cause arm of `AbilityTriggered`) deleted.
+
+Review (Dec 4): GI13's form qualified as a whole ("... for the first time each turn during your turn", which the
+compiler makes `Where { FirstTimeEachTurn(AnyOf(..)), YourTurn }`) never triggered (its per-event alternative was
+suppressed and the batch check only looked at the unqualified form): `check_batch_triggers` takes the qualifier as the
+batch's condition (test `the_first_time_either_alternative_happens_each_turn_during_your_turn`). New tests: the two
+GI13 alternatives at once (one trigger), a delayed ability's period started as it triggered during a resolution
+(`a_delayed_abilitys_period_starts_as_it_triggers_during_a_resolution`; the earlier test only saw that a stamp was
+recorded), Attendant of Vraska dying with Vraska (`tests/cr/r603_010_lookback_intervening_if.rs`, its 2018 ruling, which
+supposes the look-back check), the chapter ability's own effect in the Narci tests. Register
+`lookback-intervening-if-sees-the-board-before`: Attendant of Vraska's, Wretched Camel's, Bridge from Below's, Kodama of
+the Center Tree's and Drizzt Do'Urden's rulings, and the engine limits below.
+
+Left: M4's qualifier limit (a combat condition under a qualifier other than the turn conditions keeps every party),
+an alternative list inside an alternative, and a batch whose events matched different alternatives of one batched
+condition (both conservative); M1–M3, M5 of the half-2 report; GI22's recomputation-point check (gaps-fixes-5's
+item 5). GI13's form with a batched alternative that has a condition on its whole batch, or with two batched
+alternatives grouped differently, still never triggers for its batched alternatives (`first_time_over_batched`
+returns `None`; no card). The look-back check of an intervening "if" sees which permanents there were, not how those
+that stayed looked (Drizzt Do'Urden compares a dying Elesh Norn, Grand Cenobite's 4 power with his own power after she
+left, 3, not before, 5, so the ability triggers and he gets a counter; CR 603.10's "appearance of objects immediately
+prior to the event"), and doesn't apply to delayed triggered abilities, whose "if" the compiler folds into the trigger
+condition or the effect (Fight for the Throne checks "if you control your commander" only as it resolves, a compiler
+approximation older than this item). **Look-back appearance, delayed abilities' intervening "if", M1 and M2 fixed by
+triggers-fixes-2 (Dec 4), see "Done by triggers-fixes-2"; the rest stays listed there.**
+
+### Done by triggers-fixes-2 (Dec 4)
+
+What triggers-fixes left ("Left" above), real cards first. Commits on the item's branch, landed together (the landing
+commit is in docs/agents/yield.tsv).
+
+1. **Drizzt Do'Urden and a dying Elesh Norn, Grand Cenobite** (`f11f4aae`; CR 603.10, 603.4): the trigger-time check
+   of a look-back ability's intervening "if" sees the permanents that stayed as they looked immediately before the
+   event (`LookbackSnapshot::appearance`, kept by a zone change that can be looked back at while a triggered ability
+   that can look back and has an intervening "if" functions, or a delayed one waits, `triggers::may_look_back`, as
+   narrowed in review; `Game::eval_intervening` puts them back for the check). Drizzt compares Norn's 4 power with his 5 and doesn't
+   trigger. Register `lookback-intervening-if-sees-the-board-before` updated. Test
+   `drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left` (`tests/cr/r603_010_lookback_intervening_if.rs`).
+2. **Delayed triggered abilities' intervening "if"** (`99340a54`; CR 603.4, 603.7, 603.10): `referent_trigger` puts the
+   "if" of "When [referent] [event] (this turn), if [condition], [effect]" in the trigger condition as well as the body
+   (as `lose_control_trigger` and `with_intervening_if` already did), and a delayed ability that looks back checks it
+   against the game immediately before the event (`delayed_intervening`). The pool's delayed "When ..., if ..." texts
+   were searched: the fold changes Fight for the Throne (no rulings) and Xira, the Golden Sting ("When that creature
+   dies, if it has an egg counter on it, ...", checked against the creature as it last existed; its one ruling,
+   2022-09-09, "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no
+   longer on the battlefield when that creature dies.", is unaffected and still passes). Stolen Uniform already had
+   it; Vigorous Charge's "if this spell was kicked" is on a "one or more" batch, stays in the body, and can't change;
+   Yume, Chronicler of Valor is outside the pool (legal in no format). The Oracle renderer renders such a trigger from its bare condition
+   (`intervening_bare` in `oracle/render/effects.rs`), so Xira keeps round-tripping. Tests
+   `fight_for_the_throne_checks_its_commander_as_the_creature_dies`,
+   `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`.
+3. **Keyword-built "When you do" triggers stamped** (`f11f4aae`; CR 603.2, 611.2b): exert's and enlist's "When you
+   do" (linked to their static abilities, CR 701.43d, 702.154a), miracle's reveal trigger (CR 702.94a) and mana's
+   delayed "When that mana is spent" (CR 106.6) record their trigger time (`Game::stamped_now`), as the compiled
+   reflexive abilities (CR 603.12) do. Tests `tests/cr/r603_012_reflexive_trigger_stamps.rs`.
+4. **`Game::info_sel` routing** (`f11f4aae`; CR 608.2h, 400.2): `DistinctAmong`, `Extreme` and `CountSel` fall back to
+   the trigger event's last known information; without last known information, the event's object is read only if it
+   was in a public zone (a card drawn into an opponent's hand isn't) or is revealed (review: an opponent's hand under
+   Telepathy, CR 701.20a). Tests in `tests/cr/r608_002h_trigger_object_last_known.rs`.
+5. **MUTATION.md M1, M2** (`4e502b04`): the event of "a creature dying causes a triggered ability to trigger" keeps the
+   dead creature's last known information (CR 801.7: judged by its controller then, not the card's owner; test
+   `a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed`); "becomes unattached from a permanent"
+   doesn't trigger on leaving a player (CR 603.10c; test `becoming_unattached_from_a_player_isnt_from_a_permanent`).
+
+Left (each needs a card-less guess or shows on no pool card): M4's qualifier limit (a combat condition under a qualifier
+other than the turn ones keeps every party; the pool's such qualifiers each name another party, see
+`range-combat-conditions-combined`), an alternative list inside an alternative, and a "one or more" batch whose events
+matched different alternatives (conservative, no card); GI13's form with a batched alternative that has a condition on
+its whole batch, or with two batched alternatives grouped differently (`first_time_over_batched` returns `None`; no
+card). M3 (a delayed "one or more creatures attack ... that many" ability; no card) and M5 (referents with no
+antecedent; no natural text uses them) stay as notes in docs/MUTATION.md. GI22's recomputation-point check stays with
+gaps-fixes-5. Phasing in the same event as a look-back check isn't undone.
+
+Review (Dec 4). Engine: (1) a look-back ability's trigger condition, not only its intervening "if", is checked against
+the permanents immediately before the event (CR 603.10, `Game::looking_back_at`, shared with `eval_intervening`):
+Kraven the Hunter's "a creature an opponent controls with the greatest power among creatures that player controls
+dies" triggered for each of that player's creatures dying at once that was the greatest among the survivors (Hill
+Giant and Grizzly Bears dying beside Llanowar Elves made it draw two cards, not one; test
+`kraven_compares_a_dying_creature_with_the_creatures_dying_with_it` in
+`tests/cr/r603_010a_leaving_together_as_they_were.rs`); also for delayed abilities and "one or more" batches. (2) The
+appearance was kept by every zone change that can be looked back at (each spell leaving the stack included) while any
+triggered ability with an intervening "if" functioned, "When this enters, if it was kicked" included, and never for a
+delayed ability's intervening "if" (Fight for the Throne's): now while one that can look back functions or waits
+(`may_look_back`; test `the_appearance_is_kept_only_for_an_intervening_if_that_can_look_back`); the delayed
+detection works out the intervening "if" only for an event that can be looked back at. (3) `info_sel` reads a revealed
+card without last known information (test `a_revealed_card_in_an_opponents_hand_is_read`). Tests: Xira's delayed
+ability not triggering once its creature lost its egg counter (`xiras_delayed_ability_checks_the_egg_counter_as_the_creature_dies`,
+the fold's real-card test); the aggregates test reports the three values together (a break shows each); citations
+corrected: the stamp tests cited CR 603.12 and 611.2b, neither exercised (the abilities aren't reflexive in 603.12's
+sense and no "for as long as" period is checked), now 603.2 (603.7 for the mana) with the keyword rules (701.43d for
+exert); the M1 test also cites
+801.7a (its example is the case), the M2 test 701.3d ("becoming unattached [from that object or player]"). Register
+entry `lookback-intervening-if-sees-the-board-before`: every ruling of Bridge from Below and Kodama of the Center Tree,
+and Xira's, quoted; its engine limits restated. Left: a look-back trigger condition that compares with permanents that
+stayed (Kraven, with a lord that pumped only the surviving creature dying beside the creature) sees them as they look
+after the event unless an ability with an intervening "if" that can look back keeps the appearance (a corner of a
+compiled-tier card; keeping the appearance for every look-back ability would clone the permanents at nearly every zone
+change); a permanent that left in a later batch of the same events is seen as it last existed then. Seen in passing, not
+this item's: Stolen Uniform's delayed ability is compiled to trigger only once (`lose_control_trigger` always sets
+`once: true`), though its "this turn" (CR 603.7b) and its ruling (2025-06-06: "The reflexive triggered ability will
+trigger any time you lose control of that Equipment this turn, ...") let it trigger again the same turn.
+
+### Handed over by register-sweep-4 (Dec 4)
+
+Work item register-sweep-4 reads every "Remaining", "Left", "Not done", "deviation", "approximation", "reading",
+"engine limit" and "equivalent" passage written since Dec 3 04:48 UTC (report: docs/agents/reports/register-sweep-4.md).
+For gaps-fixes-5 (its brief's step 4):
+
+- **Fixed by register-sweep-4 itself, not for gaps-fixes-5** (compile-manual-procedures' "Left", `e2d0f96`): The
+  Mimeoplasm offered itself among the creature cards to exile as it entered from a graveyard (CR 614.13a: "You can't
+  choose the object that will become that permanent or any other object entering the battlefield at the same time as
+  that object."; the candidates now leave out `Game::entering`); Sylvan Library put the cards it puts back on top one
+  at a time with no order question (CR 608.2f processes them at once, and 401.4 has their owner arrange them: one
+  `move_objects` call, which asks); Ezuri's Predation paired the Beasts with the first creatures counted when fewer
+  Beasts than creatures were created (its ruling of 2015-11-04: "You choose which Beast is fighting which creature an
+  opponent controls."; latent for cards in scope: only Halving Season, legal in no format, halves the tokens).
+- **Fixed by register-sweep-4's review** (Dec 4): Vesuvan Doppelganger's "except it doesn't copy that creature's
+  color" fixed the kept color as the copy effect began, so a color an earlier copy effect gave it (Cytoshape cast in
+  response to its upkeep ability) stayed after that effect ended (CR 514.2, 613.1; 707.9c: the object "retain[s]" its
+  values, which the layers work out again each time). `Modification::KeepsOwnColor` is now applied in layer 1a
+  (`Game::apply_copy_values`) with the color the copy effects applied before it give the object.
+- **Handed over**: nothing (the sweep is complete). The other plain gaps the swept passages name are on a list already
+  (the triggers.rs ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on
+  gaps-fixes-5's), and the one reading found unregistered is registered by the item
+  (`copy-exception-color-retained-from-earlier-copy-effects`, provisional: Vesuvan Doppelganger's kept color while an
+  earlier copy effect applies).
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
-  `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`).
+  `looks_back`, the no-op filter of the initiative pre-check (`319:36` at `45bb684`). **Deleted (triggers-fixes,
+  Dec 4).**
 
 ---
 

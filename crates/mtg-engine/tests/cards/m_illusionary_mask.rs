@@ -1,4 +1,4 @@
-//! Illusionary Mask (hand-written, `src/cards/illusionary_mask.rs`): cast a creature card
+//! Illusionary Mask (compiled: `oracle/patterns/face_down_cast.rs`, `kw/face_down_cast.rs`): cast a creature card
 //! face down for the mana spent on {X}; the creature is turned face up instead as it would
 //! deal or be dealt damage or become tapped.
 
@@ -17,14 +17,23 @@ fn mask(t: &mut TestGame, lands: &str, n: usize, card: ObjectId) -> Option<Objec
     t.activate(P0, m, 0, &[]).unwrap();
     t.resolve_all();
     t.g.recompute();
-    t.g.battlefield.iter().copied().find(|o| t.obj(*o).face_down)
+    t.g.battlefield
+        .iter()
+        .copied()
+        .find(|o| t.obj(*o).face_down)
 }
 
 #[test]
 fn a_creature_cast_face_down_is_a_2_2_and_turns_up_when_it_becomes_tapped() {
     cr!("708.2a", "614.1a");
-    ruling!("Illusionary Mask", "it's a 2/2 creature with no name, mana cost, color");
-    ruling!("Illusionary Mask", "The effect that turns it face-up is a replacement effect.");
+    ruling!(
+        "Illusionary Mask",
+        "it's a 2/2 creature with no name, mana cost, color"
+    );
+    ruling!(
+        "Illusionary Mask",
+        "The effect that turns it face-up is a replacement effect."
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let giant = t.hand(P0, "Hill Giant");
@@ -61,7 +70,10 @@ fn it_turns_face_up_before_it_is_dealt_damage() {
 #[test]
 fn the_card_must_be_payable_by_the_amount_and_types_spent() {
     cr!("708.4");
-    ruling!("Illusionary Mask", "Both the amount and types of mana you spend on {X} are taken into account");
+    ruling!(
+        "Illusionary Mask",
+        "Both the amount and types of mana you spend on {X} are taken into account"
+    );
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     // {R}{R} can't pay for {1}{G} (Grizzly Bears): nothing to choose.

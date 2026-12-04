@@ -635,8 +635,16 @@ pub struct ActiveStatics {
     pub replacements: Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>,
     /// (source, controller, permission, the once-each-turn use it is, if it's one: see
     /// `kw/once_each_turn_cast.rs`; the ability's link, for "cards exiled with ~" of an
-    /// ability a copy effect gave, CR 607.5, 707.7)
-    pub play_permissions: Vec<(ObjectId, PlayerId, PlayPermission, Option<SmolStr>, u16)>,
+    /// ability a copy effect gave, CR 607.5, 707.7; the ability's uid, 0 for an effect's
+    /// permission: which permission a spell was cast with, `permissions::PermissionUse`)
+    pub play_permissions: Vec<(
+        ObjectId,
+        PlayerId,
+        PlayPermission,
+        Option<SmolStr>,
+        u16,
+        u64,
+    )>,
     pub flash_permissions: Vec<(ObjectId, PlayerId, PlayerRel, Filter)>,
     pub customs: Vec<(ObjectId, PlayerId, SmolStr)>,
     /// The active rule-modifying effects ([`crate::ability::GameRule`]): static abilities'
@@ -704,6 +712,17 @@ pub struct Game {
     /// excess damage dealt along with the damage being looked at). Filled once per batch
     /// and emptied from the front as its events are processed.
     pub batch_ahead: std::collections::VecDeque<Event>,
+    /// While triggers are detected for a batch of simultaneous events: the permanents
+    /// immediately before that batch (the permanents now, less those that entered in it or
+    /// in a later batch of the same flush, plus those that left, as they last existed).
+    /// Abilities that look back in time check their intervening "if" against them as they
+    /// trigger (CR 603.10, 603.4; `lookback-intervening-if-sees-the-board-before`).
+    pub lookback_battlefield: Option<std::sync::Arc<Vec<ObjectId>>>,
+    /// With `lookback_battlefield`: the permanents as they looked immediately before the
+    /// batch (`LookbackSnapshot::appearance` of its first event that has one). The
+    /// trigger-time check of an intervening "if" of an ability that looks back sees those
+    /// that stayed as they were then (CR 603.10; `Game::eval_intervening`).
+    pub lookback_appearance: Option<std::sync::Arc<Vec<crate::object::GameObject>>>,
     /// The events of the latest turns before this one, for "last turn", "during your last
     /// turn" and "since your last turn" (see `history_query.rs`).
     pub past_turns: Vec<crate::history_query::PastTurn>,
@@ -976,6 +995,8 @@ impl Game {
             events: vec![],
             turn_events: vec![],
             batch_ahead: Default::default(),
+            lookback_battlefield: None,
+            lookback_appearance: None,
             past_turns: vec![],
             turn_start: Default::default(),
             game_events: vec![],
