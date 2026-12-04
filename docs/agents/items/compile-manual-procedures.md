@@ -153,7 +153,7 @@ All 26 cards are compiled; none is left manual (their `src/cards/` files are del
 | Time Vault | "If you would begin your turn while ~ is tapped, you may skip that turn instead. If you do, untap ~." — a `SkipStep { Turn }` replacement under `ReplacementEvent::Where` (`replacement_grammar_scopes.rs`), applied as a turn would begin (`skip::turn_begin_replaced`); the untap happens as the next turn's first step begins (CR 614.10b) |
 | Swirl the Mists | "choose a color word" (`ChoiceKind::OneOf(text_change::color_words())`) + `Modification::ColorWordsToChosen` |
 | The Mimeoplasm | `Procedure::EnterAsCopyOfOneExiled { what, counter }` (ordered with the copy effects: `Procedure::enters_as_copy`) |
-| Vesuvan Doppelganger | the copy exception `Modification::KeepsOwnColor` (fixed as a `SetColors` as the copy effect is created; refused for token and spell copies) |
+| Vesuvan Doppelganger | the copy exception `Modification::KeepsOwnColor` (fixed as a `SetColors` as the copy effect is created; refused for token and spell copies; since register-sweep-4's review, Dec 4, worked out in layer 1a instead: `copy-exception-color-retained-from-earlier-copy-effects`) |
 | Vesuvan Shapeshifter | the enter-as-copy replacement it amounts to + `Procedure::CopyEffectLasts(until turned face down)` as a copy exception's additional part (`copy_rules::apply_copy_extras`) + a turned-face-up `BecomeCopyExcept`; rendered as one line (`copy_until_face_down_group`) |
 
 Hooks removed (only these cards used them): `KeywordRules::replace_turn_begin`, `skips_step`,

@@ -1958,9 +1958,16 @@ For gaps-fixes-5 (its brief's step 4):
   `move_objects` call, which asks); Ezuri's Predation paired the Beasts with the first creatures counted when fewer
   Beasts than creatures were created (its ruling of 2015-11-04: "You choose which Beast is fighting which creature an
   opponent controls."; latent for cards in scope: only Halving Season, legal in no format, halves the tokens).
-- **Handed over**: nothing so far. The other plain gaps the swept passages name are on a list already (the triggers.rs
-  ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on gaps-fixes-5's), and the
-  readings are registered by the item. Any later ones are added here.
+- **Fixed by register-sweep-4's review** (Dec 4): Vesuvan Doppelganger's "except it doesn't copy that creature's
+  color" fixed the kept color as the copy effect began, so a color an earlier copy effect gave it (Cytoshape cast in
+  response to its upkeep ability) stayed after that effect ended (CR 514.2, 613.1; 707.9c: the object "retain[s]" its
+  values, which the layers work out again each time). `Modification::KeepsOwnColor` is now applied in layer 1a
+  (`Game::apply_copy_values`) with the color the copy effects applied before it give the object.
+- **Handed over**: nothing (the sweep is complete). The other plain gaps the swept passages name are on a list already
+  (the triggers.rs ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on
+  gaps-fixes-5's), and the one reading found unregistered is registered by the item
+  (`copy-exception-color-retained-from-earlier-copy-effects`, provisional: Vesuvan Doppelganger's kept color while an
+  earlier copy effect applies).
 
 ### Cleanup (dead code named by mutation reports)
 
