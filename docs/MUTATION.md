@@ -3803,7 +3803,8 @@ scripts/mutants.sh layers`, 2026-12-04 18:57 to 19:22 UTC) caught `2480:12` (at 
 missed `913:13` and `1840:5` again, and matched `801:48`, whose code is gone, weakly (similarity
 0.00) to an unrelated mutant of the same kind, `830:21`, which it caught. After: **93.9%**
 (46/49), the two survivors left equivalent (95.9%, 47/49, counting `801:48`, gone with the dead
-code, as killed). No engine bug. Line numbers below are the run's (`25eea602`).
+code, as killed). No engine bug from the survivors; the review found one next to `913:13`'s
+durations (CR 702.26f, below). Line numbers below are the run's (`25eea602`).
 
 - `layers.rs:801:48: replace || with && in Game::expire_dependent_effects` (the
   `Duration::UntilHostLeaves` branch: an effect ends once none of its objects is on the
@@ -3817,27 +3818,34 @@ code, as killed). No engine bug. Line numbers below are the run's (`25eea602`).
   duration falls to `effect_expired`, which never ends it, but the effect does nothing more:
   every recomputation first narrows its locked objects to those that have the counter (the
   rule-effect loop at the top of `expire_dependent_effects`, the same `has_counter_seen`
-  test), and a rule effect locked to no objects restricts nothing (`restriction_applies`
-  needs the object among the locked ones; `turn.rs` drops only untap-step durations). The
-  other caller, `resolve.rs` creating the effect, would create one whose objects have no
-  counter (Dread Wight's or Promise of Loyalty's counter replaced away, Solemnity); it is
-  narrowed to no objects at the recomputation that follows the instruction (`dirty`), before
-  any restriction is read. The pool's rule effects with this duration are Dread Wight's
-  ("doesn't untap ... for as long as it has a paralyzation counter on it") and Promise of
-  Loyalty's ("can't attack you or planeswalkers you control for as long as it has a vow counter
-  on it"), both locked to the objects; the extra effect left in `rule_effects` changes only the
-  bookkeeping (`dependent_effects_shape` compares it before and after, unchanged).
+  test), and a rule effect locked to no objects restricts nothing (`Game::doesnt_untap`, the
+  reader of the one such restriction, needs the object among the locked ones, as
+  `restriction_applies` does for the combat ones; `turn.rs` drops only untap-step durations).
+  The other caller, `resolve.rs` creating the effect, would create one whose objects have no
+  counter (Dread Wight's counter replaced away, Solemnity); it is narrowed to no objects at
+  the recomputation that follows the instruction (`dirty`), before any restriction is read.
+  The pool's only rule effect with this duration is Dread Wight's ("doesn't untap ... for as
+  long as it has a paralyzation counter on it", `DoesntUntap` locked to the creatures);
+  Promise of Loyalty's "for as long as it has a vow counter on it" compiles to a
+  `WhileCondition` on the creature, the arm above (corrected by the review). The extra effect
+  left in `rule_effects` changes only the bookkeeping (`dependent_effects_shape` compares it
+  before and after, unchanged; the loop fingerprint counts it, the same in every later state).
 - `layers.rs:1840:5: replace key_order -> (u8, u64) with (1, 1)` (the tie-break among
   candidate effects with the same timestamp in a layer, after `(ts, key_order)` sorting):
   **(a) equivalent in practice**. With the tie-break constant the stable sort keeps the order
   `layer_candidates` gathers them in: resolved effects by index (the same as `Resolved(i)`),
   each live object's static abilities in ability order with its keyword-derived ones after,
   then effects of removed abilities that started in an earlier layer (CR 613.6, from a
-  `HashMap`), then keyword counters (after the statics in both orders). Effects of different
-  objects or of resolution never share a timestamp (each comes from its own
-  `new_timestamp()`; a sticker's effect is second-ordered by its own), so only one object's
-  effects can tie, and only an ability order that differs from uid order or the `HashMap`'s
-  order can change anything. A probe logging every layer pass where the gathered order and the
+  `HashMap`), then keyword counters (after the statics in both orders). Effects of one
+  resolution can share its timestamp (the per-object parts of one `Modify`, what a lingering
+  static leaves), gathered by index as `key_order` has them; the abilities one effect grants
+  to several objects later than their own timestamps share that effect's (CR 613.7a), and are
+  gathered in battlefield order, the order the objects were created in, as `key_order` has
+  them (corrected by the review: "effects of different objects or of resolution never share
+  a timestamp"). Otherwise each object, resolved effect and keyword counter has its own
+  `new_timestamp()` (a sticker's effect is second-ordered by its own), so only one object's
+  effects can tie in a different order, when its ability order differs from uid order or the
+  `HashMap`'s order decides. A probe logging every layer pass where the gathered order and the
   `(ts, key_order)` order differed found 129 in the whole `mtg-engine` suite and 4,006 in 300
   random-deck games (`mtg-sim --random-decks --games 300 --seed 777`), all in layer 7c and all
   between two static abilities of one Aura or Equipment (Tahngarth's Rage, Nyx Infusion, Gift
@@ -3868,3 +3876,84 @@ code, as killed). No engine bug. Line numbers below are the run's (`25eea602`).
 Rulings read, every one: Omni-Changeling (14; the non-copy-effects one cited), Mishra's Factory
 (2), Wastes (3), Promise of Loyalty (3), Solemnity (10), Tahngarth's Rage (1), Nyx Infusion (1);
 none bears on a survivor beyond what the test cites. Grizzly Bears and Dread Wight have none.
+
+**Review** (the reviewer of `mutation-2` for layers.rs):
+
+- The counts above match `target/mutants/layers/` (45 caught, 4 missed, 5 unviable;
+  `outcomes.json` has the run from 16:05 to 18:25 UTC and the baseline at 321 s to build and
+  321 s to test) and `layers-rerun/` (caught `830:21`, the weak match for `801:48`, and
+  `2472:12`; missed `905:13` and `1832:5`); `cargo mutants --list` at `25eea602` gives the file
+  540 mutants, and the 54 run are exactly its round-robin shard 1/10. The rulings counts are
+  right.
+- `2480:12` re-applied to the reviewed tree (`2479:12` there), in one build with the fix below
+  disabled: both tests fail, the creature test at its `all_creature_types` assertion, the
+  noncreature test only at its last one, once the land copy is animated (so layer 4 hides the
+  mutant's flag while the copy is a land, as stated); reverted, both pass. The tests exercise
+  what they cite (707.9b, 205.3d, 707.2, 205.3m; the Omni-Changeling ruling that it doesn't
+  copy "any non-copy effects that have changed its power, toughness, types": the copy of the
+  animated Factory is the land, on a card that differs from the real one only in its
+  exception, and the ruling is cited with the real card in
+  `tests/rulings/r_p202_c_keywords.rs` too). The hand-built card is the real Omni-Changeling
+  with its two-part exception ("has changeling": the keyword and its characteristic-defining
+  ability) replaced by the layer-1 `AllCreatureTypes`, its abilities deserialized with their
+  uids, alone in its game. No test error.
+- No register entry needed for the noncreature test's "stays without creature types once
+  animated": 707.9b makes the final set of values the copiable values, 205.3d keeps a land
+  from gaining creature types, and Glasspool Mimic's and Pirated Copy's rulings say it of the
+  creature types a copy exception adds ("it won't be a Shapeshifter Rogue, even if it becomes
+  a creature later", `tests/rulings/r_p021_noncreature_copies.rs`), as 707.9f's Moritte of the
+  Frost example does of a conditional exception;
+  `subtype-gained-only-if-it-corresponds-as-the-effect-begins` already names copy exceptions as
+  locked as the copy applies (it's about resolving effects, so the test doesn't cite it).
+- `801:48`: at `25eea602` `Duration::UntilHostLeaves` appears only in its definition, this
+  branch and the renderer (`git grep`: nothing constructs it in the engine, the compiler,
+  `mtg-api`, `mtg-tools` or the tests, and no JSON names it); `Duration` derives no ordering and
+  structural fingerprints name variants, not their indices (`structure.rs`), so the deletion
+  changes nothing else. A closed item's brief (`docs/agents/items/cards-delayed-reflexive.md`)
+  still says it exists; left as history.
+- `913:13` stays equivalent, with two corrections above: the only rule effect with this
+  duration in the pool is Dread Wight's (Promise of Loyalty's compiles to a `WhileCondition`),
+  and its reader is `Game::doesnt_untap`, which needs the object among the locked ones.
+  Nothing reads it between its creation and the recomputation that narrows it (the trigger
+  resolves at end of combat; the untap step reads it).
+- `1840:5` stays equivalent in practice, with the correction above (effects of one resolution,
+  and abilities one effect grants to several objects, share a timestamp; both are gathered in
+  `key_order`'s order). A review probe compiled every playable card legal in some format
+  (32,817) and listed what can tie in another order: own continuous static abilities of one
+  face sharing a layer with uids out of ability order (11 pairs: the "Otherwise" pairs of
+  Tahngarth's Rage, Nyx Infusion, Gift of Fangs, Clutch of Undeath, Sea Legs, Serra's Boon,
+  Phyrexian Boon and Hunter's Blowgun, which never both apply, and the 7c additions of Bride's
+  Gown, Groom's Finery and Tenza, Godo's Maul); keyword-derived continuous statics sharing a
+  layer with the face's own (1: Blade of the Oni, reconfigure's "isn't a creature" on itself,
+  its own effect on the equipped creature); abilities granted together (none: no effect grants
+  two static abilities); a face's statics that could both go on as removed abilities' effects
+  (CR 613.6) into a shared later layer, the `HashMap` case (30 pairs on 28 cards: level bands
+  and Timber Paladin's thresholds, never both; Aura colour pairs, Jetmir, Nexus of Revels and
+  Hero of Bretagard, additions and grants). Latent (no pool card shows it), not fixed:
+  `key_order` breaks one object's ties by ability uid, from a process-wide counter; a card's
+  own abilities get theirs as it is first compiled in the process and keyword-derived ones as
+  the keyword is first derived in it (`keyword_impls::derived_abilities_keyed`), so a derived
+  and an own ability of one permanent could tie in another order in another process.
+- An engine bug found by the review next to `913:13`'s durations (CR 702.26f, 611.2b), counted:
+  a "for as long as" duration whose condition names a permanent the resolution named, other
+  than the affected objects and the source (fixed as the effect began: `duration_refs.rs`, and
+  `Game::exec`'s `Effect::AddRestriction` for a rule effect), didn't end as that permanent
+  phased out; the condition read it as before. Old Man of the Sea kept the creature Divine
+  Smite phased out, and had it again as it phased in; Zygon Infiltrator stayed a copy of the
+  phased-out creature; Promise of Loyalty's and Immortal Obligation's creatures, phased out and
+  in, still couldn't attack (the latter still goaded). 702.26f: such durations "end when that
+  permanent phases out because they can no longer see it"; the phasing cards' rulings: they
+  "ignore phased-out objects. If ignoring those objects causes the effect's conditions to no
+  longer be met, the duration will expire." (The affected objects, `seen_by_duration`, and the
+  source, "~ remains tapped", were already left out.) Fixed: `duration_refs::tracks_phased_out`,
+  checked wherever such a duration is (`effect_expired`, `rule_effect_expired`,
+  `expire_dependent_effects`). The cards (the probe listed every duration of the pool that
+  names an object): Old Man of the Sea, Zygon Infiltrator, Eriette, the Beguiler, Assimilation
+  Aegis, Blade of Shared Souls, Promise of Loyalty, Immortal Obligation. Tests
+  (`tests/cr/r702_026f_duration_naming_another_permanent.rs`, 4, with Divine Smite and Slip Out
+  the Back): each fails with `tracks_phased_out` disabled.
+- Rulings read for the review: Divine Smite (8; two cited), Slip Out the Back (7; one cited),
+  Old Man of the Sea (4: "only that it’s on the battlefield and its power remains small
+  enough" agrees), Zygon Infiltrator (4), Promise of Loyalty (3), and the Glasspool Mimic and
+  Pirated Copy rulings on noncreature copies; Immortal Obligation, Hill Giant and Serra Angel
+  have none.
