@@ -5,6 +5,7 @@
 
 use mtg_engine::ability::*;
 use mtg_engine::card::CardDef;
+use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -144,6 +145,30 @@ fn an_aura_returns_attached_to_a_chosen_creature_or_as_a_non_aura_enchantment() 
     assert_eq!(t.life(P1), 19);
     t.advance_to(P0, Step::Draw);
     assert_eq!((t.life(P0), t.life(P1)), (20, 19));
+    // With a creature it could enchant (P0's Hill Giant), the creature's controller (P1)
+    // must choose it: the Aura returns attached to it, still an Aura with its enchant
+    // ability.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let aura = enter(
+        &mut t,
+        P0,
+        custom("Neutral Leech", "Enchantment — Aura", None, text),
+    );
+    t.g.attach(aura, Entity::Object(bears));
+    t.g.destroy(bears, None);
+    t.settle();
+    t.resolve_all();
+    let back = t.named_on_battlefield("Neutral Leech");
+    assert_eq!(back.len(), 1);
+    let o = t.obj_now(back[0]);
+    assert_eq!(o.controller, P0);
+    assert_eq!(o.attached_to, Some(Entity::Object(giant)));
+    assert!(o.chars.has_subtype("Aura"));
+    t.advance_to(P1, Step::Draw);
+    assert_eq!(t.life(P1), 20);
     // The quoted ability may refer only to "that player": its "you" would be read as them.
     assert!(compile(
         "Enchant creature\nWhen enchanted creature dies, that creature's controller chooses a creature that ~ could enchant. If they do, return ~ to the battlefield under your control attached to that creature. If the player doesn't, return ~ to the battlefield under your control as a non-Aura enchantment. It loses \"enchant creature\" and gains \"At the beginning of that player's upkeep, you draw a card and that player loses 1 life.\"",
@@ -167,6 +192,37 @@ fn a_spell_exiled_with_counters_put_back_as_a_copy() {
         s.contains("AsPlayer") && s.contains("\"time\"") && s.contains("ForRestOfGame"),
         "{s}"
     );
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let spell = t.cast(P1, bolt).target(P0).go();
+    let mut def = custom("Neutral Delay", "Instant", None, text);
+    def.faces[0].chars.mana_cost = mtg_engine::mana::ManaCost::parse("{0}");
+    let delay = t.custom(P0, def, Zone::Hand(P0));
+    t.cast(P0, delay).target(spell).go();
+    t.resolve();
+    let card = t.g.current(bolt);
+    assert_eq!(t.zone(card), Zone::Exile);
+    assert_eq!(t.counters(card, "time"), 2);
+    // Each of P1's upkeeps (not P0's) takes one off; the last puts it onto the stack, a
+    // copy of the original spell (its target), not cast.
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(card, "time"), 2);
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(card, "time"), 1);
+    assert_eq!(t.life(P0), 20);
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P1, Step::Upkeep);
+    let from = t.g.turn_events.len();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 17);
+    assert!(t.in_graveyard(P1, "Lightning Bolt"));
+    assert!(!t.g.turn_events[from..]
+        .iter()
+        .any(|e| matches!(e, mtg_engine::events::Event::SpellCast { .. })));
     assert!(compile(
         "Target spell's controller exiles it with two time counters on it.\nAt the beginning of each of that player's upkeeps, if that card is exiled, remove a time counter from it. If the card has no delay counters on it, the player puts it onto the stack as a copy of the original spell.",
         "Instant",
@@ -193,5 +249,41 @@ fn a_creature_card_cast_face_down_for_the_mana_spent_on_x() {
         s.contains("face down as a 2/2") && s.contains("max_per_turn: Some(1)"),
         "{s}"
     );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let giant = t.hand(P0, "Hill Giant");
+    let mask = enter(
+        &mut t,
+        P0,
+        custom(
+            "Neutral Mask",
+            "Artifact",
+            None,
+            &format!("{{X}}: {body} Activate only once each turn."),
+        ),
+    );
+    t.lands(P0, "Mountain", 4);
+    t.answer(P0, DecisionKind::X, Answer::Number(4));
+    t.answer_choose(P0, &[Entity::Object(giant)]);
+    t.answer_yes(P0, true);
+    t.activate(P0, mask, 0, &[]).unwrap();
+    t.resolve_all();
+    t.g.recompute();
+    let fd =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.obj(*o).face_down)
+            .expect("a face-down creature");
+    assert_eq!(t.pt(fd), (2, 2));
+    // It would become tapped: it's turned face up instead, then becomes tapped.
+    t.g.tap(fd);
+    t.g.recompute();
+    assert!(!t.obj_now(fd).face_down && t.obj_now(fd).tapped);
+    assert_eq!(t.obj_now(fd).chars.name, "Hill Giant");
+    // Once each turn.
+    t.lands(P0, "Mountain", 2);
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    assert!(t.activate(P0, mask, 0, &[]).is_err());
     assert!(compile(&format!("{{2}}: {body}"), "Artifact").is_err());
 }
