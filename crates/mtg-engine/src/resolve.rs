@@ -81,7 +81,12 @@ impl Game {
                 }
                 // Several kinds of tokens are one creation (`for_each_events`).
                 let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                // CR 732.6: whether declining a payment an instruction offers is declining
+                // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
+                // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
+                let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
                 for (i, x) in v.iter().enumerate().filter(|_| !created) {
+                    crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
                     self.exec(x, ctx);
                     // CR 727.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
@@ -93,6 +98,7 @@ impl Game {
                     // even momentarily during a resolution.
                     self.check_state_triggers();
                 }
+                crate::shortcuts::restore_unless_mark(ctx, outer);
                 if together {
                     self.batch_hold -= 1;
                     // What replacement effects left for after the event (CR 615.5).
@@ -275,6 +281,11 @@ impl Game {
                 // "[cost] for each ...": the total is determined now (CR 702.24a).
                 let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
                 let players = self.eval_players(who, ctx);
+                // CR 732.6: declining it is declining the [B] of "[A] unless [B]" when
+                // paying does nothing more and not paying does something ("[A] unless you
+                // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
+                // do, [C]" offers an optional action (CR 104.4b).
+                let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
                 let mut paid = false;
                 for p in players {
                     // CR 800.4f: a player who has left the game doesn't pay.
@@ -303,7 +314,7 @@ impl Game {
                         paid = true;
                         continue;
                     }
-                    if !pays && matches!(**then, Effect::Noop) {
+                    if !pays && unless {
                         // CR 732.6: declining the [B] of "[A] unless [B]".
                         crate::shortcuts::declined_unless(self);
                     }

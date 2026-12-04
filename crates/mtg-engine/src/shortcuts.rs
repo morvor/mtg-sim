@@ -221,6 +221,86 @@ pub fn declined_unless(g: &mut Game) {
     g.end.loop_mark += 1;
 }
 
+/// `Ctx::nums` key, set while an instruction is performed whose next instruction makes a
+/// payment it offers the [B] of "[A] unless [B]" ([`unless_follows`]).
+pub const UNLESS_FOLLOWS: crate::ability::Var = crate::ability::vars::USER + 14_401;
+
+/// Whether `next`, the instruction after one offering a payment that does nothing either
+/// way ("you may pay [B]"), makes that payment the [B] of "[A] unless [B]" (CR 732.6): it
+/// does something only if the payment wasn't made ("If you don't, [A]"; "If you do, [C].
+/// Otherwise, [A]"; "... enters tapped unless you revealed a Dragon card this way or you
+/// control a Dragon"). After "If you do, [C]" alone the payment is an optional action
+/// (CR 104.4b), as it is when declining it only offers another payment ("pay {R}{R} or 2
+/// life").
+pub fn unless_follows(next: &crate::ability::Effect) -> bool {
+    use crate::ability::{Condition, Effect};
+    fn acts(e: &Effect) -> bool {
+        match e {
+            Effect::Noop | Effect::PayOptional { .. } => false,
+            Effect::Seq(v) => v.first().is_some_and(acts),
+            Effect::AsPlayer { effect, .. } => acts(effect),
+            _ => true,
+        }
+    }
+    let Effect::If {
+        cond,
+        then,
+        otherwise,
+    } = next
+    else {
+        return false;
+    };
+    match cond {
+        Condition::Not(c) if matches!(**c, Condition::PrevHappened) => acts(then),
+        Condition::PrevHappened => acts(otherwise),
+        Condition::Or(v) if v.iter().any(|c| matches!(c, Condition::PrevHappened)) => {
+            acts(otherwise)
+        }
+        _ => false,
+    }
+}
+
+/// Whether declining the payment of `Effect::PayOptional { then, otherwise, .. }` is
+/// declining the [B] of "[A] unless [B]" (CR 732.6, [`declined_unless`]): paying does
+/// nothing more, and not paying does [A], the payment's alternative or the next
+/// instruction's ([`UNLESS_FOLLOWS`]).
+pub fn is_unless_payment(
+    then: &crate::ability::Effect,
+    otherwise: &crate::ability::Effect,
+    ctx: &crate::eval::Ctx,
+) -> bool {
+    use crate::ability::Effect;
+    matches!(then, Effect::Noop)
+        && (!matches!(otherwise, Effect::Noop) || ctx.nums.contains_key(&UNLESS_FOLLOWS))
+}
+
+/// Sets [`UNLESS_FOLLOWS`] for an instruction of a sequence about to be performed: as
+/// `next`, the instruction after it, makes it, or for the last one as `outer` (what it
+/// was as the sequence began: the instruction after the whole sequence) makes it.
+pub fn mark_unless(
+    ctx: &mut crate::eval::Ctx,
+    next: Option<&crate::ability::Effect>,
+    outer: Option<i64>,
+) {
+    if next.map_or(outer.is_some(), unless_follows) {
+        ctx.nums.insert(UNLESS_FOLLOWS, 1);
+    } else {
+        ctx.nums.remove(&UNLESS_FOLLOWS);
+    }
+}
+
+/// Puts [`UNLESS_FOLLOWS`] back as it was (`outer`) after a sequence of instructions.
+pub fn restore_unless_mark(ctx: &mut crate::eval::Ctx, outer: Option<i64>) {
+    match outer {
+        Some(v) => {
+            ctx.nums.insert(UNLESS_FOLLOWS, v);
+        }
+        None => {
+            ctx.nums.remove(&UNLESS_FOLLOWS);
+        }
+    }
+}
+
 impl Game {
     /// The priority action of `p`, who receives priority (CR 117), with shortcuts and
     /// loops taken into account (CR 732). `None` if a loop ended the game.

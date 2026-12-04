@@ -1538,7 +1538,10 @@ fn lose_control_trigger(
             cond: c,
         };
     }
-    // "this turn": it's removed in the cleanup step (CR 603.7b, 514.2).
+    // "this turn": it's removed in the cleanup step (CR 603.7b, 514.2), and until then it
+    // triggers each time control is lost, a stated duration (CR 603.7b; Stolen Uniform's
+    // ruling of 2025-06-06: "will trigger any time you lose control of that Equipment this
+    // turn"). Without one it triggers only the next time.
     if this_turn {
         trigger = TriggerCond::ThisTurn(Box::new(trigger));
     }
@@ -1549,7 +1552,7 @@ fn lose_control_trigger(
             effect,
             modal: None,
         }),
-        once: true,
+        once: !this_turn,
     });
     Some(Effect::seq(stores))
 }

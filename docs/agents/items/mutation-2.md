@@ -305,6 +305,51 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   `tests/cr/r722_003c_phases_in_prepared.rs`); the register entry extended (the transformed
   case, 712.14a's alternative, the Red Herring ruling's card named). Report: docs/MUTATION.md,
   "actions.rs (fresh sample)".
+- `resolve.rs` fresh sample (Dec 4, branch `wip/mutation-2-resolve`; run at `d4ef10b4`, tests
+  in `19b61d96`): `REV=d4ef10b4 SAMPLE_SHARD=1 scripts/mutants.sh resolve`, round-robin shard
+  1/10 (October's was 0/10), 52 of 516 mutants in 198 minutes: 37 caught, 11 missed, 4
+  unviable, 77.1% (37/48) → 93.8% (45/48) after (`RERUN=1` at `19b61d96` caught the 8 killed,
+  the 3 left equivalent). Eight (b), killed by 8 new tests, each checked with its mutant
+  applied: `306:30` (a declined payment that isn't an "unless" interrupts the loop detection:
+  "Then if any player pays {1}, ..." in a loop isn't a draw, CR 104.4b), `942:55` ("put a
+  counter on each creature you control. When you do" triggers once; register
+  `reflexive-per-counters-put`), `1008:43` and `1090:39` ("If you do" after "remove up to two
+  counters" and after "put the same number and kind of counters"), `1371:33` (Ajani, Nacatl
+  Avenger with Mirrormind Crown on a Wild Nacatl: copies of a Cat Warrior made instead aren't
+  the specified tokens; register `reflexive-trigger-per-specified-token`), `3411:66`
+  (Excavator: landwalk of the sacrificed land's land types only, not a Living Terrain
+  Forest's Treefolk), `3520:24` (a custom modification after "Add {R}" isn't "becomes that
+  color"), `4548:9` ("{X}: Creatures with power X or less don't untap during target
+  player's next untap step": X fixed as the effect begins). Six of them use custom cards with
+  compiled text (no card in scope has the wording). Three equivalent: `2566:31` ("that
+  combat" is recorded only for one added combat phase, the only form with a referent),
+  `2672:26` (a skipped `trigger_order` number changes no order) and `4658:20` (October's
+  `3407:20`: the controller as its own performer). The implementer found no engine bug, and
+  left two latent problems it judged no card in scope reaches: L1, a restriction's
+  game-information amount ("the number of cards in your hand", "this creature's power") isn't
+  fixed as the effect begins (CR 608.2h, `lock_filter_amounts`); L2, declining "you may pay
+  [B]. If you do, ..." counts as declining an "unless" in the loop detection (CR 732.6;
+  whether "If you don't, [A]" is an "unless" is the user's call). `scripts/mutants.sh`:
+  `RESUME=1` of an interrupted sample now tests the sample's untested mutants by name (with
+  `--iterate`/`-E` cargo-mutants shifted the round-robin shard to 47 other mutants). Report:
+  docs/MUTATION.md, "resolve.rs (fresh sample)". Review (the landing commit): the 8 kills
+  re-applied one at a time (each test fails with its mutant, for its stated reason); the
+  three equivalences confirmed over the 32,079 cards in scope (the reasons of `2566:31` and
+  `2672:26` and four pool counts corrected); L1 unreached; L2 reached by 178 cards in scope
+  (Erebos, Bleak-Hearted's "you may pay 2 life. If you do, draw a card", whose compiled
+  payment does nothing of its own; the report's example compiles otherwise). Two engine
+  bugs, fixed with regression tests that fail before the fixes: R1 (CR 400.7) Captain Marvel,
+  Apex Avenger or Bold Plagiarist gone before its ability resolved still got the counters (a
+  debug-build panic; `kw/counter_groups.rs`); R2 (CR 104.4b, 732.6; L2) a declined "you may
+  pay [B]. If you do, [C]" counted as an "unless" decline, so a loop with Erebos's ability
+  declined each time around was a draw (`shortcuts::is_unless_payment`, the next instruction
+  marked by `Effect::Seq` and the frames' `run`). Provisional register entry
+  `if-you-dont-pay-as-unless-in-loops` (the engine's reading of the 69 cards with "If you
+  don't" payments, now stated in code). Test errors (3): the Excavator test's 608.2h
+  citation (not exercised); the `1008:43` and `1090:39` tests checked one of the two outcomes
+  their names state. Latent, not fixed: a payment that does something itself and has an
+  alternative (Rhystic Lightning, Imprison) is still an optional action; none can be in a
+  loop of mandatory actions.
 - `layers.rs` fresh sample (Dec 4, branch `wip/mutation-2-layers`; run at `25eea602`, test and
   dead-code deletion in `a181fdc6`): `REV=25eea602 SAMPLE_SHARD=1 scripts/mutants.sh layers`,
   round-robin shard 1/10 (both earlier runs were 0/10), 54 of 540 mutants in 140 minutes: 45
@@ -334,5 +379,5 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   phased out; fixed (`duration_refs::tracks_phased_out`), 4 regression tests
   (`tests/cr/r702_026f_duration_naming_another_permanent.rs`, Divine Smite and Slip Out the
   Back).
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): resolve (in progress elsewhere),
-  casting, combat and `multiplayer/range.rs`.
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): casting, combat and
+  `multiplayer/range.rs`.

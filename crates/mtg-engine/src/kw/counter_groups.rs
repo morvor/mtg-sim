@@ -230,8 +230,12 @@ pub fn put_event_counters(g: &mut Game, to: &Sel, one_each: bool, ctx: &mut Ctx)
         return 0;
     };
     let n = if one_each { 1 } else { ev.amount.max(0) as u32 };
+    // An object that has left its zone is a new object (CR 400.7): nothing is put on it,
+    // so "if you do" sees no counters put (Captain Marvel, Apex Avenger gone before its
+    // ability resolves).
+    let to = g.resolve_sel(to, ctx);
     let mut placed = 0;
-    for t in g.resolve_sel(to, ctx) {
+    for t in g.all_present_entities(to) {
         placed += g.put_counters(t, &kind, n, crate::event_causes::CounterPut::of(ctx));
     }
     placed
