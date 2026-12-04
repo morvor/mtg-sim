@@ -2106,6 +2106,79 @@ For gaps-fixes-5 (its brief's step 4):
   (`copy-exception-color-retained-from-earlier-copy-effects`, provisional: Vesuvan Doppelganger's kept color while an
   earlier copy effect applies).
 
+### Handed over by register-sweep-5 (Dec 4)
+
+Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, not fixed", "deviation",
+"approximation", "reading", "engine limit", "conservative" and "equivalent" passage written since Dec 4 09:51 UTC
+(report: docs/agents/reports/register-sweep-5.md).
+
+- **Fixed by register-sweep-5** (`dba7d95c`): Stolen Uniform's "When you lose control of that Equipment this turn, if
+  it's attached to a creature you control, unattach it." triggered only the first time: `lose_control_trigger`
+  compiled every delayed "lose control" ability to trigger once, though one with a stated duration triggers each time
+  its event occurs (CR 603.7b: "A delayed triggered ability will trigger only once—the next time its trigger event
+  occurs—unless it has a stated duration, such as “this turn.”"; its ruling of 2025-06-06: "The reflexive triggered
+  ability will trigger any time you lose control of that Equipment this turn, ..."). Test
+  `tests/cards/register_sweep_5.rs`. A compile of the pool (the 32,111 cards of docs/verified-cards.tsv) finds 58 other
+  delayed abilities with a stated duration compiled to trigger once, and every one says "next" ("When you next cast an
+  instant or sorcery spell this turn", "At this turn's next end of combat", "at the beginning of your next main phase
+  this turn"), which triggers once (603.7b: "the next time its trigger event occurs").
+- **Latent gaps, confirmed listed** (plain bugs the CR settles that no card in scope shows, so none is a reading; each
+  needs more than a small change):
+  1. triggers-fixes-2's conservative limits ("Done by triggers-fixes-2" above), CR 801.7 ("A triggered ability doesn’t
+     trigger unless its trigger event happens entirely within the range of influence of its source’s controller."):
+     a combat condition under a qualifier other than the turn ones keeps every party of the event (M4's qualifier
+     limit; the pool's such qualifiers each name another party, and "attacks while saddled" can't attack out of range,
+     CR 801.3); an alternative list inside an alternative, and a "one or more" batch whose events matched different
+     alternatives of one condition, keep every party unless each alternative names only its object (no card). The
+     registered reading they fall short of is `range-combat-conditions-combined` (provisional), which states them.
+  2. GI13's two forms, CR 603.2 ("Whenever a game event or game state matches a triggered ability’s trigger event,
+     that ability automatically triggers."): "the first time [A] or [one or more B] each turn" with a batched
+     alternative that has a condition on its whole batch, or with two batched alternatives grouped differently, never
+     triggers for its batched alternatives (`first_time_over_batched` returns `None`; no card).
+  3. M3 (docs/MUTATION.md, triggers.rs half 2): a delayed "one or more creatures attack ... that many" ability would
+     count each attack event's report of the whole declaration (`delayed_batches::triggered_by_batch` lacks
+     `check_batch_triggers`' case for `Attacks` amounts); no card creates such a delayed ability.
+  4. L1 of the resolve.rs sample (docs/MUTATION.md), CR 608.2h ("If an effect requires information from the game
+     (such as the number of creatures on the battlefield), the answer is determined only once, when the effect is
+     applied.") and 611.2d: `lock_filter_amounts` fixes a restriction's amount as the effect begins only when it refers
+     to the resolution (X, a stored value, a choice, a target's or the triggering object's power, toughness or mana
+     value); an amount that is information from the game ("the number of cards in your hand", "this creature's power")
+     is read again each time the restriction is checked. No card: a compile of the pool finds no restriction created
+     by a resolving spell or ability with such an amount. Not small: the amounts that must stay open are those about
+     the object the restriction is checked for, which the filters name with more than one variable (`vars::AFFECTED`,
+     and `vars::TESTED` in a `Filter::ValueCmp`, The Kingpin of Crime's "creatures you control with toughness greater
+     than their power"), so locking the rest needs each told apart.
+  5. A payment that does something itself and also has an alternative is still counted as an optional action in a
+     loop (the resolve.rs sample's review), CR 732.6 ("If a loop contains an effect that says “[A] unless [B],” where
+     [A] and [B] are each actions, no player can be forced to perform [B] to break the loop. If no player chooses to
+     perform [B], the loop will continue as though [A] were mandatory.") and 104.4b: Rhystic Lightning ("deals 4 damage
+     to any target unless that permanent's controller or that player pays {2}. If they do, ...") and Crooked Scales
+     ("destroy target creature you control unless you pay {3} and repeat this process") say "unless" in so many words;
+     Imprison, Transmute Artifact and Winter's Chill ("If you do, [C]. If you don't, [A]" in one payment) are
+     "unless"s under the registered reading `if-you-dont-pay-as-unless-in-loops` (provisional; the entry says so). A
+     compile of the pool finds these five and no other; none can be part of a loop of mandatory actions (spells, an
+     activated ability, and Imprison's abilities triggered by an activation or by an attack or block). Not small:
+     `shortcuts::is_unless_payment` can't simply count every payment with an alternative, since the Adversaries' "you
+     may pay {1}{G} any number of times" compiles to one whose alternative only records that the paying stopped, and
+     17 chained payments ("unless that player sacrifices a nonland permanent of their choice or discards a card",
+     Torment of Hailfire) have the next payment as their alternative.
+  6. gaps-fixes-5's "each player" instruction no part of which sets the number ("Done by gaps-fixes-5" above), CR
+     608.2c: the number read after it ("the life lost this way") is the one from before the instruction, as after an
+     `Effect::If` whose condition didn't hold, where none was lost this way. No card: gaps-fixes-5's scan found six
+     cards reading the number after an "each player" instruction, none with a number set before it.
+- **Reachable, not small** (listed above, "Done by triggers-fixes-2", review): a look-back trigger condition that
+  compares a creature with permanents that stayed sees them as they look after the event unless an ability with an
+  intervening "if" that can look back keeps their appearance (CR 603.10: "using the existence of those abilities and
+  the appearance of objects immediately prior to the event"): Kraven the Hunter (compiled) with an opponent's lord
+  that pumped only the surviving creature dying beside the creature. And a permanent that left in a later batch of
+  the same events is seen as it last existed then (both stated as engine limits in
+  `lookback-intervening-if-sees-the-board-before`).
+- **Not gaps**: M5 (a compiled referent, `TriggerPlayer` of "the final chapter ability of a Saga you control
+  resolves", that no natural text produces); a phasing in the same events as a look-back check (no ability in the
+  pool phases permanents and moves one onto or off the battlefield in one resolution: Divine Smite and Frenetic Efreet
+  do one or the other, and the untap step's phasing, CR 502.1, comes with no zone change); GI22's recomputation-point
+  check (no engine action changes and restores such a condition without a recomputation, as register-sweep-4 found).
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
