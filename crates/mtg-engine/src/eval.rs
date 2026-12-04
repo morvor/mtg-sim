@@ -1770,16 +1770,21 @@ impl Game {
     ///
     /// Without last known information (an event about a card in a hidden zone, such as a
     /// card an opponent drew), the event's object is read only if it was in a public zone
-    /// as it last existed: a card that was never public isn't looked at.
+    /// as it last existed, or is revealed (an opponent's hand revealed by Telepathy, CR
+    /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
+    /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
         let found = self.eval_sel(sel, ctx);
         if found.is_empty() && matches!(sel, Sel::TriggerObject) {
             let Some(e) = ctx.event.as_ref() else {
                 return found;
             };
+            let known = |o: &ObjectId| {
+                self.obj(*o).zone.is_public() || crate::reveal::is_revealed(self, *o)
+            };
             return e
                 .lki
-                .or_else(|| e.object.filter(|o| self.obj(*o).zone.is_public()))
+                .or_else(|| e.object.filter(known))
                 .map(Entity::Object)
                 .into_iter()
                 .collect();

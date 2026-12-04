@@ -103,23 +103,18 @@ fn aggregates_over_the_trigger_object_use_its_last_known_information() {
     // permanent.
     let ctx = event_ctx(card, Some(bears));
     assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 2);
-    let v = |t: &TestGame, v: Value| t.g.eval_value(&v, &ctx);
-    assert_eq!(
-        v(&t, Value::DistinctAmong(Among::CardTypes, Box::new(Sel::TriggerObject))),
-        1
-    );
-    assert_eq!(
-        v(
-            &t,
-            Value::Extreme(
-                Box::new(Value::ManaValueOf(Box::new(Sel::Var(vars::TESTED)))),
-                Box::new(Sel::TriggerObject),
-                true
-            )
-        ),
-        2
-    );
-    assert_eq!(v(&t, Value::CountSel(Box::new(Sel::TriggerObject))), 1);
+    let v = |v: Value| t.g.eval_value(&v, &ctx);
+    let card_types = v(Value::DistinctAmong(
+        Among::CardTypes,
+        Box::new(Sel::TriggerObject),
+    ));
+    let greatest_mana_value = v(Value::Extreme(
+        Box::new(Value::ManaValueOf(Box::new(Sel::Var(vars::TESTED)))),
+        Box::new(Sel::TriggerObject),
+        true,
+    ));
+    let count = v(Value::CountSel(Box::new(Sel::TriggerObject)));
+    assert_eq!((card_types, greatest_mana_value, count), (1, 2, 1));
 }
 
 #[test]
@@ -137,4 +132,20 @@ fn a_card_that_was_never_public_isnt_read() {
     let mut own = ctx.clone();
     own.controller = P1;
     assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &own), 2);
+}
+
+#[test]
+fn a_revealed_card_in_an_opponents_hand_is_read() {
+    cr!("608.2h", "701.20a");
+    // Telepathy ("Your opponents play with their hands revealed."): the card in P1's hand,
+    // which an ability P0 controls can't find there, is known to every player, so its
+    // information is read without last known information.
+    supported("Telepathy");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Telepathy");
+    let card = t.hand(P1, "Grizzly Bears");
+    t.settle();
+    let ctx = event_ctx(card, None);
+    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 2);
+    assert_eq!(t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx), 1);
 }

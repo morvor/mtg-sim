@@ -39,7 +39,8 @@ fn attackers_by_player(
 
 /// Whether a triggered ability with this trigger condition "looks back in time" for the
 /// event: whether it triggers, and what the objects involved look like, is determined
-/// from the game immediately before the event (CR 603.10).
+/// from the game immediately before the event (CR 603.10). (A condition this accepts for
+/// some event is one [`may_look_back`] accepts.)
 pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
     match (cond, ev) {
         (TriggerCond::AnyOf(v), ev) => v.iter().any(|c| looks_back(c, ev)),
@@ -138,6 +139,53 @@ fn describes_permanents(f: &Filter) -> bool {
                     )
                 })
         }
+        _ => false,
+    }
+}
+
+/// Whether an ability with this trigger condition can look back in time for some event
+/// (the conditions [`looks_back`] and `phase_out_trigger` accept, CR 603.10; keep them in
+/// step): only such an ability's intervening "if" is checked, as it triggers, against how
+/// the permanents looked immediately before its event (`Game::eval_intervening`), so the
+/// look-back snapshot keeps their appearance only while one functions
+/// (`Game::lookback_snapshot`). Keyword-defined conditions and an ability triggering
+/// count as able to.
+pub(crate) fn may_look_back(cond: &TriggerCond) -> bool {
+    match cond {
+        TriggerCond::AnyOf(v) => v.iter().any(may_look_back),
+        TriggerCond::Where { trigger: c, .. }
+        | TriggerCond::Batched { trigger: c, .. }
+        | TriggerCond::FirstTimeEachTurn(c)
+        | TriggerCond::ThisTurn(c)
+        | TriggerCond::UntilYourNextTurn(c)
+        | TriggerCond::ThisCombat(c)
+        | TriggerCond::ForRestOfGame(c)
+        | TriggerCond::ForAsLongAs(c, _)
+        | TriggerCond::Noncombat(c) => may_look_back(c),
+        TriggerCond::ZoneChange { from, to, .. } => {
+            *to != Some(ZoneKind::Battlefield)
+                && (matches!(from, Some(ZoneKind::Battlefield | ZoneKind::Graveyard))
+                    || matches!(to, Some(ZoneKind::Hand | ZoneKind::Library)))
+        }
+        TriggerCond::LeavesBattlefield(_)
+        | TriggerCond::Dies(_)
+        | TriggerCond::LoseControl(_)
+        | TriggerCond::Sacrificed(_)
+        | TriggerCond::YouSacrifice(_)
+        | TriggerCond::BecomesUnattached(_)
+        | TriggerCond::AttachChanged {
+            attached: false, ..
+        }
+        | TriggerCond::SpellCountered(_)
+        | TriggerCond::PlayerLoses
+        | TriggerCond::DestroyedBy { .. }
+        | TriggerCond::CounteredBy { .. }
+        | TriggerCond::PhasesOut(_)
+        | TriggerCond::Phases {
+            phased_in: false, ..
+        }
+        | TriggerCond::AbilityTriggered { .. }
+        | TriggerCond::Custom(_) => true,
         _ => false,
     }
 }
@@ -305,27 +353,44 @@ impl Game {
 
     /// Checks the intervening "if" of an ability as it triggers (CR 603.4). For an ability
     /// that looks back in time (CR 603.10), the game looks at the permanents as they were
-    /// immediately before the event: which permanents there were (those that left in it
-    /// included), how those that stayed looked then (Drizzt Do'Urden's power with a dying
-    /// Elesh Norn, Grand Cenobite still pumping him), and the event's object as it was
-    /// then. Lifeline's "if another creature is on the battlefield", with every creature
-    /// dying at once, is true as it triggers (its ruling has it check again, and do nothing,
-    /// as it resolves); interpretation `lookback-intervening-if-sees-the-board-before`.
+    /// immediately before the event (`Game::looking_back_at`): which permanents there were
+    /// (those that left in it included), how those that stayed looked then (Drizzt
+    /// Do'Urden's power with a dying Elesh Norn, Grand Cenobite still pumping him), and the
+    /// event's object as it was then. Lifeline's "if another creature is on the
+    /// battlefield", with every creature dying at once, is true as it triggers (its ruling
+    /// has it check again, and do nothing, as it resolves); interpretation
+    /// `lookback-intervening-if-sees-the-board-before`.
     fn eval_intervening(&mut self, cond: &Condition, ctx: &Ctx, looking_back: bool) -> bool {
-        let Some(before) = self.lookback_battlefield.clone().filter(|_| looking_back) else {
+        if !looking_back || self.lookback_battlefield.is_none() {
             return self.eval_cond(cond, ctx);
-        };
+        }
         let mut c = ctx.clone();
-        c.battlefield_before = Some(before);
         if let Some(e) = c.event.as_mut() {
             if let Some(old) = e.lki {
                 e.object = Some(old);
             }
         }
-        // The permanents that stayed are seen as they looked then: their objects are put
-        // back for the check and restored after it (the check only reads the game). (Those
-        // that left keep their last known information under their old ids, with how they
-        // left the battlefield: not replaced.)
+        self.looking_back_at(&c, |g, c| g.eval_cond(cond, c))
+    }
+
+    /// Runs `f`, a check of whether an ability that looks back in time triggers, against
+    /// the game immediately before the current batch of events (CR 603.10: the game "looks
+    /// back in time" to determine if those abilities trigger, "using the existence of those
+    /// abilities and the appearance of objects immediately prior to the event"), when the
+    /// batch changed the battlefield: the context sees which permanents there were
+    /// (`Ctx::battlefield_before`: those that left under their old ids, as they last
+    /// existed, and not those that entered), and the permanents that stayed are seen as
+    /// they looked then (`Game::lookback_appearance`, kept only while a triggered or
+    /// delayed ability that can look back has an intervening "if",
+    /// `Game::lookback_snapshot`): their objects are put back for `f` and restored after it
+    /// (`f` only reads the game). (Those that left keep their last known information, with
+    /// how they left the battlefield: not replaced.)
+    fn looking_back_at<R>(&mut self, ctx: &Ctx, f: impl FnOnce(&Game, &Ctx) -> R) -> R {
+        let Some(before) = self.lookback_battlefield.clone() else {
+            return f(self, ctx);
+        };
+        let mut c = ctx.clone();
+        c.battlefield_before = Some(before);
         let mut swapped: Vec<crate::object::GameObject> = Vec::new();
         if let Some(app) = self.lookback_appearance.clone() {
             for o in app.iter() {
@@ -335,7 +400,7 @@ impl Game {
                 }
             }
         }
-        let r = self.eval_cond(cond, &c);
+        let r = f(self, &c);
         for o in swapped {
             let i = o.id.0 as usize;
             self.objects[i] = o;
@@ -530,12 +595,21 @@ impl Game {
                     {
                         continue;
                     }
-                    let matched = self.tag_triggering_event(
-                        trigger,
-                        &base,
-                        self.trigger_matches_ctx(trigger, &base, ev),
+                    // (Looking back in time at the permanents immediately before the
+                    // batch, CR 603.10, as for a single event.)
+                    let looked_back = matches!(
                         ev,
-                    );
+                        Event::ZoneChange {
+                            lookback: Some(_),
+                            ..
+                        }
+                    ) && looks_back(trigger, ev);
+                    let found = if looked_back {
+                        self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev))
+                    } else {
+                        self.trigger_matches_ctx(trigger, &base, ev)
+                    };
+                    let matched = self.tag_triggering_event(trigger, &base, found, ev);
                     if !matched.is_empty() {
                         // CR 603.2d, 603.10a: as for a single event, the "triggers an
                         // additional time" effects that applied immediately before a
@@ -974,7 +1048,16 @@ impl Game {
             {
                 continue;
             }
-            let mut infos = self.trigger_matches_ctx(&t.trigger, &base, ev);
+            // An ability that looks back in time sees the permanents immediately before the
+            // event (CR 603.10): Kraven the Hunter's "a creature an opponent controls with
+            // the greatest power among creatures that player controls dies" compares it
+            // with the creatures dying with it too.
+            let looking_back = lookback.is_some() && looks_back(&t.trigger, ev);
+            let mut infos = if looking_back {
+                self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(&t.trigger, c, ev))
+            } else {
+                self.trigger_matches_ctx(&t.trigger, &base, ev)
+            };
             // CR 805.4d: "each player's" step abilities about "that player" trigger for
             // each player on the active team.
             infos.extend(crate::teams::more_step_trigger_infos(
@@ -990,7 +1073,6 @@ impl Game {
                 ctx.event = Some(info.clone());
                 // CR 603.4: intervening "if" must be true when the event occurs.
                 if let Some(c) = &t.intervening_if {
-                    let looking_back = lookback.is_some() && looks_back(&t.trigger, ev);
                     if !self.eval_intervening(c, &ctx, looking_back) {
                         continue;
                     }
@@ -1124,11 +1206,17 @@ impl Game {
             }
             // An intervening "if" (CR 603.4) of an ability that looks back in time (CR
             // 603.10) is checked against the game immediately before the event, as for
-            // the abilities of permanents (`Game::eval_intervening`).
-            let matched = match delayed_intervening(&d.trigger, &d.body) {
-                Some((bare, cond)) if lookback.is_some() && looks_back(&bare, ev) => {
+            // the abilities of permanents (`Game::eval_intervening`). (Only an event that
+            // can be looked back at is looked for one.)
+            let intervening = lookback
+                .as_ref()
+                .and_then(|_| delayed_intervening(&d.trigger, &d.body));
+            let matched = match intervening {
+                Some((bare, cond)) if looks_back(&bare, ev) => {
                     let mut kept = Vec::new();
-                    for info in self.trigger_matches_ctx(&bare, &base, ev) {
+                    let infos =
+                        self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(&bare, c, ev));
+                    for info in infos {
                         let mut c = base.clone();
                         c.event = Some(info.clone());
                         if self.eval_intervening(&cond, &c, true) {
@@ -1136,6 +1224,9 @@ impl Game {
                         }
                     }
                     kept
+                }
+                _ if lookback.is_some() && looks_back(&d.trigger, ev) => {
+                    self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(&d.trigger, c, ev))
                 }
                 _ => self.trigger_matches_ctx(&d.trigger, &base, ev),
             };
@@ -3064,7 +3155,10 @@ fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> 
 /// again as it resolves (the whole body is "if [condition], [effect]"; see
 /// `with_intervening_if` and `lose_control_trigger` in the compiler). Returns the trigger
 /// condition without it, and the condition.
-fn delayed_intervening(t: &TriggerCond, body: &Body) -> Option<(TriggerCond, Condition)> {
+pub(crate) fn delayed_intervening(
+    t: &TriggerCond,
+    body: &Body,
+) -> Option<(TriggerCond, Condition)> {
     match t {
         TriggerCond::Where { trigger, cond } => match &body.effect {
             Effect::If {

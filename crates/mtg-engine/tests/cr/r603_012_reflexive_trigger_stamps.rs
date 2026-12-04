@@ -1,9 +1,11 @@
-//! CR 603.12, 611.2b: a reflexive triggered ability triggers during the resolution or
-//! action that creates it, and is stamped with that moment (`Game::stamped_now`): its
-//! "for as long as" period starts then, and "this turn" questions about its trigger event
-//! see the events up to then. The keyword-built ones ("When you do" of exert and enlist,
-//! miracle's "When you reveal this card this way", and mana's "When that mana is spent")
-//! are stamped as the compiled ones are (GI22's first part).
+//! CR 603.2: a triggered ability triggers as its event occurs. Those the engine builds
+//! outside the detection of an event, as the action they refer to is taken, are stamped
+//! with that moment (`Game::stamped_now`): their "for as long as" periods start then (CR
+//! 611.2b), and "this turn" questions about their trigger events see the events up to
+//! then. As the compiled reflexive abilities (CR 603.12) are, so are the keyword-built
+//! ones: the "When you do" linked to exert's and enlist's static abilities (CR 701.43d,
+//! 702.154a), miracle's "When you reveal this card this way" (CR 702.94a) and mana's
+//! delayed "When that mana is spent" (CR 106.6, 603.7) (GI22's first part).
 
 use mtg_engine::decision::Answer;
 use mtg_engine::object::StackKind;
@@ -54,7 +56,7 @@ fn supported(name: &str) {
 
 #[test]
 fn exerts_when_you_do_ability_is_stamped() {
-    cr!("603.12", "611.2b", "701.43a");
+    cr!("603.2", "701.43d");
     // Watchful Naga: "You may exert this creature as it attacks. When you do, draw a card."
     supported("Watchful Naga");
     let mut t = TestGame::new(2);
@@ -67,7 +69,7 @@ fn exerts_when_you_do_ability_is_stamped() {
 
 #[test]
 fn enlists_when_you_do_ability_is_stamped() {
-    cr!("603.12", "611.2b", "702.154a");
+    cr!("603.2", "702.154a");
     // Coalition Warbrute: 3/4 enlist, trample.
     supported("Coalition Warbrute");
     let mut t = TestGame::new(2);
@@ -81,7 +83,7 @@ fn enlists_when_you_do_ability_is_stamped() {
 
 #[test]
 fn miracles_reveal_trigger_is_stamped() {
-    cr!("603.12", "611.2b", "702.94a");
+    cr!("603.2", "702.94a");
     supported("Temporal Mastery");
     let mut t = TestGame::new(2);
     t.library_top(P0, "Temporal Mastery");
@@ -93,7 +95,7 @@ fn miracles_reveal_trigger_is_stamped() {
 
 #[test]
 fn mana_spent_trigger_is_stamped() {
-    cr!("603.12", "611.2b", "106.6");
+    cr!("603.7", "106.6");
     // Pyromancer's Goggles: "{T}: Add {R}. When that mana is spent to cast a red instant
     // or sorcery spell, copy that spell and you may choose new targets for the copy."
     supported("Pyromancer's Goggles");

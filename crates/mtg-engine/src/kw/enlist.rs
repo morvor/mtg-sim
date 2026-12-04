@@ -168,7 +168,7 @@ impl KeywordRules for Enlist {
                     source: a,
                     controller: ap,
                     ability,
-                    // Stamped with its trigger time (CR 603.12, 611.2b).
+                    // Stamped with its trigger time (CR 603.2, 611.2b).
                     event: g.stamped_now(EventInfo {
                         object: Some(a),
                         other: Some(tapped),

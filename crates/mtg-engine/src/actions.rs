@@ -475,14 +475,19 @@ impl Game {
         let sources = self.current_trigger_sources();
         // How the permanents look now, for an intervening "if" checked as an ability that
         // looks back triggers (CR 603.10: "the appearance of objects immediately prior to
-        // the event"); only when there's such a condition to check.
-        let appearance = sources
-            .iter()
-            .any(|(_, _, a)| {
-                matches!(&a.kind, crate::ability::AbilityKind::Triggered(t)
-                    if t.intervening_if.is_some())
-            })
-            .then(|| Arc::new(self.permanents().cloned().collect::<Vec<_>>()));
+        // the event"); only when there's such a condition to check: a functioning
+        // triggered ability, or a delayed one, that can look back and has one (cloning
+        // every permanent at every zone change that can be looked back at would be wasted
+        // on the far more common "When this enters, if ..." and "At the beginning of ...,
+        // if ...").
+        use crate::triggers::{delayed_intervening, may_look_back};
+        let appearance = (sources.iter().any(|(_, _, a)| {
+            matches!(&a.kind, crate::ability::AbilityKind::Triggered(t)
+                if t.intervening_if.is_some() && may_look_back(&t.trigger))
+        }) || self.delayed_triggers.iter().any(|d| {
+            delayed_intervening(&d.trigger, &d.body).is_some_and(|(t, _)| may_look_back(&t))
+        }))
+        .then(|| Arc::new(self.permanents().cloned().collect::<Vec<_>>()));
         LookbackSnapshot {
             appearance,
             sources,

@@ -403,7 +403,7 @@ fn a_crime_committed_outside_range_doesnt_trigger_patrolling_peacemaker() {
 
 #[test]
 fn a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed() {
-    cr!("801.7", "603.3b", "603.10a");
+    cr!("801.7", "801.7a", "603.3b", "603.10a");
     // Range 1 at a table of five: P1 is within P0's range, P2 isn't. P1 controls a Grizzly
     // Bears P2 owns, and it dies: the card in the graveyard is P2's, but the creature that
     // died was P1's (its last known information), within P0's range. P1's "whenever a

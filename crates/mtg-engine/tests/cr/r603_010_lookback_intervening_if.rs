@@ -163,3 +163,62 @@ fn fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight() {
         assert_eq!(t.g.monarch, monarch, "{}", t.dump_log());
     }
 }
+
+#[test]
+fn xiras_delayed_ability_checks_the_egg_counter_as_the_creature_dies() {
+    cr!("603.4", "603.7", "603.10a");
+    // Xira, the Golden Sting: "Whenever Xira attacks, put an egg counter on another target
+    // creature without an egg counter on it. When that creature dies, if it has an egg
+    // counter on it, draw a card and create a 1/1 black Insect creature token with
+    // flying." The delayed ability's intervening "if" is checked as the creature dies,
+    // against the creature as it last existed: with its egg counter removed first, the
+    // ability doesn't trigger at all; with it, it triggers and resolves.
+    supported("Xira, the Golden Sting");
+    for keeps_counter in [true, false] {
+        let mut t = TestGame::new(2);
+        let xira = t.battlefield(P0, "Xira, the Golden Sting");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.attack(&[(xira, P1.into())], &[]);
+        assert_eq!(t.counters(bears, "egg"), 1);
+        if !keeps_counter {
+            t.g.remove_counters(Entity::Object(bears), "egg", 1);
+            t.settle();
+        }
+        let hand = t.hand_size(P0);
+        t.g.destroy(bears, None);
+        t.settle();
+        assert_eq!(t.stack_len(), keeps_counter as usize, "{}", t.dump_log());
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), hand + keeps_counter as usize, "{keeps_counter}");
+    }
+}
+
+#[test]
+fn the_appearance_is_kept_only_for_an_intervening_if_that_can_look_back() {
+    interp!("lookback-intervening-if-sees-the-board-before");
+    // The look-back snapshot of a zone change keeps how every permanent looked
+    // (`LookbackSnapshot::appearance`) only while a triggered ability that can look back
+    // and has an intervening "if" functions, or a delayed one waits: Gatekeeper of
+    // Malakir's "When this creature enters, if it was kicked, ..." never looks back.
+    for name in ["Gatekeeper of Malakir", "Drizzt Do'Urden"] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Gatekeeper of Malakir");
+    assert!(t.g.lookback_snapshot().appearance.is_none());
+    let d = t.battlefield(P0, "Drizzt Do'Urden");
+    assert!(t.g.lookback_snapshot().appearance.is_some());
+    // Fight for the Throne's delayed ability ("When the creature an opponent controls dies
+    // this turn, if you control your commander, ..."), with no other such ability left.
+    t.g.destroy(d, None);
+    t.settle();
+    t.resolve_all();
+    assert!(t.g.lookback_snapshot().appearance.is_none());
+    // (Grizzly Bears fights a Wall of Stone, a 0/8: neither dies, and the ability waits.)
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    fight_for_the_throne(&mut t, bears, wall);
+    assert_eq!(t.g.delayed_triggers.len(), 1, "{}", t.dump_log());
+    assert!(t.g.lookback_snapshot().appearance.is_some());
+}

@@ -3788,7 +3788,7 @@ pub fn pay_mana(
                 source: r.source.unwrap_or(spell),
                 controller: r.controller,
                 ability,
-                // Stamped with its trigger time (CR 603.12, 611.2b).
+                // Stamped with its trigger time (CR 603.2, 611.2b).
                 event: g.stamped_now(crate::object::EventInfo {
                     object: Some(spell),
                     spell: Some(spell),

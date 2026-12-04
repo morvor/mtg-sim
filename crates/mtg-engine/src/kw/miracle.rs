@@ -70,7 +70,7 @@ impl KeywordRules for Miracle {
             source: card,
             controller: p,
             ability,
-            // Stamped with its trigger time (CR 603.12, 611.2b).
+            // Stamped with its trigger time (CR 603.2, 611.2b).
             event: g.stamped_now(EventInfo {
                 object: Some(card),
                 player: Some(p),

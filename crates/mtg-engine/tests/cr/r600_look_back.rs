@@ -413,11 +413,13 @@ fn spell_countered_abilities_look_back_in_time() {
 
 #[test]
 fn becoming_unattached_from_a_player_isnt_from_a_permanent() {
-    cr!("603.10c", "303.4");
+    cr!("603.10c", "701.3d", "303.4");
     // An Aura with "Enchant player" and "Whenever this Aura becomes unattached from a
-    // permanent, you gain 2 life." moves from P1 to P0: it became unattached from a player,
-    // not a permanent, so the ability doesn't trigger (MUTATION.md M2). Destroyed while
-    // enchanting a creature, a creature Aura with the ability does trigger.
+    // permanent, you gain 2 life." moves from P1 to P0: it became unattached from a player
+    // (CR 701.3d: "becoming unattached [from that object or player]"), not a permanent, so
+    // the ability doesn't trigger (MUTATION.md M2). Destroyed while enchanting a creature,
+    // a creature Aura with the ability does trigger: leaving the battlefield, it became
+    // unattached from the creature, looking back in time (CR 603.10c).
     let def = |name: &str, enchant: &str| {
         super::r506_common::custom_card(
             name,
