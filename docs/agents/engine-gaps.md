@@ -1944,6 +1944,24 @@ spend-as-any-type permission on gaps-fixes-3's brief. New here:
   the spell or ability.") supports the engine's reading, Firesong and Sunspeaker's (2018-04-27) would count Ashnod's
   Altar's cost.
 
+### Handed over by register-sweep-4 (Dec 4)
+
+Work item register-sweep-4 reads every "Remaining", "Left", "Not done", "deviation", "approximation", "reading",
+"engine limit" and "equivalent" passage written since Dec 3 04:48 UTC (report: docs/agents/reports/register-sweep-4.md).
+For gaps-fixes-5 (its brief's step 4):
+
+- **Fixed by register-sweep-4 itself, not for gaps-fixes-5** (compile-manual-procedures' "Left", `e2d0f96`): The
+  Mimeoplasm offered itself among the creature cards to exile as it entered from a graveyard (CR 614.13a: "You can't
+  choose the object that will become that permanent or any other object entering the battlefield at the same time as
+  that object."; the candidates now leave out `Game::entering`); Sylvan Library put the cards it puts back on top one
+  at a time with no order question (CR 608.2f processes them at once, and 401.4 has their owner arrange them: one
+  `move_objects` call, which asks); Ezuri's Predation paired the Beasts with the first creatures counted when fewer
+  Beasts than creatures were created (its ruling of 2015-11-04: "You choose which Beast is fighting which creature an
+  opponent controls."; latent for cards in scope: only Halving Season, legal in no format, halves the tokens).
+- **Handed over**: nothing so far. The other plain gaps the swept passages name are on a list already (the triggers.rs
+  ones on triggers-fixes' brief; GI16 L1–L3, GI17's parts and the static permissions' link on gaps-fixes-5's), and the
+  readings are registered by the item. Any later ones are added here.
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
