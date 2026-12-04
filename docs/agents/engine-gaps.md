@@ -2012,8 +2012,9 @@ commit is in docs/agents/yield.tsv).
 
 1. **Drizzt Do'Urden and a dying Elesh Norn, Grand Cenobite** (`f11f4aae`; CR 603.10, 603.4): the trigger-time check
    of a look-back ability's intervening "if" sees the permanents that stayed as they looked immediately before the
-   event (`LookbackSnapshot::appearance`, taken when a triggered ability with an intervening "if" functions;
-   `Game::eval_intervening` puts them back for the check). Drizzt compares Norn's 4 power with his 5 and doesn't
+   event (`LookbackSnapshot::appearance`, kept by a zone change that can be looked back at while a triggered ability
+   that can look back and has an intervening "if" functions, or a delayed one waits, `triggers::may_look_back`, as
+   narrowed in review; `Game::eval_intervening` puts them back for the check). Drizzt compares Norn's 4 power with his 5 and doesn't
    trigger. Register `lookback-intervening-if-sees-the-board-before` updated. Test
    `drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left` (`tests/cr/r603_010_lookback_intervening_if.rs`).
 2. **Delayed triggered abilities' intervening "if"** (`99340a54`; CR 603.4, 603.7, 603.10): `referent_trigger` puts the
@@ -2025,17 +2026,18 @@ commit is in docs/agents/yield.tsv).
    2022-09-09, "The delayed triggered ability created as Xira's ability resolves will trigger even if Xira is no
    longer on the battlefield when that creature dies.", is unaffected and still passes). Stolen Uniform already had
    it; Vigorous Charge's "if this spell was kicked" is on a "one or more" batch, stays in the body, and can't change;
-   Yume, Chronicler of Valor isn't supported. The Oracle renderer renders such a trigger from its bare condition
+   Yume, Chronicler of Valor is outside the pool (legal in no format). The Oracle renderer renders such a trigger from its bare condition
    (`intervening_bare` in `oracle/render/effects.rs`), so Xira keeps round-tripping. Tests
    `fight_for_the_throne_checks_its_commander_as_the_creature_dies`,
    `fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight`.
-3. **Keyword reflexive triggers stamped** (`f11f4aae`; CR 603.12, 611.2b): exert's and enlist's "When you do",
-   miracle's reveal trigger and mana's "When that mana is spent" record their trigger time (`Game::stamped_now`).
-   Tests `tests/cr/r603_012_reflexive_trigger_stamps.rs`.
+3. **Keyword-built "When you do" triggers stamped** (`f11f4aae`; CR 603.2, 611.2b): exert's and enlist's "When you
+   do" (linked to their static abilities, CR 701.43d, 702.154a), miracle's reveal trigger (CR 702.94a) and mana's
+   delayed "When that mana is spent" (CR 106.6) record their trigger time (`Game::stamped_now`), as the compiled
+   reflexive abilities (CR 603.12) do. Tests `tests/cr/r603_012_reflexive_trigger_stamps.rs`.
 4. **`Game::info_sel` routing** (`f11f4aae`; CR 608.2h, 400.2): `DistinctAmong`, `Extreme` and `CountSel` fall back to
    the trigger event's last known information; without last known information, the event's object is read only if it
-   was in a public zone (a card drawn into an opponent's hand isn't). Tests in
-   `tests/cr/r608_002h_trigger_object_last_known.rs`.
+   was in a public zone (a card drawn into an opponent's hand isn't) or is revealed (review: an opponent's hand under
+   Telepathy, CR 701.20a). Tests in `tests/cr/r608_002h_trigger_object_last_known.rs`.
 5. **MUTATION.md M1, M2** (`4e502b04`): the event of "a creature dying causes a triggered ability to trigger" keeps the
    dead creature's last known information (CR 801.7: judged by its controller then, not the card's owner; test
    `a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed`); "becomes unattached from a permanent"
@@ -2049,6 +2051,35 @@ its whole batch, or with two batched alternatives grouped differently (`first_ti
 card). M3 (a delayed "one or more creatures attack ... that many" ability; no card) and M5 (referents with no
 antecedent; no natural text uses them) stay as notes in docs/MUTATION.md. GI22's recomputation-point check stays with
 gaps-fixes-5. Phasing in the same event as a look-back check isn't undone.
+
+Review (Dec 4). Engine: (1) a look-back ability's trigger condition, not only its intervening "if", is checked against
+the permanents immediately before the event (CR 603.10, `Game::looking_back_at`, shared with `eval_intervening`):
+Kraven the Hunter's "a creature an opponent controls with the greatest power among creatures that player controls
+dies" triggered for each of that player's creatures dying at once that was the greatest among the survivors (Hill
+Giant and Grizzly Bears dying beside Llanowar Elves made it draw two cards, not one; test
+`kraven_compares_a_dying_creature_with_the_creatures_dying_with_it` in
+`tests/cr/r603_010a_leaving_together_as_they_were.rs`); also for delayed abilities and "one or more" batches. (2) The
+appearance was kept by every zone change that can be looked back at (each spell leaving the stack included) while any
+triggered ability with an intervening "if" functioned, "When this enters, if it was kicked" included, and never for a
+delayed ability's intervening "if" (Fight for the Throne's): now while one that can look back functions or waits
+(`may_look_back`; test `the_appearance_is_kept_only_for_an_intervening_if_that_can_look_back`); the delayed
+detection works out the intervening "if" only for an event that can be looked back at. (3) `info_sel` reads a revealed
+card without last known information (test `a_revealed_card_in_an_opponents_hand_is_read`). Tests: Xira's delayed
+ability not triggering once its creature lost its egg counter (`xiras_delayed_ability_checks_the_egg_counter_as_the_creature_dies`,
+the fold's real-card test); the aggregates test reports the three values together (a break shows each); citations
+corrected: the stamp tests cited CR 603.12 and 611.2b, neither exercised (the abilities aren't reflexive in 603.12's
+sense and no "for as long as" period is checked), now 603.2 (603.7 for the mana) with the keyword rules (701.43d for
+exert); the M1 test also cites
+801.7a (its example is the case), the M2 test 701.3d ("becoming unattached [from that object or player]"). Register
+entry `lookback-intervening-if-sees-the-board-before`: every ruling of Bridge from Below and Kodama of the Center Tree,
+and Xira's, quoted; its engine limits restated. Left: a look-back trigger condition that compares with permanents that
+stayed (Kraven, with a lord that pumped only the surviving creature dying beside the creature) sees them as they look
+after the event unless an ability with an intervening "if" that can look back keeps the appearance (a corner of a
+compiled-tier card; keeping the appearance for every look-back ability would clone the permanents at nearly every zone
+change); a permanent that left in a later batch of the same events is seen as it last existed then. Seen in passing, not
+this item's: Stolen Uniform's delayed ability is compiled to trigger only once (`lose_control_trigger` always sets
+`once: true`), though its "this turn" (CR 603.7b) and its ruling (2025-06-06: "The reflexive triggered ability will
+trigger any time you lose control of that Equipment this turn, ...") let it trigger again the same turn.
 
 ### Handed over by register-sweep-4 (Dec 4)
 
