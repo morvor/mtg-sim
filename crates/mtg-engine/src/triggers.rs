@@ -1124,12 +1124,24 @@ impl Game {
             {
                 continue;
             }
-            let infos = self.tag_triggering_event(
-                &d.trigger,
-                &base,
-                self.trigger_matches_ctx(&d.trigger, &base, ev),
-                ev,
-            );
+            // An intervening "if" (CR 603.4) of an ability that looks back in time (CR
+            // 603.10) is checked against the game immediately before the event, as for
+            // the abilities of permanents (`Game::eval_intervening`).
+            let matched = match delayed_intervening(&d.trigger, &d.body) {
+                Some((bare, cond)) if lookback.is_some() && looks_back(&bare, ev) => {
+                    let mut kept = Vec::new();
+                    for info in self.trigger_matches_ctx(&bare, &base, ev) {
+                        let mut c = base.clone();
+                        c.event = Some(info.clone());
+                        if self.eval_intervening(&cond, &c, true) {
+                            kept.push(info);
+                        }
+                    }
+                    kept
+                }
+                _ => self.trigger_matches_ctx(&d.trigger, &base, ev),
+            };
+            let infos = self.tag_triggering_event(&d.trigger, &base, matched, ev);
             if let (
                 true,
                 true,
@@ -3042,6 +3054,28 @@ fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> 
         .collect();
     out.extend(left);
     Some(Arc::new(out))
+}
+
+/// The intervening "if" of a delayed triggered ability (CR 603.4, 603.7): its trigger
+/// condition qualified by a condition (also under "this turn") that its body checks
+/// again as it resolves (the whole body is "if [condition], [effect]"; see
+/// `with_intervening_if` and `lose_control_trigger` in the compiler). Returns the trigger
+/// condition without it, and the condition.
+fn delayed_intervening(t: &TriggerCond, body: &Body) -> Option<(TriggerCond, Condition)> {
+    match t {
+        TriggerCond::Where { trigger, cond } => match &body.effect {
+            Effect::If {
+                cond: c, otherwise, ..
+            } if matches!(**otherwise, Effect::Noop) && format!("{c:?}") == format!("{cond:?}") => {
+                Some(((**trigger).clone(), cond.clone()))
+            }
+            _ => None,
+        },
+        TriggerCond::ThisTurn(inner) => {
+            delayed_intervening(inner, body).map(|(t, c)| (TriggerCond::ThisTurn(Box::new(t)), c))
+        }
+        _ => None,
+    }
 }
 
 /// How the permanents looked immediately before the first of `events` (a batch): the

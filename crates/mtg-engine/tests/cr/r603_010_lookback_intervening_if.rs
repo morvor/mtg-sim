@@ -89,3 +89,77 @@ fn drizzt_compares_a_dying_elesh_norns_power_with_his_own_before_she_left() {
     assert_eq!(t.counters(d, "+1/+1"), 0);
     assert_eq!(t.pt(d).0, 3);
 }
+
+/// Puts the real card `name` onto the battlefield as `p`'s commander.
+fn commander(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let id = t.battlefield(p, name);
+    t.g.objects[id.0 as usize].is_commander = true;
+    t.g.dirty = true;
+    t.settle();
+    id
+}
+
+/// P0 casts Fight for the Throne: a +1/+1 counter on `mine`, which then fights `theirs`.
+fn fight_for_the_throne(t: &mut TestGame, mine: ObjectId, theirs: ObjectId) {
+    supported("Fight for the Throne");
+    t.lands(P0, "Forest", 2);
+    let spell = t.hand(P0, "Fight for the Throne");
+    t.cast(P0, spell)
+        .targets(&[Entity::Object(mine), Entity::Object(theirs)])
+        .go();
+    t.resolve();
+}
+
+#[test]
+fn fight_for_the_throne_checks_its_commander_as_the_creature_dies() {
+    cr!("603.4", "603.7");
+    // "When the creature an opponent controls dies this turn, if you control your
+    // commander, you become the monarch.": an intervening "if" of a delayed triggered
+    // ability, checked as the creature dies. P0 controls no commander then (Grizzly Bears
+    // kills P1's Llanowar Elves), so the ability doesn't trigger, and a commander that
+    // enters later doesn't make P0 the monarch.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let elves = t.battlefield(P1, "Llanowar Elves");
+    fight_for_the_throne(&mut t, bears, elves);
+    assert!(t.in_graveyard(P1, "Llanowar Elves"));
+    assert_eq!(t.stack_len(), 0, "{}", t.dump_log());
+    commander(&mut t, P0, "Hill Giant");
+    t.resolve_all();
+    assert_eq!(t.g.monarch, None);
+    // With the commander on the battlefield as the creature dies: P0 becomes the monarch.
+    let mut t = TestGame::new(2);
+    commander(&mut t, P0, "Hill Giant");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let elves = t.battlefield(P1, "Llanowar Elves");
+    fight_for_the_throne(&mut t, bears, elves);
+    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.g.monarch, Some(P0));
+}
+
+#[test]
+fn fight_for_the_throne_looks_back_at_a_commander_dying_in_the_fight() {
+    cr!("603.4", "603.10", "603.10a");
+    interp!("lookback-intervening-if-sees-the-board-before");
+    // P0's commander (Grizzly Bears, 3/3 with the counter) fights P1's Hill Giant (3/3):
+    // both die at once. The game looks back at the battlefield immediately before the
+    // event, where P0 controlled the commander, so the ability triggers; it checks again
+    // as it resolves: with the commander back on the battlefield by then, P0 becomes the
+    // monarch, and without it, nothing happens.
+    for back_in_response in [false, true] {
+        let mut t = TestGame::new(2);
+        let cmd = commander(&mut t, P0, "Grizzly Bears");
+        let giant = t.battlefield(P1, "Hill Giant");
+        fight_for_the_throne(&mut t, cmd, giant);
+        assert!(t.in_graveyard(P0, "Grizzly Bears"));
+        assert!(t.in_graveyard(P1, "Hill Giant"));
+        assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+        if back_in_response {
+            commander(&mut t, P0, "Gray Ogre");
+        }
+        t.resolve_all();
+        let monarch = back_in_response.then_some(P0);
+        assert_eq!(t.g.monarch, monarch, "{}", t.dump_log());
+    }
+}
