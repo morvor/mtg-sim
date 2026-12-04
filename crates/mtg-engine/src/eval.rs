@@ -575,7 +575,7 @@ impl Game {
                 .unwrap_or_default(),
             PlayerRef::ControllerOf(sel) => {
                 let mut v: Vec<PlayerId> = self
-                    .eval_sel(sel, ctx)
+                    .info_sel(sel, ctx)
                     .into_iter()
                     .filter_map(|e| match e {
                         Entity::Object(o) => Some(self.obj(o).controller),
@@ -624,7 +624,7 @@ impl Game {
             }
             PlayerRef::OwnerOf(sel) => {
                 let mut v: Vec<PlayerId> = self
-                    .eval_sel(sel, ctx)
+                    .info_sel(sel, ctx)
                     .into_iter()
                     .filter_map(|e| match e {
                         Entity::Object(o) => Some(self.obj(o).owner),
@@ -1728,6 +1728,28 @@ impl Game {
         }
     }
 
+    /// The objects or players a value needs information from (CR 608.2h): those `sel`
+    /// finds, except that the object a trigger event was about ("that Saga's mana value"),
+    /// when it has gone to a zone hidden from the ability's controller and can't be found
+    /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
+    /// "if it's no longer in that zone ... the effect uses the object's last known
+    /// information".
+    pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
+        let found = self.eval_sel(sel, ctx);
+        if found.is_empty() && matches!(sel, Sel::TriggerObject) {
+            return self.eval_sel(&Sel::TriggerLki, ctx);
+        }
+        found
+    }
+
+    /// The objects of [`Game::info_sel`].
+    pub fn info_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
+        self.info_sel(sel, ctx)
+            .into_iter()
+            .filter_map(|e| e.object())
+            .collect()
+    }
+
     pub fn eval_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
         self.eval_sel(sel, ctx)
             .into_iter()
@@ -1750,7 +1772,7 @@ impl Game {
             Value::CountSel(s) => self.eval_sel(s, ctx).len() as i64,
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| {
                     self.obj(crate::zones::exiled_card_lki(self, s, *o, ctx))
@@ -1760,7 +1782,7 @@ impl Game {
             // CR 607.3: several objects ("the total toughness of creatures you control")
             // give several answers, which are summed.
             Value::ToughnessOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| {
                     self.obj(crate::zones::exiled_card_lki(self, s, *o, ctx))
@@ -1769,16 +1791,16 @@ impl Game {
                 .sum(),
             // CR 607.3: several objects give several answers, which are summed.
             Value::ManaValueOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .iter()
                 .map(|o| self.mana_value_of(*o) as i64)
                 .sum(),
             Value::LoyaltyOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .map_or(0, |o| self.obj(*o).loyalty() as i64),
             Value::CountersOn(s, k) => self
-                .eval_sel(s, ctx)
+                .info_sel(s, ctx)
                 .iter()
                 .map(|e| match e {
                     Entity::Object(o) => match k {
@@ -1942,7 +1964,7 @@ impl Game {
                 .source
                 .map_or(1, |s| self.obj(s).class_level.max(1) as i64),
             Value::XOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .map_or(0, |o| crate::object::x_value_of(self.obj(*o)) as i64),
             Value::ColorPairsAmong(f) => {
@@ -1975,7 +1997,7 @@ impl Game {
                 .max()
                 .unwrap_or(0),
             Value::BasePowerOf(s) => self
-                .eval_sel_objects(s, ctx)
+                .info_sel_objects(s, ctx)
                 .first()
                 .and_then(|o| self.obj(*o).base_pt.0)
                 .unwrap_or(0) as i64,
