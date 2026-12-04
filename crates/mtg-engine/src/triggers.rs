@@ -3119,33 +3119,81 @@ impl Game {
 /// The permanents immediately before the first of `events` (a batch and those after it in
 /// the same flush), when any of them moved a permanent onto or off the battlefield: the
 /// permanents now, less those that entered, plus those that left, under their old ids (as
-/// they last existed, CR 603.10). `None` when the battlefield is the same. (Only which
-/// permanents there were: those that stayed are seen as they are now, and phasing isn't
-/// undone.)
+/// they last existed, CR 603.10). Phasing from the batch of the first such move on is
+/// undone too: a phased-out permanent is treated as though it doesn't exist (CR 702.26b),
+/// and one phased out "until" a permanent leaves the battlefield phases in immediately
+/// after that event (CR 610.4; `until::check_untils`, as these events are flushed), so a
+/// permanent that phased in then (with what phased in along with it, attached to it, CR
+/// 702.26g) wasn't there, and one that phased out then was. `None` when the battlefield is
+/// the same. (Only which permanents there were: those that stayed are seen as they are
+/// now.)
 fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> {
     let mut entered: BTreeSet<ObjectId> = BTreeSet::new();
     let mut left: Vec<ObjectId> = Vec::new();
+    // Each permanent's first phasing (batch, phased in) and the batch of the first move.
+    let mut phasing: Vec<(ObjectId, usize, bool)> = Vec::new();
+    let mut first_move: Option<usize> = None;
+    let mut batch = 0;
     for e in events {
-        if let Event::ZoneChange {
-            old, new, from, to, ..
-        } = e
-        {
-            if *to == Zone::Battlefield {
-                entered.insert(*new);
+        match e {
+            Event::BatchBoundary => batch += 1,
+            Event::ZoneChange {
+                old, new, from, to, ..
+            } => {
+                if *to == Zone::Battlefield {
+                    entered.insert(*new);
+                }
+                if *from == Zone::Battlefield && !entered.contains(old) && !left.contains(old) {
+                    left.push(*old);
+                }
+                if *to == Zone::Battlefield || *from == Zone::Battlefield {
+                    first_move.get_or_insert(batch);
+                }
             }
-            if *from == Zone::Battlefield && !entered.contains(old) && !left.contains(old) {
-                left.push(*old);
+            Event::PhasedIn { obj } | Event::PhasedOut { obj } => {
+                if !phasing.iter().any(|(o, ..)| o == obj) {
+                    phasing.push((*obj, batch, matches!(e, Event::PhasedIn { .. })));
+                }
             }
+            _ => {}
         }
     }
-    if entered.is_empty() && left.is_empty() {
-        return None;
+    let first_move = first_move?;
+    // Phased out immediately before the first move (it and what's attached to it now,
+    // which phased in with it), and phased in then.
+    let mut absent: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut present: Vec<ObjectId> = Vec::new();
+    for (o, b, phased_in) in phasing {
+        if b < first_move {
+            continue;
+        }
+        if phased_in {
+            let mut todo = vec![o];
+            while let Some(x) = todo.pop() {
+                if absent.insert(x) {
+                    todo.extend(g.attachments_of(Entity::Object(x)));
+                }
+            }
+        } else {
+            present.push(o);
+        }
     }
     let mut out: Vec<ObjectId> = g
         .permanent_ids()
         .into_iter()
-        .filter(|o| !entered.contains(o))
+        .filter(|o| !entered.contains(o) && !absent.contains(o))
         .collect();
+    for o in present {
+        let ob = g.obj(o);
+        if ob.zone == Zone::Battlefield
+            && ob.phased_out
+            && !entered.contains(&o)
+            && !out.contains(&o)
+            && !left.contains(&o)
+        {
+            out.push(o);
+        }
+    }
     out.extend(left);
     Some(Arc::new(out))
 }
