@@ -2166,6 +2166,14 @@ Work item register-sweep-5 reads every "Remaining", "Left", "Not done", "Found, 
      608.2c: the number read after it ("the life lost this way") is the one from before the instruction, as after an
      `Effect::If` whose condition didn't hold, where none was lost this way. No card: gaps-fixes-5's scan found six
      cards reading the number after an "each player" instruction, none with a number set before it.
+  7. The actions.rs sample's "Not fixed" (its yield row), CR 722.3c ("As a permanent with a prepare spell gains the
+     prepared designation or phases in prepared, its controller creates a copy of that object in exile ... This copy
+     remains in exile for as long as the prepared permanent remains on the battlefield and has the prepared
+     designation.") and 704.5e: a prepared permanent that phased out and back in before state-based actions removed its
+     copy keeps the old copy (`designations::phased_in`) rather than getting a new one. No card: nothing in the pool
+     phases a permanent out and in again without a state-based action check in between (the cards that phase
+     permanents in, Time and Tide, The Pandorica, Oubliette, The Doctor's Childhood Barn, do it in a resolution or a
+     turn-based action of its own).
 - **Reachable, not small** (listed above, "Done by triggers-fixes-2", review): a look-back trigger condition that
   compares a creature with permanents that stayed sees them as they look after the event unless an ability with an
   intervening "if" that can look back keeps their appearance (CR 603.10: "using the existence of those abilities and
