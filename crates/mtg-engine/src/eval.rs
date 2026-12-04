@@ -1767,10 +1767,22 @@ impl Game {
     /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
     /// "if it's no longer in that zone ... the effect uses the object's last known
     /// information".
+    ///
+    /// Without last known information (an event about a card in a hidden zone, such as a
+    /// card an opponent drew), the event's object is read only if it was in a public zone
+    /// as it last existed: a card that was never public isn't looked at.
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
         let found = self.eval_sel(sel, ctx);
         if found.is_empty() && matches!(sel, Sel::TriggerObject) {
-            return self.eval_sel(&Sel::TriggerLki, ctx);
+            let Some(e) = ctx.event.as_ref() else {
+                return found;
+            };
+            return e
+                .lki
+                .or_else(|| e.object.filter(|o| self.obj(*o).zone.is_public()))
+                .map(Entity::Object)
+                .into_iter()
+                .collect();
         }
         found
     }
@@ -1802,7 +1814,7 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
                     as i64
             }),
-            Value::CountSel(s) => self.eval_sel(s, ctx).len() as i64,
+            Value::CountSel(s) => self.info_sel(s, ctx).len() as i64,
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
                 .info_sel_objects(s, ctx)

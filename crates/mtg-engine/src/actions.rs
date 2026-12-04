@@ -472,8 +472,20 @@ impl Game {
     /// Snapshot of the triggered abilities that function right now, with their sources and
     /// controllers, for abilities that look back in time (CR 603.10).
     pub fn lookback_snapshot(&self) -> LookbackSnapshot {
+        let sources = self.current_trigger_sources();
+        // How the permanents look now, for an intervening "if" checked as an ability that
+        // looks back triggers (CR 603.10: "the appearance of objects immediately prior to
+        // the event"); only when there's such a condition to check.
+        let appearance = sources
+            .iter()
+            .any(|(_, _, a)| {
+                matches!(&a.kind, crate::ability::AbilityKind::Triggered(t)
+                    if t.intervening_if.is_some())
+            })
+            .then(|| Arc::new(self.permanents().cloned().collect::<Vec<_>>()));
         LookbackSnapshot {
-            sources: self.current_trigger_sources(),
+            appearance,
+            sources,
             additional_triggers: self
                 .statics
                 .other

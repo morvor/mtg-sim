@@ -168,12 +168,13 @@ impl KeywordRules for Enlist {
                     source: a,
                     controller: ap,
                     ability,
-                    event: EventInfo {
+                    // Stamped with its trigger time (CR 603.12, 611.2b).
+                    event: g.stamped_now(EventInfo {
                         object: Some(a),
                         other: Some(tapped),
                         player: Some(ap),
                         ..Default::default()
-                    },
+                    }),
                     source_lki: None,
                     saved: Some(saved),
                     body: None,

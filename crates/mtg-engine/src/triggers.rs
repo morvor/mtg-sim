@@ -230,6 +230,7 @@ impl Game {
         // are detected for one, those after it in the batch (`Game::batch_ahead`).
         self.batch_ahead = batch_of(&events[batch_start..]);
         self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
+        self.lookback_appearance = appearance_before(&events[batch_start..]);
         for (i, ev) in events.iter().enumerate() {
             if matches!(ev, Event::BatchBoundary) {
                 self.check_batch_triggers(&events[batch_start..i], &born_later);
@@ -237,6 +238,7 @@ impl Game {
                 control_before = control_before_fn(&events[batch_start..]);
                 self.batch_ahead = batch_of(&events[batch_start..]);
                 self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
+                self.lookback_appearance = appearance_before(&events[batch_start..]);
                 // The next batch's objects exist from now on.
                 for e in events[batch_start..]
                     .iter()
@@ -269,6 +271,7 @@ impl Game {
         self.batch_ahead.clear();
         self.check_batch_triggers(&events[batch_start..], &born_later);
         self.lookback_battlefield = None;
+        self.lookback_appearance = None;
         self.fire_once_delayed(once_delayed);
         // Static abilities' conditions can depend on what happened this turn ("as long as
         // you've cast two or more spells this turn"): characteristics must be computed
@@ -300,26 +303,46 @@ impl Game {
         info
     }
 
-    /// The context in which the intervening "if" of an ability is checked as it triggers
-    /// (CR 603.4). For an ability that looks back in time (CR 603.10), the game looks at
-    /// the permanents as they were immediately before the event, and at the event's object
-    /// as it was then: Lifeline's "if another creature is on the battlefield", with every
-    /// creature dying at once, is true as it triggers (its ruling has it check again, and
-    /// do nothing, as it resolves); interpretation
-    /// `lookback-intervening-if-sees-the-board-before`.
-    fn intervening_ctx(&self, ctx: &Ctx, looking_back: bool) -> Ctx {
+    /// Checks the intervening "if" of an ability as it triggers (CR 603.4). For an ability
+    /// that looks back in time (CR 603.10), the game looks at the permanents as they were
+    /// immediately before the event: which permanents there were (those that left in it
+    /// included), how those that stayed looked then (Drizzt Do'Urden's power with a dying
+    /// Elesh Norn, Grand Cenobite still pumping him), and the event's object as it was
+    /// then. Lifeline's "if another creature is on the battlefield", with every creature
+    /// dying at once, is true as it triggers (its ruling has it check again, and do nothing,
+    /// as it resolves); interpretation `lookback-intervening-if-sees-the-board-before`.
+    fn eval_intervening(&mut self, cond: &Condition, ctx: &Ctx, looking_back: bool) -> bool {
+        let Some(before) = self.lookback_battlefield.clone().filter(|_| looking_back) else {
+            return self.eval_cond(cond, ctx);
+        };
         let mut c = ctx.clone();
-        if looking_back {
-            if let Some(before) = &self.lookback_battlefield {
-                c.battlefield_before = Some(before.clone());
-                if let Some(e) = c.event.as_mut() {
-                    if let Some(old) = e.lki {
-                        e.object = Some(old);
-                    }
+        c.battlefield_before = Some(before);
+        if let Some(e) = c.event.as_mut() {
+            if let Some(old) = e.lki {
+                e.object = Some(old);
+            }
+        }
+        // The permanents that stayed are seen as they looked then: their objects are put
+        // back for the check and restored after it (the check only reads the game).
+        let mut swapped: Vec<crate::object::GameObject> = Vec::new();
+        if let Some(app) = self.lookback_appearance.clone() {
+            for o in app.iter() {
+                let i = o.id.0 as usize;
+                if self
+                    .objects
+                    .get(i)
+                    .is_some_and(|now| now.zone == Zone::Battlefield)
+                {
+                    swapped.push(std::mem::replace(&mut self.objects[i], o.clone()));
                 }
             }
         }
-        c
+        let r = self.eval_cond(cond, &c);
+        for o in swapped {
+            let i = o.id.0 as usize;
+            self.objects[i] = o;
+        }
+        r
     }
 
     /// Marks the end of a group of simultaneous events (see [`Event::BatchBoundary`]).
@@ -662,7 +685,7 @@ impl Game {
                                 }
                             ) && looks_back(trigger, ev)
                         });
-                        if !self.eval_cond(c, &self.intervening_ctx(&ctx, looking_back)) {
+                        if !self.eval_intervening(c, &ctx, looking_back) {
                             continue;
                         }
                     }
@@ -970,7 +993,7 @@ impl Game {
                 // CR 603.4: intervening "if" must be true when the event occurs.
                 if let Some(c) = &t.intervening_if {
                     let looking_back = lookback.is_some() && looks_back(&t.trigger, ev);
-                    if !self.eval_cond(c, &self.intervening_ctx(&ctx, looking_back)) {
+                    if !self.eval_intervening(c, &ctx, looking_back) {
                         continue;
                     }
                 }
@@ -3019,6 +3042,20 @@ fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> 
         .collect();
     out.extend(left);
     Some(Arc::new(out))
+}
+
+/// How the permanents looked immediately before the first of `events` (a batch): the
+/// appearance taken by the batch's first zone change that took one (CR 603.10).
+fn appearance_before(events: &[Event]) -> Option<Arc<Vec<crate::object::GameObject>>> {
+    events
+        .iter()
+        .take_while(|e| !matches!(e, Event::BatchBoundary))
+        .find_map(|e| match e {
+            Event::ZoneChange {
+                lookback: Some(lb), ..
+            } => lb.appearance.clone(),
+            _ => None,
+        })
 }
 
 /// "The first time [A] or [one or more B] ... each turn" (`FirstTimeEachTurn(AnyOf(..))`

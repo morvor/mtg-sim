@@ -718,6 +718,11 @@ pub struct Game {
     /// Abilities that look back in time check their intervening "if" against them as they
     /// trigger (CR 603.10, 603.4; `lookback-intervening-if-sees-the-board-before`).
     pub lookback_battlefield: Option<std::sync::Arc<Vec<ObjectId>>>,
+    /// With `lookback_battlefield`: the permanents as they looked immediately before the
+    /// batch (`LookbackSnapshot::appearance` of its first event that has one). The
+    /// trigger-time check of an intervening "if" of an ability that looks back sees those
+    /// that stayed as they were then (CR 603.10; `Game::eval_intervening`).
+    pub lookback_appearance: Option<std::sync::Arc<Vec<crate::object::GameObject>>>,
     /// The events of the latest turns before this one, for "last turn", "during your last
     /// turn" and "since your last turn" (see `history_query.rs`).
     pub past_turns: Vec<crate::history_query::PastTurn>,
@@ -991,6 +996,7 @@ impl Game {
             turn_events: vec![],
             batch_ahead: Default::default(),
             lookback_battlefield: None,
+            lookback_appearance: None,
             past_turns: vec![],
             turn_start: Default::default(),
             game_events: vec![],

@@ -113,6 +113,12 @@ pub struct LookbackSnapshot {
     /// `ActiveStatics::continuous_affected`).
     #[serde(skip)]
     pub static_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
+    /// The permanents as they were (characteristics and status), for the trigger-time
+    /// check of an intervening "if" of an ability that looks back in time ("the appearance
+    /// of objects immediately prior to the event", CR 603.10, 603.4). Taken only when a
+    /// triggered ability with an intervening "if" functions.
+    #[serde(skip)]
+    pub appearance: Option<std::sync::Arc<Vec<crate::object::GameObject>>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

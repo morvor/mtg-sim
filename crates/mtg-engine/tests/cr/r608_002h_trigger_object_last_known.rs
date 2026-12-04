@@ -72,3 +72,69 @@ fn narci_reads_the_mana_value_of_a_stolen_saga_returned_to_its_owners_hand() {
     let t = narci_with_saga_moved(P1, Zone::Hand(P1));
     assert_eq!((t.life(P0), t.life(P1)), (23, 17), "{}", t.dump_log());
 }
+
+/// A context whose trigger event was about `obj` (with `lki` as its last known
+/// information), as an ability that triggered on it resolves.
+fn event_ctx(obj: ObjectId, lki: Option<ObjectId>) -> eval::Ctx {
+    let mut c = eval::Ctx::new(None, P0);
+    c.event = Some(object::EventInfo {
+        object: Some(obj),
+        lki,
+        ..Default::default()
+    });
+    c
+}
+
+#[test]
+fn aggregates_over_the_trigger_object_use_its_last_known_information() {
+    cr!("608.2h", "400.7");
+    // Grizzly Bears (a 2/2 creature with mana value 2) is put into its owner's library,
+    // hidden from the ability's controller: "the number of card types among it", "the
+    // greatest mana value among it" and "the number of those objects" read the Bears as
+    // they last existed on the battlefield, as power and mana value do.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let card = t
+        .g
+        .move_object(bears, Zone::Library(P0), events::MoveCause::Effect, Some(P0))
+        .unwrap();
+    t.g.flush_events();
+    // The event's object is the card in the library; its last known information is the
+    // permanent.
+    let ctx = event_ctx(card, Some(bears));
+    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 2);
+    let v = |t: &TestGame, v: Value| t.g.eval_value(&v, &ctx);
+    assert_eq!(
+        v(&t, Value::DistinctAmong(Among::CardTypes, Box::new(Sel::TriggerObject))),
+        1
+    );
+    assert_eq!(
+        v(
+            &t,
+            Value::Extreme(
+                Box::new(Value::ManaValueOf(Box::new(Sel::Var(vars::TESTED)))),
+                Box::new(Sel::TriggerObject),
+                true
+            )
+        ),
+        2
+    );
+    assert_eq!(v(&t, Value::CountSel(Box::new(Sel::TriggerObject))), 1);
+}
+
+#[test]
+fn a_card_that_was_never_public_isnt_read() {
+    cr!("608.2h", "400.2");
+    // An event about a card in P1's hand (it was drawn there: never public, no last known
+    // information): an ability P0 controls can't find it, and doesn't read it either.
+    let mut t = TestGame::new(2);
+    let card = t.hand(P1, "Grizzly Bears");
+    let ctx = event_ctx(card, None);
+    assert!(t.g.info_sel(&Sel::TriggerObject, &ctx).is_empty());
+    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 0);
+    assert_eq!(t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx), 0);
+    // Its controller (P1's own ability) sees it.
+    let mut own = ctx.clone();
+    own.controller = P1;
+    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &own), 2);
+}
