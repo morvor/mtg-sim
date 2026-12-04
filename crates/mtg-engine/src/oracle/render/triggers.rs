@@ -1016,8 +1016,6 @@ impl Renderer<'_> {
                         "{alt:{opt:the} end of combat on your turn|the beginning of your end of combat step}"
                             .into()
                     }
-                    (TriggerStep::Turn, PlayerRel::You) => "the beginning of your turn".into(),
-                    (TriggerStep::Turn, PlayerRel::Any) => "the beginning of each turn".into(),
                     (_, PlayerRel::You) => format!("the beginning of your {s}"),
                     // "At the beginning of each player's first main phase".
                     (_, PlayerRel::Any) if s.contains("main phase") => {

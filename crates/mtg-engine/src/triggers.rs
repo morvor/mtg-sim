@@ -12,11 +12,6 @@ use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// Whether an ability is a keyword whose rules include a triggered ability.
-pub fn keyword_has_trigger(a: &AbilityDef) -> bool {
-    matches!(&a.kind, AbilityKind::Keyword(_))
-}
-
 /// Extra keys used in [`GameObject::triggers_this_turn`] besides plain ability uids
 /// (ability uids are small counters, so the high bits are free).
 pub mod turn_keys {
@@ -94,9 +89,6 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
         // CR 603.10a: sacrificing a permanent.
         // They're matched against the zone change itself (see `trigger_matches`), so the
         // sacrificed permanent's own "when you sacrifice ~" ability triggers.
-        (TriggerCond::Sacrificed(_) | TriggerCond::YouSacrifice(_), Event::Sacrificed { .. }) => {
-            true
-        }
         (
             TriggerCond::Sacrificed(_) | TriggerCond::YouSacrifice(_),
             Event::ZoneChange {
@@ -237,12 +229,14 @@ impl Game {
         // The events of the current batch that haven't been processed yet: while triggers
         // are detected for one, those after it in the batch (`Game::batch_ahead`).
         self.batch_ahead = batch_of(&events[batch_start..]);
+        self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
         for (i, ev) in events.iter().enumerate() {
             if matches!(ev, Event::BatchBoundary) {
                 self.check_batch_triggers(&events[batch_start..i], &born_later);
                 batch_start = i + 1;
                 control_before = control_before_fn(&events[batch_start..]);
                 self.batch_ahead = batch_of(&events[batch_start..]);
+                self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
                 // The next batch's objects exist from now on.
                 for e in events[batch_start..]
                     .iter()
@@ -274,6 +268,7 @@ impl Game {
         }
         self.batch_ahead.clear();
         self.check_batch_triggers(&events[batch_start..], &born_later);
+        self.lookback_battlefield = None;
         self.fire_once_delayed(once_delayed);
         // Static abilities' conditions can depend on what happened this turn ("as long as
         // you've cast two or more spells this turn"): characteristics must be computed
@@ -294,6 +289,37 @@ impl Game {
     fn seen_as_triggered(&self, mut info: EventInfo) -> EventInfo {
         info.turn_events_seen = Some(self.turn_events.len() + self.batch_ahead.len());
         info
+    }
+
+    /// The information of an ability that triggers now, outside the detection of an event
+    /// (a state trigger, CR 603.8; a reflexive trigger, CR 603.12), stamped with this
+    /// moment: every event of this turn so far, those not yet checked for triggers
+    /// included. Its "for as long as" period starts then (CR 611.2b; GI22).
+    pub(crate) fn stamped_now(&self, mut info: EventInfo) -> EventInfo {
+        info.turn_events_seen = Some(crate::duration_windows::now(self).pos as usize);
+        info
+    }
+
+    /// The context in which the intervening "if" of an ability is checked as it triggers
+    /// (CR 603.4). For an ability that looks back in time (CR 603.10), the game looks at
+    /// the permanents as they were immediately before the event, and at the event's object
+    /// as it was then: Lifeline's "if another creature is on the battlefield", with every
+    /// creature dying at once, is true as it triggers (its ruling has it check again, and
+    /// do nothing, as it resolves); interpretation
+    /// `lookback-intervening-if-sees-the-board-before`.
+    fn intervening_ctx(&self, ctx: &Ctx, looking_back: bool) -> Ctx {
+        let mut c = ctx.clone();
+        if looking_back {
+            if let Some(before) = &self.lookback_battlefield {
+                c.battlefield_before = Some(before.clone());
+                if let Some(e) = c.event.as_mut() {
+                    if let Some(old) = e.lki {
+                        e.object = Some(old);
+                    }
+                }
+            }
+        }
+        c
     }
 
     /// Marks the end of a group of simultaneous events (see [`Event::BatchBoundary`]).
@@ -324,18 +350,9 @@ impl Game {
             return;
         }
         // The initiative's "whenever one or more creatures a player controls deal combat
-        // damage to the player who has the initiative" (CR 726.2).
-        if entering_off.iter().any(|x| *x) {
-            let kept: Vec<Event> = batch
-                .iter()
-                .zip(&entering_off)
-                .filter(|(_, off)| !**off)
-                .map(|(e, _)| e.clone())
-                .collect();
-            crate::monarch_initiative::detect_batch(self, &kept);
-        } else {
-            crate::monarch_initiative::detect_batch(self, batch);
-        }
+        // damage to the player who has the initiative" (CR 726.2). (It reads only combat
+        // damage, which a permanent's entering triggering nothing doesn't affect.)
+        crate::monarch_initiative::detect_batch(self, batch);
         let mut sources = self.current_trigger_sources();
         sources.retain(|(id, _, _)| !born_later.contains(id));
         // Leaves-the-battlefield look back in time (CR 603.10a): the abilities that existed
@@ -368,19 +385,37 @@ impl Game {
                 continue;
             };
             // A condition on a whole batch ("whenever ~ is dealt 3 or more damage": the
-            // damage dealt to it at once, in total) is checked with the batch's totals.
+            // damage dealt to it at once, in total) is checked with the batch's totals. (So
+            // is the qualifier of "the first time [A] or [one or more B] each turn during
+            // your turn", whose events are detected only here, as the batch's.)
             let (batched, batch_cond) = match &t.trigger {
                 TriggerCond::Where { trigger, cond }
-                    if matches!(**trigger, TriggerCond::Batched { .. }) =>
+                    if matches!(**trigger, TriggerCond::Batched { .. })
+                        || first_time_over_batched(trigger).is_some() =>
                 {
                     (&**trigger, Some(cond))
                 }
                 other => (other, None),
             };
             // A batched alternative: its events and its condition on the whole batch.
-            type Alternative<'a> = (&'a Box<TriggerCond>, &'a BatchPer, Option<&'a Condition>);
+            // (With its position among the trigger's alternatives, recorded in the event
+            // information, `EventInfo::alternative`.)
+            type Alternative<'a> = (
+                &'a Box<TriggerCond>,
+                &'a BatchPer,
+                Option<&'a Condition>,
+                Option<u8>,
+            );
+            let first_time_any = first_time_over_batched(batched);
             let alternatives: Vec<Alternative<'_>> = match batched {
-                TriggerCond::Batched { trigger, per } => vec![(trigger, per, batch_cond)],
+                TriggerCond::Batched { trigger, per } => vec![(trigger, per, batch_cond, None)],
+                // "The first time [A] or [one or more B] ... each turn" (GI13): one trigger
+                // event with alternatives, the first batch this turn with an event matching
+                // any of them (see `first_time_over_batched`).
+                TriggerCond::FirstTimeEachTurn(_) => match &first_time_any {
+                    Some((trigger, per)) => vec![(trigger, per, batch_cond, None)],
+                    None => continue,
+                },
                 // Batched alternatives of a trigger with several conditions: "when enchanted
                 // creature becomes tapped or is dealt damage" (the other alternatives
                 // trigger per event), "whenever one or more other permanents phase out
@@ -395,17 +430,23 @@ impl Game {
                     // (An alternative may have a condition on its whole batch: "attacks
                     // or is dealt 3 or more damage".)
                     v.iter()
-                        .filter_map(|c| match c {
-                            TriggerCond::Batched { trigger, per } => Some((trigger, per, None)),
-                            TriggerCond::Where { trigger, cond } => match &**trigger {
+                        .enumerate()
+                        .filter_map(|(i, c)| {
+                            let i = u8::try_from(i).ok();
+                            match c {
                                 TriggerCond::Batched { trigger, per } => {
-                                    Some((trigger, per, Some(cond)))
+                                    Some((trigger, per, None, i))
                                 }
+                                TriggerCond::Where { trigger, cond } => match &**trigger {
+                                    TriggerCond::Batched { trigger, per } => {
+                                        Some((trigger, per, Some(cond), i))
+                                    }
+                                    _ => None,
+                                },
                                 _ => None,
-                            },
-                            _ => None,
+                            }
                         })
-                        .filter(|(t, _, _)| {
+                        .filter(|(t, _, _, _)| {
                             batch
                                 .iter()
                                 .any(|ev| !self.trigger_matches_ctx(t, &probe, ev).is_empty())
@@ -414,7 +455,7 @@ impl Game {
                 }
                 _ => continue,
             };
-            for (trigger, per, batch_cond) in alternatives {
+            for (trigger, per, batch_cond, alternative) in alternatives {
                 // "… for the first time each turn": the first batch this turn with a matching
                 // event (its events are matched without the qualifier, see below).
                 let (trigger, first_time) = match &**trigger {
@@ -547,6 +588,14 @@ impl Game {
                         break;
                     }
                     let mut info = g[0].clone();
+                    // Which alternative matched: the batched alternative's position, or
+                    // (one batched event with alternatives, "one or more creatures fight or
+                    // become blocked") the one all of the group's events matched, if any.
+                    if alternative.is_some() {
+                        info.alternative = alternative;
+                    } else if g.iter().any(|i| i.alternative != info.alternative) {
+                        info.alternative = None;
+                    }
                     // "One or more creatures an opponent controls ..., that opponent ...": the
                     // opponent the group is for, whose creatures they were as it triggered
                     // (`that-opponent-fixed-as-it-triggers`).
@@ -604,7 +653,16 @@ impl Game {
                         continue;
                     }
                     if let Some(c) = &t.intervening_if {
-                        if !self.eval_cond(c, &ctx) {
+                        let looking_back = batch.iter().any(|ev| {
+                            matches!(
+                                ev,
+                                Event::ZoneChange {
+                                    lookback: Some(_),
+                                    ..
+                                }
+                            ) && looks_back(trigger, ev)
+                        });
+                        if !self.eval_cond(c, &self.intervening_ctx(&ctx, looking_back)) {
                             continue;
                         }
                     }
@@ -743,12 +801,6 @@ impl Game {
             }
         }
         out
-    }
-
-    /// Detects triggered abilities for one event (CR 603.2).
-    pub fn check_triggers(&mut self, ev: &Event) {
-        let once = self.detect_triggers(ev, &[], &BTreeSet::new(), &BTreeMap::new());
-        self.fire_once_delayed(once);
     }
 
     /// Detects triggered abilities for one event, putting them in the pending list.
@@ -917,7 +969,8 @@ impl Game {
                 ctx.event = Some(info.clone());
                 // CR 603.4: intervening "if" must be true when the event occurs.
                 if let Some(c) = &t.intervening_if {
-                    if !self.eval_cond(c, &ctx) {
+                    let looking_back = lookback.is_some() && looks_back(&t.trigger, ev);
+                    if !self.eval_cond(c, &self.intervening_ctx(&ctx, looking_back)) {
                         continue;
                     }
                 }
@@ -1076,6 +1129,11 @@ impl Game {
                 }
             }
             for info in infos {
+                // Stamped with the events that have happened as it triggers, as other
+                // triggered abilities are (`first-time-is-about-the-trigger-event`): a
+                // one-shot delayed trigger is put among the pending ones only after the
+                // whole flush (`fire_once_delayed`), when later events are recorded too.
+                let info = self.seen_as_triggered(info);
                 if d.once {
                     // CR 801.7: an event outside its controller's range of influence
                     // doesn't trigger it; it waits for the next one.
@@ -1104,6 +1162,11 @@ impl Game {
     }
 
     pub(crate) fn delayed_pending(&self, d: &DelayedTrigger, info: EventInfo) -> PendingTrigger {
+        // (Batched delayed triggers, `delayed_batches`, trigger as their batch is checked.)
+        let info = match info.turn_events_seen {
+            Some(_) => info,
+            None => self.seen_as_triggered(info),
+        };
         let body = match d.performer {
             Some(p) => crate::resolve::performed_by(d.body.clone(), p),
             None => d.body.clone(),
@@ -1763,11 +1826,10 @@ impl Game {
                 }
             }
             (TriggerCond::BeginningOf { step, whose }, Event::StepBegan { step: s, active }) => {
-                let matches_step = s.trigger_step() == *step
-                    // "At the beginning of combat damage step" triggers for each damage step.
-                    && !(*s == Step::FirstStrikeDamage && *step != TriggerStep::CombatDamage);
-                // "At the beginning of your precombat main phase" only for the first main phase.
-                let main_ok = !(*step == TriggerStep::PrecombatMain && self.turn.main_phases > 1);
+                // (Both combat damage steps are combat damage steps; only the first main
+                // phase is a precombat main phase, CR 505.1a: an added main phase is a
+                // `Step::PostcombatMain`.)
+                let matches_step = s.trigger_step() == *step;
                 // With shared team turns, it's the step of each player on the active team
                 // ("your upkeep" for a teammate too, CR 805.4d).
                 let whose_step = if self.uses_shared_team_turns() {
@@ -1778,27 +1840,11 @@ impl Game {
                     Some(*active).filter(|p| self.player_rel_matches(*whose, *p, &ctx))
                 };
                 match whose_step {
-                    Some(p) if matches_step && main_ok => one(EventInfo {
+                    Some(p) if matches_step => one(EventInfo {
                         player: Some(p),
                         ..Default::default()
                     }),
                     _ => none(),
-                }
-            }
-            (
-                TriggerCond::BeginningOf {
-                    step: TriggerStep::Turn,
-                    whose,
-                },
-                Event::TurnBegan { active, .. },
-            ) => {
-                if self.player_rel_matches(*whose, *active, &ctx) {
-                    one(EventInfo {
-                        player: Some(*active),
-                        ..Default::default()
-                    })
-                } else {
-                    none()
                 }
             }
             (TriggerCond::Draws { who }, Event::Drew { player, card, nth }) => {
@@ -2405,7 +2451,7 @@ impl Game {
                 let StackKind::Triggered { ability: a, .. } = &si.kind else {
                     return none();
                 };
-                let AbilityKind::Triggered(t) = &a.kind else {
+                let AbilityKind::Triggered(_) = &a.kind else {
                     return none();
                 };
                 let info = si.event.clone().unwrap_or_default();
@@ -2427,14 +2473,8 @@ impl Game {
                         .lki
                         .or(info.object)
                         .is_some_and(|o| self.matches(o, f, &ctx)),
-                    (
-                        TriggerCond::EntersBattlefield(_)
-                        | TriggerCond::LeavesBattlefield(_)
-                        | TriggerCond::Dies(_)
-                        | TriggerCond::Attacks(_),
-                        _,
-                    ) => false,
-                    (c, _) => std::mem::discriminant(c) == std::mem::discriminant(&t.trigger),
+                    // (Every compiled cause is one of those.)
+                    _ => false,
                 };
                 if cause_ok && self.matches(*s, source, &ctx) {
                     one(EventInfo {
@@ -2449,10 +2489,16 @@ impl Game {
             }
             (TriggerCond::AnyOf(conds), ev) => {
                 // CR 603.2c: one event triggers the ability only once.
-                for c in conds {
+                for (i, c) in conds.iter().enumerate() {
                     let v = self.trigger_matches_ctx(c, base, ev);
                     if !v.is_empty() {
-                        return v;
+                        return v
+                            .into_iter()
+                            .map(|info| EventInfo {
+                                alternative: u8::try_from(i).ok(),
+                                ..info
+                            })
+                            .collect();
                     }
                 }
                 none()
@@ -2466,6 +2512,11 @@ impl Game {
                     self.eval_cond(cond, &c)
                 })
                 .collect(),
+            // "The first time [A] or [one or more B] ... each turn" is detected per batch
+            // of simultaneous events, as a whole (`first_time_over_batched`).
+            (TriggerCond::FirstTimeEachTurn(_), _) if first_time_over_batched(cond).is_some() => {
+                none()
+            }
             (TriggerCond::FirstTimeEachTurn(inner), ev) => {
                 let v = self.trigger_matches_ctx(inner, base, ev);
                 if v.is_empty() {
@@ -2672,7 +2723,9 @@ impl Game {
                     source: src,
                     controller: ctl,
                     ability: a.clone(),
-                    event: EventInfo::default(),
+                    // Its trigger time (CR 603.8): the period of its "for as long as"
+                    // durations starts then (CR 611.2b; `duration_windows::start`).
+                    event: self.stamped_now(EventInfo::default()),
                     source_lki: Some(Box::new(self.obj(src).chars.clone())),
                     saved: None,
                     body: None,
@@ -2723,10 +2776,10 @@ impl Game {
                     source: src,
                     controller: ctl,
                     ability: a.clone(),
-                    event: EventInfo {
+                    event: self.stamped_now(EventInfo {
                         object: Some(o),
                         ..Default::default()
-                    },
+                    }),
                     source_lki: Some(Box::new(self.obj(src).chars.clone())),
                     saved: None,
                     body: None,
@@ -2932,6 +2985,83 @@ impl Game {
         self.exec(&body.effect, &mut ctx);
         crate::structure::record(&t.ability, &self.obj(t.source).chars.name, "resolved");
     }
+}
+
+/// The permanents immediately before the first of `events` (a batch and those after it in
+/// the same flush), when any of them moved a permanent onto or off the battlefield: the
+/// permanents now, less those that entered, plus those that left, under their old ids (as
+/// they last existed, CR 603.10). `None` when the battlefield is the same. (Only which
+/// permanents there were: those that stayed are seen as they are now, and phasing isn't
+/// undone.)
+fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> {
+    let mut entered: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut left: Vec<ObjectId> = Vec::new();
+    for e in events {
+        if let Event::ZoneChange {
+            old, new, from, to, ..
+        } = e
+        {
+            if *to == Zone::Battlefield {
+                entered.insert(*new);
+            }
+            if *from == Zone::Battlefield && !entered.contains(old) && !left.contains(old) {
+                left.push(*old);
+            }
+        }
+    }
+    if entered.is_empty() && left.is_empty() {
+        return None;
+    }
+    let mut out: Vec<ObjectId> = g
+        .permanent_ids()
+        .into_iter()
+        .filter(|o| !entered.contains(o))
+        .collect();
+    out.extend(left);
+    Some(Arc::new(out))
+}
+
+/// "The first time [A] or [one or more B] ... each turn" (`FirstTimeEachTurn(AnyOf(..))`
+/// with a "one or more" alternative): the first time either happens is one trigger event
+/// (it can't be split into "the first A" and "the first B", which could each trigger it
+/// once a turn). It's detected per batch of simultaneous events, as one batched condition
+/// over the alternatives with their "one or more" removed, grouped as the batched
+/// alternative groups its events (CR 603.2c): the returned condition, still marked "for
+/// the first time each turn", and that grouping. `None` for any other condition, or when
+/// a batched alternative has a condition on its whole batch.
+fn first_time_over_batched(c: &TriggerCond) -> Option<(Box<TriggerCond>, BatchPer)> {
+    let TriggerCond::FirstTimeEachTurn(inner) = c else {
+        return None;
+    };
+    let TriggerCond::AnyOf(v) = &**inner else {
+        return None;
+    };
+    let mut per: Option<BatchPer> = None;
+    let mut alts: Vec<TriggerCond> = Vec::new();
+    for a in v {
+        match a {
+            TriggerCond::Batched { trigger, per: p } => {
+                if per.is_some_and(|q| q != *p) {
+                    return None;
+                }
+                per = Some(*p);
+                alts.push((**trigger).clone());
+            }
+            TriggerCond::Where { trigger, .. }
+                if matches!(**trigger, TriggerCond::Batched { .. }) =>
+            {
+                return None;
+            }
+            other => alts.push(other.clone()),
+        }
+    }
+    let per = per?;
+    Some((
+        Box::new(TriggerCond::FirstTimeEachTurn(Box::new(
+            TriggerCond::AnyOf(alts),
+        ))),
+        per,
+    ))
 }
 
 /// The events of the batch of simultaneous events that `events` starts with (up to the

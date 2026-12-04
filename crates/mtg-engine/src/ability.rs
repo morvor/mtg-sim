@@ -2725,12 +2725,12 @@ pub enum Modification {
     /// changes.
     ColorWordsToChosen,
     /// A copy exception: "except it doesn't copy that creature's color" (CR 707.9b, 707.9c):
-    /// the object keeps the color its copiable values have as the copy effect is created
-    /// (as it enters, or as it becomes a copy). Replaced by a [`SetColors`] of that color
-    /// as the effect is created (`EnterCopyExceptions`, `copy::become_copy`); on its own
-    /// it changes nothing.
-    ///
-    /// [`SetColors`]: Modification::SetColors
+    /// the object retains the color it has without the copy effect, its own as modified by
+    /// the copy effects applied before it in layer 1a (CR 613.2a, 613.7), worked out again
+    /// whenever its characteristics are (`Game::apply_copy_values`), so an earlier copy
+    /// effect that ends stops coloring it. The copied object's color-defining abilities and
+    /// color indicator aren't copied (CR 707.9d). On its own (outside a copy effect's
+    /// exceptions) it changes nothing.
     KeepsOwnColor,
 }
 
@@ -5153,8 +5153,6 @@ pub enum TriggerStep {
     PostcombatMain,
     End,
     Cleanup,
-    /// "At the beginning of each turn".
-    Turn,
 }
 
 /// Instructions performed as a spell or ability resolves.

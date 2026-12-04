@@ -68,7 +68,12 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     let wake = t.battlefield(P0, "Luminous Wake");
     assert!(t.g.attach(wake, Entity::Object(bear)));
     // With an alternative under a qualifier: "for the first time each turn".
-    p0_aura(&mut t, "attacks or blocks for the first time each turn", 1, bear);
+    p0_aura(
+        &mut t,
+        "attacks or blocks for the first time each turn",
+        1,
+        bear,
+    );
     // Blocking a creature of P2's that attacks P1.
     let attacker = bear_of(&mut t, P2);
     t.set_step(P2, Step::BeginningOfCombat);
@@ -82,7 +87,12 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     let bear = bear_of(&mut t, P1);
     let wake = t.battlefield(P0, "Luminous Wake");
     assert!(t.g.attach(wake, Entity::Object(bear)));
-    p0_aura(&mut t, "attacks or blocks for the first time each turn", 1, bear);
+    p0_aura(
+        &mut t,
+        "attacks or blocks for the first time each turn",
+        1,
+        bear,
+    );
     t.set_step(P1, Step::BeginningOfCombat);
     declare(&mut t, &[(bear, Entity::Player(P2))]);
     go_to(&mut t, Step::DeclareAttackers);
@@ -106,7 +116,12 @@ fn a_qualifier_naming_the_blocking_creatures_keeps_them_in_the_event() {
     let mut t = ranged(5, 1);
     let bear = bear_of(&mut t, P1);
     let blocker = bear_of(&mut t, P2);
-    p0_aura(&mut t, "blocks or becomes blocked by one or more creatures", 1, bear);
+    p0_aura(
+        &mut t,
+        "blocks or becomes blocked by one or more creatures",
+        1,
+        bear,
+    );
     p0_aura(&mut t, "becomes blocked", 2, bear);
     t.set_step(P1, Step::BeginningOfCombat);
     declare(&mut t, &[(bear, Entity::Player(P2))]);
@@ -171,6 +186,51 @@ fn is_dealt_damage_ignores_a_source_out_of_range() {
     t.resolve_all();
     assert_eq!(t.obj_now(giant).damage, 2);
     assert_eq!(t.life(P1), 18, "{}", t.dump_log());
+}
+
+#[test]
+fn an_attack_matching_an_alternative_of_another_kind_ignores_the_defending_player() {
+    cr!("801.7", "508.3a", "603.2");
+    interp!("range-combat-trigger-events");
+    interp!("range-combat-conditions-combined");
+    // GI15 / M4: "Whenever enchanted creature attacks or becomes untapped" on P1's
+    // creature, which attacks P2 (out of P0's range). The event matched "attacks", which
+    // names the creature alone, whatever the other alternative is: P0 gains 1 life.
+    let mut t = ranged(5, 1);
+    let bear = bear(&mut t, P1);
+    p0_aura(&mut t, "attacks or becomes untapped", 1, bear);
+    t.set_step(P1, Step::BeginningOfCombat);
+    declare(&mut t, &[(bear, Entity::Player(P2))]);
+    go_to(&mut t, Step::DeclareAttackers);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+}
+
+#[test]
+fn an_alternative_that_matched_decides_the_parties_cryoshatter() {
+    cr!("801.7", "120.1", "510.2", "603.2");
+    interp!("range-damage-received-events");
+    supported("Cryoshatter");
+    ruling!(
+        "Cryoshatter",
+        "When the enchanted creature becomes tapped or is dealt damage, Cryoshatter’s last ability triggers."
+    );
+    // P0's Cryoshatter ("When enchanted creature becomes tapped or is dealt damage,
+    // destroy it.") on P1's Hill Giant, which blocks a creature of P2's (out of P0's range)
+    // attacking P1. The event matched "is dealt damage", whose source isn't part of it,
+    // whatever the other alternative ("becomes tapped") is: the ability triggers.
+    let mut t = ranged(5, 1);
+    let giant = t.battlefield(P1, "Hill Giant");
+    let shatter = t.battlefield(P0, "Cryoshatter");
+    assert!(t.g.attach(shatter, Entity::Object(giant)));
+    t.g.recompute();
+    let attacker = bear_of(&mut t, P2);
+    t.set_step(P2, Step::BeginningOfCombat);
+    declare(&mut t, &[(attacker, Entity::Player(P1))]);
+    block(&mut t, P1, &[(giant, attacker)]);
+    go_to(&mut t, Step::CombatDamage);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Hill Giant"), "{}", t.dump_log());
 }
 
 #[test]

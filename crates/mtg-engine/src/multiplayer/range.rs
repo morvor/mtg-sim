@@ -277,7 +277,7 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
     // (interpretation `range-combat-trigger-events`), nor for the other conditions
     // [`names_only_its_object`] accepts.
     if let crate::ability::AbilityKind::Triggered(ta) = &t.ability.kind {
-        if names_only_its_object(&ta.trigger) {
+        if names_only_its_object(&ta.trigger, t.event.alternative) {
             let mut ev = t.event.clone();
             ev.player = None;
             ev.other = None;
@@ -296,9 +296,13 @@ pub fn trigger_in_range(g: &Game, t: &PendingTrigger) -> bool {
 /// `range-combat-conditions-combined`); a permanent being dealt damage, whose source isn't
 /// part of the event (`range-damage-received-events`). A qualifier with any other
 /// condition ("blocks or becomes blocked by one or more creatures", "attacks a player and
-/// isn't blocked") may name another party, which then stays part of the event.
-fn names_only_its_object(t: &crate::ability::TriggerCond) -> bool {
+/// isn't blocked") may name another party, which then stays part of the event. Of
+/// alternatives ("becomes tapped or is dealt damage"), the one the event matched
+/// (`alternative`, `EventInfo::alternative`) decides; with none recorded, every one must
+/// name only its object.
+fn names_only_its_object(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> bool {
     use crate::ability::{Condition, TriggerCond as T};
+    let names_only = |t: &T| names_only_its_object(t, alternative);
     match t {
         T::Attacks(_)
         | T::Blocks(_)
@@ -307,17 +311,20 @@ fn names_only_its_object(t: &crate::ability::TriggerCond) -> bool {
         | T::AttacksUnblocked(_)
         | T::AttacksAlone(_)
         | T::IsDealtDamage { .. } => true,
-        T::AnyOf(v) => !v.is_empty() && v.iter().all(names_only_its_object),
+        // (The outermost list's index: a list inside an alternative needs every one.)
+        T::AnyOf(v) => match alternative.and_then(|i| v.get(i as usize)) {
+            Some(matched) => names_only_its_object(matched, None),
+            None => !v.is_empty() && v.iter().all(|c| names_only_its_object(c, None)),
+        },
         T::Batched { trigger, .. }
         | T::FirstTimeEachTurn(trigger)
         | T::ThisTurn(trigger)
         | T::UntilYourNextTurn(trigger)
         | T::ThisCombat(trigger)
         | T::ForAsLongAs(trigger, _)
-        | T::Noncombat(trigger) => names_only_its_object(trigger),
+        | T::Noncombat(trigger) => names_only(trigger),
         T::Where { trigger, cond } => {
-            matches!(cond, Condition::YourTurn | Condition::NotYourTurn)
-                && names_only_its_object(trigger)
+            matches!(cond, Condition::YourTurn | Condition::NotYourTurn) && names_only(trigger)
         }
         _ => false,
     }

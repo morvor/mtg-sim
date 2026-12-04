@@ -102,9 +102,10 @@ pub fn put_face_down_entering(
         by: Some(p),
         etb: EtbInfo {
             controller: Some(p),
-            // Enters with the plain face-down characteristics (CR 708.3); its kind is
-            // recorded right after.
+            // Enters with the face-down characteristics of the way it's put there
+            // (CR 708.3; a cloaked permanent has ward {2}, 701.58a).
             face_down: Some(KeywordKind::Morph),
+            face_down_way: Some(SmolStr::new(kind)),
             tapped,
             ..Default::default()
         },

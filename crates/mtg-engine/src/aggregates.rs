@@ -22,7 +22,7 @@ fn combine(op: AggOp, vals: impl Iterator<Item = i64>) -> i64 {
 
 /// [`Value::Aggregate`].
 pub fn aggregate(g: &Game, op: AggOp, stat: &Stat, sel: &Sel, ctx: &Ctx) -> i64 {
-    let objs = g.eval_sel_objects(sel, ctx);
+    let objs = g.info_sel_objects(sel, ctx);
     let of = |id: ObjectId| -> i64 {
         let o = g.obj(id);
         match stat {
