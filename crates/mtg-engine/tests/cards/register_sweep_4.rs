@@ -197,10 +197,6 @@ fn vesuvan_doppelganger_keeps_the_color_it_had_as_it_became_a_copy() {
         "Vesuvan Doppelganger",
         "copies the mana cost of the creature it's copying but doesn't copy its color"
     );
-    ruling!(
-        "Cytoshape",
-        "Only the creature that’s becoming a copy is targeted. The creature that it will copy isn’t chosen until Cytoshape resolves."
-    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");

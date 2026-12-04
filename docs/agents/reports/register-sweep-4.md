@@ -308,9 +308,9 @@ Every row's note was read; each row's item is above, and these passages are only
 as "D1–D5 → fixed" does): 1 registered, 23 cited, 33 fixed (3 here, Part 1's; 30 by the items themselves
 or by later items), 11 on a fix list already (gaps: triggers-fixes' brief, gaps-fixes-5's brief), 53 not
 a difference; 121 outcomes, besides the 5 deciders set (Part 1, item 1). By source: Part 1 4 (3 fixed,
-1 cited); docs/agents/items 40 (1 registered, 10 cited, 7 fixed, 22 none); docs/agents/reports 4;
-docs/MUTATION.md 27 (2 cited, 8 fixed, 3 gaps, 14 none); docs/agents/engine-gaps.md 36 (8 cited, 12
-fixed, 8 gaps, 8 none); docs/agents/yield.tsv 10. The register had 274 entries (53 provisional) at this
+1 cited); docs/agents/items 40 (1 registered, 10 cited, 7 fixed, 22 none); docs/agents/reports 4 (1
+cited, 1 fixed, 2 none); docs/MUTATION.md 27 (2 cited, 8 fixed, 3 gaps, 14 none); docs/agents/engine-gaps.md
+36 (8 cited, 12 fixed, 8 gaps, 8 none); docs/agents/yield.tsv 10 (1 cited, 2 fixed, 7 none). The register had 274 entries (53 provisional) at this
 item's base and has 275 (54 provisional) now.
 
 **New register entry** (provisional, the engine's existing behavior; in full below):
