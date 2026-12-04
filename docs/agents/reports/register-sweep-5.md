@@ -20,7 +20,9 @@ cdd015a7 51ecd499` (this item's base) on the five sources the brief names, this 
   removed: the list is empty);
 - docs/agents/reports: register-sweep-4.md (+546), that item's own report, left out as register-sweep-4
   left out register-sweep-3's (the brief: register-sweep-4 "swept up to Dec 3 04:48 plus its own"); its
-  "Remaining" was read, and Part 1 follows it up (GI16 L3 registered by gaps-fixes-5, `each-player-shared-damage-counted-once`; the triggers.rs list done by triggers-fixes and triggers-fixes-2; M1–M3 and M5 below);
+  "Remaining" was read, and Part 1 follows it up (GI16 L3 registered by gaps-fixes-5,
+  `each-player-shared-damage-counted-once`; the triggers.rs list done by triggers-fixes and triggers-fixes-2;
+  M1–M3 and M5 below);
 - docs/MUTATION.md: +489/−5: the fresh samples of actions.rs and resolve.rs, and the marks of gaps-fixes-5,
   triggers-fixes and triggers-fixes-2 in the simultaneous.rs and triggers.rs sections;
 - docs/agents/engine-gaps.md: +233/−8: the marks on GI13, GI15, GI16, GI17, GI22, the delayed-trigger
@@ -31,14 +33,14 @@ cdd015a7 51ecd499` (this item's base) on the five sources the brief names, this 
 The 912 added lines were read whole, and each line with "Remaining", "Left", "Not done", "Found, not
 fixed", "not fixed", "unless noted", "deviation", "approximation", "reading", "we chose", "engine limit",
 "conservative", "equivalent", "today's cards", "latent", "provisional", "judgment", "no card", "left as",
-"stays" or "checked" (106 lines) was read again in its passage, with every block of a "Done", "Review", "Left", "Checked,
-not changed", "Not fixed" or "Latent" section and every row of compile-manual-triggers-memory-3's construct
-table. For each behavior a passage names, the register, the tests and the code were checked, and where the
-passage didn't say what the engine does, a scratch probe ran it: a test file not committed that compiles
-the 32,111 cards of docs/verified-cards.tsv and searches their abilities (delayed abilities with a stated
-duration compiled to trigger once; restriction amounts `lock_filter_amounts` leaves open; payments that do
-something and have an alternative), the compiled ASTs (`mtg-tools roundtrip --card ... --ast`), and searches
-of the Oracle texts in data/oracle_cards.jsonl.gz.
+"stays" or "checked" (106 lines) was read again in its passage, with every block of a "Done", "Review",
+"Left", "Checked, not changed", "Not fixed" or "Latent" section and every row of
+compile-manual-triggers-memory-3's construct table. For each behavior a passage names, the register, the tests
+and the code were checked, and where the passage didn't say what the engine does, a scratch probe ran it: a
+test file not committed that compiles the 32,111 cards of docs/verified-cards.tsv and searches their abilities
+(delayed abilities with a stated duration compiled to trigger once; restriction amounts `lock_filter_amounts`
+leaves open; payments that do something and have an alternative), the compiled ASTs
+(`mtg-tools roundtrip --card ... --ast`), and searches of the Oracle texts in data/oracle_cards.jsonl.gz.
 
 Every register entry added or changed since `cdd015a7` was found by parsing each register file at
 `cdd015a7` and at this item's base and comparing them entry by entry, field by field: 6 added, 13 changed
@@ -132,32 +134,37 @@ Outcomes, as register-sweep-4's:
      so locking every other amount needs each told apart, over restrictions of every kind. Listed (item 4 of
      "Handed over by register-sweep-5"). → **gaps**.
    - A payment that does something itself and also has an alternative is still counted as an optional action
-     in a loop. Probed: a compile of the pool finds six such payments, on five cards: Rhystic Lightning ("deals 4 damage
-     to any target unless that permanent's controller or that player pays {2}. If they do, ..."), Crooked
-     Scales ("destroy target creature you control unless you pay {3} and repeat this process"), Imprison's two
-     abilities and Transmute Artifact ("If you do, [C]. If you don't, [A]", compiled into one payment), and
-     Winter's Chill ("may pay {1} or {2}. If that player doesn't, destroy that creature at end of combat. If
-     that player pays only {1}, ..."). The first two say "unless" in so many words, so CR 732.6 settles them
-     ("If a loop contains an effect that says “[A] unless [B],” where [A] and [B] are each actions, no player
-     can be forced to perform [B] to break the loop. If no player chooses to perform [B], the loop will continue
-     as though [A] were mandatory."); the other three are "unless"s under the registered provisional reading
-     `if-you-dont-pay-as-unless-in-loops`, whose Affects line now says the engine doesn't follow it for them.
-     None can be part of a loop of mandatory actions: spells, an activated ability, and Imprison's abilities,
-     triggered by an activation and by "declaration of attacking or blocking" (its ruling of 2004-10-04). Not
-     small: `shortcuts::is_unless_payment` can't simply count every payment with an alternative, because the
-     Adversaries' "you may pay {1}{G} any number of times" (Primal Adversary and its cycle) compiles to a
-     payment whose alternative only records that the paying stopped (`StoreValue`), with no [A] (optional
-     under every reading), and 17 chained payments (Torment of Hailfire's "unless that player sacrifices a
-     nonland permanent of their choice or discards a card", 16 cards) have the next payment as the first one's
-     alternative, an "unless" decline today. Listed (item 5). → **gaps**; the Adversaries → **none**.
+     in a loop. Probed: a compile of the pool finds six such payments, on five cards: Rhystic Lightning
+     ("deals 4 damage to any target unless that permanent's controller or that player pays {2}. If they do,
+     ..."), Crooked Scales ("destroy target creature you control unless you pay {3} and repeat this process"),
+     Imprison's two abilities and Transmute Artifact ("If you do, [C]. If you don't, [A]", compiled into one
+     payment), and Winter's Chill ("may pay {1} or {2}. If that player doesn't, destroy that creature at end
+     of combat. If that player pays only {1}, ..."). The first two say "unless" in so many words, so CR 732.6
+     settles them ("If a loop contains an effect that says “[A] unless [B],” where [A] and [B] are each
+     actions, no player can be forced to perform [B] to break the loop. If no player chooses to perform [B],
+     the loop will continue as though [A] were mandatory."); the other three are "unless"s under the
+     registered provisional reading `if-you-dont-pay-as-unless-in-loops`, whose Affects line now says the
+     engine doesn't follow it for them. None can be part of a loop of mandatory actions: spells, an activated
+     ability, and Imprison's abilities, triggered by an activation and by "declaration of attacking or
+     blocking" (its ruling of 2004-10-04). Not small: `shortcuts::is_unless_payment` can't simply count every
+     payment with an alternative, because the Adversaries' "you may pay {1}{G} any number of times" (Primal
+     Adversary and its cycle) compiles to a payment whose alternative only records that the paying stopped
+     (`StoreValue`), with no [A] (optional under every reading), and 17 chained payments (Torment of
+     Hailfire's "unless that player sacrifices a nonland permanent of their choice or discards a card", 16
+     cards) have the next payment as the first one's alternative, an "unless" decline today. Listed (item 5).
+     → **gaps**; the Adversaries → **none**.
 4. **Register entries added or changed since Dec 4 09:51** (each file parsed at `cdd015a7` and at the base;
-   `git log` on docs/interpretations/ for who changed them). Added: `entering-counters-after-what-the-effect-says-it-is` and `each-player-shared-damage-counted-once` (gaps-fixes-5), `lookback-intervening-if-sees-the-board-before` (triggers-fixes; updated by triggers-fixes-2), `copy-exception-color-retained-from-earlier-copy-effects` (register-sweep-4's review), `if-you-dont-pay-as-unless-in-loops` (the resolve.rs
-   sample's review), all provisional; and `put-onto-the-battlefield-flipped-any-card` (the actions.rs sample,
-   decided). Changed: `entry-types-added-after-what-the-effect-says-it-is`, `range-combat-conditions-combined`
-   and `range-damage-received-events` (provisional); `for-as-long-as-checked-continually-from-activation`,
+   `git log` on docs/interpretations/ for who changed them). Added:
+   `entering-counters-after-what-the-effect-says-it-is` and `each-player-shared-damage-counted-once`
+   (gaps-fixes-5), `lookback-intervening-if-sees-the-board-before` (triggers-fixes; updated by
+   triggers-fixes-2), `copy-exception-color-retained-from-earlier-copy-effects` (register-sweep-4's review),
+   `if-you-dont-pay-as-unless-in-loops` (the resolve.rs sample's review), all provisional; and
+   `put-onto-the-battlefield-flipped-any-card` (the actions.rs sample, decided). Changed:
+   `entry-types-added-after-what-the-effect-says-it-is`, `range-combat-conditions-combined` and
+   `range-damage-received-events` (provisional); `for-as-long-as-checked-continually-from-activation`,
    `mandatory-loop-detection`, `if-you-do-any-number-removed`, `reflexive-per-counters-put`,
-   `reflexive-trigger-per-specified-token`, and the five whose Decision now names its decider (decided).
-   The decided ones, checked:
+   `reflexive-trigger-per-specified-token`, and the five whose Decision now names its decider (decided). The
+   decided ones, checked:
    - `put-onto-the-battlefield-flipped-any-card`, the one decided entry a worker added (the actions.rs
      sample, Dec 4): a plain consequence of the CR. Every permanent has a flipped or unflipped status (110.5:
      "Each permanent always has one of these values for each of these categories."), permanents enter
@@ -176,32 +183,36 @@ Outcomes, as register-sweep-4's:
      record their trigger time) with the period starting as they trigger, which is the decided reading itself
      ("it starts as the ability becomes activated ... or as it triggers"); no decision changed (counted in
      Part 2, triggers-fixes' item 4).
-   - The five Decision lines that now name their decider (`power-value-capped`, `ability-damage-cant-be-prevented-while-it-resolves`, `state-trigger-for-each-object`, `with-this-ability-is-this-objects-ability`, `shuffle-into-owners-library-by-the-instructions-player`): only the opening attribution was
-     added (compared character by character), for decisions made Dec 2 and 3, before the window, and briefed
-     to the user by decisions-brief-1 (its row 52). → **none**.
+   - The five Decision lines that now name their decider (`power-value-capped`,
+     `ability-damage-cant-be-prevented-while-it-resolves`, `state-trigger-for-each-object`,
+     `with-this-ability-is-this-objects-ability`, `shuffle-into-owners-library-by-the-instructions-player`):
+     only the opening attribution was added (compared character by character), for decisions made Dec 2 and 3,
+     before the window, and briefed to the user by decisions-brief-1 (its row 52). → **none**.
    - `mandatory-loop-detection` (decided by the worker of item interpretation-register, Oct 21, and later
      reviews), `if-you-do-any-number-removed` (the user, Nov 4), `reflexive-per-counters-put` (the user, Nov 5)
-     and `reflexive-trigger-per-specified-token` (the user, Nov 12): only their Code and Tests lines changed; each new test is inside the decision as written (a loop with a declined payment that
-     isn't an "unless" is no draw; "up to two" counters with none removed isn't "doing it"; counters on several
-     objects trigger "When you do" once, the entry's own sentence; copies of Wild Nacatl made instead of a Cat
-     Warrior aren't "as specified", the Ajani ruling's own case). Counted in Part 2 with their passages.
+     and `reflexive-trigger-per-specified-token` (the user, Nov 12): only their Code and Tests lines changed;
+     each new test is inside the decision as written (a loop with a declined payment that isn't an "unless" is
+     no draw; "up to two" counters with none removed isn't "doing it"; counters on several objects trigger
+     "When you do" once, the entry's own sentence; copies of Wild Nacatl made instead of a Cat Warrior aren't
+     "as specified", the Ajani ruling's own case). Counted in Part 2 with their passages.
 
-   The Rules fields of the window's provisional entries, checked with `scripts/check_brief_quotes.py
-   rules-fields` (every ruling of the cards each names, all dates): `entering-counters-after-what-the-effect-says-it-is` and `each-player-shared-damage-counted-once` name cards with no rulings;
-   `copy-exception-color-retained-from-earlier-copy-effects` quotes all 26 rulings of its three cards (the
-   other names the script finds are inside those rulings' own examples, as register-sweep-4 found). Four
-   lacked rulings and now quote every one, word for word with dates, each set after a marker "(Added by work
-   item register-sweep-5, Dec 4, which found them missing here ...)": `if-you-dont-pay-as-unless-in-loops`
-   (43 rulings of 12 cards: none speaks of a loop; Tidal Flats's and Knight of the Mists's describe paying as
-   what keeps [A] from happening, which its Why now notes), `lookback-intervening-if-sees-the-board-before`
-   (Vraska, Golgari Queen's 3, not about it; "Desert" there is the land type of Wretched Camel's text, not the
-   card), `range-damage-received-events` (34 of 8 cards: the four it said "say the same" now quoted, with
-   Grievous Wound's for a player) and `range-combat-conditions-combined` (47 of 17 cards: the six that mention
-   a range of influence, summarized there, and the rest; the names the script then finds, Clockspinning and
-   Excruciator, are inside those rulings' examples). No Decision or Status changed. These four and the two
-   unchanged new ones are below in full; `copy-exception-color-retained-from-earlier-copy-effects` is in full
-   in register-sweep-4's report, and `entry-types-added-after-what-the-effect-says-it-is` (its Code line only)
-   in decisions-brief-1 (row 1).
+   The Rules fields of the window's provisional entries, checked with
+   `scripts/check_brief_quotes.py rules-fields` (every ruling of the cards each names, all dates):
+   `entering-counters-after-what-the-effect-says-it-is` and `each-player-shared-damage-counted-once` name
+   cards with no rulings; `copy-exception-color-retained-from-earlier-copy-effects` quotes all 26 rulings of
+   its three cards (the other names the script finds are inside those rulings' own examples, as
+   register-sweep-4 found). Four lacked rulings and now quote every one, word for word with dates, each set
+   after a marker "(Added by work item register-sweep-5, Dec 4, which found them missing here ...)":
+   `if-you-dont-pay-as-unless-in-loops` (43 rulings of 12 cards: none speaks of a loop; Tidal Flats's and
+   Knight of the Mists's describe paying as what keeps [A] from happening, which its Why now notes),
+   `lookback-intervening-if-sees-the-board-before` (Vraska, Golgari Queen's 3, not about it; "Desert" there is
+   the land type of Wretched Camel's text, not the card), `range-damage-received-events` (34 of 8 cards: the
+   four it said "say the same" now quoted, with Grievous Wound's for a player) and
+   `range-combat-conditions-combined` (47 of 17 cards: the six that mention a range of influence, summarized
+   there, and the rest; the names the script then finds, Clockspinning and Excruciator, are inside those
+   rulings' examples). No Decision or Status changed. These four and the two unchanged new ones are below in
+   full; `copy-exception-color-retained-from-earlier-copy-effects` is in full in register-sweep-4's report,
+   and `entry-types-added-after-what-the-effect-says-it-is` (its Code line only) in decisions-brief-1 (row 1).
 
 ## Part 2: the sweep
 
@@ -260,26 +271,29 @@ Outcomes, as register-sweep-4's:
   the canonical print, the API view, new objects) → **none** (CR 110.5c, 710.4, 730.2h).
 - resolve.rs (fresh sample): `306:30`, a declined payment that isn't an "unless" in a loop (CR 104.4b) →
   **fixed** (a missing test), with `mandatory-loop-detection` (decided) → **cited**; `942:55`, counters put on
-  several creatures triggering "When you do" once → **fixed** (a missing test), with `reflexive-per-counters-put` (decided by the user, Nov 5: "An instruction putting counters on several objects triggers it once") →
-  **cited**; `1008:43` and `1090:39`, "If you do" after removing up to two counters or putting the same
-  counters → **fixed** (missing tests, both outcomes since the review), with `if-you-do-any-number-removed`
-  (decided by the user, Nov 4) → **cited**; `1371:33`, copies of Wild Nacatl made instead of Ajani's Cat
-  Warrior → **fixed** (a missing test), with `reflexive-trigger-per-specified-token` (decided by the user, Nov 12;
-  Ajani, Nacatl Avenger's ruling of 2024-06-07: "If a replacement effect causes you to create different tokens
-  instead (for example, the effect of Divine Visitation), the creation of those tokens won't cause the
-  reflexive ability to trigger.") → **cited**; `2566:31`, `2672:26`, `4658:20` → **none** (equivalent, by the
-  code path; the review's pool compile for `2566:31`); `3411:66`, Excavator's landwalk of land types only (CR
-  205.3i, 702.14c) → **fixed** (a missing test); `3520:24`, a custom modification after "Add {R}" → **fixed** (a
-  missing test); `4548:9`, X fixed as the untap restriction begins (CR 608.2h) → **fixed** (a missing test); "Six
-  of them use custom cards with compiled text" and the pool counts under each → **none** (no card in scope has
-  the wordings, so no card's behavior differs); L1 → Part 1, item 3; L2 → **fixed** (the review's R2: a declined
-  "you may pay [B]. If you do, [C]" counted as an "unless" decline, so a loop with Erebos, Bleak-Hearted's
-  ability declined each time around was a draw, CR 104.4b, 732.6), its reading of "If you don't" payments →
-  **cited** `if-you-dont-pay-as-unless-in-loops` (provisional); R1, Captain Marvel, Apex Avenger or Bold
-  Plagiarist given counters after leaving (CR 400.7) → **fixed** (the review); the test errors (a citation, two
-  tests checking one outcome) → **fixed**; "Latent, not fixed: a payment that does something itself and has an
+  several creatures triggering "When you do" once → **fixed** (a missing test), with
+  `reflexive-per-counters-put` (decided by the user, Nov 5: "An instruction putting counters on several
+  objects triggers it once") → **cited**; `1008:43` and `1090:39`, "If you do" after removing up to two
+  counters or putting the same counters → **fixed** (missing tests, both outcomes since the review), with
+  `if-you-do-any-number-removed` (decided by the user, Nov 4) → **cited**; `1371:33`, copies of Wild Nacatl
+  made instead of Ajani's Cat Warrior → **fixed** (a missing test), with
+  `reflexive-trigger-per-specified-token` (decided by the user, Nov 12; Ajani, Nacatl Avenger's ruling of
+  2024-06-07: "If a replacement effect causes you to create different tokens instead (for example, the effect
+  of Divine Visitation), the creation of those tokens won't cause the reflexive ability to trigger.") →
+  **cited**; `2566:31`, `2672:26`, `4658:20` → **none** (equivalent, by the code path; the review's pool
+  compile for `2566:31`); `3411:66`, Excavator's landwalk of land types only (CR 205.3i, 702.14c) → **fixed**
+  (a missing test); `3520:24`, a custom modification after "Add {R}" → **fixed** (a missing test); `4548:9`, X
+  fixed as the untap restriction begins (CR 608.2h) → **fixed** (a missing test); "Six of them use custom
+  cards with compiled text" and the pool counts under each → **none** (no card in scope has the wordings, so
+  no card's behavior differs); L1 → Part 1, item 3; L2 → **fixed** (the review's R2: a declined "you may pay
+  [B]. If you do, [C]" counted as an "unless" decline, so a loop with Erebos, Bleak-Hearted's ability declined
+  each time around was a draw, CR 104.4b, 732.6), its reading of "If you don't" payments → **cited**
+  `if-you-dont-pay-as-unless-in-loops` (provisional); R1, Captain Marvel, Apex Avenger or Bold Plagiarist
+  given counters after leaving (CR 400.7) → **fixed** (the review); the test errors (a citation, two tests
+  checking one outcome) → **fixed**; "Latent, not fixed: a payment that does something itself and has an
   alternative" → Part 1, item 3; "Checked, no change" (`mutants.sh`, every ruling of the tests' cards,
-  Excavator's and Erebos's rulings) → **none**; `scripts/mutants.sh`'s `RESUME` of a sample → **none** (tooling).
+  Excavator's and Erebos's rulings) → **none**; `scripts/mutants.sh`'s `RESUME` of a sample → **none**
+  (tooling).
 
 ### docs/agents/engine-gaps.md
 
