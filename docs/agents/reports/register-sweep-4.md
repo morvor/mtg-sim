@@ -118,8 +118,8 @@ Outcomes, as register-sweep-3's:
    engine's before the item (only its description is new), and it follows `default-yes-no`'s rule".
    Both tests of `tests/cr/r700_002b_you_may_choose_two_by_default.rs` cite
    `default-first-listed-choice` (the first also `default-yes-no`). It needs no user confirmation: it is
-   a default for an agent that gives no answer (the policy kind of the 89 worker-decided entries), it
-   reads no rule or ruling, and it combines two decided policies' rules (first listed; a free "you may"
+   a default for an agent that gives no answer (like the other default-answer policies, decided by
+   workers), it reads no rule or ruling, and it combines two decided policies' rules (first listed; a free "you may"
    done) without a choice between them. → **cited**.
 
 ## Part 2: the sweep
