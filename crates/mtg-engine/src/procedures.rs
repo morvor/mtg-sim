@@ -763,8 +763,12 @@ fn pay_life_or_put_back(g: &mut Game, n: u32, life: u32, ctx: &mut Ctx) {
             back.push(c);
         }
     }
-    for c in back {
-        g.move_object_ev(MoveEv {
+    // The cards put back go on top at the same time (CR 608.2f: an action taken on several
+    // objects is processed simultaneously), so their owner arranges them (CR 401.4; asked
+    // by `move_objects`).
+    let moves: Vec<MoveEv> = back
+        .into_iter()
+        .map(|c| MoveEv {
             obj: c,
             to: Zone::Library(you),
             pos: LibraryPosition::Top,
@@ -772,7 +776,10 @@ fn pay_life_or_put_back(g: &mut Game, n: u32, life: u32, ctx: &mut Ctx) {
             by: Some(you),
             etb: EtbInfo::default(),
             source: src,
-        });
+        })
+        .collect();
+    if !moves.is_empty() {
+        g.move_objects(moves);
     }
 }
 
@@ -787,27 +794,55 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
         .into_iter()
         .filter_map(Entity::object)
         .collect();
-    // The controller chooses which fights which.
+    // The controller chooses which fights which (Ezuri's Predation's ruling: "You choose
+    // which Beast is fighting which creature an opponent controls."). With fewer fighters
+    // than creatures (a replacement effect created fewer), each fighter is given its
+    // creature, so the controller also chooses which creatures go unfought; otherwise each
+    // creature is given its fighter, and the extra fighters don't fight.
     let mut pairs = Vec::new();
-    for c in prey {
-        if fighters.is_empty() {
-            break;
+    if fighters.len() < prey.len() {
+        let mut prey = prey;
+        for t in fighters {
+            if prey.is_empty() {
+                break;
+            }
+            let pick = g.ask_objects(
+                ctx.controller,
+                ctx.source,
+                &format!("Choose what {} fights", g.describe(t)),
+                prey.clone(),
+                1,
+                1,
+            );
+            let c = pick
+                .first()
+                .copied()
+                .filter(|c| prey.contains(c))
+                .unwrap_or(prey[0]);
+            prey.retain(|x| *x != c);
+            pairs.push((t, c));
         }
-        let pick = g.ask_objects(
-            ctx.controller,
-            ctx.source,
-            &format!("Choose what fights {}", g.describe(c)),
-            fighters.clone(),
-            1,
-            1,
-        );
-        let t = pick
-            .first()
-            .copied()
-            .filter(|t| fighters.contains(t))
-            .unwrap_or(fighters[0]);
-        fighters.retain(|x| *x != t);
-        pairs.push((t, c));
+    } else {
+        for c in prey {
+            if fighters.is_empty() {
+                break;
+            }
+            let pick = g.ask_objects(
+                ctx.controller,
+                ctx.source,
+                &format!("Choose what fights {}", g.describe(c)),
+                fighters.clone(),
+                1,
+                1,
+            );
+            let t = pick
+                .first()
+                .copied()
+                .filter(|t| fighters.contains(t))
+                .unwrap_or(fighters[0]);
+            fighters.retain(|x| *x != t);
+            pairs.push((t, c));
+        }
     }
     // CR 701.14a-b: each deals damage equal to its power to the other, all at once; a
     // fight with a creature that isn't on the battlefield deals no damage.
@@ -1081,11 +1116,14 @@ fn planar_top_two(g: &mut Game, ctx: &Ctx) {
 
 fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKind, ctx: &mut Ctx) {
     let you = ctx.controller;
+    // CR 614.13a: the card that will become the permanent, and the other objects entering
+    // with it, can't be chosen (The Mimeoplasm put onto the battlefield from a graveyard
+    // can't exile itself).
     let cands: Vec<ObjectId> = g
         .players
         .iter()
         .flat_map(|p| p.graveyard.iter().copied())
-        .filter(|c| g.matches(*c, what, ctx))
+        .filter(|c| !g.entering.contains(c) && g.matches(*c, what, ctx))
         .collect();
     // Exactly two (The Mimeoplasm's rulings): with fewer, none.
     if cands.len() < 2 || !g.ask_yes_no(you, ctx.source, "Exile two cards from graveyards?", true) {
