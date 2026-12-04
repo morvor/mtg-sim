@@ -1,7 +1,7 @@
 //! CR 118.3, 602.2b, 701.20a: a cost to reveal cards with a quality from your hand is paid
 //! only with cards that have it: an answer naming another card doesn't pay it.
 
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -32,4 +32,35 @@ fn martyr_of_spores_reveals_only_green_cards() {
     assert_eq!(t.pt(bears), (3, 3));
     // It stops being revealed once the ability has left the stack.
     assert!(!mtg_engine::reveal::is_revealed(&t.g, elves));
+}
+
+/// casting.rs fresh mutation sample, `4179:41`: whether a reveal cost can be paid counts
+/// only the cards in hand with its quality. Draconic Roar's optional "reveal a Dragon card
+/// from your hand" isn't offered with no Dragon card in hand.
+#[test]
+fn a_reveal_cost_is_payable_only_with_cards_that_have_its_quality() {
+    cr!("118.3", "601.2b", "701.20a");
+    ruling!(
+        "Draconic Roar",
+        "If you don’t reveal a Dragon card from your hand, you must control a Dragon as you are finished casting the spell to get the bonus."
+    );
+    for dragon in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.lands(P0, "Mountain", 2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.hand(P0, "Hill Giant");
+        if dragon {
+            t.hand(P0, "Shivan Dragon");
+        }
+        let roar = t.hand(P0, "Draconic Roar");
+        t.cast(P0, roar).target(bears).go();
+        let offered = t
+            .asked()
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::OptionalCost { .. }));
+        assert_eq!(offered, dragon, "the reveal is offered only with a Dragon card in hand");
+        t.resolve();
+        assert!(!t.on_battlefield(bears));
+    }
 }
