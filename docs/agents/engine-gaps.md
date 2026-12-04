@@ -1919,10 +1919,28 @@ docs/agents/yield.tsv).
    pre-check's filter, and half 2's dead code (the `main_phases > 1` guard, `TriggerStep::Turn` and its arm, the
    first-strike exception of `BeginningOf`, the catch-all cause arm of `AbilityTriggered`) deleted.
 
+Review (Dec 4): GI13's form qualified as a whole ("... for the first time each turn during your turn", which the
+compiler makes `Where { FirstTimeEachTurn(AnyOf(..)), YourTurn }`) never triggered (its per-event alternative was
+suppressed and the batch check only looked at the unqualified form): `check_batch_triggers` takes the qualifier as the
+batch's condition (test `the_first_time_either_alternative_happens_each_turn_during_your_turn`). New tests: the two
+GI13 alternatives at once (one trigger), a delayed ability's period started as it triggered during a resolution
+(`a_delayed_abilitys_period_starts_as_it_triggers_during_a_resolution`; the earlier test only saw that a stamp was
+recorded), Attendant of Vraska dying with Vraska (`tests/cr/r603_010_lookback_intervening_if.rs`, its 2018 ruling, which
+supposes the look-back check), the chapter ability's own effect in the Narci tests. Register
+`lookback-intervening-if-sees-the-board-before`: Attendant of Vraska's, Wretched Camel's, Bridge from Below's, Kodama of
+the Center Tree's and Drizzt Do'Urden's rulings, and the engine limits below.
+
 Left: M4's qualifier limit (a combat condition under a qualifier other than the turn conditions keeps every party),
 an alternative list inside an alternative, and a batch whose events matched different alternatives of one batched
 condition (both conservative); M1–M3, M5 of the half-2 report; GI22's recomputation-point check (gaps-fixes-5's
-item 5).
+item 5). GI13's form with a batched alternative that has a condition on its whole batch, or with two batched
+alternatives grouped differently, still never triggers for its batched alternatives (`first_time_over_batched`
+returns `None`; no card). The look-back check of an intervening "if" sees which permanents there were, not how those
+that stayed looked (Drizzt Do'Urden compares a dying Elesh Norn, Grand Cenobite's 4 power with his own power after she
+left, 3, not before, 5, so the ability triggers and he gets a counter; CR 603.10's "appearance of objects immediately
+prior to the event"), and doesn't apply to delayed triggered abilities, whose "if" the compiler folds into the trigger
+condition or the effect (Fight for the Throne checks "if you control your commander" only as it resolves, a compiler
+approximation older than this item).
 
 ### Cleanup (dead code named by mutation reports)
 

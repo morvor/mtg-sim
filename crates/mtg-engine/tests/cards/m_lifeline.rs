@@ -45,7 +45,10 @@ fn the_condition_is_checked_again_as_the_ability_resolves() {
     // Giant leaves before it resolves, so its intervening "if" is false then and nothing
     // returns (CR 603.4).
     cr!("603.4");
-    ruling!("Lifeline", "there must be at least one creature on the battlefield at the time the ability resolves");
+    ruling!(
+        "Lifeline",
+        "there must be at least one creature on the battlefield at the time the ability resolves"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Lifeline");
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -94,9 +97,12 @@ fn creatures_dying_all_at_once_trigger_it_and_return_if_a_creature_entered_in_re
     // do nothing on resolution because no creature is left then (CR 603.4); with a creature
     // put onto the battlefield in response, the condition is true then too, and both
     // creatures return.
-    cr!("603.10a", "603.4");
+    cr!("603.10", "603.10a", "603.4");
     interp!("lookback-intervening-if-sees-the-board-before");
-    ruling!("Lifeline", "This is because Lifeline’s ability has an intervening-if clause");
+    ruling!(
+        "Lifeline",
+        "This is because Lifeline’s ability has an intervening-if clause"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Lifeline");
     t.battlefield(P1, "Grizzly Bears");

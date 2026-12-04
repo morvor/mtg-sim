@@ -42,6 +42,12 @@ fn narci_with_saga_moved(owner: PlayerId, to: Zone) -> TestGame {
         .unwrap();
     t.g.flush_events();
     t.resolve_all();
+    // The chapter ability resolved all the same (CR 113.7a): P0's two Knights got +2/+1.
+    let knights = t.named_on_battlefield("Knight Token");
+    assert_eq!(knights.len(), 2, "{}", t.dump_log());
+    for k in knights {
+        assert_eq!(t.pt(k), (4, 3), "{}", t.dump_log());
+    }
     t
 }
 

@@ -68,7 +68,12 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     let wake = t.battlefield(P0, "Luminous Wake");
     assert!(t.g.attach(wake, Entity::Object(bear)));
     // With an alternative under a qualifier: "for the first time each turn".
-    p0_aura(&mut t, "attacks or blocks for the first time each turn", 1, bear);
+    p0_aura(
+        &mut t,
+        "attacks or blocks for the first time each turn",
+        1,
+        bear,
+    );
     // Blocking a creature of P2's that attacks P1.
     let attacker = bear_of(&mut t, P2);
     t.set_step(P2, Step::BeginningOfCombat);
@@ -82,7 +87,12 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     let bear = bear_of(&mut t, P1);
     let wake = t.battlefield(P0, "Luminous Wake");
     assert!(t.g.attach(wake, Entity::Object(bear)));
-    p0_aura(&mut t, "attacks or blocks for the first time each turn", 1, bear);
+    p0_aura(
+        &mut t,
+        "attacks or blocks for the first time each turn",
+        1,
+        bear,
+    );
     t.set_step(P1, Step::BeginningOfCombat);
     declare(&mut t, &[(bear, Entity::Player(P2))]);
     go_to(&mut t, Step::DeclareAttackers);
@@ -106,7 +116,12 @@ fn a_qualifier_naming_the_blocking_creatures_keeps_them_in_the_event() {
     let mut t = ranged(5, 1);
     let bear = bear_of(&mut t, P1);
     let blocker = bear_of(&mut t, P2);
-    p0_aura(&mut t, "blocks or becomes blocked by one or more creatures", 1, bear);
+    p0_aura(
+        &mut t,
+        "blocks or becomes blocked by one or more creatures",
+        1,
+        bear,
+    );
     p0_aura(&mut t, "becomes blocked", 2, bear);
     t.set_step(P1, Step::BeginningOfCombat);
     declare(&mut t, &[(bear, Entity::Player(P2))]);
