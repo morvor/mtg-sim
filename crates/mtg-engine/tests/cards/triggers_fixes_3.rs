@@ -75,6 +75,53 @@ fn kicked_vigorous_charges_delayed_ability_triggers_and_gains_the_damage() {
     assert_eq!(t.life(P0), 22);
 }
 
+/// A copy of a kicked Vigorous Charge (Twincast: "Copy target instant or sorcery spell. You
+/// may choose new targets for the copy.") is kicked too, so its delayed ability's "if" holds
+/// as it triggers: both delayed abilities trigger when the creature deals combat damage, and
+/// P0 gains the damage twice.
+#[test]
+fn a_copy_of_a_kicked_vigorous_charge_is_kicked_as_its_delayed_ability_triggers() {
+    cr!("603.4", "702.33d", "707.10");
+    ruling!(
+        "Vigorous Charge",
+        "If you copy a kicked spell on the stack, the copy is also kicked."
+    );
+    ruling!(
+        "Twincast",
+        "effects based on any alternative or additional costs that were paid for the original spell are copied as though those same costs were paid for the copy"
+    );
+    ruling!(
+        "Twincast",
+        "The copy will have the same targets as the spell it's copying unless you choose new ones."
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.advance_to(P0, Step::PrecombatMain);
+    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Plains", 1);
+    t.lands(P0, "Island", 2);
+    let charge = t.hand(P0, "Vigorous Charge");
+    let spell = t
+        .cast(P0, charge)
+        .target(Entity::Object(bears))
+        .kicked(true)
+        .go();
+    let twin = t.hand(P0, "Twincast");
+    t.cast(P0, twin).target(spell).go();
+    t.resolve_all();
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, Entity::Player(P1))]),
+    );
+    t.advance_to(P0, Step::CombatDamage);
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    assert_eq!(t.life(P0), 24);
+}
+
 /// Kraven the Hunter: "Whenever a creature an opponent controls with the greatest power among
 /// creatures that player controls dies, draw a card and put a +1/+1 counter on Kraven the
 /// Hunter." P1 controls Lord of Atlantis (2/2, "Other Merfolk get +1/+1 and have
@@ -88,6 +135,7 @@ fn kicked_vigorous_charges_delayed_ability_triggers_and_gains_the_damage() {
 #[test]
 fn kraven_sees_a_surviving_creature_as_the_dying_lord_pumped_it() {
     cr!("603.10", "603.10a");
+    interp!("lookback-intervening-if-sees-the-board-before");
     let mut t = TestGame::new(2);
     let kraven = t.battlefield(P0, "Kraven the Hunter");
     let lord = t.battlefield(P1, "Lord of Atlantis");
@@ -139,6 +187,7 @@ fn kraven_triggers_for_each_creature_tied_for_the_greatest_power_dying() {
 #[test]
 fn kraven_sees_a_creature_destroyed_by_a_later_mode_as_it_was_before_the_first() {
     cr!("603.10", "603.10a", "608.2c", "700.2");
+    interp!("lookback-intervening-if-sees-the-board-before");
     ruling!(
         "Austere Command",
         "Each of the chosen modes happens sequentially. If a permanent has an ability that triggers whenever it or another permanent is destroyed, it will see permanents destroyed at the same time as it or before it, but not permanents destroyed by later modes."
@@ -174,6 +223,7 @@ fn kraven_sees_a_creature_destroyed_by_a_later_mode_as_it_was_before_the_first()
 #[test]
 fn kraven_sees_a_creature_leaving_in_a_later_batch_as_it_was_before_the_first() {
     cr!("603.10", "603.10a");
+    interp!("lookback-intervening-if-sees-the-board-before");
     let mut t = TestGame::new(2);
     let kraven = t.battlefield(P0, "Kraven the Hunter");
     let lord = t.battlefield(P1, "Lord of Atlantis");
