@@ -743,6 +743,9 @@ impl Renderer<'_> {
         if let Some(r) = self.aura_chosen_host_or_non_aura(v) {
             return Some(r);
         }
+        if let Some(r) = self.controller_exiles_spell(v) {
+            return Some(r);
+        }
         if let Some(r) = self.power_becomes(v) {
             return Some(r);
         }

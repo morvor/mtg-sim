@@ -35,6 +35,7 @@ mod custom_extra;
 mod custom_filters;
 mod custom_more;
 mod custom_nodes;
+mod delayed_spell_copy;
 mod dig;
 mod draft_terms;
 mod each_player;

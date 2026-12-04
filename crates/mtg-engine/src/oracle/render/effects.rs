@@ -3772,6 +3772,9 @@ impl Renderer<'_> {
                 if let Some(s) = self.next_step_if(trigger, body, *once) {
                     return s;
                 }
+                if let Some(s) = self.delayed_spell_copy(e) {
+                    return s;
+                }
                 // A one-shot delayed trigger at a step: "at the beginning of the next end
                 // step" (CR 603.7).
                 let delay = if *once { self.delay_text(trigger) } else { None };

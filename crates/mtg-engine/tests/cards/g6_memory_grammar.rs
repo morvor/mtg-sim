@@ -151,3 +151,25 @@ fn an_aura_returns_attached_to_a_chosen_creature_or_as_a_non_aura_enchantment() 
     )
     .is_err());
 }
+
+/// "Target spell's controller exiles it with [N] [kind] counters on it." and "At the
+/// beginning of each of that player's upkeeps, if that card is exiled, remove a [kind]
+/// counter from it. If the card has no [kind] counters on it, the player puts it onto the
+/// stack as a copy of the original spell." (Ertai's Meddling's constructs) with another
+/// number and kind of counter; the two paragraphs must name the same kind.
+#[test]
+fn a_spell_exiled_with_counters_put_back_as_a_copy() {
+    cr!("603.7b", "707.10");
+    let text = "Target spell's controller exiles it with two time counters on it.\nAt the beginning of each of that player's upkeeps, if that card is exiled, remove a time counter from it. If the card has no time counters on it, the player puts it onto the stack as a copy of the original spell.";
+    let a = compile(text, "Instant").expect("compiles");
+    let s = format!("{a:?}");
+    assert!(
+        s.contains("AsPlayer") && s.contains("\"time\"") && s.contains("ForRestOfGame"),
+        "{s}"
+    );
+    assert!(compile(
+        "Target spell's controller exiles it with two time counters on it.\nAt the beginning of each of that player's upkeeps, if that card is exiled, remove a time counter from it. If the card has no delay counters on it, the player puts it onto the stack as a copy of the original spell.",
+        "Instant",
+    )
+    .is_err());
+}
