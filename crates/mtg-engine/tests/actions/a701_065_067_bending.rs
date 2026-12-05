@@ -11,7 +11,13 @@ use mtg_engine::*;
 
 fn airbend(t: &mut TestGame, p: PlayerId, what: &[ObjectId]) {
     let targets: Vec<Entity> = what.iter().map(|o| Entity::Object(*o)).collect();
-    run(t, p, None, ka(KeywordAction::Airbend, Sel::Target(0), 1), &targets);
+    run(
+        t,
+        p,
+        None,
+        ka(KeywordAction::Airbend, Sel::Target(0), 1),
+        &targets,
+    );
 }
 
 /// A permanent with "Whenever you [action], you gain 1 life."
@@ -70,7 +76,12 @@ fn airbent_cards_are_exiled_and_their_owners_may_cast_them_for_two() {
     assert!(options
         .iter()
         .any(|o| o.method == CastMethod::Alternative(AIRBEND_METHOD)));
-    t.g.move_object(exiled, Zone::Graveyard(P1), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        exiled,
+        Zone::Graveyard(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     let back = t.g.current(exiled);
     t.g.exile_object(back, None);
     let again = t.g.current(back);
@@ -118,12 +129,11 @@ fn airbending_spells_and_tokens() {
         },
         &[],
     );
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token())
-        .map(|o| o.id)
-        .expect("token");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token())
+            .map(|o| o.id)
+            .expect("token");
     airbend(&mut t, P0, &[token]);
     t.settle();
     assert!(t.g.permanents().all(|o| !o.is_token()));
@@ -190,7 +200,9 @@ fn earthbend_animates_a_land_and_returns_it_when_it_dies_or_is_exiled() {
     earthbending_lesson(&mut t, land);
     let o = t.obj_now(land);
     assert!(o.is_creature() && o.is(CardType::Land));
-    assert!(o.chars.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(o
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     assert_eq!(t.counters(land, counters::PLUS1), 4);
     assert_eq!(t.pt(land), (4, 4));
     // It dies: it returns to the battlefield tapped (a new object, a land again).
@@ -214,7 +226,12 @@ fn earthbend_animates_a_land_and_returns_it_when_it_dies_or_is_exiled() {
     let mut t = TestGame::new(2);
     let land = t.battlefield(P0, "Wastes");
     earthbending_lesson(&mut t, land);
-    t.g.move_object(land, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        land,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(land)), Zone::Hand(P0));
 }
@@ -295,16 +312,17 @@ fn only_the_waterbend_cost_can_be_paid_by_tapping() {
     );
     supported("Water Whip");
     // Water Whip: {U}{U}, "As an additional cost to cast this spell, waterbend {5}."
-    let whip = |creatures: usize, islands: usize| -> Result<ObjectId, mtg_engine::casting::Illegal> {
-        let mut t = TestGame::new(2);
-        for _ in 0..creatures {
-            t.battlefield(P0, "Grizzly Bears");
-        }
-        t.lands(P0, "Island", islands);
-        let spell = t.hand(P0, "Water Whip");
-        t.answer_targets(P0, &[]);
-        t.cast(P0, spell).try_go()
-    };
+    let whip =
+        |creatures: usize, islands: usize| -> Result<ObjectId, mtg_engine::casting::Illegal> {
+            let mut t = TestGame::new(2);
+            for _ in 0..creatures {
+                t.battlefield(P0, "Grizzly Bears");
+            }
+            t.lands(P0, "Island", islands);
+            let spell = t.hand(P0, "Water Whip");
+            t.answer_targets(P0, &[]);
+            t.cast(P0, spell).try_go()
+        };
     assert!(whip(5, 2).is_ok());
     assert!(whip(4, 3).is_ok());
     // Six creatures can't pay the {U}{U}.
@@ -334,7 +352,6 @@ fn whenever_you_waterbend_triggers_however_the_cost_was_paid() {
         vec![(Some(P0), None, 4)]
     );
 }
-
 
 #[test]
 fn waterbend_x_uses_the_x_announced_as_the_spell_is_cast() {
@@ -386,4 +403,87 @@ fn waterbend_x_uses_the_x_announced_as_the_spell_is_cast() {
         .targets(&[Entity::Object(bears)])
         .try_go()
         .is_err());
+}
+
+/// The greatest X P0 was offered as they cast a spell, and the X the spell has.
+fn x_offered_and_chosen(t: &TestGame, spell: ObjectId) -> (Option<i64>, Option<i32>) {
+    let offered = t.asked().iter().rev().find_map(|(q, d)| match d {
+        Decision::ChooseX { max, .. } if *q == P0 => Some(*max),
+        _ => None,
+    });
+    (offered, t.g.obj(spell).stack.as_ref().and_then(|s| s.x))
+}
+
+/// Review of the casting.rs fresh mutation sample (two engine fixes): the greatest X of a
+/// spell with "waterbend {X}", offered and the default (`default-numbers`), counts each
+/// untapped artifact and creature that can be tapped for its generic mana, and mana pays
+/// the rest of it besides the spell's own mana cost, each mana once (CR 601.2h, 701.67a).
+/// Crashing Wave ({U}{U}): with three Islands and five Memnites, X is 6 (the Memnites and
+/// the Island the {U}{U} leaves); the check counted the Islands for both parts and offered
+/// and defaulted to 8, a casting that failed. With two Islands and 21 Memnites, X is 21;
+/// the search looked no further than 20.
+#[test]
+fn a_waterbend_xs_greatest_value_counts_what_can_be_tapped_and_each_mana_once() {
+    cr!("701.67a", "601.2b", "601.2h");
+    interp!("default-numbers");
+    ruling!(
+        "Crashing Wave",
+        "If a waterbend cost is part of the total cost to cast a spell or activate an ability, you may tap an untapped artifact or creature you control rather than pay one generic mana in that total cost any number of times up to a maximum of the amount of generic mana in the waterbend component of that total cost."
+    );
+    supported("Crashing Wave");
+    for (islands, memnites, x) in [(3usize, 5usize, 6i64), (2, 21, 21)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let lands = t.lands(P0, "Island", islands);
+        let mems: Vec<ObjectId> = (0..memnites)
+            .map(|_| t.battlefield(P0, "Memnite"))
+            .collect();
+        let wave = t.hand(P0, "Crashing Wave");
+        t.answer_targets(P0, &[]);
+        let spell = t.cast(P0, wave).go();
+        let label = format!("{islands} Islands, {memnites} Memnites");
+        assert_eq!(
+            x_offered_and_chosen(&t, spell),
+            (Some(x), Some(x as i32)),
+            "{label}"
+        );
+        assert!(lands.iter().all(|l| t.obj_now(*l).tapped), "{label}");
+        assert!(mems.iter().all(|m| t.obj_now(*m).tapped), "{label}");
+        assert_eq!(
+            custom_events(&t, WATERBENT_EVENT),
+            vec![(Some(P0), None, x as i32)],
+            "{label}"
+        );
+    }
+}
+
+/// Review of the casting.rs fresh mutation sample (engine fix): a spell whose mana cost and
+/// "waterbend {N}" together need more mana than there is isn't offered (CR 118.3, 601.2h).
+/// Benevolent River Spirit ({U}{U}, "As an additional cost to cast this spell, waterbend
+/// {5}.") with five Islands and nothing to tap needs seven mana; the check counted the
+/// Islands for both parts and offered a casting that failed.
+#[test]
+fn a_spell_whose_mana_cost_and_waterbend_need_the_same_mana_isnt_offered() {
+    cr!("118.3", "601.2h", "701.67a");
+    supported("Benevolent River Spirit");
+    for (islands, memnites, ok) in [(5usize, 0usize, false), (7, 0, true), (5, 2, true)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", islands);
+        for _ in 0..memnites {
+            t.battlefield(P0, "Memnite");
+        }
+        let spirit = t.hand(P0, "Benevolent River Spirit");
+        t.g.turn.priority = Some(P0);
+        t.g.recompute();
+        let offered =
+            t.g.legal_actions(P0)
+                .contains(&mtg_engine::decision::Action::Cast {
+                    card: spirit,
+                    method: CastMethod::Normal,
+                });
+        let label = format!("{islands} Islands, {memnites} Memnites");
+        assert_eq!(offered, ok, "{label}");
+        assert_eq!(t.cast(P0, spirit).try_go().is_ok(), ok, "{label}");
+    }
 }

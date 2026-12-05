@@ -42,9 +42,7 @@ pub const AIRBEND_METHOD: u64 = 0x0A1B_E4D0_0701_0065;
 pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> Vec<ObjectId> {
     let moves: Vec<MoveEv> = objs
         .iter()
-        .filter(|o| {
-            g.is_live(**o) && matches!(g.obj(**o).zone, Zone::Battlefield | Zone::Stack)
-        })
+        .filter(|o| g.is_live(**o) && matches!(g.obj(**o).zone, Zone::Battlefield | Zone::Stack))
         .map(|o| MoveEv {
             obj: *o,
             to: Zone::Exile,
@@ -221,14 +219,47 @@ fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>) -> (Vec<ObjectId>, 
     };
     let (mut free, mut makers): (Vec<ObjectId>, Vec<ObjectId>) = g
         .permanents()
-        .filter(|o| {
-            o.controller == p && !o.tapped && (o.is_creature() || o.is(CardType::Artifact))
-        })
+        .filter(|o| o.controller == p && !o.tapped && (o.is_creature() || o.is(CardType::Artifact)))
         .map(|o| o.id)
         .partition(|id| mana_made(*id).is_none());
     free.sort_by_key(|c| Some(*c) == source);
     makers.sort_by_key(|c| mana_made(*c));
     (free, makers)
+}
+
+/// The generic mana of the "waterbend {N}" parts of `cost` (`p` waterbending) that `p`'s
+/// untapped artifacts and creatures that couldn't make mana don't pay. In a cost that has
+/// mana too (a spell's mana cost with "As an additional cost to cast this spell, waterbend
+/// {X}"), mana pays that much as well as the cost's own mana: the same land can't pay both
+/// (CR 601.2h, 701.67a). Artifacts and creatures that could make mana count as the mana
+/// they'd make.
+pub(crate) fn waterbend_mana_needed(
+    g: &Game,
+    p: PlayerId,
+    cost: &Cost,
+    source: Option<ObjectId>,
+    ctx: &Ctx,
+) -> u32 {
+    let n: u32 = cost
+        .parts
+        .iter()
+        .map(|part| match part {
+            CostPart::Effect(e) => match &**e {
+                Effect::KeywordAction {
+                    action: KeywordAction::Waterbend,
+                    n,
+                    ..
+                } => number(g, n, ctx),
+                _ => 0,
+            },
+            _ => 0,
+        })
+        .sum();
+    if n == 0 {
+        return 0;
+    }
+    let (free, _) = tappable(g, p, source);
+    n.saturating_sub(free.len() as u32)
 }
 
 /// Whether `p` could pay {n} with mana.

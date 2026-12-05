@@ -211,3 +211,47 @@ fn an_opponents_sacrifice_all_but_spell_sacrifices_nothing() {
     // P1's own spell still makes P1 sacrifice theirs.
     assert_eq!(theirs.iter().filter(|o| t.on_battlefield(**o)).count(), 1);
 }
+
+/// casting.rs fresh mutation sample, `3944:33`: whether an opponent's "unless" payment can
+/// be made is judged with the resolving ability as what would cause the sacrifice, so a
+/// player who can't sacrifice isn't offered it (the mutant judged the payer the cause and
+/// offered a payment that then failed).
+#[test]
+fn an_unless_sacrifice_an_opponents_ability_would_cause_isnt_offered() {
+    cr!("701.21a", "118.12", "118.3");
+    ruling!(
+        "Sigarda, Host of Herons",
+        "states that something happens unless you sacrifice a permanent (as Mogis, God of Slaughter does), you can't choose to sacrifice a permanent."
+    );
+    ruling!(
+        "Mogis, God of Slaughter",
+        "If the player can't sacrifice a creature (usually because they don't control one), Mogis will deal 2 damage to them."
+    );
+    for with_sigarda in [false, true] {
+        let mut t = TestGame::new(2);
+        // Mogis: "At the beginning of each opponent's upkeep, Mogis deals 2 damage to that
+        // player unless they sacrifice a creature." Not a creature (no devotion).
+        t.battlefield(P1, "Mogis, God of Slaughter");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        if with_sigarda {
+            t.battlefield(P0, "Sigarda, Host of Herons");
+        }
+        t.set_step(P1, Step::End);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(bears)]);
+        t.advance_to(P0, Step::Upkeep);
+        t.resolve_all();
+        let asked = t
+            .asked()
+            .iter()
+            .filter(|(p, d)| *p == P0 && !matches!(d, decision::Decision::Priority { .. }))
+            .count();
+        if with_sigarda {
+            assert_eq!(asked, 0, "P0 isn't offered the sacrifice: {:?}", t.asked());
+            assert_eq!((t.life(P0), t.on_battlefield(bears)), (18, true));
+        } else {
+            assert!(asked > 0, "P0 is offered the sacrifice");
+            assert_eq!((t.life(P0), t.on_battlefield(bears)), (20, false));
+        }
+    }
+}

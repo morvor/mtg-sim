@@ -120,3 +120,23 @@ fn an_opponents_cards_found_in_an_each_player_search_are_exiled() {
     };
     assert_eq!(lands(&t, P1), 3);
 }
+
+/// casting.rs fresh mutation sample, `2330:13`: mana spent as though it were mana of any
+/// color may also pay an X that only black mana may pay (CR 609.4b: "Spend only black mana
+/// on X" is a restriction on the mana's color). Consume Spirit ({X}{1}{B}) found by an
+/// opponent's Demonic Tutor, cast with three Mountains and X = 1.
+#[test]
+fn mana_spent_as_any_color_pays_an_x_only_black_mana_may_pay() {
+    cr!("609.4b", "107.3");
+    ruling!(
+        "Opposition Agent",
+        "You'll still pay all costs for a spell cast this way"
+    );
+    let mut t = TestGame::new(2);
+    let spirit = tutor_exiles(&mut t, "Consume Spirit");
+    t.lands(P0, "Mountain", 3);
+    t.cast(P0, spirit).x(1).target(P1).go();
+    t.resolve();
+    assert_eq!(t.life(P1), 19);
+    assert_eq!(t.life(P0), 21);
+}

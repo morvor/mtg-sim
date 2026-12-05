@@ -1374,6 +1374,36 @@ impl Game {
         })
     }
 
+    /// CR 601.2e: whether an effect prohibits the spell `id`, proposed with `x` as its X,
+    /// from being cast: as the spell it is (its mana value includes X, CR 202.3e, 601.3a),
+    /// and as the card `card` in the zone it's cast from with that X ("Players can't cast
+    /// spells from graveyards" applies to a spell with {X} proposed from a graveyard).
+    fn proposed_cast_prohibited(&self, p: PlayerId, card: ObjectId, id: ObjectId, x: i64) -> bool {
+        let proposed = &self.obj(id).chars;
+        let mut from_zone = proposed.clone();
+        if let Some(m) = from_zone.mana_cost.as_mut() {
+            *m = m.with_x(x.max(0) as u32);
+        }
+        self.cast_prohibited_by_effects(p, id, proposed)
+            || self.cast_prohibited_by_effects(p, card, &from_zone)
+    }
+
+    /// Runs `f` with the spell `id` on the stack having `x` as its X, as it will once that
+    /// value is announced (CR 107.3a), then gives it back the X it had: its mana value
+    /// includes that X (CR 202.3e), for the cost changes and prohibitions that look at it
+    /// (CR 601.2e, 601.2f).
+    fn with_spell_x<R>(&mut self, id: ObjectId, x: i64, f: impl FnOnce(&Game) -> R) -> R {
+        let old = self.objects[id.0 as usize]
+            .stack
+            .as_mut()
+            .map(|s| std::mem::replace(&mut s.x, Some(x as i32)));
+        let r = f(self);
+        if let (Some(old), Some(s)) = (old, self.objects[id.0 as usize].stack.as_mut()) {
+            s.x = old;
+        }
+        r
+    }
+
     /// Rules and effects that prohibit casting a spell with the given characteristics
     /// ("can't cast", "can't cast more than one spell each turn"), CR 601.3.
     fn cast_prohibited_by_effects(
@@ -2087,17 +2117,23 @@ impl Game {
                 // Cost reductions can let X exceed the mana available ("This spell costs
                 // {2} less to cast for each card exiled this way", CR 601.2f): the greatest
                 // X whose total cost that mana could still cover (looked for up to 64 more
-                // than the mana available; the feasibility check below narrows it).
+                // than the mana available; the feasibility check below narrows it). Each
+                // value is judged with the spell having it as its X (`with_spell_x`), and
+                // since a change can apply only from some mana value on ("Creature spells
+                // you cast with mana value 6 or greater cost {2} less"), a value may be
+                // covered when a smaller one isn't: every one is looked at.
                 let avail = self.max_mana_available(p) as i64;
-                let total = |n: i64| {
-                    self.total_cost_with(p, id, &chars, opt, n as u32, &extra)
-                        .mana
-                        .as_ref()
-                        .map_or(0, |m| m.mana_value()) as i64
-                };
                 let mut m = avail;
-                while m < avail + 64 && total(m + 1) <= avail {
-                    m += 1;
+                for n in avail + 1..=avail + 64 {
+                    let total = self.with_spell_x(id, n, |g| {
+                        g.total_cost_with(p, id, &chars, opt, n as u32, &extra)
+                            .mana
+                            .as_ref()
+                            .map_or(0, |m| m.mana_value()) as i64
+                    });
+                    if total <= avail {
+                        m = n;
+                    }
                 }
                 m
             } else {
@@ -2122,7 +2158,7 @@ impl Game {
                         parts.extend(c.parts.iter());
                     }
                 }
-                self.x_bound_of_parts(p, &parts)
+                self.x_bound_of_parts(p, &parts, x_cap)
             };
             // "Sacrifice a creature with power X or greater" (casualty X): X can be at
             // most the greatest power among the creatures to sacrifice, and if no mana is
@@ -2158,20 +2194,36 @@ impl Game {
                 max = max.min(cap);
             }
             // The greatest X the spell could be cast with: its total cost, the parts that use
-            // X included, could be paid and it would have enough legal targets (CR 601.2b,
-            // 601.2c, 601.2h). A greater one isn't offered, and it's the default.
-            let greatest = (x_min..=max).rev().find(|n| {
-                x_ok(*n)
-                    && match (&x_values, &opt.alt_cost) {
+            // X included, could be paid, it would have enough legal targets, and no effect
+            // prohibits it as proposed (CR 601.2b, 601.2c, 601.2e, 601.2h). Each value is
+            // judged with the spell having it as its X: its mana value includes it (CR
+            // 202.3e), for the cost changes and prohibitions that look at that (Reidane, God
+            // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
+            // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
+            // one isn't offered, and it's the default.
+            let mut greatest = None;
+            for n in (x_min..=max).rev() {
+                if !x_ok(n) {
+                    continue;
+                }
+                let feasible = self.with_spell_x(id, n, |g| {
+                    let alt_payable = match (&x_values, &opt.alt_cost) {
                         (Some(_), Some(c)) => {
-                            crate::x_cost_filters::payable_with_x(self, p, Some(id), c, *n)
+                            crate::x_cost_filters::payable_with_x(g, p, Some(id), c, n)
                         }
                         _ => true,
-                    }
-                    && crate::default_x::spell_x_feasible(
-                        self, p, id, &chars, opt, &extra, &cast_info, *n,
-                    )
-            });
+                    };
+                    alt_payable
+                        && crate::default_x::spell_x_feasible(
+                            g, p, id, &chars, opt, &extra, &cast_info, n,
+                        )
+                        && !g.proposed_cast_prohibited(p, card, id, n)
+                });
+                if feasible {
+                    greatest = Some(n);
+                    break;
+                }
+            }
             if let Some(n) = greatest {
                 max = n;
             }
@@ -2264,20 +2316,9 @@ impl Game {
             return Err(Illegal("no legal targets / modes".into()));
         }
 
-        // 601.2e: the game checks whether the proposed spell can legally be cast. A
-        // prohibition that applies to the spell as proposed (e.g. to the mana value it has
-        // with the chosen X) makes the casting illegal (CR 601.3a, 601.6).
+        // 601.2e: the game checks whether the proposed spell can legally be cast.
         let proposed = self.obj(id).chars.clone();
-        // (Also as the card in the zone it's cast from, with the chosen X: "Players can't
-        // cast spells from graveyards" applies to a spell with {X} proposed from a
-        // graveyard.)
-        let mut from_zone = proposed.clone();
-        if let Some(m) = from_zone.mana_cost.as_mut() {
-            *m = m.with_x(x.max(0) as u32);
-        }
-        if self.cast_prohibited_by_effects(p, id, &proposed)
-            || self.cast_prohibited_by_effects(p, card, &from_zone)
-        {
+        if self.proposed_cast_prohibited(p, card, id, x) {
             return Err(Illegal("the proposed spell can't be cast".into()));
         }
         // CR 601.3b: a spell begun as though it had flash because an effect lets spells
@@ -3834,7 +3875,14 @@ impl Game {
             return false;
         }
         if let Some(m) = &cost.mana {
-            let need = crate::as_though::payment_cost(self, p, &m.with_x(0));
+            let mut need = crate::as_though::payment_cost(self, p, &m.with_x(0));
+            // A "waterbend {N}" part pays with mana what the artifacts and creatures tapped
+            // for it don't, and the same mana can't also pay the cost's own mana (CR
+            // 601.2h, 701.67a).
+            let waterbend = crate::kwa::bending::waterbend_mana_needed(self, p, cost, src, ctx);
+            if waterbend > 0 {
+                need.add(&ManaCost::generic(waterbend));
+            }
             if need.mana_value() == 0
                 && !need
                     .symbols
@@ -5243,12 +5291,15 @@ impl Game {
 
     /// The greatest value of X worth considering for the parts of a cost that use X other
     /// than as mana (CR 107.3a, 601.2b): the life `p` has for "pay X life", their energy
-    /// for "pay X {E}", the cards in their library for "mill X", and how many objects or
+    /// for "pay X {E}", the cards in their library for "mill X", how many objects or
     /// counters there are for the parts that discard, sacrifice, exile, return, tap or
-    /// remove counters from X things. Whether each value can actually be paid is checked
-    /// one by one (`default_x::spell_x_feasible`); parts that describe their objects with X
-    /// ("with power X or greater") are bounded elsewhere.
-    fn x_bound_of_parts(&self, p: PlayerId, parts: &[&CostPart]) -> i64 {
+    /// remove counters from X things, and the mana available plus the artifacts and
+    /// creatures that could be tapped for "waterbend {X}". A part with no limit of its own
+    /// ("blight X") takes the spell's "X can't be greater than ..." (`cap`), if it has one.
+    /// Whether each value can actually be paid is checked one by one
+    /// (`default_x::spell_x_feasible`); parts that describe their objects with X ("with
+    /// power X or greater") are bounded elsewhere.
+    fn x_bound_of_parts(&self, p: PlayerId, parts: &[&CostPart], cap: Option<i64>) -> i64 {
         let pl = self.player(p);
         let objects =
             || (self.permanents_controlled_by(p).len() + pl.graveyard.len() + pl.hand.len()) as i64;
@@ -5286,12 +5337,34 @@ impl Game {
                     counters().max(objects())
                 }
                 CostPart::AnyNumberOf { part, .. } | CostPart::AndPayItsManaCost(part) => {
-                    self.x_bound_of_parts(p, &[&**part])
+                    self.x_bound_of_parts(p, &[&**part], cap)
                 }
-                // A keyword action with a variable number ("blight X", "waterbend {X}") or
-                // any other part that uses X: no practical limit of its own; the spell's
-                // "X can't be greater than ..." and the feasibility check narrow it.
-                other if cost_part_has_x(other) => (self.max_mana_available(p) as i64).max(20),
+                // "Waterbend {X}": each generic mana of it may be paid by tapping an untapped
+                // artifact or creature `p` controls instead (CR 701.67a).
+                CostPart::Effect(e)
+                    if matches!(&**e, Effect::KeywordAction {
+                        action: crate::ability::KeywordAction::Waterbend,
+                        n,
+                        ..
+                    } if is_x(n)) =>
+                {
+                    self.max_mana_available(p) as i64
+                        + self
+                            .permanents_controlled_by(p)
+                            .iter()
+                            .filter(|o| {
+                                let o = self.obj(**o);
+                                !o.tapped && (o.is_creature() || o.is(CardType::Artifact))
+                            })
+                            .count() as i64
+                }
+                // A keyword action with a variable number ("blight X") or any other part
+                // that uses X: no limit of its own but the spell's "X can't be greater than
+                // ..." (Soul Immolation's greatest toughness among creatures you control),
+                // else a practical one; the feasibility check narrows it.
+                other if cost_part_has_x(other) => {
+                    cap.unwrap_or((self.max_mana_available(p) as i64).max(20))
+                }
                 _ => 0,
             })
             .max()
