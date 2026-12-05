@@ -350,5 +350,25 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   their names state. Latent, not fixed: a payment that does something itself and has an
   alternative (Rhystic Lightning, Imprison) is still an optional action; none can be in a
   loop of mandatory actions.
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): layers, casting, combat and
+- `casting.rs` fresh sample (Dec 5, branch `wip/mutation-2-casting`; run at `51ecd499`, tests
+  in `293f22fe`): `REV=51ecd499 SAMPLE_SHARD=1 scripts/mutants.sh casting`, round-robin shard
+  1/10 (October's and Nov 10's were 0/10), 114 of 1,141 mutants in 334 minutes: 86 caught, 22
+  missed, 6 unviable, 79.6% (86/108) → 86.1% (93/108) after (`RERUN=1` at `293f22fe` caught the
+  7 killed, the 15 left equivalent). Seven (b), killed by 7 new tests, each checked with its
+  mutant applied: `2099:33` (a cost reduction lets X exceed the mana available with none at
+  all: Etherium Sculptor, Stonecoil Serpent), `2206:55` (an X the text defines can't fall back
+  to another value: Spoils of War with Goblin Electromancer, CR 107.3c), `2330:13` (mana spent
+  as though any color pays an X only black mana may pay: Opposition Agent, Consume Spirit, CR
+  609.4b), `3342:17` (artifact-only mana pays an artifact's mana ability: Grand Architect,
+  Prismite, CR 106.6), `3868:17` (Yasharn: a Phyrexian spell payable only with life isn't
+  offered), `3944:33` (an opponent's "unless they sacrifice" isn't offered under Sigarda: Mogis,
+  God of Slaughter), `4179:41` (Draconic Roar's optional reveal isn't offered with no Dragon
+  card in hand). Fifteen equivalent (dead code `can_play_land_now`; dead `Repeated`, `DefinedX`
+  and `ThisSpell` arms; index guards after `ask_option`; bounds the feasibility check narrows;
+  the inset keyword, the Shoals' X search, the Aura target, the defined-X disjuncts, zero-count
+  counter kinds, the sacrificed source and `Not` over X, each with a pool scan or a probe). No
+  engine bug, compiler fix or register entry. Not fixed: `can_play_land_now` is dead code; an
+  activated ability's offered X isn't narrowed by its non-mana parts (Martyr of Spores). Report:
+  docs/MUTATION.md, "casting.rs (fresh sample)".
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): layers, combat and
   `multiplayer/range.rs`.

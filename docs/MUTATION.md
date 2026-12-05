@@ -1014,6 +1014,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | stack.rs (fresh sample, shard 1/10) | 45 of 445 | 39 | 6 | 0 | 0 | 86.7% (39/45) | 91.1% (41/45): 2 survivors caught by the re-run, the 3 left equivalent, 1 gone with code the fix removed (93.3%, 42/45, counting the engine problem as killed) |
 | actions.rs (fresh sample, shard 1/10) | 47 of 464 | 34 | 8 | 2 | 3 | 81.8% (36/44) | 86.4% (38/44): 2 survivors caught by the re-run (one, `644:76`, after the engine fix), the 6 left equivalent |
 | resolve.rs (fresh sample, shard 1/10) | 52 of 516 | 37 | 11 | 0 | 4 | 77.1% (37/48) | 93.8% (45/48): 8 survivors caught by the re-run, the 3 left equivalent |
+| casting.rs (fresh sample, shard 1/10) | 114 of 1141 | 86 | 22 | 0 | 6 | 79.6% (86/108) | 86.1% (93/108): 7 survivors caught by the re-run, the 15 left equivalent |
 
 ### simultaneous.rs (full run)
 
@@ -4048,3 +4049,164 @@ review found L1 unreached and L2 reached and fixed, R2 below):
   Gods function as long as they're on the battlefield, regardless of whether they're
   creatures." (2020-01-24) is cited by the Erebos test (Erebos isn't a creature there).
   Kill rates unchanged: 77.1% (37/48) before, 93.8% (45/48) after.
+
+### casting.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=51ecd499 SAMPLE_SHARD=1 scripts/mutants.sh casting`) of the file at
+`51ecd499`: round-robin shard 1/10 (the October run and the second run of Nov 10 were 0/10),
+114 of its 1,141 mutants (the 2nd, 12th, ..., 1,132nd in `cargo mutants --list` order),
+2026-12-04 16:30 to 22:04 UTC (334 minutes; the unmutated baseline took 282 s to build and
+300 s to test). 86 caught, 22 missed, no timeout, 6 unviable: kill rate **79.6%** (86/108).
+The tests are `293f22fe`; the re-run (`RERUN=1 REV=293f22fe scripts/mutants.sh casting`,
+2026-12-04 22:38 to 2026-12-05 00:27 UTC) found all 22 survivors at their lines, caught the 7 killed below and missed the
+15 classified equivalent again. After: **86.1%** (93/108), the 15 survivors left equivalent.
+No engine bug, compiler fix or register entry. Line numbers below are the run's (`51ecd499`).
+
+Killed (b), 7 new tests, each checked to fail with its mutant applied to the worktree (7
+builds) and to pass without it:
+
+- `casting.rs:2099:33: replace + with * in Game::cast_inner` (the search for the greatest X a
+  spell with {X} could be cast with looks up to 64 past the mana available, for cost
+  reductions, CR 601.2f): with `avail * 64` and no mana at all the search never ran, so a
+  reduction couldn't let X exceed 0. Killed by
+  `a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all`
+  (`tests/cr/r107_003_x_values_offered.rs`: Etherium Sculptor, no lands, Stonecoil Serpent
+  cast with the default X: X = 1 costs {0}, offered and taken, a 1/1 with a +1/+1 counter;
+  the mutant offers and takes 0).
+- `casting.rs:2206:55: replace || with && in Game::cast_inner` ("no legal value of X" when the
+  value X falls back to is above "X can't be greater than" or not one the text allows): with
+  `&&` a value the text doesn't allow went ahead whenever it was within the cap. Spoils of War
+  (X is the number of artifact and creature cards in an opponent's graveyard, CR 107.3c) with
+  three in it, two Swamps and Goblin Electromancer: X = 3 costs {2}{B}, unaffordable, so no
+  allowed value is feasible and X falls back to 2 (the mana-bound maximum), which the mutant
+  let be cast for {1}{B}. Killed by
+  `x_defined_by_an_opponents_graveyard_cant_be_another_value_even_one_you_can_pay_for` (same
+  file: the casting is reversed with three cards there; with two, X = 2 is cast and resolves;
+  ruling 2008-08-01 "You can’t choose a higher or lower value for X.").
+- `casting.rs:2330:13: replace || with && in Game::cast_inner` (whether any mana may pay the
+  spell's X despite "Spend only black mana on X": mana of any type, mana as though of any
+  color, or a permission allowing either): with `&&` an effect letting mana be spent as though
+  it were mana of any color (Opposition Agent's, CR 609.4b) no longer lifted the X restriction
+  unless the permission also said so. Killed by
+  `mana_spent_as_any_color_pays_an_x_only_black_mana_may_pay`
+  (`tests/cards/m_opposition_agent.rs`: Consume Spirit found by the opponent's Demonic Tutor,
+  cast by the Agent's controller with three Mountains and X = 1; the mutant can't pay).
+- `casting.rs:3342:17: delete field card_types from struct SpendContext expression in
+  Game::activate_inner` (the spending context of an activated mana ability's cost): without
+  the source's card types, mana that may be spent only "to cast artifact spells or activate
+  abilities of artifacts" (CR 106.6) couldn't pay an artifact's mana ability. Killed by
+  `artifact_only_mana_pays_the_cost_of_an_artifacts_mana_ability`
+  (`tests/cr/r601_002g_spending_contexts.rs`: Grand Architect's {C}{C} pays Prismite's "{2}:
+  Add one mana of any color.").
+- `casting.rs:3868:17: delete field cost_of from struct SpendContext expression in
+  Game::can_pay_cost_optimistic_spending` (what the cost being checked is for, which says
+  whether life may pay Phyrexian symbols): without it the check ignored "Players can't pay
+  life ... to cast spells" (Yasharn, Implacable Earth; CR 119.4, 601.2h) and offered a spell
+  payable only with life. Killed by
+  `a_phyrexian_spell_payable_only_with_life_isnt_offered_under_yasharn` (same file: Mutagenic
+  Growth with no mana is a legal action without Yasharn and not with it; Yasharn's ruling
+  2020-09-25 "that spell or ability can’t be cast or activated.").
+- `casting.rs:3944:33: replace != with == in Game::can_pay_cost_with` (a cost another player
+  pays as a spell or ability resolves is judged with the resolving controller as what causes
+  it): with `==` the payer was taken as the cause, so a player under Sigarda, Host of Herons
+  was offered the sacrifice of an opponent's "unless they sacrifice a creature", which then
+  failed. Killed by `an_unless_sacrifice_an_opponents_ability_would_cause_isnt_offered`
+  (`tests/rulings/sacrifice_causes.rs`: Mogis, God of Slaughter's upkeep trigger; with Sigarda
+  P0 isn't asked and takes 2, without it P0 is asked and sacrifices; Sigarda's ruling
+  2018-12-07 naming Mogis, Mogis's 2014-02-01).
+- `casting.rs:4179:41: replace && with || in Game::cost_part_payable` (the cards that can pay
+  a "reveal ... from your hand" cost: not the source, and with the cost's quality): with `||`
+  any other card in hand counted, so Draconic Roar's optional "reveal a Dragon card from your
+  hand" was offered with no Dragon card in hand (CR 118.3, 601.2b). Killed by
+  `a_reveal_cost_is_payable_only_with_cards_that_have_its_quality`
+  (`tests/cr/r118_003_reveal_cost_cards_must_match.rs`: offered with Shivan Dragon in hand,
+  not with only Hill Giant).
+
+Equivalent (a), 15:
+
+- `casting.rs:207:37: replace - with + in choose_face_to_cast` and `casting.rs:5029:53:
+  replace - with + in Game::pay_cost_part` (`v[i.min(v.len() - 1)]` after `ask_option`):
+  `Game::ask_option` returns an index below the number of options (or 0), and both are
+  reached with at least one option, so the `.min` never applies, as October's `4329:53`.
+- `casting.rs:574:37: replace && with || in Game::can_play_land_now`: dead code, no caller in
+  the workspace (the land-play checks use `land_play_available` and `land_play_timing_ok`).
+- `casting.rs:1835:20: replace match guard opt.face == FaceState::Half(1) &&
+  !self.obj(card).chars.has_keyword(k) with true in Game::cast_inner` (a keyword an effect
+  gives an adventurer or omen card only with its inset's characteristics, kept by the spell,
+  CR 601.3e, 400.7g): the keyword found is used only by `keep_granted_casting_keyword`, after
+  the card's own instance of that keyword (`.or(inset)`), and `inset_granted_keywords` leaves
+  out every keyword the card has now. So computing it also when the card has the keyword
+  changes nothing, and computing it for another face matters only when an adventurer or omen
+  card is cast with a keyword it doesn't have as that face while its inset gains it in that
+  zone: every way to cast with a keyword (`kw/*.rs`) comes from the face being cast having it.
+- `casting.rs:2166:25: delete match arm (Some(_), Some(c)) in Game::cast_inner` (the search
+  for the greatest X also requiring an alternative cost that uses an object described with X,
+  "exile a blue card with mana value X from your hand", to be payable at that X): the only
+  such costs in scope are the five Shoals', whose alternative cost has no mana, so the search
+  starts at the greatest payable value; feasibility there depends on targets (none depends on
+  X) and the total cost, which changes with X only through a mana-value threshold (Reidane,
+  God of the Worthy: +{2} at mana value 4 or more, every X ≥ 1 for a Shoal), so either every
+  value is feasible (both find the start) or only 0 is (both find 0, or the original none and
+  falls back to an unpayable value: the casting fails either way). A player's own X is checked
+  by `payable` regardless.
+- `casting.rs:2243:13: replace && with || in Game::cast_inner` (an Aura spell targets what it
+  will enchant): for a spell that isn't an Aura `aura_target_spec` reads only Enchant
+  abilities, and no card in scope has one without the Aura subtype (an Oracle scan); a
+  face-down (morph) spell's body is replaced by an empty one right after (CR 708.2).
+- `casting.rs:2379:17: replace || with && in Game::cast_inner` (the cost contains {X} for
+  "Spend this mana only on costs that contain {X}": the mutated `||` is the last, so the
+  mutant reads `base || alt || (extra && extra_cost)`): `CostPart::DefinedX` is built only
+  for Kentaro, the Smiling Cat's offered alternative cost, attack and block taxes a resolving
+  ability sets up, and "unless" costs; no additional cost of a spell (`extra`) or offered
+  additional cost (`opt.extra_cost`) has one, so both operands are always false (Kentaro's
+  cast, instrumented: base false, alternative true, the others false).
+- `casting.rs:3671:58: replace == with != in Game::any_color_mana` (`CostTarget::ThisSpell`):
+  dead path, as October's `2713:51`: the patterns that make `SpendAsAnyColor`
+  (`r613_abilities_of_objects.rs`, `spend_mana_as_though.rs`) make only `Spells` and
+  `Abilities`.
+- `casting.rs:4608:51: replace && with || in Game::pay_cost_part` ("sacrifice ~" as a cost
+  fails if the sacrifice didn't happen and the source is still there): a sacrifice that
+  happens makes the source a new object (CR 400.7), and `sacrifice` returns `None` only when
+  the move doesn't happen (not on the battlefield, another controller, can't be sacrificed,
+  can't move, replaced by something that isn't a move), so `None` and a source gone never
+  meet. A probe (a panic on that case) never fired over the engine suite.
+- `casting.rs:4801:54: replace > with >= in Game::pay_cost_part` (the kinds of counter a
+  permanent has, for "remove a counter from a permanent you control"): no permanent keeps a
+  kind with no counters: `remove_counters_by` deletes an emptied kind, `put_counters` returns
+  on 0, and every "enters with" counter is pushed only when positive (sunburst, devour,
+  amplify, `EnterWithCounters`, the replacement-built ones); the replacement code's `+=` of 0
+  happens only on the hypothetical entering object of `with_hypothetical_entry`, restored
+  afterwards (probes: panics on a 0 added there and on the entering `AddCounters` path; only
+  the hypothetical one fired). Abuelo's Awakening with X = 0 returns Sphere of the Suns with
+  `{"charge": 3}` and Memnite with no counters; a Power Conduit test on that Sphere passed
+  with the mutant and wasn't kept.
+- `casting.rs:5155:21: delete field purpose from struct SpendContext expression in
+  Game::pay_cost_part` (the `Repeated` arm): dead path, as October's `4637:21`: both callers
+  of `pay_cost_part` come after `expand_repeated` flattened every `Repeated` part (nested ones
+  recursively).
+- `casting.rs:5212:21: delete field cost_of from struct SpendContext expression in
+  Game::pay_cost_part` (the `DefinedX` arm): dead path: both callers come after
+  `defined_x_costs::fold` turned every `DefinedX` part into generic mana (a nested cost is
+  paid through `pay_total_cost`, which folds again).
+- `casting.rs:5264:41: replace match guard is_x(v) with true in Game::x_bound_of_parts` and
+  `casting.rs:5294:26: replace match guard cost_part_has_x(other) with true in
+  Game::x_bound_of_parts` (the upper end of the search for the greatest X of a spell whose X
+  isn't paid with mana): the mutants only raise that bound (to the life total for a constant
+  "pay N life", to the greater of the mana available and 20 for any other part). Every value
+  of the descending search is checked by `spell_x_feasible` (each part's `cost_part_payable`
+  at that X), and each original bound is already at least what its part can pay (life,
+  energy, library, objects, counters), so the values added are infeasible and the greatest
+  feasible one (the offered maximum and the default) is the same; with none feasible the
+  casting fails either way. (No spell in scope has a constant life payment besides a non-mana
+  X.)
+- `casting.rs:5505:9: delete match arm Filter::Not(f) in filter_mentions_x`: no compiled
+  ability in scope has a `Not` over a comparison with X (a scan of every in-scope card's
+  compiled abilities; the five Shoals' `ManaValue(Eq, X)` found as a check), and eight custom
+  wordings that would ("with mana value other than X", "that doesn't have mana value X",
+  "without mana value X", "not equal to X", "that isn't X/X", in costs and in a trigger's
+  target) don't compile.
+
+Not fixed: `can_play_land_now` is dead code to delete. An activated ability's offered X isn't
+narrowed by what its non-mana parts can pay (Martyr of Spores with one green card among three
+in hand is offered X up to 5; the spell path narrows it with `spell_x_feasible`): an X it
+can't pay is refused as the cost is paid, so only the offer is wider.
