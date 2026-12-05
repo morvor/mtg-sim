@@ -79,6 +79,44 @@ fn soul_immolation_x_is_at_most_the_greatest_toughness() {
     assert_eq!(t.g.obj(wurm).damage, 3);
 }
 
+/// Review of the casting.rs fresh mutation sample (engine fix): "blight X" has no limit of
+/// its own (CR 701.68a), so the greatest X offered, and the default (`default-numbers`), is
+/// Soul Immolation's own limit, the greatest toughness among creatures P0 controls: 27
+/// here, a Grizzly Bears with 25 +1/+1 counters. The search took 20 (the greater of the mana
+/// available and 20) as the limit before the toughness applied, and offered 20.
+#[test]
+fn soul_immolation_offers_x_up_to_a_greatest_toughness_above_twenty() {
+    cr!("107.3a", "601.2b", "701.68a");
+    interp!("default-numbers");
+    ruling!(
+        "Soul Immolation",
+        "The creature you choose to put -1/-1 counters on doesn't have to have enough toughness to survive the process."
+    );
+    assert_supported("Soul Immolation");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.g.add_counters(
+        types::Entity::Object(bears),
+        types::counters::PLUS1,
+        25,
+        None,
+    );
+    t.lands(P0, "Mountain", 5);
+    let si = t.hand(P0, "Soul Immolation");
+    let spell = t.cast(P0, si).go();
+    let offered = t.asked().iter().rev().find_map(|(q, d)| match d {
+        decision::Decision::ChooseX { max, .. } if *q == P0 => Some(*max),
+        _ => None,
+    });
+    assert_eq!(offered, Some(27));
+    assert_eq!(t.g.obj(spell).stack.as_ref().and_then(|s| s.x), Some(27));
+    // Blight 27: the 27/27 Bears gets 27 -1/-1 counters and dies.
+    t.settle();
+    assert!(!t.on_battlefield(bears));
+    t.resolve();
+    assert_eq!(t.life(P1), 20 - 27);
+}
+
 #[test]
 fn bargaining_table_x_is_the_number_of_cards_in_an_opponents_hand() {
     cr!("107.3c", "602.2b");

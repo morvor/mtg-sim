@@ -36,7 +36,8 @@ fn martyr_of_spores_reveals_only_green_cards() {
 
 /// casting.rs fresh mutation sample, `4179:41`: whether a reveal cost can be paid counts
 /// only the cards in hand with its quality. Draconic Roar's optional "reveal a Dragon card
-/// from your hand" isn't offered with no Dragon card in hand.
+/// from your hand" isn't offered with no Dragon card in hand; without the reveal (and no
+/// Dragon controlled) there's no bonus damage to the creature's controller, with it there is.
 #[test]
 fn a_reveal_cost_is_payable_only_with_cards_that_have_its_quality() {
     cr!("118.3", "601.2b", "701.20a");
@@ -44,7 +45,8 @@ fn a_reveal_cost_is_payable_only_with_cards_that_have_its_quality() {
         "Draconic Roar",
         "If you don’t reveal a Dragon card from your hand, you must control a Dragon as you are finished casting the spell to get the bonus."
     );
-    for dragon in [false, true] {
+    // (Dragon card in hand, revealed, P1's life after.)
+    for (dragon, reveal, life) in [(false, false, 20), (true, false, 20), (true, true, 17)] {
         let mut t = TestGame::new(2);
         t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
         t.lands(P0, "Mountain", 2);
@@ -54,13 +56,17 @@ fn a_reveal_cost_is_payable_only_with_cards_that_have_its_quality() {
             t.hand(P0, "Shivan Dragon");
         }
         let roar = t.hand(P0, "Draconic Roar");
-        t.cast(P0, roar).target(bears).go();
+        t.cast(P0, roar).kicked(reveal).target(bears).go();
         let offered = t
             .asked()
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::OptionalCost { .. }));
-        assert_eq!(offered, dragon, "the reveal is offered only with a Dragon card in hand");
+        assert_eq!(
+            offered, dragon,
+            "the reveal is offered only with a Dragon card in hand"
+        );
         t.resolve();
         assert!(!t.on_battlefield(bears));
+        assert_eq!(t.life(P1), life, "Dragon card {dragon}, revealed {reveal}");
     }
 }

@@ -370,5 +370,24 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   engine bug, compiler fix or register entry. Not fixed: `can_play_land_now` is dead code; an
   activated ability's offered X isn't narrowed by its non-mana parts (Martyr of Spores). Report:
   docs/MUTATION.md, "casting.rs (fresh sample)".
+  Review (Dec 5): counts and the shard re-derived; the 7 kills re-applied one at a time on the
+  unfixed tree (each fails for its stated reason). Three engine bugs fixed: R1 (CR 202.3e,
+  601.2e, 601.2f; from `2166:25`) the greatest X a spell could be cast with, offered and the
+  default, was judged with X as 0 in its mana value and without the 601.2e prohibitions
+  (Reidane's {2} more: Blaze defaulted to an X it couldn't pay; Krosan Drover's {2} less: X
+  values it could pay never offered; Void Winnower: Endless One defaulted to an even mana
+  value), now judged with the spell having each X (`with_spell_x`, `proposed_cast_prohibited`);
+  R2 (CR 601.2h, 701.67a) the optimistic cost check counted the same mana for a spell's mana
+  cost and its waterbend additional cost (Benevolent River Spirit offered with five Islands,
+  Crashing Wave defaulted to an X it couldn't pay); R3 (`default-numbers`, CR 701.67a,
+  701.68a; from `5264:41`) the X bound of "waterbend {X}" and "blight X" was a practical 20,
+  below what they can pay or Soul Immolation's own cap. `2166:25` overturned (equivalent only
+  through R1, killed since by a Blazing Shoal test under Reidane); `5264:41`'s and
+  `5294:26`'s reasons corrected (`5264:41` was observable under Bolas's Citadel; both
+  equivalent since R3); `1835:20`'s reason broadened (plotted cards). Test errors (4): the
+  Spoils of War test's 601.2e, the Yasharn test's 119.4 and Mutagenic Growth ruling (it now
+  also checks 1 life), the Draconic Roar test's bonus ruling unchecked, the Sculptor test's
+  uncited `default-numbers` and unchecked mana value. Register: `default-numbers` (decided)
+  extended with how each X is judged, no change to the policy. 87.0% (94/108) after.
 - Next: the remaining fresh samples (`SAMPLE_SHARD=1`): layers, combat and
   `multiplayer/range.rs`.

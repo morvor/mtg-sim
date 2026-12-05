@@ -30,12 +30,20 @@ fn artifact_only_mana_pays_the_cost_of_an_artifacts_mana_ability() {
     let prismite = t.battlefield(P0, "Prismite");
     t.activate(P0, prismite, 0, &[])
         .expect("the Architect's {C}{C} pays Prismite's {2}");
-    assert!(is_tapped(&t, architect), "the Architect was tapped for the {{C}}{{C}}");
-    assert_eq!(pool_total(&t, P0), 1, "Prismite's one mana, the {{C}}{{C}} spent");
+    assert!(
+        is_tapped(&t, architect),
+        "the Architect was tapped for the {{C}}{{C}}"
+    );
+    assert_eq!(
+        pool_total(&t, P0),
+        1,
+        "Prismite's one mana, the {{C}}{{C}} spent"
+    );
 }
 
 /// `3868:17` (the optimistic payability check lost what the cost is for): under Yasharn a
-/// spell whose only payment left is 2 life for a Phyrexian symbol isn't offered.
+/// spell whose only payment left is 2 life for a Phyrexian symbol isn't offered; nor is it
+/// at 1 life, without Yasharn.
 #[test]
 fn a_phyrexian_spell_payable_only_with_life_isnt_offered_under_yasharn() {
     cr!("107.4f", "119.4", "601.2h");
@@ -47,22 +55,23 @@ fn a_phyrexian_spell_payable_only_with_life_isnt_offered_under_yasharn() {
     );
     ruling!(
         "Mutagenic Growth",
-        "you choose how to pay for each Phyrexian mana symbol at the same time you would choose modes or choose a value for X."
+        "If you're at 1 life or less, you can't pay 2 life."
     );
     supported("Yasharn, Implacable Earth");
     supported("Mutagenic Growth");
-    for yasharn in [false, true] {
+    for (yasharn, life, castable) in [(false, 20, true), (true, 20, false), (false, 1, false)] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P0, "Grizzly Bears");
         if yasharn {
             t.battlefield(P1, "Yasharn, Implacable Earth");
         }
+        t.g.players[P0.idx()].life = life;
         let growth = t.hand(P0, "Mutagenic Growth");
         assert_eq!(
             can_cast(&mut t, P0, growth, CastMethod::Normal),
-            !yasharn,
-            "Yasharn: {yasharn}"
+            castable,
+            "Yasharn: {yasharn}, life {life}"
         );
     }
 }

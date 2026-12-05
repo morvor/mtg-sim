@@ -2,13 +2,16 @@
 //! let X exceed the mana available, also when there is none at all; and when the text
 //! defines X (CR 107.3c, "X is the number of ... in an opponent's graveyard as you cast this
 //! spell"), a value it doesn't allow is never announced, even if it's the only one the
-//! player could pay for (the casting is illegal, CR 601.2e). Kills casting.rs mutation
-//! survivors of the fresh sample (docs/MUTATION.md, "casting.rs (fresh sample)").
+//! player could pay for (the cost can't be paid and the casting is reversed, CR 601.2h,
+//! 733.1). The greatest X a spell could be cast with, offered and the default
+//! (`default-numbers`), is judged with the spell having that X: its mana value includes it
+//! (CR 202.3e) for the cost changes and prohibitions that look at it. Kills casting.rs
+//! mutation survivors of the fresh sample (docs/MUTATION.md, "casting.rs (fresh sample)").
 
 use crate::r601_audit_common::*;
 use mtg_engine::object::*;
-use mtg_engine::turn;
 use mtg_engine::testing::*;
+use mtg_engine::turn;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -17,6 +20,7 @@ use mtg_engine::*;
 #[test]
 fn a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all() {
     cr!("601.2f", "601.2b", "107.3m");
+    interp!("default-numbers");
     ruling!(
         "Etherium Sculptor",
         "This effect doesn't change the mana cost or mana value of an artifact spell. Rather, it reduces the total cost of the spell"
@@ -32,6 +36,8 @@ fn a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all() {
     let spell = t.cast(P0, serpent).go();
     assert_eq!(offered_x_max(&t, P0), Some(1));
     assert_eq!(x_of(&t, spell), Some(1));
+    // Its mana value is still 1 (X = 1), though it cost {0}.
+    assert_eq!(t.g.mana_value_of(spell), 1);
     t.resolve();
     let perm = t.g.current(serpent);
     assert!(t.on_battlefield(perm), "it enters with a +1/+1 counter");
@@ -44,7 +50,7 @@ fn a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all() {
 /// is illegal instead of going ahead with it.
 #[test]
 fn x_defined_by_an_opponents_graveyard_cant_be_another_value_even_one_you_can_pay_for() {
-    cr!("107.3c", "601.2b", "601.2e");
+    cr!("107.3c", "601.2b", "601.2f", "601.2h", "733.1");
     ruling!(
         "Spoils of War",
         "You can’t choose a higher or lower value for X."
@@ -78,5 +84,147 @@ fn x_defined_by_an_opponents_graveyard_cant_be_another_value_even_one_you_can_pa
             t.resolve();
             assert_eq!(t.counters(bears, counters::PLUS1), 2);
         }
+    }
+}
+
+const REIDANE: &str = "Reidane, God of the Worthy // Valkmira, Protector's Shield";
+
+/// The review's engine fix: the greatest X is judged with the spell having that X, whose
+/// mana value includes it (CR 202.3e), so a cost increase from mana value 4 on counts.
+/// Blaze ({X}{R}) with five Mountains under an opponent's Reidane ("Noncreature spells your
+/// opponents cast with mana value 4 or greater cost {2} more to cast."): X = 2 (mana value
+/// 3) costs {2}{R}; X = 3 or 4 costs {2} more than the Mountains can pay. The search judged
+/// every X at mana value 1 and offered and defaulted to 4, a casting that failed.
+#[test]
+fn the_greatest_x_counts_a_cost_increase_for_the_mana_value_it_gives() {
+    cr!("202.3e", "601.2b", "601.2f");
+    interp!("default-numbers");
+    ruling!(
+        "Reidane, God of the Worthy // Valkmira, Protector's Shield",
+        "If a spell has {X} in its mana cost, use the value of X to determine whether its mana value is 4 or greater. If it is, Reidane's last ability will apply. If not, it won't."
+    );
+    supported(REIDANE);
+    supported("Blaze");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, turn::Step::PrecombatMain);
+    t.battlefield(P1, REIDANE);
+    t.lands(P0, "Mountain", 5);
+    let blaze = t.hand(P0, "Blaze");
+    let spell = t.cast(P0, blaze).target(P1).go();
+    assert_eq!(offered_x_max(&t, P0), Some(2));
+    assert_eq!(x_of(&t, spell), Some(2));
+    assert_eq!(untapped_lands(&t, P0), 2);
+    t.resolve();
+    assert_eq!(t.life(P1), 18);
+}
+
+/// The review's engine fix: a reduction from a mana value on can make a greater X cheaper
+/// than a smaller one, so every X up to the bound is looked at. Krosan Drover ("Creature
+/// spells you cast with mana value 6 or greater cost {2} less to cast.") and four Forests:
+/// Endless One ({X}) with X = 5 costs {5}, but with X = 6 it costs {4} (with X = 7, {5}).
+/// The search judged every X at mana value 0, stopped at the first X the Forests couldn't
+/// cover, and offered and defaulted to 4.
+#[test]
+fn the_greatest_x_counts_a_reduction_from_a_mana_value_on() {
+    cr!("202.3e", "601.2b", "601.2f", "107.3m");
+    interp!("default-numbers");
+    supported("Krosan Drover");
+    supported("Endless One");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, turn::Step::PrecombatMain);
+    t.battlefield(P0, "Krosan Drover");
+    t.lands(P0, "Forest", 4);
+    let one = t.hand(P0, "Endless One");
+    let spell = t.cast(P0, one).go();
+    assert_eq!(offered_x_max(&t, P0), Some(6));
+    assert_eq!(x_of(&t, spell), Some(6));
+    assert_eq!(untapped_lands(&t, P0), 0);
+    t.resolve();
+    let perm = t.g.current(one);
+    assert_eq!(t.counters(perm, counters::PLUS1), 6);
+}
+
+/// The review's engine fix: a value of X with which the proposed spell can't be cast isn't
+/// the greatest X it could be cast with (CR 601.2e). Void Winnower ("Your opponents can't
+/// cast spells with even mana values.") and six Wastes: Endless One with X = 6 can't be
+/// cast, with X = 5 it can (the ruling's own example). The search ignored the prohibition
+/// and defaulted to 6, a casting that failed.
+#[test]
+fn the_greatest_x_isnt_one_a_prohibition_on_its_mana_value_forbids() {
+    cr!("202.3e", "601.3a", "601.2e");
+    interp!("default-numbers");
+    ruling!(
+        "Void Winnower",
+        "For spells with {X} in their mana costs, use the value chosen for X to determine if the spell's mana value is even or not. For example, your opponent could cast Endless One (with mana cost {X}) with X equal to 5, but not with X equal to 6."
+    );
+    supported("Void Winnower");
+    supported("Endless One");
+    let setup = || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.battlefield(P1, "Void Winnower");
+        t.lands(P0, "Wastes", 6);
+        let one = t.hand(P0, "Endless One");
+        (t, one)
+    };
+    let (mut t, one) = setup();
+    // Some X makes its mana value odd, so it may begin to be cast (CR 601.3a).
+    assert!(can_cast(&mut t, P0, one, CastMethod::Normal));
+    let spell = t.cast(P0, one).go();
+    assert_eq!(offered_x_max(&t, P0), Some(5));
+    assert_eq!(x_of(&t, spell), Some(5));
+    assert_eq!(untapped_lands(&t, P0), 1);
+    // Announced anyway, X = 6 makes the proposed spell illegal (CR 601.2e).
+    let (mut t, one) = setup();
+    assert!(t.cast(P0, one).x(6).try_go().is_err());
+    assert_eq!(untapped_lands(&t, P0), 6);
+}
+
+/// `2166:25` (the search for the greatest X stopped requiring the Shoal's alternative cost to
+/// be payable with that X), killable since the review's engine fix: Blazing Shoal ("You may
+/// exile a red card with mana value X from your hand rather than pay this spell's mana
+/// cost.") with Crimson Kobolds (mana value 0) and Goblin Piker (2) in hand and no lands.
+/// Without Reidane, X is 2 (the Piker). Under an opponent's Reidane, X = 2 makes it a spell
+/// with mana value 4 that costs {2} more, and no card pays for X = 1, so X is 0 (the
+/// Kobolds); the mutant offered and defaulted to 1, which no card pays for.
+#[test]
+fn a_shoals_greatest_x_is_one_its_alternative_cost_can_be_paid_with() {
+    cr!("107.3a", "118.9", "202.3e", "601.2b", "601.2f");
+    interp!("default-numbers");
+    ruling!(
+        "Reidane, God of the Worthy // Valkmira, Protector's Shield",
+        "If a spell has {X} in its mana cost, use the value of X to determine whether its mana value is 4 or greater. If it is, Reidane's last ability will apply. If not, it won't."
+    );
+    supported("Blazing Shoal");
+    supported("Crimson Kobolds");
+    supported("Goblin Piker");
+    for reidane in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        if reidane {
+            t.battlefield(P1, REIDANE);
+        }
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let shoal = t.hand(P0, "Blazing Shoal");
+        t.hand(P0, "Crimson Kobolds");
+        t.hand(P0, "Goblin Piker");
+        let alt = t
+            .cast_options(P0, shoal)
+            .into_iter()
+            .map(|o| o.method)
+            .find(|m| matches!(m, CastMethod::Alternative(_)))
+            .expect("the Shoal's alternative cost");
+        let spell = t.cast(P0, shoal).method(alt).target(bears).go();
+        let (x, exiled, kept) = if reidane {
+            (0, "Crimson Kobolds", "Goblin Piker")
+        } else {
+            (2, "Goblin Piker", "Crimson Kobolds")
+        };
+        assert_eq!(offered_x_max(&t, P0), Some(x), "Reidane: {reidane}");
+        assert_eq!(x_of(&t, spell), Some(x as i32), "Reidane: {reidane}");
+        assert!(t.in_exile(exiled), "Reidane: {reidane}");
+        assert!(t.in_hand(P0, kept), "Reidane: {reidane}");
+        t.resolve();
+        assert_eq!(t.pt(bears), (2 + x as i32, 2), "Reidane: {reidane}");
     }
 }
