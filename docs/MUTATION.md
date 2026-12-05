@@ -4254,20 +4254,20 @@ as killed, as cargo-mutants does.
   already holds the creature's targets needing no cost (`ts`), and the search tries only those
   (`AttackSearch::dfs` places a creature at its `free` targets; `attack_restrictions_ok` checks the
   declaration's targets only for membership in the options, which hold every free target). The
-  targets needing a cost decide nothing in the search (a creature that pays a cost to attack, `paid`,
-  gets a key of its own), so with the mutant two creatures differing only there may share a key,
-  which changes no result. But the mutated key of every creature holds the first creature's list
-  (in battlefield order), and the first creature's the second's: where those two differ, the first
-  creature is no longer grouped with the creatures alike to it, and the declarations counted can
-  then pass 100,000, so that the search runs within its budget, which can stop short of the
+  targets needing a cost decide nothing in the search (a creature that pays a cost to attack,
+  `paid`, gets a key of its own), so with the mutant two creatures differing only there may share a
+  key, which changes no result. But the mutated key of every creature holds the first creature's
+  list (in battlefield order), and the first creature's the second's: where those two differ, the
+  first creature is no longer grouped with the creatures alike to it, and the declarations counted
+  can then pass 100,000, so that the search runs within its budget, which can stop short of the
   maximum. Killed by the review's `twenty_two_goaded_mogg_flunkies_and_a_loyal_pegasus_all_attack`
   (`tests/cr/r506_audit_review.rs`, CR 508.1c, 508.1d, 701.15b; Form of the Dragon's ruling "a
   creature that can't attack you can still attack a planeswalker you control"): three players; P1
   goaded P0's creatures and controls Form of the Dragon and three planeswalkers, P2 controls
   Crawlspace; P0's Mogg Flunkies, then Loyal Pegasus (which can attack P1), then twenty-one more
   Mogg Flunkies all attack, two of them P2. With the Flunkies grouped that's 89,700 declarations,
-  searched in full; with the mutant 379,500, and the budget ran out before the first Flunky
-  attacked (22 attackers).
+  searched in full; with the mutant 379,500, and the budget ran out before the first Flunky attacked
+  (22 attackers).
 - `combat.rs:2386:32: replace + with * in best_blocks` (whether to group interchangeable blockers
   was judged by the product of their numbers of blocks, without the "doesn't block" choice): **(b)
   missing test** (triaged (a) equivalent in practice, as October's `1764:59` in the same function;
@@ -4277,8 +4277,8 @@ as killed, as cargo-mutants does.
   either still tries every declaration (at most 100,000) and finds the same maximum, or is limited
   and starts from the greedy declarations (`greedy_block`, `greedy_legal_block`) with a budget of
   200,000 nodes, which can stop short of a maximum the grouped search finds (October's `1764:59`
-  changed the other way: it made the search exhaustive where it was budgeted). Killed by the review's
-  `twelve_mogg_flunkies_that_must_block_all_block_with_a_lured_attacker_only_one_can_block`
+  changed the other way: it made the search exhaustive where it was budgeted). Killed by the
+  review's `twelve_mogg_flunkies_that_must_block_all_block_with_a_lured_attacker_only_one_can_block`
   (`tests/cr/r506_audit_review.rs`, CR 509.1b, 509.1c; Mogg Flunkies's ruling "If you control more
   than one Mogg Flunkies, they can attack or block together"): under Grand Melee, twelve Mogg
   Flunkies block Charging Rhino ("can't be blocked by more than one creature") enchanted with Lure
@@ -4470,22 +4470,23 @@ the turn order doesn't move.
   and its owner concedes (it's no longer blocking, the Bears stay blocked, CR 509.1h, one combat
   damage step); White Knight attacks and the active player concedes (no creature is attacking, the
   turn goes on without an active player, CR 800.4j, no first-strike step); both fail with the fix
-  reverted. The implementer's probe couldn't meet it:
-  random-deck games have two players. `3003:57` and `3159:36` stay equivalent (such an entry, in no
-  zone and not live, is skipped by both forms; wording added above).
+  reverted. The implementer's probe couldn't meet it: random-deck games have two players. `3003:57`
+  and `3159:36` stay equivalent (such an entry, in no zone and not live, is skipped by both forms;
+  wording added above).
 - No test error in the implementer's twelve tests and one assertion: each `cr!` rule and `ruling!`
-  text is exercised (the Lure ruling by P1's Bears, which can't block the lured Serra Angel, blocking
-  the Bears; Benalish Hero's by the creature entering blocking the Hero blocking the Bears too), and
-  none is a tautology (each fails with its mutant). Checked, no change:
+  text is exercised (the Lure ruling by P1's Bears, which can't block the lured Serra Angel,
+  blocking the Bears; Benalish Hero's by the creature entering blocking the Hero blocking the Bears
+  too), and none is a tautology (each fails with its mutant). Checked, no change:
   `choose_attacker_to_block` has no caller in the engine and `Game::can_attack` none but
   `attack_options`, as the report says; Yuriko, Blade of the Mighty and Jiang Yanggu, Alone are in
   scope (legal in `future`) and verified.
 - Rulings read for the review, every one: Mogg Flunkies (5; one cited), Loyal Pegasus (5), Form of
-  the Dragon (3; one cited, the two about its life total untouched by the test), Crawlspace (1, about
-  planeswalkers, which P2 doesn't control), Trove of Temptation (3; one cited, and "If a creature
-  isn't able to attack you ... that creature doesn't have to attack" agrees), Irresistible Prey (4;
-  one cited), Lure (2), Giant Spider (1); Charging Rhino, White Knight, Grand Melee, Serra Angel,
-  Grizzly Bears and Hill Giant have none. None contradicts a test.
+  the Dragon (3; one cited, the two about its life total untouched by the test), Crawlspace (1,
+  about planeswalkers, which P2 doesn't control), Trove of Temptation (3; one cited, and "If a
+  creature isn't able to attack you ... that creature doesn't have to attack" agrees), Irresistible
+  Prey (4; one cited), Lure (2), Giant Spider (1); Charging Rhino, White Knight, Grand Melee, Serra
+  Angel, Grizzly Bears and Hill Giant have none. None contradicts a test.
 - Kill rate: 87.6% (106/121) before, 98.3% (119/121) after the review's tests (`RERUN=1
-  ONLY='attacker_keys|in best_blocks' REV=0b23673b scripts/mutants.sh combat` caught both
-  RERUN_RESULT); the two left, `3003:57` and `3159:36`, are equivalent.
+  ONLY='attacker_keys|in best_blocks' REV=243c7e87 scripts/mutants.sh combat`, 05:54 to 06:02 UTC,
+  caught both, `2386:32` at its line in the reviewed tree, `2410:32`; `combat-rerun/missed.txt`
+  keeps it under its run-time name); the two left, `3003:57` and `3159:36`, are equivalent.
