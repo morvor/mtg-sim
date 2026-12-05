@@ -1015,7 +1015,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | actions.rs (fresh sample, shard 1/10) | 47 of 464 | 34 | 8 | 2 | 3 | 81.8% (36/44) | 86.4% (38/44): 2 survivors caught by the re-run (one, `644:76`, after the engine fix), the 6 left equivalent |
 | layers.rs (fresh sample, shard 1/10) | 54 of 540 | 45 | 4 | 0 | 5 | 91.8% (45/49) | 93.9% (46/49): 1 survivor caught by the re-run, the 2 left equivalent, 1 gone with the dead code it was in (95.9%, 47/49, counting that one as killed) |
 | resolve.rs (fresh sample, shard 1/10) | 52 of 516 | 37 | 11 | 0 | 4 | 77.1% (37/48) | 93.8% (45/48): 8 survivors caught by the re-run, the 3 left equivalent |
-| combat.rs (fresh sample, shard 1/10) | 127 of 1,270 | 104 | 15 | 2 | 6 | 87.6% (106/121) | 96.7% (117/121): 11 survivors caught by the re-run, the 4 left equivalent |
+| combat.rs (fresh sample, shard 1/10) | 127 of 1,270 | 104 | 15 | 2 | 6 | 87.6% (106/121) | 98.3% (119/121): 11 survivors caught by the re-run, 2 more (`1536:34`, `2386:32`, triaged equivalent) by the review's tests, the 2 left equivalent |
 
 ### simultaneous.rs (full run)
 
@@ -4228,14 +4228,18 @@ The tests are `2cf6de9c` and `cdf6c13d`; the re-run (`RERUN=1 REV=cdf6c13d scrip
 combat`, 2026-12-05 03:31 to 05:00 UTC) found all 17 at their lines (the tests changed no engine
 code), caught the 11 killed below, missed `1536:34`, `2386:32`, `3003:57` and `3159:36` again, as
 triaged, and timed out on `1426:5` and `1436:49` again. After: **96.7%** (117/121), the four
-survivors left equivalent. No engine bug, no compiler change, no judgment call. Line numbers below
-are the run's (`8fda27d1`).
+survivors triaged equivalent; after the review, **98.3%** (119/121): `1536:34` and `2386:32` aren't
+equivalent, and the review's tests kill them (see the Review below). No engine bug, no compiler
+change, no judgment call (the review found two engine bugs). Line numbers below are the run's
+(`8fda27d1`).
 
 The two timeouts are the same change: `1426:5` (`replace split_count -> f64 with 1.0`) and `1436:49`
 (`replace * with / in split_count`) make the size of the search for the declaration obeying the most
 requirements look small, so the search is never limited (no 200,000-node budget, CR 508.1d/509.1c)
-and on the suite's large boards (seventeen creatures under Grand Melee) it doesn't finish within 600
-s. Counted as killed, as cargo-mutants does.
+and on the suite's large board of twenty different goaded creatures under Crawlspace (3^20
+declarations; `r506_audit_review::twenty_goaded_creatures_under_crawlspace_all_attack`, the one
+test both mutants' logs show running past 60 s before the 600 s ran out) it doesn't finish. Counted
+as killed, as cargo-mutants does.
 
 - `combat.rs:270:13: replace || with && in Game::can_attack` (`o.zone != Battlefield || o.phased_out
   || ...` became `(o.zone != Battlefield && o.phased_out) || ...`): **(b) missing test**. Inside the
@@ -4246,22 +4250,41 @@ s. Counted as killed, as cargo-mutants does.
   (`tests/keywords/k702_026_phasing.rs`, CR 702.26b, 508.1a: Grizzly Bears phased out and in).
 - `combat.rs:1536:34: replace == with != in attacker_keys` (the key that groups interchangeable
   attackers on a large board took another creature's full list of attack targets, those needing a
-  cost included): **(a) equivalent**. The key already holds the creature's targets needing no cost
-  (`ts`), and the search tries only those (`AttackSearch::dfs` places a creature at its `free`
-  targets; `attack_restrictions_ok` checks the declaration's targets only for membership in the
-  options, which hold every free target). The targets needing a cost decide nothing in the search (a
-  creature that pays a cost to attack, `paid`, gets a key of its own), so with the mutant two
-  creatures differing only there may share a key, which changes no result, or creatures that were
-  grouped get different keys, which only makes the search try more splits.
+  cost included): **(b) missing test** (triaged (a) equivalent; corrected by the review). The key
+  already holds the creature's targets needing no cost (`ts`), and the search tries only those
+  (`AttackSearch::dfs` places a creature at its `free` targets; `attack_restrictions_ok` checks the
+  declaration's targets only for membership in the options, which hold every free target). The
+  targets needing a cost decide nothing in the search (a creature that pays a cost to attack, `paid`,
+  gets a key of its own), so with the mutant two creatures differing only there may share a key,
+  which changes no result. But the mutated key of every creature holds the first creature's list
+  (in battlefield order), and the first creature's the second's: where those two differ, the first
+  creature is no longer grouped with the creatures alike to it, and the declarations counted can
+  then pass 100,000, so that the search runs within its budget, which can stop short of the
+  maximum. Killed by the review's `twenty_two_goaded_mogg_flunkies_and_a_loyal_pegasus_all_attack`
+  (`tests/cr/r506_audit_review.rs`, CR 508.1c, 508.1d, 701.15b; Form of the Dragon's ruling "a
+  creature that can't attack you can still attack a planeswalker you control"): three players; P1
+  goaded P0's creatures and controls Form of the Dragon and three planeswalkers, P2 controls
+  Crawlspace; P0's Mogg Flunkies, then Loyal Pegasus (which can attack P1), then twenty-one more
+  Mogg Flunkies all attack, two of them P2. With the Flunkies grouped that's 89,700 declarations,
+  searched in full; with the mutant 379,500, and the budget ran out before the first Flunky
+  attacked (22 attackers).
 - `combat.rs:2386:32: replace + with * in best_blocks` (whether to group interchangeable blockers
-  was judged by the product of their numbers of blocks, without the "doesn't block" choice): **(a)
-  equivalent in practice**, as October's `1764:59` in the same function. The mutant only turns
-  grouping off on boards where it was on; ungrouped, the search either still tries every declaration
-  (at most 100,000) and finds the same maximum, or is limited and starts from the greedy
-  declarations (`greedy_block`, `greedy_legal_block`) with a budget of 200,000 nodes, where it finds
-  the maximum on every board the suite builds (the seventeen-blocker Grand Melee test among them).
-  The result differs only where the budgeted search misses a maximum the grouped one finds; no such
-  board was found.
+  was judged by the product of their numbers of blocks, without the "doesn't block" choice): **(b)
+  missing test** (triaged (a) equivalent in practice, as October's `1764:59` in the same function;
+  corrected by the review). The mutant only turns grouping off on boards where it was on (where the
+  product of the blockers' numbers of blocks is at most 4,096: up to twelve blockers with two blocks
+  each, any number with one, or a blocker whose every block needs a cost); ungrouped, the search
+  either still tries every declaration (at most 100,000) and finds the same maximum, or is limited
+  and starts from the greedy declarations (`greedy_block`, `greedy_legal_block`) with a budget of
+  200,000 nodes, which can stop short of a maximum the grouped search finds (October's `1764:59`
+  changed the other way: it made the search exhaustive where it was budgeted). Killed by the review's
+  `twelve_mogg_flunkies_that_must_block_all_block_with_a_lured_attacker_only_one_can_block`
+  (`tests/cr/r506_audit_review.rs`, CR 509.1b, 509.1c; Mogg Flunkies's ruling "If you control more
+  than one Mogg Flunkies, they can attack or block together"): under Grand Melee, twelve Mogg
+  Flunkies block Charging Rhino ("can't be blocked by more than one creature") enchanted with Lure
+  and Grizzly Bears, one of them the Rhino; neither greedy start is legal. Grouped that's 91
+  declarations; with the mutant 3^12 = 531,441, and the budget ran out before the first Flunky
+  blocked (10 on the Bears, not 11).
 - `combat.rs:2475:5: replace block_bound -> u32 with 1` (what a blocker's best block can obey of its
   own requirements, the search's bound for pruning): **(b) missing test**. A blocker whose one block
   obeys two requirements ("blocks each combat if able" and "blocks [that creature] if able") was
@@ -4286,7 +4309,10 @@ s. Counted as killed, as cargo-mutants does.
   Battlefield`): **(a) equivalent**. Every entry of `combat.blockers` is live and on the
   battlefield: a permanent leaving the battlefield is removed from combat as it moves (`actions.rs`,
   `remove_from_combat`), as is one phasing out (`kw/phasing.rs`), and nothing else changes a
-  permanent's object while it stays. A probe aborting where an entry of `combat.blockers` wasn't
+  permanent's object while it stays. (Not one that left the game with its owner until the review,
+  which fixed it: `multiplayer::remove_player_objects` put it in no zone without removing it from
+  combat, CR 506.4, 800.4a. Such an entry, in no zone and not live, is skipped by both forms, so the
+  equivalence held.) A probe aborting where an entry of `combat.blockers` wasn't
   live and on the battlefield, or an attacker's blocker wasn't such an entry, as each combat damage
   step assigns, held over the whole `mtg-engine` suite and 300 random-deck games (`mtg-sim
   --random-decks --games 300 --seed 777`).
@@ -4317,7 +4343,9 @@ s. Counted as killed, as cargo-mutants does.
   `combat.blockers` (blocks are added to both lists together, `declare_blockers_step` and
   `add_block`, and moved between attackers only among existing blockers, Sorrow's Path's swaps;
   removal from combat removes them from both), so each is live, on the battlefield and blocking, and
-  both forms are true exactly when it has a blocker. The probe above checked this too.
+  both forms are true exactly when it has a blocker. The probe above checked this too. (A blocker
+  that left the game with its owner, in no zone and not live until the review's fix, makes both
+  forms false.)
 - `combat.rs:3196:27: replace && with || in assign_attacker_damage` (what an attacker with trample
   over planeswalkers must assign to the planeswalker before its controller if the attackers after it
   assign what they can to it: only when one of them can and the planeswalker needs damage): **(b)
@@ -4380,3 +4408,84 @@ none. Aeon Engine (4, not cited: the test reverses the turn order directly): its
 ("anything that cares about this order (such as determining in what order choices are made) will use
 the new order") is about turn order, and CR 805.2 finds the primary player by seat, which reversing
 the turn order doesn't move.
+
+**Review** (the reviewer of `mutation-2` for combat.rs):
+
+- The counts above match `target/mutants/combat/` (104 caught, 15 missed, 2 timeouts, 6 unviable;
+  `outcomes.json` has the run from 20:46 to 02:56 UTC and the baseline at 311 s to build and 350 s
+  to test) and `combat-rerun/` (the 11 caught, the 4 missed and the 2 timeouts named above), and the
+  127 run are exactly round-robin shard 1/10 of the 1,270 mutants `cargo mutants --list` gives at
+  `8fda27d1`. Each of the 11 kills was re-applied alone to the tests' tree (11 builds) and fails its
+  test for the reason stated (`270:13` the phased-out Bears can attack; `2475:5` P1's Bears don't
+  block; `2738:38` P2 is asked to declare; `3104:21` P1 at 18; `3113:45` both attackers assign
+  twice; `3196:27` the last attacker is offered `Some([1])`; `3583:36` Jace dies; `3915:66` no
+  attacker for P3; `3994:21` the stack overflow; `4366:21` P2 at 20; `4698:29` the Bears stay 2/2),
+  and passes without it; the first `3113:45` test passes with its mutant, as reported.
+- The timeouts are what the report says, but on another board (corrected above): both mutants'
+  logs show `twenty_goaded_creatures_under_crawlspace_all_attack` running past 60 s, its twenty
+  different creatures' 3^20 declarations searched without a budget.
+- `1536:34` and `2386:32` aren't equivalent (both corrected above). The triage of `1536:34` held
+  that creatures given different keys "only make the search try more splits", and that of
+  `2386:32` that the budgeted search finds the maximum where the grouped one does; neither holds
+  once the declarations counted pass 100,000 and the search runs within its budget. Each now has a
+  test on alike Mogg Flunkies that no greedy start places (none can attack or block alone), where
+  only the grouped search finds the maximum: 22 attackers instead of 23 with `1536:34`, 10 Flunkies
+  on the Bears instead of 11 with `2386:32`, each checked with its mutant applied to the reviewed
+  tree. (October's `1764:59`, which the triage compared `2386:32` to, changed the threshold the
+  other way: it made the search exhaustive where it was budgeted.) A first board for `2386:32`,
+  Giant Spider and seventeen Grizzly Bears blocking a Serra Angel that must be blocked (Irresistible
+  Prey), killed it on the run's code and showed engine bug R1; with R1 fixed the ungrouped search
+  finds that maximum too.
+- Engine bug R1 (CR 508.1d, 509.1c), found from `2386:32`: the search's bound counted a requirement
+  on an attacker ("must be blocked if able", "... by [a Dalek] if able", "... by two or more
+  creatures if able") or on a player's declaration as a whole (Trove of Temptation's) as obeyable
+  even when no creature still to choose could obey it. No greedy start places a creature for these,
+  so when the declarations were too many to try, the budget went on the declarations without the
+  only creature that could: with Giant Spider, the first of eighteen different creatures, the only
+  one able to block a Serra Angel that must be blocked, declaring no blockers was accepted; with
+  Trove of Temptation and Form of the Dragon, P0's Serra Angel, the first of eighteen different
+  creatures and the only one able to attack P1, needn't attack. No restriction was involved: the
+  decided register entry `requirement-search-budget` said only boards under restrictions no greedy
+  start satisfies could miss the maximum. Fixed in `combat.rs`: the bound counts such a requirement
+  only while a creature still to choose could obey it (`BlockSearch::obeyable_from`: a blocker left
+  can block the attacker, one the requirement names for "by a Dalek", enough of them for "by two or
+  more", and the attacker doesn't already have more blockers than allowed;
+  `AttackSearch::open_whole`); it stays an upper bound, since blocks and attacks are only added as
+  the search goes. Regression tests (`tests/cr/r506_audit_review.rs`):
+  `an_attacker_that_must_be_blocked_is_blocked_by_the_only_creature_able_to_block_it` and
+  `trove_of_temptation_binds_the_only_creature_able_to_attack_its_controller`, each with seventeen
+  alike or different creatures; with the fix reverted the different ones fail. The register entry
+  (decided) is updated: the bound, the cases and tests added, and a note that the entry's plan
+  ("replace the budget with an exact method ... if a real case misses the maximum") met a real case
+  that the bound fixed within the budget, whether that calls for the exact method being the user's
+  call.
+- Engine bug R2 (CR 506.4, 800.4a, 510.4), found checking the invariant `3003:57` and `3159:36` rest
+  on: a player leaving the game put the objects they own in no zone
+  (`multiplayer::remove_player_objects`) without removing them from combat, so a departed defending
+  player's blocker stayed a blocking creature in the combat state, and a first striker among them
+  gave the combat a first-strike combat damage step (a departed active player's attackers likewise,
+  CR 800.4j). Leaving the game is leaving the battlefield (CR 603.6c), which removes a permanent
+  from combat (506.4). Fixed: they're removed from combat as they leave. Regression tests
+  (`tests/cr/r506_004_leaving_the_game_removes_from_combat.rs`, three players): White Knight blocks
+  and its owner concedes (it's no longer blocking, the Bears stay blocked, CR 509.1h, one combat
+  damage step); White Knight attacks and the active player concedes (no creature is attacking, the
+  turn goes on without an active player, CR 800.4j, no first-strike step); both fail with the fix
+  reverted. The implementer's probe couldn't meet it:
+  random-deck games have two players. `3003:57` and `3159:36` stay equivalent (such an entry, in no
+  zone and not live, is skipped by both forms; wording added above).
+- No test error in the implementer's twelve tests and one assertion: each `cr!` rule and `ruling!`
+  text is exercised (the Lure ruling by P1's Bears, which can't block the lured Serra Angel, blocking
+  the Bears; Benalish Hero's by the creature entering blocking the Hero blocking the Bears too), and
+  none is a tautology (each fails with its mutant). Checked, no change:
+  `choose_attacker_to_block` has no caller in the engine and `Game::can_attack` none but
+  `attack_options`, as the report says; Yuriko, Blade of the Mighty and Jiang Yanggu, Alone are in
+  scope (legal in `future`) and verified.
+- Rulings read for the review, every one: Mogg Flunkies (5; one cited), Loyal Pegasus (5), Form of
+  the Dragon (3; one cited, the two about its life total untouched by the test), Crawlspace (1, about
+  planeswalkers, which P2 doesn't control), Trove of Temptation (3; one cited, and "If a creature
+  isn't able to attack you ... that creature doesn't have to attack" agrees), Irresistible Prey (4;
+  one cited), Lure (2), Giant Spider (1); Charging Rhino, White Knight, Grand Melee, Serra Angel,
+  Grizzly Bears and Hill Giant have none. None contradicts a test.
+- Kill rate: 87.6% (106/121) before, 98.3% (119/121) after the review's tests (`RERUN=1
+  ONLY='attacker_keys|in best_blocks' REV=0b23673b scripts/mutants.sh combat` caught both
+  RERUN_RESULT); the two left, `3003:57` and `3159:36`, are equivalent.

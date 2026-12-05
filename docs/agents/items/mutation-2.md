@@ -400,5 +400,23 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   as October's `1764:59`), `3003:57` and `3159:36` (every recorded blocker is live, on the
   battlefield and in `combat.blockers`; a probe held over the engine suite and 300 random-deck
   games). The timeouts (`1426:5`, `1436:49`) remove the search budget. No engine bug, no compiler
-  change, no judgment call. Report: docs/MUTATION.md, "combat.rs (fresh sample)".
+  change, no judgment call. Report: docs/MUTATION.md, "combat.rs (fresh sample)". Review (`0b23673b`
+  and the report commit): the counts, the shard and the 11 kills confirmed (each re-applied alone,
+  failing for its stated reason); `1536:34` and `2386:32` aren't equivalent (without the grouping
+  the declarations counted can pass 100,000 and send the search to its budget, which can stop short)
+  and are killed by two review tests on alike Mogg Flunkies none of which can attack or block alone
+  (`tests/cr/r506_audit_review.rs`; RERUN_SHORT): 98.3% (119/121), `3003:57` and `3159:36`
+  equivalent; the timeouts' board corrected (twenty different goaded creatures under Crawlspace, not
+  Grand Melee). Two engine bugs, fixed with regression tests that fail before the fixes: R1 (CR
+  508.1d, 509.1c) the search's bound counted a requirement on an attacker ("must be blocked if
+  able") or on a declaration as a whole (Trove of Temptation's) while no creature still to choose
+  could obey it, so with eighteen different creatures and no restriction at all the budget missed
+  the maximum (Giant Spider the only blocker for an Irresistible Prey target; Serra Angel the only
+  attacker for Trove of Temptation under Form of the Dragon); the decided register entry
+  `requirement-search-budget` updated (its plan's "real case" met and fixed within the budget: the
+  user's call whether it calls for the exact method); R2 (CR 506.4, 800.4a, 510.4) a player leaving
+  the game didn't remove the objects they own from combat, so a departed blocker stayed blocking
+  and a first striker among them gave the combat a first-strike damage step
+  (`multiplayer::remove_player_objects`; the invariant `3003:57` and `3159:36` rest on, which the
+  random-deck probe, two players a game, couldn't break). No test error.
 - Next: the remaining fresh samples (`SAMPLE_SHARD=1`): casting and `multiplayer/range.rs`.

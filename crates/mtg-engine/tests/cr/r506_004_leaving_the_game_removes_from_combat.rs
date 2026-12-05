@@ -47,3 +47,35 @@ fn a_blocker_whose_owner_left_the_game_is_removed_from_combat() {
     );
     assert_eq!(t.life(P2), 17);
 }
+
+#[test]
+fn attackers_whose_owner_left_the_game_during_their_turn_are_removed_from_combat() {
+    cr!("506.4", "800.4a", "800.4j", "510.4");
+    let mut t = TestGame::with_config(3, GameConfig::free_for_all());
+    // First strike, protection from black.
+    let knight = t.battlefield(P0, "White Knight");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Hill Giant");
+    t.set_step(P0, Step::BeginningOfCombat);
+    declare(
+        &mut t,
+        &[(knight, Entity::Player(P1)), (bears, Entity::Player(P2))],
+    );
+    block(&mut t, P1, &[]);
+    go_to(&mut t, Step::DeclareBlockers);
+    assert_eq!(t.g.attackers().len(), 2);
+    concede(&mut t, P0);
+    // P0's creatures left the game with P0: no creature is attacking.
+    assert!(t.g.attackers().is_empty());
+    // The turn continues without an active player (CR 800.4j), and with no attacking or
+    // blocking creature with first strike there's no first-strike combat damage step.
+    let turn = t.g.turn.number;
+    assert!(t
+        .g
+        .run_until(10_000, |g| g.turn.step == Step::EndOfCombat || g.turn.number != turn));
+    assert_eq!(t.g.turn.number, turn);
+    let steps = steps_this_turn(&t);
+    assert!(steps.contains(&Step::CombatDamage));
+    assert!(!steps.contains(&Step::FirstStrikeDamage));
+    assert_eq!((t.life(P1), t.life(P2)), (20, 20));
+}
