@@ -389,5 +389,34 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   also checks 1 life), the Draconic Roar test's bonus ruling unchecked, the Sculptor test's
   uncited `default-numbers` and unchecked mana value. Register: `default-numbers` (decided)
   extended with how each X is judged, no change to the policy. 87.0% (94/108) after.
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): layers, combat and
+- `layers.rs` fresh sample (Dec 4, branch `wip/mutation-2-layers`; run at `25eea602`, test and
+  dead-code deletion in `a181fdc6`): `REV=25eea602 SAMPLE_SHARD=1 scripts/mutants.sh layers`,
+  round-robin shard 1/10 (both earlier runs were 0/10), 54 of 540 mutants in 140 minutes: 45
+  caught, 4 missed, 5 unviable, 91.8% (45/49) → 93.9% (46/49) after (`RERUN=1` at `a181fdc6`
+  caught `2480:12`; 95.9% counting `801:48`, gone with the dead code it was in, as killed). One
+  (b): `2480:12` (CR 205.3d, the October run's `2018:12`: a copy exception that makes a copy every
+  creature type, which no card compiles to, so a hand-built Omni-Changeling; a creature copy
+  keeps it, a land copy never gains it, not even once animated). Two equivalent: `913:13` (a
+  rule effect's locked objects are narrowed to those with the counter first, and one locked to
+  none restricts nothing) and `1840:5` (`key_order`'s tie-break: only one object's effects can
+  tie, and a probe over the suite and 300 random-deck games found the gathered order different
+  only for commuting layer-7c additions). `801:48` was in the never-constructed
+  `Duration::UntilHostLeaves`, deleted. No engine bug, no judgment call. Report:
+  docs/MUTATION.md, "layers.rs (fresh sample)". Review: the counts, the shard and the
+  classifications confirmed (`2480:12` re-applied, both tests fail; `913:13`'s pool and reader
+  corrected: Dread Wight's is the only such rule effect, Promise of Loyalty's compiles to a
+  `WhileCondition`, and `Game::doesnt_untap` reads it; `1840:5`'s "never share a timestamp"
+  corrected: one resolution's effects and one effect's grants to several objects do, gathered in
+  `key_order`'s order; a probe of the whole pool found no tie gathered in another order that
+  doesn't commute; latent, not fixed: one object's ties go by ability uid, from a process-wide
+  counter); no test error, no register entry (a noncreature copy staying without the creature
+  types a copy exception adds follows 707.9b, 205.3d and Glasspool Mimic's ruling); one engine
+  bug next to `913:13`'s durations (CR 702.26f, 611.2b): a "for as long as" duration naming a
+  permanent the resolution named, other than the affected objects and the source (Old Man of
+  the Sea, Zygon Infiltrator, Eriette, the Beguiler, Assimilation Aegis, Blade of Shared Souls;
+  Promise of Loyalty's and Immortal Obligation's rule effects), didn't end as that permanent
+  phased out; fixed (`duration_refs::tracks_phased_out`), 4 regression tests
+  (`tests/cr/r702_026f_duration_naming_another_permanent.rs`, Divine Smite and Slip Out the
+  Back).
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): combat and
   `multiplayer/range.rs`.

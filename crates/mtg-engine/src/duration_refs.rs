@@ -8,11 +8,13 @@
 //! names (a target, the triggering object, an object chosen or affected earlier in the
 //! resolution) are fixed as the effect begins: each reference becomes the set of those
 //! objects. An object that later leaves its zone is a new object (CR 400.7), which the
-//! condition no longer sees ("remains tapped" is then false).
+//! condition no longer sees ("remains tapped" is then false). A permanent it names that
+//! phases out ends the duration ([`tracks_phased_out`], CR 702.26f).
 
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::types::ObjectId;
 
 /// Whether `s` is a reference to objects the resolution names (and so needs fixing).
 fn is_referent(s: &Sel) -> bool {
@@ -72,4 +74,61 @@ pub fn bind_duration_objects(g: &mut Game, d: &Duration, ctx: &mut Ctx) -> Durat
         Duration::WhileCondition(c) => Duration::WhileCondition(bind_cond(g, c, ctx)),
         d => d.clone(),
     }
+}
+
+/// The objects a reference fixed as the effect began names ([`bind_sel`]; a rule effect's
+/// "for as long as that creature has a duty counter on it" is fixed the same way, by
+/// `Game::exec`'s `Effect::AddRestriction`).
+fn tracked_by_sel(s: &Sel, out: &mut Vec<ObjectId>) {
+    if let Sel::All(Filter::Objects(v)) = s {
+        out.extend(v.iter().copied());
+    }
+}
+
+fn tracked_by_value(v: &Value, out: &mut Vec<ObjectId>) {
+    if let Value::PowerOf(s) | Value::ToughnessOf(s) | Value::ManaValueOf(s) = v {
+        tracked_by_sel(s, out);
+    }
+}
+
+fn tracked_by_filter(f: &Filter, out: &mut Vec<ObjectId>) {
+    match f {
+        Filter::AttachedTo(s) => tracked_by_sel(s, out),
+        Filter::And(v) => v.iter().for_each(|f| tracked_by_filter(f, out)),
+        _ => {}
+    }
+}
+
+fn tracked_by_cond(c: &Condition, out: &mut Vec<ObjectId>) {
+    match c {
+        Condition::And(v) | Condition::Or(v) => v.iter().for_each(|c| tracked_by_cond(c, out)),
+        Condition::Not(c) => tracked_by_cond(c, out),
+        Condition::SelMatches(s, f) => {
+            tracked_by_sel(s, out);
+            tracked_by_filter(f, out);
+        }
+        Condition::SelNonEmpty(s) => tracked_by_sel(s, out),
+        Condition::Compare(a, _, b) => {
+            tracked_by_value(a, out);
+            tracked_by_value(b, out);
+        }
+        _ => {}
+    }
+}
+
+/// Whether the condition of a "for as long as" duration names, as fixed when the effect
+/// began, a permanent that is phased out: the duration has ended (CR 702.26f: such
+/// durations "end when that permanent phases out because they can no longer see it"; the
+/// phasing cards' rulings: they "ignore phased-out objects", and expire if their conditions
+/// are no longer met then). These are the objects the resolution named ("that creature's
+/// power remains less than or equal to ~'s power", Old Man of the Sea; "for as long as that
+/// creature remains tapped", Zygon Infiltrator; "for as long as it has a vow counter on
+/// it", Promise of Loyalty). The affected objects (`vars::AFFECTED`) are left out where the
+/// condition is checked (`Game::seen_by_duration`), and the source by the conditions about
+/// it ("~ remains tapped", `untap_choice.rs`). A condition naming several objects (none in
+/// the card pool does) ends as any of them phases out.
+pub fn tracks_phased_out(g: &Game, c: &Condition) -> bool {
+    let mut v = Vec::new();
+    tracked_by_cond(c, &mut v);
+    v.iter().any(|o| g.is_live(*o) && g.obj(*o).phased_out)
 }

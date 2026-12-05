@@ -1394,14 +1394,13 @@ pub(crate) fn referent_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
         // commander, you become the monarch." (Fight for the Throne): an intervening "if"
         // (CR 603.4), checked as the delayed ability triggers (the trigger condition) and
         // again as it resolves (the body's own "if"), as `lose_control_trigger` has it. (A
-        // "one or more" event is checked per batch; its "if" stays in the body.)
+        // "one or more" event, "whenever that creature deals combat damage this turn, if
+        // this spell was kicked, ..." (Vigorous Charge), is checked for each group of the
+        // batch it triggers for, `delayed_batches::triggered_by_batch`.)
         let trigger = match &effect {
             Effect::If {
                 cond, otherwise, ..
-            } if eff.starts_with("if ")
-                && matches!(**otherwise, Effect::Noop)
-                && !matches!(trigger, TriggerCond::Batched { .. }) =>
-            {
+            } if eff.starts_with("if ") && matches!(**otherwise, Effect::Noop) => {
                 TriggerCond::Where {
                     trigger: Box::new(trigger),
                     cond: cond.clone(),
@@ -1538,7 +1537,10 @@ fn lose_control_trigger(
             cond: c,
         };
     }
-    // "this turn": it's removed in the cleanup step (CR 603.7b, 514.2).
+    // "this turn": it's removed in the cleanup step (CR 603.7b, 514.2), and until then it
+    // triggers each time control is lost, a stated duration (CR 603.7b; Stolen Uniform's
+    // ruling of 2025-06-06: "will trigger any time you lose control of that Equipment this
+    // turn"). Without one it triggers only the next time.
     if this_turn {
         trigger = TriggerCond::ThisTurn(Box::new(trigger));
     }
@@ -1549,7 +1551,7 @@ fn lose_control_trigger(
             effect,
             modal: None,
         }),
-        once: true,
+        once: !this_turn,
     });
     Some(Effect::seq(stores))
 }

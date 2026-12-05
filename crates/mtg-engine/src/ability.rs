@@ -2456,8 +2456,6 @@ pub enum Duration {
     WhileCondition(Condition),
     /// Indefinitely (e.g. "gain control of target creature").
     Permanent,
-    /// Until the affected object leaves (used by Auras granting effects via resolution).
-    UntilHostLeaves,
     /// For as long as the affected objects are face down: characteristics an effect lists
     /// for a permanent it turns face down ("Turn target creature face down. It becomes a
     /// 2/2 Cyberman artifact creature.", CR 708.2a) stop applying once it's turned face up.
