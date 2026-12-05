@@ -379,5 +379,26 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   phased out; fixed (`duration_refs::tracks_phased_out`), 4 regression tests
   (`tests/cr/r702_026f_duration_naming_another_permanent.rs`, Divine Smite and Slip Out the
   Back).
-- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): casting, combat and
-  `multiplayer/range.rs`.
+- `combat.rs` fresh sample (Dec 5, branch `wip/mutation-2-combat`; run at `8fda27d1`, tests in
+  `2cf6de9c` and `cdf6c13d`): `REV=8fda27d1 SAMPLE_SHARD=1 scripts/mutants.sh combat`, round-robin
+  shard 1/10 (October's was 0/10), 127 of 1,270 mutants in 370 minutes: 104 caught, 15 missed, 2
+  timeouts, 6 unviable, 87.6% (106/121) → 96.7% (117/121) after (`RERUN=1` at `cdf6c13d` caught the
+  11 killed, the 4 left equivalent, the 2 timeouts again). Eleven (b), killed by 12 new tests and an
+  assertion, each checked with its mutant applied: `270:13` (`Game::can_attack` on a phased-out
+  creature), `2475:5` (the block search's bound for a blocker whose block obeys two requirements:
+  Grand Melee and Lure), `2738:38` (Two-Headed Giant with the turn order reversed: the primary
+  player, by seat, declares the team's block, CR 805.2), `3104:21` and `3113:45` (the total check
+  after a trampler counted later damage: lethal by damage alone; another attacker's damage to the
+  planeswalker's controller), `3196:27` (the last attacker offered no "counting later" minimum),
+  `3583:36` (trample over planeswalkers may leave the planeswalker short when nothing goes beyond
+  it: Thrasta), `3915:66` (`choose_attacker_to_block` in Two-Headed Giant), `3994:21` (a creature
+  entering blocking one of a band: a stack overflow with the mutant, CR 702.22h), `4366:21`
+  ("attacks a player alone ... that player", a custom card with compiled text) and `4698:29` (Gift
+  of the Woods on an attacker that becomes blocked by a creature entering blocking). Four
+  equivalent: `1536:34` (the attacker key's cost-needing targets decide nothing in the search),
+  `2386:32` (block grouping turned off: the budgeted search finds the same maximum on every board;
+  as October's `1764:59`), `3003:57` and `3159:36` (every recorded blocker is live, on the
+  battlefield and in `combat.blockers`; a probe held over the engine suite and 300 random-deck
+  games). The timeouts (`1426:5`, `1436:49`) remove the search budget. No engine bug, no compiler
+  change, no judgment call. Report: docs/MUTATION.md, "combat.rs (fresh sample)".
+- Next: the remaining fresh samples (`SAMPLE_SHARD=1`): casting and `multiplayer/range.rs`.

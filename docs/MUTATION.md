@@ -1015,6 +1015,7 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | actions.rs (fresh sample, shard 1/10) | 47 of 464 | 34 | 8 | 2 | 3 | 81.8% (36/44) | 86.4% (38/44): 2 survivors caught by the re-run (one, `644:76`, after the engine fix), the 6 left equivalent |
 | layers.rs (fresh sample, shard 1/10) | 54 of 540 | 45 | 4 | 0 | 5 | 91.8% (45/49) | 93.9% (46/49): 1 survivor caught by the re-run, the 2 left equivalent, 1 gone with the dead code it was in (95.9%, 47/49, counting that one as killed) |
 | resolve.rs (fresh sample, shard 1/10) | 52 of 516 | 37 | 11 | 0 | 4 | 77.1% (37/48) | 93.8% (45/48): 8 survivors caught by the re-run, the 3 left equivalent |
+| combat.rs (fresh sample, shard 1/10) | 127 of 1,270 | 104 | 15 | 2 | 6 | 87.6% (106/121) | 96.7% (117/121): 11 survivors caught by the re-run, the 4 left equivalent |
 
 ### simultaneous.rs (full run)
 
@@ -4216,3 +4217,166 @@ review found L1 unreached and L2 reached and fixed, R2 below):
   Gods function as long as they're on the battlefield, regardless of whether they're
   creatures." (2020-01-24) is cited by the Erebos test (Erebos isn't a creature there).
   Kill rates unchanged: 77.1% (37/48) before, 93.8% (45/48) after.
+
+### combat.rs (fresh sample)
+
+A fresh 1-in-10 sample (`REV=8fda27d1 SAMPLE_SHARD=1 scripts/mutants.sh combat`) of the file at
+`8fda27d1`: round-robin shard 1/10 (October's was 0/10, of 876 mutants), 127 of its 1,270 mutants,
+2026-12-04 20:46 to 2026-12-05 02:56 UTC (370 minutes; the unmutated baseline took 311 s to build
+and 350 s to test). 104 caught, 15 missed, 2 timeouts, 6 unviable: kill rate **87.6%** (106/121).
+The tests are `2cf6de9c` and `cdf6c13d`; the re-run (`RERUN=1 REV=cdf6c13d scripts/mutants.sh
+combat`, 2026-12-05 03:31 to 05:00 UTC) found all 17 at their lines (the tests changed no engine
+code), caught the 11 killed below, missed `1536:34`, `2386:32`, `3003:57` and `3159:36` again, as
+triaged, and timed out on `1426:5` and `1436:49` again. After: **96.7%** (117/121), the four
+survivors left equivalent. No engine bug, no compiler change, no judgment call. Line numbers below
+are the run's (`8fda27d1`).
+
+The two timeouts are the same change: `1426:5` (`replace split_count -> f64 with 1.0`) and `1436:49`
+(`replace * with / in split_count`) make the size of the search for the declaration obeying the most
+requirements look small, so the search is never limited (no 200,000-node budget, CR 508.1d/509.1c)
+and on the suite's large boards (seventeen creatures under Grand Melee) it doesn't finish within 600
+s. Counted as killed, as cargo-mutants does.
+
+- `combat.rs:270:13: replace || with && in Game::can_attack` (`o.zone != Battlefield || o.phased_out
+  || ...` became `(o.zone != Battlefield && o.phased_out) || ...`): **(b) missing test**. Inside the
+  engine the only caller, `attack_options`, asks only about permanents that are phased in
+  (`Game::permanents`), but `Game::can_attack` is public and the tests call it directly (as
+  October's `attacked_alone`); with the mutant a phased-out, untapped creature that isn't summoning
+  sick could attack. Killed by `a_phased_out_creature_cant_be_declared_as_an_attacker`
+  (`tests/keywords/k702_026_phasing.rs`, CR 702.26b, 508.1a: Grizzly Bears phased out and in).
+- `combat.rs:1536:34: replace == with != in attacker_keys` (the key that groups interchangeable
+  attackers on a large board took another creature's full list of attack targets, those needing a
+  cost included): **(a) equivalent**. The key already holds the creature's targets needing no cost
+  (`ts`), and the search tries only those (`AttackSearch::dfs` places a creature at its `free`
+  targets; `attack_restrictions_ok` checks the declaration's targets only for membership in the
+  options, which hold every free target). The targets needing a cost decide nothing in the search (a
+  creature that pays a cost to attack, `paid`, gets a key of its own), so with the mutant two
+  creatures differing only there may share a key, which changes no result, or creatures that were
+  grouped get different keys, which only makes the search try more splits.
+- `combat.rs:2386:32: replace + with * in best_blocks` (whether to group interchangeable blockers
+  was judged by the product of their numbers of blocks, without the "doesn't block" choice): **(a)
+  equivalent in practice**, as October's `1764:59` in the same function. The mutant only turns
+  grouping off on boards where it was on; ungrouped, the search either still tries every declaration
+  (at most 100,000) and finds the same maximum, or is limited and starts from the greedy
+  declarations (`greedy_block`, `greedy_legal_block`) with a budget of 200,000 nodes, where it finds
+  the maximum on every board the suite builds (the seventeen-blocker Grand Melee test among them).
+  The result differs only where the budgeted search misses a maximum the grouped one finds; no such
+  board was found.
+- `combat.rs:2475:5: replace block_bound -> u32 with 1` (what a blocker's best block can obey of its
+  own requirements, the search's bound for pruning): **(b) missing test**. A blocker whose one block
+  obeys two requirements ("blocks each combat if able" and "blocks [that creature] if able") was
+  counted as obeying one, so the search pruned the branch where it and an earlier blocker both
+  block, and a declaration obeying two of three requirements was accepted. Killed by
+  `a_block_obeying_two_requirements_counts_both`
+  (`tests/cr/r509_001c_one_block_obeying_two_requirements.rs`, CR 509.1c; Lure's ruling "It just
+  forces those creatures that are already able to block the creature to do so"): under Grand Melee,
+  P0 attacks with Grizzly Bears and Serra Angel enchanted with Lure; P1's Grizzly Bears (no reach)
+  and Giant Spider must each block and the Spider must block the Angel; P1 declares the Spider alone
+  on the Angel, which is illegal, so the engine declares the Bears on the Bears too.
+- `combat.rs:2738:38: replace > with < in declare_blockers_step` (with shared team turns the
+  defending team's block was declared by its first player in APNAP order rather than its primary
+  player): **(b) missing test**. The two are the same player in the usual turn order; with the turn
+  order reversed (Aeon Engine) they differ. Killed by
+  `the_primary_player_declares_the_block_whatever_the_turn_order`
+  (`tests/cr/r805_shared_team_turns.rs`, CR 805.2, 805.10d: Two-Headed Giant with teams P0+P3 and
+  P1+P2, turn order reversed; APNAP order from P3 is P3, P2, P1, P0, and P1, the rightmost seat,
+  declares).
+- `combat.rs:3003:57: replace || with && in combat_damage_step` (a blocker is skipped when it isn't
+  live or isn't on the battlefield: `!live || zone != Battlefield` became `!live && zone !=
+  Battlefield`): **(a) equivalent**. Every entry of `combat.blockers` is live and on the
+  battlefield: a permanent leaving the battlefield is removed from combat as it moves (`actions.rs`,
+  `remove_from_combat`), as is one phasing out (`kw/phasing.rs`), and nothing else changes a
+  permanent's object while it stays. A probe aborting where an entry of `combat.blockers` wasn't
+  live and on the battlefield, or an attacker's blocker wasn't such an entry, as each combat damage
+  step assigns, held over the whole `mtg-engine` suite and 300 random-deck games (`mtg-sim
+  --random-decks --games 300 --seed 777`).
+- `combat.rs:3104:21: replace || with && in lethal_assigned` (the check made once every attacker has
+  assigned, for a trampler that counted damage assigned after it: a blocker is assigned lethal
+  damage if deathtouch damage is assigned to it or the total is at least its toughness): **(b)
+  missing test**. With `&&` a total lethal by damage alone was judged not lethal and the attackers
+  assigned again. Killed by `a_total_lethal_by_damage_alone_keeps_the_assignment`
+  (`tests/keywords/k702_019_trample_counts_damage_assigned_after_it.rs`, CR 702.19b, 510.1e: two
+  banded 3/3 tramplers blocked by a 0/4 assign 2+1 and 3+0, P1 at 19; assigned again, the defaults
+  would leave P1 at 18).
+- `combat.rs:3113:45: replace == with != in lethal_assigned` (the planeswalker part of that check,
+  for an attacker with trample over planeswalkers: once it assigned damage to the planeswalker's
+  controller, the planeswalker must be assigned its loyalty; the mutant looked at the other
+  attackers' damage to that player): **(b) missing test**. Killed by
+  `another_attackers_damage_to_the_controller_doesnt_bind_a_trampler_that_assigned_none` (same file,
+  CR 702.19b, 702.19c, 510.1e): two 4/4s with trample over planeswalkers attack two of P1's
+  planeswalkers (loyalty 10 and 1) and Palace Guard blocks both; the first counts the second's
+  damage to the Guard and puts 2 on its planeswalker and none on P1, the second puts 1 beyond its
+  planeswalker's loyalty on P1. With the mutant the second's damage to P1 made the first's
+  assignment illegal and both assigned again. A first test,
+  `a_trampler_relying_on_later_damage_to_a_blocker_needs_nothing_more_for_the_planeswalker` (banded
+  attackers on one planeswalker, nobody assigning to P1), passed with the mutant; it is kept as a
+  test of the rule.
+- `combat.rs:3159:36: replace && with || in assign_attacker_damage` (whether all of a blocked
+  attacker's blockers are gone: `any(live && on the battlefield && blocking)` became `any(live ||
+  ...)`): **(a) equivalent**. An attacker's recorded blockers are always entries of
+  `combat.blockers` (blocks are added to both lists together, `declare_blockers_step` and
+  `add_block`, and moved between attackers only among existing blockers, Sorrow's Path's swaps;
+  removal from combat removes them from both), so each is live, on the battlefield and blocking, and
+  both forms are true exactly when it has a blocker. The probe above checked this too.
+- `combat.rs:3196:27: replace && with || in assign_attacker_damage` (what an attacker with trample
+  over planeswalkers must assign to the planeswalker before its controller if the attackers after it
+  assign what they can to it: only when one of them can and the planeswalker needs damage): **(b)
+  missing test**. With `||` the last attacker, with nobody after it, was offered a minimum "counting
+  later damage" (the decision's `lethal_counting_later`) equal to the plain one: the assignments
+  allowed are the same, but the decision tells the agent there is later damage to count. Killed by
+  the assertion added to `trample_over_planeswalkers_counts_damage_assigned_after_it` (same file, CR
+  702.19c, 510.1e): the second attacker's decision offers none.
+- `combat.rs:3583:36: replace > with >= in TrampleShape::valid` (an assignment to the planeswalker's
+  controller needs the planeswalker assigned its loyalty: `v[controller] > 0` became `>= 0`): **(b)
+  missing test**. With the mutant an attacker with trample over planeswalkers had to assign the
+  planeswalker its loyalty even when assigning nothing to the controller, so putting the excess on
+  the blocker was illegal. Killed by
+  `trample_over_planeswalkers_may_leave_the_planeswalker_short_with_nothing_beyond_it`
+  (`tests/keywords/k702_019c_trample_over_planeswalkers_skipping_the_planeswalker.rs`, CR 702.19b,
+  702.19c: Thrasta, Tempest's Roar attacking Jace Beleren, blocked by Hill Giant, assigns 5, 2, 0;
+  Jace keeps 1 loyalty and P1 20 life, where the default 3, 3, 1 kills Jace).
+- `combat.rs:3915:66: delete ! in choose_attacker_to_block` (with shared team turns, a creature
+  entering the battlefield blocking may block a creature attacking a teammate, CR 805.10d): **(b)
+  missing test**. No engine path calls `combat::choose_attacker_to_block` (the effects that put a
+  creature onto the battlefield blocking name what it blocks); it is public, and
+  `tests/cr/r509_block_triggers.rs` tests it in a free-for-all game. Killed by
+  `in_two_headed_giant_a_creature_entering_blocking_may_block_a_teammates_attacker` (same file, CR
+  509.4, 805.10d: P0 attacks P2; for P3 the attacker is the only candidate, for P1, on the attacking
+  team, there is none).
+- `combat.rs:3994:21: replace && with || in add_block` (a creature that becomes a blocker by an
+  effect blocks each other creature of the attacker's band it isn't already blocking, CR 702.22h):
+  **(b) missing test**. With `||` it blocked the band mates it already blocked again, without end (a
+  stack overflow): no test put a creature onto the battlefield blocking one of a band. Killed by
+  `a_creature_entering_blocking_one_of_a_band_blocks_the_whole_band`
+  (`tests/cr/r509_block_triggers.rs`, CR 509.4, 702.22h; Benalish Hero's ruling "Blocking any
+  creature in a band blocks the entire band": Benalish Hero and Grizzly Bears attack as a band, a
+  creature enters blocking the Hero and blocks both, once each).
+- `combat.rs:4366:21: delete field player from struct EventInfo expression in
+  combat_trigger_matches` ("[a creature] attacks a player alone" recorded the player attacked):
+  **(b) missing test**. The compiler reads the trigger's "that player" as that player
+  (`PlayerRef::TriggerPlayer`), but neither card in scope with the trigger refers to it (Jiang
+  Yanggu, Alone; Yuriko, Blade of the Mighty). Killed by
+  `that_player_is_the_player_a_creature_attacks_alone` (`tests/cr/r509_audit_multiplayer.rs`, CR
+  506.6): a custom enchantment with compiled text, "Whenever a creature you control attacks a player
+  alone, that player loses 1 life", in a three-player game where Grizzly Bears attack P2 alone and
+  two creatures attack P1; P2 loses 1 life, P1 none.
+- `combat.rs:4698:29: delete field object from struct EventInfo expression in
+  combat_trigger_matches` ("blocks or becomes blocked", the attacker's side of a block added after
+  blockers are declared): **(b) missing test**. Killed by
+  `an_enchanted_creature_is_it_when_it_becomes_blocked_by_a_creature_entering_blocking`
+  (`tests/cr/r509_003_blocks_or_becomes_blocked_it.rs`, CR 509.3c, 509.4): Grizzly Bears enchanted
+  with Gift of the Woods attack unblocked, a creature enters the battlefield blocking them, and Gift
+  of the Woods's "it gets +0/+3" gives the Bears +0/+3. (Raging Gorilla's "it", the source itself,
+  didn't show the mutant.)
+
+Each killing test was checked with its mutant applied to the tests' commit (one build each, the test
+failing for the reason stated; `3994:21` by the stack overflow) and passes without it.
+
+Rulings read, every one: Lure (2; one cited), Giant Spider (1), Benalish Hero (4; one cited),
+Thrasta, Tempest's Roar (5; the trample-and-trample-over-planeswalkers one agrees with the Thrasta
+test's assignment), Jace Beleren (1). Grand Melee, Serra Angel, Grizzly Bears, Hill Giant, Palace
+Guard, Gift of the Woods, Raging Gorilla, Yuriko, Blade of the Mighty and Jiang Yanggu, Alone have
+none. Aeon Engine (4, not cited: the test reverses the turn order directly): its first ruling
+("anything that cares about this order (such as determining in what order choices are made) will use
+the new order") is about turn order, and CR 805.2 finds the primary player by seat, which reversing
+the turn order doesn't move.
