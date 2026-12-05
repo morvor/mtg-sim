@@ -70,28 +70,32 @@ fn an_enchanted_creature_that_blocks_is_it() {
 }
 
 #[test]
-fn raging_gorilla_is_it_when_it_becomes_blocked_by_a_creature_entering_blocking() {
+fn an_enchanted_creature_is_it_when_it_becomes_blocked_by_a_creature_entering_blocking() {
     // Mutation-2 combat.rs sample (`4698:29`): a block added after blockers are declared (a
     // creature put onto the battlefield blocking, CR 509.4) makes the unblocked attacker
-    // "become blocked" (509.3c), and "it" is the attacker.
+    // "become blocked" (509.3c), and the trigger records the attacker: Gift of the Woods's
+    // "it" is the enchanted Bears.
     cr!("509.3c", "509.4");
     let mut t = TestGame::new(2);
-    let gorilla = t.battlefield(P0, "Raging Gorilla");
-    crate::r506_common::declare(&mut t, &[(gorilla, Entity::Player(P1))]);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let gift = t.battlefield(P0, "Gift of the Woods");
+    assert!(t.g.attach(gift, Entity::Object(bears)));
+    crate::r506_common::declare(&mut t, &[(bears, Entity::Player(P1))]);
     crate::r506_common::block(&mut t, P1, &[]);
     crate::r506_common::go_to(&mut t, Step::DeclareBlockers);
     t.resolve_all();
-    assert_eq!(t.pt(gorilla), (2, 3));
+    assert_eq!(t.pt(bears), (2, 2));
     let late = crate::r506_common::enter_with(
         &mut t,
         P1,
         crate::r506_common::vanilla("Late Guard", 0, 4),
         None,
-        Some(gorilla),
+        Some(bears),
     );
     assert!(t.g.is_blocking(late));
     t.settle();
     t.resolve_all();
     t.g.recompute();
-    assert_eq!(t.pt(gorilla), (4, 1));
+    assert_eq!(t.pt(bears), (2, 5));
+    assert_eq!(t.life(P0), 21);
 }

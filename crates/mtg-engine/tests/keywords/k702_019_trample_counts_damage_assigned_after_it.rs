@@ -238,11 +238,11 @@ fn banded_over_planeswalkers(a: [i64; 3], b: [i64; 3]) -> (u32, bool, TestGame) 
 
 #[test]
 fn a_trampler_relying_on_later_damage_to_a_blocker_needs_nothing_more_for_the_planeswalker() {
-    // Mutation-2 combat.rs sample (`3113:45`): the total check asks for the planeswalker's
-    // loyalty only of an attacker that assigned damage to its controller. The 4/4 counts
-    // the 3/3's damage to the 0/4 (2, then 3 more) and puts 2 on the planeswalker, nothing
-    // on its controller: legal, though the planeswalker gets less than its loyalty. (Judged
-    // illegal, the defaults would put 4 on the 0/4 and 3 on the planeswalker.)
+    // The total check asks for the planeswalker's loyalty only of an attacker that assigned
+    // damage to its controller. The 4/4 counts the 3/3's damage to the 0/4 (2, then 3 more)
+    // and puts 2 on the planeswalker, nothing on its controller: legal, though the
+    // planeswalker gets less than its loyalty. (Judged illegal, the defaults would put 4 on
+    // the 0/4 and 3 on the planeswalker.)
     cr!("702.19b", "702.19c", "510.1e", "702.22h");
     let (loyalty, died, t) = banded_over_planeswalkers([2, 2, 0], [3, 0, 0]);
     assert!(died);
@@ -252,4 +252,64 @@ fn a_trampler_relying_on_later_damage_to_a_blocker_needs_nothing_more_for_the_pl
     let offered = offered_counting_later(&t);
     assert_eq!(offered.len(), 2);
     assert_eq!(offered[0].1.as_ref().map(|v| v[0]), Some(1));
+}
+
+fn walker(loyalty: i32) -> CardDef {
+    CardDef::custom(Characteristics {
+        name: "Walker".into(),
+        card_types: CardTypeSet::single(CardType::Planeswalker),
+        loyalty: Some(loyalty),
+        rules_text: Arc::from(""),
+        ..Default::default()
+    })
+}
+
+#[test]
+fn another_attackers_damage_to_the_controller_doesnt_bind_a_trampler_that_assigned_none() {
+    // Mutation-2 combat.rs sample (`3113:45`): the planeswalker part of the total check is
+    // about the attacker's own damage to that planeswalker's controller. Two 4/4s with
+    // trample over planeswalkers attack two planeswalkers of P1's (loyalty 10 and 1); Palace
+    // Guard (1/4, "can block any number of creatures") blocks both. The first counts the
+    // second's damage to the Guard (2, then 2 more) and puts 2 on its planeswalker, none on
+    // P1; the second puts 2 on the Guard, 1 on its planeswalker and 1 on P1. Legal: the
+    // first assigned nothing to P1, so its planeswalker needn't get its loyalty. (Judged
+    // illegal, the defaults would put 4 on the Guard and 1 and 3 beyond it.)
+    cr!("702.19b", "702.19c", "510.1e");
+    let over = || {
+        let mut k = Keyword::new(KeywordKind::Trample);
+        k.text = Some(mtg_engine::kw::trample::OVER_PLANESWALKERS.into());
+        vec![k]
+    };
+    let mut t = TestGame::new(2);
+    let x = t.custom(P0, with_keywords("First", 4, 4, over()), Zone::Battlefield);
+    let y = t.custom(P0, with_keywords("Second", 4, 4, over()), Zone::Battlefield);
+    let w1 = t.custom(P1, walker(10), Zone::Battlefield);
+    let w2 = t.custom(P1, walker(1), Zone::Battlefield);
+    let guard = t.battlefield(P1, "Palace Guard");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(x, Entity::Object(w1)), (y, Entity::Object(w2))]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(guard, x), (guard, y)]),
+    );
+    // Recipients: the Guard, the planeswalker attacked, then P1.
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 2, 0]));
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 1, 1]));
+    t.advance_to(P0, Step::EndOfCombat);
+    // Each attacker assigned once (the Guard's own division is the third decision).
+    let offered: Vec<_> = offered_counting_later(&t)
+        .into_iter()
+        .filter(|(c, _)| *c == x || *c == y)
+        .collect();
+    assert_eq!(offered.len(), 2, "assigned once each");
+    assert_eq!(offered[0].0, x);
+    assert!(!t.on_battlefield(guard));
+    assert!(!t.on_battlefield(w2));
+    assert_eq!(t.counters(w1, "loyalty"), 8);
+    assert_eq!(t.life(P1), 19);
 }
