@@ -149,4 +149,107 @@ fn trample_over_planeswalkers_counts_damage_assigned_after_it() {
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 18);
     assert!(!t.on_battlefield(walker));
+    // The first attacker's decision counts what the second can assign to the planeswalker;
+    // the second, assigning last, has no one after it to count (mutation-2 combat.rs
+    // sample, `3196:27`: it was offered a minimum "counting later damage" too).
+    let offered = offered_counting_later(&t);
+    assert_eq!(offered.len(), 2);
+    assert_eq!(offered[0].0, x);
+    assert!(offered[0].1.is_some());
+    assert_eq!(offered[1], (y, None));
+}
+
+#[test]
+fn a_total_lethal_by_damage_alone_keeps_the_assignment() {
+    // Mutation-2 combat.rs sample (`3104:21`): the total check counts lethal damage
+    // without deathtouch too. 2 + 3 to the 0/4 is lethal, so the first trampler's point
+    // to the player stands (the defaults, after an assignment judged illegal, would put
+    // 2 on the player).
+    cr!("702.19b", "510.1e");
+    assert_eq!(banded_tramplers([2, 1], [3, 0]), (19, true));
+}
+
+/// The `lethal_counting_later` each damage assignment decision offered, in order.
+fn offered_counting_later(t: &TestGame) -> Vec<(ObjectId, Option<Vec<u32>>)> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            mtg_engine::decision::Decision::AssignCombatDamage {
+                creature,
+                lethal_counting_later,
+                ..
+            } => Some((creature, lethal_counting_later)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A 4/4 with banding and a 3/3, both with trample over planeswalkers, attack a
+/// planeswalker with loyalty 10 as a band; a 0/4 blocks the band. Each assigns `a` and `b`
+/// (to the blocker, the planeswalker, then its controller). Returns the planeswalker's
+/// loyalty afterwards and whether the blocker died.
+fn banded_over_planeswalkers(a: [i64; 3], b: [i64; 3]) -> (u32, bool, TestGame) {
+    let over = |banding: bool| {
+        let mut k = Keyword::new(KeywordKind::Trample);
+        k.text = Some(mtg_engine::kw::trample::OVER_PLANESWALKERS.into());
+        let mut v = vec![k];
+        if banding {
+            v.push(Keyword::new(KeywordKind::Banding));
+        }
+        v
+    };
+    let mut t = TestGame::new(2);
+    let x = t.custom(P0, with_keywords("Big", 4, 4, over(true)), Zone::Battlefield);
+    let y = t.custom(P0, with_keywords("Small", 3, 3, over(false)), Zone::Battlefield);
+    let walker = t.custom(
+        P1,
+        CardDef::custom(Characteristics {
+            name: "Walker".into(),
+            card_types: CardTypeSet::single(CardType::Planeswalker),
+            loyalty: Some(10),
+            rules_text: Arc::from(""),
+            ..Default::default()
+        }),
+        Zone::Battlefield,
+    );
+    let wall = t.custom(P1, creature("Wall", 0, 4, &[]), Zone::Battlefield);
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.answer(
+        P0,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![
+            (x, Entity::Object(walker)),
+            (y, Entity::Object(walker)),
+        ]),
+    );
+    t.answer_choose(P0, &[Entity::Object(y)]);
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, x)]),
+    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(a.to_vec()));
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(b.to_vec()));
+    t.advance_to(P0, Step::EndOfCombat);
+    let loyalty = t.counters(walker, "loyalty");
+    let died = !t.on_battlefield(wall);
+    (loyalty, died, t)
+}
+
+#[test]
+fn a_trampler_relying_on_later_damage_to_a_blocker_needs_nothing_more_for_the_planeswalker() {
+    // Mutation-2 combat.rs sample (`3113:45`): the total check asks for the planeswalker's
+    // loyalty only of an attacker that assigned damage to its controller. The 4/4 counts
+    // the 3/3's damage to the 0/4 (2, then 3 more) and puts 2 on the planeswalker, nothing
+    // on its controller: legal, though the planeswalker gets less than its loyalty. (Judged
+    // illegal, the defaults would put 4 on the 0/4 and 3 on the planeswalker.)
+    cr!("702.19b", "702.19c", "510.1e", "702.22h");
+    let (loyalty, died, t) = banded_over_planeswalkers([2, 2, 0], [3, 0, 0]);
+    assert!(died);
+    assert_eq!(loyalty, 8);
+    assert_eq!(t.life(P1), 20);
+    // The 4/4's decision offered the minimum counting the 3/3's damage to the 0/4 (4 - 3).
+    let offered = offered_counting_later(&t);
+    assert_eq!(offered.len(), 2);
+    assert_eq!(offered[0].1.as_ref().map(|v| v[0]), Some(1));
 }

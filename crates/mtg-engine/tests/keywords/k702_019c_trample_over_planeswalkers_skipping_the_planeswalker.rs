@@ -25,3 +25,22 @@ fn trample_over_planeswalkers_cant_skip_the_planeswalker() {
     assert!(!t.on_battlefield(jace));
     assert_eq!(t.life(P1), 19);
 }
+
+#[test]
+fn trample_over_planeswalkers_may_leave_the_planeswalker_short_with_nothing_beyond_it() {
+    // Mutation-2 combat.rs sample (`3583:36`): with nothing assigned to the controller, the
+    // planeswalker needn't be assigned its loyalty. 5 to the blocker (more than lethal), 2 to
+    // Jace (loyalty 3), none to P1 is legal (the default would be 3, 3, 1).
+    cr!("702.19b", "702.19c");
+    let mut t = TestGame::new(2);
+    let thrasta = t.battlefield(P0, "Thrasta, Tempest's Roar");
+    let jace = t.battlefield(P1, "Jace Beleren");
+    let giant = t.battlefield(P1, "Hill Giant");
+    assign_damage(&mut t, P0, &[5, 2, 0]);
+    attack_with(&mut t, &[(thrasta, Entity::Object(jace))]);
+    block_and_finish(&mut t, P1, &[(giant, thrasta)]);
+    assert!(!t.on_battlefield(giant));
+    assert!(t.on_battlefield(jace));
+    assert_eq!(t.counters(jace, "loyalty"), 1);
+    assert_eq!(t.life(P1), 20);
+}

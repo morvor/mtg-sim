@@ -569,3 +569,21 @@ fn multiple_instances_of_phasing_are_redundant() {
     next_turn(&mut t, P0);
     assert!(!phased_out(&t, c));
 }
+
+#[test]
+fn a_phased_out_creature_cant_be_declared_as_an_attacker() {
+    // Mutation-2 combat.rs sample (`270:13`): `Game::can_attack` itself rules out a
+    // phased-out creature, untapped and not summoning sick (attack options list only
+    // permanents that are phased in, so only the public function shows it).
+    cr!("702.26b", "508.1a");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P0, Step::BeginningOfCombat);
+    assert!(t.g.can_attack(bears));
+    phase_out(&mut t.g, vec![bears]);
+    assert!(phased_out(&t, bears));
+    assert!(!t.obj_now(bears).tapped && !t.obj_now(bears).summoning_sick);
+    assert!(!t.g.can_attack(bears));
+    phase_in(&mut t.g, bears);
+    assert!(t.g.can_attack(bears));
+}

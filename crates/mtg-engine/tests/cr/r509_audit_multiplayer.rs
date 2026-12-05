@@ -263,6 +263,41 @@ fn two_creatures_attacking_different_players_each_attack_a_player_alone() {
     assert_eq!(t.counters(third, mtg_engine::types::counters::PLUS1), 0);
 }
 
+#[test]
+fn that_player_is_the_player_a_creature_attacks_alone() {
+    // Mutation-2 combat.rs sample (`4366:21`): "attacks a player alone" records the player
+    // attacked, so "that player" in its effect is that player. No card in scope refers to
+    // the player (Jiang Yanggu, Alone and Yuriko, Blade of the Mighty don't), so a custom
+    // card with compiled text: the Bears attack P2 alone, the Giant and the other Bears
+    // attack P1 together.
+    cr!("506.6");
+    let mut t = three_players();
+    let watcher = crate::r506_common::custom_card(
+        "Lone Duelist",
+        "Enchantment",
+        None,
+        "Whenever a creature you control attacks a player alone, that player loses 1 life.",
+    );
+    t.custom(P0, watcher, mtg_engine::object::Zone::Battlefield);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let third = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P0, Step::BeginningOfCombat);
+    declare(
+        &mut t,
+        &[
+            (bears, Entity::Player(P2)),
+            (giant, Entity::Player(P1)),
+            (third, Entity::Player(P1)),
+        ],
+    );
+    go_to(&mut t, Step::DeclareAttackers);
+    t.resolve_all();
+    assert_eq!(t.life(P2), 19);
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.life(P0), 20);
+}
+
 fn two_headed_giant() -> TestGame {
     TestGame::with_config(
         4,

@@ -355,3 +355,58 @@ fn controller_chooses_what_a_creature_entering_blocking_blocks() {
     let late = enter_with(&mut t, P1, vanilla("Late Guard", 1, 4), None, Some(chosen));
     assert_eq!(t.g.combat.as_ref().unwrap().blocking(late), vec![a2]);
 }
+
+#[test]
+fn a_creature_entering_blocking_one_of_a_band_blocks_the_whole_band() {
+    // Mutation-2 combat.rs sample (`3994:21`): the creature blocks each creature in the band
+    // once (a band mate it already blocks isn't blocked again).
+    cr!("509.4", "702.22h");
+    ruling!(
+        "Benalish Hero",
+        "Blocking any creature in a band blocks the entire band"
+    );
+    let mut t = TestGame::new(2);
+    let hero = t.battlefield(P0, "Benalish Hero");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    declare(
+        &mut t,
+        &[(hero, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
+    // The band (CR 702.22c).
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    block(&mut t, P1, &[]);
+    go_to(&mut t, Step::DeclareBlockers);
+    assert!(!is_blocked(&t, hero) && !is_blocked(&t, bears));
+    let late = enter_with(&mut t, P1, vanilla("Late Guard", 1, 4), None, Some(hero));
+    let c = t.g.combat.as_ref().unwrap();
+    let mut blocking = c.blocking(late);
+    blocking.sort();
+    let mut band = vec![hero, bears];
+    band.sort();
+    assert_eq!(blocking, band);
+    assert_eq!(c.blockers_of(hero), vec![late]);
+    assert_eq!(c.blockers_of(bears), vec![late]);
+}
+
+#[test]
+fn in_two_headed_giant_a_creature_entering_blocking_may_block_a_teammates_attacker() {
+    // Mutation-2 combat.rs sample (`3915:66`): with shared team turns, a creature put onto
+    // the battlefield blocking can block a creature attacking its controller's teammate (the
+    // defending team blocks as one, CR 805.10d), and only the defending team's.
+    cr!("509.4", "805.10d");
+    let mut t = TestGame::with_config(
+        4,
+        mtg_engine::game::GameConfig::two_headed_giant(vec![0, 0, 1, 1]),
+    );
+    let a = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P0, Step::BeginningOfCombat);
+    declare(&mut t, &[(a, Entity::Player(P2))]);
+    go_to(&mut t, Step::DeclareBlockers);
+    // The only creature attacking P3's team: chosen without a question.
+    assert_eq!(
+        mtg_engine::combat::choose_attacker_to_block(&mut t.g, P3),
+        Some(a)
+    );
+    // P1, on the attacking team, has nothing to block.
+    assert_eq!(mtg_engine::combat::choose_attacker_to_block(&mut t.g, P1), None);
+}

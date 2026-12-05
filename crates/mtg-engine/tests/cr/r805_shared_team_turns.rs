@@ -102,6 +102,31 @@ fn the_primary_player_sits_rightmost_and_decides_for_the_team() {
 }
 
 #[test]
+fn the_primary_player_declares_the_block_whatever_the_turn_order() {
+    // Mutation-2 combat.rs sample (`2738:38`): the primary player is found by seat (the
+    // rightmost from the team's side, CR 805.2), not as the team's first player in APNAP
+    // order. With the turn order reversed (Aeon Engine), APNAP order from P3 is P3, P2, P1,
+    // P0, so P2 comes first of the defending team; P1 is still its primary player and
+    // declares the team's combined block (CR 805.10d).
+    cr!("805.2", "805.10d");
+    let mut t = TestGame::with_config(4, GameConfig::two_headed_giant(vec![1, 0, 0, 1]));
+    t.g.turn_order_reversed = true;
+    assert_eq!(t.g.primary_player(P2), P1);
+    let a0 = bear(&mut t, P0);
+    let a3 = bear(&mut t, P3);
+    let b2 = bear(&mut t, P2);
+    t.set_step(P3, Step::BeginningOfCombat);
+    declare(&mut t, &[(a0, Entity::Player(P1)), (a3, Entity::Player(P2))]);
+    block(&mut t, P1, &[(b2, a0)]);
+    go_to(&mut t, Step::DeclareBlockers);
+    assert_eq!(
+        decisions_of(&t, |d| matches!(d, Decision::DeclareBlockers { .. })),
+        vec![P1]
+    );
+    assert!(is_blocked(&t, a0));
+}
+
+#[test]
 fn the_starting_team_is_chosen_like_a_starting_player() {
     cr!("805.3");
     let mut t = super::r100_common::pregame(
