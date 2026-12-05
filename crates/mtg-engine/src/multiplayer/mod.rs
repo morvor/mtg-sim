@@ -244,6 +244,11 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
             list.retain(|x| *x != id);
         }
         g.objects[id.0 as usize].zone = Zone::Nowhere;
+        // CR 506.4: a permanent leaving the battlefield is removed from combat (leaving the
+        // game is leaving the battlefield, CR 603.6c).
+        if zone == Zone::Battlefield {
+            crate::combat::remove_from_combat(g, id);
+        }
         if zone == Zone::Battlefield && !g.obj(id).phased_out {
             g.emit(Event::ZoneChange {
                 old: id,

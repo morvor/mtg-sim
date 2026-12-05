@@ -1291,10 +1291,10 @@ fn best_attack_paying(
         }
     }
     // Requirements still obeyable by creatures from index i on (for pruning): what each
-    // creature's own requirements its best choice obeys, plus requirements on a player's
-    // declaration as a whole, which any creature left may still obey.
-    let whole = reqs.iter().filter(|r| r.creature().is_none()).count() as u32;
-    let mut suffix = vec![whole; free.len() + 1];
+    // creature's own requirements its best choice obeys. Requirements on a player's
+    // declaration as a whole are counted as the search goes, while a creature left could
+    // still obey them (`AttackSearch::open_whole`).
+    let mut suffix = vec![0; free.len() + 1];
     for i in (0..free.len()).rev() {
         suffix[i] = suffix[i + 1] + attack_bound(reqs, free[i].0, &free[i].1);
     }
@@ -1563,11 +1563,35 @@ struct AttackSearch<'a> {
     /// Whether each creature is interchangeable with the one before it.
     same: &'a [bool],
     reqs: &'a [AttackRequirement],
-    /// Requirements still obeyable by creatures from index i on.
+    /// What the own requirements of the creatures from index i on can still obey.
     suffix: &'a [u32],
 }
 
 impl AttackSearch<'_> {
+    /// The requirements on a player's declaration as a whole ("each opponent must attack
+    /// you or a planeswalker you control with at least one creature if able") that `cur`
+    /// doesn't obey and a creature from index `i` on could still obey (CR 508.1d). No
+    /// greedy start places a creature for them, so the bound counts one only while a
+    /// creature left could obey it; counted always, the budget went on the declarations
+    /// in which a creature early in the search that alone could obey it doesn't attack.
+    fn open_whole(&self, i: usize, cur: &[(ObjectId, Entity)]) -> u32 {
+        self.reqs
+            .iter()
+            .filter(|r| match r {
+                AttackRequirement::AttacksWithAny { player, targets } => {
+                    !r.obeyed_in(self.g, cur)
+                        && self.free[i..].iter().any(|(c, ts)| {
+                            self.g.obj(*c).controller == *player
+                                && ts
+                                    .iter()
+                                    .any(|t| targets.as_ref().is_none_or(|v| v.contains(t)))
+                        })
+                }
+                _ => false,
+            })
+            .count() as u32
+    }
+
     /// Tries the choices of the creatures from `i` on (`chosen[j]`: 0 for not attacking,
     /// k for its k-th target), keeping the best legal declaration found in `best`.
     fn dfs(
@@ -1596,7 +1620,7 @@ impl AttackSearch<'_> {
         }
         // Prune branches that can't beat the best found (the empty declaration is always a
         // candidate, so `best` is always a legal declaration).
-        if now + self.suffix[i] <= best.0 {
+        if now + self.suffix[i] + self.open_whole(i, cur) <= best.0 {
             return;
         }
         let (c, ts) = &self.free[i];
@@ -2416,11 +2440,17 @@ pub fn best_blocks(
     for i in (0..choices.len()).rev() {
         suffix[i] = suffix[i + 1] + block_bound(reqs, choices[i].0, &choices[i].1);
     }
+    // The attackers each blocker can block without a cost.
+    let blockable: Vec<BTreeSet<ObjectId>> = choices
+        .iter()
+        .map(|(_, sets)| sets.iter().flatten().copied().collect())
+        .collect();
     let search = BlockSearch {
         g,
         rules: &rules,
         options,
         choices: &choices,
+        blockable: &blockable,
         same: &same,
         reqs,
         suffix: &suffix,
@@ -2621,6 +2651,8 @@ struct BlockSearch<'a> {
     /// Each blocker with the sets of attackers it can block without a cost,
     /// interchangeable blockers side by side.
     choices: &'a [(ObjectId, Vec<Vec<ObjectId>>)],
+    /// The attackers each blocker of `choices` can block without a cost.
+    blockable: &'a [BTreeSet<ObjectId>],
     /// Whether each blocker is interchangeable with the one before it.
     same: &'a [bool],
     reqs: &'a [BlockRequirement],
@@ -2629,6 +2661,33 @@ struct BlockSearch<'a> {
 }
 
 impl BlockSearch<'_> {
+    /// Whether the blockers from index `i` on could still make `cur` obey `r`, a
+    /// requirement on an attacker ("must be blocked if able", "... by a Dalek if able",
+    /// "... by two or more creatures if able"): enough of them can block it (of those `r`
+    /// names, for "by a Dalek"), and it doesn't already have more blockers than `r` allows
+    /// (blocks are only added). No greedy start places a blocker for these, so the bound
+    /// counts one only while it could be obeyed; counted always, the budget went on the
+    /// declarations in which a blocker early in the search that alone could block the
+    /// attacker doesn't block it (CR 509.1c). A blocker's own requirements are `suffix`'s.
+    fn obeyable_from(&self, r: &BlockRequirement, i: usize, cur: &[(ObjectId, ObjectId)]) -> bool {
+        let able = |a: ObjectId, named: Option<&Vec<ObjectId>>| {
+            self.choices[i..]
+                .iter()
+                .zip(&self.blockable[i..])
+                .filter(|((b, _), can)| can.contains(&a) && named.is_none_or(|v| v.contains(b)))
+                .count() as u32
+        };
+        match r {
+            BlockRequirement::AttackerBlocked(a) => able(*a, None) > 0,
+            BlockRequirement::AttackerBlockedByAny(a, bs) => able(*a, Some(bs)) > 0,
+            BlockRequirement::AttackerBlockerCount(a, min, max) => {
+                let n = cur.iter().filter(|(_, y)| y == a).count() as u32;
+                max.is_none_or(|m| n <= m) && n + able(*a, None) >= *min
+            }
+            BlockRequirement::Blocks(_) | BlockRequirement::BlocksAttacker(..) => false,
+        }
+    }
+
     /// Tries the choices of the blockers from `i` on (`chosen[j]`: 0 for not blocking, k
     /// for its k-th set of attackers), keeping the best legal declaration found in `best`.
     fn dfs(
@@ -2660,18 +2719,12 @@ impl BlockSearch<'_> {
             return;
         }
         // Upper bound: blocker-specific requirements of the remaining blockers, plus
-        // "must be blocked" requirements not yet obeyed.
+        // requirements on attackers ("must be blocked") not yet obeyed that the remaining
+        // blockers could still obey.
         let open_attacker_reqs = self
             .reqs
             .iter()
-            .filter(|r| {
-                matches!(
-                    r,
-                    BlockRequirement::AttackerBlocked(_)
-                        | BlockRequirement::AttackerBlockedByAny(..)
-                        | BlockRequirement::AttackerBlockerCount(..)
-                ) && !r.obeyed(cur)
-            })
+            .filter(|r| !r.obeyed(cur) && self.obeyable_from(r, i, cur))
             .count() as u32;
         if now + self.suffix[i] + open_attacker_reqs <= best.0 {
             return;
