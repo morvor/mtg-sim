@@ -171,7 +171,7 @@ fn a_once_only_delayed_ability_whose_if_is_false_keeps_waiting() {
 /// with Memnite on the battlefield, does (2 life), and only once.
 #[test]
 fn a_once_only_delayed_batch_ability_whose_if_is_false_keeps_waiting() {
-    cr!("603.4", "603.7b", "603.2c");
+    cr!("603.4", "603.7b");
     interp!("once-only-delayed-trigger-waits-past-a-false-intervening-if");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

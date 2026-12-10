@@ -5327,8 +5327,14 @@ impl Game {
     /// ("blight X") takes the spell's "X can't be greater than ..." (`cap`), if it has one.
     /// Whether each value can actually be paid is checked one by one
     /// (`default_x::spell_x_feasible`); parts that describe their objects with X ("with
-    /// power X or greater") are bounded elsewhere.
-    fn x_bound_of_parts(&self, p: PlayerId, parts: &[&CostPart], cap: Option<i64>) -> i64 {
+    /// power X or greater") are bounded elsewhere. (For an activated ability's X too,
+    /// `activation_costs::x_bound`.)
+    pub(crate) fn x_bound_of_parts(
+        &self,
+        p: PlayerId,
+        parts: &[&CostPart],
+        cap: Option<i64>,
+    ) -> i64 {
         let pl = self.player(p);
         let objects =
             || (self.permanents_controlled_by(p).len() + pl.graveyard.len() + pl.hand.len()) as i64;
@@ -5343,6 +5349,11 @@ impl Game {
             .map(|part| match part {
                 CostPart::PayLife(v) if is_x(v) => pl.life.max(0) as i64,
                 CostPart::PayEnergy(v) if is_x(v) => pl.counter(counters::ENERGY) as i64,
+                // "Pay X {E}" (Chthonian Nightmare): the player's own counters of that kind,
+                // not those on permanents.
+                CostPart::PayPlayerCounters { kind, count } if is_x(count) => {
+                    pl.counter(kind) as i64
+                }
                 CostPart::Mill(v) if is_x(v) => pl.library.len() as i64,
                 CostPart::Discard { count, .. }
                 | CostPart::Exile { count, .. }
@@ -5360,7 +5371,6 @@ impl Game {
                 | CostPart::RemoveCountersFromAmong { count, .. }
                 | CostPart::RemoveCountersFromOne { count, .. }
                 | CostPart::AddCounters { count, .. }
-                | CostPart::PayPlayerCounters { count, .. }
                     if is_x(count) =>
                 {
                     counters().max(objects())
