@@ -1025,10 +1025,10 @@ the survivors re-runs or the reviews' tests caught; with the engine problems amo
 survivors counted as killed, as the rows above note, a few more). Every survivor left is
 classified equivalent, except the triggers.rs half-2 survivor `1706:25`, which shows the latent
 M4 (Cryoshatter), and the survivors gone with code fixes removed. Files under 90% after:
-simultaneous.rs is above it; permissions.rs (81.9%), triggers.rs (88.3%, 86.4%),
-replacement.rs (88.2%), mana.rs (79.2%), actions.rs (86.4%) and casting.rs (87.0%) are under it
-with every remaining survivor equivalent (as `finish-line-plan.md`'s C5 notes, a file whose
-survivors are equivalent can't reach 90%).
+permissions.rs (81.9%), triggers.rs (88.3%, 86.4%), replacement.rs (88.2%), mana.rs (79.2%),
+actions.rs (86.4%) and casting.rs (87.0%), every remaining survivor of which is equivalent but
+triggers.rs half 2's `1706:25` (as `finish-line-plan.md`'s C5 notes, a file with that many
+equivalent survivors can't reach 90%).
 
 ### simultaneous.rs (full run)
 
@@ -4805,8 +4805,9 @@ without creating `target/mutants/multiplayer`, so the first attempt stopped befo
 it now creates the parent of a stem under a subdirectory (`799cd79a`). The test is in
 `799cd79a`; the re-run (`RERUN=1 REV=799cd79a scripts/mutants.sh multiplayer/range`, 08:14 to
 08:27 UTC) found both survivors at their lines (no engine change), caught `317:35` and missed
-`154:14` again, as triaged. After: **93.3%** (14/15). No engine bug, no compiler change, no
-judgment call. Line numbers are the run's (`dbd6066d`).
+`154:14` again, as triaged. After: **93.3%** (14/15). No compiler change. The implementer found no
+engine bug and left its judgment call (L1, below) unregistered; the review found two engine bugs
+behind `317:35`'s pool claim (R1, R2) and registered L1. Line numbers are the run's (`dbd6066d`).
 
 - `multiplayer/range.rs:154:14: replace match guard o.kind == ObjKind::StackAbility with true in
   object_in_range` (every object, not only an ability, judged by its controller rather than its
@@ -4816,35 +4817,55 @@ judgment call. Line numbers are the run's (`dbd6066d`).
   as its controller (`Game::create_incarnation`, `GameObject::new`); only a move to the
   battlefield or the stack sets another controller (the probe below found no control effect
   reaching a card elsewhere). Copies of cards made outside those zones are owned by the player
-  who makes them (a prepare spell's copy in exile, `designations.rs`). A probe
-  panicking at each recomputation where such an object exists (and in `object_in_range` itself
-  where it would judge one) ran over the whole `mtg-engine` suite with `--no-fail-fast`: it
+  who makes them (a prepare spell's copy in exile, `designations.rs`; `copy_rules::new_card_copy`).
+  A probe panicking at each recomputation where such an object exists (and in `object_in_range`
+  itself where it would judge one) ran over the whole `mtg-engine` suite with `--no-fail-fast`: it
   fired only for (1) ownership exchanged by the ante cards Bronze Tablet, Tempest Efreet,
   Timmerian Fiends and Darkpact (CR 407; banned in every format, out of scope, docs/DEFERRED.md:
   the card keeps its former owner as controller in a hand, graveyard, exile or the ante zone,
   which the unmutated code ignores by judging the owner); (2) a test that sets a card's owner by
   hand in a hand (`celestial_dawn_makes_a_spell_you_own_white_while_another_player_controls_it`);
-  and (3) the components of a merged permanent (`merge.rs`: the mutating spell kept in no zone
-  with its controller, Huntmaster Liger owned by P1 and cast by P0 with Mindleecher), which
-  `object_in_range` never judges: the merged permanent is judged by its own object, and a
-  replacement effect applied to it applies to every component (CR 730.3d; checked with Leyline
-  of the Void under a range of influence, P1's stolen merged creature dying: both cards exiled,
-  as for a single stolen creature). The probe in `object_in_range` never fired.
+  and (3) a mutating creature spell's own object once it has merged (`merge::mutate` keeps it in
+  no zone, its `next` the merged permanent, under the player who cast it: Huntmaster Liger owned
+  by P1 and cast by P0 with Mindleecher). The merged permanent's components aren't such objects
+  (`merge::new_component` makes each with its owner as controller; a replacement effect applied
+  to the merged permanent applies to each of them, CR 730.3d, checked with Leyline of the Void
+  under a range of influence, P1's stolen merged creature dying: both cards exiled, as for a single
+  stolen creature). The probe in `object_in_range` never fired, but the suite has no game under a
+  range of influence that reaches it: `object_in_range` can judge the merged spell's object (the
+  review), as a "first [quality] spell you cast each turn" check matches the spells its player
+  cast this turn (`kw/first_spell_each_turn.rs`, `kw/spell_cost_grammar.rs`) through
+  `Game::matches`, which asks `sees_object`. It judges it only for the player who cast it, though,
+  and in the pool a player casts another player's card only through a choice or an effect that
+  reaches cards whose owners are within their range (CR 801.5a, 801.10), as they stay for the
+  rest of the turn (CR 801.2c; an owner who has left is judged by `left_with_owner`, alike in both
+  versions), so in practice the owner and the caster give the same answer.
 - `multiplayer/range.rs:317:35: replace && with || in names_only_its_object` (an `AnyOf` with no
   alternative recorded, `None => !v.is_empty() && v.iter().all(...)`, became true for any list):
   **(b) missing test**. No alternative is recorded when a "one or more" batch's events matched
   different alternatives of one condition (`check_batch_triggers`), and
   `range-combat-conditions-combined` keeps every party then unless each alternative names only its
-  object. With the mutant every party was dropped. No card in scope reaches it: of the ten
-  batched alternative lists in the pool (a dump of the 36,000-odd compiled cards), Vengeful
-  Pharaoh's and Zurgo and Ojutai's group their events per object or recipient, so a group matches
-  one alternative; Kaya, Spirits' Justice's, Laelia, the Blade Reforged's, Aang, Airbending
-  Master's and Dour Port-Mage's are zone changes of their controller's own cards and creatures;
+  object. With the mutant every party but the event's own object (and its spell) was dropped.
+  The implementer's claim that no card in scope reaches it was wrong until the review's fixes:
+  Kaya, Spirits' Justice's, Aang, Airbending Master's and Dour Port-Mage's lists are zone changes
+  of creatures their controller controls, which a player out of range may own, and the engine
+  judged such a creature by that owner (R1, R2 below), so a batch matching two of the alternatives
+  with such a creature in it triggered only with the mutant (the review's probes, custom cards
+  with Kaya's and Aang's trigger conditions as compiled for them and a life gain, a creature P1
+  gave P0 and P2 owns among those leaving: P0 at 21 with the mutant, 20 without; the mutant's
+  answer was the CR's, 801.7a). Since the fixes no card in scope reaches it
+  (a dump of every card's compiled abilities, the 38,690 Oracle entries with tokens, has the ten
+  batched alternative lists the implementer found and no other): Vengeful Pharaoh's and Zurgo
+  and Ojutai's group their events per object or recipient, so a group matches one alternative;
+  Kaya's, Laelia, the Blade Reforged's, Aang's and Dour Port-Mage's are zone changes of their
+  controller's own cards and of creatures it controlled, within range as they last existed;
   Hero of Bretagard's and Ranar the Ever-Watchful's add permanents exiled by their controller's
-  own spells and abilities, which affect only objects within range (CR 801.10); Leyline of
-  Combustion's keeps the spell or ability, whose controller is the event's player; and Neyith of
-  the Dire Hunt's ("fight or become blocked") can't have both in one batch. The only other
-  `AnyOf` inside an `AnyOf`, Mad Dog's, is an intervening-if count, not a trigger. Killed by
+  own spells and abilities, which affect only objects within range (CR 801.10), judged as they
+  last existed; Leyline of Combustion's keeps the spell or ability, a party both versions keep,
+  whose controller is the event's player (its ruling has a spell that targets you and a permanent
+  you control make it trigger once: one batch); and Neyith of the Dire Hunt's ("fight or become
+  blocked") can't have both in one batch. The only other `AnyOf` inside an `AnyOf`, Mad Dog's, is
+  an intervening-if count, not a trigger. Killed by
   `a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_only_its_object`
   (`tests/cr/r801_trigger_event_parties.rs`, CR 801.7, 603.2c, 510.2): a hand-built "Whenever one
   or more creatures deal combat damage to a player or are dealt combat damage, you gain 1 life"
@@ -4855,7 +4876,8 @@ judgment call. Line numbers are the run's (`dbd6066d`).
   block the Walker; the combat damage batch has an event for each alternative, the defending
   player and the blocker stay part of it, and P0 gains no life (with the mutant, 1); with only
   the Walker attacking, the event matched "is dealt combat damage" (`range-damage-received-events`)
-  and P0 gains 1. Checked with the mutant applied (P0 at 21, not 20) and passing without it.
+  and P0 gains 1. Checked with the mutant applied (P0 at 21, not 20) and passing without it (the
+  review too, before and after its fixes).
 
 A Godsend test written first ("Whenever equipped creature blocks or becomes blocked by one or
 more creatures", a qualifier that keeps the blockers in the event) was dropped: it passed with
@@ -4866,19 +4888,24 @@ parties are; that arm is already pinned by
 
 Found, not fixed (for the user):
 
-- L1 (CR 801.7, `range-damage-received-events`): "combat damage is dealt to you" and the other
-  `TriggerCond::PlayerDealtDamage` conditions keep the damage's source in the event
-  (`EventInfo::other`; `names_only_its_object` lists `IsDealtDamage` but not
-  `PlayerDealtDamage`), so a source out of the controller's range keeps it from triggering, while
-  "[a permanent] is dealt damage" ignores its source. The entry decides the permanent's case
-  only; whether "you're dealt damage" names the source is the same question for a player. It
-  matters only where an attacker or source can be out of the damaged player's range while
-  damaging them: different ranges (CR 801.2a) or the Emperor variant (CR 809.3a). Checked
+- L1 (CR 801.7; registered by the review as `range-player-damage-events`, provisional): "combat
+  damage is dealt to you" and the other `TriggerCond::PlayerDealtDamage` conditions keep the
+  damage's source in the event (`EventInfo::other`; `names_only_its_object` lists `IsDealtDamage`
+  but not `PlayerDealtDamage`), so a source out of the controller's range keeps it from
+  triggering, while "[a permanent] is dealt damage" ignores its source.
+  `range-damage-received-events` decides the permanent's case only (its Affects named Grievous
+  Wound, an Aura on a player, among the cards it decides; corrected by the review); whether "[a
+  player] is dealt damage" names the source is the same question for a player. For an ability
+  about the controller itself it matters only where a source can damage a player out of its
+  controller's range: different ranges (CR 801.2a) or the Emperor variant (CR 809.3a). Checked
   with a probe: five players with range 1, P2 with range 2; P2's Grizzly Bears attack P0. P0's
   custom "Whenever combat damage is dealt to you, you gain 1 life" doesn't trigger (P0 at 18),
   while "Whenever a creature you control is dealt damage, you gain 1 life" triggers when the Bears
   are blocked by P0's Phyrexian Walker (P0 at 21). Vengeful Pharaoh's first alternative is such a
-  condition.
+  condition. For an ability about another player it matters at any ranges (the review): P0's
+  Grievous Wound on P1 doesn't trigger when P2's Grizzly Bears (P2 out of P0's range, P1 within
+  P2's) deal P1 combat damage, and does when P0's own do
+  (`a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound`).
 - The ante cards' ownership exchanges leave the card's former owner as its controller outside
   the battlefield (out of scope; harmless while the owner is what's judged there).
 
@@ -4886,3 +4913,61 @@ Rulings read, every one: Neyith of the Dire Hunt (8), Vengeful Pharaoh (6: it tr
 damage to you and to a planeswalker at once, as its per-object grouping does), Godsend (4), Mad
 Dog (none), Phyrexian Walker and Grizzly Bears (none). None is cited: the kill uses a hand-built
 condition, and the cards read only bound the pool scan.
+
+**Review** (Dec 10). Checked: the 15 mutants are exactly round-robin shard 1/10 of the 148
+(`cargo mutants --list ... --shard 1/10 --sharding round-robin` in `target/mutsrc`, whose `range.rs`
+the re-run left identical to `dbd6066d`'s); the counts and times against
+`target/mutants/multiplayer/range{,-rerun}/mutants.out` and `outcomes.json` (06:22:16 to 07:12:35;
+baseline 259.7 s build, 258.5 s test); the `scripts/mutants.sh` fix; the overall rate, 1,680 and
+1,931 of 2,156 summed over the seventeen rows; `317:35` re-applied to the tree before and after
+the review's fixes (the new test fails, P0 at 21 not 20, for the stated reason, and passes
+without it; its citations, CR 801.7, 603.2c and 510.2, and both `interp!` entries are what it
+exercises; not a tautology, as the case with only the Walker triggers); the pool claims, with a
+dump of every card's compiled abilities, the ten lists' event fields read in `trigger_matches_ctx`
+and probes of Kaya's, Aang's and Hero of Bretagard's conditions; `154:14` by the
+code paths that create objects and set controllers or owners, and every caller of
+`object_in_range`. Changed:
+- Engine bug R1 (CR 801.7a and its example, 603.6c, 603.10a; `triggers.rs`, the
+  `TriggerCond::ZoneChange` arm): the player of a zone change was the card's owner even for an
+  ability that looks back at a permanent leaving the battlefield, unlike "leaves the battlefield"
+  and "dies" (its controller then), so under a range of influence "put into exile" or "returned
+  to its owner's hand" from the battlefield didn't trigger for a creature its controller
+  controlled whose owner was out of range (Syr Vondam, Sunstar Exemplar's exile alternative;
+  Imperial Cosmographer; Kaya, Spirits' Justice; Aang, Airbending Master; Dour Port-Mage), though
+  dying did. Now that player is the controller as the permanent last existed.
+  `a_creature_you_control_exiled_or_bounced_is_judged_as_it_last_existed`.
+- Engine bug R2 (CR 801.7a, 603.10a; `multiplayer/range.rs`, `event_in_range`): a "one or more"
+  batch's objects were judged without their last known information, as the cards in their new
+  zones, so a creature its controller controlled and an out-of-range player owned kept
+  "Whenever one or more other creatures you control die" (Vraan, Executioner Thane) from
+  triggering, even with the controller's own creature dying in the same batch. Each object of a
+  batch of zone changes is now judged with the object it was before, as the event's own object
+  is. `one_or_more_creatures_leaving_are_each_judged_as_they_last_existed` (Vraan, alone and with
+  another creature; Aang's batch matching two alternatives, which only `317:35` made trigger
+  before). Both tests fail without the fixes.
+- L1 registered (`range-player-damage-events`, provisional; the implementer's report left it
+  unregistered), pinned by `a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound`;
+  `range-damage-received-events`' Affects no longer names Grievous Wound (an error since
+  triggers.rs half 2).
+- Doc errors (5): the header's "no judgment call"; `154:14`'s (3), which called the merged
+  spell's object the components and said `object_in_range` never judges it; `317:35`'s pool claim
+  (also in the test's comment, the item file and the yield row); L1's "matters only where ... out
+  of the damaged player's range" (wrong for an ability about another player); the overall
+  paragraph's "simultaneous.rs is above it" and "every remaining survivor equivalent" (but
+  `1706:25`). The implementer's test wasn't `rustfmt`-clean (formatted).
+- No test error: the implementer's one test asserts what it cites and fails with its mutant.
+- Not fixed (for the user): a "put into [a zone] from anywhere" trigger (not a
+  leaves-the-battlefield ability, CR 603.6c, and not looking back, 603.10a) still judges a
+  permanent that left the battlefield as it last existed (`event_object_in_range`: "wherever it
+  went", since C4 of triggers.rs half 2), where 801.7a's "after the event as appropriate" points
+  to the card in its new zone; it differs only for a permanent whose controller and owner are on
+  different sides of the range. Also latent, with no card: a "one or more" batch grouped by its
+  objects' controllers (`BatchPer::ObjectController`) reads the controller of each object in its
+  new zone, so departures from the battlefield would be grouped by owner (no pool card groups a
+  batch of departures that way).
+- Rulings read for the review, every one: Kaya, Spirits' Justice (3), Laelia, the Blade Reforged
+  (7), Aang, Airbending Master (7), Dour Port-Mage (2), Hero of Bretagard (4), Ranar the
+  Ever-Watchful (4), Leyline of Combustion (3), Zurgo and Ojutai (3: once for each player or
+  battle, as its per-recipient grouping does), Syr Vondam, Sunstar Exemplar (2), Grievous Wound
+  (4); Vraan, Executioner Thane and Imperial Cosmographer have none. None speaks of a range of
+  influence, and none contradicts a test.

@@ -1603,10 +1603,20 @@ impl Game {
                     *new
                 };
                 if fm && tm && self.matches(check, filter, &ctx) {
+                    // Its player: for an ability that looks back at a permanent that left the
+                    // battlefield, the player who controlled it then, as for "leaves the
+                    // battlefield" and "dies" (with a limited range of influence the event
+                    // happens within a player's range if that player is, CR 801.7a's
+                    // example); otherwise the card's owner (CR 108.4a).
+                    let player = if check == *old && matches!(zf, Zone::Battlefield) {
+                        self.obj(*old).controller
+                    } else {
+                        self.obj(*old).owner
+                    };
                     one(EventInfo {
                         object: Some(*new),
                         lki: Some(*old),
-                        player: Some(self.obj(*old).owner),
+                        player: Some(player),
                         cause: Some(*cause),
                         ..Default::default()
                     })

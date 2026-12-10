@@ -189,6 +189,31 @@ fn is_dealt_damage_ignores_a_source_out_of_range() {
 }
 
 #[test]
+fn a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound() {
+    cr!("801.7", "120.1", "510.2");
+    interp!("range-player-damage-events");
+    supported("Grievous Wound");
+    // P0's Grievous Wound ("Whenever enchanted player is dealt damage, they lose half their
+    // life, rounded up.") on P1, within P0's range. Unlike a permanent being dealt damage
+    // (`is_dealt_damage_ignores_a_source_out_of_range`), the source is part of the event of
+    // a player being dealt damage (provisional, mutation-2's multiplayer/range.rs L1): P2's
+    // Grizzly Bears (P2 is out of P0's range, P1 within P2's) attacking P1 unblocked don't
+    // trigger it; P0's own do, and P1 at 18 loses 9.
+    for (attacking, life) in [(P2, 18), (P0, 9)] {
+        let mut t = ranged(5, 1);
+        let wound = t.battlefield(P0, "Grievous Wound");
+        assert!(t.g.attach(wound, Entity::Player(P1)));
+        t.g.recompute();
+        let attacker = bear_of(&mut t, attacking);
+        t.set_step(attacking, Step::BeginningOfCombat);
+        declare(&mut t, &[(attacker, Entity::Player(P1))]);
+        go_to(&mut t, Step::CombatDamage);
+        t.resolve_all();
+        assert_eq!(t.life(P1), life, "{attacking}: {}", t.dump_log());
+    }
+}
+
+#[test]
 fn an_attack_matching_an_alternative_of_another_kind_ignores_the_defending_player() {
     cr!("801.7", "508.3a", "603.2");
     interp!("range-combat-trigger-events");
@@ -461,11 +486,15 @@ fn a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_o
     interp!("range-combat-conditions-combined");
     interp!("range-damage-received-events");
     // A hand-built "Whenever one or more creatures deal combat damage to a player or are
-    // dealt combat damage, you gain 1 life." (no card in scope has a batched list of
-    // alternatives whose events can fall in one batch while one alternative names another
-    // party, and the compiler doesn't read this wording; it's assembled from the compiled
-    // "Whenever a creature deals combat damage to a player" and "Whenever a creature is
-    // dealt combat damage"). P1's Grizzly Bears and Phyrexian Walker (0/3) attack P2, who
+    // dealt combat damage, you gain 1 life." (the compiler doesn't read this wording; it's
+    // assembled from the compiled "Whenever a creature deals combat damage to a player" and
+    // "Whenever a creature is dealt combat damage"). In the pool, the batched alternative
+    // lists whose events can fall in one batch don't tell the two apart: their other parties
+    // are within range as the events are judged (the creatures Kaya, Spirits' Justice's and
+    // Aang, Airbending Master's controller controlled, since the fixes the review of this
+    // sample made, `one_or_more_creatures_leaving_are_each_judged_as_they_last_existed`), or
+    // the same player as a party that stays (Leyline of Combustion's spell and its
+    // controller). P1's Grizzly Bears and Phyrexian Walker (0/3) attack P2, who
     // is out of P0's range; P2's Grizzly Bears block the Walker. The combat damage is one
     // batch with an event for each alternative (the Bears dealing damage to P2, the Walker
     // being dealt damage by P2's Bears), so it records none (`EventInfo::alternative`):
@@ -487,8 +516,14 @@ fn a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_o
     };
     let deals = trigger_of("Whenever a creature deals combat damage to a player, you gain 1 life.");
     let dealt = trigger_of("Whenever a creature is dealt combat damage, you gain 1 life.");
-    assert!(matches!(deals, TriggerCond::DealsDamage { .. }), "{deals:?}");
-    assert!(matches!(dealt, TriggerCond::IsDealtDamage { .. }), "{dealt:?}");
+    assert!(
+        matches!(deals, TriggerCond::DealsDamage { .. }),
+        "{deals:?}"
+    );
+    assert!(
+        matches!(dealt, TriggerCond::IsDealtDamage { .. }),
+        "{dealt:?}"
+    );
     let mut def = custom_card(
         "Watching Glyph",
         "Enchantment",
@@ -500,7 +535,10 @@ fn a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_o
             let TriggerCond::Batched { trigger, per } = &ta.trigger else {
                 panic!("{:?}", ta.trigger)
             };
-            assert!(matches!(**trigger, TriggerCond::BecomesBlocked(_)), "{trigger:?}");
+            assert!(
+                matches!(**trigger, TriggerCond::BecomesBlocked(_)),
+                "{trigger:?}"
+            );
             ta.trigger = TriggerCond::Batched {
                 trigger: Box::new(TriggerCond::AnyOf(vec![deals.clone(), dealt.clone()])),
                 per: per.clone(),
@@ -525,4 +563,122 @@ fn a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_o
         assert_eq!(t.g.obj(t.g.current(walker)).damage, 2);
         assert_eq!(t.life(P0), life, "{}", t.dump_log());
     }
+}
+
+/// A Grizzly Bears that P2 (outside P0's range at a table of five with range 1) owns and P1
+/// (within it) gives P0 control of.
+fn lent_to_p0(t: &mut TestGame) -> ObjectId {
+    let lent = bear_of(t, P2);
+    apply(
+        t,
+        P1,
+        Effect::GainControl {
+            what: Sel::Target(0),
+            who: PlayerRef::Player(P0),
+            duration: Duration::Permanent,
+        },
+        &[lent],
+    );
+    assert_eq!(t.obj_now(lent).controller, P0);
+    lent
+}
+
+#[test]
+fn a_creature_you_control_exiled_or_bounced_is_judged_as_it_last_existed() {
+    cr!("801.7", "801.7a", "603.6c", "603.10a");
+    supported("Syr Vondam, Sunstar Exemplar");
+    supported("Imperial Cosmographer");
+    // P0's Syr Vondam ("Whenever another creature you control dies or is put into exile,
+    // put a +1/+1 counter on Syr Vondam and you gain 1 life.") and Imperial Cosmographer
+    // ("Whenever another creature you control leaves the battlefield without dying, put two
+    // +1/+1 counters on this creature."): a creature P0 controls and P2 (out of P0's range)
+    // owns leaves the battlefield. As in CR 801.7a's example (Carissa's Extractor Demon
+    // triggers "even though the creature is going to a graveyard outside her range"), the
+    // leaves-the-battlefield event is judged as the creature last existed, under P0's
+    // control: dying, being exiled and being returned to its owner's hand alike. (Until
+    // the review of mutation-2's multiplayer/range.rs sample, a zone change's player was
+    // the card's owner even for a leaves-the-battlefield ability, so only dying triggered.)
+    for (to, vondam, cosmographer) in [
+        (Zone::Graveyard(P2), 1, 0),
+        (Zone::Exile, 1, 2),
+        (Zone::Hand(P2), 0, 2),
+    ] {
+        let mut t = ranged(5, 1);
+        let syr = t.battlefield(P0, "Syr Vondam, Sunstar Exemplar");
+        let cosmo = t.battlefield(P0, "Imperial Cosmographer");
+        let lent = lent_to_p0(&mut t);
+        t.g.move_object(lent, to, events::MoveCause::Effect, Some(P0))
+            .unwrap();
+        t.g.flush_events();
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.counters(syr, "+1/+1"), vondam, "{to:?}: {}", t.dump_log());
+        assert_eq!(t.life(P0), 20 + vondam as i32, "{to:?}");
+        assert_eq!(t.counters(cosmo, "+1/+1"), cosmographer, "{to:?}");
+    }
+}
+
+#[test]
+fn one_or_more_creatures_leaving_are_each_judged_as_they_last_existed() {
+    cr!("801.7", "801.7a", "603.2c", "603.10a", "801.10");
+    supported("Vraan, Executioner Thane");
+    supported("Aang, Airbending Master");
+    // P0's Vraan ("Whenever one or more other creatures you control die, each opponent
+    // loses 2 life and you gain 2 life. This ability triggers only once each turn."): a
+    // creature P0 controls and P2 (out of P0's range) owns dies, alone or with P0's own
+    // Grizzly Bears. Each creature of the batch is judged as it last existed, under P0's
+    // control (CR 801.7a); until the review of mutation-2's multiplayer/range.rs sample, the
+    // batch's creatures were judged as the cards in their owners' graveyards, so neither
+    // death triggered it. The opponents within P0's range lose 2 life (CR 801.10).
+    for with_own in [false, true] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Vraan, Executioner Thane");
+        let lent = lent_to_p0(&mut t);
+        let mut dying = vec![lent];
+        if with_own {
+            dying.push(bear_of(&mut t, P0));
+        }
+        apply(
+            &mut t,
+            P0,
+            Effect::Destroy {
+                what: Sel::Target(0),
+                no_regen: false,
+            },
+            &dying,
+        );
+        t.settle();
+        t.resolve_all();
+        assert!(t.in_graveyard(P2, "Grizzly Bears"));
+        let lives = [P0, P1, P2, P3, P4].map(|p| t.life(p));
+        assert_eq!(lives, [22, 18, 20, 20, 18], "{with_own}: {}", t.dump_log());
+    }
+    // P0's Aang, Airbending Master ("Whenever one or more creatures you control leave the
+    // battlefield without dying, you get an experience counter."): the lent creature is
+    // returned to P2's hand and P0's own Grizzly Bears is exiled at once, a batch whose
+    // events match two of its alternatives (to a hand, to exile), so it records none and
+    // every party stays part of the event (`range-combat-conditions-combined`). Every party
+    // is within P0's range as the creatures last existed, and it triggers once (before the
+    // review's fixes, only the 317:35 mutant of mutation-2's sample made it trigger).
+    let mut t = ranged(5, 1);
+    t.battlefield(P0, "Aang, Airbending Master");
+    let lent = lent_to_p0(&mut t);
+    let own = bear_of(&mut t, P0);
+    let moves = [(lent, Zone::Hand(P2)), (own, Zone::Exile)]
+        .map(|(obj, to)| mtg_engine::replacement::MoveEv {
+            obj,
+            to,
+            pos: LibraryPosition::Top,
+            cause: events::MoveCause::Effect,
+            by: Some(P0),
+            etb: Default::default(),
+            source: None,
+        })
+        .to_vec();
+    t.g.move_objects(moves);
+    t.g.flush_events();
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.g.player(P0).counter("experience"), 1);
 }

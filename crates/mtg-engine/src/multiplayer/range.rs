@@ -251,13 +251,22 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
             return false;
         }
     }
-    for o in info
-        .other
-        .iter()
-        .chain(info.spell.iter())
-        .chain(info.objects.iter())
-    {
+    for o in info.other.iter().chain(info.spell.iter()) {
         if g.try_obj(*o).is_some() && !event_object_in_range(g, controller, *o, None) {
+            return false;
+        }
+    }
+    // The objects of a "one or more" batch, each judged as the event's own object is: in a
+    // batch of zone changes (whose events record last known information), with the object
+    // it was before the event, so a creature that died is judged as it last existed on the
+    // battlefield, not as the card in its owner's graveyard (CR 801.7a).
+    let zone_changes = info.lki.is_some();
+    for o in &info.objects {
+        let Some(x) = g.try_obj(*o) else {
+            continue;
+        };
+        let before = if zone_changes { x.prev } else { None };
+        if !event_object_in_range(g, controller, *o, before) {
             return false;
         }
     }

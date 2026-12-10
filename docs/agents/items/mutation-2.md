@@ -465,20 +465,39 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   minutes: 13 caught, 2 missed, 86.7% (13/15) → 93.3% (14/15) after (`RERUN=1` at `799cd79a`
   caught `317:35`, missed `154:14` again). One (b): `317:35` (a "one or more" batch whose events
   matched different alternatives records none, and every party stays part of the event unless
-  each alternative names only its object, `range-combat-conditions-combined`; no card in scope
-  reaches it, checked over the ten batched alternative lists in the pool; killed by a hand-built
-  "deal combat damage to a player or are dealt combat damage" test). One equivalent: `154:14`
-  (a non-ability object outside the battlefield, stack and command zone has its owner as
-  controller; a probe over the engine suite found otherwise only the ante cards' ownership
-  exchanges, out of scope, a hand-set owner in a test, and a merged permanent's components,
-  which `object_in_range` never judges). No engine bug, compiler change or judgment call.
-  `scripts/mutants.sh` now creates the parent directory of a stem under a subdirectory. Found,
-  not fixed: L1, "combat damage is dealt to you" (`PlayerDealtDamage`) keeps the damage's source
-  in the event under a range of influence while "[a permanent] is dealt damage" doesn't (probed:
-  with different ranges, CR 801.2a, the player's version doesn't trigger); whether "you're dealt
-  damage" names the source is the user's call (`range-damage-received-events` decides the
-  permanent's case only). Report: docs/MUTATION.md, "multiplayer/range.rs (fresh sample)", with
-  the table row and the round's overall rate, 77.9% (1,680/2,156) → 89.6% (1,931/2,156).
+  each alternative names only its object, `range-combat-conditions-combined`; killed by a
+  hand-built "deal combat damage to a player or are dealt combat damage" test; the implementer
+  found no card in scope reaching it over the ten batched alternative lists in the pool, but the
+  review found Kaya, Spirits' Justice, Aang, Airbending Master and Dour Port-Mage reaching it with
+  a creature their controller controlled and an out-of-range player owned, through R1 and R2
+  below, and none since). One equivalent: `154:14` (a non-ability object outside the
+  battlefield, stack and command zone has its owner as controller; a probe over the engine suite
+  found otherwise only the ante cards' ownership exchanges, out of scope, a hand-set owner in a
+  test, and a merged mutating spell's own object, which `object_in_range` judges only for the
+  player who cast it, whose range its owner is within). No compiler change; the implementer
+  reported no engine bug or judgment call. `scripts/mutants.sh` now creates the parent directory
+  of a stem under a subdirectory. L1: "combat damage is dealt to you" (`PlayerDealtDamage`) keeps
+  the damage's source in the event under a range of influence while "[a permanent] is dealt
+  damage" doesn't (probed: with different ranges, CR 801.2a, the player's version doesn't
+  trigger; for an ability about another player, Grievous Wound, at any ranges); whether "[a
+  player] is dealt damage" names the source is the user's call (`range-damage-received-events`
+  decides the permanent's case only), registered by the review. Report: docs/MUTATION.md,
+  "multiplayer/range.rs (fresh sample)", with the table row and the round's overall rate, 77.9%
+  (1,680/2,156) → 89.6% (1,931/2,156).
+  Review (Dec 10): engine bugs (2, CR 801.7a): R1, a zone change's player was the card's owner
+  even for an ability looking back at a permanent leaving the battlefield (now its controller
+  then, as for "leaves the battlefield" and "dies"), and R2, a "one or more" batch's objects were
+  judged in their new zones (now each as it last existed, `event_in_range`), so a creature its
+  controller controlled and a player out of range owned didn't trigger "put into exile" or
+  "returned to its owner's hand" abilities (Syr Vondam, Sunstar Exemplar; Imperial Cosmographer)
+  or batched ones (Vraan, Executioner Thane; Kaya; Aang; Dour Port-Mage); regression tests
+  `a_creature_you_control_exiled_or_bounced_is_judged_as_it_last_existed`,
+  `one_or_more_creatures_leaving_are_each_judged_as_they_last_existed`. L1 registered,
+  `range-player-damage-events` (provisional, for the user), pinned by
+  `a_player_dealt_damage_keeps_the_source_in_the_event_grievous_wound`; Grievous Wound taken off
+  `range-damage-received-events`' Affects. Doc errors (5) corrected; no test error. Not fixed
+  (for the user): a "from anywhere" trigger judges a permanent that left the battlefield as it
+  last existed (`event_object_in_range`), not as the card in its new zone (CR 603.6c, 801.7a).
 
 **Done** (Dec 10): the five full runs and the eleven fresh samples are in docs/MUTATION.md, every
 survivor classified and the (b)/(c) ones killed. Not every file reached the 90% target: those
