@@ -459,4 +459,28 @@ item's row (mutants run, missing tests added, engine bugs) is in docs/agents/yie
   first-strike damage step (the active player's attackers too, CR 800.4j;
   `multiplayer::remove_player_objects`; the invariant `3003:57` and `3159:36` rest on, which the
   random-deck probe, two players a game, couldn't break). No test error.
-- Next: the remaining fresh sample (`SAMPLE_SHARD=1`): `multiplayer/range.rs`.
+- `multiplayer/range.rs` fresh sample (Dec 10, branch `wip/mutation-2-range`; run at `dbd6066d`,
+  test in `799cd79a`): `REV=dbd6066d SAMPLE_SHARD=1 scripts/mutants.sh multiplayer/range`, the
+  file's first sample (new since October), round-robin shard 1/10, 15 of 148 mutants in 50
+  minutes: 13 caught, 2 missed, 86.7% (13/15) → 93.3% (14/15) after (`RERUN=1` at `799cd79a`
+  caught `317:35`, missed `154:14` again). One (b): `317:35` (a "one or more" batch whose events
+  matched different alternatives records none, and every party stays part of the event unless
+  each alternative names only its object, `range-combat-conditions-combined`; no card in scope
+  reaches it, checked over the ten batched alternative lists in the pool; killed by a hand-built
+  "deal combat damage to a player or are dealt combat damage" test). One equivalent: `154:14`
+  (a non-ability object outside the battlefield, stack and command zone has its owner as
+  controller; a probe over the engine suite found otherwise only the ante cards' ownership
+  exchanges, out of scope, a hand-set owner in a test, and a merged permanent's components,
+  which `object_in_range` never judges). No engine bug, compiler change or judgment call.
+  `scripts/mutants.sh` now creates the parent directory of a stem under a subdirectory. Found,
+  not fixed: L1, "combat damage is dealt to you" (`PlayerDealtDamage`) keeps the damage's source
+  in the event under a range of influence while "[a permanent] is dealt damage" doesn't (probed:
+  with different ranges, CR 801.2a, the player's version doesn't trigger); whether "you're dealt
+  damage" names the source is the user's call (`range-damage-received-events` decides the
+  permanent's case only). Report: docs/MUTATION.md, "multiplayer/range.rs (fresh sample)", with
+  the table row and the round's overall rate, 77.9% (1,680/2,156) → 89.6% (1,931/2,156).
+
+**Done** (Dec 10): the five full runs and the eleven fresh samples are in docs/MUTATION.md, every
+survivor classified and the (b)/(c) ones killed. Not every file reached the 90% target: those
+under it after (permissions.rs, triggers.rs, replacement.rs, mana.rs, actions.rs, casting.rs)
+have every remaining survivor equivalent, but for triggers.rs half 2's `1706:25` (latent M4).

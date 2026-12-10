@@ -1017,6 +1017,18 @@ Kill rate as above: (caught + timeout) / (caught + missed + timeout).
 | resolve.rs (fresh sample, shard 1/10) | 52 of 516 | 37 | 11 | 0 | 4 | 77.1% (37/48) | 93.8% (45/48): 8 survivors caught by the re-run, the 3 left equivalent |
 | casting.rs (fresh sample, shard 1/10) | 114 of 1141 | 86 | 22 | 0 | 6 | 79.6% (86/108) | 87.0% (94/108): 7 survivors caught by the re-run, 1 (`2166:25`) killed by the review's test once its engine fix R1 made it killable, the 14 left equivalent |
 | combat.rs (fresh sample, shard 1/10) | 127 of 1,270 | 104 | 15 | 2 | 6 | 87.6% (106/121) | 98.3% (119/121): 11 survivors caught by the re-run, 2 more (`1536:34`, `2386:32`, triaged equivalent) by the review's tests, the 2 left equivalent |
+| multiplayer/range.rs (fresh sample, shard 1/10) | 15 of 148 | 13 | 2 | 0 | 0 | 86.7% (13/15) | 93.3% (14/15): 1 survivor caught by the re-run, the 1 left equivalent |
+
+Overall, the five full runs and eleven fresh samples (seventeen rows, triggers.rs in two halves):
+77.9% (1,680/2,156) before, 89.6% (1,931/2,156) after the new tests and fixes (counting only
+the survivors re-runs or the reviews' tests caught; with the engine problems among the
+survivors counted as killed, as the rows above note, a few more). Every survivor left is
+classified equivalent, except the triggers.rs half-2 survivor `1706:25`, which shows the latent
+M4 (Cryoshatter), and the survivors gone with code fixes removed. Files under 90% after:
+simultaneous.rs is above it; permissions.rs (81.9%), triggers.rs (88.3%, 86.4%),
+replacement.rs (88.2%), mana.rs (79.2%), actions.rs (86.4%) and casting.rs (87.0%) are under it
+with every remaining survivor equivalent (as `finish-line-plan.md`'s C5 notes, a file whose
+survivors are equivalent can't reach 90%).
 
 ### simultaneous.rs (full run)
 
@@ -4781,3 +4793,96 @@ the turn order doesn't move.
   ONLY='attacker_keys|in best_blocks' REV=243c7e87 scripts/mutants.sh combat`, 05:54 to 06:02 UTC,
   caught both, `2386:32` at its line in the reviewed tree, `2410:32`; `combat-rerun/missed.txt`
   keeps it under its run-time name); the two left, `3003:57` and `3159:36`, are equivalent.
+
+### multiplayer/range.rs (fresh sample)
+
+The first sample of the file (October's run predates it): `REV=dbd6066d SAMPLE_SHARD=1
+scripts/mutants.sh multiplayer/range`, round-robin shard 1/10 of the file at `dbd6066d`, 15 of
+its 148 mutants, 2026-12-10 06:22 to 07:12 UTC (50 minutes; the unmutated baseline took 259 s to
+build and 258 s to test). 13 caught, 2 missed, no timeout, none unviable: kill rate **86.7%**
+(13/15). `scripts/mutants.sh` named its output directory `target/mutants/multiplayer/range`
+without creating `target/mutants/multiplayer`, so the first attempt stopped before the baseline;
+it now creates the parent of a stem under a subdirectory (`799cd79a`). The test is in
+`799cd79a`; the re-run (`RERUN=1 REV=799cd79a scripts/mutants.sh multiplayer/range`, 08:14 to
+08:27 UTC) found both survivors at their lines (no engine change), caught `317:35` and missed
+`154:14` again, as triaged. After: **93.3%** (14/15). No engine bug, no compiler change, no
+judgment call. Line numbers are the run's (`dbd6066d`).
+
+- `multiplayer/range.rs:154:14: replace match guard o.kind == ObjKind::StackAbility with true in
+  object_in_range` (every object, not only an ability, judged by its controller rather than its
+  owner outside the battlefield, the stack and the command zone): **(a) equivalent**. The two
+  differ only for an object outside those zones, not an ability, whose controller isn't its
+  owner. A card or token gets a new object as it changes zones (CR 400.7), made with its owner
+  as its controller (`Game::create_incarnation`, `GameObject::new`); only a move to the
+  battlefield or the stack sets another controller (the probe below found no control effect
+  reaching a card elsewhere). Copies of cards made outside those zones are owned by the player
+  who makes them (a prepare spell's copy in exile, `designations.rs`). A probe
+  panicking at each recomputation where such an object exists (and in `object_in_range` itself
+  where it would judge one) ran over the whole `mtg-engine` suite with `--no-fail-fast`: it
+  fired only for (1) ownership exchanged by the ante cards Bronze Tablet, Tempest Efreet,
+  Timmerian Fiends and Darkpact (CR 407; banned in every format, out of scope, docs/DEFERRED.md:
+  the card keeps its former owner as controller in a hand, graveyard, exile or the ante zone,
+  which the unmutated code ignores by judging the owner); (2) a test that sets a card's owner by
+  hand in a hand (`celestial_dawn_makes_a_spell_you_own_white_while_another_player_controls_it`);
+  and (3) the components of a merged permanent (`merge.rs`: the mutating spell kept in no zone
+  with its controller, Huntmaster Liger owned by P1 and cast by P0 with Mindleecher), which
+  `object_in_range` never judges: the merged permanent is judged by its own object, and a
+  replacement effect applied to it applies to every component (CR 730.3d; checked with Leyline
+  of the Void under a range of influence, P1's stolen merged creature dying: both cards exiled,
+  as for a single stolen creature). The probe in `object_in_range` never fired.
+- `multiplayer/range.rs:317:35: replace && with || in names_only_its_object` (an `AnyOf` with no
+  alternative recorded, `None => !v.is_empty() && v.iter().all(...)`, became true for any list):
+  **(b) missing test**. No alternative is recorded when a "one or more" batch's events matched
+  different alternatives of one condition (`check_batch_triggers`), and
+  `range-combat-conditions-combined` keeps every party then unless each alternative names only its
+  object. With the mutant every party was dropped. No card in scope reaches it: of the ten
+  batched alternative lists in the pool (a dump of the 36,000-odd compiled cards), Vengeful
+  Pharaoh's and Zurgo and Ojutai's group their events per object or recipient, so a group matches
+  one alternative; Kaya, Spirits' Justice's, Laelia, the Blade Reforged's, Aang, Airbending
+  Master's and Dour Port-Mage's are zone changes of their controller's own cards and creatures;
+  Hero of Bretagard's and Ranar the Ever-Watchful's add permanents exiled by their controller's
+  own spells and abilities, which affect only objects within range (CR 801.10); Leyline of
+  Combustion's keeps the spell or ability, whose controller is the event's player; and Neyith of
+  the Dire Hunt's ("fight or become blocked") can't have both in one batch. The only other
+  `AnyOf` inside an `AnyOf`, Mad Dog's, is an intervening-if count, not a trigger. Killed by
+  `a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_only_its_object`
+  (`tests/cr/r801_trigger_event_parties.rs`, CR 801.7, 603.2c, 510.2): a hand-built "Whenever one
+  or more creatures deal combat damage to a player or are dealt combat damage, you gain 1 life"
+  (the compiler doesn't read the wording; the test assembles it from the compiled "Whenever a
+  creature deals combat damage to a player" and "Whenever a creature is dealt combat damage" in
+  the frame of "Whenever one or more creatures become blocked"), range 1 at a table of five: P1's
+  Grizzly Bears and Phyrexian Walker (0/3) attack P2, out of P0's range, and P2's Grizzly Bears
+  block the Walker; the combat damage batch has an event for each alternative, the defending
+  player and the blocker stay part of it, and P0 gains no life (with the mutant, 1); with only
+  the Walker attacking, the event matched "is dealt combat damage" (`range-damage-received-events`)
+  and P0 gains 1. Checked with the mutant applied (P0 at 21, not 20) and passing without it.
+
+A Godsend test written first ("Whenever equipped creature blocks or becomes blocked by one or
+more creatures", a qualifier that keeps the blockers in the event) was dropped: it passed with
+the `Where` arm's `&&` made `||` as well, because Godsend's own condition (one or more creatures
+blocking or blocked by it) can't see the out-of-range blocker (CR 801.11), whatever the event's
+parties are; that arm is already pinned by
+`attacks_and_isnt_blocked_and_attacks_alone_ignore_the_defending_player_out_of_range`.
+
+Found, not fixed (for the user):
+
+- L1 (CR 801.7, `range-damage-received-events`): "combat damage is dealt to you" and the other
+  `TriggerCond::PlayerDealtDamage` conditions keep the damage's source in the event
+  (`EventInfo::other`; `names_only_its_object` lists `IsDealtDamage` but not
+  `PlayerDealtDamage`), so a source out of the controller's range keeps it from triggering, while
+  "[a permanent] is dealt damage" ignores its source. The entry decides the permanent's case
+  only; whether "you're dealt damage" names the source is the same question for a player. It
+  matters only where an attacker or source can be out of the damaged player's range while
+  damaging them: different ranges (CR 801.2a) or the Emperor variant (CR 809.3a). Checked
+  with a probe: five players with range 1, P2 with range 2; P2's Grizzly Bears attack P0. P0's
+  custom "Whenever combat damage is dealt to you, you gain 1 life" doesn't trigger (P0 at 18),
+  while "Whenever a creature you control is dealt damage, you gain 1 life" triggers when the Bears
+  are blocked by P0's Phyrexian Walker (P0 at 21). Vengeful Pharaoh's first alternative is such a
+  condition.
+- The ante cards' ownership exchanges leave the card's former owner as its controller outside
+  the battlefield (out of scope; harmless while the owner is what's judged there).
+
+Rulings read, every one: Neyith of the Dire Hunt (8), Vengeful Pharaoh (6: it triggers twice for
+damage to you and to a planeswalker at once, as its per-object grouping does), Godsend (4), Mad
+Dog (none), Phyrexian Walker and Grizzly Bears (none). None is cited: the kill uses a hand-built
+condition, and the cards read only bound the pool scan.
