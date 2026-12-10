@@ -552,25 +552,66 @@ fn find_all(
     n: usize,
     ctx: &Ctx,
 ) -> Option<Vec<Entity>> {
+    find_all_from(g, groups, &[], cands, n, ctx)
+}
+
+/// A group of `n` objects that has all the relationships and begins with `prefix`, the
+/// others taken from the candidates, if there is one (`prefix` itself if it has `n` or
+/// more objects and the relationships).
+fn find_all_from(
+    g: &Game,
+    groups: &[TargetGroup],
+    prefix: &[Entity],
+    cands: &[Entity],
+    n: usize,
+    ctx: &Ctx,
+) -> Option<Vec<Entity>> {
+    if prefix.len() >= n {
+        return all_ok(g, groups, prefix, ctx).then(|| prefix.to_vec());
+    }
+    let mut rest: Vec<Entity> = cands
+        .iter()
+        .copied()
+        .filter(|c| !prefix.contains(c))
+        .collect();
+    let k = n - prefix.len();
+    if rest.len() < k {
+        return None;
+    }
+    let with = |v: &[Entity]| -> Vec<Entity> { prefix.iter().chain(v).copied().collect() };
     match groups {
-        [] => (cands.len() >= n).then(|| cands[..n].to_vec()),
-        [one] => find_group(g, one, cands, n, ctx),
-        _ if n == 0 => all_ok(g, groups, &[], ctx).then(Vec::new),
+        [] => Some(with(&rest[..k])),
+        // A total is largest with the largest values.
+        [one @ (TargetGroup::TotalAtLeast(..) | TargetGroup::ManaSymbolsAmong(..))] => {
+            rest.sort_by_key(|e| -e.object().map_or(0, |o| stat(g, one, g.obj(o))));
+            let v = with(&rest[..k]);
+            all_ok(g, groups, &v, ctx).then_some(v)
+        }
+        // A total is smallest with the smallest values (a value may be negative, so
+        // partial totals don't rule anything out).
+        [one @ TargetGroup::TotalAtMost(..)] => {
+            rest.sort_by_key(|e| e.object().map_or(0, |o| stat(g, one, g.obj(o))));
+            let v = with(&rest[..k]);
+            all_ok(g, groups, &v, ctx).then_some(v)
+        }
         _ => {
             // Smallest totals first, so a total limit is met whenever a group meets it.
-            let mut cands = cands.to_vec();
             if let Some(t) = groups
                 .iter()
                 .find(|x| matches!(x, TargetGroup::TotalAtMost(..)))
             {
-                cands.sort_by_key(|e| e.object().map_or(0, |o| stat(g, t, g.obj(o))));
+                rest.sort_by_key(|e| e.object().map_or(0, |o| stat(g, t, g.obj(o))));
             }
-            let mut chosen = Vec::new();
-            let mut budget = 10_000u32;
+            // The other relationships hold for every part of a group that has them.
             let whole = groups.iter().any(is_whole_only);
+            if !whole && !all_ok(g, groups, prefix, ctx) {
+                return None;
+            }
+            let mut chosen = prefix.to_vec();
+            let mut budget = 10_000u32;
             search(
                 &|v: &[Entity]| (whole && v.len() < n) || all_ok(g, groups, v, ctx),
-                &cands,
+                &rest,
                 n,
                 &mut chosen,
                 &mut budget,
@@ -611,16 +652,27 @@ pub fn together_ok(g: &Game, f: &Filter, objs: &[ObjectId], ctx: &Ctx) -> bool {
     all_ok(g, &together_of(f), &entities(objs), ctx)
 }
 
-/// The chosen objects if they have the relationships `f` requires; otherwise the largest
-/// group of them, in choice order, that does, completed to `min` from the candidates if
-/// possible (and kept as large as it can be if not).
+/// How the player making a choice of objects is asked to choose `min` to `max` of the
+/// candidates given (an answer that isn't a choice of that many of them is replaced by a
+/// default one, as `Game::ask_objects` does).
+pub type AskObjects<'a> = dyn FnMut(&mut Game, Vec<ObjectId>, u32, u32) -> Vec<ObjectId> + 'a;
+
+/// The chosen objects if they have the relationships `f` requires. Otherwise the player's
+/// choice is fitted to the relationships, following the player's answers rather than the
+/// order the engine lists objects in (which follows seats): the chosen objects that can
+/// be part of a group of `min` with the relationships, kept in the order chosen, are kept,
+/// and the player (`ask`) chooses the rest of the group among the candidates that can
+/// complete it, until there are `min` (register `together-choice-completed-by-the-player`).
+/// If no group of `min` has the relationships, the largest size a group can have takes the
+/// place of `min`.
 pub fn fit_together(
-    g: &Game,
+    g: &mut Game,
     f: &Filter,
     picked: Vec<ObjectId>,
     cands: &[ObjectId],
     min: usize,
     ctx: &Ctx,
+    ask: &mut AskObjects<'_>,
 ) -> Vec<ObjectId> {
     let groups = together_of(f);
     if groups.is_empty() {
@@ -629,30 +681,69 @@ pub fn fit_together(
     if picked.len() >= min && all_ok(g, &groups, &entities(&picked), ctx) {
         return picked;
     }
+    // The candidates in an order that doesn't depend on seats, for the searches below
+    // (bounded, so the order could otherwise decide what's found) and the questions.
+    let mut ordered = cands.to_vec();
+    g.sort_objects_apnap(&mut ordered);
+    let all = entities(&ordered);
+    // The size to reach: `min` if a group of that many exists, otherwise the largest one
+    // there is.
+    let Some(size) = (0..=min)
+        .rev()
+        .find(|k| find_all(g, &groups, &all, *k, ctx).is_some())
+    else {
+        return Vec::new();
+    };
+    // Whether `v` can be (part of) a group of the size to reach.
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, &groups, v, &all, size, ctx).is_some();
     let mut kept: Vec<Entity> = Vec::new();
     for e in entities(&picked) {
         kept.push(e);
-        if !all_ok(g, &groups, &kept, ctx) {
+        if !fits(g, &kept) {
             kept.pop();
         }
     }
-    let fitted = if kept.len() >= min {
-        kept
-    } else {
-        // Completed to `min` if a group of that many exists; otherwise the largest one
-        // there is.
-        let all = entities(cands);
-        (0..=min)
-            .rev()
-            .find_map(|k| find_all(g, &groups, &all, k, ctx))
-            .unwrap_or_default()
-    };
-    fitted.into_iter().filter_map(|e| e.object()).collect()
+    while kept.len() < size {
+        let need = size - kept.len();
+        let fitting: Vec<ObjectId> = ordered
+            .iter()
+            .copied()
+            .filter(|o| {
+                let e = Entity::Object(*o);
+                !kept.contains(&e) && fits(g, &[kept.as_slice(), &[e]].concat())
+            })
+            .collect();
+        let Some(first) = fitting.first().copied() else {
+            break;
+        };
+        // With no more of them than are needed, there's nothing to choose.
+        let answer = if fitting.len() <= need {
+            fitting.clone()
+        } else {
+            ask(g, fitting.clone(), need as u32, need as u32)
+        };
+        let before = kept.len();
+        for o in answer {
+            let e = Entity::Object(o);
+            if kept.len() < size && fitting.contains(&o) && !kept.contains(&e) {
+                kept.push(e);
+                if !fits(g, &kept) {
+                    kept.pop();
+                }
+            }
+        }
+        // An answer that adds nothing: the first that fits (each that fits does).
+        if kept.len() == before {
+            kept.push(Entity::Object(first));
+        }
+    }
+    kept.into_iter().filter_map(|e| e.object()).collect()
 }
 
 /// Asks `p` to choose `min` to `max` of the candidates, which `f` describes; if `f`
 /// requires a relationship among the chosen objects, an answer without it is fitted to
-/// one that has it (CR 601.2c-like legality for choices that aren't targets).
+/// one that has it, `p` choosing again what completes it ([`fit_together`]; CR 601.2c-like
+/// legality for choices that aren't targets).
 #[allow(clippy::too_many_arguments)]
 pub fn choose_together(
     g: &mut Game,
@@ -666,5 +757,13 @@ pub fn choose_together(
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
     let picked = g.ask_objects(p, source, prompt, cands.clone(), min, max);
-    fit_together(g, f, picked, &cands, min as usize, ctx)
+    fit_together(
+        g,
+        f,
+        picked,
+        &cands,
+        min as usize,
+        ctx,
+        &mut |g, c, lo, hi| g.ask_objects(p, source, prompt, c, lo, hi),
+    )
 }

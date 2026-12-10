@@ -202,3 +202,24 @@ fn a_players_supplementary_decks_are_shuffled_with_their_own_randomness() {
         ]
     );
 }
+
+#[test]
+fn cards_from_a_single_graveyard_are_completed_whatever_the_seats() {
+    // Jötun Grunt's cumulative upkeep (CR 702.24a), "Put two cards from a single graveyard
+    // on the bottom of their owner's library": the property agent, which doesn't know the
+    // relationship, chooses cards from two graveyards. Found by this property (game 1 of
+    // `--properties --property seat --seed 10`): the group taken instead was the first
+    // among the candidates in seat order; now the player completes the group from what
+    // can go with the cards they chose (register `together-choice-completed-by-the-player`).
+    cr!("702.24a");
+    interp!("together-choice-completed-by-the-player");
+    let grunts = || {
+        deck(
+            "9 Plains, 8 Mountain, 8 Jötun Grunt, 5 Lightning Bolt, 5 Shock, \
+             5 Savannah Lions",
+        )
+    };
+    // Seeds 2 to 10 broke the property before (9 of the first 16).
+    let s = setup(vec![grunts(), grunts()], 2);
+    seat_symmetry(&s, 1).unwrap_or_else(|e| panic!("seed {}: {e}", s.seed));
+}

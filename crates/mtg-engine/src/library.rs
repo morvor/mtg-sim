@@ -215,8 +215,27 @@ pub fn search_excluding(
             None => cands.iter().copied().take(min as usize).collect(),
         };
         // "Up to three artifact cards with different names": the cards found must have
-        // the relationship (see `target_groups::fit_together`).
-        crate::target_groups::fit_together(g, filter, found, &cands, min as usize, ctx)
+        // the relationship (see `target_groups::fit_together`): the searcher chooses again
+        // what completes a choice that doesn't.
+        let source = ctx.source;
+        crate::target_groups::fit_together(
+            g,
+            filter,
+            found,
+            &cands,
+            min as usize,
+            ctx,
+            &mut |g, c, lo, hi| {
+                let ask = |g: &mut Game| {
+                    g.ask_objects(searcher, source, "Search: choose cards", c, lo, hi)
+                };
+                if searcher == owner {
+                    crate::player_control::while_searching(g, searcher, ask)
+                } else {
+                    ask(g)
+                }
+            },
+        )
     };
     // CR 701.23h: searching a library again before it's shuffled is the same search.
     if crate::search_rules::begin(g, searcher, owner, ctx) {

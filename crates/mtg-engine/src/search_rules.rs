@@ -516,7 +516,16 @@ fn choose(
             } else {
                 min
             };
-            crate::target_groups::fit_together(g, &part.filter, picked, &pc, need, ctx)
+            let source = ctx.source;
+            crate::target_groups::fit_together(
+                g,
+                &part.filter,
+                picked,
+                &pc,
+                need,
+                ctx,
+                &mut |g, c, lo, hi| g.ask_objects(p, source, "Search: choose cards", c, lo, hi),
+            )
         };
         // "Exactly N": N or none.
         let picked = if part.exactly && picked.len() != n {

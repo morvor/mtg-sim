@@ -3143,7 +3143,9 @@ impl Game {
                     n,
                 );
                 // "Choose any number of ... tokens you control with different names": the
-                // objects chosen must have the relationship.
+                // objects chosen must have the relationship (the player chooses again what
+                // completes a choice that doesn't).
+                let source = ctx.source;
                 let picked: Vec<Entity> = crate::target_groups::fit_together(
                     self,
                     filter,
@@ -3151,6 +3153,9 @@ impl Game {
                     &cands,
                     min as usize,
                     ctx,
+                    &mut |g, c, lo, hi| {
+                        crate::zones::choose_objects(g, p, source, "Choose", c, lo, hi)
+                    },
                 )
                 .into_iter()
                 .map(Entity::Object)

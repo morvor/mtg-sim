@@ -91,7 +91,8 @@ impl Game {
     }
 
     /// Pays [`CostPart::AnyNumberOf`]: the player chooses the objects; a choice without the
-    /// relationships is replaced by a set that has them (the smallest there is).
+    /// relationships is completed by the player to a set of the fewest objects that can have
+    /// them, keeping the chosen objects that can be part of it (`target_groups::fit_together`).
     pub(crate) fn pay_any_number(
         &mut self,
         p: PlayerId,
@@ -119,9 +120,22 @@ impl Game {
         let pick = if ok(self, &picked) {
             picked
         } else {
-            (min as usize..=cands.len())
-                .find_map(|n| crate::target_groups::find_together(self, &filter, &cands, n, ctx))
-                .ok_or_else(|| Illegal("no set of objects can pay the cost".into()))?
+            // The fewest objects a set with the relationships can have; the player's choice
+            // is completed to such a set (`target_groups::fit_together`).
+            let need = (min as usize..=cands.len())
+                .find(|n| {
+                    crate::target_groups::find_together(self, &filter, &cands, *n, ctx).is_some()
+                })
+                .ok_or_else(|| Illegal("no set of objects can pay the cost".into()))?;
+            crate::target_groups::fit_together(
+                self,
+                &filter,
+                picked,
+                &cands,
+                need,
+                ctx,
+                &mut |g, c, lo, hi| g.ask_objects(p, src, prompt, c, lo, hi),
+            )
         };
         paid.objects.extend(pick.iter().copied());
         if exile {
