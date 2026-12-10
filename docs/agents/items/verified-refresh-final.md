@@ -50,3 +50,24 @@ DONE when the five reports and the tier file are regenerated from one commit, ev
 holds, the sweep and the random-deck fuzz report no panic, hang or violation, and the
 finish-line criteria table (docs/agents/finish-line-plan.md §1.2) has a "final" column filled
 in from these runs.
+
+## Remaining (found by this item's review, Dec 10; older engine issues, not fixed here)
+
+- **Land Equilibrium's sacrifice can come too early.** Riders that run after a replacement
+  ("puts that land onto the battlefield, then sacrifices a land of their choice") are kept in
+  one game-wide queue. With Land Equilibrium applied before Heart of Yavimaya's own
+  replacement, the move made by Heart's Forest sacrifice runs the queue and does Land
+  Equilibrium's sacrifice before Heart enters. A core replacement-pipeline change (every such
+  rider uses it): its own work item.
+- **Lightstall Inquisitor + Heart of Yavimaya:** "Each land played this way enters tapped"
+  travels with the land play's own move, which Heart's replacement discards, so Heart enters
+  untapped. That is one legal ordering under CR 616.1 and 614.5 (the tapped effect first),
+  but the engine never offers the other order (the permission term isn't a replacement the
+  player can order).
+- **Cost of a face-down land:** a land's play cost is computed while the card is still face
+  down, though CR 406.3a turns it face up before it's announced. Only Glade of the Pump Spells
+  (legal in no format) has such a cost.
+- **For the user** (register `land-play-replaced-by-its-own-instead-is-played`, provisional,
+  "Not decided here"): a land played that its own replacement puts into the graveyard counts
+  as the turn's land play but announces no land play (no "plays a land" trigger), while a land
+  played into Containment Priest's exile announces one.

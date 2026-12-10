@@ -6,8 +6,8 @@ A rule is **cited** when a test calls `cr!("<rule>")` (which also verifies the r
 
 | | Rules | % |
 |---|---:|---:|
-| Cited by tests | 3036 | 95.9% |
-| Covered via subrules | 78 | 2.5% |
+| Cited by tests | 3041 | 96.1% |
+| Covered via subrules | 73 | 2.3% |
 | Exempt (with reason) | 52 | 1.6% |
 | **Uncovered** | **0** | 0.0% |
 | Total numbered rules | 3166 | |

@@ -306,7 +306,6 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 | 2 | gap: a remembered group no instruction names | Indominus Rex, Alpha; Kathril, Aspect Warper |
 | 2 | gap: qualities of an alternative list | Soldevi Adnate; Desdemona, Freedom's Edge |
 | 2 | gap: remembering TopOfLibrary | Parker Luck; Keen Duelist |
-| 2 | gap: the triggering object outside a triggered ability | Stolen Uniform; Myra the Magnificent |
 | 2 | oracle `1 or more +1/+1 counter` vs rendered `x +1/+1 counter from among` | Jetfire, Ingenious Scientist // Jetfire, Air Guardian; Ooze Flux |
 | 2 | oracle `1 or more +1/+1 counter` vs rendered `x +1/+1 counter from ~` | Simic Manipulator; Arcee, Sharpshooter // Arcee, Acrobatic Coupe |
 | 2 | oracle `1 or more` vs rendered `any number of` | Loamcrafter Faun; Specter of Mortality |
@@ -406,6 +405,7 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 | 1 | gap: remembering Matching | Flickerform |
 | 1 | gap: remembering Union | Kefka, Dancing Mad |
 | 1 | gap: static permission term | Coram, the Undertaker |
+| 1 | gap: the triggering object outside a triggered ability | Myra the Magnificent |
 | 1 | gap: who may activate | Martyrdom |
 | 1 | oracle `+1/+1 counter on it have` vs rendered `a +1/+1 counter on it` | Sigarda's Summons |
 | 1 | oracle `+1/+1 counter on thatit equal` vs rendered `x +1/+1 counter on it` | Experiment Twelve |
