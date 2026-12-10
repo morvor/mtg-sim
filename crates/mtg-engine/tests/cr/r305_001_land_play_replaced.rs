@@ -1,34 +1,46 @@
 //! CR 305.1, 701.18a: a land is played even when its own replacement effect is what puts
 //! it onto the battlefield ("If ~ would enter, sacrifice a Forest instead. If you do, put
-//! ~ onto the battlefield."). "Whenever/When you play a land" abilities trigger on it.
+//! ~ onto the battlefield."). "Whenever/When you play a land" abilities trigger on it, and
+//! it didn't enter "without being played"; the same land put onto the battlefield by an
+//! effect isn't played (CR 305.4).
 //! Found by the every-card sweep of verified-refresh-final: the engine announced the
 //! land play only when the land's own move went through, so City of Traitors stayed and
 //! the sweep counted these lands as never played.
 
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
-/// Plays `land` (from P0's hand) with City of Traitors and `lands` on P0's battlefield;
+/// Plays `land` (from P0's hand) with City of Traitors and `lands` on P0's battlefield,
+/// the lands its replacement sacrifices (City of Traitors, untapped too, kept by choice);
 /// returns the game and the land's card id.
 fn play_with_city(land: &str, lands: &[&str]) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "City of Traitors");
-    for l in lands {
-        t.battlefield(P0, l);
-    }
+    let ids: Vec<Entity> = lands
+        .iter()
+        .map(|l| Entity::Object(t.battlefield(P0, l)))
+        .collect();
     let card = t.hand(P0, land);
+    t.answer_choose(P0, &ids);
     t.play_land(P0, card).unwrap();
     t.resolve_all();
     (t, card)
 }
 
+/// `p` puts `land` from their hand onto the battlefield with Walking Atlas ("{T}: You may
+/// put a land card from your hand onto the battlefield.").
+fn put_with_walking_atlas(t: &mut TestGame, p: PlayerId, land: ObjectId) {
+    let atlas = t.battlefield(p, "Walking Atlas");
+    t.answer_yes(p, true);
+    t.answer_choose(p, &[Entity::Object(land)]);
+    t.activate(p, atlas, 0, &[]).unwrap();
+    t.resolve_all();
+}
+
 #[test]
 fn a_land_its_own_replacement_puts_onto_the_battlefield_was_played() {
     cr!("305.1", "701.18a", "614.1a");
-    ruling!(
-        "City of Traitors",
-        "City of Traitors does not trigger on lands that are put onto the battlefield without playing them."
-    );
     // Heart of Yavimaya: "If Heart of Yavimaya would enter, sacrifice a Forest instead.
     // If you do, put Heart of Yavimaya onto the battlefield."
     let (t, heart) = play_with_city("Heart of Yavimaya", &["Forest"]);
@@ -41,11 +53,15 @@ fn a_land_its_own_replacement_puts_onto_the_battlefield_was_played() {
     );
     assert_eq!(t.g.players[0].lands_played_this_turn, 1);
 
-    // Lotus Vale: "sacrifice two untapped lands instead".
+    // Lotus Vale: "sacrifice two untapped lands instead" (the Plains and the Island).
     let (t, vale) = play_with_city("Lotus Vale", &["Plains", "Island"]);
     let vale = t.g.current(vale);
     assert!(t.on_battlefield(vale), "Lotus Vale entered");
-    assert!(t.in_graveyard(P0, "City of Traitors"));
+    assert!(t.in_graveyard(P0, "Plains") && t.in_graveyard(P0, "Island"));
+    assert!(
+        t.in_graveyard(P0, "City of Traitors"),
+        "Lotus Vale was played: City of Traitors's trigger sacrificed it"
+    );
 }
 
 #[test]
@@ -57,4 +73,57 @@ fn a_land_entering_by_its_own_move_is_played_as_before() {
     assert!(t.on_battlefield(t.g.current(forest)));
     assert!(t.in_graveyard(P0, "City of Traitors"));
     assert_eq!(t.g.players[0].lands_played_this_turn, 1);
+}
+
+#[test]
+fn the_same_land_put_onto_the_battlefield_by_an_effect_wasnt_played() {
+    cr!("305.4", "701.18a");
+    ruling!(
+        "City of Traitors",
+        "City of Traitors does not trigger on lands that are put onto the battlefield without playing them."
+    );
+    ruling!(
+        "Heart of Yavimaya",
+        "You have to sacrifice a forest before this card is put onto the battlefield, and no matter how it is put onto the battlefield."
+    );
+    let mut t = TestGame::new(2);
+    let city = t.battlefield(P0, "City of Traitors");
+    t.battlefield(P0, "Forest");
+    let heart = t.hand(P0, "Heart of Yavimaya");
+    put_with_walking_atlas(&mut t, P0, heart);
+    assert!(t.on_battlefield(t.g.current(heart)), "Heart entered");
+    assert!(t.in_graveyard(P0, "Forest"), "the Forest was sacrificed");
+    assert!(t.on_battlefield(city), "City of Traitors didn't trigger");
+    assert_eq!(t.g.players[0].lands_played_this_turn, 0);
+}
+
+#[test]
+fn a_land_its_own_replacement_puts_onto_the_battlefield_didnt_enter_without_being_played() {
+    cr!("305.1", "305.4", "614.6");
+    // Deep Gnome Terramancer: "Whenever one or more lands enter under an opponent's
+    // control without being played, you may search your library for a Plains card, put
+    // it onto the battlefield tapped, then shuffle." The move that puts Heart of Yavimaya
+    // onto the battlefield is its land play as modified by its replacement effect.
+    for played in [true, false] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Deep Gnome Terramancer");
+        t.library_top(P0, "Plains");
+        t.set_step(P1, Step::PrecombatMain);
+        t.battlefield(P1, "Forest");
+        let heart = t.hand(P1, "Heart of Yavimaya");
+        t.answer_yes(P0, true);
+        if played {
+            t.play_land(P1, heart).unwrap();
+            t.resolve_all();
+        } else {
+            put_with_walking_atlas(&mut t, P1, heart);
+        }
+        assert!(t.on_battlefield(t.g.current(heart)), "played: {played}");
+        assert!(t.in_graveyard(P1, "Forest"), "played: {played}");
+        assert_eq!(
+            t.named_on_battlefield("Plains").len(),
+            usize::from(!played),
+            "played: {played}"
+        );
+    }
 }
