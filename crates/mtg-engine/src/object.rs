@@ -413,6 +413,15 @@ pub struct EventInfo {
     /// `multiplayer::range::trigger_in_range`).
     #[serde(default)]
     pub alternative: Option<u8>,
+    /// For a zone change, whether the trigger condition saw the object in the zone it moved
+    /// to (`object`) rather than as it last existed (`lki`): an ability that doesn't look
+    /// back in time (CR 603.10), such as "Whenever a card is put into a graveyard from
+    /// anywhere", which is never a leaves-the-battlefield ability (CR 603.6c). With a limited
+    /// range of influence the object is then judged where it went, using the game state
+    /// after the event (CR 801.7a), and so is its controller (a card's owner there, CR
+    /// 108.4a; `Game::event_object_controller`).
+    #[serde(default)]
+    pub seen_in_new_zone: bool,
 }
 
 /// The kind of object on the stack.

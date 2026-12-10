@@ -103,7 +103,7 @@ pub fn triggered_by_batch(
             BatchPer::Object => i.object.map(Entity::Object),
             BatchPer::Other => i.other.map(Entity::Object),
             BatchPer::OtherController => i.other.map(|o| Entity::Player(g.obj(o).controller)),
-            BatchPer::ObjectController => i.object.map(|o| Entity::Player(g.obj(o).controller)),
+            BatchPer::ObjectController => g.event_object_controller(i).map(Entity::Player),
         };
         let mut groups: Vec<(Option<Entity>, Vec<EventInfo>)> = Vec::new();
         for info in infos {
@@ -119,12 +119,12 @@ pub fn triggered_by_batch(
             let mut info = grp[0].clone();
             // The opponent the group is for (`that-opponent-fixed-as-it-triggers`).
             let grouped_by = match per {
-                BatchPer::OtherController => grp[0].other,
-                BatchPer::ObjectController => grp[0].object,
+                BatchPer::OtherController => grp[0].other.map(|o| g.obj(o).controller),
+                BatchPer::ObjectController => g.event_object_controller(&grp[0]),
                 _ => None,
             };
-            if let Some(o) = grouped_by {
-                info.player = Some(g.obj(o).controller);
+            if let Some(p) = grouped_by {
+                info.player = Some(p);
             }
             info.amount = grp.iter().map(|i| i.amount).sum();
             if grp.iter().all(|i| i.amount == 0) {

@@ -342,6 +342,22 @@ impl Game {
         info
     }
 
+    /// The controller of a trigger event's object as the trigger condition saw it: for an
+    /// ability that looked back at a permanent leaving the battlefield (CR 603.10a), the
+    /// player who controlled it there; otherwise its controller now (a card in a zone where
+    /// it has no controller counts as its owner's, CR 108.4a). A "one or more" batch grouped
+    /// by its objects' controllers (`BatchPer::ObjectController`) groups creatures that died
+    /// by the players who controlled them, not by their owners.
+    pub(crate) fn event_object_controller(&self, i: &EventInfo) -> Option<PlayerId> {
+        let o = i.object?;
+        let last = i
+            .lki
+            .filter(|_| !i.seen_in_new_zone)
+            .and_then(|l| self.try_obj(l))
+            .filter(|l| l.id != o && l.zone == Zone::Battlefield);
+        Some(last.map_or(self.obj(o).controller, |l| l.controller))
+    }
+
     /// The information of an ability that triggers now, outside the detection of an event
     /// (a state trigger, CR 603.8; a reflexive trigger, CR 603.12), stamped with this
     /// moment: every event of this turn so far, those not yet checked for triggers
@@ -663,7 +679,7 @@ impl Game {
                         i.other.map(|o| Entity::Player(self.obj(o).controller))
                     }
                     BatchPer::ObjectController => {
-                        i.object.map(|o| Entity::Player(self.obj(o).controller))
+                        self.event_object_controller(i).map(Entity::Player)
                     }
                 };
                 let mut groups: Vec<Vec<EventInfo>> = Vec::new();
@@ -717,12 +733,12 @@ impl Game {
                     // opponent the group is for, whose creatures they were as it triggered
                     // (`that-opponent-fixed-as-it-triggers`).
                     let grouped_by = match per {
-                        BatchPer::OtherController => g[0].other,
-                        BatchPer::ObjectController => g[0].object,
+                        BatchPer::OtherController => g[0].other.map(|o| self.obj(o).controller),
+                        BatchPer::ObjectController => self.event_object_controller(&g[0]),
                         _ => None,
                     };
-                    if let Some(o) = grouped_by {
-                        info.player = Some(self.obj(o).controller);
+                    if let Some(p) = grouped_by {
+                        info.player = Some(p);
                     }
                     // "That much"/"that many": the total amount (damage, life, ...), or the
                     // number of events for events without an amount (objects entering, ...).
@@ -1589,12 +1605,15 @@ impl Game {
                 let fm = from.is_none_or(|z| zf.kind() == Some(z));
                 let tm = to.is_none_or(|z| zt.kind() == Some(z));
                 // CR 603.10a: leaves-the-battlefield and leaves-a-graveyard triggers look
-                // back in time at the object as it was before the event; enters-the-
+                // back in time at the object as it was before the event, a card leaving a
+                // graveyard for the battlefield included ("one or more creature cards leave
+                // your graveyard": a God that returns as a noncreature, or Ojer Taq that
+                // returns transformed, was a creature card as it left); enters-the-
                 // battlefield triggers ("enters from a graveyard") look at the permanent
                 // (CR 603.6a), and "put into a graveyard from anywhere" triggers at the
                 // card in its new zone, as they're never leaves-the-battlefield abilities
                 // (CR 603.6c; see `looks_back`).
-                let check = if !matches!(zt, Zone::Battlefield)
+                let check = if *to != Some(ZoneKind::Battlefield)
                     && matches!(zf, Zone::Battlefield | Zone::Graveyard(_))
                     && (from.is_some() || looks_back(cond, ev))
                 {
@@ -1618,6 +1637,9 @@ impl Game {
                         lki: Some(*old),
                         player: Some(player),
                         cause: Some(*cause),
+                        // An ability that doesn't look back saw the object where it went
+                        // (CR 603.10): a range of influence judges it there (CR 801.7a).
+                        seen_in_new_zone: check == *new,
                         ..Default::default()
                     })
                 } else {

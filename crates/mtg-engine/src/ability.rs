@@ -5125,7 +5125,10 @@ pub enum BatchPer {
     /// Once per controller of the objects the events are about (`EventInfo::object`):
     /// "Whenever one or more creatures an opponent controls attack you and aren't
     /// blocked" triggers once for each opponent whose creatures they are (with shared team
-    /// turns, several opponents attack at once; Coveted Jewel's ruling).
+    /// turns, several opponents attack at once; Coveted Jewel's ruling). Each object's
+    /// controller as the trigger condition saw it: a permanent that left the battlefield,
+    /// for an ability that looks back in time, by the player who controlled it there
+    /// (`Game::event_object_controller`).
     ObjectController,
 }
 
