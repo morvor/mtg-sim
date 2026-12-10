@@ -5,7 +5,8 @@
 //! (docs/PROPERTIES.md): the group was replaced by the first one among the candidates in
 //! the engine's order, which follows seats.
 
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -36,11 +37,13 @@ fn jotun_grunt_cards_from_two_graveyards_are_completed_from_the_first_ones_grave
     let mut t = TestGame::new(2);
     let grunt = t.battlefield(P0, "Jötun Grunt");
     let mine = t.graveyard(P0, "Grizzly Bears");
+    t.graveyard(P0, "Memnite");
     let x = t.graveyard(P1, "Lightning Bolt");
     let y = t.graveyard(P1, "Shock");
     let v = t.graveyard(P1, "Hill Giant");
     t.answer_yes(P0, true);
-    // A card from P1's graveyard, then one from P0's: they don't go together.
+    // A card from P1's graveyard, then one from P0's: they don't go together. Each could
+    // be part of a group (P0's graveyard has two cards too): the first one chosen is kept.
     t.answer_choose(P0, &[Entity::Object(x), Entity::Object(mine)]);
     // Asked again, P0 completes the group with the Hill Giant.
     t.answer_choose(P0, &[Entity::Object(v)]);
@@ -59,8 +62,9 @@ fn jotun_grunt_cards_from_two_graveyards_are_completed_from_the_first_ones_grave
     expected.sort();
     assert_eq!(cands, expected);
     // The Lightning Bolt and the Hill Giant went to the bottom of P1's library; the Shock
-    // and P0's card stay.
+    // and P0's cards stay.
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
+    assert_eq!(t.graveyard_size(P0), 2);
     assert!(t.in_graveyard(P1, "Shock"));
     assert_eq!(t.graveyard_size(P1), 1);
     let bottom: Vec<String> = t
@@ -131,4 +135,42 @@ fn night_soil_cards_exiled_from_two_graveyards_are_completed_from_the_first_ones
     assert!(t.in_exile("Savannah Lions") && t.in_exile("Serra Angel"));
     assert!(t.in_graveyard(P1, "Craw Wurm"));
     assert_eq!(t.graveyard_size(P0), 2);
+}
+
+#[test]
+fn fabrication_foundry_chosen_artifacts_past_the_fewest_are_kept_while_they_total_x() {
+    // "{2}{W}, {T}, Exile one or more other artifacts you control with total mana value X":
+    // with X = 2, the Sol Ring, Bonesplitter, Ornithopter and Jalum Tome chosen total 5. The
+    // fewest artifacts that can total 2 are two (none has mana value 2), but the Ornithopter
+    // chosen after the Sol Ring and the Bonesplitter keeps their total at 2, so it's kept
+    // too; the Jalum Tome isn't. Before, the first two artifacts totaling 2 in the engine's
+    // order were exiled instead.
+    cr!("601.2h", "602.2b");
+    interp!("together-choice-completed-by-the-player");
+    let mut t = TestGame::new(2);
+    let foundry = t.battlefield(P0, "Fabrication Foundry");
+    t.lands(P0, "Plains", 3);
+    let ring = t.battlefield(P0, "Sol Ring");
+    let splitter = t.battlefield(P0, "Bonesplitter");
+    let thopter = t.battlefield(P0, "Ornithopter");
+    let tome = t.battlefield(P0, "Jalum Tome");
+    let stone = t.graveyard(P0, "Millstone");
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer_choose(
+        P0,
+        &[
+            Entity::Object(ring),
+            Entity::Object(splitter),
+            Entity::Object(thopter),
+            Entity::Object(tome),
+        ],
+    );
+    t.activate(P0, foundry, 1, &[Entity::Object(stone)]).unwrap();
+    assert_eq!(choices(&t, P0).len(), 1);
+    for o in [ring, splitter, thopter] {
+        assert_eq!(t.zone(t.g.current(o)), Zone::Exile);
+    }
+    assert!(t.on_battlefield(tome));
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(stone)));
 }

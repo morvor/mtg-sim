@@ -660,9 +660,10 @@ pub type AskObjects<'a> = dyn FnMut(&mut Game, Vec<ObjectId>, u32, u32) -> Vec<O
 /// The chosen objects if they have the relationships `f` requires. Otherwise the player's
 /// choice is fitted to the relationships, following the player's answers rather than the
 /// order the engine lists objects in (which follows seats): the chosen objects that can
-/// be part of a group of `min` with the relationships, kept in the order chosen, are kept,
-/// and the player (`ask`) chooses the rest of the group among the candidates that can
-/// complete it, until there are `min` (register `together-choice-completed-by-the-player`).
+/// be part of a group of `min` with the relationships (past `min`, those that keep them),
+/// kept in the order chosen, are kept, and the player (`ask`) chooses the rest of the
+/// group among the candidates that can complete it, until there are `min` (register
+/// `together-choice-completed-by-the-player`).
 /// If no group of `min` has the relationships, the largest size a group can have takes the
 /// place of `min`.
 pub fn fit_together(
