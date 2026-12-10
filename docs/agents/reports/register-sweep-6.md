@@ -358,9 +358,10 @@ method) flagged for the user" (Part 1, item 3) → as their sections (no tag of 
 ### The range.rs sample
 
 Not landed when this item finished: `origin/claude/mtg-rules-engine-lkr27h` was still at this item's base
-(`dbd6066d`) when fetched before the report was written and again before returning (Dec 10, 07:05 UTC and later,
-see Checks), so there was nothing to merge, and its passages (docs/MUTATION.md's "multiplayer/range.rs (fresh
-sample)", its mutation-2 bullet and yield row) are left to the next sweep.
+(`dbd6066d`) when fetched at the start, before the report was written (Dec 10, 07:05 UTC) and again before returning
+(07:22 UTC; `git merge --no-edit origin/claude/mtg-rules-engine-lkr27h`: "Already up to date."), so there was
+nothing to merge, and its passages (docs/MUTATION.md's "multiplayer/range.rs (fresh sample)", its mutation-2 bullet
+and yield row) are left to the next sweep.
 
 ## Summary
 
