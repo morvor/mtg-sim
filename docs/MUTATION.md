@@ -3936,7 +3936,8 @@ none bears on a survivor beyond what the test cites. Grizzly Bears and Dread Wig
   `key_order` breaks one object's ties by ability uid, from a process-wide counter; a card's
   own abilities get theirs as it is first compiled in the process and keyword-derived ones as
   the keyword is first derived in it (`keyword_impls::derived_abilities_keyed`), so a derived
-  and an own ability of one permanent could tie in another order in another process.
+  and an own ability of one permanent could tie in another order in another process. **Listed
+  as latent by register-sweep-6 (docs/agents/engine-gaps.md, "Handed over by register-sweep-6").**
 - An engine bug found by the review next to `913:13`'s durations (CR 702.26f, 611.2b), counted:
   a "for as long as" duration whose condition names a permanent the resolution named, other
   than the affected objects and the source (fixed as the effect began: `duration_refs.rs`, and
@@ -4388,7 +4389,9 @@ corrected the reasons of `2166:25`, `5264:41` and `5294:26`; see **Review**):
 Not fixed: `can_play_land_now` is dead code to delete. An activated ability's offered X isn't
 narrowed by what its non-mana parts can pay (Martyr of Spores with one green card among three
 in hand is offered X up to 5; the spell path narrows it with `spell_x_feasible`): an X it
-can't pay is refused as the cost is paid, so only the offer is wider.
+can't pay is refused as the cost is paid, so only the offer is wider. **Both done by register-sweep-6 (Dec 10,
+`fb0f8824`): the function deleted, the offered X narrowed (docs/agents/engine-gaps.md, "Handed over by
+register-sweep-6").**
 
 **Review** (the reviewer of `mutation-2` for casting.rs):
 
@@ -4506,7 +4509,9 @@ can't pay is refused as the cost is paid, so only the offer is wider.
   black mana on X") is 609.4's ("treat the game exactly as if the stated condition were
   true"), not a judgment call.
 - Not fixed: as above (`can_play_land_now`; an activated ability's X). An uncapped part with
-  no limit of its own still gets the practical bound (no such spell in the pool).
+  no limit of its own still gets the practical bound (no such spell in the pool). **The first two done by
+  register-sweep-6 (Dec 10); the bound listed there as latent (docs/agents/engine-gaps.md, "Handed over by
+  register-sweep-6").**
   Kill rate: 79.6% (86/108) before, 87.0% (94/108) after.
 
 ### combat.rs (fresh sample)
