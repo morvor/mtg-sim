@@ -4,6 +4,14 @@ WHY: docs/agents/finish-line-plan.md, criteria C4, C6 and C11 and phase C item C
 committed coverage reports were measured on code from October and early November; several
 engine areas have changed since. Done is measured on the final code, with nothing else pending.
 
+Status (coordinator, Dec 10): cleared to run. Every phase A and B item and the whole mutation-2
+round have landed (the last, multiplayer/range.rs, at 15b6fb5e; register-sweep-6 at cb2192611),
+and no other session runs. The 60 provisional register entries wait on the user; when the user
+answers them, a follow-up item applies the answers and the affected checks are re-run then (this
+run is not held for them). property-tests-3 is parked by the user, so measure only the properties
+that exist. range.rs's register passages and its unfixed "put into [a zone] from anywhere" finding
+(docs/MUTATION.md) are left to a later item: don't take them up here.
+
 Run it only when the coordinator says no engine change is in flight (every phase A and B item
 landed). Routine. It needs the machine to itself for about four hours: tell the coordinator the
 hours, and run nothing else heavy alongside (CLAUDE.md: 4 cores, 15 GB; an out-of-memory
