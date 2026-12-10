@@ -1,0 +1,88 @@
+//! CR 603.7b: a delayed triggered ability without a stated duration triggers only once, and
+//! when its trigger event occurs more than once simultaneously, its controller chooses which
+//! event causes it to trigger. Also for one about a batch of simultaneous events grouped per
+//! creature (CR 603.2c; `delayed_batches::triggered_by_batch`), which took the first group
+//! without asking (found by work item register-sweep-6: triggers-fixes-3's "Left").
+
+use super::r600_common::*;
+use mtg_engine::ability::*;
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::*;
+use mtg_engine::*;
+
+/// The options P0 was offered for the choice of the simultaneous event that causes a
+/// delayed trigger.
+fn event_choices(t: &TestGame) -> Vec<Vec<String>> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseOption {
+                prompt, options, ..
+            } if p == P0 && prompt.contains("causes the delayed trigger") => Some(options),
+            _ => None,
+        })
+        .collect()
+}
+
+/// "The next time a creature you control deals combat damage to a player, you gain that much
+/// life", grouped per creature (a "one or more" batch, CR 603.2c) and without a stated
+/// duration, so it triggers once (CR 603.7b). Grizzly Bears and Hill Giant deal their combat
+/// damage to P1 at the same time: P0 chooses which creature's damage causes it to trigger,
+/// and gains 2 or 3 life, once.
+#[test]
+fn a_once_only_delayed_batch_ability_triggers_for_the_group_its_controller_chooses() {
+    cr!("603.7b", "603.2c");
+    for pick in [0usize, 1] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let next_hit = CB::new("Next Hit")
+            .sorcery()
+            .cost("{0}")
+            .spell(Body::effect(Effect::DelayedTrigger {
+                trigger: TriggerCond::Batched {
+                    trigger: Box::new(TriggerCond::DealsDamage {
+                        source: Filter::and(vec![
+                            Filter::creature(),
+                            Filter::ControlledBy(PlayerRel::You),
+                        ]),
+                        to: DamageRecipient::Player(PlayerRel::Any),
+                        combat_only: true,
+                    }),
+                    per: BatchPer::Other,
+                },
+                body: Box::new(Body::effect(Effect::GainLife {
+                    who: PlayerRef::You,
+                    n: Value::EventAmount,
+                })),
+                once: true,
+            }))
+            .build();
+        let s = t.custom(P0, next_hit, Zone::Hand(P0));
+        t.cast(P0, s).go();
+        t.resolve();
+        t.answer(P0, DecisionKind::Option, Answer::Index(pick));
+        t.attack(
+            &[(bears, Entity::Player(P1)), (giant, Entity::Player(P1))],
+            &[],
+        );
+        assert_eq!(t.life(P1), 15, "both creatures dealt their damage");
+        let asked = event_choices(&t);
+        assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+        let options = &asked[0];
+        assert_eq!(options.len(), 2, "{options:?}");
+        let chosen = &options[pick];
+        let gained = if chosen.starts_with("Grizzly Bears") {
+            2
+        } else {
+            assert!(chosen.starts_with("Hill Giant"), "{options:?}");
+            3
+        };
+        assert_eq!(t.life(P0), 20 + gained, "it triggered once, for {chosen}");
+        assert!(t.g.delayed_triggers.is_empty(), "it's used up");
+    }
+}
