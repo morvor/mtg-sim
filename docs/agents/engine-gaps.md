@@ -2262,7 +2262,7 @@ Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, 
 "approximation", "reading", "engine limit", "conservative" and "equivalent" passage written since Dec 4 16:27 UTC
 (report: docs/agents/reports/register-sweep-6.md).
 
-- **Fixed by register-sweep-6** (`fb0f8824`; 3. in `cf60ccfd`):
+- **Fixed by register-sweep-6** (`fb0f8824`; 3. in `cf60ccfd`; 4., the review's, in `e8f58a53`):
   1. The casting.rs sample's "Not fixed" (docs/MUTATION.md): `can_play_land_now` had no caller (deleted); and an
      activated ability's offered X wasn't narrowed by what the parts of its cost other than mana can pay: Martyr of
      Spores ("{1}, Reveal X green cards from your hand, Sacrifice this creature: Target creature gets +X/+X until end
@@ -2286,6 +2286,19 @@ Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, 
      now left out before one is chosen, and the ability waits for the next one, as one matched event by event does.
      Latent, like 2. Test `tests/cr/r801_delayed_trigger_range.rs`
      (`a_once_only_delayed_batch_ability_isnt_used_up_by_an_event_partly_outside_range`).
+  4. Found by the review with 1.: an activated ability's X was bounded only by the mana, the objects and the
+     counters on permanents (`activation_costs::x_bound`), not by what else a part that uses X pays with, so "Pay X
+     {E}" (compiled as a player's counters, which `Game::x_bound_of_parts` also counted as counters on permanents)
+     stopped below the player's energy: Chthonian Nightmare ("Pay X {E}, Sacrifice a creature, Return this
+     enchantment to its owner's hand: Return target creature card with mana value X from your graveyard to the
+     battlefield."), with ten energy, Grizzly Bears and Ulamog's Crusher in the graveyard, was bounded by the three
+     objects, so no value made the Crusher a target and the ability couldn't be activated (CR 107.3a, 602.2b; its
+     ruling of 2024-06-07: "Energy counters are a kind of counter that a player may have. They're not associated
+     with any specific permanents."). The bound now takes each part's own (`x_bound_of_parts`: the player's counters
+     of that kind, life, library, what "waterbend {X}" can tap), as for a spell's X. Reached by Chthonian Nightmare
+     and HELIOS One (verified) and Sphinx of the Revelation. Test
+     `tests/cr/r602_002b_activated_ability_x_offered.rs`
+     (`chthonian_nightmare_is_offered_x_up_to_the_energy_it_could_pay`).
 - **Registered by register-sweep-6**: whether a delayed triggered ability without a stated duration whose intervening
   "if" is false when its event occurs is used up (CR 603.7b, 603.4): the engine keeps it waiting, event by event and
   for a batch alike (the review of triggers-fixes-3 stated it for batches); provisional entry
