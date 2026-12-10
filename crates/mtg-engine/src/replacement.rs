@@ -2260,7 +2260,9 @@ impl Game {
                     std::mem::replace(&mut self.objects[m.obj.0 as usize].chars, hyp)
                 });
                 let effects_before: Vec<u32> = self.effects.iter().map(|x| x.id).collect();
-                self.exec(&e, &mut c);
+                // What it does happens as the permanent enters, before the instructions
+                // other effects left for after its entering (CR 614.6).
+                self.rider_scope(|g| g.exec(&e, &mut c));
                 let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.effects)
                     .into_iter()
                     .partition(|x| {
@@ -2875,7 +2877,10 @@ impl Game {
                     return vec![];
                 }
                 self.repl_context.push(applied.to_vec());
-                self.exec(&effect, &mut c);
+                // The instructions effects applied earlier left for after the modified
+                // event wait for it: the events these instructions cause (Heart of
+                // Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
+                self.rider_scope(|g| g.exec(&effect, &mut c));
                 self.repl_context.pop();
                 vec![]
             }

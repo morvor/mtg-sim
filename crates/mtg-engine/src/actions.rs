@@ -1194,11 +1194,30 @@ impl Game {
         }
     }
 
+    /// Runs `f`, the events an event still being modified or performed causes (a
+    /// replacement effect's "instead" instructions, or what happens while the modified
+    /// event is performed), with the instructions replacement effects have left so far
+    /// for after that event set aside: each belongs to the event it modifies (CR 614.6,
+    /// 616.1), so the events caused meanwhile run only the ones they leave themselves.
+    /// Land Equilibrium, applied first to Heart of Yavimaya's entering, has its player
+    /// sacrifice a land after Heart enters, not when Heart's Forest is sacrificed.
+    /// Instructions `f`'s events leave but can't run yet (inside a held simultaneous
+    /// event) stay queued, after the ones set aside.
+    pub(crate) fn rider_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.rider_floor, self.post_replacement_effects.len());
+        let r = f(self);
+        self.rider_floor = outer.min(self.post_replacement_effects.len());
+        r
+    }
+
     /// [`Game::run_post_replacement_effects`], even inside a held simultaneous event.
+    /// Only the instructions left by the events of the current [`Game::rider_scope`] run:
+    /// those of an event still being modified or performed wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
         let mut batch = std::collections::VecDeque::new();
         loop {
-            let queued = std::mem::take(&mut self.post_replacement_effects);
+            let floor = self.rider_floor.min(self.post_replacement_effects.len());
+            let queued = self.post_replacement_effects.split_off(floor);
             for item in queued.into_iter().rev() {
                 batch.push_front(item);
             }
@@ -2380,19 +2399,19 @@ impl Game {
         // can't get additional poison counters this turn", Melira, the Living Cure) is
         // done before the damage's next counters (another player's, toxic's), as
         // `put_counters` does it; what the damage itself left to do still waits for it.
-        let outer = std::mem::take(&mut self.post_replacement_effects);
-        for e in self.replace(ReplEvent::AddCounters {
-            target,
-            kind: kind.into(),
-            n,
-            source: Some(source),
-            by: how.by,
-            origin: how.origin,
-        }) {
-            self.execute_repl_event(e);
-        }
-        self.run_post_replacement_effects_now();
-        self.post_replacement_effects = outer;
+        self.rider_scope(|g| {
+            for e in g.replace(ReplEvent::AddCounters {
+                target,
+                kind: kind.into(),
+                n,
+                source: Some(source),
+                by: how.by,
+                origin: how.origin,
+            }) {
+                g.execute_repl_event(e);
+            }
+            g.run_post_replacement_effects_now();
+        });
     }
 
     // ------------------------------------------------------------------
