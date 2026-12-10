@@ -2262,7 +2262,7 @@ Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, 
 "approximation", "reading", "engine limit", "conservative" and "equivalent" passage written since Dec 4 16:27 UTC
 (report: docs/agents/reports/register-sweep-6.md).
 
-- **Fixed by register-sweep-6** (`fb0f8824`):
+- **Fixed by register-sweep-6** (`fb0f8824`; 3. in `cf60ccfd`):
   1. The casting.rs sample's "Not fixed" (docs/MUTATION.md): `can_play_land_now` had no caller (deleted); and an
      activated ability's offered X wasn't narrowed by what the parts of its cost other than mana can pay: Martyr of
      Spores ("{1}, Reveal X green cards from your hand, Sacrifice this creature: Target creature gets +X/+X until end
@@ -2278,6 +2278,14 @@ Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, 
      to trigger."). Its controller now chooses (`delayed_batches::triggered_by_batch`), as for one matched event by
      event (`Game::fire_once_delayed`). Latent: the pool's 15 delayed batch abilities all have a stated duration.
      Test `tests/cr/r603_007b_once_only_delayed_batch.rs` (a hand-built ability).
+  3. Found with 2.: such an ability was used up by a group whose event wasn't entirely within its controller's range
+     of influence (CR 801.7: "A triggered ability doesn’t trigger unless its trigger event happens entirely within
+     the range of influence of its source’s controller."), its trigger then dropped as out of range
+     (`check_batch_triggers` leaves the batch's triggers outside the range out after `triggered_by_batch` has
+     removed it): P1's creature, within P0's range, dealing damage to P2, outside it. A group outside the range is
+     now left out before one is chosen, and the ability waits for the next one, as one matched event by event does.
+     Latent, like 2. Test `tests/cr/r801_delayed_trigger_range.rs`
+     (`a_once_only_delayed_batch_ability_isnt_used_up_by_an_event_partly_outside_range`).
 - **Registered by register-sweep-6**: whether a delayed triggered ability without a stated duration whose intervening
   "if" is false when its event occurs is used up (CR 603.7b, 603.4): the engine keeps it waiting, event by event and
   for a batch alike (the review of triggers-fixes-3 stated it for batches); provisional entry

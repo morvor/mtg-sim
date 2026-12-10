@@ -132,7 +132,18 @@ Outcomes, as register-sweep-5's:
      (`tests/cr/r603_007b_once_only_delayed_batch.rs`: a hand-built "The next time a creature you control deals
      combat damage to a player, you gain that much life" grouped per creature; Grizzly Bears and Hill Giant hit P1
      at once; P0 is asked once, with two options, and gains 2 or 3 as chosen); with the fix reverted it fails (not
-     asked). → **fixed**.
+     asked). Found with it, the same kind of plain bug in the same code: such an ability was used up by a group whose
+     event wasn't entirely within its controller's range of influence (CR 801.7: "A triggered ability doesn’t
+     trigger unless its trigger event happens entirely within the range of influence of its source’s controller."),
+     its trigger then dropped as out of range by `check_batch_triggers`, where one matched event by event waits for
+     the next one (`fire_once_delayed` checks the range first); now groups outside the range are left out before
+     one is chosen (`cf60ccfd`). Latent likewise. Test
+     `a_once_only_delayed_batch_ability_isnt_used_up_by_an_event_partly_outside_range`
+     (`tests/cr/r801_delayed_trigger_range.rs`: five players, range 1; P1's Grizzly Bears, within P0's range, deals
+     damage to P2, outside it: no trigger, still waiting; then to P4, within it: triggers, once); with the fix
+     reverted it fails (used up). A second test there, a creature dying outside the range, passes either way (the
+     condition doesn't see that creature, CR 801.11) and is kept as the batch counterpart of the file's
+     event-by-event test. → **fixed**.
    - Seen with the last one, in the same register sentence and engine-gaps.md passage ("a delayed ability that
      triggers only once is used up only by a group that meets it"): whether a delayed triggered ability without a
      stated duration whose intervening "if" is false when its trigger event occurs is used up. The engine keeps it
@@ -355,7 +366,8 @@ sample)", its mutation-2 bullet and yield row) are left to the next sweep.
 
 **Counts** (one outcome per tag in Parts 1 and 2; a tag may cover several behaviors of one passage, as "`207:37` ...
 `5505:9` → none" does, and a fix named in two passages is counted at each): 1 registered, 0 cited, 21 fixed (3
-here: `can_play_land_now`, the ability's offered X, the once-only batch choice; 18 by the items themselves), 4 gaps
+here: `can_play_land_now`, the ability's offered X, the once-only batch choice with the range fix found beside it;
+18 by the items themselves), 4 gaps
 (all latent and confirmed listed: the uncapped part's practical bound, triggers-fixes-3's two appearance limits as
 one, the `reads_other_permanents` blind spots, the `key_order` ties), 25 none; 51 outcomes. By source: Part 1 10
 (1 registered, 3 fixed, 3 gaps, 3 none); docs/agents/items 3 (3 none); docs/agents/reports 3 (1 fixed, 2 none);
@@ -383,12 +395,13 @@ could read differently was registered by the item that wrote the passage, or isn
 - `lookback-intervening-if-sees-the-board-before` (provisional): its Rules field quotes Twincast's other five rulings
   (2021-03-19). Its reading and engine limits are unchanged.
 
-**Fixed here** (`fb0f8824`): the dead `can_play_land_now` deleted; an activated ability's offered X narrowed to the
-greatest its cost could be paid at (Martyr of Spores offered 1, not 6, with one green card in hand; CR 601.2h,
-602.2b); a once-only delayed batch ability's controller chooses which simultaneous group causes it to trigger (CR
-603.7b; latent: no card). No card's tier changes: the first is dead code, the third reaches no card, and the second
-changes only the range a ChooseX decision offers for an ability whose cost uses X outside its mana (its default and
-what can be paid are as before).
+**Fixed here** (`fb0f8824`, `cf60ccfd`): the dead `can_play_land_now` deleted; an activated ability's offered X
+narrowed to the greatest its cost could be paid at (Martyr of Spores offered 1, not 6, with one green card in hand;
+CR 601.2h, 602.2b); a once-only delayed batch ability's controller chooses which simultaneous group causes it to
+trigger (CR 603.7b), and a group not entirely within the controller's range of influence no longer uses it up (CR
+801.7; both latent: no card). No card's tier changes: the first is dead code, the last two reach no card, and the
+second changes only the range a ChooseX decision offers for an ability whose cost uses X outside its mana (its
+default and what can be paid are as before).
 
 **Judgment calls this item made**: fixing the ability's offered X as a plain consequence of 601.2h with 602.2b (an X
 whose cost can't be paid leads only to the activation being reversed, 733.1) rather than registering it, and calling
@@ -405,10 +418,12 @@ no decision of the user); and the scope boundary (`51ecd499`).
 **Tests added**: `tests/cr/r602_002b_activated_ability_x_offered.rs` (1: Martyr of Spores offered X up to the green
 cards it could reveal, one and two); `tests/cr/r603_007b_once_only_delayed_batch.rs` (3: the controller's choice of
 group for a once-only batch ability, and the two pinning `once-only-delayed-trigger-waits-past-a-false-intervening-if`,
-event by event and for a batch). Each hand-built ability is built from the engine's AST (no card has one).
+event by event and for a batch); `tests/cr/r801_delayed_trigger_range.rs` (2: a once-only batch ability not used up
+by an event partly outside the range, the regression test, and by a creature dying outside it). Each hand-built
+ability is built from the engine's AST (no card has one).
 
 **Handed over**: nothing to a running item. engine-gaps.md's new section "Handed over by register-sweep-6" names the
-two fixes and the registration, lists the four latent gaps confirmed (the uncapped part's practical bound;
+three fixes and the registration, lists the four latent gaps confirmed (the uncapped part's practical bound;
 triggers-fixes-3's appearance limits; the `reads_other_permanents` blind spots; the `key_order` ties) and what was
 checked and isn't a gap (`requirement-search-budget`'s bound, `default-numbers`' corrections). docs/MUTATION.md marks
 the casting.rs sample's "Not fixed" and the layers.rs review's latent as done or listed.
@@ -423,9 +438,10 @@ and "Handed over by register-sweep-6" await an item (no card in scope reaches an
 Dec 10, in this worktree (branch wip/register-sweep-6, based on `dbd6066d`):
 
 - The fixes' tests fail with the fixes reverted (one build with `casting.rs` and `delayed_batches.rs` as at the base:
-  Martyr of Spores offered X up to 6, not 1; the once-only batch ability asking nothing) and pass with them; the two
+  Martyr of Spores offered X up to 6, not 1; the once-only batch ability asking nothing; one more build with the
+  range fix alone reverted: the ability used up by the event partly outside the range) and pass with them; the two
   tests pinning `once-only-delayed-trigger-waits-past-a-false-intervening-if` pass (they pin the engine's behavior,
-  which this item doesn't change).
+  which this item doesn't change), and so does the range test that passes either way (it says so).
 - Quotations, by `scripts/check_brief_quotes.py quotes` on two extracts: the CR rules, rulings and Oracle texts this
   item put into the register (25: 603.7b, 603.4, 603.7, 602.2b, 601.2h, 733.1, 701.68a, 613.7, 613.7a, 603.10,
   107.3a; the rulings of Xira, the Golden Sting, Dynaheir, Invoker Adept and Jaya's Phoenix; the Oracle texts the new
@@ -443,9 +459,10 @@ Dec 10, in this worktree (branch wip/register-sweep-6, based on `dbd6066d`):
   unchanged (a card's sweep outcome is whether it was cast and its failures, both as carried over).
 - `cargo fmt --all -- --check`: clean; `cargo build --workspace --all-targets`: no warnings (the scratch probe
   removed).
-- `cargo test --workspace` on the final code: 34,613 tests passed, 0 failed (6 ignored, as before; mtg-engine: cards
-  6,906, cr 3,383 with the four new ones, rulings 22,067, keywords 1,685, actions 261, properties 26; mtg-api,
-  mtg-data with the register's and the discrepancy log's checks, mtg-sim, mtg-tools), in 7 minutes.
+- `cargo test --workspace` on the final code: 34,615 tests passed, 0 failed (6 ignored, as before; mtg-engine: cards
+  6,906, cr 3,385 with the six new ones, rulings 22,067, keywords 1,685, actions 261, properties 26; mtg-api,
+  mtg-data with the register's and the discrepancy log's checks, mtg-sim, mtg-tools), in 7 minutes. The partial
+  sweep ran before the range fix, which reaches no card (no delayed batch ability in the pool triggers only once).
 
 ## The new or changed provisional entries, in full (copied from the register)
 
