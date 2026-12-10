@@ -41,6 +41,7 @@ fn put_with_walking_atlas(t: &mut TestGame, p: PlayerId, land: ObjectId) {
 #[test]
 fn a_land_its_own_replacement_puts_onto_the_battlefield_was_played() {
     cr!("305.1", "701.18a", "614.1a");
+    interp!("land-play-replaced-by-its-own-instead-is-played");
     // Heart of Yavimaya: "If Heart of Yavimaya would enter, sacrifice a Forest instead.
     // If you do, put Heart of Yavimaya onto the battlefield."
     let (t, heart) = play_with_city("Heart of Yavimaya", &["Forest"]);
@@ -100,6 +101,7 @@ fn the_same_land_put_onto_the_battlefield_by_an_effect_wasnt_played() {
 #[test]
 fn a_land_its_own_replacement_puts_onto_the_battlefield_didnt_enter_without_being_played() {
     cr!("305.1", "305.4", "614.6");
+    interp!("land-play-replaced-by-its-own-instead-is-played");
     // Deep Gnome Terramancer: "Whenever one or more lands enter under an opponent's
     // control without being played, you may search your library for a Plains card, put
     // it onto the battlefield tapped, then shuffle." The move that puts Heart of Yavimaya
