@@ -8,6 +8,7 @@
 #                                                # (their names in today's list, after matching)
 #   SAMPLE=1 scripts/mutants.sh trigger_timing   # every mutant instead of a 1-in-N sample
 #   SAMPLE_SHARD=1 scripts/mutants.sh mana       # a different 1-in-10 sample (shard 1/10, not 0/10)
+#   SAMPLE_SHARD=1 scripts/mutants.sh multiplayer/range   # a file under a subdirectory: its stem
 #   FULL=1 scripts/mutants.sh simultaneous       # the same: a full run (every mutant, no shard)
 #   FULL=1 RESUME=1 scripts/mutants.sh simultaneous   # continue an interrupted run of the same
 #                                                # commit (same SAMPLE/FULL), skipping what it tested
@@ -87,6 +88,8 @@ for stem in "$@"; do
   find "$MS" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
   git -C "$WT" archive "$REV" | tar -C "$MS" -xmf -
   file=crates/mtg-engine/src/$stem.rs
+  # A file under a subdirectory (multiplayer/range): its outputs go under target/mutants/multiplayer/.
+  mkdir -p "$(dirname "$OUT/$stem")"
   n=$(cd "$MS" && cargo mutants --list -f "$file" | wc -l)
   k=$SAMPLE
   ((n < 60)) && k=1

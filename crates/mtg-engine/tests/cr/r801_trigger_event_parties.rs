@@ -454,3 +454,75 @@ fn a_creature_dying_causes_an_ability_to_trigger_judges_it_as_it_last_existed() 
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(P0)), (21, 24), "{}", t.dump_log());
 }
+
+#[test]
+fn a_batch_matching_different_alternatives_keeps_every_party_unless_each_names_only_its_object() {
+    cr!("801.7", "603.2c", "510.2");
+    interp!("range-combat-conditions-combined");
+    interp!("range-damage-received-events");
+    // A hand-built "Whenever one or more creatures deal combat damage to a player or are
+    // dealt combat damage, you gain 1 life." (no card in scope has a batched list of
+    // alternatives whose events can fall in one batch while one alternative names another
+    // party, and the compiler doesn't read this wording; it's assembled from the compiled
+    // "Whenever a creature deals combat damage to a player" and "Whenever a creature is
+    // dealt combat damage"). P1's Grizzly Bears and Phyrexian Walker (0/3) attack P2, who
+    // is out of P0's range; P2's Grizzly Bears block the Walker. The combat damage is one
+    // batch with an event for each alternative (the Bears dealing damage to P2, the Walker
+    // being dealt damage by P2's Bears), so it records none (`EventInfo::alternative`):
+    // since "deals combat damage to a player" names the player, every party stays part of
+    // the event, P2 and P2's Bears are out of P0's range, and it doesn't trigger
+    // (mutation-2, multiplayer/range.rs `317:35`). When only the Walker is dealt damage,
+    // the event matched "is dealt combat damage", whose source isn't part of it, and it
+    // triggers.
+    let trigger_of = |text: &str| {
+        let def = custom_card("Probe", "Enchantment", None, text);
+        match &def.faces[0].chars.abilities[0].kind {
+            // ("Is dealt damage" is one event however many sources deal it.)
+            AbilityKind::Triggered(ta) => match &ta.trigger {
+                TriggerCond::Batched { trigger, .. } => (**trigger).clone(),
+                t => t.clone(),
+            },
+            k => panic!("{k:?}"),
+        }
+    };
+    let deals = trigger_of("Whenever a creature deals combat damage to a player, you gain 1 life.");
+    let dealt = trigger_of("Whenever a creature is dealt combat damage, you gain 1 life.");
+    assert!(matches!(deals, TriggerCond::DealsDamage { .. }), "{deals:?}");
+    assert!(matches!(dealt, TriggerCond::IsDealtDamage { .. }), "{dealt:?}");
+    let mut def = custom_card(
+        "Watching Glyph",
+        "Enchantment",
+        None,
+        "Whenever one or more creatures become blocked, you gain 1 life.",
+    );
+    for a in def.faces[0].chars.abilities.iter_mut() {
+        if let AbilityKind::Triggered(ta) = &mut std::sync::Arc::make_mut(a).kind {
+            let TriggerCond::Batched { trigger, per } = &ta.trigger else {
+                panic!("{:?}", ta.trigger)
+            };
+            assert!(matches!(**trigger, TriggerCond::BecomesBlocked(_)), "{trigger:?}");
+            ta.trigger = TriggerCond::Batched {
+                trigger: Box::new(TriggerCond::AnyOf(vec![deals.clone(), dealt.clone()])),
+                per: per.clone(),
+            };
+        }
+    }
+    for (with_bears, life) in [(true, 20), (false, 21)] {
+        let mut t = ranged(5, 1);
+        t.custom(P0, def.clone(), Zone::Battlefield);
+        let walker = t.battlefield(P1, "Phyrexian Walker");
+        let blocker = bear_of(&mut t, P2);
+        let mut attackers = vec![(walker, Entity::Player(P2))];
+        if with_bears {
+            attackers.push((bear_of(&mut t, P1), Entity::Player(P2)));
+        }
+        t.set_step(P1, Step::BeginningOfCombat);
+        declare(&mut t, &attackers);
+        block(&mut t, P2, &[(blocker, walker)]);
+        go_to(&mut t, Step::CombatDamage);
+        t.resolve_all();
+        assert_eq!(t.life(P2), if with_bears { 18 } else { 20 });
+        assert_eq!(t.g.obj(t.g.current(walker)).damage, 2);
+        assert_eq!(t.life(P0), life, "{}", t.dump_log());
+    }
+}
