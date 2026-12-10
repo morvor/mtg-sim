@@ -105,15 +105,17 @@ pub fn triggered_by_batch(
             BatchPer::OtherController => i.other.map(|o| Entity::Player(g.obj(o).controller)),
             BatchPer::ObjectController => i.object.map(|o| Entity::Player(g.obj(o).controller)),
         };
-        let mut groups: Vec<Vec<EventInfo>> = Vec::new();
+        let mut groups: Vec<(Option<Entity>, Vec<EventInfo>)> = Vec::new();
         for info in infos {
-            match groups.iter().position(|x| key(&x[0]) == key(&info)) {
-                Some(i) => groups[i].push(info),
-                None => groups.push(vec![info]),
+            let k = key(&info);
+            match groups.iter().position(|(x, _)| *x == k) {
+                Some(i) => groups[i].1.push(info),
+                None => groups.push((k, vec![info])),
             }
         }
-        let mut ready: Vec<EventInfo> = Vec::new();
-        for grp in groups {
+        // Each group that triggers it, with what it's grouped by.
+        let mut ready: Vec<(Option<Entity>, EventInfo)> = Vec::new();
+        for (k, grp) in groups {
             let mut info = grp[0].clone();
             // The opponent the group is for (`that-opponent-fixed-as-it-triggers`).
             let grouped_by = match per {
@@ -154,17 +156,53 @@ pub fn triggered_by_batch(
                     continue;
                 }
             }
-            ready.push(info);
+            ready.push((k, info));
         }
-        // "One or more opponents each ...", and one that triggers only once (CR 603.7b): the
-        // first group that meets the intervening "if".
-        if per == BatchPer::AnyPlayer || d.once {
+        // One that triggers only once isn't triggered by a group outside its controller's range
+        // of influence (CR 801.7), nor used up by it: it waits for the next one, as one matched
+        // event by event does. (For the others, the batch's triggered abilities outside the range
+        // are left out together, `check_batch_triggers`.)
+        if d.once {
+            let gr: &Game = g;
+            ready.retain(|(_, info)| {
+                crate::multiplayer::range::trigger_in_range(
+                    gr,
+                    &gr.delayed_pending(&d, info.clone()),
+                )
+            });
+        }
+        // "One or more opponents each ...": once, for the first group that meets the
+        // intervening "if".
+        if per == BatchPer::AnyPlayer {
             ready.truncate(1);
+        }
+        // One that triggers only once (CR 603.7b: "If its trigger event occurs more than once
+        // simultaneously and the ability doesn't have a stated duration, the controller of the
+        // delayed triggered ability chooses which event causes the ability to trigger."): of
+        // the groups that meet its intervening "if", the one its controller chooses, as for
+        // one matched event by event (`Game::fire_once_delayed`).
+        if d.once && ready.len() > 1 {
+            let labels = ready
+                .iter()
+                .map(|(k, _)| match k {
+                    Some(Entity::Object(o)) => g.describe(*o),
+                    Some(Entity::Player(p)) => format!("{p}"),
+                    None => "event".to_string(),
+                })
+                .collect();
+            let pick = g.ask_option(
+                d.controller,
+                d.source,
+                "Choose the event that causes the delayed trigger",
+                labels,
+            );
+            let chosen = ready.swap_remove(pick.min(ready.len() - 1));
+            ready = vec![chosen];
         }
         if d.once && !ready.is_empty() {
             g.delayed_triggers.retain(|x| x.id != d.id);
         }
-        for info in ready {
+        for (_, info) in ready {
             g.trigger_order += 1;
             out.push(g.delayed_pending(&d, info));
         }

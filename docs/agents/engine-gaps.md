@@ -2252,7 +2252,98 @@ batch" limit (commit `5991957f`; tests `tests/cards/triggers_fixes_3.rs`; regist
 
 Left: an ability that starts to function or wait within the events (after the zone change that would have kept the
 appearance) doesn't have it; a batch's events use the appearance of its first zone change that kept one (both stated
-as engine limits in the register entry; no card known to show either).
+as engine limits in the register entry; no card known to show either). **Confirmed latent and listed by
+register-sweep-6, with the `reads_other_permanents` blind spots; its once-only batch choice fixed, see "Handed over by
+register-sweep-6".**
+
+### Handed over by register-sweep-6 (Dec 10)
+
+Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, not fixed", "deviation",
+"approximation", "reading", "engine limit", "conservative" and "equivalent" passage written since Dec 4 16:27 UTC
+(report: docs/agents/reports/register-sweep-6.md).
+
+- **Fixed by register-sweep-6** (`fb0f8824`; 3. in `cf60ccfd`; 4., the review's, in `e8f58a53`):
+  1. The casting.rs sample's "Not fixed" (docs/MUTATION.md): `can_play_land_now` had no caller (deleted); and an
+     activated ability's offered X wasn't narrowed by what the parts of its cost other than mana can pay: Martyr of
+     Spores ("{1}, Reveal X green cards from your hand, Sacrifice this creature: Target creature gets +X/+X until end
+     of turn.") with one green card in hand was offered X up to 6 (the objects that could pay such parts), and an X
+     it couldn't pay was refused as the cost was paid (CR 601.2h: "Partial payments are not allowed. Unpayable costs
+     can’t be paid."; 602.2b; 733.1). The greatest X offered is now the greatest at which the cost could be paid
+     (an optimistic check in `Game::activate_inner`), as for a spell's X (`default-numbers`); the default is
+     unchanged. Test `tests/cr/r602_002b_activated_ability_x_offered.rs`.
+  2. triggers-fixes-3's once-only batch: a delayed triggered ability without a stated duration about a batch of
+     simultaneous events grouped per object or player took the first group that met its intervening "if", without
+     asking, against CR 603.7b ("If its trigger event occurs more than once simultaneously and the ability doesn’t
+     have a stated duration, the controller of the delayed triggered ability chooses which event causes the ability
+     to trigger."). Its controller now chooses (`delayed_batches::triggered_by_batch`), as for one matched event by
+     event (`Game::fire_once_delayed`). Latent: the pool's 15 delayed batch abilities all have a stated duration.
+     Test `tests/cr/r603_007b_once_only_delayed_batch.rs` (a hand-built ability).
+  3. Found with 2.: such an ability was used up by a group whose event wasn't entirely within its controller's range
+     of influence (CR 801.7: "A triggered ability doesn’t trigger unless its trigger event happens entirely within
+     the range of influence of its source’s controller."), its trigger then dropped as out of range
+     (`check_batch_triggers` leaves the batch's triggers outside the range out after `triggered_by_batch` has
+     removed it): P1's creature, within P0's range, dealing damage to P2, outside it. A group outside the range is
+     now left out before one is chosen, and the ability waits for the next one, as one matched event by event does.
+     Latent, like 2. Test `tests/cr/r801_delayed_trigger_range.rs`
+     (`a_once_only_delayed_batch_ability_isnt_used_up_by_an_event_partly_outside_range`).
+  4. Found by the review with 1.: an activated ability's X was bounded only by the mana, the objects and the
+     counters on permanents (`activation_costs::x_bound`), not by what else a part that uses X pays with, so "Pay X
+     {E}" (compiled as a player's counters, which `Game::x_bound_of_parts` also counted as counters on permanents)
+     stopped below the player's energy: Chthonian Nightmare ("Pay X {E}, Sacrifice a creature, Return this
+     enchantment to its owner's hand: Return target creature card with mana value X from your graveyard to the
+     battlefield."), with ten energy, Grizzly Bears and Ulamog's Crusher in the graveyard, was bounded by the three
+     objects, so no value made the Crusher a target and the ability couldn't be activated (CR 107.3a, 602.2b; its
+     ruling of 2024-06-07: "Energy counters are a kind of counter that a player may have. They're not associated
+     with any specific permanents."). The bound now takes each part's own (`x_bound_of_parts`: the player's counters
+     of that kind, life, library, what "waterbend {X}" can tap), as for a spell's X. Reached by Chthonian Nightmare
+     and HELIOS One (verified) and Sphinx of the Revelation. Test
+     `tests/cr/r602_002b_activated_ability_x_offered.rs`
+     (`chthonian_nightmare_is_offered_x_up_to_the_energy_it_could_pay`).
+- **Registered by register-sweep-6**: whether a delayed triggered ability without a stated duration whose intervening
+  "if" is false when its event occurs is used up (CR 603.7b, 603.4): the engine keeps it waiting, event by event and
+  for a batch alike (the review of triggers-fixes-3 stated it for batches); provisional entry
+  `once-only-delayed-trigger-waits-past-a-false-intervening-if`. No card in the pool can show it (Xira, the Golden
+  Sting's is the only such ability whose event isn't the beginning of a step, and its creature dies once).
+- **Latent gaps, confirmed listed** (no card in scope shows any of them; none is small):
+  1. The casting.rs sample's review: a cost part with no limit of its own ("blight X", CR 701.68a: "To “blight N”
+     means to put N -1/-1 counters on a creature you control.") on a spell without "X can't be greater than ..."
+     keeps a practical bound, the greater of the mana available and 20, for the greatest X offered and the default
+     (`x_bound_of_parts`), where the player may choose any X (CR 107.3a). No card: Soul Immolation is the pool's
+     only spell with "blight X", and it has a cap. Not a fix so much as a policy: such a part has no greatest
+     value, so a card with one would need `default-numbers` to name its default and the decision a bound to offer
+     (the entry states the limit).
+  2. triggers-fixes-3's "Left", CR 603.10 ("using the existence of those abilities and the appearance of objects
+     immediately prior to the event"): the appearance a batch's events are looked back at with is the first one a
+     zone change of the batch kept (`triggers::appearance_before`), and an ability that starts to function or wait
+     within the events, after the move that would have kept it, doesn't have it. Latent: an ability that needs the
+     appearance and functioned before the events makes the batch's first move keep it, so a difference needs one
+     that began functioning between two moves of one batch, which by 603.10 doesn't trigger on those events at all;
+     it can show only where `check_batch_triggers` takes the abilities of every move's look-back snapshot in the
+     batch (a nearby limit of the same kind). No card known.
+  3. The look-back appearance is kept for a trigger condition that reads other permanents only when the condition
+     has one of the forms `lookback_reads::reads_other_permanents` lists (an aggregate over permanents, a comparison
+     with another object, another object's characteristic); a condition reading another permanent through any
+     other form (a filter matched against another object, say) would read it as it is after the event (CR 603.10).
+     Latent: a compile of the 32,111 cards of docs/verified-cards.tsv finds 2,533 trigger conditions that may look
+     back (printed and delayed; 801 of them keyword-defined, which count as able to), of which the lists flag Kraven
+     the Hunter's, Syr Vondam, Sunstar Exemplar's, Fight for the Throne's and Stolen Uniform's; every other one
+     reads only the event's object, the source (its zone, its chosen type, what it's attached to), the event's
+     history, or players.
+  4. The layers.rs sample's review: `key_order` breaks the ties of one object's continuous effects in a layer by
+     ability uid, from a process-wide counter (a card's own abilities get theirs as it's first compiled in the
+     process, keyword-derived ones as the keyword is first derived, `keyword_impls::derived_abilities_keyed`), so an
+     own and a derived ability of one permanent could apply in another order in another process (the determinism
+     property, docs/PROPERTIES.md). Latent: the review's compile of 32,817 cards found only ties that commute
+     (additions in layer 7c; Blade of the Oni's effects on different objects). The CR orders effects with the same
+     timestamp no further (613.7: "An effect with an earlier timestamp is applied before an effect with a later
+     timestamp."; 613.7a: a static ability's effect "has the same timestamp as the object the static ability is
+     on"), so a card whose same-object ties don't commute would also need a register entry for the order.
+- **Checked, not gaps**: `requirement-search-budget` (decided, a deviation): the combat.rs review's real case (an
+  attacker that must be blocked, or Trove of Temptation's requirement, obeyable only by the first of eighteen
+  creatures) was a plain bug within the decision, fixed by the search's bound; whether it calls for the exact method
+  is the user's call (docs/agents/finish-line-plan.md §5); its Affects line now names the requirements only the
+  search obeys. `default-numbers` (decided): the casting.rs review's corrections are plain consequences of CR
+  202.3e, 601.2e and 701.67a and of the spell's own cap (its Decision says so).
 
 ### Cleanup (dead code named by mutation reports)
 

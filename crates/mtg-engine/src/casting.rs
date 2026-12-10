@@ -568,15 +568,10 @@ impl Game {
         out
     }
 
-    pub fn can_play_land_now(&self, p: PlayerId) -> bool {
-        // CR 305.2, 505.6b: active player, main phase, empty stack, land play available.
-        // With shared team turns each player on the active team may (CR 805.4c).
-        self.land_play_available(p) && self.turn.step.is_main() && self.stack.is_empty()
-    }
-
     /// Whether `p` could play a land now but for the timing of land plays (a main phase,
-    /// the stack empty): it's their turn, they have priority and a land play left, and
-    /// nothing stops them from playing lands (CR 305.2, 305.2b).
+    /// the stack empty): it's their turn (with shared team turns, each player on the active
+    /// team's, CR 805.4c), they have priority and a land play left, and nothing stops them
+    /// from playing lands (CR 305.2, 305.2b).
     fn land_play_available(&self, p: PlayerId) -> bool {
         self.is_active_player(p)
             && self.has_priority(p)
@@ -3348,6 +3343,40 @@ impl Game {
             } else {
                 max
             };
+            // When parts of the cost other than mana use X ("Reveal X green cards from your
+            // hand", Martyr of Spores), the greatest value offered is the greatest at which
+            // the cost could be paid (an optimistic check, ruling out only values that can't
+            // work), as for a spell's X (`default-numbers`): with a greater one the cost
+            // can't be paid and the activation is reversed (CR 601.2h, 602.2b, 733.1).
+            let max = if paid_cost.parts.iter().any(cost_part_has_x) {
+                (min..=max)
+                    .rev()
+                    .find(|x| {
+                        let mut c = ctx.clone();
+                        c.x = *x as i32;
+                        c.x_defined = true;
+                        c.cost_of = Some(if act.is_mana_ability {
+                            crate::rule_statics::payment::CostOf::ManaAbility
+                        } else {
+                            crate::rule_statics::payment::CostOf::Ability
+                        });
+                        let mut cost = self.ability_total_cost_with(
+                            p,
+                            src,
+                            a,
+                            act,
+                            None,
+                            *x as u32,
+                            alt.as_ref(),
+                        );
+                        crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut cost);
+                        holds(self, *x)
+                            && self.can_pay_cost_optimistic_in(p, &cost, Some(src), &src_chars, &c)
+                    })
+                    .unwrap_or(max)
+            } else {
+                max
+            };
             x = match self.ask(
                 p,
                 Decision::ChooseX {
@@ -5298,8 +5327,14 @@ impl Game {
     /// ("blight X") takes the spell's "X can't be greater than ..." (`cap`), if it has one.
     /// Whether each value can actually be paid is checked one by one
     /// (`default_x::spell_x_feasible`); parts that describe their objects with X ("with
-    /// power X or greater") are bounded elsewhere.
-    fn x_bound_of_parts(&self, p: PlayerId, parts: &[&CostPart], cap: Option<i64>) -> i64 {
+    /// power X or greater") are bounded elsewhere. (For an activated ability's X too,
+    /// `activation_costs::x_bound`.)
+    pub(crate) fn x_bound_of_parts(
+        &self,
+        p: PlayerId,
+        parts: &[&CostPart],
+        cap: Option<i64>,
+    ) -> i64 {
         let pl = self.player(p);
         let objects =
             || (self.permanents_controlled_by(p).len() + pl.graveyard.len() + pl.hand.len()) as i64;
@@ -5314,6 +5349,11 @@ impl Game {
             .map(|part| match part {
                 CostPart::PayLife(v) if is_x(v) => pl.life.max(0) as i64,
                 CostPart::PayEnergy(v) if is_x(v) => pl.counter(counters::ENERGY) as i64,
+                // "Pay X {E}" (Chthonian Nightmare): the player's own counters of that kind,
+                // not those on permanents.
+                CostPart::PayPlayerCounters { kind, count } if is_x(count) => {
+                    pl.counter(kind) as i64
+                }
                 CostPart::Mill(v) if is_x(v) => pl.library.len() as i64,
                 CostPart::Discard { count, .. }
                 | CostPart::Exile { count, .. }
@@ -5331,7 +5371,6 @@ impl Game {
                 | CostPart::RemoveCountersFromAmong { count, .. }
                 | CostPart::RemoveCountersFromOne { count, .. }
                 | CostPart::AddCounters { count, .. }
-                | CostPart::PayPlayerCounters { count, .. }
                     if is_x(count) =>
                 {
                     counters().max(objects())

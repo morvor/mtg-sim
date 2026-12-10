@@ -555,7 +555,8 @@ pub fn add_own_cost_changes(
 /// The greatest value of X a player could announce for the ability `act` (CR 107.3a):
 /// the mana they could make, or, for an X among its other cost parts ("Remove X +1/+1
 /// counters from among creatures you control", "Exile X cards from your graveyard",
-/// "Sacrifice X artifacts"), how many counters and objects there are to pay it with.
+/// "Sacrifice X artifacts"), how many counters and objects there are to pay it with, or
+/// what else such a part could be paid with ("Pay X {E}": the player's energy).
 pub fn x_bound(g: &Game, p: PlayerId, act: &ActivatedAbility) -> i64 {
     let mana = g.max_mana_available(p) as i64;
     if !act.cost.parts.iter().any(crate::casting::cost_part_has_x) {
@@ -584,5 +585,13 @@ pub fn x_bound(g: &Game, p: PlayerId, act: &ActivatedAbility) -> i64 {
         _ => false,
     });
     let described = if describes { 20 } else { 0 };
-    mana.max(objects as i64 + counters as i64).max(described)
+    // What each part could be paid with, as for a spell's X: the life ("Pay X life"), the
+    // player's own counters ("Pay X {E}", Chthonian Nightmare), the library ("Mill X"), the
+    // mana and the untapped artifacts and creatures ("waterbend {X}", CR 701.67a), which
+    // the objects and the counters on permanents don't bound (`Game::x_bound_of_parts`).
+    let parts: Vec<&CostPart> = act.cost.parts.iter().collect();
+    let by_part = g.x_bound_of_parts(p, &parts, None);
+    mana.max(objects as i64 + counters as i64)
+        .max(described)
+        .max(by_part)
 }
