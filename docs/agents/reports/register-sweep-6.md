@@ -341,13 +341,15 @@ Every row's note was read; each row's item is above, and no passage is only in a
 not fixed: one object's ties go by ability uid" (counted above), register-sweep-5's (its own summary),
 triggers-fixes-3's, the casting.rs row's "Not fixed: dead can_play_land_now; an activated ability offers X beyond
 what its non-mana parts can pay" and "an uncapped part with no limit of its own keeps the practical bound" (Part 1,
-item 1), and the combat.rs row's
-"requirement-search-budget (decided deviation) updated, its revisit (an exact method) flagged for the user" (Part 1, item
-3) → as their sections (no tag of their own).
+item 1), and the combat.rs row's "requirement-search-budget (decided deviation) updated, its revisit (an exact
+method) flagged for the user" (Part 1, item 3) → as their sections (no tag of their own).
 
 ### The range.rs sample
 
-PLACEHOLDER-RANGE
+Not landed when this item finished: `origin/claude/mtg-rules-engine-lkr27h` was still at this item's base
+(`dbd6066d`) when fetched before the report was written and again before returning (Dec 10, 07:05 UTC and later,
+see Checks), so there was nothing to merge, and its passages (docs/MUTATION.md's "multiplayer/range.rs (fresh
+sample)", its mutation-2 bullet and yield row) are left to the next sweep.
 
 ## Summary
 
@@ -389,7 +391,8 @@ changes only the range a ChooseX decision offers for an ability whose cost uses 
 what can be paid are as before).
 
 **Judgment calls this item made**: fixing the ability's offered X as a plain consequence of 601.2h with 602.2b (an X
-that can't be paid can't be announced to any effect) rather than registering it, and calling it small; calling the
+whose cost can't be paid leads only to the activation being reversed, 733.1) rather than registering it, and calling
+it small; calling the
 once-only group choice a plain bug (603.7b's second sentence) and fixing it although no card reaches it; registering
 the waiting of a once-only delayed ability past a false intervening "if" as a reading (provisional), not a plain bug,
 because 603.7b's "the next time its trigger event occurs" and its "will trigger only once" point different ways for
@@ -440,7 +443,9 @@ Dec 10, in this worktree (branch wip/register-sweep-6, based on `dbd6066d`):
   unchanged (a card's sweep outcome is whether it was cast and its failures, both as carried over).
 - `cargo fmt --all -- --check`: clean; `cargo build --workspace --all-targets`: no warnings (the scratch probe
   removed).
-- PLACEHOLDER-TESTS
+- `cargo test --workspace` on the final code: 34,613 tests passed, 0 failed (6 ignored, as before; mtg-engine: cards
+  6,906, cr 3,383 with the four new ones, rulings 22,067, keywords 1,685, actions 261, properties 26; mtg-api,
+  mtg-data with the register's and the discrepancy log's checks, mtg-sim, mtg-tools), in 7 minutes.
 
 ## The new or changed provisional entries, in full (copied from the register)
 
