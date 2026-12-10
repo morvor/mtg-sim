@@ -1633,6 +1633,14 @@ impl Game {
             },
             source: None,
         });
+        // A land whose own replacement puts it onto the battlefield in place of the move
+        // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
+        // battlefield.") was still played (CR 305.1, 701.18a): follow the card to the
+        // permanent it became.
+        let new = new.or_else(|| {
+            let n = self.current(card);
+            (n != card && self.is_in_zone(n, Zone::Battlefield)).then_some(n)
+        });
         if let Some(n) = new {
             // CR 400.7i: grants to lands played this way apply to the new permanent.
             crate::zones::land_played(self, p, card, n);
