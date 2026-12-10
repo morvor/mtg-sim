@@ -69,6 +69,85 @@ cargo run --release -p mtg-sim -- --every-card --from 6437 --count 1 --game 0 --
 
 ## Latest full sweep
 
+The final sweep (item verified-refresh-final, Dec 10), engine at d03c61d, pool of 32,675
+cards, 3 threads, four chunks, nothing else running on the 4-core machine:
+
+| Chunk | Cards | Games | Time | Cast or played | Abilities used | Fully exercised | Failed games |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `--from 0` | 8,500 | 17,000 | 44.9 min | 8,426 / 8,457 | 7,252 / 7,605 | 8,140 | 2 (slow) |
+| `--from 8500` | 8,500 | 17,000 | 45.4 min | 8,414 / 8,436 | 7,471 / 7,858 | 8,118 | 0 |
+| `--from 17000` | 8,500 | 17,000 | 44.7 min | 8,412 / 8,431 | 7,294 / 7,677 | 8,130 | 0 |
+| `--from 25500` | 7,175 | 14,350 | 41.1 min | 7,082 / 7,101 | 6,406 / 6,710 | 6,884 | 0 |
+| **All** | **32,675** | **65,350** | **176 min** | **32,334 / 32,425 (99.7%)** | **28,423 / 29,850 (95.2%)** | **31,272 (95.7%)** | **2** |
+
+Game kinds: 32,081 standard, 344 commander, 110 planechase, 69 archenemy, 30 vanguard,
+22 attractions, 18 conspiracy, 1 dungeon. No panic, hang or rules-check violation. The two
+failed games are Charismatic Conqueror's own (card 4509, both stopped as slow on turn 10):
+the growing loop described below (register `growing-loops-run-to-the-limit`; loops are
+post-finish work, decision D4).
+
+Not used, by likely reason (all chunks): 958 triggered abilities never triggered, 339
+activated abilities never activatable, 62 cards never legal to cast, 56 and 40 abilities on
+another face never triggered or activatable, 27 activated abilities offered but never
+activated, 18 cards with no mana cost, 7 lands "chosen, but never completed", 5 abilities
+activated but never resolved, 2 + 2 spells offered or chosen but never cast, 1 trigger never
+resolved.
+
+**What it found: a land its own replacement puts onto the battlefield was never announced as
+played.** The 7 lands "chosen, but never completed" were Heart of Yavimaya, Lotus Vale,
+Scorched Ruins, Balduvian Trading Post, Kjeldoran Outpost, Lake of the Dead and Soldevi
+Excavations ("If this land would enter, sacrifice ... instead. If you do, put this land onto
+the battlefield."). The replays show them played and on the battlefield, but
+`perform_land_play` announced a land play (`LandPlayed`, the CR 400.7i grants) only when the
+land's own move went through, so "when you play a land" abilities (City of Traitors, Horn of
+Greed, Fastbond) missed them and Deep Gnome Terramancer's "enter ... without being played"
+saw them. Fixed (e536192, with the two reviews' e98d971 and 87fd708: the zone change has the
+land-play cause, and the permanent is the one the card's own move made, even when Land
+Equilibrium sacrifices it at once); registered provisional as
+`land-play-replaced-by-its-own-instead-is-played`; tests in
+`tests/cr/r305_001_land_play_replaced.rs`. The first review found a second, older bug on the
+same path: a land card exiled face down (Praetor's Grasp, hideaway, Kheru Mind-Eater) was
+played still face down, so its own replacement effects didn't apply as it entered (Azorius
+Guildgate entered untapped); CR 406.3a turns it face up first (15c4f4a,
+`tests/cr/r406_003a_face_down_land_played.rs`). The 126 cards the fix touches (the "instead"
+lands, every card that cares about a land being played, the cards that exile cards face down
+for play) were re-swept at 87fd708 (`--names`, 252 games, 54 s): all 123 castable ones cast
+or played, no failure. The seat-symmetry property then found a second bug (docs/PROPERTIES.md:
+a choice of objects that must go together, such as Jötun Grunt's "two cards from a single
+graveyard", answered without the relationship, was completed in the engine's seat-dependent
+order; fixed in 749c39f and 1fe71c3). The final re-sweep, at 1fe71c3, covers those 126 cards
+and the 463 more whose text has such a relationship ("from a single graveyard", "different
+names", "total mana value", "that share a ..."): 589 cards, 1,178 games in 215 s, 583 of 584
+castable cards cast or played, abilities used 699 / 732, no failure. Its results replace the
+full sweep's in the tier file.
+
+Tiers (of 32,111 cards), before → after (the tier file regenerated from this sweep and the
+re-sweep, structure logs and every coverage report from 1fe71c3): verified 19,909 → 19,913 (62.0%); round-trip 8,871 →
+8,867; compiled 3,296 → 3,296; unsupported 35 → 35. In: Heart of Yavimaya, Kjeldoran
+Outpost, Lake of the Dead, Lotus Vale (the fix) and Vraan, Executioner Thane (its structure
+is now exercised). Out: Terminal Criticism ("Destroy target creature or planeswalker that's
+blue or red"): both its games had two mono-black decks, so it never had a target (replayed);
+the fuzz-cast check moves both ways between sweeps, as before.
+
+**Random-deck fuzz** (`--random-decks`, at 87fd708, the land-play fix): 10,002 games (3,334 each at
+`--seed 11`, `12` and `13`, three processes, 31 min; 1.7–1.8 games a second a process;
+average 27.1–27.4 turns; 23 draws), no panic, hang or rules-check violation. One slow game,
+stopped at the 60-second limit on turn 41 (`mtg-sim --seed 13 --only 3090 --players 2
+--random-decks --max-turns 100 --log`): three Horns of Gondor ("{3}, {T}: Create X 1/1 white
+Human Soldier creature tokens, where X is the number of Humans you control"), activated once a
+turn, double the Humans every turn (15, 30, 55, 110 … 1,738 tokens made on turn 41), a game
+state that legitimately grows, like the Phoenix Fleet Airship game of finish-line-review-1's
+10,202 games (docs/agents/reports/finish-line-review-1.md). Run again on the final code
+(1fe71c3, after the seat-symmetry fix): 10,002 games (3,334 each at `--seed 21`, `22` and `23`,
+28–32 min; average 26.9–27.2 turns; 33 draws), no panic, hang or rules-check violation, one
+slow game stopped on turn 86 (`mtg-sim --seed 21 --only 998 --players 2 --random-decks
+--max-turns 100 --log`): Ensnaring Bridge holds off the attacks while Scute Swarm ("Landfall
+— ... If you control six or more lands, create a token that's a copy of Scute Swarm
+instead") copies itself on every land, so the Swarms double with each land, another board
+that legitimately grows. These are the first random-deck results this document records.
+
+### The sweep at fb94ed0
+
 At commit fb94ed0 (pool of 29,534 cards), 2 threads on a 4-CPU machine shared with
 another build, in eight chunks of 4,000 cards (`--from N --count 4000`, the last one
 1,534):
@@ -267,6 +346,12 @@ removed during cleanup; the check now asks the engine, `kw::keeps_damage_in_clea
 
 Each with a regression test in `crates/mtg-engine/tests`:
 
+- **A land its own replacement puts onto the battlefield wasn't played** (Heart of Yavimaya,
+  Lotus Vale and five more "If this land would enter, sacrifice ... instead" lands; final
+  sweep, Dec 10): the land play is announced for the permanent the card's own move made,
+  with the land-play cause (`cr/r305_001_land_play_replaced.rs`); and, found by its review,
+  a land card exiled face down is turned face up before it's played (CR 406.3a,
+  `cr/r406_003a_face_down_land_played.rs`).
 - **Stale characteristics after events** (Brightspear Zealot: "+2/+0 as long as you've
   cast two or more spells this turn" didn't apply until something else changed):
   characteristics are recomputed after every batch of events

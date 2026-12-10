@@ -51,6 +51,18 @@ holds, the sweep and the random-deck fuzz report no panic, hang or violation, an
 finish-line criteria table (docs/agents/finish-line-plan.md §1.2) has a "final" column filled
 in from these runs.
 
+## Result (Dec 10)
+
+Done. Full sweep at d03c61d (32,675 cards, 65,350 games; failures: only Charismatic
+Conqueror's 2 slow games); three engine bugs fixed with reviewed regression tests (a land
+its own replacement puts onto the battlefield wasn't played; a face-down exiled land was
+played face down; a choice that must go together was completed in seat order), two new
+provisional register entries (`land-play-replaced-by-its-own-instead-is-played`,
+`together-choice-completed-by-the-player`); the 589 cards the fixes touch re-swept at
+1fe71c3; tier file and the five reports from 1fe71c3; every property holds (seat after the
+fix); 20,004 random-deck games clean. Write-ups: docs/EVERY_CARD.md ("Latest full sweep"),
+docs/PROPERTIES.md ("Final runs"), the "Final (Dec 10)" column of finish-line-plan §1.2.
+
 ## Remaining (found by this item's review, Dec 10; older engine issues, not fixed here)
 
 - **Land Equilibrium's sacrifice can come too early.** Riders that run after a replacement
@@ -67,6 +79,12 @@ in from these runs.
 - **Cost of a face-down land:** a land's play cost is computed while the card is still face
   down, though CR 406.3a turns it face up before it's announced. Only Glade of the Pump Spells
   (legal in no format) has such a cost.
+- **Together choices** (from the review of 749c39f): completing a group stops if the search
+  runs out of its 10,000-step budget, which no real card reaches (only Fabrication Foundry's
+  exact total could, with 20 or more artifacts); a Default answer to the first question still
+  takes candidates in the caller's order (the property agent never answers Default there);
+  targets that must go together are still filled in by the engine in APNAP order rather than
+  re-asked (listed as an alternative in `together-choice-completed-by-the-player`).
 - **For the user** (register `land-play-replaced-by-its-own-instead-is-played`, provisional,
   "Not decided here"): a land played that its own replacement puts into the graveyard counts
   as the turn's land play but announces no land play (no "plays a land" trigger), while a land

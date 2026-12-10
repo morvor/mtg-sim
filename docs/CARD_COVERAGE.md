@@ -45,7 +45,7 @@ Checks failed by compiled cards (a card can fail several):
 The tier file's every-card results come from these sweeps (a carried-over result is from a sweep of the code as it was then):
 
 - 32675 cards, every-card report target/every-card.tsv written 2026-12-10
-- 126 cards, every-card report target/every-card-partial.tsv written 2026-12-10 (a partial sweep, merged over the carried-over results; verified-refresh-final's re-sweep of the land-play fix at 87fd708, the full sweep at d03c61d)
+- 589 cards, every-card report target/every-card-partial2.tsv written 2026-12-10 (a partial sweep, merged over the carried-over results; verified-refresh-final's re-sweep at 1fe71c3 of the 589 cards its two fixes touch, the full sweep at d03c61d)
 
 ## Regenerating
 

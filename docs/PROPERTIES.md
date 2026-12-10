@@ -417,6 +417,45 @@ Not bugs in the rules, but found and handled by the properties:
 
 ## Results
 
+### Final runs (verified-refresh-final, Dec 10)
+
+Release build, 4-core machine, nothing else running, `--jobs 3`. Properties 1–4 at
+`--seed 10 --games 2000` (games cycle through 2, 2, 3 and 4 players with new random 60-card
+decks, up to 40 turns or 4,000 decisions). The first seat run, at 87fd708, found two
+violations (games 1 and 1884: Jötun Grunt's and Night Soil's "two cards from a single
+graveyard", see "Bugs found"); after the fix (749c39f, reviewed in 1fe71c3) seat was run again
+on the final code. Snapshot, rollback and determinism ran at 87fd708, before that fix (which
+changes only how an answer without the relationship is completed; the review checked
+snapshot and determinism on 15 games and rollback on 10 of the fixed code, all held); replay
+ran on the final code, 1fe71c3.
+
+| Property | Commit | Games | Held | Decisions | Violations | Time (CPU) |
+|---|---|---|---|---|---|---|
+| seat | 87fd708 | 2,000 | 1,998 | 4,543,930 | 2 (games 1, 1884: fixed) | 3,645 s |
+| seat | 1fe71c3 | 2,000 | 2,000 | 4,548,561 | 0 | 3,647 s |
+| snapshot | 87fd708 | 2,000 | 2,000 | 4,612,787 | 0 | 5,066 s |
+| rollback | 87fd708 | 2,000 | 2,000 | 2,422,342 (120,345 reversed actions checked) | 0 | 3,449 s |
+| determinism | 87fd708 | 2,000 | 2,000 | 4,612,787 | 0 | 6,683 s |
+| replay | 1fe71c3 | 2,000 | 1,988 + 12 slow | 1,500,287 requests | 0 | 18,517 s |
+
+The replay run stopped twelve games at the two-minute limit (games 257, 297, 480, 620, 626, 1012, 1098, 1207, 1501, 1649, 1702, 1932), as earlier runs did: replays answer every request through JSON with whole observations, and the random answerer piles up effects. Checked again one by one with a longer limit (`--only G --slow 600`, which stops a game at 30 minutes), eight held (4,001 to 4,004 requests, 9 to 26 minutes each) and four were still going at 30 minutes (297, 620, 1012, 1207): slow games, not differences. So 1,996 of 2,000 replays held and none differed.
+
+Properties 5–8, at 87fd708 (`--jobs 3`):
+
+| Property | Scope | Compared | Violations | Time (wall) |
+|---|---|---|---|---|
+| copies | all 32,675 cards of the pool | 182,437 copies (718 not made in the fixture) | 0 | 100 s |
+| copies-dynamic | all 32,675 cards (`--stride 1`): 25,215 permanents | 79,934 steps | 0 | 134 s |
+| hidden | 400 games (`--seed 2`) | 85,939 decisions, 12,427,956 objects changed in the copies | 0 | 190 s |
+| payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
+| damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
+
+The six properties of property-tests-3 (legal-action exactness, layer order-independence,
+ability copies, multiplayer kinds) don't exist (the item is parked by the user), so they
+weren't run.
+
+### Earlier runs
+
 Latest runs (release build, 4-core machine), `--seed 10 --games 2000`: games cycle through
 2, 2, 3 and 4 players with new random 60-card decks, up to 40 turns or 4,000 decisions.
 
@@ -454,7 +493,7 @@ After merging the card-tier work (sessions and `mtg-sim` decks now default to ve
 cards; the property games keep using every fully supported card), 100 more games of each
 property (`--seed 20`) held.
 
-### Properties 5–8
+### Earlier runs of properties 5–8
 
 Latest runs (release build, 4-core machine, `--jobs 3`):
 
