@@ -158,6 +158,19 @@ pub fn triggered_by_batch(
             }
             ready.push((k, info));
         }
+        // One that triggers only once isn't triggered by a group outside its controller's range
+        // of influence (CR 801.7), nor used up by it: it waits for the next one, as one matched
+        // event by event does. (For the others, the batch's triggered abilities outside the range
+        // are left out together, `check_batch_triggers`.)
+        if d.once {
+            let gr: &Game = g;
+            ready.retain(|(_, info)| {
+                crate::multiplayer::range::trigger_in_range(
+                    gr,
+                    &gr.delayed_pending(&d, info.clone()),
+                )
+            });
+        }
         // "One or more opponents each ...": once, for the first group that meets the
         // intervening "if".
         if per == BatchPer::AnyPlayer {
