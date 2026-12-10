@@ -1638,22 +1638,31 @@ impl Game {
         });
         // A land whose own replacement puts it onto the battlefield in place of the move
         // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
-        // battlefield.") was still played (CR 305.1, 701.18a): follow the card to the
-        // permanent it became. The move that put it there is the land play as modified
-        // (CR 614.6), so it entered by being played, not "without being played".
+        // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is
+        // the one the card's move onto the battlefield made, even if it has left again
+        // since (Land Equilibrium's "then sacrifices a land of their choice"), as for a
+        // land entering by its own move. That move is the land play as modified (CR
+        // 614.6), so it entered by being played, not "without being played". (It's the
+        // last instruction of the replacement's effect: its event is still waiting to be
+        // checked for triggers.)
         let new = new.or_else(|| {
-            let n = self.current(card);
-            if n == card || !self.is_in_zone(n, Zone::Battlefield) {
-                return None;
-            }
+            let mut entered = None;
             for e in self.events.iter_mut() {
-                if let Event::ZoneChange { new, cause, .. } = e {
-                    if *new == n {
+                if let Event::ZoneChange {
+                    old,
+                    new,
+                    to: Zone::Battlefield,
+                    cause,
+                    ..
+                } = e
+                {
+                    if *old == card {
                         *cause = MoveCause::PlayLand;
+                        entered = Some(*new);
                     }
                 }
             }
-            Some(n)
+            entered
         });
         if let Some(n) = new {
             // CR 400.7i: grants to lands played this way apply to the new permanent.

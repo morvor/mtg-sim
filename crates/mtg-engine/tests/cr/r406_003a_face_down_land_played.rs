@@ -1,11 +1,12 @@
 //! CR 406.3a: "A card exiled face down has no characteristics, but the spell or ability
 //! that exiled it may allow it to be played from exile. Unless that card is being cast
 //! face down (see rule 708.4), the card is turned face up just before the player announces
-//! that they are playing the card." A land card exiled face down and played enters as the
-//! land it is: its own replacement effects apply (CR 614.12). Found reviewing the land-play
-//! fix of verified-refresh-final: a land Praetor's Grasp exiled was still face down as it
-//! was played, so Azorius Guildgate entered untapped and Heart of Yavimaya without its
-//! Forest.
+//! that they are playing the card (see rule 601.2)." A land card exiled face down and
+//! played enters as the land it is: its own replacement effects apply (CR 614.12). (A land
+//! play is never a face-down cast: casting Zoetic Cavern face down with morph isn't playing
+//! it as a land.) Found reviewing the land-play fix of verified-refresh-final: a land
+//! Praetor's Grasp exiled was still face down as it was played, so Azorius Guildgate
+//! entered untapped and Heart of Yavimaya without its Forest.
 
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
