@@ -1592,6 +1592,9 @@ impl Game {
         card: ObjectId,
         permission: Option<&crate::permissions::CastPermission>,
     ) {
+        // CR 406.3a: a card exiled face down is turned face up just before it's played, so it
+        // enters as the land it is, its own replacement effects applying (CR 614.12).
+        crate::facedown::turn_exiled_face_up(self, card);
         let o = self.obj(card);
         // CR 712.12: a modal double-faced card whose faces are both lands is played with
         // the face its player chooses.
