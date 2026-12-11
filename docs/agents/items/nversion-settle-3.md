@@ -36,3 +36,13 @@ loops not compared 2,222 -> 920, 0 unexplained. (b, c, d): 0 unexplained. Two en
 state triggers ignored their intervening "if" (603.4: the Urza's-block enchantments retriggered forever) and
 bestowed Auras were unattached a check early (702.103f). No reference bug. Report:
 docs/agents/reports/nversion-settle-3.md.
+
+STATUS (review, Dec 11): reviewed; NOT landed — a reference bug is outstanding (reading 33, bestow:
+by CR 701.3d and 702.103f's first sentence a bestowed Aura ceases to be bestowed as its creature
+leaves, not in the next check), routed to the clean-room agent; land once it's fixed and (a) is
+re-run. The review reverted the implementer's bestow change (it made the engine agree with that
+bug) and refined the timing, fixed one more engine bug ("only once each turn" didn't cap
+additional triggers; register `once-each-turn-caps-additional-triggers`, provisional) and three
+test errors. Corpora with the review's binaries: (a) 45,880 loops, 1 disagreement (the reference
+bug); (b, c) 2,261 loops, all agree; (d) 47, all agree. Report: "Review" in
+docs/agents/reports/nversion-settle-3.md.
