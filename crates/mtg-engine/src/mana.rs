@@ -118,10 +118,12 @@ pub enum ManaSymbol {
 }
 
 /// The greatest value of X a player may announce for a spell or an activated ability
-/// (CR 107.3a, 601.2b): no game has the mana or anything else to pay more (the engine
-/// counts {∞} as this much). A greater announcement can't be completed and is reversed
-/// (CR 733.1); register entry `x-announced-beyond-a-million-is-unpayable`.
-pub const MAX_X: i64 = 1_000_000;
+/// (CR 107.3a, 601.2b): the engine's ceiling for a number a player chooses
+/// (`choices::MAX_CHOSEN_NUMBER`, register entry `unbounded-number-ceiling`), which is
+/// also the mana value it gives {∞}. A greater announcement is treated as one that can't
+/// be paid: the casting or activation is reversed (CR 601.2h, 733.1; register entry
+/// `x-announced-beyond-a-million-is-unpayable`).
+pub const MAX_X: i64 = crate::choices::MAX_CHOSEN_NUMBER as i64;
 
 impl ManaSymbol {
     /// Contribution to mana value (CR 202.3), with X counted as `x`.
@@ -131,7 +133,7 @@ impl ManaSymbol {
             ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => x,
             ManaSymbol::TwoHybrid(_) => 2,
             ManaSymbol::Half(_) => 0,
-            ManaSymbol::Infinity => 1_000_000,
+            ManaSymbol::Infinity => MAX_X as u32,
             _ => 1,
         }
     }

@@ -58,8 +58,13 @@ impl ChoiceSource {
     }
 }
 
+/// A seeded generator's draws are its own (`next_u32`, `fill_bytes` included), so that an
+/// agent with a seed plays the game it played before its choices could come from bytes.
 impl RngCore for ChoiceSource {
     fn next_u32(&mut self) -> u32 {
+        if let ChoiceSource::Rng(r) = self {
+            return r.next_u32();
+        }
         (self.next_u64() >> 32) as u32
     }
 
@@ -80,12 +85,18 @@ impl RngCore for ChoiceSource {
     }
 
     fn fill_bytes(&mut self, dest: &mut [u8]) {
+        if let ChoiceSource::Rng(r) = self {
+            return r.fill_bytes(dest);
+        }
         for d in dest {
             *d = (self.next_u64() >> 56) as u8;
         }
     }
 
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
+        if let ChoiceSource::Rng(r) = self {
+            return r.try_fill_bytes(dest);
+        }
         self.fill_bytes(dest);
         Ok(())
     }
@@ -102,17 +113,34 @@ fn index(rng: &mut dyn RngCore, len: usize) -> usize {
     }
 }
 
-/// A number near the edges of `min..=max`.
+/// A number near the edges of `min..=max`, or one that cut to 32 bits would be in it.
 fn number(rng: &mut dyn RngCore, min: i64, max: i64) -> i64 {
-    match rng.gen_range(0..7) {
+    match rng.gen_range(0..8) {
         0 => min.saturating_sub(1),
         1 => max.saturating_add(1),
         2 => i64::MIN,
         3 => i64::MAX,
         4 => -1,
         5 => min,
+        6 => (1 << 32) + max.clamp(0, 3),
         _ => rng.gen_range(-3..=max.clamp(-3, 1000).saturating_add(3)),
     }
+}
+
+/// `len` numbers that add up to `total` only by passing the largest 64-bit number and
+/// wrapping around (`[2⁶³−1, 2⁶³−1, total + 2, 0, ...]`), or with fewer than three, that
+/// would pass it (`[2⁶³−1, total]`).
+fn overflowing(len: usize, total: i64) -> Vec<i64> {
+    let mut v = vec![0i64; len];
+    if len >= 3 {
+        v[0] = i64::MAX;
+        v[1] = i64::MAX;
+        v[2] = total.saturating_add(2);
+    } else if len == 2 {
+        v[0] = i64::MAX;
+        v[1] = total.max(1);
+    }
+    v
 }
 
 /// Some object: one the game has (in any zone, or gone), or one it never had.
@@ -217,8 +245,9 @@ fn any_action(rng: &mut dyn RngCore, g: &Game) -> Action {
 }
 
 /// A malformed answer to `d`: half the time a near miss (the right kind of answer, out of
-/// range, with too many or too few choices, a duplicate, or something that isn't an
-/// option), otherwise an answer of any kind (the engine's default included).
+/// range, with too many or too few choices, a duplicate, something that isn't an option,
+/// numbers that add up only by overflowing), otherwise an answer of any kind (the engine's
+/// default included).
 pub fn malformed(rng: &mut dyn RngCore, g: &Game, d: &Decision) -> Answer {
     if rng.gen_bool(0.5) {
         return any_answer(rng, g);
@@ -261,6 +290,12 @@ pub fn malformed(rng: &mut dyn RngCore, g: &Game, d: &Decision) -> Answer {
         | Decision::ChooseEntities { candidates, .. } => {
             Answer::Entities(mutate(rng, candidates.clone(), |r| entity(r, g)))
         }
+        Decision::Divide {
+            recipients, total, ..
+        } if rng.gen_ratio(1, 4) => Answer::Numbers(overflowing(recipients.len(), *total as i64)),
+        Decision::AssignCombatDamage {
+            recipients, amount, ..
+        } if rng.gen_ratio(1, 4) => Answer::Numbers(overflowing(recipients.len(), *amount as i64)),
         Decision::Divide {
             recipients, total, ..
         } => {

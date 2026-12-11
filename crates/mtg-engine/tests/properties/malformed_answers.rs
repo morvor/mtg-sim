@@ -33,9 +33,17 @@ fn malformed_answers_are_recorded_and_the_game_goes_on() {
     let mut run = build(&s, 0, Recording::default());
     run.finish();
     let lines = run.lines();
-    // Answers of the wrong kind or with things that aren't options were given (and
-    // replaced by the engine's defaults: the game went on to its end).
-    assert!(lines.iter().any(|l| l.ends_with("=> Default")), "{lines:?}");
+    // Answers of the wrong kind were given to priority decisions (the recorder keeps what
+    // the agent answered), and replaced by the engine's default: the game went on to its
+    // end. (A transcript writes an action as one of these words.)
+    let action = ["pass", "concede", "land ", "cast ", "activate ", "special "];
+    let wrong_kind = lines
+        .iter()
+        .filter(|l| l.contains(": priority ["))
+        .filter_map(|l| l.rsplit(" => ").next())
+        .filter(|a| !action.iter().any(|k| a.starts_with(k)))
+        .count();
+    assert!(wrong_kind >= 5, "{wrong_kind} wrong answers to priority: {lines:#?}");
     assert!(run.game.result.is_some());
 }
 
@@ -53,6 +61,37 @@ fn choices_from_bytes_become_the_engines_defaults_when_the_bytes_run_out() {
     assert!(tail.iter().all(|l| l.ends_with("=> Default")), "{tail:#?}");
     // The same bytes, the same game.
     determinism(&s).unwrap();
+}
+
+/// A seeded agent's choices are its generator's own draws, whatever it draws (32- or
+/// 64-bit numbers, bytes, a shuffle, a range of `u32`): a seed plays the game it played
+/// before choices could come from bytes, so the seeds and repro commands of earlier
+/// reports still play their games. (Until the review of coverage-fuzz-1 a 32-bit draw
+/// took the top half of a 64-bit one, so every shuffle and `u32` range drew differently.)
+#[test]
+fn a_seeded_choice_source_draws_what_its_generator_draws() {
+    use rand::seq::SliceRandom;
+    use rand::{Rng, RngCore, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+    for seed in [0u64, 1, 42] {
+        let mut a = ChaCha8Rng::seed_from_u64(seed);
+        let mut b = ChoiceSource::Rng(ChaCha8Rng::seed_from_u64(seed));
+        for i in 0..50 {
+            assert_eq!(a.next_u32(), b.next_u32(), "seed {seed}, round {i}");
+            assert_eq!(a.next_u64(), b.next_u64(), "seed {seed}, round {i}");
+            let (mut x, mut y) = ([0u8; 7], [0u8; 7]);
+            a.fill_bytes(&mut x);
+            b.fill_bytes(&mut y);
+            assert_eq!(x, y, "seed {seed}, round {i}");
+            let mut v: Vec<u32> = (0..10).collect();
+            let mut w = v.clone();
+            v.shuffle(&mut a);
+            w.shuffle(&mut b);
+            assert_eq!(v, w, "seed {seed}, round {i}");
+            assert_eq!(a.gen_range(0..17u32), b.gen_range(0..17u32));
+            assert_eq!(a.gen_bool(0.3), b.gen_bool(0.3));
+        }
+    }
 }
 
 #[test]
@@ -153,4 +192,156 @@ fn answers_naming_objects_or_players_that_dont_exist_become_the_default() {
         g.run();
         assert!(g.result.is_some());
     }
+}
+
+/// Every priority action naming an object the game has (live or not, in any zone: a
+/// library, a hand, the battlefield, the stack, a graveyard, exile, the command zone, or an
+/// object that has since moved), with any way of casting and any ability uid, is taken or
+/// refused (`Game::perform_action`), never a panic; one naming an object the game never had
+/// is refused, for callers that don't go through `Game::ask`. (The fuzz target's malformed
+/// actions cast only the normal way.)
+#[test]
+fn priority_actions_naming_any_object_are_taken_or_refused() {
+    use mtg_engine::decision::SpecialAction;
+    use mtg_engine::keywords::KeywordKind;
+    use mtg_engine::object::CastMethod;
+    use mtg_engine::testing::*;
+    use mtg_engine::turn::Step;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 3);
+    t.lands(P0, "Island", 2);
+    t.lands(P0, "Forest", 2);
+    for name in [
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Prodigal Pyromancer",
+        "Helix Pinnacle",
+        "Mishra's Factory",
+        "Lotus Petal",
+        "Kiki-Jiki, Mirror Breaker",
+    ] {
+        t.battlefield(P0, name);
+    }
+    for name in ["Jace, the Mind Sculptor", "Grizzly Bears"] {
+        t.battlefield(P1, name);
+    }
+    for name in [
+        "Fire // Ice",
+        "Bonecrusher Giant // Stomp",
+        "Rift Bolt",
+        "Saw It Coming",
+        "Valakut Awakening // Valakut Stoneforge",
+        "Highway Robbery",
+        "Ancestral Vision",
+        "Forest",
+        "Dryad Arbor",
+        "Delver of Secrets // Insectile Aberration",
+        "Brazen Borrower // Petty Theft",
+    ] {
+        t.hand(P0, name);
+    }
+    for name in ["Think Twice", "Unearth", "Akroma, Angel of Fury"] {
+        t.graveyard(P0, name);
+    }
+    t.exile(P0, "Lightning Bolt");
+    t.command(P0, "Lurrus of the Dream-Den");
+    // A spell on the stack (its card's object in the hand is gone).
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    assert_eq!(t.stack_len(), 1);
+    t.g.recompute();
+
+    let n = t.g.objects.len() as u32;
+    let methods = [
+        CastMethod::Normal,
+        CastMethod::Free,
+        CastMethod::Keyword(KeywordKind::Flashback),
+        CastMethod::Keyword(KeywordKind::Foretell),
+        CastMethod::FaceDown(KeywordKind::Morph),
+        CastMethod::Alternative(0),
+        CastMethod::Alternative(u64::MAX),
+        CastMethod::Half(0),
+        CastMethod::Half(1),
+        CastMethod::Half(2),
+        CastMethod::Half(u8::MAX),
+    ];
+    let actions_naming = |g: &mtg_engine::Game, o: ObjectId| -> Vec<Action> {
+        let mut uids: Vec<u64> = vec![0, u64::MAX];
+        if let Some(x) = g.try_obj(o) {
+            uids.extend(x.chars.abilities.iter().map(|a| a.uid));
+        }
+        let mut v = vec![Action::PlayLand { card: o }];
+        v.extend(methods.iter().map(|m| Action::Cast {
+            card: o,
+            method: m.clone(),
+        }));
+        for u in &uids {
+            v.push(Action::Activate {
+                source: o,
+                ability: *u,
+            });
+            v.push(Action::Special(SpecialAction::Static {
+                source: o,
+                ability: *u,
+            }));
+        }
+        v.extend(
+            [
+                SpecialAction::TurnFaceUp { obj: o },
+                SpecialAction::Suspend { card: o },
+                SpecialAction::Foretell { card: o },
+                SpecialAction::Plot { card: o },
+                SpecialAction::CompanionToHand { card: o },
+                SpecialAction::Other {
+                    name: "turn face up".into(),
+                    obj: Some(o),
+                },
+            ]
+            .map(Action::Special),
+        );
+        v
+    };
+    let mut panicked = Vec::new();
+    let mut taken = 0;
+    for i in 0..n + 2 {
+        let o = ObjectId(i);
+        for a in actions_naming(&t.g, o) {
+            for p in [P0, P1] {
+                let mut g = t.g.clone();
+                match catch_unwind(AssertUnwindSafe(|| g.perform_action(p, a.clone()))) {
+                    Ok(Ok(())) => {
+                        assert!(i < n, "{a:?} by {p:?} was taken");
+                        taken += 1;
+                    }
+                    Ok(Err(_)) => {}
+                    Err(_) => panicked.push(format!("{a:?} by {p:?}")),
+                }
+            }
+        }
+    }
+    for a in [
+        Action::Special(SpecialAction::Offer { id: 0 }),
+        Action::Special(SpecialAction::Offer { id: u32::MAX }),
+        Action::Special(SpecialAction::RollPlanarDie),
+        Action::Special(SpecialAction::Other {
+            name: String::new(),
+            obj: None,
+        }),
+    ] {
+        let mut g = t.g.clone();
+        if catch_unwind(AssertUnwindSafe(|| g.perform_action(P0, a.clone()))).is_err() {
+            panicked.push(format!("{a:?}"));
+        }
+    }
+    // A player the game never had takes no action.
+    for a in [Action::Pass, Action::Concede] {
+        let mut g = t.g.clone();
+        let r = catch_unwind(AssertUnwindSafe(|| g.perform_action(PlayerId(2), a.clone())));
+        assert!(matches!(r, Ok(Err(_))), "{a:?} by a player the game never had");
+    }
+    assert!(panicked.is_empty(), "panicked: {panicked:#?}");
+    // Not vacuous: some of them are legal (casting Fire // Ice, activating abilities...).
+    assert!(taken > 5, "{taken} taken");
 }
