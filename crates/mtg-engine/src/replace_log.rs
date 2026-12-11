@@ -829,6 +829,9 @@ pub fn step(
 
 /// The optional effect the last step picked was declined.
 pub fn declined() {
+    if !enabled() {
+        return;
+    }
     STATE.with(|s| {
         if let Some(st) = s
             .borrow_mut()

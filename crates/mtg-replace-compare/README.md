@@ -43,10 +43,22 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
    `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
-   `replacing-instructions-run-as-the-effect-applies`), and the summary counts the
-   disagreements "to triage" apart. Each of those is a finding: our bug, the reference's,
-   or a new reading to register (`docs/agents/reports/nversion-replacement-2.md` has the
-   triage of the first run).
+   `replacing-instructions-run-as-the-effect-applies`,
+   `life-floor-counts-life-gained-in-the-same-damage-event`,
+   `damage-counters-put-by-different-players-are-separate-events`), and the summary counts
+   the disagreements "to triage" apart. A label needs the difference to have that
+   reading's shape (the same events and totals with the life lost split per source; only
+   the life lost to a player who gains life in the same event; a card put into a hand
+   alone, then the rest; the same groups, ordered alike once the replacing sequences'
+   one-exile and one-token groups are left out), not just the card. Each disagreement to
+   triage is a finding: our bug, the reference's, or a new reading to register
+   (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first run).
+
+   What the translation can't show: the snapshot gives the reference our count of the
+   cards a player drew in their draw step, so reference reading 13 (an attempted draw from
+   an empty library counts as "the first one they draw") never shows as a disagreement
+   (register `first-draw-in-draw-step-is-a-card-drawn`); shield and finality counters,
+   damage marked on a creature, counters removed and life paid aren't compared.
 
 ## Sources
 

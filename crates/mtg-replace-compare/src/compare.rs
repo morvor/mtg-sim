@@ -421,17 +421,82 @@ pub struct Comparison {
 
 /// Disagreements that come from a corpus card at a reading registered in
 /// `docs/interpretations/replacement-prevention.md`, where the reference reads the rules
-/// the other way: the order of the simultaneous groups differs, nothing else (the card,
-/// the register entry).
-const GROUPING_READINGS: &[(&str, &str)] = &[
+/// the other way: the order of the simultaneous groups differs, nothing else, and in the
+/// way that reading has it (the card, the register entry, the shape of the difference).
+const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
     // The chosen card is put into the hand, then the rest are put into the graveyard.
-    ("Underrealm Lich", "dig-chosen-then-rest-separate-moves"),
+    (
+        "Underrealm Lich",
+        "dig-chosen-then-rest-separate-moves",
+        GroupingShape::ChosenThenRest,
+    ),
     // The exile and the token happen as the effect applies, before the other events.
     (
         "Kalitas, Traitor of Ghet",
         "replacing-instructions-run-as-the-effect-applies",
+        GroupingShape::SequencesMoved,
     ),
 ];
+
+/// How the simultaneous groups of a registered grouping reading differ.
+#[derive(Clone, Copy)]
+enum GroupingShape {
+    /// Where the reference has one group, ours has two in a row that make it up: a card
+    /// put into a hand alone, then the rest (`dig-chosen-then-rest-separate-moves`).
+    ChosenThenRest,
+    /// The same groups in another order, and in the same order once the groups of one
+    /// exile or one token entering (a replacing sequence's steps) are left out
+    /// (`replacing-instructions-run-as-the-effect-applies`).
+    SequencesMoved,
+}
+
+impl GroupingShape {
+    fn matches(self, ours: &[Vec<N>], theirs: &[Vec<N>]) -> bool {
+        match self {
+            GroupingShape::ChosenThenRest => {
+                let (mut i, mut j, mut splits) = (0, 0, 0);
+                while i < ours.len() && j < theirs.len() {
+                    if ours[i] == theirs[j] {
+                        i += 1;
+                        j += 1;
+                        continue;
+                    }
+                    let alone_to_hand = matches!(ours[i].as_slice(),
+                        [N::Move { to, .. }] if to == "hand");
+                    let Some(rest) = ours.get(i + 1) else {
+                        return false;
+                    };
+                    let mut both: Vec<N> = ours[i].iter().chain(rest).cloned().collect();
+                    both.sort();
+                    if !alone_to_hand || both != theirs[j] {
+                        return false;
+                    }
+                    splits += 1;
+                    i += 2;
+                    j += 1;
+                }
+                splits > 0 && i == ours.len() && j == theirs.len()
+            }
+            GroupingShape::SequencesMoved => {
+                let mut a = ours.to_vec();
+                let mut b = theirs.to_vec();
+                a.sort();
+                b.sort();
+                if a != b {
+                    return false;
+                }
+                let step = |g: &&Vec<N>| {
+                    !matches!(g.as_slice(),
+                        [N::Move { to, .. }] if to == "exile")
+                        && !matches!(g.as_slice(), [N::TokenEnters { .. }])
+                };
+                let a: Vec<&Vec<N>> = ours.iter().filter(step).collect();
+                let b: Vec<&Vec<N>> = theirs.iter().filter(step).collect();
+                a == b
+            }
+        }
+    }
+}
 
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
@@ -460,6 +525,7 @@ fn registered_reading(
     our_offered: &[(u32, Vec<r::EffectId>)],
     ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
+    groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
 ) -> Option<&'static str> {
     let others = |n: &&N| !matches!(n, N::LoseLife { .. });
     let (a, b) = multiset_diff(
@@ -527,10 +593,13 @@ fn registered_reading(
         return Some("damage-counters-put-by-different-players-are-separate-events");
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
+        let (o, t) = groups?;
         return GROUPING_READINGS
             .iter()
-            .find(|(card, _)| ref_applied.iter().any(|a| a.starts_with(card)))
-            .map(|(_, id)| *id);
+            .find(|(card, _, shape)| {
+                ref_applied.iter().any(|a| a.starts_with(card)) && shape.matches(o, t)
+            })
+            .map(|(_, id, _)| *id);
     }
     None
 }
@@ -1087,6 +1156,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         return c;
     }
     let mut findings = Vec::new();
+    // The simultaneous groups of each side, when they were compared (ours, reference).
+    let mut grouping: Option<(Vec<Vec<N>>, Vec<Vec<N>>)> = None;
     let (only_ours, only_theirs) = multiset_diff(&ours_v, &theirs_v);
     if !only_ours.is_empty() || !only_theirs.is_empty() {
         findings.push(Finding {
@@ -1119,21 +1190,42 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 last = n.batch;
             }
         }
+        // A later batch as the primary ones: what its replacements did as they applied
+        // (nested pipeline calls, by the batch each belongs to), then its own events.
         let later_groups = |pre: bool| {
-            let mut v: Vec<(Option<u64>, Vec<N>)> = Vec::new();
-            for rec in g.later.iter().filter(|r| r.pre == pre) {
-                let ns: Vec<N> = rec
-                    .results
-                    .iter()
-                    .chain(rec.nested.iter().flat_map(|n| n.results.iter()))
-                    .filter_map(|e| ours(e, rec))
-                    .collect();
-                match v.last_mut() {
-                    Some((b, x)) if rec.batch.is_some() && *b == rec.batch => x.extend(ns),
-                    _ => v.push((rec.batch, ns)),
+            let mut out: Vec<Vec<N>> = Vec::new();
+            // (The batch, its nested groups, its own events.)
+            let mut cur: Option<(Option<u64>, Vec<Vec<N>>, Vec<N>)> = None;
+            let flush = |cur: &mut Option<(Option<u64>, Vec<Vec<N>>, Vec<N>)>,
+                         out: &mut Vec<Vec<N>>| {
+                if let Some((_, nested, own)) = cur.take() {
+                    out.extend(nested);
+                    out.push(own);
                 }
+            };
+            for rec in g.later.iter().filter(|r| r.pre == pre) {
+                let same =
+                    matches!(&cur, Some((b, _, _)) if rec.batch.is_some() && *b == rec.batch);
+                if !same {
+                    flush(&mut cur, &mut out);
+                    cur = Some((rec.batch, vec![], vec![]));
+                }
+                let Some((_, nested, own)) = cur.as_mut() else {
+                    continue;
+                };
+                let mut last: Option<u64> = None;
+                for n in &rec.nested {
+                    let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
+                    match nested.last_mut() {
+                        Some(x) if n.batch.is_some() && n.batch == last => x.extend(ns),
+                        _ => nested.push(ns),
+                    }
+                    last = n.batch;
+                }
+                own.extend(rec.results.iter().filter_map(|e| ours(e, rec)));
             }
-            v.into_iter().map(|(_, x)| x).collect::<Vec<_>>()
+            flush(&mut cur, &mut out);
+            out
         };
         ours_groups.extend(later_groups(true));
         ours_groups.push(
@@ -1208,6 +1300,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 ),
             });
         }
+        grouping = Some((ours_seq, theirs_seq));
     }
     // Decisions among effects (CR 616.1): chooser and options.
     let mut ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
@@ -1287,6 +1380,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &our_offered,
             &ref_offered,
             &c.ref_applied,
+            grouping.as_ref(),
         );
     }
     c.status = if findings.is_empty() {
