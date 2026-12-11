@@ -9,7 +9,10 @@
 # 3. pushes this branch to origin as the PR branch, fast-forward only. If another landing
 #    got there first, loops back to step 1.
 # 4. fast-forwards a clean local checkout of the PR branch, if there is one.
-# Exit codes: 0 landed, 2 usage, 3 merge conflict, 4 build or test failure, 6 gave up.
+# Exit codes: 0 landed, 2 usage, 3 merge conflict, 4 build or test failure,
+# 5 push refused (the server rejected the push for a reason retrying can't fix, e.g. a
+#   workflow file without the token's `workflow` scope or a protected-branch rule: the
+#   error is printed; fix it or land without the refused commits), 6 gave up.
 set -uo pipefail
 
 main() {
@@ -45,8 +48,10 @@ main() {
       exit 4
     fi
     grep -E "^test result" "$LOG" | awk '{s+=$4; f+=$6} END {print "tests passed:", s, "failed:", f}'
+    local PUSHERR
+    PUSHERR=$(mktemp)
     for i in 1 2 3 4; do
-      if git push -q origin "HEAD:refs/heads/$PR" 2>/dev/null; then
+      if git push -q origin "HEAD:refs/heads/$PR" 2>"$PUSHERR"; then
         update_local "$PR"
         local root
         root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
@@ -59,6 +64,12 @@ main() {
       fetch "$PR" || true
       # origin moved: merge it and test again.
       git merge-base --is-ancestor "origin/$PR" HEAD || break
+      # origin didn't move: retry only what looks like network trouble.
+      if ! transient "$PUSHERR"; then
+        echo "PUSH REFUSED by origin (not a network error; retrying won't help):"
+        sed 's/^/  /' "$PUSHERR" | head -40
+        exit 5
+      fi
       sleep $((2 ** i))  # network trouble: retry the push
     done
     echo "== origin/$PR moved while testing; merging again"
@@ -66,6 +77,12 @@ main() {
   done
   echo "ERROR: could not land after several attempts"
   exit 6
+}
+
+# Whether a failed push's stderr ($1) looks like a network or server hiccup worth retrying.
+transient() {
+  grep -qiE "could not resolve|timed out|timeout|connection (reset|refused|closed)|broken pipe|early EOF|unexpected disconnect|RPC failed|HTTP (5[0-9][0-9]|429)|the remote end hung up|temporarily|TLS|SSL|proxy|unable to access|Could not read from remote|fetch first|non-fast-forward" "$1" \
+    || [[ ! -s "$1" ]]
 }
 
 fetch() {
