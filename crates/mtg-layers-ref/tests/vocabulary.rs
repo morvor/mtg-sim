@@ -233,6 +233,8 @@ fn necrotic_ooze() -> Characteristics {
                     filter: creatures(),
                     zones: Some(vec![Zone::Graveyard]),
                     kinds: vec!["activated".into()],
+                    only: None,
+                    except: None,
                 }],
             ),
         ),
@@ -1005,4 +1007,77 @@ fn the_numbers_of_an_objects_keyword_instances() {
     );
     assert_eq!(out.o("samurai").pt(), Some((5, 5)));
     assert_eq!(out.o("takeno").pt(), Some((3, 3)));
+}
+
+#[test]
+fn chroma_counts_each_creatures_own_mana_symbols_hybrid_included() {
+    cr!("107.4e", "202.1");
+    ruling!("Light from Within", "if you control a creature with mana cost {1}{W}{W} and a creature with mana cost {W/B}{W/B}{W/B}{W/B}{W/B}, the first creature gets +2/+2 and the second creature gets +5/+5");
+    ruling!("Light from Within", "Chroma abilities count hybrid mana symbols of the appropriate color.");
+    // Light from Within: "Each creature you control gets +1/+1 for each white mana symbol in
+    // its mana cost."
+    let n = Value::Aggregate {
+        op: AggOp::Sum,
+        stat: Stat::ManaSymbols(White),
+        filter: Filter::Is(ObjRef::Affected),
+        zones: Some(all_zones()),
+    };
+    let light = Characteristics::card("Light from Within", "{2}{W}{W}", &[Enchantment]).with_ability(
+        Ability::static_(
+            "Light from Within",
+            EffectSpec::new(
+                Affects::matching(creatures_you_control()),
+                vec![Modification::ModifyPt {
+                    power: n.clone(),
+                    toughness: n,
+                }],
+            ),
+        ),
+    );
+    let out = run(
+        vec![
+            perm("light", 1, light),
+            perm("a", 2, Characteristics::creature("A", "{1}{W}{W}", &["Human"], 1, 1)),
+            perm("b", 3, Characteristics::creature("B", "{W/B}{W/B}{W/B}{W/B}{W/B}", &["Human"], 1, 1)),
+            perm("bear", 4, grizzly_bears()),
+        ],
+        vec![],
+    );
+    assert_eq!(out.o("a").pt(), Some((3, 3)));
+    assert_eq!(out.o("b").pt(), Some((6, 6)));
+    assert_eq!(out.o("bear").pt(), Some((2, 2)));
+}
+
+#[test]
+fn abilities_of_other_objects_of_a_class_only_or_except() {
+    cr!("605.1a", "113.10");
+    // "... has all activated abilities of [the land] except mana abilities", and "all
+    // activated mana abilities of".
+    let land = Characteristics::card("Rogue's Passage", "", &[Land])
+        .with_ability(Ability::named("{T}: Add {C}.").of_kinds(&["activated", "mana"]))
+        .with_ability(Ability::named("{4}, {T}: Target creature can't be blocked this turn.").of_kinds(&["activated"]));
+    let gains = |only: Option<&str>, except: Option<&str>| {
+        Characteristics::creature("Gainer", "{2}", &["Shapeshifter"], 2, 2).with_ability(Ability::static_(
+            "Gainer",
+            EffectSpec::new(
+                Affects::Source,
+                vec![Modification::AddAbilitiesOf {
+                    filter: is(Land),
+                    zones: None,
+                    kinds: vec!["activated".into()],
+                    only: only.map(String::from),
+                    except: except.map(String::from),
+                }],
+            ),
+        ))
+    };
+    let names = |out: &ComputedState| {
+        let mut v: Vec<String> = out.o("g").abilities.iter().map(|a| a.name.clone()).filter(|n| n != "Gainer").collect();
+        v.sort();
+        v
+    };
+    let out = run(vec![perm("g", 1, gains(None, Some("mana"))), perm("land", 2, land.clone())], vec![]);
+    assert_eq!(names(&out), ["{4}, {T}: Target creature can't be blocked this turn."]);
+    let out = run(vec![perm("g", 1, gains(Some("mana"), None)), perm("land", 2, land)], vec![]);
+    assert_eq!(names(&out), ["{T}: Add {C}."]);
 }

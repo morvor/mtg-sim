@@ -7,12 +7,17 @@ characteristics in Magic: The Gathering — Comprehensive Rules **613** (with 61
 
 ## Purpose
 
-This crate is the clean-room "N-version" reference for the differential harness of work item
-`nversion-layers-2`. It was written from the rules text (with its examples), the Scryfall
-rulings (`data/rulings.jsonl.gz`) and Oracle text only — without reading `crates/mtg-engine`
-or its tests — so that fuzzing the engine against it catches misreadings that tests written
-from the engine's own reading can't. It shares no code with the engine and depends only on
-`serde`/`serde_json` (`mtg-data` is a dev-dependency for the citation macros).
+This crate is the "N-version" reference for the differential harness of work item
+`nversion-layers-2`. It was written clean-room from the rules text (with its examples), the
+Scryfall rulings (`data/rulings.jsonl.gz`) and Oracle text only — without reading
+`crates/mtg-engine` or its tests — so that fuzzing the engine against it catches misreadings
+that tests written from the engine's own reading can't. Work item `nversion-layers-3` widened
+its input vocabulary (the values, filters and modifications marked *(n3)* below, and
+readings 23–29) so that more of the engine's states translate; that round was no longer
+clean-room (it read the engine's export to know what to express), but every new construct is
+implemented here from the rules and rulings it cites, in `tests/vocabulary.rs`. It shares no
+code with the engine and depends only on `serde`/`serde_json` (`mtg-data` is a
+dev-dependency for the citation macros).
 
 Where the rules are ambiguous or silent this crate takes a reading; every one is listed under
 [Readings](#readings), so the harness can tell "the engine disagrees with the reference" from
@@ -61,8 +66,12 @@ flip card). Absent `name`/`mana_cost` mean "none".
 
 **`Ability`**: `name` (identity for "loses X"/"can't have X"/`has_ability`; compared ignoring
 case), `text` (informational; rewritten by text-changing effects), `effects`: the continuous
-effects the ability generates if it is a static ability (`EffectSpec`). Keyword, activated and
-triggered abilities are opaque named tokens. Because effects hang off abilities, copying an
+effects the ability generates if it is a static ability (`EffectSpec`); *(n3)* `kinds`
+(`"activated"`, `"triggered"`, `"mana"`: what kind of ability it is, for `add_abilities_of`
+and `remove_all_abilities_except`; a keyword standing for activated abilities lists
+`"activated"`), `keyword` (the keyword it is an instance of, `"Flying"`, `"Landwalk"`, for
+`add_keywords_of`; keyword counters give it) and `amount` (a keyword's number, "Bushido 2").
+Keyword, activated and triggered abilities are opaque named tokens. Because effects hang off abilities, copying an
 ability copies its effect (with the copy as source), changing its text changes the effect,
 and removing it stops the effect.
 
@@ -88,15 +97,33 @@ sequence" is expressed (611.2c); see reading 15.
 **`Filter`**: `"any"`, `"source"`, `"attached_to_source"`, `"token"`, `"colorless"`,
 `"multicolored"`, `{"id": ..}`, `{"ids": [..]}`, `{"card_type": ..}`, `{"subtype": S}`,
 `{"supertype": ..}`, `{"color": C}`, `{"controller": P}`, `{"owner": P}`, `{"zone": [..]}`,
-`{"has_ability": name}`, `{"and": [..]}`, `{"or": [..]}`, `{"not": F}`. A subtype `S` or color
-`C` is a literal (`"Swamp"`, `"red"`) or `{"chosen": key}` (looked up in the source's
-`choices`). `P` is `"you"`, `"opponent"` or `{"player": n}`.
+`{"has_ability": name}`, `{"and": [..]}`, `{"or": [..]}`, `{"not": F}`; *(n3)* `{"is": R}`,
+`{"compare": {"left": V, "cmp": "<"|"<="|"=="|"!="|">="|">", "right": V}}` (both numbers
+evaluated for the object tested), `{"shares_creature_type_with": R}`, `{"shares_color_with":
+R}`, `{"shares_card_type_with": R}`, `{"named": name}`, `{"same_name_as": R}`, `"modified"`
+(CR 700.9), `{"attached_by": F}` (an object attached to it matches F), `{"attached_to": F}`,
+`"has_abilities"`. A subtype `S` or color `C` is a literal (`"Swamp"`, `"red"`) or
+`{"chosen": key}` (looked up in the source's `choices`). `P` is `"you"`, `"opponent"` or
+`{"player": n}`. *(n3)* An object reference `R` is `"source"`, `"affected"` (the object the
+effect is being applied to), `"attached"` (what the source is attached to), `{"id": ..}`, or
+`{"last_of": {"ids": [..], "filter": F}}` (the last listed object matching F as layers stand).
 
 **`Condition`**: `{"const": bool}` (caller-evaluated, e.g. devotion), `{"count_at_least":
 {filter, zones?, n}}`, `{"object_matches": {object, filter}}`, `and`/`or`/`not`.
 
 **`Value`** (numbers): a literal number, `"mana_value"` (of the affected object),
-`{"count": {filter, zones?}}`, `{"card_types_among": {filter, zones?}}`, `{"sum": [..]}`.
+`{"count": {filter, zones?}}`, `{"card_types_among": {filter, zones?}}`, `{"sum": [..]}`;
+*(n3)* `"power"`, `"toughness"`, `"base_power"`, `"base_toughness"` (of the object the value
+is evaluated for: the affected object, or the one a `compare` tests), `{"power_of": R}`,
+`{"toughness_of": R}`, `{"mana_value_of": R}`, `{"counters_on": {object: R, kind?}}`,
+`{"aggregate": {op: "max"|"min"|"sum", stat: "power"|"toughness"|"power_or_toughness"|
+"mana_value"|{"counters": kind|null}, filter, zones?}}` (0 when nothing matches),
+`{"among": {what: "card_types"|"creature_types"|"basic_land_types"|"colors"|"names"|
+"mana_values", filter, zones?}}` (domain is basic land types among lands you control),
+`{"max": [..]}`, `{"min": [..]}`, `{"difference": [a, b]}`, `{"product": [..]}`,
+`{"divide": {value, by, round_up?}}`, `{"keyword_amount": {keyword, object: R}}`,
+`{"party_size": {filter, zones?}}` (CR 700.8), `{"by_object": {id: n, ..}}` (a number the
+caller gives for each object the value may be evaluated for; 0 for others).
 
 **`Modification`** — the layer follows from the kind (613.1–613.4):
 
@@ -105,10 +132,10 @@ sequence" is expressed (611.2c); see reading 15.
 | 1a | `{"copy": {"source": id, "values": Characteristics?, "except": {...}}}` — exceptions: `set` (specific values, 707.9b), `add_types` ("in addition", 707.9b), `add_abilities` (707.9a), `retain` (not copied, 707.9c: `name`, `mana_cost`, `colors`, `card_types`, `subtypes`, `supertypes`, `abilities`, `power`, `toughness`, `loyalty`), `if_card_type: {card_type, then, decided?}` (707.9f; `decided` fixes whether it holds, see reading 16) |
 | 1b | (face-down status, a rule: 708.2) |
 | 2 | `{"control": P}` |
-| 3 | `{"text_swap": {"from": W, "to": W}}` with `W` = `{"color": ..}` or `{"subtype": ..}`; `{"full_text": {"of": id, "plus_abilities": [..]}}` (612.6); `{"set_name": ..}` (612.8) |
-| 4 | `{"add_types": {card_types, subtypes, supertypes}}`, `{"set_card_types": [..]}`, `{"set_subtypes": [..]}`, `{"remove_card_types": [..]}`, `{"remove_subtypes": [..]}`, `{"remove_supertypes": [..]}`, `{"add_supertypes": [..]}`, `"lose_all_creature_types"`, `"all_creature_types"` |
+| 3 | `{"text_swap": {"from": W, "to": W}}` with `W` = `{"color": ..}` or `{"subtype": ..}`; `{"full_text": {"of": id, "plus_abilities": [..]}}` (612.6); `{"set_name": ..}` (612.8); *(n3)* `"all_creature_names"` (612.7) |
+| 4 | `{"add_types": {card_types, subtypes, supertypes}}`, `{"set_card_types": [..]}`, `{"set_subtypes": [..]}`, `{"remove_card_types": [..]}`, `{"remove_subtypes": [..]}`, `{"remove_supertypes": [..]}`, `{"add_supertypes": [..]}`, `"lose_all_creature_types"`, `"all_creature_types"`; *(n3)* `"lose_all_land_types"`, `{"creature_types_of": R}` |
 | 5 | `{"set_colors": [..]}` (`[]` = colorless), `{"add_colors": [..]}` |
-| 6 | `{"add_abilities": [Ability..]}`, `{"remove_abilities": [names]}`, `"remove_all_abilities"`, `{"cant_have": [names]}` (113.11) |
+| 6 | `{"add_abilities": [Ability..]}`, `{"remove_abilities": [names]}`, `"remove_all_abilities"`, `{"cant_have": [names]}` (113.11); *(n3)* `{"add_abilities_of": {filter, zones?, kinds}}` (113.10), `{"add_keywords_of": {keywords, filter, zones?}}` (702.1c), `{"remove_all_abilities_except": [kinds]}` |
 | 7a / 7b | `{"set_pt": {"power": V?, "toughness": V?}}` — 7a if the effect is a CDA, else 7b |
 | 7c | `{"modify_pt": {"power": V, "toughness": V}}` (and P/T counters) |
 | 7d | `"switch_pt"` |
@@ -510,6 +537,32 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 22. **Within one effect**, the modifications of one layer apply in the listed order
     (Darksteel Mutation: loses all other abilities, then has indestructible), and all values
     for all affected objects are determined before any object is changed.
+
+23. *(n3)* **"Has all activated abilities of [objects]"** (`add_abilities_of`, CR 113.10,
+    613.1f) gains the abilities whose `kinds` are selected — an ability is selected if it is
+    activated or triggered and each of those it is (a keyword can stand for both) is selected
+    — that the matching objects have when the effect applies in layer 6 (abilities earlier
+    layer-6 effects gave them included; an effect that gives them one changes what this one
+    does, so this one depends on it, 613.8a). The affected object doesn't gain its own
+    abilities again. Each gained ability is a distinct ability (duplicates kept).
+24. *(n3)* **"Has [keyword] as long as [objects] have it"** (`add_keywords_of`, 702.1c) gains
+    each distinct keyword ability (by name) of those keywords that the matching objects have
+    as the effect applies, the affected object included if it matches (a redundant instance).
+25. *(n3)* **Aggregates over nothing** ("the greatest power among creatures you control" with
+    none) are 0; a characteristic an object lacks counts as 0 (power of a noncreature, mana
+    value without a mana cost, 202.3).
+26. *(n3)* **Base power and toughness** (208.4b) in a value are those after layer 7b; while
+    layers 7a and 7b are still being applied, the object's power and toughness as they stand.
+27. *(n3)* **"All names of nonlegendary creature cards"** (612.7) is reported as a flag beside
+    the name; this crate doesn't know those names, so filters and values comparing names
+    ignore it (callers don't give such states with name comparisons). A name-setting effect
+    (612.8) clears it.
+28. *(n3)* **Object references** (`R`) to a phased-out object, or to nothing, refer to no
+    object: values about it are 0 and filters about it match nothing (702.26b).
+29. *(n3)* **A party** (700.8) is the largest set of the four roles the matching objects can
+    fill, one object per role; an object that is every creature type can fill any role.
+    "Sharing a creature type" (205.3m) holds when the two objects have a creature type in
+    common, every creature type counting as each of them.
 
 ### Rulings not cited
 

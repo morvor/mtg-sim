@@ -556,6 +556,20 @@ impl Tx<'_> {
                             base.toughness = Some(self.const_value(t, &ctx)? as i32);
                         }
                     }
+                    // "Enters as a [type] in addition to its other types": part of its copiable
+                    // values.
+                    Modification::AddSubtypes(ss) => {
+                        for t in ss {
+                            if !base.subtypes.contains(t) {
+                                base.subtypes.push(t.clone());
+                            }
+                        }
+                    }
+                    Modification::AddTypes(ts) => {
+                        for t in ts {
+                            base.card_types.insert(*t);
+                        }
+                    }
                     // "Enters with flying" chosen as it enters: part of its copiable values.
                     Modification::AddKeyword(k) => {
                         base.abilities.push(std::sync::Arc::new(AbilityDef {
@@ -1225,13 +1239,22 @@ impl Tx<'_> {
             | soulbond::PAIRED_WITH_SOULBOND
             | "attached_to_host"
             | "saddled"
+            | crate::kwa::ring::RING_BEARER
             | crate::transform_rules::TRANSFORMED
             | crate::kw::delve::EXILED_WITH_IT
+            | crate::kw::foretell::FORETOLD_CARD
             | crate::kw::craft::USED_TO_CRAFT
             | crate::kw::grant_filters::ATTACKING_ENCHANTED_PLAYER => self.ids_matching(f, ctx)?,
             // Base power and toughness (CR 208.4b), compared once layer 7b is done: only for
             // effects that apply in layer 7c or later (before that this engine reads the
             // previous computation's values).
+            // Offspring's "base power N" (CR 702.175a).
+            _ if name.starts_with(crate::kw::offspring::BASE_POWER) && self.after_7b => {
+                let n: i64 = name[crate::kw::offspring::BASE_POWER.len()..]
+                    .parse()
+                    .map_err(|_| format!("filter Custom({name})"))?;
+                json!({ "compare": { "left": "base_power", "cmp": "==", "right": n } })
+            }
             _ if name.starts_with("base:") && self.after_7b => {
                 let r = &name["base:".len()..];
                 let stat = if r.starts_with('p') {
@@ -1437,6 +1460,7 @@ impl Tx<'_> {
                     Stat::PowerOrToughness => json!("power_or_toughness"),
                     Stat::ManaValue => json!("mana_value"),
                     Stat::Counters(k) => json!({ "counters": k.as_ref().map(|k| k.as_str()) }),
+                    Stat::ManaSymbols(c) => json!({ "mana_symbols": c.word() }),
                     other => return Err(format!("value Aggregate {}", variant(other))),
                 };
                 let (f, zones) = self.sel_filter(sel, ctx, src)?;
@@ -1971,10 +1995,30 @@ impl Tx<'_> {
             // A keyword named by its text ("soulshift x", "foretell"): its name doesn't
             // depend on the number or cost the effect computes, which the reference doesn't
             // compare.
+            // The keyword is computed for the one object that gets it (its cost from that
+            // object's mana cost, its number for that object), so the abilities it stands for
+            // are that object's (their conditions name the keyword instance).
             Modification::AddKeywordX(k, _) | Modification::AddKeywordOwnCost(k, _)
                 if k.text.as_ref().is_some_and(|t| !t.is_empty()) =>
             {
-                return self.granted_keywords(m, ctx, src)
+                let Some(h) = self.holder.filter(|_| self.unknown_holder == 0) else {
+                    return Err(format!("{} granted to several objects", variant(m)));
+                };
+                if self.mana_cost_changes {
+                    return Err(format!("{} under a mana cost change", variant(m)));
+                }
+                let mut c = Characteristics {
+                    mana_cost: g.obj(h).chars.mana_cost.clone(),
+                    ..Default::default()
+                };
+                let mut cx = ctx.clone();
+                cx.set_var(vars::AFFECTED, vec![Entity::Object(h)]);
+                crate::layers::apply_mod(&mut c, m, g, &cx, h);
+                let mut out = Vec::new();
+                for a in &c.abilities {
+                    out.push(self.ability(a, src, true)?);
+                }
+                json!({ "add_abilities": out })
             }
             Modification::LoseKeyword(k) => json!({ "remove_abilities": [keyword_name(k)] }),
             // "Loses islandwalk": the instances of the kind with that quality.
@@ -1993,9 +2037,17 @@ impl Tx<'_> {
             }
             // CR 113.10, 613.1f: "has all activated abilities of [objects]".
             Modification::AddAbilitiesOf { from, which, terms } => {
-                if which.only.is_some() || which.except.is_some() {
-                    return Err("abilities of a class (mana, loyalty, ...) of other objects".into());
-                }
+                let class = |c: &Option<AbilityClass>| -> Result<Option<&'static str>, Skip> {
+                    match c {
+                        None | Some(AbilityClass::Any) => Ok(None),
+                        Some(AbilityClass::Mana) => Ok(Some("mana")),
+                        Some(_) => {
+                            Err("abilities of a class (loyalty, keyword) of other objects".into())
+                        }
+                    }
+                };
+                let only = class(&which.only)?;
+                let except = class(&which.except)?;
                 if !terms.is_empty() {
                     // The gained keywords are expanded into their abilities.
                     return Err("abilities of other objects with activation terms".into());
@@ -2009,11 +2061,21 @@ impl Tx<'_> {
                 }
                 let (f, zones) = self.sel_filter(from, ctx, src)?;
                 if let Some(k) = self.split_keyword(&kinds, &zones) {
-                    return Err(format!(
-                        "abilities of other objects with a keyword gained in part ({k})"
-                    ));
+                    let k = if std::env::var_os("MTG_LAYERS_DETAIL").is_some() {
+                        format!(" ({k})")
+                    } else {
+                        String::new()
+                    };
+                    return Err(format!("abilities of other objects with a keyword gained in part{k}"));
                 }
-                json!({ "add_abilities_of": { "filter": f, "zones": zones, "kinds": kinds } })
+                let mut x = json!({ "filter": f, "zones": zones, "kinds": kinds });
+                if let Some(c) = only {
+                    x["only"] = json!(c);
+                }
+                if let Some(c) = except {
+                    x["except"] = json!(c);
+                }
+                json!({ "add_abilities_of": x })
             }
             // "Has [keyword] as long as [objects] have it" (CR 702.1c).
             Modification::AddKeywordsOf { kinds, from } => {
@@ -2233,8 +2295,8 @@ impl Tx<'_> {
                     .iter()
                     .map(|a| crate::layers::copied_ability(a, e.id))
                     .collect();
+                let ex = self.copy_exceptions(&mut v, exceptions, &ctx, src)?;
                 copy.insert("values".into(), self.chars(&v, target)?);
-                let ex = self.copy_exceptions(values, exceptions, &ctx, src)?;
                 if !ex.is_empty() {
                     copy.insert("except".into(), J::Object(ex));
                 }
@@ -2244,9 +2306,14 @@ impl Tx<'_> {
         Ok(Some(J::Object(m)))
     }
 
+    /// A copy effect's exceptions (CR 707.9) in the reference's terms. Those that only
+    /// change one characteristic of the locked values without the reference's 707.9d
+    /// consequences are applied to `values` here, as this engine applies them: "has no mana
+    /// cost" and "is [color] in addition to its other colors" (colors are exported
+    /// explicitly, so the copy's colors stay what this engine gives them).
     fn copy_exceptions(
         &mut self,
-        values: &Characteristics,
+        values: &mut Characteristics,
         exceptions: &[Modification],
         ctx: &Ctx,
         src: ObjectId,
@@ -2303,6 +2370,26 @@ impl Tx<'_> {
                     add_abilities.push(self.ability(&a, src, false)?);
                 }
                 Modification::KeepsOwnColor => retain.push(json!("colors")),
+                Modification::NoManaCost => values.mana_cost = None,
+                Modification::AddColors(cs) => values.colors = values.colors.union(*cs),
+                // "Isn't a [creature type]" / "is an artifact [type] instead": the values that
+                // result, as a specific set of values for the characteristic (CR 707.9b), so
+                // the reference drops the characteristic-defining abilities defining it
+                // (707.9d).
+                Modification::RemoveAllCreatureTypes | Modification::SetTypes { .. } => {
+                    let mut c = values.clone();
+                    crate::layers::apply_mod(&mut c, m, self.g, ctx, src);
+                    if matches!(m, Modification::SetTypes { .. }) {
+                        set.insert(
+                            "card_types".into(),
+                            json!(c.card_types.iter().map(card_type_name).collect::<Vec<_>>()),
+                        );
+                    }
+                    set.insert(
+                        "subtypes".into(),
+                        json!(c.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
+                    );
+                }
                 other => return Err(format!("copy exception {}", variant(other))),
             }
         }

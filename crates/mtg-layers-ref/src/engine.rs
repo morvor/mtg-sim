@@ -549,6 +549,12 @@ fn stat_of(o: &ObjW, stat: &Stat) -> i64 {
             })
             .map(|c| c.count.max(0))
             .fold(0i64, |a, b| a.saturating_add(b)),
+        Stat::ManaSymbols(c) => o
+            .ch
+            .mana_cost
+            .as_deref()
+            .map(|m| mana::symbols_of(m, *c))
+            .unwrap_or(0),
     }
 }
 
@@ -1738,7 +1744,13 @@ impl<'a> Engine<'a> {
                 filter,
                 zones,
                 kinds,
+                only,
+                except,
             } => {
+                let has = |a: &Ability, k: &Option<String>| {
+                    k.as_deref()
+                        .is_some_and(|k| a.kinds.iter().any(|x| x.eq_ignore_ascii_case(k)))
+                };
                 let zones = zones.clone().unwrap_or_else(|| vec![Zone::Battlefield]);
                 let mut out = Vec::new();
                 for i in Self::matching(work, ctx, filter, &zones) {
@@ -1750,7 +1762,11 @@ impl<'a> Engine<'a> {
                             .ch
                             .abilities
                             .iter()
-                            .filter(|a| of_kinds(&a.ability, kinds))
+                            .filter(|a| {
+                                of_kinds(&a.ability, kinds)
+                                    && (only.is_none() || has(&a.ability, only))
+                                    && !has(&a.ability, except)
+                            })
                             .map(|a| a.ability.clone()),
                     );
                 }

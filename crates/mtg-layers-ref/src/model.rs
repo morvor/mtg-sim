@@ -424,6 +424,9 @@ pub enum Stat {
     ManaValue,
     /// Counters of a kind on it (all kinds when `None`).
     Counters(Option<String>),
+    /// Mana symbols of a color in its mana cost ("for each white mana symbol in its mana
+    /// cost", chroma; hybrid and Phyrexian symbols of the color count, CR 107.4e–f).
+    ManaSymbols(Color),
 }
 
 /// What [`Value::Among`] counts the different values of.
@@ -735,6 +738,12 @@ pub enum Modification {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zones: Option<Vec<Zone>>,
         kinds: Vec<String>,
+        /// Only abilities with this kind ("mana": "all activated mana abilities of").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        only: Option<String>,
+        /// Not abilities with this kind ("except mana abilities").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except: Option<String>,
     },
     /// "Has [keyword] as long as [objects] have it" (CR 702.1c): the keyword abilities whose
     /// `keyword` is one of `keywords` that the objects in `zones` matching `filter` have as
