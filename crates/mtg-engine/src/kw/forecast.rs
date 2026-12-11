@@ -30,7 +30,9 @@ pub const REVEALED: &str = "revealed";
 /// Builds a forecast ability from its cost (without the reveal) and effect.
 pub fn forecast_ability(mut cost: Cost, body: Body) -> ActivatedAbility {
     cost.parts
-        .push(CostPart::Effect(Box::new(Effect::Custom(SmolStr::new(REVEAL)))));
+        .push(CostPart::Effect(Box::new(Effect::Custom(SmolStr::new(
+            REVEAL,
+        )))));
     let mut act = ActivatedAbility::new(cost, body);
     act.zone = FunctionZone::Hand;
     act.timing = ActivationTiming::YourUpkeep;
@@ -61,6 +63,12 @@ pub struct Forecast;
 impl KeywordRules for Forecast {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::Forecast]
+    }
+
+    /// The card is played revealed in its owner's hand (CR 702.57b): revealed to all
+    /// players (`reveal::is_revealed`), for as long as [`is_revealed`] says.
+    fn card_revealed(&self, g: &Game, card: ObjectId) -> bool {
+        is_revealed(g, card)
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {

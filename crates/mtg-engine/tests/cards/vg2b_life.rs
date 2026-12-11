@@ -660,6 +660,8 @@ fn vg2b_life_gain() {
             act(&mut t, P0, s, "three times", &[]).expect("activating");
             chose_among(&t, w[0], &w, &[bears, plains]);
             all_in(&t, &w, Zone::Hand(P0));
+            assert!(revealed(&t, "Savannah Lions") && revealed(&t, "Glorious Anthem"));
+            assert!(!revealed(&t, "Grizzly Bears"));
             t.resolve_all();
             lives(&t, &[26, 20]);
         }),
@@ -713,7 +715,19 @@ fn vg2b_life_gain() {
             let s = t.battlefield(P0, "Tavern Swindler");
             t.g.players[0].life = 2;
             assert!(refused(&mut t, P0, s, "flip", &[]), "life 2");
-            t.g.players[0].life = 20;
+            ruling!(
+                "Tavern Swindler",
+                "You can activate it if your life total is exactly 3"
+            );
+            t.g.players[0].life = 3;
+            option(&mut t, P0, 0);
+            t.g.dice.loaded_coins.push_back(false);
+            act(&mut t, P0, s, "flip", &[]).expect("life 3");
+            lives(&t, &[0, 20]);
+            t.resolve_all();
+            assert!(t.has_lost(P0), "0 life: P0 loses before it resolves");
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Tavern Swindler");
             // P0 calls heads; the coin comes up heads: won.
             option(&mut t, P0, 0);
             t.g.dice.loaded_coins.push_back(true);

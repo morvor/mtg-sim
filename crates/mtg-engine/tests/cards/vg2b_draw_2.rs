@@ -73,7 +73,11 @@ fn vg2b_draw_riders() {
             // to activate if another creature with flying entered the battlefield under
             // your control this turn."
             let mut t = TestGame::new(2);
-            let s = t.battlefield(P0, "Flying Drone");
+            // The Drone, a creature with flying, entered this turn itself (and may tap, as
+            // though it had haste): not "another creature with flying".
+            let s = t.enter(P0, "Flying Drone");
+            t.resolve_all();
+            t.g.objects[s.0 as usize].summoning_sick = false;
             pay(&mut t, P0, "U");
             assert!(refused(&mut t, P0, s, "draw", &[]), "{{1}}{{U}} with {{U}}");
             t.enter(P1, "Wind Drake");
@@ -419,6 +423,21 @@ fn vg2b_draw_riders() {
             let a = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[a]);
             assert!(refused(&mut t, P0, s, "draw", &[]), "one attacker");
+            // An opponent attacking with two creatures isn't "you attacked".
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Minas Tirith");
+            pay(&mut t, P0, "1W");
+            let x = t.battlefield(P1, "Grizzly Bears");
+            let y = t.battlefield(P1, "Savannah Lions");
+            p0_blocks(&mut t, &[x, y], &[]);
+            assert!(
+                t.obj_now(x).tapped && t.obj_now(y).tapped,
+                "P1 attacked with both"
+            );
+            assert!(
+                refused(&mut t, P0, s, "draw", &[]),
+                "only an opponent attacked with two creatures"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Minas Tirith");
             pay(&mut t, P0, "1W");

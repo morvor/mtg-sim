@@ -134,12 +134,14 @@ fn vg2b_discard() {
             );
             p0_main(&mut t);
             choose(&mut t, P0, &[bears]);
-            choose(&mut t, P1, &[theirs[0]]);
+            choose(&mut t, P1, &[theirs[1]]);
             act(&mut t, P0, s, "discards", &[pl(P1)]).expect("activating");
             chose_among(&t, bears, &[bears, s], &[stone, their_c]);
             assert!(now_in(&t, bears, Zone::Graveyard(P0)));
             t.resolve_all();
-            assert!(now_in(&t, theirs[0], Zone::Graveyard(P1)));
+            p_offers(&t, P1, &theirs, &[]);
+            assert!(now_in(&t, theirs[1], Zone::Graveyard(P1)), "P1's choice");
+            assert!(now_in(&t, theirs[0], Zone::Hand(P1)));
             hands(&t, &[0, 1]);
         }),
         ("Sadistic Hypnotist", || {
@@ -237,6 +239,10 @@ fn vg2b_discard() {
             t.resolve_all();
             p_offers(&t, P0, &theirs, &[]);
             assert!(
+                revealed(&t, "Hill Giant") && revealed(&t, "Forest"),
+                "hand revealed"
+            );
+            assert!(
                 now_in(&t, theirs[1], Zone::Graveyard(P1)),
                 "a land may be chosen"
             );
@@ -261,6 +267,9 @@ fn vg2b_discard() {
             offers_pl(&t, P0, &[P1], &[P0]);
             t.resolve_all();
             p_offers(&t, P0, &[theirs[0], theirs[2]], &[theirs[1]]);
+            for n in ["Hill Giant", "Forest", "Shock"] {
+                assert!(revealed(&t, n), "{n} revealed");
+            }
             assert!(now_in(&t, theirs[2], Zone::Graveyard(P1)));
             hands(&t, &[0, 2]);
         }),
@@ -313,6 +322,8 @@ fn vg2b_discard() {
                 "P1 picks the cards to reveal from their hand"
             );
             p_offers(&t, P0, &theirs[..2], &[theirs[2]]);
+            assert!(revealed(&t, "Hill Giant") && revealed(&t, "Forest"));
+            assert!(!revealed(&t, "Opt"), "only the X cards revealed");
             assert!(now_in(&t, theirs[1], Zone::Graveyard(P1)));
             hands(&t, &[0, 2]);
         }),
@@ -649,6 +660,16 @@ fn vg2b_mill() {
             assert!(now_in(&t, top[1], Zone::Hand(P0)));
             all_in(&t, &[top[0], top[2], top[3]], Zone::Graveyard(P0));
             hands(&t, &[1, 0]);
+            // "You may": nothing taken, all four stay in the graveyard.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Rick Jones, Destined Sidekick");
+            pay(&mut t, P0, "3");
+            let top = stack(&mut t, P0, &["Ant-Man, Scott Lang", "Glorious Anthem"]);
+            choose(&mut t, P0, &[]);
+            act(&mut t, P0, s, "mill four", &[]).expect("activating");
+            t.resolve_all();
+            all_in(&t, &top, Zone::Graveyard(P0));
+            hands(&t, &[0, 0]);
         }),
         ("Eerie Gravestone", || {
             // "{1}{B}, Sacrifice ~: Mill four cards. You may put a creature card from among
@@ -668,6 +689,16 @@ fn vg2b_mill() {
             assert!(now_in(&t, top[2], Zone::Hand(P0)));
             all_in(&t, &[top[0], top[1], top[3]], Zone::Graveyard(P0));
             hands(&t, &[1, 0]);
+            // "You may": nothing taken, all four stay in the graveyard.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Eerie Gravestone");
+            pay(&mut t, P0, "1B");
+            let top = stack(&mut t, P0, &["Grizzly Bears", "Hill Giant"]);
+            choose(&mut t, P0, &[]);
+            act(&mut t, P0, s, "mill four", &[]).expect("activating");
+            t.resolve_all();
+            all_in(&t, &top, Zone::Graveyard(P0));
+            hands(&t, &[0, 0]);
         }),
         ("Jace, Vryn's Prodigy // Jace, Telepath Unbound", || {
             // "−9: You get an emblem with "Whenever you cast a spell, target opponent mills
@@ -764,7 +795,12 @@ fn vg2b_scry_surveil() {
             t.answer(P0, DecisionKind::Scry, Answer::Split(vec![], vec![top[0]]));
             act(&mut t, P0, s, "scry 1", &[]).expect("activating");
             t.resolve_all();
-            assert_eq!(top_n(&t, P0, 1), vec![top[1]], "revealed, stays on top");
+            assert_eq!(top_n(&t, P0, 1), vec![top[1]], "stays on top");
+            assert!(revealed(&t, "Hill Giant"), "revealed");
+            assert!(
+                !revealed(&t, "Grizzly Bears"),
+                "the scried card only looked at"
+            );
             assert_eq!(t.pt(s), (2 + 4, 3), "Hill Giant's mana value 4");
             next_turn(&mut t);
             assert_eq!(t.pt(s), (2, 3));

@@ -26,11 +26,16 @@ fn bottom_set(t: &TestGame, p: PlayerId, ids: &[ObjectId]) {
     assert_eq!(b, want, "on the bottom of the library");
 }
 
-/// Whether `p` was asked to order cards.
-fn order_asked(t: &TestGame, p: PlayerId) -> bool {
-    t.asked()
+/// The text of `src`'s activated ability containing `text` (as `act` finds it).
+fn ability_text(t: &TestGame, src: ObjectId, text: &str) -> String {
+    t.obj_now(src)
+        .chars
+        .abilities
         .iter()
-        .any(|(q, d)| *q == p && matches!(d, Decision::Order { .. }))
+        .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+        .map(|a| a.text.to_lowercase())
+        .find(|a| a.contains(&text.to_lowercase()))
+        .expect("the ability")
 }
 
 /// Runs a "look at the top `n`, you may reveal a <filter> card and put it into your hand,
@@ -58,6 +63,8 @@ fn dig_to_hand(
         .map(|i| ids[i])
         .collect();
     last_offers(t, &offered, &not);
+    // "You may reveal ...": the choice lets P0 take nothing.
+    assert_eq!(choice_bounds(t, ids[take]), (0, 1), "may take one");
     assert!(now_in(t, ids[take], Zone::Hand(P0)), "taken");
     let log = t.dump_log();
     assert!(
@@ -68,6 +75,9 @@ fn dig_to_hand(
     );
     let rest: Vec<ObjectId> = (0..n).filter(|i| *i != take).map(|i| ids[i]).collect();
     bottom_set(t, P0, &rest);
+    // "... in any order": P0 orders the rest; "... in a random order": nobody does.
+    let any = ability_text(t, src, text).contains("any order");
+    assert_eq!(order_asked(t, P0), any, "the rest ordered by P0: {any}");
     assert_eq!(
         top_n(t, P0, 1),
         vec![ids[n]],
@@ -306,9 +316,12 @@ fn vg2b_look_take_one() {
             // hand. ..."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Water Tribe Rallier");
-            pay(&mut t, P0, "5");
-            // (Waterbend: tap no artifact or creature for it.)
-            choose(&mut t, P0, &[]);
+            let l = pay(&mut t, P0, "4");
+            // Waterbend {5}: four Wastes and an Ornithopter (which came under P0's control
+            // this turn) tapped for the fifth {1}.
+            let thopter = t.battlefield_sick(P0, "Ornithopter");
+            let theirs = t.battlefield(P1, "Ornithopter");
+            choose(&mut t, P0, &[thopter]);
             dig_to_hand(
                 &mut t,
                 s,
@@ -324,6 +337,9 @@ fn vg2b_look_take_one() {
                 &[1, 3],
                 1,
             );
+            chose_among(&t, thopter, &[thopter, s], &[theirs, l[0]]);
+            assert!(t.obj_now(thopter).tapped && all_tapped(&t, &l));
+            assert!(!t.obj_now(theirs).tapped);
         }),
         ("Lupinflower Village", || {
             // "{1}{W}, {T}, Sacrifice ~: Look at the top six cards of your library. You may
@@ -341,12 +357,12 @@ fn vg2b_look_take_one() {
                     "Grizzly Bears",
                     "Birds of Paradise",
                     "Vizzerdrix",
-                    "Savannah Lions",
+                    "Heartfire Hero",
                     "Forest",
                     "Gloomhunter",
                 ],
                 6,
-                &[0, 2, 3],
+                &[0, 2, 3, 4],
                 3,
             );
         }),
@@ -394,8 +410,11 @@ fn vg2b_look_take_one() {
             chose_among(&t, ally, &[ally], &[bears]);
             t.resolve_all();
             last_offers(&t, &[ids[1], ids[3]], &[ids[0], ids[2], ids[4]]);
+            assert_eq!(choice_bounds(&t, ids[3]), (0, 1), "may take one");
             assert!(now_in(&t, ids[3], Zone::Hand(P0)));
+            assert!(revealed(&t, "Viridian Claw"), "revealed");
             bottom_set(&t, P0, &ids[..3]);
+            assert!(order_asked(&t, P0), "the rest in any order: P0 orders them");
             assert!(t.obj_now(ally).tapped && t.obj_now(s).tapped);
         }),
         ("Avengers Tower", || {
@@ -598,6 +617,7 @@ fn vg2b_look_split() {
             assert!(all_tapped(&t, &l), "{{X}}{{X}}{{X}} with X 3: nine");
             t.resolve_all();
             last_offers(&t, &top[..3], &top[3..]);
+            assert_eq!(choice_bounds(&t, top[0]), (0, 2), "up to two");
             all_in(&t, &[top[0], top[2]], Zone::Hand(P0));
             bottom_set(&t, P0, &[top[1]]);
             assert_eq!(top_n(&t, P0, 1), vec![top[3]]);
@@ -625,6 +645,7 @@ fn vg2b_look_split() {
                 "10: look at three, take one"
             );
             bottom_set(&t, P0, &[top[1], top[3]]);
+            assert!(order_asked(&t, P0), "the rest in any order: P0 orders them");
             hands(&t, &[2, 0]);
         }),
     ];
@@ -658,9 +679,11 @@ fn vg2b_look_onto_battlefield() {
             act(&mut t, P0, s, "non-human", &[]).expect("activating");
             t.resolve_all();
             last_offers(&t, &[top[1], top[3]], &[top[0], top[2], top[4], top[5]]);
+            assert_eq!(choice_bounds(&t, top[1]), (0, 1), "may put one");
             assert!(t.on_battlefield(top[1]));
             assert_eq!(t.obj_now(top[1]).controller, P0);
             bottom_set(&t, P0, &[top[0], top[2], top[3], top[4]]);
+            assert!(!order_asked(&t, P0), "a random order: nobody orders them");
             assert_eq!(top_n(&t, P0, 1), vec![top[5]]);
         }),
         ("Mayael the Anima", || {
@@ -686,6 +709,7 @@ fn vg2b_look_onto_battlefield() {
             act(&mut t, P0, s, "power 5", &[]).expect("activating");
             t.resolve_all();
             last_offers(&t, &[top[1], top[3]], &[top[0], top[2], top[4], top[5]]);
+            assert_eq!(choice_bounds(&t, top[1]), (0, 1), "may put one");
             assert!(t.on_battlefield(top[1]));
             bottom_set(&t, P0, &[top[0], top[2], top[3], top[4]]);
             assert!(order_asked(&t, P0), "any order");
@@ -710,8 +734,10 @@ fn vg2b_look_onto_battlefield() {
             assert!(now_in(&t, d, Zone::Graveyard(P0)));
             t.resolve_all();
             last_offers(&t, &[top[1]], &[top[0], top[2], top[3]]);
+            assert_eq!(choice_bounds(&t, top[1]), (0, 1), "may put one");
             assert!(t.on_battlefield(top[1]));
             bottom_set(&t, P0, &[top[0], top[2]]);
+            assert!(!order_asked(&t, P0), "a random order: nobody orders them");
             assert_eq!(top_n(&t, P0, 1), vec![top[3]]);
         }),
         ("Lantern of Revealing", || {
@@ -740,6 +766,17 @@ fn vg2b_look_onto_battlefield() {
                 "not a land: to the bottom"
             );
             assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
+            // A land, declined both times: it stays on top.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Lantern of Revealing");
+            pay(&mut t, P0, "4");
+            let top = stack(&mut t, P0, &["Forest"]);
+            t.answer_yes(P0, false);
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "land card", &[]).expect("activating");
+            t.resolve_all();
+            assert_eq!(top_n(&t, P0, 1), vec![top[0]], "declined: stays on top");
+            assert!(t.named_on_battlefield("Forest").is_empty());
         }),
     ];
     run_rows(rows);
@@ -933,6 +970,15 @@ fn vg2b_look_then_maybe() {
             t.resolve_all();
             assert_eq!(top_n(&t, P1, 1), vec![top[1]], "a land: stays");
             lives(&t, &[18, 20]);
+            // A nonland card, declined: no life paid, it stays.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Wand of Denial");
+            let top = stack(&mut t, P1, &["Lightning Bolt"]);
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "2 life", &[pl(P1)]).expect("activating");
+            t.resolve_all();
+            assert_eq!(top_n(&t, P1, 1), vec![top[0]], "declined: stays");
+            lives(&t, &[20, 20]);
         }),
         ("Bucolic Ranch", || {
             // "{3}, {T}: Look at the top card of your library. If it's a Mount card, you may
@@ -961,6 +1007,18 @@ fn vg2b_look_then_maybe() {
                 vec![t.g.current(top[0])],
                 "not a Mount: to the bottom"
             );
+            // A Mount, declined both times: it stays on top, unrevealed.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Bucolic Ranch");
+            pay(&mut t, P0, "3");
+            let top = stack(&mut t, P0, &["Brightfield Mustang"]);
+            t.answer_yes(P0, false);
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "mount card", &[]).expect("activating");
+            t.resolve_all();
+            assert_eq!(top_n(&t, P0, 1), vec![top[0]], "declined: stays on top");
+            assert!(!revealed(&t, "Brightfield Mustang"));
+            hands(&t, &[0, 0]);
         }),
         ("Iron Lad, Diverging Destiny", || {
             // "{T}: Reveal the top card of your library. If it's an artifact card, draw a

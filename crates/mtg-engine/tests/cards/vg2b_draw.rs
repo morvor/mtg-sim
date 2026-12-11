@@ -312,23 +312,35 @@ fn vg2b_draw_with_costs() {
             // creature. Activate only once each turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Ecstatic Awakener // Awoken Demon");
-            pay(&mut t, P0, "2B");
+            pay(&mut t, P0, "2B2B");
             let stone = t.battlefield(P0, "Mind Stone");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let bears = t.battlefield(P0, "Grizzly Bears");
-            let top = stack(&mut t, P0, &["Lightning Bolt"]);
+            let giant = t.battlefield(P0, "Hill Giant");
+            let top = stack(&mut t, P0, &["Lightning Bolt", "Shock"]);
             choose(&mut t, P0, &[bears]);
             act(&mut t, P0, s, "draw", &[]).expect("activating");
-            chose_among(&t, bears, &[bears], &[s, stone, theirs]);
+            chose_among(&t, bears, &[bears, giant], &[s, stone, theirs]);
+            // While the first activation waits on the stack, the mana and Hill Giant are
+            // there to pay for a second one: "Activate only once each turn".
+            choose(&mut t, P0, &[giant]);
+            assert!(refused(&mut t, P0, s, "draw", &[]), "once each turn");
+            // (They do pay for another Awakener's: the limit is this object's.)
+            let s2 = t.battlefield(P0, "Ecstatic Awakener // Awoken Demon");
+            choose(&mut t, P0, &[giant]);
+            act(&mut t, P0, s2, "draw", &[]).expect("another Awakener");
+            assert!(now_in(&t, giant, Zone::Graveyard(P0)));
             t.resolve_all();
             all_in(&t, &top, Zone::Hand(P0));
-            hands(&t, &[1, 0]);
-            assert_eq!(
-                t.obj_now(s).chars.name.as_str(),
-                "Awoken Demon",
-                "transformed"
-            );
-            assert_eq!(t.pt(s), (4, 4));
+            hands(&t, &[2, 0]);
+            for a in [s, s2] {
+                assert_eq!(
+                    t.obj_now(a).chars.name.as_str(),
+                    "Awoken Demon",
+                    "transformed"
+                );
+                assert_eq!(t.pt(a), (4, 4));
+            }
         }),
         ("Gas Guzzler", || {
             // "Max speed — {B}, Sacrifice another creature or Vehicle: Draw a card."
@@ -373,6 +385,8 @@ fn vg2b_draw_with_costs() {
             let land = t.battlefield(P0, "Forest");
             let theirs = t.battlefield(P1, "Mind Stone");
             set_poison(&mut t, P1, 2);
+            // (P0's own poison counters don't count: "an opponent has".)
+            set_poison(&mut t, P0, 5);
             assert!(refused(&mut t, P0, s, "draw", &[]), "two poison counters");
             set_poison(&mut t, P1, 3);
             let top = stack(&mut t, P0, &["Lightning Bolt"]);
@@ -607,12 +621,27 @@ fn vg2b_draw_targets_and_conditions() {
             let s = t.hand(P0, "Skyscribing");
             pay(&mut t, P0, "2U2U");
             assert!(refused(&mut t, P0, s, "each player", &[]), "main phase");
+            t.set_step(P1, Step::Upkeep);
+            assert!(
+                refused(&mut t, P0, s, "each player", &[]),
+                "an opponent's upkeep, not its owner's"
+            );
             t.set_step(P0, Step::Upkeep);
             act(&mut t, P0, s, "each player", &[]).expect("activating");
             t.resolve_all();
-            assert!(now_in(&t, s, Zone::Hand(P0)), "revealed, still in hand");
+            assert!(now_in(&t, s, Zone::Hand(P0)), "still in hand");
+            assert!(revealed(&t, "Skyscribing"), "revealed as it's activated");
+            assert!(
+                mtg_engine::reveal::is_revealed(&t.g, s),
+                "played revealed during the upkeep"
+            );
             hands(&t, &[2, 1, 1]);
             assert!(refused(&mut t, P0, s, "each player", &[]), "once each turn");
+            t.advance_to_step(Step::Draw);
+            assert!(
+                !mtg_engine::reveal::is_revealed(&t.g, s),
+                "no longer revealed once a step that isn't an upkeep begins"
+            );
         }),
         ("Cephalid Coliseum", || {
             // "Threshold — {U}, {T}, Sacrifice ~: Target player draws three cards, then
@@ -890,6 +919,16 @@ fn vg2b_draw_targets_and_conditions() {
             t.cast(P0, bears).go();
             t.resolve_all();
             assert!(refused(&mut t, P0, s, "draw", &[]), "a creature spell");
+            // An opponent's noncreature spell isn't one "you've cast".
+            t.lands(P1, "Mountain", 1);
+            let theirs = t.hand(P1, "Shock");
+            t.cast(P1, theirs).target(Entity::Player(P0)).go();
+            t.resolve_all();
+            lives(&t, &[18, 20]);
+            assert!(
+                refused(&mut t, P0, s, "draw", &[]),
+                "only an opponent cast a noncreature spell"
+            );
             let gg = t.hand(P0, "Giant Growth");
             t.cast(P0, gg).target(bears).go();
             t.resolve_all();

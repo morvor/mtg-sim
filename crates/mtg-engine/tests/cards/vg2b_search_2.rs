@@ -46,6 +46,8 @@ fn vg2b_search_to_battlefield() {
             let island = t.battlefield(P0, "Island");
             let theirs = t.battlefield(P1, "Forest");
             let sav = t.battlefield(P0, "Savannah");
+            let forest = t.battlefield(P0, "Forest");
+            let plains = t.battlefield(P0, "Plains");
             choose(&mut t, P0, &[sav]);
             search(
                 &mut t,
@@ -58,7 +60,7 @@ fn vg2b_search_to_battlefield() {
                 To::Bf { tapped: false },
                 false,
             );
-            chose_among(&t, sav, &[sav], &[island, theirs]);
+            chose_among(&t, sav, &[sav, forest, plains], &[island, theirs]);
         }),
         ("Krosan Verge", || {
             // "{2}, {T}, Sacrifice ~: Search your library for a Forest card and a Plains
@@ -75,6 +77,17 @@ fn vg2b_search_to_battlefield() {
             assert!(firsts.iter().all(|c| !c
                 .iter()
                 .any(|e| same_card(&t, e, ids[2]) || same_card(&t, e, ids[3]))));
+            // A Forest card, then a Plains card: each search finds only its own kind.
+            let offered = |c: &Vec<Entity>, i: usize| c.iter().any(|e| same_card(&t, e, ids[i]));
+            assert_eq!(firsts.len(), 2, "two searches");
+            assert!(
+                offered(&firsts[0], 0) && !offered(&firsts[0], 1),
+                "a Forest card"
+            );
+            assert!(
+                offered(&firsts[1], 1) && !offered(&firsts[1], 0),
+                "a Plains card"
+            );
             for l in &ids[..2] {
                 assert!(t.on_battlefield(*l) && t.obj_now(*l).tapped);
             }
@@ -461,7 +474,8 @@ fn vg2b_search_to_battlefield() {
             // put it onto the battlefield. If you search your library this way, shuffle."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Elspeth, Undaunted Hero");
-            search(
+            let gy = t.graveyard(P0, "Sunlit Hoplite");
+            let ids = search(
                 &mut t,
                 s,
                 "sunlit hoplite",
@@ -472,7 +486,24 @@ fn vg2b_search_to_battlefield() {
                 To::Bf { tapped: false },
                 false,
             );
+            assert!(
+                search_choice(&t, &ids).iter().any(|e| same_card(&t, e, gy)),
+                "the graveyard's Hoplite found too"
+            );
+            assert!(now_in(&t, gy, Zone::Graveyard(P0)), "not the one chosen");
             assert_eq!(t.counters(s, "loyalty"), 3);
+            // The graveyard alone: the library isn't searched, so it isn't shuffled.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Elspeth, Undaunted Hero");
+            let lib = stack(&mut t, P0, &["Sunlit Hoplite"]);
+            let gy = t.graveyard(P0, "Sunlit Hoplite");
+            t.answer_yes(P0, false);
+            choose(&mut t, P0, &[gy]);
+            act(&mut t, P0, s, "sunlit hoplite", &[]).expect("activating");
+            t.resolve_all();
+            assert!(t.on_battlefield(gy), "from the graveyard");
+            assert_eq!(top_n(&t, P0, 1), vec![lib[0]], "the library unsearched");
+            assert!(!shuffled(&t, P0), "and unshuffled");
         }),
         ("Gate to the Afterlife", || {
             // "{2}, {T}, Sacrifice ~: Search your graveyard, hand, and/or library for a card
@@ -494,7 +525,9 @@ fn vg2b_search_to_battlefield() {
                 "five creature cards"
             );
             t.graveyard(P0, "Hill Giant");
-            search(
+            let in_hand = t.hand(P0, "God-Pharaoh's Gift");
+            let in_yard = t.graveyard(P0, "God-Pharaoh's Gift");
+            let ids = search(
                 &mut t,
                 s,
                 "god-pharaoh",
@@ -505,6 +538,28 @@ fn vg2b_search_to_battlefield() {
                 To::Bf { tapped: false },
                 false,
             );
+            let c = search_choice(&t, &ids);
+            assert!(
+                c.iter().any(|e| same_card(&t, e, in_hand))
+                    && c.iter().any(|e| same_card(&t, e, in_yard)),
+                "the hand's and the graveyard's Gift found too"
+            );
+            // The hand alone: the library isn't searched, so it isn't shuffled.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Gate to the Afterlife");
+            pay(&mut t, P0, "2");
+            for _ in 0..6 {
+                t.graveyard(P0, "Grizzly Bears");
+            }
+            let lib = stack(&mut t, P0, &["God-Pharaoh's Gift"]);
+            let in_hand = t.hand(P0, "God-Pharaoh's Gift");
+            t.answer_yes(P0, false);
+            choose(&mut t, P0, &[in_hand]);
+            act(&mut t, P0, s, "god-pharaoh", &[]).expect("activating");
+            t.resolve_all();
+            assert!(t.on_battlefield(in_hand), "from the hand");
+            assert_eq!(top_n(&t, P0, 1), vec![lib[0]], "the library unsearched");
+            assert!(!shuffled(&t, P0), "and unshuffled");
         }),
     ];
     run_rows(rows);
@@ -552,11 +607,20 @@ fn vg2b_search_to_hand() {
             choose(&mut t, P0, &[ids[1]]);
             act(&mut t, P0, s, "search", &[]).expect("activating");
             t.resolve_all();
-            for c in entity_choices(&t, P0) {
+            let cs = entity_choices(&t, P0);
+            for c in &cs {
                 assert!(!c
                     .iter()
                     .any(|e| same_card(&t, e, ids[2]) || same_card(&t, e, ids[3])));
             }
+            // An Aura card, then an Equipment card: each search finds only its own kind.
+            let offered = |c: &Vec<Entity>, i: usize| c.iter().any(|e| same_card(&t, e, ids[i]));
+            assert_eq!(cs.len(), 2, "two searches");
+            assert!(offered(&cs[0], 0) && !offered(&cs[0], 1), "an Aura card");
+            assert!(
+                offered(&cs[1], 1) && !offered(&cs[1], 0),
+                "an Equipment card"
+            );
             all_in(&t, &ids[..2], Zone::Hand(P0));
             assert!(shuffled(&t, P0));
             let log = t.dump_log();

@@ -217,6 +217,40 @@ pub fn refused_paying(
     refused(t, p, src, text, targets)
 }
 
+/// The (min, max) of the most recent "choose entities" decision that offered `id`
+/// (followed through its zone changes): "you may put a card ..." lets nothing be chosen,
+/// "up to two" caps the choice at two.
+pub fn choice_bounds(t: &TestGame, id: ObjectId) -> (u32, u32) {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                candidates,
+                min,
+                max,
+                ..
+            } if candidates.iter().any(|c| same_card(t, c, id)) => Some((min, max)),
+            _ => None,
+        })
+        .expect("a choice offering it")
+}
+
+/// Whether the game log has `name` revealed ("P0 reveals Shock").
+pub fn revealed(t: &TestGame, name: &str) -> bool {
+    t.dump_log()
+        .lines()
+        .any(|l| l.contains("reveals") && l.contains(name))
+}
+
+/// Whether `p` was asked to order cards (the rest "on the bottom of your library in any
+/// order"; nobody orders them for "in a random order").
+pub fn order_asked(t: &TestGame, p: PlayerId) -> bool {
+    t.asked()
+        .iter()
+        .any(|(q, d)| *q == p && matches!(d, Decision::Order { .. }))
+}
+
 /// Prints every decision asked so far (for debugging a row).
 pub fn dump_asked(t: &TestGame) {
     for (p, d) in t.asked() {

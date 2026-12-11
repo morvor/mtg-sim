@@ -540,6 +540,7 @@ fn vg2b_basic_land_searches() {
                 To::Hand,
                 true,
             );
+            assert!(now_in(&t, s, Zone::Graveyard(P0)), "sacrificed");
         }),
         ("Journeyer's Kite", || {
             // "{3}, {T}: Search your library for a basic land card, reveal it, put it into
@@ -747,6 +748,7 @@ fn vg2b_basic_land_searches() {
                 .any(|e| same_card(&t, e, ids[2]) || same_card(&t, e, ids[3])));
             assert!(t.on_battlefield(ids[1]) && t.obj_now(ids[1]).tapped);
             assert!(now_in(&t, ids[0], Zone::Hand(P0)));
+            assert!(revealed(&t, "Forest") && revealed(&t, "Snow-Covered Island"));
             assert!(shuffled(&t, P0));
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Troop of Ponies");
@@ -792,6 +794,7 @@ fn vg2b_basic_land_searches() {
                 .any(|e| same_card(&t, e, ids[2]) || same_card(&t, e, ids[3])));
             assert!(t.on_battlefield(ids[1]) && t.obj_now(ids[1]).tapped);
             assert!(now_in(&t, ids[0], Zone::Hand(P0)));
+            assert!(revealed(&t, "Forest") && revealed(&t, "Rakdos Guildgate"));
             assert!(shuffled(&t, P0));
         }),
         ("Korlash, Heir to Blackblade", || {

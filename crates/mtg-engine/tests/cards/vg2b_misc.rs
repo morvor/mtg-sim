@@ -60,6 +60,7 @@ fn vg2b_discard_cost_pumps() {
             );
             next_turn(&mut t);
             assert_eq!(t.pt(s), (2, 2));
+            assert!(!t.obj_now(s).has_keyword(K::Trample), "until end of turn");
         }),
         ("Pulsating Illusion", || {
             // "Discard a card: ~ gets +4/+4 until end of turn. Activate only once each
@@ -131,6 +132,11 @@ fn vg2b_discard_cost_pumps() {
             assert!(t.obj_now(s).has_keyword(K::Shroud));
             attacking(&mut t, &[s]);
             assert!(!can_block(&mut t, blocker, s), "can't be blocked");
+            // Both end with the turn.
+            t.advance_to(P0, Step::PrecombatMain);
+            assert!(!t.obj_now(s).has_keyword(K::Shroud), "until end of turn");
+            attacking(&mut t, &[s]);
+            assert!(can_block(&mut t, blocker, s), "this turn only");
         }),
         ("Ghost Tactician", || {
             // "{W}, {T}, Discard a card: Creatures you control get +1/+0 until end of turn."
@@ -357,6 +363,9 @@ fn vg2b_discard_cost_effects() {
             assert!(!can_block(&mut t, green, a), "a green creature");
             assert!(can_block(&mut t, red, a), "a red creature");
             assert!(can_block(&mut t, art, a), "an artifact creature");
+            t.advance_to(P0, Step::PrecombatMain);
+            attacking(&mut t, &[a]);
+            assert!(can_block(&mut t, green, a), "this turn only");
         }),
         ("Shinen of Life's Roar", || {
             // "Channel — {2}{G}{G}, Discard ~: All creatures able to block target creature
@@ -364,8 +373,9 @@ fn vg2b_discard_cost_effects() {
             let mut t = TestGame::new(2);
             pay(&mut t, P0, "2GG");
             let s = t.hand(P0, "Shinen of Life's Roar");
-            let a = t.battlefield(P0, "Grizzly Bears");
-            let other = t.battlefield(P0, "Hill Giant");
+            // (A 3/3, so it survives its blockers and attacks again the next turn.)
+            let a = t.battlefield(P0, "Hill Giant");
+            let other = t.battlefield(P0, "Grizzly Bears");
             let b1 = t.battlefield(P1, "Savannah Lions");
             let b2 = t.battlefield(P1, "Ornithopter");
             let tapped = t.battlefield(P1, "Raging Goblin");
@@ -386,6 +396,12 @@ fn vg2b_discard_cost_effects() {
             assert!(blocking.contains(&(b1, a)) && blocking.contains(&(b2, a)));
             assert!(!blocking.iter().any(|(b, _)| *b == tapped));
             assert!(!blocking.iter().any(|(_, x)| *x == other));
+            // The next turn nobody has to block it.
+            t.advance_to(P0, Step::PrecombatMain);
+            declare(&mut t, &[(a, Entity::Player(P1))]);
+            t.advance_to(P0, Step::DeclareBlockers);
+            let c = t.g.combat.as_ref().expect("combat");
+            assert!(c.blockers.is_empty(), "this turn only");
         }),
         ("Saiba Trespassers", || {
             // "Channel — {3}{U}, Discard ~: Tap up to two target creatures you don't
@@ -449,12 +465,19 @@ fn vg2b_discard_cost_effects() {
             let s = t.battlefield(P0, "Mind Over Matter");
             let c = t.battlefield(P1, "Hill Giant");
             let anthem = t.battlefield(P1, "Glorious Anthem");
-            in_hand(&mut t, P0, &["Shock", "Opt"]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            let land = t.battlefield(P1, "Forest");
+            in_hand(&mut t, P0, &["Shock", "Opt", "Duress"]);
             option(&mut t, P0, 0);
             act(&mut t, P0, s, "tap or untap", &[ob(c)]).expect("activating");
-            offers(&t, P0, &[c], &[anthem]);
+            offers(&t, P0, &[c, stone, land], &[anthem]);
             t.resolve_all();
             assert!(t.obj_now(c).tapped, "tapped");
+            // "You may": declined, it stays tapped.
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "tap or untap", &[ob(c)]).expect("activating");
+            t.resolve_all();
+            assert!(t.obj_now(c).tapped, "declined: neither");
             option(&mut t, P0, 1);
             act(&mut t, P0, s, "tap or untap", &[ob(c)]).expect("activating");
             t.resolve_all();
@@ -469,12 +492,25 @@ fn vg2b_discard_cost_effects() {
             pay(&mut t, P0, "U");
             let land = t.battlefield(P1, "Forest");
             let anthem = t.battlefield(P1, "Glorious Anthem");
+            let stone = t.battlefield(P1, "Mind Stone");
+            let c = t.battlefield(P1, "Hill Giant");
             t.hand(P0, "Shock");
             option(&mut t, P0, 0);
             act(&mut t, P0, s, "tap or untap", &[ob(land)]).expect("activating");
-            offers(&t, P0, &[land], &[anthem]);
+            offers(&t, P0, &[land, stone, c], &[anthem]);
             t.resolve_all();
             assert!(t.obj_now(land).tapped);
+            hands(&t, &[0, 0]);
+            // "You may": declined, the land stays untapped.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Trickster Mage");
+            pay(&mut t, P0, "U");
+            let land = t.battlefield(P1, "Forest");
+            t.hand(P0, "Shock");
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "tap or untap", &[ob(land)]).expect("activating");
+            t.resolve_all();
+            assert!(!t.obj_now(land).tapped, "declined: neither");
             hands(&t, &[0, 0]);
         }),
         ("Deepwood Elder", || {
@@ -565,10 +601,13 @@ fn vg2b_discard_cost_effects() {
             let l = pay(&mut t, P0, "1W");
             let s = t.hand(P0, "Eiganjo, Seat of the Empire");
             let att = t.battlefield(P1, "Hill Giant");
+            let att2 = t.battlefield(P1, "Savannah Lions");
             let idle = t.battlefield(P1, "Craw Wurm");
-            p0_blocks(&mut t, &[att], &[]);
+            let blocker = t.battlefield(P0, "Spined Wurm");
+            let mine_idle = t.battlefield(P0, "Grizzly Bears");
+            p0_blocks(&mut t, &[att, att2], &[(blocker, att2)]);
             act(&mut t, P0, s, "4 damage", &[ob(att)]).expect("activating");
-            offers(&t, P0, &[att], &[idle]);
+            offers(&t, P0, &[att, att2, blocker], &[idle, mine_idle]);
             assert!(all_tapped(&t, &l), "{{2}}{{W}} less {{1}}");
             t.resolve_all();
             assert!(!t.on_battlefield(att), "4 damage to the 3/3");
@@ -607,17 +646,28 @@ fn vg2b_discard_cost_effects() {
             );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Tomb Robber");
-            pay(&mut t, P0, "2");
-            in_hand(&mut t, P0, &["Shock", "Opt"]);
-            let top = stack(&mut t, P0, &["Forest", "Grizzly Bears"]);
+            pay(&mut t, P0, "3");
+            in_hand(&mut t, P0, &["Shock", "Opt", "Duress"]);
+            let top = stack(&mut t, P0, &["Forest", "Grizzly Bears", "Hill Giant"]);
             act(&mut t, P0, s, "explores", &[]).expect("activating");
             t.resolve_all();
             assert!(now_in(&t, top[0], Zone::Hand(P0)), "a land: to hand");
+            assert!(revealed(&t, "Forest"));
             assert_eq!(t.counters(s, "+1/+1"), 0);
             t.answer_yes(P0, true);
             act(&mut t, P0, s, "explores", &[]).expect("activating");
             t.resolve_all();
             assert_eq!(t.counters(s, "+1/+1"), 1, "a nonland card: a counter");
+            assert!(revealed(&t, "Grizzly Bears"));
+            assert!(
+                now_in(&t, top[1], Zone::Graveyard(P0)),
+                "put into the graveyard"
+            );
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "explores", &[]).expect("activating");
+            t.resolve_all();
+            assert_eq!(t.counters(s, "+1/+1"), 2);
+            assert_eq!(top_n(&t, P0, 1), vec![top[2]], "or left on top");
             hands(&t, &[1, 0]);
         }),
         ("Heir of Falkenrath // Heir to the Night", || {
@@ -655,6 +705,27 @@ fn vg2b_discard_cost_effects() {
             attacking(&mut t, &[b, other]);
             t.resolve_all();
             hands(&t, &[1, 0]);
+            // P1's creature, goaded on P1's turn, has to attack and attacks P0: not one of
+            // P0's opponents, so no card. It stays goaded until P0's next turn.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Maeve, Insidious Singer");
+            pay(&mut t, P0, "2U");
+            let c = t.battlefield(P1, "Grizzly Bears");
+            p1_turn(&mut t);
+            act(&mut t, P0, s, "goad", &[ob(c)]).expect("activating");
+            t.resolve_all();
+            t.advance_to(P1, Step::DeclareAttackers);
+            t.resolve_all();
+            assert_eq!(
+                t.g.combat.as_ref().and_then(|cb| cb.attack_target(c)),
+                Some(Entity::Player(P0)),
+                "goaded: it attacks"
+            );
+            hands(&t, &[0, 0]);
+            t.advance_to(P1, Step::End);
+            assert_eq!(t.obj_now(c).goaded_by, vec![P0]);
+            t.advance_to(P0, Step::Upkeep);
+            assert!(t.obj_now(c).goaded_by.is_empty(), "until P0's next turn");
         }),
     ];
     run_rows(rows);
@@ -669,6 +740,9 @@ fn vg2b_life_cost_misc() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Phyrexian Colossus");
             t.g.tap(s);
+            t.g.players[0].life = 7;
+            assert!(refused(&mut t, P0, s, "untap", &[]), "7 life");
+            t.g.players[0].life = 20;
             act(&mut t, P0, s, "untap", &[]).expect("activating");
             lives(&t, &[12, 20]);
             t.resolve_all();
@@ -774,6 +848,21 @@ fn vg2b_life_cost_misc() {
                 refused(&mut t, P0, s, "copy target", &[ob(a)]),
                 "only during your turn"
             );
+            // "You may choose new targets for the copy": Rod of Ruin's 1 damage aimed at
+            // P1, the copy's at P2.
+            let mut t = TestGame::new(3);
+            let s = t.battlefield(P0, "Scientist Supreme of A.I.M.");
+            let rod = t.battlefield(P0, "Rod of Ruin");
+            t.lands(P0, "Wastes", 3);
+            let a = act(&mut t, P0, rod, "damage", &[pl(P1)])
+                .expect("activating")
+                .expect("on the stack");
+            act(&mut t, P0, s, "copy target", &[ob(a)]).expect("activating");
+            // (As the copy is made: new targets, P2.)
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[pl(P2)]);
+            t.resolve_all();
+            lives(&t, &[18, 19, 19]);
         }),
     ];
     run_rows(rows);
