@@ -684,7 +684,7 @@ fn ugins_conjurant_and_ugin() {
         "Ugin, the Ineffable",
         "A colorless spell whose mana cost is {2} or {1} will cost {0} to cast."
     );
-    cr!("107.3a", "601.2b", "601.2f", "202.3e");
+    cr!("107.3a", "107.3b", "601.2b", "601.2f", "202.3e");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::any().yours().and_colorless(true),
@@ -701,7 +701,10 @@ fn ugins_conjurant_and_ugin() {
     let out = total(&g, &conj, Zone::Hand, &ann_x(5));
     assert_eq!(out.total.mana.to_string(), "{3}");
     assert_eq!(out.mana_value, 5, "X stays 5: it enters with five counters");
-    assert_eq!(mana_str(&g, &conj, Zone::Hand, &ann_x(1)), "{0}");
+    // A reduction to {0} doesn't make X 0 (107.3b applies only to paying neither the mana
+    // cost nor an alternative cost with X).
+    let one = total(&g, &conj, Zone::Hand, &ann_x(1));
+    assert_eq!((one.total.mana.to_string(), one.mana_value), ("{0}".to_string(), 1));
     let two = card(2, "Mind Stone", "{2}", &[CardType::Artifact]);
     assert_eq!(mana_str(&g, &two, Zone::Hand, &ann()), "{0}");
     // A colored spell isn't reduced.
