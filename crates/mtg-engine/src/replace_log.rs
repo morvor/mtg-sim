@@ -181,6 +181,8 @@ pub struct StaticSnap {
     pub amount: Option<i64>,
     /// The static ability has a condition (it holds as the event is proposed).
     pub conditional: bool,
+    /// That condition (`Condition`), when there's one.
+    pub condition: Option<serde_json::Value>,
     pub source: u32,
     pub source_name: String,
     pub controller: u8,
@@ -795,6 +797,13 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                 amount: enter_amount(g, d, *s, *c, ev),
                 conditional: matches!(&a.kind,
                     crate::ability::AbilityKind::Static(st) if st.condition.is_some()),
+                condition: match &a.kind {
+                    crate::ability::AbilityKind::Static(st) => st
+                        .condition
+                        .as_ref()
+                        .and_then(|c| serde_json::to_value(c).ok()),
+                    _ => None,
+                },
                 source: s.0,
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,

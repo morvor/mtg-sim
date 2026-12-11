@@ -959,8 +959,15 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         // A static ability with a condition ("while you have no cards in hand", "as long
         // as ..."): logged while it holds, but it may stop holding during the group (two
         // Phials of Galadriel drawing three), which the reference's input can't say.
+        // A condition on how the source itself was cast (flashback's "if it was cast with
+        // flashback, exile it instead") can't change during the group: translated.
+        let fixed = |st: &&StaticSnap| {
+            st.condition
+                .as_ref()
+                .is_some_and(|c| c.get("CostPaid").is_some())
+        };
         let t = text.to_lowercase();
-        if parts.iter().any(|st| st.conditional)
+        if parts.iter().any(|st| st.conditional && !fixed(st))
             || t.contains(" while ")
             || t.contains("as long as")
         {

@@ -262,7 +262,18 @@ Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
 `modify_count` on life gained or lost ("If you would gain life, you gain twice that much
 life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
-`cards_damage::life_gain_doublers_are_cumulative_and_only_for_their_controller`).
+`cards_damage::life_gain_doublers_are_cumulative_and_only_for_their_controller`);
+`Template::SetLife` ("your life total becomes N", CR 119.5) and `Template::MoveAll`
+(everything a player owns in some zones, permanents whoever controls them: Lich's
+Mirror's rulings; `cards_zones::lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life`);
+`Action::PreventEach` (a prevention whose additional effect happens for each damage event
+it prevents: "If a source would deal damage to you, prevent that damage. Put an
+incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
+`cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
+nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
+damage it prevents to one recipient at the same time, not once per damage event
+(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings;
+`cr615::r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources`).
 
 ## What it doesn't cover
 
