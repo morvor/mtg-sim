@@ -495,8 +495,9 @@ pub struct Effect {
     pub condition: Option<Condition>,
     pub action: Action,
     /// How many more times it can apply (`None`: unlimited). "The next time ..." is
-    /// `Some(1)`; it is used up when it applies (to all events of one simultaneous
-    /// batch it applies to, CR 615.8).
+    /// `Some(1)`; it is used up when it prevents or replaces something (CR 609.7b: not
+    /// by unpreventable damage, nor by a redirection that does nothing), by all events
+    /// of one simultaneous batch it changes (CR 615.8).
     #[serde(default)]
     pub uses: Option<u32>,
     /// Remaining damage a "prevent the next N damage" shield prevents (CR 615.7).

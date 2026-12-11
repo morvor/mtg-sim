@@ -655,6 +655,8 @@ fn land_equilibrium_however_and_under_whoever() {
     );
     assert_eq!(zone_of(&out, 10), Zone::Graveyard);
     assert_eq!(zone_of(&out, 21), Zone::Battlefield);
+    // The event was modified (a rider added), not left alone.
+    assert_eq!(out.applications[0].result, "modified");
 
     // Put onto the battlefield under P0's control by P1 (Yavimaya Dryad-like): P1 still
     // sacrifices.

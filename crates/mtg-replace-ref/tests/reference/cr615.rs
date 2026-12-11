@@ -326,6 +326,55 @@ fn r615_12_damage_that_cant_be_prevented() {
 }
 
 #[test]
+fn r615_12_a_next_time_shield_isnt_used_up_by_damage_it_cant_prevent() {
+    cr!("615.12", "609.7b", "615.8");
+    // Circle of Protection: Red's shield, the chosen source being creature 10: its
+    // unpreventable damage is dealt and doesn't use the shield up ("If for any reason
+    // the shield prevents no damage ..., the shield isn't used up"); its next
+    // preventable damage is prevented, and the one after that is dealt.
+    let mut s = S::new(2);
+    s.bf(
+        10,
+        P1,
+        Chars {
+            colors: vec![Color::Red],
+            ..creature_chars("Red Source", 3, 3)
+        },
+    );
+    s.eff(
+        Effect::resolved(
+            1,
+            None,
+            P0,
+            Pattern::damage(
+                ObjFilter::is(10).color(Color::Red),
+                RecipientFilter::player(PlayerRel::You),
+            ),
+            Action::Prevent {
+                amount: PreventAmount::All,
+                then: vec![],
+            },
+        )
+        .once(),
+    );
+    s.step(vec![Event::Damage {
+        source: 10,
+        recipient: Target::Player(P0),
+        amount: 2,
+        combat: false,
+        preventable: false,
+        produced_by: None,
+    }]);
+    s.step(vec![Event::damage(10, Target::Player(P0), 3)]);
+    s.step(vec![Event::damage(10, Target::Player(P0), 3)]);
+    let out = s.run();
+    let results: Vec<&str> = out.applications.iter().map(|a| a.result.as_str()).collect();
+    assert_eq!(results, vec!["no effect", "prevented"]);
+    assert_eq!(life(&out, P0), 20 - 2 - 3);
+    assert_eq!(out.effects[0].uses, Some(0));
+}
+
+#[test]
 fn r615_13_prevented_damage_is_reported_once_per_effect_per_step() {
     cr!("615.13");
     let mut s = S::new(2);

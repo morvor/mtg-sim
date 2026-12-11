@@ -137,7 +137,8 @@ cards that are entering aren't milled or exiled (614.13c).
    "next time ..." shield, regeneration shield, skip) applies to every event of one
    simultaneous step it matches and is then used up. CR 615.8 says this for damage ("the
    next instance of damage from that source"); the reference extends it to every
-   one-shot replacement.
+   one-shot replacement. (Only an event it changed uses it up: a shield applied to damage
+   that can't be prevented, or a redirection that does nothing, stays, CR 609.7b.)
 2. **Splitting a prevention shield** (615.7). When a "prevent the next N" shield applies
    to damage while other damage dealt at the same time could also use it, the player
    chooses how much of the shield to spend here (`shield_amount`), between what the

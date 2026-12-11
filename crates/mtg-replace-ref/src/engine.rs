@@ -880,17 +880,29 @@ impl<'a> Engine<'a> {
             let (idx, cx) = cands[pick];
             let eff = self.effects[idx].clone();
             p.applied.insert(eff.id);
-            if eff.uses.is_some() {
+            let before = p.ev.clone();
+            let riders = p.after.len();
+            let result = self.apply(&eff, cx, &mut p, rest, prevented);
+            // Whether it prevented or replaced anything: a prevention's additional effect
+            // on damage it couldn't prevent doesn't count (CR 615.12).
+            let changed = match result {
+                Applied::Continue => {
+                    p.ev != before || (!eff.is_prevention() && p.after.len() != riders)
+                }
+                Applied::Gone | Applied::Plan(_) => true,
+            };
+            // "The next time ..." is used up only by an event it changed: "If for any
+            // reason the shield prevents no damage or replaces no damage, the shield isn't
+            // used up" (CR 609.7b, 615.12, 614.9).
+            if eff.uses.is_some() && changed {
                 used.insert(eff.id);
             }
-            let before = p.ev.clone();
-            let result = self.apply(&eff, cx, &mut p, rest, prevented);
             let label = match (&result, eff.is_prevention()) {
                 (Applied::Gone, true) => "prevented",
                 (Applied::Gone, false) => "replaced",
                 (Applied::Plan(_), _) => "replaced",
-                (Applied::Continue, _) if p.ev == before => "no effect",
-                (Applied::Continue, _) => "modified",
+                (Applied::Continue, _) if changed => "modified",
+                (Applied::Continue, _) => "no effect",
             };
             self.out.applications.push(Application {
                 effect: eff.id,

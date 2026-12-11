@@ -194,13 +194,18 @@ fn r614_9_redirection() {
     let out = s.run();
     assert_eq!(damage_dealt(&out), vec![(10, Target::Player(P0), 3)]);
 
-    // No longer a creature: the effect does nothing.
+    // No longer a creature: the effect does nothing. A "the next time ..." redirection
+    // that redirected nothing isn't used up (CR 609.7b).
+    cr!("609.7b");
     let mut s = S::new(2);
     s.creature(10, P1, "Attacker", 3, 3);
     s.bf(11, P0, chars("Former Creature", &[Artifact]));
-    s.eff(pariah(1, 11));
+    s.eff(pariah(1, 11).once());
     s.step(vec![Event::damage(10, Target::Player(P0), 3)]);
-    assert_eq!(damage_dealt(&s.run()), vec![(10, Target::Player(P0), 3)]);
+    let out = s.run();
+    assert_eq!(damage_dealt(&out), vec![(10, Target::Player(P0), 3)]);
+    assert_eq!(out.applications[0].result, "no effect");
+    assert_eq!(out.effects[0].uses, Some(1));
 
     // Damage to a player who has left the game isn't redirected.
     let mut s = S::new(3);
