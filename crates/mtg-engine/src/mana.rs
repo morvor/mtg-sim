@@ -1011,6 +1011,50 @@ pub fn find_payment_with(
     usable: &[bool],
 ) -> Option<PaymentPlan> {
     let reqs = requirements(cost, ctx.x_spend)?;
+    // Mana that pays alike: the same type, snow or not, the same restriction, no trigger
+    // when it's spent, and spendable alike. Each unit's kind is the first unit like it.
+    let alike = |a: &Mana, b: &Mana| {
+        a.rider.is_none()
+            && b.rider.is_none()
+            && a.ty == b.ty
+            && a.snow == b.snow
+            && a.restriction == b.restriction
+    };
+    let kind: Vec<usize> = (0..pool.len())
+        .map(|j| {
+            (0..j)
+                .find(|&k| usable[k] == usable[j] && alike(&pool[k], &pool[j]))
+                .unwrap_or(j)
+        })
+        .collect();
+    // The mana that could pay X, each kind's together: mana of the first of X's colors
+    // first ("the amount of {B} spent on X"), restricted mana and mana that triggers when
+    // it's spent before the rest, as for any symbol (`try_unit`).
+    let mut x_order: Vec<(usize, usize)> = match ctx.x_spend {
+        Some(x) => (0..pool.len())
+            .filter(|&j| usable[j] && pool[j].pays_generic())
+            .filter_map(|j| {
+                Color::ALL
+                    .iter()
+                    .position(|c| {
+                        x.colors.contains(*c)
+                            && matches_color(&pool[j], *c, &ctx.any_color, &ctx.rules)
+                    })
+                    .map(|first| (first, j))
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    x_order.sort_by_key(|&(first, j)| {
+        (
+            first,
+            pool[j].restriction.is_none(),
+            pool[j].rider.is_none(),
+            kind[j],
+            j,
+        )
+    });
+    let x_order: Vec<usize> = x_order.into_iter().map(|(_, j)| j).collect();
     let solver = PoolSolver {
         pool,
         usable,
@@ -1019,10 +1063,12 @@ pub fn find_payment_with(
         life_for: &ctx.pay_life_for,
         max_life,
         x_distinct: ctx.x_spend.is_some_and(|x| x.distinct),
+        kind,
+        x_order,
     };
     let mut used = vec![false; pool.len()];
     let mut plan = PaymentPlan::default();
-    if solver.solve(&reqs, 0, &mut used, &mut plan, ColorSet::NONE) {
+    if solver.solve(&reqs, 0, &mut used, &mut plan, XPaid::default()) {
         plan.pool_indices.sort_unstable();
         Some(plan)
     } else {
@@ -1063,17 +1109,31 @@ struct PoolSolver<'a> {
     max_life: u32,
     /// Each mana paying X is of a different color.
     x_distinct: bool,
+    /// For each unit of the pool, the first unit that pays alike (see `find_payment_with`):
+    /// which of two such units pays a symbol makes no difference.
+    kind: Vec<usize>,
+    /// The units that could pay X, in the order they're taken for it ([`PoolSolver::pay_x`]):
+    /// each kind's together.
+    x_order: Vec<usize>,
+}
+
+/// The mana paying X so far: its colors, and the place in [`PoolSolver::x_order`] the next
+/// unit paying X is taken from.
+#[derive(Clone, Copy, Default)]
+struct XPaid {
+    colors: ColorSet,
+    next: usize,
 }
 
 impl PoolSolver<'_> {
-    /// Pays `reqs[i..]`. `x_used`: the colors of the mana paying X so far.
+    /// Pays `reqs[i..]`. `x_used`: the mana paying X so far.
     fn solve(
         &self,
         reqs: &[Req],
         i: usize,
         used: &mut Vec<bool>,
         plan: &mut PaymentPlan,
-        x_used: ColorSet,
+        x_used: XPaid,
     ) -> bool {
         if i == reqs.len() {
             return true;
@@ -1179,16 +1239,14 @@ impl PoolSolver<'_> {
             .filter(|&j| self.usable[j] && !used[j] && pred(&pool[j]))
             .collect();
         cands.sort_by_key(|&j| (pool[j].restriction.is_none(), pool[j].rider.is_none()));
-        let mut seen_plain: Vec<ManaType> = Vec::new();
+        let mut seen: Vec<usize> = Vec::new();
         for j in cands {
-            // Symmetry breaking: unrestricted, non-snow mana of the same type with no
-            // trigger is interchangeable.
-            if pool[j].restriction.is_none() && !pool[j].snow && pool[j].rider.is_none() {
-                if seen_plain.contains(&pool[j].ty) {
-                    continue;
-                }
-                seen_plain.push(pool[j].ty);
+            // Symmetry breaking: mana that pays alike (the same type, snow or not, the same
+            // restriction, no trigger) is interchangeable.
+            if seen.contains(&self.kind[j]) {
+                continue;
             }
+            seen.push(self.kind[j]);
             used[j] = true;
             plan.pool_indices.push(j);
             if next(used, plan) {
@@ -1202,6 +1260,14 @@ impl PoolSolver<'_> {
 
     /// Pays the generic mana `reqs[i]` of X with mana of one of `colors` (one not used for
     /// X yet, if each must differ), then the rest.
+    ///
+    /// X's units are interchangeable symbols (CR 107.3a): what matters is which mana pays
+    /// them, not in which order. So they're taken in the order of `x_order`, each after the
+    /// one before it, and of the mana that pays alike only the first unit still free:
+    /// every set of kinds is tried once, not once per ordering of the units (Atalya,
+    /// Samite Master's "Spend only white mana on X" with a dozen snow lands' mana in the
+    /// pool tried every ordering of it). Any set of mana that pays X can be taken that way,
+    /// alike units swapped for the first free ones.
     fn pay_x(
         &self,
         reqs: &[Req],
@@ -1209,31 +1275,50 @@ impl PoolSolver<'_> {
         colors: ColorSet,
         used: &mut Vec<bool>,
         plan: &mut PaymentPlan,
-        x_used: ColorSet,
+        x_used: XPaid,
     ) -> bool {
-        for c in Color::ALL {
-            if !colors.contains(c) || (self.x_distinct && x_used.contains(c)) {
+        let open = |c: Color| colors.contains(c) && !(self.x_distinct && x_used.colors.contains(c));
+        let pays =
+            |j: usize, c: Color| open(c) && matches_color(&self.pool[j], c, self.any, self.rules);
+        // Not enough mana left for the rest of X.
+        let left = reqs[i..]
+            .iter()
+            .filter(|r| matches!(r, Req::XOf(_)))
+            .count();
+        let free = self.x_order[x_used.next..]
+            .iter()
+            .filter(|&&j| !used[j] && Color::ALL.iter().any(|c| pays(j, *c)))
+            .count();
+        if free < left {
+            return false;
+        }
+        let mut tried: Option<usize> = None;
+        for q in x_used.next..self.x_order.len() {
+            let j = self.x_order[q];
+            if used[j] || tried == Some(self.kind[j]) {
                 continue;
             }
-            let mut now = x_used;
-            now.insert(c);
-            if self.try_unit(
-                &|m| m.pays_generic() && matches_color(m, c, self.any, self.rules),
-                used,
-                plan,
-                &|u, p| {
-                    let j = p.pool_indices.last().copied();
-                    p.x_indices.extend(j);
-                    if self.solve(reqs, i + 1, u, p, now) {
-                        return true;
-                    }
-                    if j.is_some() {
-                        p.x_indices.pop();
-                    }
-                    false
-                },
-            ) {
-                return true;
+            tried = Some(self.kind[j]);
+            for c in Color::ALL {
+                if !pays(j, c) {
+                    continue;
+                }
+                let mut now = x_used;
+                now.colors.insert(c);
+                now.next = q + 1;
+                used[j] = true;
+                plan.pool_indices.push(j);
+                plan.x_indices.push(j);
+                if self.solve(reqs, i + 1, used, plan, now) {
+                    return true;
+                }
+                plan.x_indices.pop();
+                plan.pool_indices.pop();
+                used[j] = false;
+                // The color it pays X as matters only when each must differ.
+                if !self.x_distinct {
+                    break;
+                }
             }
         }
         false
