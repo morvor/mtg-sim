@@ -329,11 +329,14 @@ other type-changing effects outside the battlefield.
 
 ## Re-sweep
 
-Say Its Name, Zenith Chronicler and Oft-Nabbed Goat were re-swept with
-`mtg-sim --every-card --threads 2 --names target/names.txt` after the structure log of a full
-`cargo test --workspace`, and `docs/verified-cards.tsv` was rewritten with `mtg-tools verified
---logs target/structlog --fuzz-from docs/verified-cards.tsv --report target/every-card-partial.tsv
---write` (results in the commit "re-sweep").
+After a full `cargo test --workspace` with `MTG_STRUCTURE_LOG` (35,049 tests, all passing), Say
+Its Name, Zenith Chronicler and Oft-Nabbed Goat were re-swept with `mtg-sim --every-card
+--threads 2 --names target/names.txt` (all three cast, no failed games) and
+`docs/verified-cards.tsv` was rewritten with `mtg-tools verified --logs target/structlog
+--fuzz-from docs/verified-cards.tsv --report target/every-card-partial.tsv --write`. Changes:
+Zenith Chronicler round-trip → **verified**; Say Its Name and Oft-Nabbed Goat stay compiled but
+lose their "structure unexercised" check (only the round-trip check remains); Mila, Crafty
+Companion // Lukka, Wayward Bonder: one fewer unexercised structure (the new pin test).
 
 ## Noise rates
 
