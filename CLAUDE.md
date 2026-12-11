@@ -174,6 +174,12 @@ cargo run --release -p mtg-sim -- --games 200
 cargo run --release -p mtg-sim -- --random-decks --games 1000   # fuzz: random decks; panics/hangs print a repro command
 cargo run --release -p mtg-sim -- --properties --games 200 --jobs 3   # metamorphic properties (docs/PROPERTIES.md)
 cargo run --release -p mtg-tools -- verified --card "Shock"      # a card's tier and failed checks
+cargo bench -p mtg-engine --bench engine         # benchmarks, baseline in docs/BENCHMARKS.md (--bench card_pool: the slow ones)
+# A new card set (docs/NEW_SET.md): download the Scryfall data and the CR into data/, then report the
+# tiers before/after, the new cards by tier (swept with --names) and new CR rules without tests, in
+# target/new-set/REPORT.md. --offline uses data/ files replaced by hand.
+scripts/new-set.sh
+scripts/new-set.sh --offline
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
@@ -200,3 +206,5 @@ before/after numbers (report the after number and the base from an earlier measu
 
 Before committing: `cargo build --workspace --all-targets` must be warning-free enough to
 read, and `cargo test --workspace` must pass. Run `cargo fmt` on files you touch.
+CI (`.github/workflows/`, docs/CI.md) runs the build, the tests and `cargo fmt --check` on every
+push, properties and random-deck fuzzing nightly, and the every-card sweep weekly.
