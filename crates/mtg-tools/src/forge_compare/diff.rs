@@ -72,6 +72,9 @@ fn score(o: &Ability, f: &Ability) -> f64 {
     if o.cost == f.cost {
         s += 0.5;
     }
+    if o.cda == f.cda && o.zone == f.zone {
+        s += 0.5;
+    }
     let ot: BTreeSet<&str> = o.targets.iter().map(String::as_str).collect();
     let ft: BTreeSet<&str> = f.targets.iter().map(String::as_str).collect();
     s += jaccard(&ot, &ft);

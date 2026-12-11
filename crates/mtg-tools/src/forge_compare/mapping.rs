@@ -1508,10 +1508,13 @@ pub static RULES: &[Rule] = &[
                 } else {
                     continue;
                 };
+                // "This spell can't be countered" functions on the stack (CR 113.6g);
+                // "Spells you control can't be countered" is a permanent's.
+                let own = t.ends_with(":self");
                 a.kind = Kind::Static;
                 a.trigger = None;
                 a.effects = vec![tag.into()];
-                if tag == "cantbecountered" {
+                if tag == "cantbecountered" && own {
                     a.zone = Some("stack".into());
                 }
             }
@@ -1863,6 +1866,52 @@ pub static RULES: &[Rule] = &[
                     if a.players.contains(&format!("search@{w}")) {
                         a.players.insert(format!("unless@{w}"));
                     }
+                }
+            }
+        },
+    },
+    Rule {
+        id: "forge-self-move-zones",
+        what: "A trigger or replacement on the object's own move from a zone other than the battlefield (\"When ~ is put into a graveyard from anywhere\", \"When you discard ~\", \"If ~ would be put into a graveyard from anywhere\"): ours states the zone it functions in (CR 113.6k, 603.6, 603.10), Forge derives it from the event",
+        apply: |o, f, _c| {
+            let self_move = |t: &str| {
+                let c = canonical_trigger(t);
+                c.ends_with(":self")
+                    && (c.starts_with("zone:")
+                        || c.starts_with("r:")
+                        || c.starts_with("discard")
+                        || c.starts_with("cycled"))
+            };
+            let forge_none: BTreeSet<String> = f
+                .abilities
+                .iter()
+                .filter(|a| a.zone.is_none())
+                .filter_map(|a| a.trigger.as_deref())
+                .filter(|t| self_move(t))
+                .map(canonical_trigger)
+                .collect();
+            for a in &mut o.abilities {
+                let Some(t) = a.trigger.as_deref() else {
+                    continue;
+                };
+                if self_move(t) && forge_none.contains(&canonical_trigger(t)) {
+                    a.zone = None;
+                }
+            }
+        },
+    },
+    Rule {
+        id: "forge-cda-flag",
+        what: "Forge marks statics that function in every zone (\"~ has flash as long as ...\", \"If this spell was kicked, it has split second\") `CharacteristicDefining$`; CR 604.3a's characteristic-defining abilities define colors, subtypes, power or toughness",
+        apply: |_o, f, _c| {
+            for a in &mut f.abilities {
+                if a.cda
+                    && !a
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e.as_str(), "pt" | "color" | "types"))
+                {
+                    a.cda = false;
                 }
             }
         },

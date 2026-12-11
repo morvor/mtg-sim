@@ -345,7 +345,16 @@ fn summarize_face_inner(face: &ForgeFace) -> Face {
             cost(c, &mut ab.cost);
         }
         if kind != Kind::Spell && p.get("ActivationZone").is_some_and(|z| z != "Battlefield") {
-            ab.zone = Some(forge_zone(p.get("ActivationZone").unwrap()));
+            let mut z = p.get("ActivationZone").unwrap().to_string();
+            // "Return this card from your graveyard or from exile": a second zone.
+            if let Some(more) = p.get("AdditionalActivationZone") {
+                z = format!("{z},{more}");
+            }
+            ab.zone = Some(forge_zone(&z));
+        }
+        // Forecast: activated from the hand (CR 702.57a).
+        if p.is_true("Forecast") {
+            ab.zone = Some("hand".into());
         }
         if kind == Kind::Spell
             && [
@@ -598,6 +607,13 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
         "ETBReplacement" => {
             if rest.iter().any(|r| *r == "Optional") {
                 ab.optional = true;
+            }
+            // "Other:SVar:Mandatory:Graveyard:<ValidCard>": the zone it functions in.
+            if let Some(z) = rest
+                .get(3)
+                .filter(|z| !z.is_empty() && **z != "Battlefield")
+            {
+                ab.zone = Some(forge_zone(z));
             }
             // "Other:SVar:Mandatory:Battlefield:<ValidCard>": the replacement applies to
             // other objects entering.
