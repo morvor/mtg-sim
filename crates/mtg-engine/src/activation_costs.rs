@@ -25,7 +25,7 @@
 //!   doesn't grant haste or let them attack).
 
 use crate::ability::*;
-use crate::cost_rules::Half;
+use crate::cost_rules::{halves, Half};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
@@ -92,16 +92,27 @@ impl CostChanges {
     }
 
     /// Applies the collected reductions to `cost` (CR 118.7): reductions by an amount of
-    /// mana first, in the order found, then reductions by mana symbols, where `half`
-    /// chooses the half of a hybrid symbol each one uses (CR 118.7e; its index counts the
-    /// hybrid symbols reduced so far).
+    /// mana first, then reductions by mana symbols, where `half` chooses the half of a
+    /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols reduced
+    /// so far).
+    ///
+    /// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any
+    /// order." They're applied in an order that leaves the least to pay (register entry
+    /// `cost-reductions-in-the-cheapest-order`): those that "can't reduce the mana in that
+    /// cost to less than one mana" first, while the cost is largest, and among reductions
+    /// by mana symbols, those that reduce "only the amount of colored mana you pay" before
+    /// those whose colored symbols spill into generic mana (CR 118.7b–c). Otherwise in the
+    /// order found (reductions with hybrid symbols keep their order, so the halves chosen
+    /// for them stay theirs).
     pub fn apply(
         self,
         cost: &mut Cost,
         mut half: impl FnMut(usize, &ManaCost, ManaSymbol) -> Half,
     ) {
+        let mut reductions = self.reductions;
+        reductions.sort_by_key(|r| !matches!(r, Reduction::GenericMinOne(_)));
         let mut by_symbols = Vec::new();
-        for r in self.reductions {
+        for r in reductions {
             match r {
                 Reduction::Generic(n) => {
                     let left = match cost.mana.as_mut() {
@@ -123,6 +134,9 @@ impl CostChanges {
                 Reduction::Mana(m, colored_only) => by_symbols.push((m, colored_only)),
             }
         }
+        by_symbols.sort_by_key(|(by, colored_only): &(ManaCost, bool)| {
+            !(*colored_only && !by.symbols.iter().any(|s| halves(*s).is_some()))
+        });
         let mut hybrid = 0;
         for (by, colored_only) in by_symbols {
             if let Some(m) = cost.mana.as_mut() {
