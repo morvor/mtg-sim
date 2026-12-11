@@ -955,6 +955,7 @@ impl Game {
     ) -> Game {
         let n = decks.len();
         assert!(n >= 1, "a game needs at least one player");
+        crate::replace_log::new_game();
         let mut agents = agents;
         while agents.len() < n {
             agents.push(Box::new(PassiveAgent));
@@ -1463,6 +1464,7 @@ impl Game {
         } else {
             Answer::Default
         };
+        crate::replace_log::decision(player, &decision, &answer);
         if decider != player {
             crate::player_control::check_answer(answer)
         } else {
@@ -1478,7 +1480,7 @@ impl Game {
         prompt: &str,
         default: bool,
     ) -> bool {
-        match self.ask(
+        let b = match self.ask(
             player,
             Decision::YesNo {
                 source,
@@ -1487,7 +1489,9 @@ impl Game {
         ) {
             Answer::Bool(b) => b,
             _ => default,
-        }
+        };
+        crate::replace_log::resolved_answer(Answer::Bool(b));
+        b
     }
 
     /// Asks a player to choose between `min` and `max` entities from `candidates`.

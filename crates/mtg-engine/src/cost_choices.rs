@@ -40,7 +40,8 @@ fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
 
 /// Announces the spell's own optional additional costs and choices between additional
 /// costs (CR 601.2b), adding what was chosen to `extra` and recording its name in `paid`.
-/// A cost that can't be paid can't be chosen.
+/// A cost that can't be paid can't be chosen. An amount announced that no game could pay
+/// is an illegal announcement: the casting is reversed (CR 601.2h, 733.1).
 pub fn announce(
     g: &mut Game,
     p: PlayerId,
@@ -48,7 +49,7 @@ pub fn announce(
     chars: &Characteristics,
     extra: &mut Cost,
     paid: &mut Vec<SmolStr>,
-) {
+) -> Result<(), crate::casting::Illegal> {
     for change in own_choices(chars) {
         match change {
             CostChange::OptionalAdditionalCost { name, cost } => {
@@ -97,5 +98,5 @@ pub fn announce(
     }
     // Then those other objects offer for spells like it ("As an additional cost to cast
     // green permanent spells, you may pay 2 life.", see `kw/offered_costs.rs`).
-    crate::kw::offered_costs::announce(g, p, spell, chars, extra, paid);
+    crate::kw::offered_costs::announce(g, p, spell, chars, extra, paid)
 }

@@ -175,7 +175,8 @@ A `State`:
   `{"supertype": s}`, `{"name": s}`, `{"has": ability_name}`, `{"power_at_least": n}`,
   `{"power_at_most": n}`, `{"power_greater_than": n}`, `{"toughness_at_least": n}`,
   `{"toughness_at_most": n}`, `{"controlled_by": player}`, `"tapped"`, `{"not": f}`,
-  `{"all": [f]}`, `{"any_of": [f]}`.
+  `{"all": [f]}`, `{"any_of": [f]}`, `{"ids": [id, ...]}` (exactly those permanents: how the
+  differential harness writes a filter the engine evaluated).
 - `effects` (from other permanents; all instances apply): `{"max_attackers": n}`,
   `{"max_blockers": n}`, `{"max_attackers_against": {"player": p, "max": n}}`,
   `{"cant_attack": filter}`, `{"cant_block": filter}`, `{"attack_cost": {"player": p,
@@ -240,7 +241,9 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
    attack cost is paid. A creature that must attack can be made to attack a planeswalker a
    tax doesn't cover (Lure, Gaea's Protector and Archangel of Tithes rulings agree).
    Debatable: the other reading takes the maximum over cost-free declarations only, so a
-   creature whose cost is paid ignores its requirements.
+   creature whose cost is paid ignores its requirements. The engine agrees for attacks
+   (`attack-requirements-once-a-cost-is-paid`, decided) and, since nversion-combat-2, for
+   blocks (`block-requirements-once-a-cost-is-paid`, provisional).
 2. **Counting requirements.** Each instance counts once: two "attacks each combat if able"
    on one creature are two requirements. Lure's "all creatures able to block it do so" is
    one requirement per creature the declaring player controls ("[that creature] blocks it");
@@ -260,10 +263,13 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
    obey a requirement about another, so a "must be blocked" member that a creature can't be
    declared to block puts no requirement on that creature. Debatable: the other reading
    counts the blocks the band spreads ("blocking any creature in a band blocks the entire
-   band", Benalish Hero ruling).
+   band", Benalish Hero ruling). The engine takes the same reading
+   (`band-requirements-on-declared-pairs`, provisional; nversion-combat-2).
 5. **Deathtouch from another source (702.2c, 702.19b).** A creature counts as assigned lethal
    damage if any source with deathtouch assigns it nonzero damage in the step, not only the
    trampler itself. Debatable: the other reading counts only the trampler's own deathtouch.
+   The engine takes the same reading (part of `marked-deathtouch-damage-isnt-lethal-for-trample`,
+   decided by the user Nov 18).
 6. **"Damage from other creatures being assigned" (702.19b, 702.19c) across announcements.**
    Each announcement (a player's, or under shared team turns a team's, 805.10f) is one
    decision covering all the creatures it assigns for. The lethal-damage and loyalty checks
@@ -274,7 +280,8 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
    damage, they divide it "among any creatures blocking it": trample can't send any to the
    player. "As though it weren't blocked" stays available, decided by the defending player
    (Thorn Elemental ruling). Debatable: the other reading keeps trample, letting the
-   defending player assign the excess to themselves.
+   defending player assign the excess to themselves; the engine takes that one
+   (`banding-assigner-may-trample-over`, provisional; nversion-combat-2).
 8. **Who "the defending player" is for 702.22j** with several defending players: that
    attacking creature's defending player (508.5, 805.10e: banding refers to the attacking
    creature and a defending player), who controls the blocking creature with banding, or
@@ -352,6 +359,45 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 111 tests citing 103
-distinct rules): CR examples, attackers, blockers and evasion, damage, banding, card
-rulings, and the JSON format round trip.
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 115 tests): CR examples,
+attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
+trip. The last four tests of `damage.rs` come from the differential harness (below).
+
+## Differential harness (nversion-combat-2)
+
+`mtg-tools combat-diff` (`crates/mtg-tools/src/combat_diff/`) compares the engine's combat
+with this crate. The engine records each combat decision point in this crate's JSON
+(`crates/mtg-engine/src/combat_export.rs`): the state as attackers are declared, with the
+engine's declaration and its verdict on random declarations; the same for each declaration
+of blockers, with the combat; and each combat damage step as it begins (after the
+state-based actions of the step before), with the creatures the engine has assign damage,
+the damage assignment decisions it offered (the answers it accepts, enumerated on small
+cases), the damage it assigned and dealt, and the results. The harness checks the
+engine's declarations with `check_attackers`/`check_blockers` (with no `max_payable`: the
+engine checks payability apart), its verdict on each random declaration against `legal`,
+`has_first_strike_step` and `participants`, replays the engine's damage assignment as
+`Scripted` answers (one per announcement, built from the engine's per-creature choices),
+compares the damage dealt and, where no prevention, replacement or other rule changes the
+results, the life, poison, marked damage, loyalty, defense and -1/-1 counters; and on
+small cases the answers the engine accepts against `legal_assignments`. A state with a
+construct this crate can't express is skipped, counted by the first construct that stops
+it. Disagreements explained by a registered reading of the engine (`known.rs`) are counted
+apart, and only once the reading accounts for the whole difference: the zero-tax reading
+is re-checked by running this crate on the state with the reading applied (the creatures
+it excuses unable to attack or block), the banding trample reading only when the damage
+beyond the blockers follows lethal damage to each of them. Where nothing could change the
+damage, the engine must also deal exactly what it assigned.
+
+```sh
+cargo run --release -p mtg-tools -- combat-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)
+cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --jobs 2
+MTG_COMBAT_SNAPSHOT=$PWD/target/csnap cargo test -p mtg-engine        # record the engine's tests
+cargo run --release -p mtg-tools -- combat-diff --snapshots target/csnap
+# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known, --quiet
+```
+
+Where the engine's registered readings differ from this crate's: reading 7 (trample under
+702.22j) is `banding-assigner-may-trample-over` in `docs/interpretations/combat.md`
+(provisional), and reading 1 for blocks is `block-requirements-once-a-cost-is-paid`
+(provisional, the engine now agrees); a tax that comes to {0} is a cost to the engine
+(`combat-tax-of-zero-is-a-cost`, decided), while this crate leaves costs of zero out.

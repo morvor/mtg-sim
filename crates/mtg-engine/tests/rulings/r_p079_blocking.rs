@@ -320,6 +320,7 @@ fn nemesis_trap_token_copies_the_exiled_creatures_copiable_values() {
 #[test]
 fn banding_defender_may_assign_a_tramplers_excess_damage_to_themselves() {
     cr!("702.22j", "702.19b");
+    interp!("banding-assigner-may-trample-over");
     // The same choice when the defending player assigns because of banding: Benalish
     // Hero (banding, 1/1) blocks Colossal Dreadmaw; P1 may put the excess on P1.
     let mut t = TestGame::new(2);
