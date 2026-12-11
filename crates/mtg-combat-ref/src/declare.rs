@@ -130,6 +130,8 @@ pub enum Violation {
         attacker: ObjectId,
         reason: String,
     },
+    /// 509.1a: a creature declared as a blocker must block a creature.
+    BlocksNothing { blocker: ObjectId },
     /// The same attacker is listed twice for one blocker.
     BlocksSameAttackerTwice {
         blocker: ObjectId,

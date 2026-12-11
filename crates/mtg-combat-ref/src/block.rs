@@ -411,6 +411,11 @@ pub fn check_blockers(
             });
         }
         v.extend(blocker_problems(&c, b.creature)?);
+        if b.attackers.is_empty() {
+            v.push(Violation::BlocksNothing {
+                blocker: b.creature,
+            });
+        }
         let mut seen_a = BTreeSet::new();
         for a in &b.attackers {
             if !seen_a.insert(*a) {

@@ -51,6 +51,11 @@ fn who_can_block() {
     // Summoning sickness doesn't stop blocking.
     assert!(v(24).is_empty());
     assert_eq!(v(25), vec![Violation::NotACreature { creature: 25 }]);
+    // Declared as a blocker but blocking nothing.
+    assert_eq!(
+        check_block(&s, &c, &block(&[(24, &[])])).violations,
+        vec![Violation::BlocksNothing { blocker: 24 }]
+    );
     // Blocking something that isn't attacking.
     assert!(has_violation(
         &check_block(&s, &c, &block(&[(24, &[23])])),
