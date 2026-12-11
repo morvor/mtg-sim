@@ -34,6 +34,32 @@ fn vg2d_destroy_target_restrictions() {
             );
             assert!(is_tapped(&t, s));
         }),
+        ("Rats of Rath", || {
+            // "{B}: Destroy target artifact, creature, or land you control." Each of the
+            // three; nothing of P1's, and not P0's enchantment.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Rats of Rath");
+            pay(&mut t, P0, "BBB");
+            let stone = t.battlefield(P0, "Mind Stone");
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            let land = t.battlefield(P0, "Forest");
+            let anthem = t.battlefield(P0, "Glorious Anthem");
+            let their_stone = t.battlefield(P1, "Mind Stone");
+            let their_bear = t.battlefield(P1, "Grizzly Bears");
+            let their_land = t.battlefield(P1, "Forest");
+            let decoys = [anthem, their_stone, their_bear, their_land];
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "you control",
+                stone,
+                &[bear, land, s],
+                &decoys,
+            );
+            destroys(&mut t, P0, s, "you control", bear, &[land], &decoys);
+            destroys(&mut t, P0, s, "you control", land, &[s], &decoys);
+        }),
         ("Stalking Assassin", || {
             // "{3}{B}, {T}: Destroy target tapped creature."
             let mut t = TestGame::new(2);
