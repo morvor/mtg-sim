@@ -21,8 +21,43 @@ partly.
 
 ## Sources (coordinator)
 
-_Placeholder for the coordinator's source-search notes, the hosts that were blocked, and the
-licenses' details._
+Searched on 2026-12-10 with GitHub code search (`GREMessageType_GameStateMessage`, `GameStateType_Full`,
+`greToClientEvent`, `ClientMessageType_PerformActionResp`, `GREMessageType_MulliganReq` by file extension) and
+repository search. Public Arena logs exist only as test fixtures of tracker/parser projects and as 17lands replay
+exports; no research dataset of raw Arena logs was found. Every raw file used is kept out of the repository in the
+git-ignored `data/cache/arena-logs/<owner>__<repo>/` (source commits in `SOURCES.commits.tsv` there): several have
+no licence or a copyleft one, and the logs carry player names and account ids (personal data), so none is committed.
+Only derived findings (counts, card names, divergences) are.
+
+| Source | Licence / terms | What it records | Size | Stored |
+|---|---|---|---|---|
+| chasparos/MTGArenaLogReader `src/test/resources/logs/multigame.log`, `tabi-cat-room.log`, `fixtures/validation/focused/*.log` | **No licence** (all rights reserved by default) | Real Player.log, 2026-07 client format, user id anonymised (`TEST-USER-ID`) but opponents' names present; GRE→client state stream (Full + Diff GameStateMessages, annotations) **and the logging player's ClientToGRE decisions** (PerformActionResp, DeclareAttackersResp, SelectTargetsResp, SelectNResp, ...) | 16 MB / 6 Constructed Bo3 games; 1 game; 8 focused one-interaction excerpts | cache only (read locally) |
+| manabot-community/manabot `tests/fixtures/arena_logs/client.log`, `pro_games/arena_logs/duke-steuer-g5.log` (+ `cards.json`, `managym/arena_ids.json` id maps) | MIT | client.log: 2 games, state stream only; duke-steuer-g5: 26 full-state snapshots of a broadcast pro game (reconstructed) | 0.6 MB, 0.1 MB | cache (MIT would allow committing, but personal data) |
+| sensei-top/sensei-top `tests/fixtures/*_session.log` | AGPL-3.0 | Short real sessions (match, mulligan, combat, undo, intermission, sideboard) | 0.6 MB largest; 5 short games | cache only |
+| FugiTech/deckmaster `replayer/test_log.txt`, `review_log.txt` | MIT | 2018–19 client format (output_log.txt era), state stream + client UI messages | 3.8 MB | cache |
+| snowfoxbuilds/SilverquiLLM-bench `data/replays/golden/*.json`, `sample_replay.json`, `card_id_map.json` | MIT (the repository); the underlying 17lands data's own terms unverified (host blocked) | **17lands replay exports**: one game per file, the GRE message stream as JSON (`events[]`), Foundations (FDN) Limited, 2024-11; grpId→name map for FDN/SPG built from Scryfall | 7 games (+1 sample), up to 1.5 MB each | cache |
+| L0nE-F0x/Filthy-Net-Deck `bo1_win_full.log` | MIT | Short Bo1 excerpt | 4 KB | cache |
+| riffletcg/riffle `core/contracts/imports/arena/sample.log` | AGPL-3.0 | Excerpt | 16 KB | cache |
+| ShawnMcCool/scry-2 `test/fixtures/mtga_logs/*.log` | MIT | One message per file (tap, draw, phase, connect, game complete) | ≤40 KB each | cache |
+| Leads not downloaded: Tahjali11/Mythic-Edge (Apache-2.0, small slices, some synthetic), davidertl/MTG-Companion (Apache-2.0, synthetic), HearthSim/LotusTracker `tests/res/game/GameStateDiff*.txt` (LGPL-2.1, 2019 diffs), manasight/manasight-parser (Apache-2.0, tiny), uberkie/mtga_ass (no licence), M0DIAN/MTGAPlayer (jsonl fixtures, licence unchecked), ebursztein/alkemyst (Rust ingestion tests), kazooki117/mtg-data-analysis `sample.htm` | as listed | excerpts | small | — |
+
+**17lands.** The largest corpus: 17lands' client (MIT, `mtga-log-client`) uploads users' Player.log data, and
+17lands serves (a) public aggregate datasets (draft, game and "replay" CSVs: per-game/per-turn summaries — cards
+drawn, cast, attacked; not GRE states) and (b) per-game GRE replay histories behind the web UI
+(`/data/history`), the format of the SilverquiLLM goldens. Both are on **www.17lands.com, which this environment's
+network policy refuses** (proxy: "this session's network settings don't allow this host"), so neither the datasets
+nor their licence/terms page could be read. The CSV datasets are commonly cited as CC BY 4.0, unverified here; the
+per-game histories are not a published dataset (the SilverquiLLM downloader scrapes them with a browser user
+agent), so their reuse needs 17lands' permission. The aggregate CSVs cannot drive a state replay.
+
+**Other blocked hosts** (refused by the proxy, not worked around): `huggingface.co`, `zenodo.org` (dataset hosts
+searched for Arena game datasets), `api.scryfall.com`, `data.scryfall.io` (Scryfall's per-printing bulk data, which
+carries `arena_id` for every printing and would give a complete grpId→card map; our `data/oracle_cards.jsonl.gz`
+holds one printing per card, 11,681 with an `arena_id`).
+
+**Arena's own sources.** Wizards publishes no logs; the client writes `Player.log` (with "Detailed Logs" enabled)
+under `%APPDATA%/../LocalLow/Wizards Of The Coast/MTGA/`. The user's own logs, volunteered, are the cleanest corpus:
+complete, current format, their own data.
 
 ### Per-log facts (measured)
 
