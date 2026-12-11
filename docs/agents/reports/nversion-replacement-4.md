@@ -98,7 +98,10 @@ with a replacement or prevention effect (`mtg-replace-compare pool`, 2,316 cards
 re-swept: `mtg-sim --every-card --threads 2 --names ...`: **4,632 games, 0 failures**;
 2,314 of 2,316 cast or played (the two never legal to cast: Brace for Impact, Reality
 Twist), 1,791 of 1,879 activated and triggered abilities used (the rest the usual
-never-activatable or never-triggered ones). `docs/verified-cards.tsv` unchanged.
+never-activatable or never-triggered ones). The compiler fix (#8 of the triage: "as this
+enters, choose/note" no longer self-replacement effects) re-swept the 422 cards whose
+Oracle text has "enters, choose" or "enters, note" (372 in the fully supported pool): 744
+games, **0 failures**, all 372 cast or played. `docs/verified-cards.tsv` unchanged.
 
 ## Harness (item 2)
 
