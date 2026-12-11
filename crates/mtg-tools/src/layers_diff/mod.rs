@@ -554,6 +554,10 @@ pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
                 continue;
             };
             let test = v["test"].as_str().unwrap_or("?").to_string();
+            // This harness's own tests (the stress boards, (c)) aren't the engine's tests.
+            if test.starts_with("layers_diff::") {
+                continue;
+            }
             if let Some(r) = v["skip"].as_str() {
                 t.skip(r);
                 continue;
