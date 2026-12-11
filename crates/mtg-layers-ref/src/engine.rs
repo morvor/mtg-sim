@@ -295,6 +295,8 @@ struct ObjW {
     cant_have: BTreeSet<String>,
     base_pt: (Option<i64>, Option<i64>),
     copiable: Option<Characteristics>,
+    /// What a copy effect copying this object reads, as of the end of layer 1a.
+    copy_read: Option<Characteristics>,
 }
 
 impl ObjW {
@@ -1793,6 +1795,7 @@ fn initial_work(state: &GameState) -> Work {
                 cant_have: BTreeSet::new(),
                 base_pt: (None, None),
                 copiable: None,
+                copy_read: None,
             }
         })
         .collect();
@@ -1832,6 +1835,12 @@ fn run(state: &GameState) -> (Work, Vec<TraceStep>, BTreeMap<PlayerId, Vec<Strin
             continue;
         }
         engine.run_layer(&mut work, layer);
+        if layer == Layer::L1a {
+            for i in 0..work.objs.len() {
+                let v = Engine::copyable_read(&work, i);
+                work.objs[i].copy_read = Some(v);
+            }
+        }
         match layer {
             Layer::L4 => Engine::intrinsic_abilities(&mut work),
             Layer::L7b => {
@@ -1852,13 +1861,19 @@ fn run(state: &GameState) -> (Work, Vec<TraceStep>, BTreeMap<PlayerId, Vec<Strin
 /// the game computed with only the effects that began before it (earlier timestamps), and
 /// replaced by the resulting fixed list.
 fn lock_resolved_sets(state: &GameState) -> GameState {
+    let needs_copy_lock = |e: &ContinuousEffect| {
+        e.mods
+            .iter()
+            .any(|m| matches!(m, Modification::Copy(c) if c.values.is_none() && c.source.is_some()))
+    };
     let mut st = state.clone();
     let mut order: Vec<usize> = st
         .effects
         .iter()
         .enumerate()
         .filter(|(_, e)| {
-            e.kind == EffectKind::Resolved && matches!(e.affects, Affects::Matching { .. })
+            e.kind == EffectKind::Resolved
+                && (matches!(e.affects, Affects::Matching { .. }) || needs_copy_lock(e))
         })
         .map(|(i, _)| i)
         .collect();
@@ -1874,22 +1889,30 @@ fn lock_resolved_sets(state: &GameState) -> GameState {
             .map(|(_, e)| e.clone())
             .collect();
         let (work, _, _) = run(&prefix);
-        let e = &st.effects[i];
+        let e = st.effects[i].clone();
         let ctx = Ctx {
             source: e.source.as_deref().and_then(|s| work.idx(s)),
             you: Some(e.controller),
         };
-        let ids: Vec<ObjectId> = match &e.affects {
-            Affects::Matching { filter, zones } => {
-                let zones = zones.clone().unwrap_or_else(|| default_zones(e.cda));
-                Engine::matching(&work, ctx, filter, &zones)
-                    .into_iter()
-                    .map(|i| work.objs[i].id.clone())
-                    .collect()
+        if let Affects::Matching { filter, zones } = &e.affects {
+            let zones = zones.clone().unwrap_or_else(|| default_zones(e.cda));
+            let ids: Vec<ObjectId> = Engine::matching(&work, ctx, filter, &zones)
+                .into_iter()
+                .map(|i| work.objs[i].id.clone())
+                .collect();
+            st.effects[i].affects = Affects::Objects(ids);
+        }
+        // CR 707.2b: a copy effect from a resolved spell or ability copies the copiable
+        // values the original had when the effect began; later changes don't follow.
+        for m in &mut st.effects[i].mods {
+            if let Modification::Copy(c) = m {
+                if c.values.is_none() {
+                    if let Some(s) = c.source.as_deref().and_then(|s| work.idx(s)) {
+                        c.values = work.objs[s].copy_read.clone();
+                    }
+                }
             }
-            _ => continue,
-        };
-        st.effects[i].affects = Affects::Objects(ids);
+        }
     }
     st
 }
