@@ -561,7 +561,9 @@ pub struct PlayerView {
     /// in (CR 309).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub venture: Option<(u32, u32)>,
-    /// Commander damage dealt to this player, by commander name (CR 903.10a).
+    /// Commander damage dealt to this player, by commander name (CR 903.10a). Two
+    /// commanders with the same name (two decks led by the same card, or one deck's two
+    /// copies) are told apart by `#` and a number after the name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub commander_damage: BTreeMap<String, u32>,
     #[serde(default, skip_serializing_if = "is_zero")]

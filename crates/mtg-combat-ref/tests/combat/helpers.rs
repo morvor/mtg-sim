@@ -16,6 +16,7 @@ pub fn player(id: PlayerId) -> Player {
         life: 20,
         poison: 0,
         range_of_influence: None,
+        protection: vec![],
     }
 }
 
@@ -58,6 +59,9 @@ pub fn perm(id: ObjectId, controller: PlayerId, types: &[CardType]) -> Permanent
         controlled_since_turn_start: true,
         protector: None,
         abilities: vec![],
+        goaded_by: vec![],
+        attacked_players_this_turn: vec![],
+        sector: None,
     }
 }
 
@@ -164,6 +168,7 @@ pub fn attack(pairs: &[(ObjectId, Target)]) -> AttackDeclaration {
             .collect(),
         bands: vec![],
         max_payable: None,
+        resources: vec![],
     }
 }
 
@@ -185,6 +190,7 @@ pub fn block(pairs: &[(ObjectId, &[ObjectId])]) -> BlockDeclaration {
             })
             .collect(),
         max_payable: None,
+        resources: vec![],
     }
 }
 
@@ -267,4 +273,26 @@ pub fn destroy_lethal(s: &mut State, _c: &mut Combat) {
 /// Whether the violations include one matching the predicate.
 pub fn has_violation(c: &DeclarationCheck, f: impl Fn(&Violation) -> bool) -> bool {
     c.violations.iter().any(f)
+}
+
+/// "Creatures can't attack [player] (and planeswalkers they control) unless their controller
+/// pays {amount} for each of those creatures." (Propaganda, Archangel of Tithes)
+pub fn tax(player: PlayerId, planeswalkers: bool, amount: u32) -> Effect {
+    Effect::AttackCost {
+        player: Some(player),
+        planeswalkers,
+        targets: None,
+        creatures: Filter::Any,
+        amount: amount.into(),
+    }
+}
+
+/// "Creatures can't block unless their controller pays {amount} for each of those
+/// creatures." (attacking Archangel of Tithes)
+pub fn block_tax(amount: u32) -> Effect {
+    Effect::BlockCost {
+        amount: amount.into(),
+        blockers: Filter::Any,
+        attackers: Filter::Any,
+    }
 }
