@@ -118,7 +118,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 118 tests):
+`tests/costs/` (one test binary, 120 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -138,7 +138,8 @@ mana ability activated at most once per mana in the total cost.
   Ancestral Vision, Void Winnower, Eldrazi Temple, Myr Superion, Consume Spirit, Icehide Troll,
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
-  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder.
+  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
+  Ashling, Rimebound.
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
   at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
@@ -161,7 +162,9 @@ mana ability activated at most once per mana in the total cost.
   cost changes to mana abilities (Gloom on a white enchantment's mana ability), mana
   abilities whose cost sacrifices another permanent (Ashnod's Altar) or that are limited to
   once each turn (Kozilek's Translator), mana produced by spells, "mana of the type a land
-  could produce", Doubling Cube-style pool changes.
+  could produce", Doubling Cube-style pool changes. A spend restriction is one filter (all
+  of its conditions), so Troyan's and Helga's "... or spells with {X} in their mana costs"
+  isn't expressible; a permanent's characteristics don't say whether its mana cost has {X}.
 - Cost increases containing hybrid, Phyrexian or X symbols, or X life (refused with
   `CostError::UnsupportedIncrease`), X defined by text (107.3c, 107.3e–f), Y (107.3p).
 - Copies of spells, split/fused spells' total costs (only their mana values), face-down
@@ -271,8 +274,9 @@ the comparison item (nversion-costs-2):
 20. **Opponents** for undaunted are the players other than the caster who haven't left the
     game (702.125b); teams aren't modeled.
 21. **Spend restrictions** (106.6) are checked against the spell's characteristics on the stack
-    (X counted) or the ability's source's characteristics. Floating mana from an undescribed
-    source satisfies no "produced by [sources]" requirement.
+    (X counted: Ashling, Rimebound's and Helga's rulings) or the ability's source's
+    characteristics. Floating mana from an undescribed source satisfies no "produced by
+    [sources]" requirement.
 22. **Summoning sickness** (302.6, 602.5a) stops a creature's `{T}` mana abilities in 601.2g as
     well as its other `{T}`/`{Q}` abilities; it doesn't stop convoke (Stoke the Flames'
     ruling), mana abilities without `{T}`, or costs that tap it for another permanent's

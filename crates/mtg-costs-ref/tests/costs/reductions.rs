@@ -341,3 +341,72 @@ fn life_payments_combine() {
     g.player_mut(P0).unwrap().life = 2;
     assert!(!can_pay(&g, &tc).unwrap());
 }
+
+/// Readings 3 and 4: "Spend only black mana on X" limits mana spent, not creatures tapped for
+/// convoke, artifacts tapped for improvise or cards exiled for delve; they pay the X before the
+/// rest of the generic mana. A colorless creature convokes generic mana.
+#[test]
+fn convoke_improvise_and_delve_pay_a_color_restricted_x() {
+    cr!("702.51a", "702.66a", "702.126a", "107.3a", "107.4b");
+    let x_spell = |convoke: bool, improvise: bool, delve: bool| {
+        let mut c = card(1, "Black X", "{X}{1}{B}", &[CardType::Sorcery]);
+        c.x_colors = Some(vec![Color::B]);
+        c.convoke = convoke;
+        c.improvise = improvise;
+        c.delve = delve;
+        c
+    };
+    // Convoke: a red creature and a colorless artifact creature pay X = 2; a Mountain pays
+    // the {1}, floating {B} the {B}.
+    let mut g = Game::two_player();
+    g.add_permanent(creature(20, P0, "Goblin", &[Color::R], 1));
+    let mut golem = creature(21, P0, "Golem", &[], 1);
+    golem.types.push(CardType::Artifact);
+    g.add_permanent(golem);
+    lands(&mut g, P0, 10, &[ManaType::R]);
+    pool(&mut g, P0, &[ManaType::B]);
+    let tc = total(&g, &x_spell(true, false, false), Zone::Hand, &ann_x(2)).total;
+    let p = pay(&g, &tc, &mut Policy::First).unwrap();
+    assert_eq!(p.shape.convoked.len(), 2);
+    assert!(p
+        .shape
+        .mana_spent
+        .iter()
+        .all(|(b, _)| *b != Bucket::RestrictedGeneric));
+    // The Mountain's red mana pays the {1}.
+    assert!(p
+        .shape
+        .mana_spent
+        .iter()
+        .any(|(b, u)| *b == Bucket::Generic && u.ty == ManaType::R));
+    // Without convoke, the red mana can't pay X.
+    let tc = total(&g, &x_spell(false, false, false), Zone::Hand, &ann_x(2)).total;
+    assert!(!can_pay(&g, &tc).unwrap());
+    // Improvise: two artifacts pay X = 2.
+    let mut g = Game::two_player();
+    g.add_permanent(artifact(30, P0, "Rock"));
+    g.add_permanent(artifact(31, P0, "Rock"));
+    lands(&mut g, P0, 10, &[ManaType::R]);
+    pool(&mut g, P0, &[ManaType::B]);
+    let tc = total(&g, &x_spell(false, true, false), Zone::Hand, &ann_x(2)).total;
+    assert_eq!(
+        pay(&g, &tc, &mut Policy::First)
+            .unwrap()
+            .shape
+            .improvised
+            .len(),
+        2
+    );
+    // Delve: two graveyard cards pay X = 2.
+    let mut g = Game::two_player();
+    for i in 0..2 {
+        put_in_graveyard(&mut g, card(100 + i, "Card", "{1}", &[CardType::Artifact]));
+    }
+    lands(&mut g, P0, 10, &[ManaType::R]);
+    pool(&mut g, P0, &[ManaType::B]);
+    let tc = total(&g, &x_spell(false, false, true), Zone::Hand, &ann_x(2)).total;
+    assert_eq!(
+        pay(&g, &tc, &mut Policy::First).unwrap().shape.delved.len(),
+        2
+    );
+}

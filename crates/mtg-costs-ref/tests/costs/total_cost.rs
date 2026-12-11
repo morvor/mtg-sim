@@ -384,7 +384,10 @@ fn helm_of_awakening() {
     consume.x_colors = Some(vec![Color::B]);
     let tc = total(&g, &consume, Zone::Hand, &ann_x(3)).total;
     assert_eq!(tc.mana.to_string(), "{2}{B}");
-    assert_eq!(tc.mana.generic + tc.mana.restricted, 2);
+    // Reading 3: the reductions come off X's black-only part first, so {B}{B}{R} pays it.
+    assert_eq!((tc.mana.restricted, tc.mana.generic), (1, 1));
+    pool(&mut g, P0, &[ManaType::B, ManaType::B, ManaType::R]);
+    assert!(can_pay(&g, &tc).unwrap());
 }
 
 #[test]

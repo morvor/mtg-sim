@@ -839,3 +839,52 @@ fn search_answers_large_boards() {
     let tc = total(&g, &delver, Zone::Hand, &ann_x(41)).total;
     assert_eq!(can_pay(&g, &tc), Ok(false));
 }
+
+/// Reading 21: a spend restriction looks at the spell on the stack, X included. Ashling,
+/// Rimebound's two mana can pay for Fireball with X = 3 (mana value 4), not X = 2.
+#[test]
+fn spend_restrictions_see_x_on_the_stack() {
+    oracle(
+        "Ashling, Rimebound",
+        "add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater.",
+    );
+    ruling!(
+        "Ashling, Rimebound",
+        "If a spell has {X} in its mana cost, use the value chosen for that X to determine the mana value of that spell."
+    );
+    cr!("106.6", "202.3e", "107.3a");
+    let mut g = Game::two_player();
+    g.filters.insert(
+        "mana value 4 or greater".into(),
+        Filter {
+            min_mana_value: Some(4),
+            ..Filter::any()
+        },
+    );
+    let restricted = ManaUnit {
+        ty: ManaType::R,
+        source: None,
+        restriction: Some(SpendRestriction {
+            spells: Some(FilterKey("mana value 4 or greater".into())),
+            abilities: None,
+        }),
+    };
+    g.player_mut(P0).unwrap().pool = vec![restricted.clone(), restricted];
+    lands(&mut g, P0, 10, &[ManaType::R, ManaType::R]);
+    let fb = card(1, "Fireball", "{X}{R}", &[CardType::Sorcery]);
+    // X = 3: {3}{R}, four mana, two of them Ashling's.
+    let tc = total(&g, &fb, Zone::Hand, &ann_x(3)).total;
+    assert!(can_pay(&g, &tc).unwrap());
+    // X = 2: {2}{R}, three mana, but the spell's mana value is 3: only the lands' two.
+    let tc = total(&g, &fb, Zone::Hand, &ann_x(2)).total;
+    assert!(!can_pay(&g, &tc).unwrap());
+    // The restriction never applies to abilities.
+    let mut rock = artifact(30, P0, "Rock");
+    rock.abilities
+        .push(ActivatedAbility::new("a", CostSpec::mana(mc("{4}"))));
+    g.add_permanent(rock);
+    let ab = ability_total_cost(&g, P0, ObjId(30), 0, &ann(), &mut Policy::First)
+        .unwrap()
+        .total;
+    assert!(!can_pay(&g, &ab).unwrap());
+}
