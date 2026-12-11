@@ -75,3 +75,60 @@ only change here is the writer, whose bytes are `Value`'s `Display` (`serde_json
 Left: the cache and the guard haven't run on GitHub (scheduled
 workflows run only on the default branch); the corpus caps are estimates to check against the first nights' logs; a
 game stuck inside one engine call keeps its thread (and a core) until the run ends.
+
+## Review (Dec 11)
+
+Checked: the settle record's `Started` guard (dropped normally after `end`, or while unwinding:
+it truncates the thread's record stack to its own depth, so a nested settle that unwinds inside
+an outer one leaves the outer record alone, and `end` truncates to its depth before popping);
+`write_record`'s bytes are `Value`'s `Display` (`to_string` and `Display` both use the compact
+formatter), one `write_all` under the same per-process lock on the same append-mode
+`<kind>-<pid>.jsonl`; the settle record's fields keep `json!`'s insertion order; the casting
+guards change nothing for a live object in any zone (`check_actor_and_object` refuses only an
+absent player, an id past the objects and an object that changed zones), and the engine's
+own callers pass cards they just listed, checked or are casting; `Watched` forwards both
+`Agent` methods; the guard's unwinding uses `resume_unwind` (no panic hook, no output) and is
+caught by the game's own `catch_unwind`, its result dropped; a game finishing at the deadline
+is a HANG or a result, never both (the receiver is gone); the pinned `actions/cache` commit is the `v6.1.0` (and `v6`) tag's,
+`restore/action.yml` and `save/action.yml` exist there (node24), and its tar extraction keeps
+file times (no `-m`; `--posix` archives keep them to the nanosecond), so the pruning's "newest"
+holds after a restore. Each fix's test reverted against its fix fails (record_file,
+recorders, the casting test with each guard reverted alone: `cast_options` and
+`can_begin_cast` also answered for an object that had changed zones, `Ok(false)`, not only
+panicked).
+
+The review fixed:
+
+- The HANG line's (and `hang_seed_N.json`'s) reproduce command named only the seed: a
+  `combat-diff --2hg --brawl` or `settle-diff --variant planechase` game replayed as a
+  different game. It now carries the options that shape a game (`--turns`, `--variant`;
+  `--players` or `--2hg`, `--mix`, `--brawl`).
+- A bug hanging many games still ran the job into its timeout with no summary: each HANG
+  holds a worker for `--game-timeout`, and each game stuck in one engine call keeps a core
+  busy until the process exits. After 3 HANGs (`game_guard::MAX_HANGS`) a run starts no more
+  games: a `STOPPED:` line, and the games left are an error ("games not played").
+- A game panicking outside the harness's own checks was reported as "LOST: its thread ended
+  without a result": now a `PANIC:` line and an error with the panic's message and the
+  reproduce command.
+- A game the guard gave up on was still compared once its agents unwound it (settle-diff and
+  combat-diff compare a game's records after it), possibly writing dumps no summary counted:
+  the three harnesses return nothing for a stopped game (`Progress::stopped`; no test: one
+  would build the harnesses' card pools, minutes in a debug build).
+- Nightly fuzz: the corpus pruning split names on whitespace and failed the step (xargs,
+  under `bash -e`) on a quote in a name; it is NUL-delimited now (stub-run: 3,000 inputs cut
+  to the newest 2,500, names with spaces, quotes and newlines pruned right, every target run
+  after a failing one, exit 1 kept, the newest input kept the next night).
+- Tests: `game_guard::tests::after_max_hangs_no_more_games_start` (also the reproduce command
+  in a hang's dump) and `a_game_that_panics_is_an_error_with_its_message`, each failing with
+  its fix reverted.
+- A test error found by the review's `layers-diff --snapshots` of the merged suite (the one
+  disagreement of 18,680 boards, labelled `#64` now that a test's boards are numbered):
+  mana-solver-x-color-hang's
+  `r107_003a_x_of_colors_payment_search::the_planned_payment_of_an_x_of_colors_is_found_whenever_one_exists`
+  set Gauntlet of Power's chosen color directly after placing it, which leaves the computed
+  characteristics stale (placing recomputes, a direct field write doesn't set `dirty`): a
+  green Avacyn's Pilgrim stayed 1/1 under a Gauntlet naming green, where the reference
+  (rightly) had 2/2. The test (and its `white_gauntlet` helper) now recomputes after setting
+  the color, as the game does when the color is chosen; its 76 boards agree, and its
+  assertions (planner against brute force) are unchanged. Not an engine bug: in a game the
+  color is chosen as the Gauntlet enters.

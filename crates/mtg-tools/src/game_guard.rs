@@ -257,8 +257,8 @@ impl Reporting<'_> {
     /// the error to count.
     pub fn not_played(&self, not_played: u64, n: u64) -> String {
         println!(
-            "STOPPED: {MAX_HANGS} games hung, so the run started no more games: {not_played} \
-             of {n} not played"
+            "STOPPED: the run starts no more games after {MAX_HANGS} HANGs: {not_played} of \
+             {n} games not played"
         );
         format!(
             "games not played: the run starts no more games after {MAX_HANGS} HANGs \
