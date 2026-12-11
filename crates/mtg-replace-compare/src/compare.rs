@@ -868,11 +868,13 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
             EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => *obj == src,
             _ => false,
         })
-        // (A token copy of a permanent entering after the event that created it: its
-        // abilities are the copied permanent's, `translate`.)
-        || g.later.iter().any(|r| {
-            matches!(&r.event, EvSnap::Move { obj, copy_of: Some(x), .. }
-                if *obj == src && t.input.effects.iter().any(|e| e.source == Some(*x)))
+        // (A permanent entering as a copy of a permanent: its abilities are the copied
+        // permanent's, `translate`.)
+        || g.all().any(|r| {
+            std::iter::once(&r.event).chain(r.results.iter()).any(|e| {
+                matches!(e, EvSnap::Move { obj, copy_of: Some(x), .. }
+                    if *obj == src && t.input.effects.iter().any(|e| e.source == Some(*x)))
+            })
         })
 }
 

@@ -1594,38 +1594,60 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             });
         }
     }
-    // A token that's a copy of a permanent, entering after the event creating it (a
-    // later record): its own "this permanent ..." abilities are the copied permanent's,
-    // which the reference applies to it as it enters (CR 614.12, 707.2); our candidates
-    // name the token: they map to the copied permanent's effects.
+    // A permanent entering as a copy of a permanent (a Clone that became one as it
+    // entered, a token copy entering after the event creating it): its own "this
+    // permanent ..." abilities are the copied permanent's, which the reference applies to
+    // it as it enters (CR 614.12, 707.2); our candidates name the entering object: they map
+    // to the copied permanent's effects.
     let mut aliases: Vec<KeyMap> = Vec::new();
-    for rec in &g.later {
-        let EvSnap::Move {
-            obj,
-            from,
-            to,
-            copy_of: Some(x),
-            ..
-        } = &rec.event
-        else {
-            continue;
-        };
-        if to != "battlefield" || !(from == "nowhere" || from == "outside") || !on_bf(*x) {
-            continue;
-        }
+    let copies: Vec<(u32, u32)> = g
+        .all()
+        .flat_map(|rec| std::iter::once(&rec.event).chain(rec.results.iter()))
+        .filter_map(|e| match e {
+            EvSnap::Move {
+                obj,
+                to,
+                copy_of: Some(x),
+                ..
+            } if to == "battlefield" && on_bf(*x) => Some((*obj, *x)),
+            _ => None,
+        })
+        .collect();
+    // (Our candidate's text is "[the copied card's name]: [the ability's text]". An effect
+    // with an amount evaluated for the copied permanent — "a +1/+1 counter for each creature
+    // card in your graveyard", "for each mana spent to cast it" — isn't the copy's: not
+    // mapped, so the group stays untranslated.)
+    let x_name = |x: u32| {
+        first
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == x)
+            .map(|o| o.name.clone())
+            .unwrap_or_default()
+    };
+    for (obj, x) in copies {
         let prefix = format!("static:{x}:");
         for k in keymap.iter().filter(|k| k.key.starts_with(&prefix)) {
-            let hint = match k.key[prefix.len()..].parse::<u64>() {
-                Ok(uid) => first
-                    .statics
-                    .iter()
-                    .find(|st| st.source == *x && st.uid == uid)
-                    .map_or(k.hint.clone(), |st| st.text.to_lowercase()),
-                Err(_) => k.hint.clone(),
+            let (name, hint) = match k.key[prefix.len()..].parse::<u64>() {
+                Ok(uid) => {
+                    let Some(st) = first
+                        .statics
+                        .iter()
+                        .find(|st| st.source == x && st.uid == uid)
+                    else {
+                        continue;
+                    };
+                    if st.amount.is_some() {
+                        continue;
+                    }
+                    (x_name(x), format!(": {}", st.text.to_lowercase()))
+                }
+                Err(_) => (k.name.clone(), k.hint.clone()),
             };
             aliases.push(KeyMap {
                 key: format!("static:{obj}:"),
-                name: k.name.clone(),
+                name,
                 hint,
                 effect: k.effect,
             });
