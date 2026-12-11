@@ -171,3 +171,74 @@ pub fn to_end_step(t: &mut TestGame) {
 pub fn yard_has(t: &TestGame, p: PlayerId, id: ObjectId) {
     in_yard(t, id, p);
 }
+
+/// Activates `src`'s ability containing `text` for `p` targeting the card `target` (in a
+/// graveyard, its cost already payable); checks the target choice offered `target` and
+/// every one of `also` and none of `decoys`; resolves it; and checks `target` is now in
+/// its owner's hand and `also` and `decoys` are where they were.
+pub fn returns(
+    t: &mut TestGame,
+    p: PlayerId,
+    src: ObjectId,
+    text: &str,
+    target: ObjectId,
+    also: &[ObjectId],
+    decoys: &[ObjectId],
+) {
+    let o = owner(t, target);
+    let before: Vec<(ObjectId, Zone)> = also
+        .iter()
+        .chain(decoys)
+        .map(|id| (*id, t.zone(*id)))
+        .collect();
+    act(t, p, src, text, &[ob(target)]).expect("activating");
+    let mut yes = vec![target];
+    yes.extend_from_slice(also);
+    offers(t, p, &yes, decoys);
+    t.resolve_all();
+    in_hand_of(t, target, o);
+    stayed(t, &before);
+}
+
+/// Asserts each object is still in the zone recorded with it.
+pub fn stayed(t: &TestGame, before: &[(ObjectId, Zone)]) {
+    for (id, z) in before {
+        assert_eq!(
+            t.zone(*id),
+            *z,
+            "{} stayed where it was",
+            t.obj_now(*id).chars.name
+        );
+    }
+}
+
+/// Each of `ids` with the zone it's in now (for `stayed`).
+pub fn zones(t: &TestGame, ids: &[ObjectId]) -> Vec<(ObjectId, Zone)> {
+    ids.iter().map(|id| (*id, t.zone(*id))).collect()
+}
+
+/// Like `act`, for the `n`th (from 0) of `src`'s activated abilities whose text contains
+/// `text` (a card with two abilities that differ only in their costs).
+pub fn act_nth(
+    t: &mut TestGame,
+    p: PlayerId,
+    src: ObjectId,
+    text: &str,
+    n: usize,
+    targets: &[Entity],
+) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
+    use mtg_engine::ability::AbilityKind;
+    t.g.recompute();
+    let i = t
+        .obj_now(src)
+        .chars
+        .abilities
+        .iter()
+        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+        .enumerate()
+        .filter(|(_, a)| a.text.to_lowercase().contains(&text.to_lowercase()))
+        .map(|(i, _)| i)
+        .nth(n)
+        .expect("no such ability");
+    t.activate(p, src, i, targets)
+}
