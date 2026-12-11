@@ -155,8 +155,9 @@ either side; "skipped": the group couldn't be put to the reference, by reason. B
 `scripts/replace_compare.sh 300` (the weekly job's configuration: `mtg-sim`'s default seed,
 300 games per game source). Before: this item's run on the untouched branch (f6246577,
 Dec 11; the same numbers as nversion-replacement-3's review within the suite's growth).
-After: the code as committed (the final run, Dec 11; `cargo test --workspace` 36,062
-passed, 0 failed; the script exits 0). Outputs kept in `target/replace-compare/*.txt`
+After: the code as committed, merged with the branch (70fbea1; the final run, Dec 11, the
+same counts as the run before that merge; `cargo test --workspace` 36,071 passed, 0 failed;
+`cargo build --workspace --all-targets` without warnings; the script exits 0). Outputs kept in `target/replace-compare/*.txt`
 (after) and `target/before/*.txt` (before).
 
 | Source | Before: compared / agree / disagree / trivial / skipped | After: compared / agree / disagree / trivial / skipped |
