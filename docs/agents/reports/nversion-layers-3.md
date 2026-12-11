@@ -27,7 +27,7 @@ readings and harness limitations nversion-layers-2 registered.
 
 The crate is no longer clean-room (README, Purpose): this round read the export to know what
 to express. Each new construct is implemented from the rules and rulings it cites, with a test
-in the new `tests/vocabulary.rs` (27 tests; every earlier reference test still passes). New
+in the new `tests/vocabulary.rs` (25 tests; every earlier reference test still passes). New
 readings 23–29 in the README.
 
 | Construct | Meaning | Test (`tests/vocabulary.rs`) | Cites |
@@ -75,7 +75,11 @@ Translations into the constructs above (values, filters, modifications), and:
   (ordered, for Duplicant's "last"); draft notes as literals while nothing changes names or
   text; a static copy effect's locked copiable values (`static_copy::values_for`, as resolved
   copy effects already were, 707.2c). None of these depends on a characteristic the layers
-  change, so the value now is the value at every point of the computation.
+  change, so the value now is the value at every point of the computation. One residual risk:
+  history values are counted by this engine's trigger matching over the turn's recorded
+  events; a trigger condition that read an object's *current* characteristics would make such
+  a constant unfaithful (those seen in the runs — life lost, attacks by the object itself,
+  entering under your control — don't).
 - Characteristic-dependent constructs became real reference constructs instead (P/T-dependent
   filters and values, max/min/difference over filters, domain, distinct names, sharing a
   creature type, keywords and abilities of other objects, names, base P/T — the last only for
@@ -93,7 +97,10 @@ Translations into the constructs above (values, filters, modifications), and:
   zone, `Game::command_object_functions`, now `pub(crate)`); planes, phenomena, schemes and
   vanguards stay skipped.
 - "As enters" copiable keywords and types are baked into the printed values like "as enters"
-  P/T.
+  P/T — except for a double-faced token created as a copy with exceptions (CR 707.8a), whose
+  exceptions are exported as a copy effect of its own values, so the reference applies 707.9d
+  (#3).
+- A changeling keyword carries its characteristic-defining effect in the export (#2).
 - `MTG_LAYERS_DETAIL=1`: skip reasons in full with the object's name (diagnostics only).
 - Small engine additions for the export: `draft::noted_names_and_types`,
   `static_copy::values_for`.
@@ -134,7 +141,7 @@ with Mirror Box (abilities of graveyard cards; "the same name as that creature")
 | distinct among | 1,188 | 0 | |
 | has no abilities | 1,122 | 0 | |
 | power of a selection | 1,049 | 0 | |
-| constant condition under a text change | 1,019 | 661 | a text-changing effect can reach the object (Glamerdye, Swirl the Mists boards) |
+| constant condition under a text change | 1,019 | 661 | a text-changing effect can reach the object with the condition |
 | colors among | 927 | 0 | |
 | shares a color | 858 | 0 | |
 | mana value of a selection | 818 | 0 | |
@@ -162,7 +169,7 @@ with Mirror Box (abilities of graveyard cards; "the same name as that creature")
 | "has all activated abilities of" | 100 | 44 (activation terms 22, loyalty/keyword class 11, the top card of a library 11) |
 | max values | 63 | 0 |
 | stickers | 43 | 43 |
-| custom values | 40 | 4 (Snowblind's per-object "if" 3, one other 1) |
+| custom values | 40 | 4 (`value If` 3, a per-object "if"; `value Custom` 1) |
 | Rooms | 37 | 38 |
 | copy exceptions: no mana cost / loses all creature types / set types / add colors / custom / every creature type | 35 / 34 / 29 / 15 / 5 / 2 | 0 / 0 / 0 / 0 / 5 / 2 |
 | emblems | 31 | 0 |
@@ -181,7 +188,7 @@ with Mirror Box (abilities of graveyard cards; "the same name as that creature")
 | others (each under 13 before) | 194 | 37: prototype 7, "controller matches" 6, all creature names with a name comparison 3, "shares a color with" a selection 2, deploy 2, exchange of text 2, and one each: as-enters P/T after a copy, constant condition under a text change, blocking the source, keyword text change on a spell, add text, set text, zone |
 | **total** | **940** | **261** |
 
-(c) stress boards: 45 compared, 0 skipped, before and after.
+(c) stress boards: 45 compared before, 47 after (two boards added), none skipped.
 
 ## Disagreements
 
@@ -190,7 +197,7 @@ two differ, (iv) harness or translation limitation.
 
 | # | Board (first seen) | Field | Class | Evidence and resolution |
 |---|---|---|---|---|
-| 1 | Henzie "Toolbox" Torre giving Gigantosaurus blitz (a, `spell_keyword_grants::henzie_blitz_costs_cost_less_for_each_commander_cast_after_the_increases`; a Craw Wurm board of the same kind) | abilities (engine: blitz, haste, "When this permanent is put into a graveyard from the battlefield, draw a card."; reference: blitz) | iv (fixed) | This round's own translation: keywords granted with a computed cost ("Blitz ... equal to its mana cost", `AddKeywordOwnCost`) were built from empty characteristics, so the keyword had no cost and its derived "as long as its blitz cost was paid" condition (`CostPaid` of that keyword's tag) evaluated false. `known.rs` counted it under "condition given as a constant evaluated at the end" (abilities of a constant-false effect) — the limitation's shape, not its cause. Fixed: such keywords are computed for the one object that gets them (its mana cost, X bound to it) and skipped when an effect grants them to several objects; both boards then agree. The engine is right: the test pins haste on the blitzed Gigantosaurus (CR 702.152a). |
+| 1 | Henzie "Toolbox" Torre giving Gigantosaurus blitz (a, `spell_keyword_grants::henzie_blitz_costs_cost_less_for_each_commander_cast_after_the_increases` and `henzie_big_creature_spells_have_blitz_for_their_mana_cost`, Craw Wurm) | abilities (engine: blitz, haste, "When this permanent is put into a graveyard from the battlefield, draw a card."; reference: blitz) | iv (fixed) | This round's own translation: keywords granted with a computed cost ("Blitz ... equal to its mana cost", `AddKeywordOwnCost`) were built from empty characteristics, so the keyword had no cost and its derived "as long as its blitz cost was paid" condition (`CostPaid` of that keyword's tag) evaluated false. `known.rs` counted it under "condition given as a constant evaluated at the end" (abilities of a constant-false effect) — the limitation's shape, not its cause. Fixed: such keywords are computed for the one object that gets them (its mana cost, X bound to it) and skipped when an effect grants them to several objects; both boards then agree. The engine is right: the test pins haste on the blitzed Gigantosaurus (CR 702.152a). |
 | 2 | Hashaton, Scarab's Fist's token copy of Changeling Outcast (a, `tokens_copies_copy::a_copy_with_new_creature_types_doesnt_copy_changeling`) | abilities, copiable abilities (engine without "Changeling"; reference with it) | iv (fixed) | The exception "except it's a 4/4 black Zombie" sets subtypes, so changeling, a characteristic-defining ability (CR 702.73a), isn't copied (CR 707.9d: "any characteristic-defining ability of the object being copied that defines that characteristic is not copied"). The engine compiles a printed changeling as the keyword plus a separate CDA static ability (`oracle::keywords::compile_keyword`) and drops both; the export gave the keyword no effect, so the reference didn't know it was the CDA and kept it. Fixed: the export gives the changeling keyword its CDA effect (granted keywords stay non-CDA in the reference, 604.3a). Neither card has rulings. Stress board added. |
 | 3 | Soul Separator's Spirit copy of Sage of Ancient Lore (a, `r_residue_copy_creature_4::soul_separator_zombie_uses_a_cda_in_the_graveyard_and_the_spirit_is_1_1`) | abilities, P/T, base P/T (engine 1/1 without the P/T CDA; reference 4/4 with it) | iv (fixed) | A double-faced token created as a copy "except it's 1/1, it's a Spirit in addition to its other types, and it has flying" (CR 707.8a): the engine applies the exceptions to the token's copiable values with 707.9d (`Layer1::Copiable`, `copy::drop_overridden_cdas`). This round started baking "as enters" types and keywords into `printed`, which skipped 707.9d. Fixed: such a token's exceptions are exported as a copy effect of its own values with those exceptions, so the reference applies 707.9d itself. Soul Separator (2025-01-24): "If the copied creature card has an ability that defines its power and toughness, such as that of Sage of Ancient Lore, the Spirit token will still have base power and toughness 1/1." — the engine's result. |
 
@@ -209,7 +216,9 @@ reading `started-effect-continues-after-its-condition-stops`.
 ## Engine and reference bugs
 
 None found in the engine. None found in the reference (all of this round's reference work is
-new vocabulary, each construct with its test).
+new vocabulary, each construct with its test). Engine behaviour for cards didn't change (the
+engine-side changes are the export, `Game::command_object_functions` made `pub(crate)`, and two
+read-only helpers), so no every-card re-sweep was run.
 
 ## Register
 
@@ -218,6 +227,14 @@ No new entry: no new reading. Changed: `started-effect-continues-after-its-condi
 the two implementations agree. Cited by the harness's explained disagreements (counted by
 `known.rs`): `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ((a) and (c)),
 `full-text-undefined-mana-cost` ((c)).
+
+## Running it
+
+Unchanged commands (README, "Differential harness"); `layers-diff`'s flags and exit status are
+as before, so ci-2's nightly `layers-diff --stress --games 1000 --seed "$SEED" --jobs 2 --quiet
+--dump target/layers-diff` works as is. (b) now takes about 5.5 minutes at 2 jobs (it compares
+78% more states, with costlier constructs), (c) a second. `MTG_LAYERS_DETAIL=1` names the
+cards behind each skip reason.
 
 ## Remaining gaps
 
