@@ -101,7 +101,7 @@ fn clone_copying_nothing() {
 
 #[test]
 fn clone_cant_copy_a_creature_entering_at_the_same_time() {
-    cr!("614.12", "614.13a");
+    cr!("614.12", "614.12a");
     ruling!("Clone", "If Clone somehow enters at the same time as another creature, Clone can't become a copy of that creature.");
     ruling!(
         "Phyrexian Metamorph",
@@ -135,8 +135,8 @@ fn clone_gets_the_copied_creatures_as_enters_abilities() {
     ruling!("Clone", "It doesn't copy whether that creature is tapped or untapped, whether it has any counters on it");
     let mut s = S::new(2);
     clone_card(&mut s, 1, 10, P0, Zone::Stack);
-    // A tapped Voice of All-like creature with counters and "As this enters, choose a
-    // color" and "This creature enters tapped".
+    // A tapped Voice of All-like creature with counters, "As this enters, choose a
+    // color" and "This creature enters with a charge counter on it".
     s.creature(20, P1, "Voice", 2, 2);
     s.obj(20).tapped = true;
     s.obj(20).counters.insert("+1/+1".into(), 2);
@@ -199,6 +199,32 @@ fn clone_copying_a_copy() {
     assert_eq!(m.abilities_from, Some(30));
     // The copied "enters tapped" applies.
     assert!(m.tapped);
+}
+
+#[test]
+fn a_copy_has_the_copied_permanents_own_replacement() {
+    cr!("707.2", "614.1a");
+    // Progenitus: "If Progenitus would be put into a graveyard from anywhere, reveal
+    // Progenitus and shuffle it into its owner's library instead." A Clone that is a
+    // copy of it has that ability too; both are destroyed at once and each goes to its
+    // owner's library (the reference puts it on top).
+    let mut s = S::new(2);
+    s.creature(20, P1, "Progenitus", 10, 10);
+    s.eff(Effect::self_ability(
+        1,
+        20,
+        P1,
+        Pattern::to_graveyard(ObjFilter::this()),
+        Action::ChangeDestination { to: Zone::Library },
+    ));
+    s.creature(10, P0, "Progenitus", 10, 10);
+    s.obj(10).abilities_from = Some(20);
+    s.step(vec![Event::destroy(20), Event::destroy(10)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 20), Zone::Library);
+    assert_eq!(zone_of(&out, 10), Zone::Library);
+    assert_eq!(out.state.player(P0).unwrap().library, vec![10]);
+    assert_eq!(out.state.player(P1).unwrap().library, vec![20]);
 }
 
 #[test]
@@ -600,6 +626,11 @@ fn sheltered_valley_sacrifices_the_others_first() {
         (Zone::Graveyard, Zone::Graveyard, Zone::Battlefield)
     );
     assert!(out.decisions.is_empty());
+    // "Instead sacrifice ..., then put this land onto the battlefield": the others go
+    // first (together), then it enters.
+    let order: Vec<ObjectId> = zone_changes(&out).iter().map(|z| z.object).collect();
+    assert_eq!(order, vec![10, 11, 12]);
+    assert_eq!(out.groups[0].len(), 2);
 }
 
 /// Land Equilibrium: "If an opponent who controls at least as many lands as you do
@@ -701,6 +732,10 @@ fn land_equilibrium_and_the_lands_own_replacement() {
             .filter(|z| z.cause == Cause::Sacrifice)
             .count();
         assert_eq!(sacrificed, 2);
+        // In this order: the Forest (before the Heart enters), the Heart, then the
+        // land Land Equilibrium's rider sacrifices (after it entered).
+        let order: Vec<ObjectId> = zone_changes(&out).iter().map(|z| z.object).collect();
+        assert_eq!(order, vec![21, 10, 22], "first {first}");
     }
 }
 
@@ -727,4 +762,21 @@ fn breeding_pool_put_onto_the_battlefield_tapped() {
     let out = s.run();
     assert_eq!(life(&out, P0), 20);
     assert!(out.state.obj(10).unwrap().tapped);
+}
+
+#[test]
+fn breeding_pool_paid_by_the_player_who_will_control_it() {
+    cr!("614.12", "110.2a");
+    // README reading 7: P1's Breeding Pool put onto the battlefield from P1's graveyard
+    // by P0 enters under P0's control, and the "you" who may pay 2 life is P0.
+    let mut s = S::new(2);
+    breeding_pool(&mut s, 1, 10, P1, Zone::Graveyard);
+    s.step(vec![Event::enter(10, Zone::Graveyard, P0)]);
+    s.script(vec![yes()]);
+    let out = s.run();
+    assert_eq!(out.decisions[0].chooser, P0);
+    assert_eq!((life(&out, P0), life(&out, P1)), (18, 20));
+    let pool = out.state.obj(10).unwrap();
+    assert_eq!(pool.controller, Some(P0));
+    assert!(!pool.tapped);
 }

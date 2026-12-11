@@ -187,7 +187,7 @@ fn rest_in_peace_destroyed_by_a_spell() {
 
 #[test]
 fn leyline_of_the_void_rulings() {
-    cr!("614.1a", "616.1");
+    cr!("614.1a");
     ruling!(
         "Leyline of the Void",
         "Tokens can still die while Leyline of the Void is on the battlefield."
@@ -225,7 +225,7 @@ fn leyline_of_the_void_rulings() {
 
 #[test]
 fn anafenza_checks_the_card_in_the_zone_it_leaves() {
-    cr!("614.12", "700.4");
+    cr!("614.1a", "700.4");
     ruling!(
         "Anafenza, the Foremost",
         "cares only what the card would be in the zone it's moving from"
@@ -277,7 +277,7 @@ fn anafenza_discard_and_tokens() {
 
 #[test]
 fn kalitas_rulings() {
-    cr!("614.1a", "614.16");
+    cr!("614.1a");
     ruling!(
         "Kalitas, Traitor of Ghet",
         "won't trigger unless that creature is a token"
@@ -310,7 +310,7 @@ fn kalitas_rulings() {
 
 #[test]
 fn kalitas_dying_at_the_same_time() {
-    cr!("614.1a", "616.1");
+    cr!("614.1a");
     ruling!(
         "Kalitas, Traitor of Ghet",
         "If Kalitas dies at the same time as creatures your opponents control"

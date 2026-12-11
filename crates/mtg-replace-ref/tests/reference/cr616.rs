@@ -82,6 +82,44 @@ fn r616_1_simultaneous_choices_in_apnap_order() {
 }
 
 #[test]
+fn r616_1_a_card_put_onto_the_battlefield_by_another_player() {
+    cr!("616.1", "110.2a", "614.12");
+    // P0 puts P1's creature card from P1's graveyard onto the battlefield: it enters
+    // under P0's control (110.2a), so P1's "Creatures your opponents control enter
+    // tapped" and P0's "Each other creature you control enters with an additional
+    // +1/+1 counter" both apply, and P0, who will control it, orders them.
+    let mut s = S::new(2);
+    s.add(10, P1, Zone::Graveyard, creature_chars("Reanimated", 3, 3));
+    s.creature(20, P1, "Urabrask", 4, 4);
+    s.eff(Effect::static_ability(
+        1,
+        20,
+        P1,
+        Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+        Action::EnterTapped { tapped: true },
+    ));
+    s.creature(21, P0, "Counter Lord", 2, 2);
+    s.eff(Effect::static_ability(
+        2,
+        21,
+        P0,
+        Pattern::enters(you_creature().other()),
+        Action::EnterWithCounters {
+            counter: "+1/+1".into(),
+            amount: 1,
+        },
+    ));
+    s.step(vec![Event::enter(10, Zone::Graveyard, P0)]);
+    let out = s.run();
+    assert_eq!(out.decisions[0].chooser, P0);
+    assert_eq!(out.decisions[0].kind, DecisionKind::ApplyEffect);
+    let o = out.state.obj(10).unwrap();
+    assert_eq!(o.controller, Some(P0));
+    assert!(o.tapped);
+    assert_eq!(o.counters["+1/+1"], 1);
+}
+
+#[test]
 fn r616_1b_control_change_on_entering_first() {
     cr!("616.1b", "616.1e");
     // Gather Specimens (P0): "If a creature would enter under an opponent's control
@@ -144,12 +182,15 @@ fn r616_1c_copy_effects_first_essence_of_the_wild() {
             ..creature_chars("Rusted Sentinel", 3, 4)
         },
     );
-    s.eff(enters_tapped(2, 10, P0));
+    // (Its own "enters tapped" is older than Essence's effect: the copy effect still
+    // comes first, with no choice.)
+    s.eff(enters_tapped(2, 10, P0).at(0));
     s.step(vec![Event::resolve_permanent(10, P0)]);
     let out = s.run();
     let o = out.state.obj(10).unwrap();
     assert_eq!(o.chars.name, "Essence of the Wild");
     assert!(!o.tapped);
+    assert!(out.decisions.is_empty());
     assert_eq!(out.applied(), vec![1]);
     assert_eq!(out.applications[0].rule, "616.1c");
 }

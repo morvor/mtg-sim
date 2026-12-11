@@ -182,6 +182,23 @@ fn doubling_season_extra_tokens_share_the_specification() {
 }
 
 #[test]
+fn doubling_season_and_counters_from_wither_damage() {
+    cr!("614.16", "120.3d", "120.4c");
+    // README reading 5: -1/-1 counters that are the result of combat damage aren't put
+    // "by an effect", so Doubling Season doesn't double them; those that are the result
+    // of damage a resolving spell or ability deals (a fight) are.
+    let mut s = S::new(2);
+    doubling_season(&mut s, 1, 20, P0);
+    s.creature(10, P0, "Big", 9, 9);
+    s.creature(30, P1, "Wither", 2, 2);
+    s.obj(30).chars.keywords = vec!["wither".into()];
+    s.step(vec![Event::combat_damage(30, Target::Object(10), 2)]);
+    s.step(vec![Event::damage(30, Target::Object(10), 1)]);
+    let out = s.run();
+    assert_eq!(counters(&out, 10, "-1/-1"), 2 + 2);
+}
+
+#[test]
 fn hardened_scales_stack_and_enters_with() {
     cr!("614.5", "122.6");
     ruling!(
@@ -204,6 +221,22 @@ fn hardened_scales_stack_and_enters_with() {
     assert_eq!(counters(&out, 10, "+1/+1"), 3);
     assert_eq!(counters(&out, 11, "+1/+1"), 5);
     assert_eq!(counters(&out, 12, "+1/+1"), 1);
+
+    // Entering with +1/+1 and other counters: only the +1/+1 counters change.
+    let mut s = S::new(2);
+    hardened_scales(&mut s, 1, 20, P0);
+    s.add(13, P0, Zone::Graveyard, creature_chars("Returning", 2, 2));
+    let Event::ZoneChange(mut z) = Event::enter(13, Zone::Graveyard, P0) else {
+        unreachable!()
+    };
+    z.enter.counters.insert("+1/+1".into(), 2);
+    z.enter.counters.insert("shield".into(), 1);
+    s.step(vec![Event::ZoneChange(z)]);
+    let out = s.run();
+    assert_eq!(
+        (counters(&out, 13, "+1/+1"), counters(&out, 13, "shield")),
+        (3, 1)
+    );
 }
 
 #[test]
@@ -360,12 +393,22 @@ fn solemnity_rulings() {
     ]);
     s.step(vec![Event::put_counters(Target::Object(11), "time", 1)]);
     s.step(vec![Event::resolve_permanent(12, P1)]);
+    // Undying: "return it to the battlefield ... with a +1/+1 counter on it". It still
+    // returns, without the counter.
+    s.add(13, P1, Zone::Graveyard, creature_chars("Undying", 2, 2));
+    let Event::ZoneChange(mut z) = Event::enter(13, Zone::Graveyard, P1) else {
+        unreachable!()
+    };
+    z.enter.counters.insert("+1/+1".into(), 1);
+    s.step(vec![Event::ZoneChange(z)]);
     let out = s.run();
     assert_eq!(counters(&out, 10, "+1/+1"), 2);
     assert_eq!(out.state.player(P1).unwrap().counters["poison"], 3);
     assert_eq!(counters(&out, 11, "time"), 1);
     assert_eq!(zone_of(&out, 12), Zone::Battlefield);
     assert_eq!(counters(&out, 12, "+1/+1"), 0);
+    assert_eq!(zone_of(&out, 13), Zone::Battlefield);
+    assert_eq!(counters(&out, 13, "+1/+1"), 0);
 }
 
 #[test]
@@ -437,7 +480,7 @@ fn solemnity_infect_and_wither_damage() {
 
 #[test]
 fn solemnity_and_soul_scar_mage() {
-    cr!("614.17c", "614.1a");
+    cr!("614.17", "614.1a");
     ruling!("Solemnity", "If a replacement effect allows a player to modify or replace an event by putting counters on an artifact, creature, enchantment, or land, that player may apply that replacement effect.");
     ruling!(
         "Soul-Scar Mage",
@@ -521,7 +564,22 @@ fn melira_rulings() {
     s.step(vec![Event::combat_damage(30, Target::Player(P0), 2)]);
     s.step(vec![Event::combat_damage(30, Target::Object(10), 2)]);
     s.step(vec![Event::combat_damage(30, Target::Object(11), 2)]);
+    // Kitchen Finks' persist: "return it to the battlefield under its owner's control
+    // with a -1/-1 counter on it". It returns, without the counter.
+    s.add(
+        12,
+        P0,
+        Zone::Graveyard,
+        creature_chars("Kitchen Finks", 3, 2),
+    );
+    let Event::ZoneChange(mut z) = Event::enter(12, Zone::Graveyard, P0) else {
+        unreachable!()
+    };
+    z.enter.counters.insert("-1/-1".into(), 1);
+    s.step(vec![Event::ZoneChange(z)]);
     let out = s.run();
+    assert_eq!(zone_of(&out, 12), Zone::Battlefield);
+    assert_eq!(counters(&out, 12, "-1/-1"), 0);
     assert_eq!(out.state.player(P0).unwrap().counters["poison"], 4);
     assert_eq!(life(&out, P0), 20);
     assert_eq!(counters(&out, 10, "-1/-1"), 0);

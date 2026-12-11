@@ -17,8 +17,8 @@ fn regen_shield(eff: EffectId, controller: PlayerId, obj: ObjectId) -> Effect {
 fn r614_4_effect_must_exist_before_the_event() {
     cr!("614.4", "614.8");
     cr_example!("614.4", "too late to regenerate");
-    // Destroyed with no shield in place: it's destroyed; a shield created afterwards
-    // (the second step's effect list can't reach back) changes nothing.
+    // Destroyed with no shield in place: it's destroyed (a shield created afterwards
+    // can't reach back; the effects of a run exist from its start).
     let mut s = S::new(2);
     s.creature(10, P0, "Bear", 2, 2);
     s.step(vec![Event::destroy(10)]);
@@ -285,6 +285,11 @@ fn r614_10_skipping() {
     let mut s = S::new(2);
     s.eff(skip(1));
     s.eff(skip(2));
+    // (A draw step isn't an upkeep: not skipped.)
+    s.step(vec![Event::BeginStep {
+        player: P0,
+        step: Step::Draw,
+    }]);
     for _ in 0..3 {
         s.step(vec![Event::BeginStep {
             player: P0,
@@ -292,12 +297,15 @@ fn r614_10_skipping() {
         }]);
     }
     let out = s.run();
-    let begun = out
+    let begun: Vec<Step> = out
         .events()
         .into_iter()
-        .filter(|e| matches!(e, Event::BeginStep { .. }))
-        .count();
-    assert_eq!(begun, 1);
+        .filter_map(|e| match e {
+            Event::BeginStep { step, .. } => Some(*step),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(begun, vec![Step::Draw, Step::Upkeep]);
     assert_eq!(out.applications.len(), 2);
 
     // "Skip your next draw step, then draw two cards" style: the action is scheduled
@@ -361,6 +369,10 @@ fn r614_11_draw_replacement_with_empty_library() {
     let out = s.run();
     assert_eq!(life(&out, P0), 25);
     assert!(!out.state.player(P0).unwrap().drew_from_empty_library);
+    // Without it, the draw is attempted from the empty library.
+    let mut s = S::new(2);
+    s.step(vec![Event::draw(P0, 1)]);
+    assert!(s.run().state.player(P0).unwrap().drew_from_empty_library);
 }
 
 #[test]
@@ -1011,6 +1023,33 @@ fn r614_17_an_instruction_that_cant_happen_does_nothing() {
     assert!(out.state.objects.iter().all(|o| !o.token));
     assert!(out.groups.is_empty());
     assert_eq!(out.ignored.len(), 1);
+}
+
+#[test]
+fn r120_3_results_of_damage_dealt() {
+    cr!("120.3a", "120.3c", "120.3e", "120.3h", "120.4c");
+    // One source deals damage to a player, a creature, a planeswalker and a battle at
+    // once: the damage is dealt (one group), then its results (another).
+    let mut s = S::new(2);
+    s.creature(10, P0, "Source", 9, 9);
+    s.creature(11, P1, "Creature", 4, 4);
+    s.bf(12, P1, chars("Planeswalker", &[Planeswalker]));
+    s.obj(12).counters.insert("loyalty".into(), 5);
+    s.bf(13, P1, chars("Battle", &[Battle]));
+    s.obj(13).counters.insert("defense".into(), 5);
+    s.step(vec![
+        Event::damage(10, Target::Player(P1), 1),
+        Event::damage(10, Target::Object(11), 2),
+        Event::damage(10, Target::Object(12), 3),
+        Event::damage(10, Target::Object(13), 4),
+    ]);
+    let out = s.run();
+    assert_eq!(out.groups[0].len(), 4);
+    assert_eq!(out.groups[1].len(), 4);
+    assert_eq!(life(&out, P1), 19);
+    assert_eq!(out.state.obj(11).unwrap().damage, 2);
+    assert_eq!(out.state.obj(12).unwrap().counters["loyalty"], 2);
+    assert_eq!(out.state.obj(13).unwrap().counters["defense"], 1);
 }
 
 #[test]

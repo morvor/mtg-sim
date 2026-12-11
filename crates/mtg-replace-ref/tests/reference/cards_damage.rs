@@ -103,7 +103,7 @@ fn furnace_of_rath_two_of_them_and_the_source() {
 
 #[test]
 fn furnace_of_rath_divides_before_doubling() {
-    cr!("614.5", "510.1c");
+    cr!("614.5", "120.4b");
     ruling!("Furnace of Rath", "If a spell or ability damages multiple things, divide up the damage before applying this effect.");
     ruling!(
         "Furnace of Rath",
@@ -144,7 +144,7 @@ fn furnace_of_rath_and_mending_hands_in_either_order() {
 
 #[test]
 fn torbran_divides_then_adds() {
-    cr!("614.1a", "510.1c");
+    cr!("614.1a", "120.4b");
     ruling!(
         "Torbran, Thane of Red Fell",
         "These amounts are then modified to 4 and 5, respectively."
@@ -206,7 +206,7 @@ fn torbran_after_all_damage_is_prevented() {
 
 #[test]
 fn gisela_doubles_from_any_source_and_divides_first() {
-    cr!("614.1a", "510.1c");
+    cr!("614.1a", "120.4b");
     ruling!(
         "Gisela, Blade of Goldnight",
         "including sources controlled by those opponents"
@@ -399,7 +399,7 @@ fn pariah_multiple_and_combat_damage() {
 
 #[test]
 fn circle_of_protection_red_shield() {
-    cr!("615.8", "609.7a");
+    cr!("615.8");
     ruling!("Circle of Protection: Red", "Can be used even when there is no damage to prevent. It prevents the next damage (if any) from the source this turn.");
     ruling!(
         "Circle of Protection: Red",

@@ -123,7 +123,7 @@ fn r615_7_prevention_shield_counts_damage() {
 
 #[test]
 fn r615_8_next_instance_from_a_source() {
-    cr!("615.8", "609.7a");
+    cr!("615.8");
     // "The next time [source 10] would deal damage this turn, prevent that damage."
     let mut s = S::new(2);
     s.creature(10, P1, "Pyromancer", 1, 1);
@@ -376,14 +376,24 @@ fn r615_12_a_next_time_shield_isnt_used_up_by_damage_it_cant_prevent() {
 
 #[test]
 fn r615_13_prevented_damage_is_reported_once_per_effect_per_step() {
-    cr!("615.13");
+    cr!("615.13", "615.12");
     let mut s = S::new(2);
     s.creature(10, P1, "A", 3, 3);
     s.creature(11, P1, "B", 3, 3);
+    s.creature(12, P0, "Blocker", 3, 3);
     s.eff(fog(1));
+    // (Damage that can't be prevented, dealt at the same time, isn't part of it.)
     s.step(vec![
         Event::combat_damage(10, Target::Player(P0), 3),
         Event::combat_damage(11, Target::Player(P0), 3),
+        Event::Damage {
+            source: 11,
+            recipient: Target::Object(12),
+            amount: 2,
+            combat: true,
+            preventable: false,
+            produced_by: None,
+        },
     ]);
     let out = s.run();
     assert_eq!(

@@ -322,7 +322,7 @@ fn words_cycle_choose_which_to_use_for_each_draw() {
             template: Box::new(Template::MoveChosen {
                 player: PlayerExpr::Each,
                 zone: Zone::Battlefield,
-                filter: ObjFilter::typed(Creature),
+                filter: ObjFilter::any(),
                 count: 1,
                 to: Zone::Hand,
             }),
@@ -381,8 +381,8 @@ fn words_cycle_choose_which_to_use_for_each_draw() {
         pick_effect(2),
         Answer::Value(OptionValue::Target(Target::Player(P1))),
         pick_effect(4),
-        // Words of Wind's choices: none to make, one creature each (after the Bear
-        // arrives P0 has two).
+        // Words of Wind: P0 picks among its permanents (the five Words, its creature
+        // and the Bear); P1 has only its creature.
         pick_object(30),
     ]);
     let out = s.run();
