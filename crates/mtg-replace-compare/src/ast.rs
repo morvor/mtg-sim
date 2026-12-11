@@ -773,3 +773,13 @@ pub fn counter_effects(
     }
     out
 }
+
+/// [`def_of`], with an "enters with N counters" amount that isn't a constant replaced by
+/// the number our log evaluated for it as the event was proposed (X, kicker, ...).
+pub fn def_with_amount(v: &serde_json::Value, amount: Option<i64>) -> Option<ReplacementDef> {
+    let mut d = def_of(v)?;
+    if let (ReplacementAction::EnterWithCounters(_, n), Some(a)) = (&mut d.action, amount) {
+        *n = Value::Const(i32::try_from(a).ok()?);
+    }
+    Some(d)
+}

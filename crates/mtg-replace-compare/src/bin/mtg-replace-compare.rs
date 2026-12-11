@@ -25,6 +25,39 @@ fn show(c: &compare::Comparison, verbose: bool) {
     }
 }
 
+/// The shape of a definition: the variant names of its event and action, two levels
+/// deep.
+fn shape(d: &serde_json::Value) -> String {
+    fn names(v: &serde_json::Value, depth: usize) -> String {
+        match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Object(m) if depth > 0 => m
+                .iter()
+                .map(|(k, x)| {
+                    let inner = names(x, depth - 1);
+                    if inner.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{k}({inner})")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(","),
+            serde_json::Value::Array(a) if depth > 0 => a
+                .iter()
+                .map(|x| names(x, depth - 1))
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(","),
+            _ => String::new(),
+        }
+    }
+    match (d.get("event"), d.get("action")) {
+        (Some(e), Some(a)) => format!("{} => {}", names(e, 2), names(a, 2)),
+        _ => d.to_string().chars().take(80).collect(),
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let verbose = args.iter().any(|a| a == "-v");
@@ -82,6 +115,9 @@ fn main() {
                 .position(|a| a == "--label")
                 .and_then(|i| args.get(i + 1))
                 .cloned();
+            let shapes_wanted = args.iter().any(|a| a == "--shapes");
+            let mut shapes: std::collections::BTreeMap<String, (usize, String)> =
+                Default::default();
             let mut sum = Summary::default();
             let mut below = 0usize;
             let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -121,7 +157,21 @@ fn main() {
                         }
                         sum.add(&c);
                         show(&c, verbose);
+                        if let (true, Some(d)) = (shapes_wanted, &c.untranslated) {
+                            let e = shapes.entry(shape(d)).or_default();
+                            e.0 += 1;
+                            if e.1.is_empty() {
+                                e.1 = d.to_string().chars().take(400).collect();
+                            }
+                        }
                     }
+                }
+            }
+            if shapes_wanted {
+                let mut v: Vec<_> = shapes.into_iter().collect();
+                v.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+                for (k, (n, ex)) in v.iter().take(80) {
+                    println!("shape {n:6}  {k}\n        e.g. {ex}");
                 }
             }
             if min_applied > 0 {

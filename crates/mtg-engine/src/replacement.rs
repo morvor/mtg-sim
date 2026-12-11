@@ -1983,6 +1983,36 @@ impl Game {
 
     /// The player who will control a permanent entering the battlefield (the one
     /// `perform_move` puts it under the control of).
+    /// The number of counters an "enters with N counters" effect gives the permanent `m`
+    /// moves onto the battlefield: N computed for the effect's source (`source`, or the
+    /// entering permanent itself) and the spell it was.
+    pub(crate) fn enter_counters_amount(
+        &self,
+        ctx: &Ctx,
+        source: Option<ObjectId>,
+        m: &MoveEv,
+        v: &Value,
+    ) -> u32 {
+        let mut c = ctx.clone();
+        // The amount is computed for the replacement effect's source: the entering
+        // permanent itself, or e.g. "each other creature you control enters with X
+        // additional counters, where X is the number of counters on ~".
+        c.source = source.or(Some(m.obj));
+        c.cast = m.etb.cast.clone();
+        // The entering permanent, as the spell it was ("a number of counters equal to the
+        // number of times it's been cast from the command zone", Opal Palace), unless the
+        // context already has an event.
+        if c.event.is_none() {
+            c.event = Some(crate::object::EventInfo {
+                object: Some(m.obj),
+                spell: Some(m.obj),
+                ..Default::default()
+            });
+        }
+        c.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
+        self.eval_value(v, &c).max(0) as u32
+    }
+
     pub fn entering_controller(&self, m: &MoveEv) -> PlayerId {
         self.entry_controller(m)
     }
@@ -2291,24 +2321,7 @@ impl Game {
                 vec![ReplEvent::Move(m)]
             }
             (ReplacementAction::EnterWithCounters(k, v), ReplEvent::Move(mut m)) => {
-                let mut c = ctx.clone();
-                // The amount is computed for the replacement effect's source: the entering
-                // permanent itself, or e.g. "each other creature you control enters with X
-                // additional counters, where X is the number of counters on ~".
-                c.source = cand.source.or(Some(m.obj));
-                c.cast = m.etb.cast.clone();
-                // The entering permanent, as the spell it was ("a number of counters equal
-                // to the number of times it's been cast from the command zone", Opal
-                // Palace), unless the context already has an event.
-                if c.event.is_none() {
-                    c.event = Some(crate::object::EventInfo {
-                        object: Some(m.obj),
-                        spell: Some(m.obj),
-                        ..Default::default()
-                    });
-                }
-                c.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
-                let n = self.eval_value(&v, &c).max(0) as u32;
+                let n = self.enter_counters_amount(&ctx, cand.source, &m, &v);
                 if k.as_str() == crate::ability::EACH_KIND_ON_SOURCE {
                     // "For each kind of counter on ~, each other Dinosaur you control
                     // enters with a counter of that kind on it" (Blue, Loyal Raptor): that

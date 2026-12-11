@@ -423,6 +423,9 @@ pub struct Comparison {
     /// For a disagreement: the interpretation register entry that explains it (a reading
     /// where the two sides knowingly differ), if it is one of those.
     pub reading: Option<&'static str>,
+    /// For a group skipped for an effect outside the translation: that effect's
+    /// definition as logged (for `logs --shapes`).
+    pub untranslated: Option<serde_json::Value>,
 }
 
 /// Disagreements that come from a corpus card at a reading registered in
@@ -973,6 +976,37 @@ fn end_state_theirs(s: &r::GameState) -> (Vec<(u32, i64)>, Vec<String>) {
     (life, perms)
 }
 
+/// The logged definition of one of our candidates (a static ability, an entering
+/// object's own, a resolved effect).
+fn definition_of(g: &Group, cand: &CandSnap) -> Option<serde_json::Value> {
+    let mut it = cand.key.split(':');
+    match (it.next(), it.next(), it.next()) {
+        (Some("static"), Some(o), Some(u)) => {
+            let (o, u): (u32, u64) = (o.parse().ok()?, u.parse().ok()?);
+            g.all()
+                .flat_map(|r| r.statics.iter())
+                .find(|s| s.source == o && s.uid == u)
+                .map(|s| s.def.clone())
+                .or_else(|| {
+                    g.all()
+                        .filter_map(|r| r.entering.as_ref())
+                        .flat_map(|e| e.repls.iter())
+                        .find(|x| x.uid == u)
+                        .map(|x| x.def.clone())
+                })
+                .or_else(|| Some(serde_json::json!({ "text": cand.text })))
+        }
+        (Some("instance"), Some(i), _) => {
+            let i: u32 = i.parse().ok()?;
+            g.all()
+                .flat_map(|r| r.instances.iter())
+                .find(|x| x.id == i)
+                .map(|x| x.def.clone())
+        }
+        _ => Some(serde_json::json!({ "key": cand.key, "text": cand.text })),
+    }
+}
+
 /// The objects whose destruction (a primary event's result) became a zone change that
 /// follows from it in the group: the zone change stands for it.
 fn superseded(g: &Group) -> Vec<u32> {
@@ -1024,6 +1058,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         theirs: vec![],
         input: None,
         reading: None,
+        untranslated: None,
     };
     let mut t = match translate::translate(g, &back) {
         Ok(t) => t,
@@ -1075,6 +1110,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     );
                 }
                 c.status = Status::Skipped(format!("untranslated effect: {src}"));
+                c.untranslated = definition_of(g, cand);
                 return c;
             }
         }

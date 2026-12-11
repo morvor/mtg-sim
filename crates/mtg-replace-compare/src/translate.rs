@@ -821,7 +821,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         };
         let Some(defs) = parts
             .iter()
-            .map(|st| crate::ast::def_of(&st.def))
+            .map(|st| crate::ast::def_with_amount(&st.def, st.amount))
             .collect::<Option<Vec<_>>>()
         else {
             continue;
@@ -929,20 +929,20 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         // itself apply as it enters (CR 614.12); a conditional one isn't translated.
         if !e.repls.is_empty() {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
-            let mut abilities: Vec<(&str, Vec<(u64, &serde_json::Value)>)> = Vec::new();
-            for (uid, text, def, conditional) in &e.repls {
-                if *conditional {
+            let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
+            for x in &e.repls {
+                if x.conditional {
                     continue;
                 }
-                match abilities.iter_mut().find(|(t, _)| t == text) {
-                    Some(a) => a.1.push((*uid, def)),
-                    None => abilities.push((text, vec![(*uid, def)])),
+                match abilities.iter_mut().find(|(t, _)| *t == x.text) {
+                    Some(a) => a.1.push(x),
+                    None => abilities.push((&x.text, vec![x])),
                 }
             }
             for (_, parts) in &abilities {
                 let Some(defs) = parts
                     .iter()
-                    .map(|(_, d)| crate::ast::def_of(d))
+                    .map(|x| crate::ast::def_with_amount(&x.def, x.amount))
                     .collect::<Option<Vec<_>>>()
                 else {
                     continue;
@@ -965,9 +965,9 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 if !matches!(eff.origin, Origin::Static { self_only: true, .. }) {
                     continue;
                 }
-                for (uid, _) in parts {
+                for x in parts {
                     keymap.push(KeyMap {
-                        key: format!("static:{obj}:{uid}"),
+                        key: format!("static:{obj}:{}", x.uid),
                         name: String::new(),
                         hint: String::new(),
                         effect: next,

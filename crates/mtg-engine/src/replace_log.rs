@@ -131,14 +131,50 @@ pub struct ObjSnap {
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
     /// Its static replacement abilities (only for an entering permanent as it would
-    /// exist): uid, text, definition, and whether the static ability has a condition.
-    pub repls: Vec<(u64, String, serde_json::Value, bool)>,
+    /// exist).
+    pub repls: Vec<ReplSnap>,
+}
+
+/// A static replacement ability of an entering permanent.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReplSnap {
+    pub uid: u64,
+    pub text: String,
+    pub def: serde_json::Value,
+    /// The static ability has a condition.
+    pub conditional: bool,
+    /// The number of counters an "enters with" effect would put, evaluated as the event is
+    /// proposed (an amount that isn't a constant: X, kicker, colors spent ...).
+    pub amount: Option<i64>,
+}
+
+/// The number an "enters with N counters" definition would put, evaluated for `source`
+/// (`None`: another action, or a constant).
+fn enter_amount(
+    g: &Game,
+    d: &crate::ability::ReplacementDef,
+    source: ObjectId,
+    controller: PlayerId,
+    ev: &ReplEvent,
+) -> Option<i64> {
+    match (&d.action, ev) {
+        (crate::ability::ReplacementAction::EnterWithCounters(_, v), ReplEvent::Move(m))
+            if v.as_const().is_none() && m.to == Zone::Battlefield =>
+        {
+            let ctx = crate::eval::Ctx::new(Some(source), controller);
+            Some(i64::from(g.enter_counters_amount(&ctx, Some(source), m, v)))
+        }
+        _ => None,
+    }
 }
 
 /// A static ability generating a replacement effect.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StaticSnap {
+    /// See [`ReplSnap::amount`].
+    pub amount: Option<i64>,
     pub source: u32,
     pub source_name: String,
     pub controller: u8,
@@ -671,6 +707,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .iter()
                     .map(|a| a.text.clone())
                     .collect();
+                let ctl = g.entering_controller(m);
                 o.repls = g
                     .obj(id)
                     .chars
@@ -678,12 +715,13 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .iter()
                     .filter_map(|a| match &a.kind {
                         crate::ability::AbilityKind::Static(s) => match &s.effect {
-                            crate::ability::StaticEffect::Replacement(d) => Some((
-                                a.uid,
-                                a.text.clone(),
-                                serde_json::to_value(d).unwrap_or_default(),
-                                s.condition.is_some(),
-                            )),
+                            crate::ability::StaticEffect::Replacement(d) => Some(ReplSnap {
+                                uid: a.uid,
+                                text: a.text.clone(),
+                                def: serde_json::to_value(d).unwrap_or_default(),
+                                conditional: s.condition.is_some(),
+                                amount: enter_amount(g, d, id, ctl, ev),
+                            }),
                             _ => None,
                         },
                         _ => None,
@@ -702,6 +740,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .replacements
             .iter()
             .map(|(s, c, ts, a, d)| StaticSnap {
+                amount: enter_amount(g, d, *s, *c, ev),
                 source: s.0,
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,
