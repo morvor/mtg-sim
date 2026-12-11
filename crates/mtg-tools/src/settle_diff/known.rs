@@ -1,14 +1,84 @@
 //! Disagreements a registered reading or a named harness limitation explains.
 //!
 //! Each explanation recognizes a disagreement by its exact shape and moves it from
-//! `Outcome::mismatches` to `Outcome::known` with the register id (or harness-limit name).
+//! `Outcome::mismatches` to `Outcome::known` with the register id (or the harness limit's
+//! name). `--show-known` prints them.
 
-use super::Outcome;
+use super::{Mismatch, Outcome};
 use serde_json::Value as J;
+
+/// A replacement effect moved a permanent elsewhere than its owner's graveyard (Rest in
+/// Peace, "if it would die, exile it instead", umbra armor): the reference models no
+/// replacement effect on zone changes other than regeneration (README "Not covered").
+pub const ZONE_REPLACEMENT: &str =
+    "harness: a replacement effect on the zone change (not modelled by the reference)";
+
+fn strings(v: &J) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect()
+}
+
+/// Strips the destination (and the cause, which a replacement turns into another event)
+/// from a move.
+fn without_destination(a: &str) -> String {
+    if let Some(rest) = a.strip_prefix("move ") {
+        let obj = rest.split(' ').next().unwrap_or("");
+        return format!("move {obj}");
+    }
+    a.to_string()
+}
+
+fn zone_replacements_in(rec: &J) -> bool {
+    rec["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s["state"]["zone_replacements"] == true)
+}
+
+fn zone_replacement_explains(m: &Mismatch) -> bool {
+    match m.field.as_str() {
+        "actions" => {
+            let mut e: Vec<String> = strings(&m.engine)
+                .iter()
+                .map(|a| without_destination(a))
+                .collect();
+            let mut r: Vec<String> = strings(&m.reference)
+                .iter()
+                .map(|a| without_destination(a))
+                .collect();
+            e.sort();
+            r.sort();
+            e == r
+        }
+        // The final zone differs only for objects a replacement moved elsewhere: the
+        // engine's zone is not a graveyard, the reference's is.
+        "final zones" => m.engine.as_object().is_some_and(|e| {
+            e.iter().all(|(k, z)| {
+                z != "graveyard" && m.reference.get(k).is_some_and(|r| r == "graveyard")
+            })
+        }),
+        _ => false,
+    }
+}
 
 /// Moves the disagreements of `out` that a registered reading or a named harness
 /// limitation explains to `out.known`.
 pub fn explain(rec: &J, out: &mut Outcome) {
-    let _ = rec;
-    let _ = out;
+    let zr = zone_replacements_in(rec);
+    let ms = std::mem::take(&mut out.mismatches);
+    for m in ms {
+        let why: Option<&'static str> = if zr && zone_replacement_explains(&m) {
+            Some(ZONE_REPLACEMENT)
+        } else {
+            None
+        };
+        match why {
+            Some(w) => out.known.push((m, w)),
+            None => out.mismatches.push(m),
+        }
+    }
 }

@@ -239,7 +239,7 @@ pub fn end(g: &Game, started: bool, did: bool) {
     let Some(rec) = ACTIVE.with(|a| a.borrow_mut().pop()) else {
         return;
     };
-    if !rec.eventful {
+    if !rec.eventful && !has_sink() {
         return;
     }
     let result = g.result.as_ref().map(|_| {
@@ -252,6 +252,7 @@ pub fn end(g: &Game, started: bool, did: bool) {
         json!({"winners": winners, "draw": winners.is_empty()})
     });
     let record = json!({
+        "eventful": rec.eventful,
         "steps": rec.steps,
         "did": did,
         "result": result,
@@ -770,7 +771,24 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         .iter()
         .map(|(s, l)| json!([s.0, l]))
         .collect();
+    // Replacement effects on zone changes (the reference models only regeneration).
+    let moves_replaced = |e: &ReplacementEvent, a: &ReplacementAction| {
+        matches!(
+            e,
+            ReplacementEvent::ZoneChange { .. } | ReplacementEvent::Dies(_) | ReplacementEvent::Destroy(_)
+        ) && !matches!(a, ReplacementAction::Regenerate)
+    };
+    let zone_replacements = g
+        .statics
+        .replacements
+        .iter()
+        .any(|(_, _, _, _, d)| moves_replaced(&d.event, &d.action))
+        || g
+            .replacements
+            .iter()
+            .any(|r| moves_replaced(&r.def.event, &r.def.action));
     Ok(json!({
+        "zone_replacements": zone_replacements,
         "players": players,
         "active_player": g.turn.active.0,
         "priority_player": g.turn.priority.map(|p| p.0),
@@ -894,6 +912,21 @@ impl Tx<'_> {
         let functions = on_bf || (o.zone == Zone::Command);
         if functions {
             for a in &c.abilities {
+                // Undying and persist (CR 702.93a, 702.79a): "When this permanent dies, if
+                // it had no +1/+1 (-1/-1) counters on it, ...".
+                if let AbilityKind::Keyword(k) = &a.kind {
+                    let counter = match k.kind {
+                        KeywordKind::Undying => counters::PLUS1,
+                        KeywordKind::Persist => counters::MINUS1,
+                        _ => continue,
+                    };
+                    if on_bf {
+                        let lab = label(a);
+                        triggers.push(json!({"label": lab, "event": {"kind": "dies", "filter": {"this": true, "without_counter": counter}}}));
+                        self.translated.push((id, lab));
+                    }
+                    continue;
+                }
                 let AbilityKind::Triggered(t) = &a.kind else {
                     continue;
                 };
@@ -1242,6 +1275,27 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
 /// several chapter numbers); empty if it has no translation.
 fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond) -> Vec<J> {
     let one = |kind: &str, f: &Filter| -> Vec<J> {
+        // "~ or another [quality]": the source itself matches the quality now (it's a
+        // creature for a dies trigger, and its controller is "you").
+        if let Filter::Or(v) = f {
+            if let [Filter::Source, Filter::And(rest)] = v.as_slice() {
+                if rest.iter().any(|x| matches!(x, Filter::Other)) {
+                    let rest: Vec<Filter> = rest
+                        .iter()
+                        .filter(|x| !matches!(x, Filter::Other))
+                        .cloned()
+                        .collect();
+                    let q = Filter::And(rest);
+                    let ctx = Ctx::new(Some(src), g.obj(src).controller);
+                    if g.matches(src, &q, &ctx) {
+                        if let Some(m) = filter(&q) {
+                            return vec![json!({"kind": kind, "filter": m})];
+                        }
+                    }
+                    return Vec::new();
+                }
+            }
+        }
         match filter(f) {
             Some(m) => vec![json!({"kind": kind, "filter": m})],
             None => Vec::new(),

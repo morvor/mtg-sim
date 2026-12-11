@@ -137,9 +137,12 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
                 sacrificed,
                 ..
             } => {
+                let destroy_only = rule
+                    .split('+')
+                    .all(|r| r == "704.5g" || r == "704.5h");
                 let cause = if *sacrificed {
                     "sacrifice"
-                } else if rule == "704.5g" || rule == "704.5h" {
+                } else if destroy_only {
                     "destroy"
                 } else if rule == "704.6d" {
                     "commander"
@@ -414,8 +417,14 @@ pub fn compare_record(rec: &J) -> Outcome {
                             _ => {}
                         }
                     }
-                    let ea = engine_actions(&check["actions"]);
-                    let ra = reference_actions(&performed_ref);
+                    let mut ea = engine_actions(&check["actions"]);
+                    let mut ra = reference_actions(&performed_ref);
+                    // When the game ends, whether the losers also "left" isn't compared
+                    // (CR 104.2a: the game is over).
+                    if res.game_over.is_some() || next_top.is_some_and(|n| n["game_over"] == true) {
+                        ea.retain(|a| !a.starts_with("left "));
+                        ra.retain(|a| !a.starts_with("left "));
+                    }
                     let before_len = out.mismatches.len();
                     if ea != ra {
                         out.mismatches.push(Mismatch {
@@ -619,8 +628,8 @@ fn whole_loop(
         return Err(format!("a state was skipped: {r}"));
     }
     if let Some(l) = untranslated_fired {
-        let _ = l;
-        return Err("an untranslated ability triggered during the loop".into());
+        let short: String = l.chars().take(60).collect();
+        return Err(format!("an untranslated ability triggered during the loop: {short}"));
     }
     let s0 = &first["state"];
     let objs0 = objects_by_id(s0);
@@ -685,6 +694,13 @@ fn whole_loop(
             "check" => {
                 policy.add_actions(&st_["actions"]);
                 for a in st_["actions"].as_array().into_iter().flatten() {
+                    if a["a"] == "cease" {
+                        engine_moves.push((
+                            a["object"].as_u64().unwrap_or(0) as u32,
+                            u32::MAX,
+                            "nowhere".into(),
+                        ));
+                    }
                     if a["a"] == "move" {
                         engine_moves.push((
                             a["object"].as_u64().unwrap_or(0) as u32,
@@ -743,11 +759,16 @@ fn whole_loop(
     for e in &res.log {
         if let LogEntry::Check { performed, .. } = e {
             for p in performed {
-                if let Event::ZoneChange {
-                    object, new_id, to, ..
-                } = &p.event
-                {
-                    ref_moves.push((*object, *new_id, zone_str(to)));
+                match &p.event {
+                    Event::ZoneChange {
+                        object, new_id, to, ..
+                    } => ref_moves.push((*object, *new_id, zone_str(to))),
+                    Event::LeftGameWithOwner { object, .. }
+                    | Event::CeasedToExist { object }
+                    | Event::DungeonRemoved { object } => {
+                        ref_moves.push((*object, u32::MAX, "nowhere".into()))
+                    }
+                    _ => {}
                 }
             }
         }
@@ -764,7 +785,11 @@ fn whole_loop(
     let final_zone = |moves: &[(u32, u32, String)], id: u32, zone: &str| -> String {
         let mut cur = id;
         let mut z = zone.to_string();
+        let mut seen = BTreeSet::new();
         while let Some((_, new, to)) = moves.iter().find(|(o, _, _)| *o == cur) {
+            if !seen.insert(cur) {
+                break;
+            }
             cur = *new;
             z = to.clone();
         }

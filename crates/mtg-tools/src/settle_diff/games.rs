@@ -91,7 +91,7 @@ fn pool() -> &'static Pool {
             schemes: Vec::new(),
         };
         for c in mtg_data::cards().iter() {
-            if !c.is_legal_somewhere() || !c.is_paper() {
+            if !c.is_paper() {
                 continue;
             }
             let tl = c.type_line.as_deref().unwrap_or("");
@@ -102,7 +102,13 @@ fn pool() -> &'static Pool {
             if !def.is_fully_supported() {
                 continue;
             }
-            if front.contains("Plane ") || front.starts_with("Plane") || front.contains("Phenomenon") {
+            let supplementary = front.starts_with("Plane ")
+                || front.contains("Phenomenon")
+                || front.contains("Scheme");
+            if !supplementary && !c.is_legal_somewhere() {
+                continue;
+            }
+            if front.starts_with("Plane ") || front.contains("Phenomenon") {
                 p.planes.push(c.name.clone());
                 continue;
             }
@@ -247,7 +253,9 @@ pub fn game(seed: u64, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
     {
         let records = records.clone();
         mtg_engine::settle_export::set_sink(Some(Box::new(move |r: J| {
-            records.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+            if r["eventful"] == true {
+                records.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+            }
         })));
     }
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -263,6 +271,9 @@ pub fn game(seed: u64, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
     let mut t = std::mem::take(&mut *tally.lock().unwrap_or_else(|e| e.into_inner()));
     let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
     for (i, rec) in recs.iter().enumerate() {
+        if rec["eventful"] != true {
+            continue;
+        }
         let label = format!(
             "seed {seed} {variant} turn {} settle {i}",
             rec["turn"].as_u64().unwrap_or(0)
