@@ -1386,10 +1386,16 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        // An effect may apply now unless it depends on a remaining effect outside its own
-        // dependency loop (613.8b: effects in a loop are applied in timestamp order).
+        // An effect may apply now unless it, or another effect in its dependency loop,
+        // depends on a remaining effect outside that loop (613.8b: the effects in a loop are
+        // applied in timestamp order; a loop as a whole waits for what it depends on).
+        let same_loop = |a: usize, b: usize| a == b || (reach[a][b] && reach[b][a]);
         let free: Vec<usize> = (0..n)
-            .filter(|&i| (0..n).all(|j| !dep[i][j] || reach[j][i]))
+            .filter(|&i| {
+                (0..n)
+                    .filter(|&m| same_loop(i, m))
+                    .all(|m| (0..n).all(|j| !dep[m][j] || same_loop(i, j)))
+            })
             .collect();
         let pool: Vec<usize> = if free.is_empty() {
             (0..n).collect()
