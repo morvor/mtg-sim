@@ -106,6 +106,7 @@ pub fn run(input: &Input) -> Outcome {
         entering: vec![],
         chosen_for_enter: BTreeSet::new(),
         life_committed: BTreeMap::new(),
+        game_over: false,
     };
     for step in &input.steps {
         let pend = step.iter().map(|ev| Pending::new(ev.clone())).collect();
@@ -177,6 +178,8 @@ struct Engine<'a> {
     chosen_for_enter: BTreeSet<ObjectId>,
     /// Life committed to "as enters" payments not yet made (614.12b).
     life_committed: BTreeMap<PlayerId, i64>,
+    /// A player won or lost: nothing more happens (CR 104.1).
+    game_over: bool,
 }
 
 /// Evaluation context for filters: who "you" is and which object "this" is.
@@ -729,6 +732,9 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------ the loop
 
     fn run_batch(&mut self, mut pend: Vec<Pending>) {
+        if self.game_over {
+            return;
+        }
         let pushed: Vec<ObjectId> = pend
             .iter()
             .filter_map(|p| p.ev.entering().map(|z| z.object))
@@ -779,8 +785,10 @@ impl<'a> Engine<'a> {
             .extend(prevented.into_values().filter(|p| p.amount > 0));
 
         // The events happen.
-        let mut group = vec![];
-        for ev in happens {
+        // "Can't" effects are checked against the game as it is before any of these
+        // simultaneous events happens.
+        let mut ready = vec![];
+        for mut ev in happens {
             if let Some(r) = self.restricted_by(&ev) {
                 self.out.ignored.push(Ignored {
                     event: ev,
@@ -788,6 +796,11 @@ impl<'a> Engine<'a> {
                 });
                 continue;
             }
+            self.strip_blocked_counters(&mut ev);
+            ready.push(ev);
+        }
+        let mut group = vec![];
+        for ev in ready {
             if let Some(done) = self.execute(ev) {
                 group.push(done);
             }
@@ -1894,6 +1907,38 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ execution
 
+    /// Counters an entering permanent can't get are left out (CR 614.17; 614.6: that
+    /// part of the event is ignored).
+    fn strip_blocked_counters(&mut self, ev: &mut Event) {
+        let Event::ZoneChange(z) = ev else { return };
+        if z.to != Zone::Battlefield || z.from == Zone::Battlefield {
+            return;
+        }
+        let chars = self.entering_chars(z);
+        let ctrl = self.would_be_controller(z);
+        let mut blocked = vec![];
+        for (k, n) in &z.enter.counters {
+            let probe = Event::PutCounters {
+                target: Target::Object(z.object),
+                counter: k.clone(),
+                amount: *n,
+                by_effect: true,
+            };
+            if self.probe_entered(z, &chars, ctrl, &probe) {
+                blocked.push(k.clone());
+            }
+        }
+        let before = ev.clone();
+        let Event::ZoneChange(z) = ev else { return };
+        for k in blocked {
+            z.enter.counters.remove(&k);
+            self.out.ignored.push(Ignored {
+                event: before.clone(),
+                reason: format!("{k} counters can't be put on it (CR 614.17)"),
+            });
+        }
+    }
+
     /// Carry out an event that happens; returns it as it happened (or `None` when it
     /// turned out impossible, CR 614.6).
     fn execute(&mut self, ev: Event) -> Option<Event> {
@@ -1912,32 +1957,11 @@ impl<'a> Engine<'a> {
                 if o.zone != z.from {
                     return ignore(self, ev, "object is no longer in that zone");
                 }
-                let mut z = z.clone();
+                let z = z.clone();
                 if z.to == Zone::Battlefield && z.from != Zone::Battlefield {
                     let chars = self.entering_chars(&z);
                     let holder = self.entering_holder(&z);
                     let ctrl = self.would_be_controller(&z);
-                    // Counters it can't get (CR 614.17, 614.6: that part is ignored).
-                    let mut blocked = vec![];
-                    for (k, n) in z.enter.counters.clone() {
-                        let probe = Event::PutCounters {
-                            target: Target::Object(z.object),
-                            counter: k.clone(),
-                            amount: n,
-                            by_effect: true,
-                        };
-                        let as_entered = self.probe_entered(&z, &chars, ctrl, &probe);
-                        if as_entered {
-                            blocked.push(k);
-                        }
-                    }
-                    for k in blocked {
-                        z.enter.counters.remove(&k);
-                        self.out.ignored.push(Ignored {
-                            event: ev.clone(),
-                            reason: format!("{k} counters can't be put on it (CR 614.17)"),
-                        });
-                    }
                     let o = self.state.obj_mut(z.object).unwrap();
                     o.zone = Zone::Battlefield;
                     o.controller = Some(ctrl);
@@ -2077,10 +2101,18 @@ impl<'a> Engine<'a> {
                     return ignore(self, ev, "that player can't win the game");
                 }
                 pl.won = true;
+                self.game_over = true;
                 Some(ev)
             }
             Event::LoseGame { player } => {
                 self.state.player_mut(*player)?.lost = true;
+                self.game_over = self
+                    .state
+                    .players
+                    .iter()
+                    .filter(|p| !p.lost && !p.left_game)
+                    .count()
+                    <= 1;
                 Some(ev)
             }
             _ => Some(ev),
