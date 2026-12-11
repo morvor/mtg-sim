@@ -482,8 +482,8 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-/// Replaces whole-word occurrences of `from` (any case; also "[from]walk") with `to`,
-/// keeping an initial capital.
+/// Replaces whole-word occurrences of `from` (any case; also "[from]s" and "[from]walk")
+/// with `to`, keeping an initial capital.
 fn swap_str(s: &str, from: &str, to: &str) -> String {
     if from.is_empty() {
         return s.to_string();
@@ -501,7 +501,12 @@ fn swap_str(s: &str, from: &str, to: &str) -> String {
             let before_ok = i == 0 || !(bytes[i - 1] as char).is_ascii_alphabetic();
             let rest = &s[end..];
             let after_ok = rest.chars().next().is_none_or(|c| !c.is_ascii_alphabetic())
-                || rest.to_ascii_lowercase().starts_with("walk");
+                || rest.to_ascii_lowercase().starts_with("walk")
+                || (rest.starts_with('s')
+                    && rest[1..]
+                        .chars()
+                        .next()
+                        .is_none_or(|c| !c.is_ascii_alphabetic()));
             if before_ok && after_ok {
                 let cap = s[i..].chars().next().is_some_and(|c| c.is_uppercase());
                 if cap {
@@ -2010,6 +2015,8 @@ mod tests {
             "Protection from white"
         );
         assert_eq!(swap_str("Blackmail", "black", "white"), "Blackmail");
+        assert_eq!(swap_str("no Islands.", "Island", "Swamp"), "no Swamps.");
+        assert_eq!(swap_str("Islandsy", "Island", "Swamp"), "Islandsy");
         assert_eq!(
             swap_str("Each land is a Swamp.", "Swamp", "Forest"),
             "Each land is a Forest."
