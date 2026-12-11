@@ -17,7 +17,77 @@ pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
     if banding_trample(rec, state, m) {
         return Some("banding-assigner-may-trample-over");
     }
+    if banded_damage_for_trample(rec, state, m) {
+        return Some("banded-attackers-damage-counts-for-trample");
+    }
     None
+}
+
+/// `banded-attackers-damage-counts-for-trample` (provisional): the engine counts the damage
+/// the defending player assigns for an attacker blocked by a creature with banding (702.22j)
+/// toward a trampler's lethal damage (702.19b); the reference assigns it in the defending
+/// player's announcement, after the attacking player's, and doesn't count it (its reading
+/// 6). Shape: the reference rejects the engine's assignment because a trampler assigns
+/// beyond a blocker that isn't assigned lethal damage, and counting the damage the engine
+/// assigned to that blocker from attackers a banding blocker blocks makes it lethal (by
+/// amount, or one of them has deathtouch), while without that damage it isn't.
+fn banded_damage_for_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
+    if rec["kind"] != "damage" || m.field != "damage assignment" {
+        return false;
+    }
+    // "source S assigns damage beyond its blockers but blocker B isn't assigned lethal
+    // damage (702.19b)"
+    let d = &m.detail;
+    let num_after = |key: &str| -> Option<ObjectId> {
+        let i = d.find(key)?;
+        d[i + key.len()..].split_whitespace().next()?.parse().ok()
+    };
+    let (Some(src), Some(blocker)) = (num_after("source "), num_after("but blocker ")) else {
+        return false;
+    };
+    if !d.contains("assigns damage beyond its blockers") {
+        return false;
+    }
+    let Ok(combat) = serde_json::from_value::<Combat>(rec["combat"].clone()) else {
+        return false;
+    };
+    if combat.attacker(src).is_none() || !combat.blockers_of(src).contains(&blocker) {
+        return false;
+    }
+    let banded = |a: ObjectId| {
+        combat.blockers_of(a).iter().any(|b| {
+            state.permanent(*b).is_some_and(|x| {
+                x.has(|ab| matches!(ab, Ability::Banding | Ability::BandsWithOther(_)))
+            })
+        })
+    };
+    let to_blocker: Vec<(ObjectId, u32)> = rec["assigned"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            let s = x[0].as_u64()? as ObjectId;
+            let t: Target = serde_json::from_value(x[1].clone()).ok()?;
+            let n = x[2].as_u64()? as u32;
+            (t == Target::Permanent(blocker) && n > 0 && combat.attacker(s).is_some())
+                .then_some((s, n))
+        })
+        .collect();
+    let Some(b) = state.permanent(blocker) else {
+        return false;
+    };
+    let lethal = |with_banded: bool| {
+        let counted: Vec<&(ObjectId, u32)> = to_blocker
+            .iter()
+            .filter(|(s, _)| with_banded || *s == src || !banded(*s))
+            .collect();
+        let deathtouch = counted
+            .iter()
+            .any(|(s, _)| state.permanent(*s).is_some_and(|x| x.deathtouch()));
+        let total: i64 = counted.iter().map(|(_, n)| *n as i64).sum();
+        deathtouch || total >= (b.toughness - b.damage).max(0)
+    };
+    to_blocker.iter().any(|(s, _)| *s != src && banded(*s)) && lethal(true) && !lethal(false)
 }
 
 /// `combat-tax-of-zero-is-a-cost` (decided): a tax that comes to {0} is still a cost, so a
@@ -395,6 +465,64 @@ mod tests {
         );
         assert_eq!(
             outcome(rec(1, 3)),
+            (vec!["damage assignment".to_string()], vec![])
+        );
+    }
+
+    /// A trampler (10) and a deathtouch creature (11) attack; 20 blocks both, a banding
+    /// creature (21) blocks 11, so the defending player assigns 11's damage (702.22j). The
+    /// engine counts 11's deathtouch damage to 20 for 10's trample
+    /// (`banded-attackers-damage-counts-for-trample`); the reference doesn't. Explained only
+    /// when that damage is what makes 20's damage lethal.
+    #[test]
+    fn banded_attackers_damage_for_trample_needs_the_banded_damage_to_make_it_lethal() {
+        let rec = |from_banded: u64, from_trampler: u64, deathtouch: bool| {
+            let mut rats = json!({"id": 11, "controller": 1, "types": ["creature"], "power": 1,
+                                  "toughness": 1, "abilities": []});
+            if deathtouch {
+                rats["abilities"] = json!(["deathtouch"]);
+            }
+            json!({
+                "kind": "damage",
+                "state": {
+                    "active_player": 1,
+                    "players": [{"id": 1, "life": 20}, {"id": 2, "life": 20}],
+                    "permanents": [
+                        {"id": 10, "controller": 1, "types": ["creature"], "power": 6,
+                         "toughness": 6, "abilities": ["trample"]},
+                        rats,
+                        {"id": 20, "controller": 2, "types": ["creature"], "power": 0,
+                         "toughness": 4, "abilities": ["can_block_any_number"]},
+                        {"id": 21, "controller": 2, "types": ["creature"], "power": 0,
+                         "toughness": 1, "abilities": ["banding"]},
+                    ],
+                },
+                "combat": {"attackers": [{"id": 10, "target": {"player": 2}},
+                                         {"id": 11, "target": {"player": 2}}],
+                           "blockers": [{"id": 20, "blocking": [10, 11]},
+                                        {"id": 21, "blocking": [11]}]},
+                "step": "only",
+                "engine_deals": [10, 11, 20, 21],
+                "assigned": [[11, {"permanent": 20}, from_banded],
+                             [11, {"permanent": 21}, 1 - from_banded],
+                             [10, {"permanent": 20}, from_trampler],
+                             [10, {"player": 2}, 6 - from_trampler]],
+                "offers": [],
+            })
+        };
+        // Deathtouch damage from the banded attacker: lethal only with it. Explained.
+        assert_eq!(
+            outcome(rec(1, 0, true)),
+            (vec![], vec!["banded-attackers-damage-counts-for-trample"])
+        );
+        // Without deathtouch, 1 + 0 isn't lethal for a toughness of 4 either way.
+        assert_eq!(
+            outcome(rec(1, 0, false)),
+            (vec!["damage assignment".to_string()], vec![])
+        );
+        // No damage from the banded attacker to the shared blocker: not this reading.
+        assert_eq!(
+            outcome(rec(0, 2, true)),
             (vec!["damage assignment".to_string()], vec![])
         );
     }
