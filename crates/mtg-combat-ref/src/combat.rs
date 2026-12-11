@@ -29,6 +29,10 @@ pub struct CombatAttacker {
     /// the controller of the planeswalker or the protector of the battle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defending_player: Option<PlayerId>,
+    /// The controller of the planeswalker or battle it attacks, as attackers were declared:
+    /// a change of controller removes that permanent from combat (506.4). Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_controller: Option<PlayerId>,
     /// Whether it's a blocked creature (509.1h). `None` before blockers are declared; read
     /// as "has a blocker" when needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +142,10 @@ impl Combat {
                     Target::Player(_) => false,
                 }),
                 defending_player: state.defender_of(a.target),
+                target_controller: match a.target {
+                    Target::Permanent(t) => state.permanent(t).map(|x| x.controller),
+                    Target::Player(_) => None,
+                },
                 blocked: None,
                 controller: Some(p.controller),
             });
@@ -228,8 +236,9 @@ impl Combat {
     /// Applies the removals from combat that the state implies (506.4): attacking or
     /// blocking creatures that left the battlefield, stopped being creatures, became
     /// battles or changed controller; attacked planeswalkers or battles that left, stopped
-    /// being planeswalkers/battles (506.4e) or whose controller/protector is no longer the
-    /// attacker's defending player. Returns the new combat and what was removed.
+    /// being planeswalkers/battles (506.4e), changed controller (as recorded in
+    /// `target_controller`) or whose controller/protector is no longer the attacker's
+    /// defending player. Returns the new combat and what was removed.
     pub fn normalized(&self, state: &State) -> (Combat, Vec<Removal>) {
         let mut c = self.clone();
         // Record defending players before targets can be removed.
@@ -271,15 +280,18 @@ impl Combat {
             }
         }
         // Attacked planeswalkers and battles.
-        let mut targets: Vec<(ObjectId, Option<PlayerId>)> = vec![];
+        let mut targets: Vec<(ObjectId, Option<PlayerId>, Option<PlayerId>)> = vec![];
         for a in &c.attackers {
             if let Some(Target::Permanent(t)) = a.target {
-                targets.push((t, a.defending_player));
+                targets.push((t, a.defending_player, a.target_controller));
             }
         }
-        for (t, defender) in targets {
+        for (t, defender, recorded) in targets {
             let reason = match state.permanent(t) {
                 None => Some("left the battlefield".to_string()),
+                Some(p) if recorded.is_some_and(|r| r != p.controller) => {
+                    Some("its controller changed".to_string())
+                }
                 Some(p) => {
                     let pw_ok =
                         p.is(CardType::Planeswalker) && defender.is_none_or(|d| d == p.controller);

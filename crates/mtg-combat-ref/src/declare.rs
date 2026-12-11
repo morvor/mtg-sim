@@ -51,6 +51,15 @@ pub struct BlockDeclaration {
     pub max_payable: Option<u32>,
 }
 
+/// One separately payable cost to attack or block (508.1h, 509.1d): an instance of the
+/// creature's own "can't attack/block unless its controller pays" ability (by its position
+/// among the creature's abilities), or a tax effect (by its index in `State::effects`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum CostPart {
+    Own(usize),
+    Effect(usize),
+}
+
 /// A requirement (508.1d, 509.1c). Each instance counts once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "requirement")]
@@ -234,7 +243,7 @@ pub enum Violation {
     /// 508.1h / 509.1d: the total cost is more than the player can pay.
     CostUnaffordable { total: u32, max_payable: u32 },
     /// 508.1d: fewer requirements obeyed than possible without violating a restriction
-    /// (and without paying a cost); `witness` obeys `max`.
+    /// (and without paying a cost this declaration doesn't pay); `witness` obeys `max`.
     AttackRequirementsNotMaximized {
         obeyed: u32,
         max: u32,
@@ -260,7 +269,9 @@ pub struct DeclarationCheck {
     /// How many requirements the declaration obeys.
     pub obeyed: u32,
     /// The most requirements any declaration could obey without violating a restriction
-    /// and without paying a cost (508.1d, 509.1c).
+    /// and without paying a cost this declaration doesn't pay (508.1d, 509.1c: a player is
+    /// never required to pay a cost, but paying one doesn't excuse a creature from its
+    /// requirements).
     pub max_obeyable: u32,
     /// The total cost to attack / block (508.1h, 509.1d), in generic mana.
     pub total_cost: u32,

@@ -160,14 +160,17 @@ impl State {
         }
     }
 
-    /// The order players announce combat damage assignments in (510.1, 802.5, 805.6): the
-    /// active player (and the active team) first, then the others in turn order.
+    /// APNAP order (101.4, 802.5): the active player first, then the others in turn order;
+    /// under shared team turns the whole active team first (805.6).
     pub fn apnap_order(&self) -> Vec<PlayerId> {
         let ap = self.active_player;
         let n = self.players.len();
         let start = self.seat(ap).unwrap_or(0);
         let in_turn_order: Vec<PlayerId> =
             (0..n).map(|i| self.players[(start + i) % n].id).collect();
+        if !self.options.shared_team_turns {
+            return in_turn_order;
+        }
         let mut out: Vec<PlayerId> = in_turn_order
             .iter()
             .copied()
@@ -180,6 +183,29 @@ impl State {
             .collect();
         out.extend(rest);
         out
+    }
+
+    /// Who announces combat damage assignments together, in order (510.1, 802.5): each
+    /// player in APNAP order; under shared team turns each team as one (805.10f: the active
+    /// team announces for every attacking creature, then the defending team for every
+    /// blocking creature), the active team first, then the other teams in turn order.
+    pub fn announcement_groups(&self) -> Vec<Vec<PlayerId>> {
+        let mut groups: Vec<Vec<PlayerId>> = vec![];
+        for p in self.apnap_order() {
+            let team = self.player(p).and_then(|x| x.team);
+            let existing = if self.options.shared_team_turns && team.is_some() {
+                groups
+                    .iter()
+                    .position(|g| self.player(g[0]).and_then(|x| x.team) == team)
+            } else {
+                None
+            };
+            match existing {
+                Some(i) => groups[i].push(p),
+                None => groups.push(vec![p]),
+            }
+        }
+        groups
     }
 
     /// The lands the player controls.

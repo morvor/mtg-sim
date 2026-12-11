@@ -246,7 +246,7 @@ fn cant_be_blocked_except_by_and_by() {
 
 #[test]
 fn counting_restrictions() {
-    cr!("702.111b", "509.1b");
+    cr!("509.1b");
     let mut s = game();
     add(
         &mut s,
@@ -360,8 +360,37 @@ fn block_cost_and_requirements() {
 }
 
 #[test]
+fn no_requirements_no_search() {
+    cr!("509.1c");
+    // Far more alternatives than the requirement search could enumerate, but nothing to
+    // obey.
+    let mut s = game();
+    let attackers: Vec<ObjectId> = (0..10).map(|i| 100 + i).collect();
+    for id in &attackers {
+        add(&mut s, [creature(*id, P1, 1, 1)]);
+    }
+    for i in 0..12 {
+        add(
+            &mut s,
+            [creature(200 + i, P2, 1, 1).with(Ability::CanBlockAnyNumber)],
+        );
+    }
+    let c = combat_after(&s, &attack_p2(&attackers));
+    let chk = check_block(&s, &c, &block(&[(200, &attackers)]));
+    assert!(chk.legal);
+    assert_eq!(chk.max_obeyable, 0);
+    // One requirement, and the search is too large.
+    s.permanents
+        .push(creature(300, P2, 1, 1).with(Ability::BlocksEachCombatIfAble));
+    assert!(matches!(
+        check_blockers(&s, &c, &block(&[])),
+        Err(CombatError::SearchTooLarge { .. })
+    ));
+}
+
+#[test]
 fn battle_attackers_are_blocked_only_by_the_protector() {
-    cr!("310.9c", "509.1a", "802.4a", "802.4b");
+    cr!("310.9c", "509.1a", "802.4", "802.4a");
     let mut s = multiplayer(3);
     add(
         &mut s,

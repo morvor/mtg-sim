@@ -214,3 +214,37 @@ fn removed_attacker_leaves_its_band() {
     c.remove(12);
     assert_eq!(c.bands, vec![vec![10, 11]]);
 }
+
+/// README reading 4: requirements, like restrictions, are judged on the declared pairs; the
+/// blocks that spread to the rest of the band don't obey them.
+#[test]
+fn requirements_are_judged_on_declared_pairs() {
+    cr!("509.1c", "702.22h");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 1, 1).with(Ability::Banding),
+            creature(11, P1, 2, 2)
+                .with(Ability::MustBeBlockedIfAble)
+                .with(Ability::Shadow),
+            creature(20, P2, 2, 2),
+        ],
+    );
+    let mut a = attack_p2(&[10, 11]);
+    a.bands = vec![vec![10, 11]];
+    let c = combat_after(&s, &a);
+    // 20 can't be declared to block the shadow creature, so its requirement can't be
+    // obeyed: 20 needn't block, and blocking its bandmate doesn't count.
+    let none = check_block(&s, &c, &block(&[]));
+    assert!(none.legal);
+    assert_eq!(none.max_obeyable, 0);
+    let mate = check_block(&s, &c, &block(&[(20, &[10])]));
+    assert!(mate.legal);
+    assert_eq!(mate.obeyed, 0);
+    // Without shadow, 20 must be declared on 11 itself.
+    s.permanent_mut(11).unwrap().abilities = vec![Ability::MustBeBlockedIfAble];
+    let c = combat_after(&s, &a);
+    assert!(!legal_block(&s, &c, &block(&[(20, &[10])])));
+    assert!(legal_block(&s, &c, &block(&[(20, &[11])])));
+}

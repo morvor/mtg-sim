@@ -260,6 +260,65 @@ fn attack_requirement_witness_respects_attack_taxes_on_planeswalkers() {
 }
 
 #[test]
+fn a_paid_cost_doesnt_excuse_requirements() {
+    cr!("508.1d", "508.1h", "506.5");
+    // 10 attacks each combat if able but can't attack alone; 11 attacks only if its
+    // controller pays {1}.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 4, 3)
+                .with(Ability::AttacksEachCombatIfAble)
+                .with(Ability::CantAttackAlone),
+            creature(11, P1, 2, 2).with(Ability::AttackCost(1)),
+        ],
+    );
+    // Not paying: 10 can't attack alone, so nobody has to attack.
+    assert!(legal_attack(&s, &attack_p2(&[])));
+    // Paying for 11 makes 10 able to attack: then it must.
+    let alone = check_attack(&s, &attack_p2(&[11]));
+    assert!(has_violation(&alone, |v| matches!(
+        v,
+        Violation::AttackRequirementsNotMaximized { obeyed: 0, max: 1, witness }
+            if witness.len() == 2
+    )));
+    assert!(legal_attack(&s, &attack_p2(&[10, 11])));
+
+    // Paying for one creature never obliges paying for another: under a Propaganda, paying
+    // for 20 to attack doesn't make 21 (which must attack) attack.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(20, P1, 2, 2).with(Ability::AttacksEachCombatIfAble),
+            creature(21, P1, 2, 2).with(Ability::AttacksEachCombatIfAble),
+        ],
+    );
+    s.effects.push(Effect::AttackCost {
+        player: P2,
+        planeswalkers: false,
+        amount: 2,
+    });
+    let one = check_attack(&s, &attack_p2(&[20]));
+    assert!(one.legal, "{:?}", one.violations);
+    assert_eq!((one.obeyed, one.max_obeyable, one.total_cost), (1, 1, 2));
+}
+
+#[test]
+fn no_requirements_no_search() {
+    cr!("508.1d");
+    // Far more creatures than the requirement search could enumerate, but nothing to obey.
+    let mut s = game();
+    for i in 0..40 {
+        add(&mut s, [creature(100 + i, P1, 1, 1)]);
+    }
+    let chk = check_attack(&s, &attack_p2(&[100, 101]));
+    assert!(chk.legal);
+    assert_eq!(chk.max_obeyable, 0);
+}
+
+#[test]
 fn search_cap_is_reported() {
     cr!("508.1d");
     let mut s = game();

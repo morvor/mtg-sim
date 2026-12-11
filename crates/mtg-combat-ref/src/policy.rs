@@ -17,7 +17,8 @@ use crate::damage::{Assignment, AssignmentRequest};
 pub enum Decision {
     /// A player announces how the creatures they assign for assign their combat damage
     /// (510.1; banding may make them the other player's creatures, 702.22j-k). One per
-    /// player per combat damage step, in APNAP order.
+    /// player per combat damage step, in APNAP order; under shared team turns one per team,
+    /// the active team first (805.10f).
     AssignCombatDamage(AssignmentRequest),
 }
 

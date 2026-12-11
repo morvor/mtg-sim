@@ -1,7 +1,7 @@
 //! Combat damage (CR 510, 506.4, 120.3, 702.2, 702.4, 702.7, 702.15, 702.19).
 
 use mtg_combat_ref::*;
-use mtg_data::cr;
+use mtg_data::{cr, ruling};
 
 use crate::helpers::*;
 
@@ -88,6 +88,17 @@ fn a_blocked_creature_whose_blockers_are_gone_deals_no_damage() {
         }]
     );
     assert!(r.events.is_empty());
+
+    // The same with a combat written without blocked status (read as "has a blocker"):
+    // removing the blocker doesn't make the attacker unblocked.
+    let written: Combat = serde_json::from_str(
+        r#"{"attackers": [{"id": 10, "target": {"player": 2}}],
+            "blockers": [{"id": 20, "blocking": [10]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(written.attackers[0].blocked, None);
+    let r = damage_step(&s, &written, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.events.is_empty());
 }
 
 #[test]
@@ -109,6 +120,10 @@ fn trample_with_no_blockers_left_assigns_all_to_the_player() {
 
 #[test]
 fn removed_planeswalker_leaves_its_attacker_attacking_nothing() {
+    ruling!(
+        "Divine Verdict",
+        "it continues to be an attacking creature through the end of combat step"
+    );
     cr!("506.4", "506.4c", "510.1b", "702.19f");
     let mut s = game();
     add(
@@ -274,7 +289,7 @@ fn deathtouch_makes_one_damage_lethal_for_trample() {
         .iter()
         .filter(|e| e.source != 10)
         .all(|e| !e.deathtouch));
-    // Deathtouch doesn't make damage to a planeswalker lethal (only creatures).
+    // Each blocker needs its own deathtouch damage before any goes to the player.
     assert!(validate(
         &s,
         &req,
@@ -396,14 +411,16 @@ fn damage_results_by_kind() {
             creature(10, P1, 2, 2).with(Ability::Infect),
             creature(11, P1, 2, 4).with(Ability::Wither),
             creature(12, P1, 3, 3),
+            creature(13, P1, 1, 3).with(Ability::Infect),
             creature(20, P2, 1, 5),
             creature(21, P2, 1, 5),
+            creature(22, P2, 1, 5),
         ],
     );
     let c = combat(
         &s,
-        &attack_p2(&[10, 11, 12]),
-        &block(&[(20, &[11]), (21, &[12])]),
+        &attack_p2(&[10, 11, 12, 13]),
+        &block(&[(20, &[11]), (21, &[12]), (22, &[13])]),
     );
     let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
     let results = |src: ObjectId| -> Vec<DamageResult> {
@@ -434,6 +451,13 @@ fn damage_results_by_kind() {
             amount: 3
         }]
     );
+    assert_eq!(
+        results(13),
+        vec![DamageResult::MinusCounters {
+            permanent: 22,
+            amount: 1
+        }]
+    );
     let after = apply_step(&s, &r);
     assert_eq!(after.player(P2).unwrap().poison, 2);
     assert_eq!(after.player(P2).unwrap().life, 20);
@@ -445,6 +469,13 @@ fn damage_results_by_kind() {
         (-1, 3)
     );
     assert_eq!(after.permanent(21).unwrap().damage, 3);
+    assert_eq!(
+        (
+            after.permanent(22).unwrap().toughness,
+            after.permanent(22).unwrap().damage
+        ),
+        (4, 0)
+    );
 }
 
 #[test]
@@ -476,6 +507,10 @@ fn lifelink_from_one_source_is_one_event() {
 
 #[test]
 fn removal_from_combat() {
+    ruling!(
+        "Divine Verdict",
+        "it continues to be a blocking creature through the end of combat step"
+    );
     cr!("506.4", "506.4a", "506.4b");
     let mut s = game();
     add(
@@ -500,6 +535,8 @@ fn removal_from_combat() {
     let ids: Vec<ObjectId> = removed.iter().map(|r| r.id).collect();
     assert_eq!(ids, vec![10, 11]);
     assert!(n.is_attacking(12));
+    // 20 is still a blocking creature, though what it blocked left combat.
+    assert_eq!(n.blocker(20).map(|b| b.blocking.len()), Some(0));
     // The blocker of a removed attacker blocks nothing and deals no damage.
     let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
     assert!(r.no_damage.contains(&NoDamage {
@@ -583,4 +620,68 @@ fn trample_over_planeswalkers_attacking_a_removed_battle() {
             reason: NoDamageReason::NotAttackingAnything
         }]
     );
+}
+
+#[test]
+fn loyalty_and_defense_dont_go_below_zero() {
+    cr!("120.3c", "120.3h", "306.5c", "310.4c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5),
+            creature(11, P1, 4, 4),
+            planeswalker(40, P2, 3),
+            battle(50, P1, P2, 2),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(40)), (11, pm(50))]), &block(&[]));
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(dealt(&r, 10, pm(40)), 5);
+    let after = apply_step(&s, &r);
+    // Loyalty and defense are numbers of counters: all of them are removed, no more.
+    assert_eq!(after.permanent(40).unwrap().loyalty, 0);
+    assert_eq!(after.permanent(50).unwrap().defense, 0);
+}
+
+#[test]
+fn shared_team_turns_teams_announce_together() {
+    cr!("805.10f", "510.1e", "702.19b");
+    let mut s = game();
+    s.players = vec![player(P1), player(P2), player(P3), player(P4)];
+    for (i, t) in [1, 1, 2, 2].iter().enumerate() {
+        s.players[i].team = Some(*t);
+    }
+    s.options.shared_team_turns = true;
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3).with(Ability::Trample),
+            creature(11, P2, 2, 2),
+            creature(30, P3, 2, 2).with(Ability::CanBlockAdditional(1)),
+            creature(31, P4, 1, 1),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack(&[(10, pl(P3)), (11, pl(P3))]),
+        &block(&[(30, &[10, 11]), (31, &[11])]),
+    );
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    // One announcement per team: the active team's, then the defending team's.
+    let players: Vec<Vec<PlayerId>> = r.decisions.iter().map(|d| d.0.players.clone()).collect();
+    assert_eq!(players, vec![vec![P1, P2], vec![P3, P4]]);
+    // The team's assignment is checked as a whole: the trampler relies on the damage the
+    // teammate's creature assigns to the shared blocker.
+    let team = Assignment::of(&[(10, &[(pl(P3), 3)]), (11, &[(pm(30), 2)])]);
+    let blocks = Assignment::of(&[(30, &[(pm(10), 2)])]);
+    let r = run_scripted(&s, &c, DamageStep::Only, vec![team, blocks]);
+    let r = r.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(dealt(&r, 10, pl(P3)), 3);
+    // Without the teammate's damage the blocker isn't assigned lethal damage.
+    let short = Assignment::of(&[(10, &[(pl(P3), 3)]), (11, &[(pm(31), 2)])]);
+    assert!(matches!(
+        run_scripted(&s, &c, DamageStep::Only, vec![short]),
+        Err(CombatError::IllegalAnswer { decision: 0, .. })
+    ));
 }

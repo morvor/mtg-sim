@@ -177,12 +177,17 @@ impl Assignment {
     }
 }
 
-/// A decision: one player announces how each creature they assign for assigns its combat
-/// damage (510.1, 510.1e: the total is checked).
+/// A decision: one player (under shared team turns, one team: 805.10f) announces how each
+/// creature they assign for assigns its combat damage (510.1, 510.1e: the total is
+/// checked).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssignmentRequest {
     pub step: DamageStep,
+    /// The announcing player: the first of `players`.
     pub chooser: PlayerId,
+    /// The players announcing together: `chooser` alone, or under shared team turns the
+    /// whole team, in APNAP order. Each source's own `chooser` says whose choice it is.
+    pub players: Vec<PlayerId>,
     /// Sorted by source id.
     pub sources: Vec<SourceOptions>,
     /// Damage already announced this step by players who announced earlier; counted when
@@ -225,9 +230,10 @@ pub enum DamageResult {
     PoisonFromInfect { player: PlayerId, amount: u32 },
     /// 120.3g (toxic: the total toxic value, per combat damage event to a player)
     PoisonFromToxic { player: PlayerId, amount: u32 },
-    /// 120.3c
+    /// 120.3c (`amount` is the damage; no more counters than the planeswalker has are
+    /// removed)
     LoyaltyRemoved { permanent: ObjectId, amount: u32 },
-    /// 120.3h
+    /// 120.3h (as above, for defense counters)
     DefenseRemoved { permanent: ObjectId, amount: u32 },
     /// 120.3d (wither/infect)
     MinusCounters { permanent: ObjectId, amount: u32 },
@@ -270,7 +276,7 @@ pub struct StepResult {
     pub life_gained: Vec<LifeGain>,
 }
 
-fn perm<'a>(state: &'a State, id: ObjectId) -> Result<&'a Permanent, CombatError> {
+fn perm(state: &State, id: ObjectId) -> Result<&Permanent, CombatError> {
     state
         .permanent(id)
         .ok_or_else(|| CombatError::InvalidState(format!("no permanent {id}")))
@@ -395,8 +401,13 @@ fn source_options(
             o.as_though_unblocked = a.target;
         }
         if let Some(b) = banding_member(state, &blockers) {
-            // 702.22j: the defending player divides it among the creatures blocking it.
-            o.chooser = perm(state, b)?.controller;
+            // 702.22j: the defending player divides it among the creatures blocking it. The
+            // defending player for this attacker (508.5, 805.10e) controls the banding
+            // blocker, or is its teammate under shared team turns.
+            o.chooser = match combat.defending_player(state, id) {
+                Some(d) => d,
+                None => perm(state, b)?.controller,
+            };
             o.recipients = blockers.iter().map(|b| Target::Permanent(*b)).collect();
         } else {
             o.recipients = blockers.iter().map(|b| Target::Permanent(*b)).collect();
@@ -827,10 +838,10 @@ pub fn damage_step(
     let mut decisions = vec![];
     let mut announced: Vec<SourceAssignment> = vec![];
     let mut answers: Vec<SourceAssignment> = vec![];
-    for chooser in state.apnap_order() {
+    for players in state.announcement_groups() {
         let mine: Vec<SourceOptions> = options
             .iter()
-            .filter(|o| o.chooser == chooser)
+            .filter(|o| players.contains(&o.chooser))
             .cloned()
             .collect();
         if mine.is_empty() {
@@ -839,7 +850,8 @@ pub fn damage_step(
         let default = default_assignment(state, &mine, &announced);
         let request = AssignmentRequest {
             step: step.clone(),
-            chooser,
+            chooser: players[0],
+            players,
             sources: mine,
             prior: announced.clone(),
             default,
@@ -967,9 +979,9 @@ fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<L
     (events, gains)
 }
 
-/// The state after a step's damage: life, poison, loyalty, defense, marked damage,
-/// -1/-1 counters (as lowered power and toughness) and deathtouch marks. No state-based
-/// actions are performed.
+/// The state after a step's damage: life, poison, loyalty and defense (never below 0: they
+/// count counters), marked damage, -1/-1 counters (as lowered power and toughness) and
+/// deathtouch marks. No state-based actions are performed.
 pub fn apply_step(state: &State, result: &StepResult) -> State {
     let mut s = state.clone();
     for e in &result.events {
@@ -986,14 +998,16 @@ pub fn apply_step(state: &State, result: &StepResult) -> State {
                         p.poison += *amount as i64;
                     }
                 }
+                // Loyalty and defense are numbers of counters (306.5c, 310.4c): removing
+                // more than there are leaves none.
                 DamageResult::LoyaltyRemoved { permanent, amount } => {
                     if let Some(p) = s.permanent_mut(*permanent) {
-                        p.loyalty -= *amount as i64;
+                        p.loyalty = (p.loyalty - *amount as i64).max(0);
                     }
                 }
                 DamageResult::DefenseRemoved { permanent, amount } => {
                     if let Some(p) = s.permanent_mut(*permanent) {
-                        p.defense -= *amount as i64;
+                        p.defense = (p.defense - *amount as i64).max(0);
                     }
                 }
                 DamageResult::MinusCounters { permanent, amount } => {

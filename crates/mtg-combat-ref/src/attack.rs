@@ -1,10 +1,10 @@
 //! Declare attackers: legality of a proposed declaration (CR 508.1).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declare::{
-    AttackDeclaration, DeclarationCheck, DeclaredAttacker, Requirement, RequirementStatus,
-    Violation, SEARCH_CAP,
+    AttackDeclaration, CostPart, DeclarationCheck, DeclaredAttacker, Requirement,
+    RequirementStatus, Violation, SEARCH_CAP,
 };
 use crate::error::CombatError;
 use crate::model::{Ability, CardType, Effect, ObjectId, PlayerId, State, Target};
@@ -83,45 +83,67 @@ fn target_problem(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Optio
 /// The cost to have `id` attack `target` (508.1h): its own "can't attack unless its
 /// controller pays" abilities plus every attack-tax effect covering the target.
 pub fn attack_cost(state: &State, id: ObjectId, target: Target) -> u32 {
+    attack_cost_parts(state, id, target)
+        .iter()
+        .map(|(_, n)| n)
+        .sum()
+}
+
+/// The separate costs that make up [`attack_cost`], each with its amount: every instance
+/// of the creature's own "can't attack unless its controller pays" ability and every
+/// attack-tax effect covering the target. Parts of zero are left out.
+fn attack_cost_parts(state: &State, id: ObjectId, target: Target) -> Vec<(CostPart, u32)> {
     let Some(p) = state.permanent(id) else {
-        return 0;
+        return vec![];
     };
-    let own: u32 = p
-        .abilities
-        .iter()
-        .map(|a| match a {
-            Ability::AttackCost(n) => *n,
-            _ => 0,
-        })
-        .sum();
-    let taxed: u32 = state
-        .effects
-        .iter()
-        .map(|e| match e {
-            Effect::AttackCost {
-                player,
-                planeswalkers,
-                amount,
-            } => {
-                let covered = match target {
-                    Target::Player(t) => t == *player,
-                    Target::Permanent(pw) => {
-                        *planeswalkers
-                            && state.permanent(pw).is_some_and(|x| {
-                                x.is(CardType::Planeswalker) && x.controller == *player
-                            })
-                    }
-                };
-                if covered {
-                    *amount
-                } else {
-                    0
+    let mut out = vec![];
+    for (i, a) in p.abilities.iter().enumerate() {
+        if let Ability::AttackCost(n) = a {
+            out.push((CostPart::Own(i), *n));
+        }
+    }
+    for (i, e) in state.effects.iter().enumerate() {
+        if let Effect::AttackCost {
+            player,
+            planeswalkers,
+            amount,
+        } = e
+        {
+            let covered = match target {
+                Target::Player(t) => t == *player,
+                Target::Permanent(pw) => {
+                    *planeswalkers
+                        && state.permanent(pw).is_some_and(|x| {
+                            x.is(CardType::Planeswalker) && x.controller == *player
+                        })
                 }
+            };
+            if covered {
+                out.push((CostPart::Effect(i), *amount));
             }
-            _ => 0,
-        })
-        .sum();
-    own + taxed
+        }
+    }
+    out.retain(|(_, n)| *n > 0);
+    out
+}
+
+/// The costs a declaration pays, creature by creature (508.1h): a player is never required
+/// to pay a cost to obey more requirements (508.1d), but a cost they pay anyway doesn't
+/// excuse them from requirements, so the requirement maximum is taken over the declarations
+/// that pay no cost this one doesn't.
+type Paid = BTreeMap<ObjectId, BTreeSet<CostPart>>;
+
+fn paid_by(state: &State, decl: &AttackDeclaration) -> Paid {
+    let mut paid = Paid::new();
+    for a in &decl.attackers {
+        paid.entry(a.creature).or_insert_with(|| {
+            attack_cost_parts(state, a.creature, a.target)
+                .into_iter()
+                .map(|(part, _)| part)
+                .collect()
+        });
+    }
+    paid
 }
 
 /// Restrictions that depend on the whole group of attackers (506.5, "no more than N",
@@ -240,8 +262,8 @@ fn band_problems(state: &State, decl: &AttackDeclaration) -> Vec<Violation> {
 
 /// Checks a proposed declaration of attackers against CR 508.1: 508.1a (who can attack),
 /// 508.1b (what they attack), 508.1c (restrictions), 508.1d (requirements, maximized over
-/// every restriction-respecting declaration that needs no cost paid), 508.1e (bands) and
-/// 508.1h (total cost against `max_payable`).
+/// every restriction-respecting declaration that pays no cost this one doesn't), 508.1e
+/// (bands) and 508.1h (total cost against `max_payable`).
 pub fn check_attackers(
     state: &State,
     decl: &AttackDeclaration,
@@ -290,7 +312,7 @@ pub fn check_attackers(
         })
         .collect();
     let obeyed = statuses.iter().filter(|s| s.obeyed).count() as u32;
-    let (max, witness) = maximize(state, &c, &reqs)?;
+    let (max, witness) = maximize(state, &c, &reqs, &paid_by(state, decl))?;
     if obeyed < max {
         v.push(Violation::AttackRequirementsNotMaximized {
             obeyed,
@@ -313,14 +335,19 @@ fn possible_targets(state: &State, c: &Ctx) -> Vec<Target> {
 }
 
 /// 508.1d: the most requirements obeyable by a declaration that violates no restriction
-/// and needs no cost paid, by explicit search. Targets are collapsed into the classes the
-/// group restrictions can tell apart (each player some "no more than N can attack
-/// [player]" effect names, and everything else), keeping one representative of each.
+/// and pays no cost beyond `paid`, by explicit search. Targets are collapsed into the
+/// classes the group restrictions can tell apart (each player some "no more than N can
+/// attack [player]" effect names, and everything else), keeping one representative of each.
 fn maximize(
     state: &State,
     c: &Ctx,
     reqs: &[Requirement],
+    paid: &Paid,
 ) -> Result<(u32, Vec<DeclaredAttacker>), CombatError> {
+    if reqs.is_empty() {
+        // Nothing to obey: every declaration obeys the maximum, 0.
+        return Ok((0, vec![]));
+    }
     let counted: BTreeSet<PlayerId> = state
         .effects
         .iter()
@@ -345,9 +372,14 @@ fn maximize(
         }
         let mut opts: Vec<Option<Target>> = vec![None];
         let mut classes = BTreeSet::new();
+        let covered = |t: &Target| {
+            attack_cost_parts(state, p.id, *t)
+                .iter()
+                .all(|(part, _)| paid.get(&p.id).is_some_and(|s| s.contains(part)))
+        };
         for t in &targets {
             if target_problem(state, c, p.id, *t).is_none()
-                && attack_cost(state, p.id, *t) == 0
+                && covered(t)
                 && classes.insert(class(t))
             {
                 opts.push(Some(*t));

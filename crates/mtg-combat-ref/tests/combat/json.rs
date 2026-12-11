@@ -94,7 +94,6 @@ fn json_state_parses_and_evaluates() {
 
 #[test]
 fn unknown_fields_are_rejected() {
-    cr!("508.1");
     let bad = r#"{"active_player": 1, "players": [{"id": 1, "lief": 20}]}"#;
     assert!(State::from_json(bad).is_err());
     let bad = r#"{"active_player": 1, "players": [{"id": 1}],
@@ -104,7 +103,6 @@ fn unknown_fields_are_rejected() {
 
 #[test]
 fn readme_combat_and_answer_json_parse() {
-    cr!("506.4c", "509.1h");
     let combat: Combat = serde_json::from_str(
         r#"{"attackers": [{"id": 10, "target": {"player": 2}, "blocked": true},
                {"id": 11, "target": null, "original_target": {"permanent": 40},

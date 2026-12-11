@@ -43,6 +43,17 @@ fn lure() {
         &c,
         &block(&[(20, &[10]), (23, &[10]), (24, &[10])])
     ));
+    // "It doesn't block if that cost isn't paid": once it's paid, 23 is able to block the
+    // lured creature, so it can't block the other attacker instead.
+    let escape = check_block(&s, &c, &block(&[(20, &[10]), (23, &[11]), (24, &[10])]));
+    assert!(has_violation(&escape, |v| matches!(
+        v,
+        Violation::BlockRequirementsNotMaximized {
+            obeyed: 2,
+            max: 3,
+            ..
+        }
+    )));
     // Lure doesn't let a creature block a flyer it couldn't otherwise block.
     s.permanent_mut(10).unwrap().abilities.push(Ability::Flying);
     let c = combat_after(&s, &attack_p2(&[10, 11]));
@@ -235,7 +246,7 @@ fn master_of_cruelties_and_a_creature_entering_attacking() {
         "Master of Cruelties",
         "Assigning no combat damage isn't the same as preventing that damage."
     );
-    cr!("508.4", "508.4c");
+    cr!("506.4a", "510.1b");
     let mut s = game();
     add(
         &mut s,
@@ -253,6 +264,7 @@ fn master_of_cruelties_and_a_creature_entering_attacking() {
         original_target: None,
         attacked_planeswalker: None,
         defending_player: None,
+        target_controller: None,
         blocked: Some(false),
         controller: None,
     });
@@ -802,7 +814,11 @@ fn blocking_several_creatures() {
 fn siege_battles() {
     ruling!("Invasion of Azgol // Ashen Reaper", "A battle can be attacked by all players other than its protector. Notably, this means a Siege's controller can attack it.");
     ruling!("Invasion of Azgol // Ashen Reaper", "Only creatures controlled by a battle's protector can block creatures that are attacking that battle.");
-    cr!("310.9b", "310.9c", "310.12a");
+    ruling!(
+        "Invasion of Azgol // Ashen Reaper",
+        "Damage dealt to a battle causes that many defense counters to be removed from it."
+    );
+    cr!("310.9b", "310.9c", "310.6");
     let mut s = multiplayer(3);
     add(
         &mut s,
@@ -836,6 +852,53 @@ fn siege_battles() {
             amount: 3
         }]
     );
+}
+
+/// Invasion of Azgol: a battle being attacked leaves combat if it stops being a battle or
+/// its controller changes; its attackers keep attacking, attacking nothing.
+#[test]
+fn battle_removed_from_combat() {
+    ruling!("Invasion of Azgol // Ashen Reaper", "If a battle that's being attacked somehow stops being a battle, it is removed from combat. Similarly, if its controller changes in the middle of combat, it is removed from combat.");
+    cr!("506.4", "506.4c", "510.1b");
+    let mut s = multiplayer(3);
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3),
+            creature(11, P1, 2, 2),
+            battle(50, P1, P2, 5).named("Invasion of Azgol"),
+            battle(51, P3, P2, 5),
+            planeswalker(40, P2, 4),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(50)), (11, pm(51))]), &block(&[]));
+    // Another player gains control of the Siege; its protector stays player 2.
+    let mut stolen = s.clone();
+    stolen.permanent_mut(50).unwrap().controller = P3;
+    let (n, removed) = c.normalized(&stolen);
+    assert_eq!(
+        removed,
+        vec![Removal {
+            id: 50,
+            reason: "its controller changed".into()
+        }]
+    );
+    assert!(n.is_attacking(10));
+    assert_eq!(n.attacker(10).unwrap().target, None);
+    let r = damage_step(&stolen, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(dealt_to(&r, pm(50)), 0);
+    assert_eq!(dealt(&r, 11, pm(51)), 2);
+    // The other battle stops being a battle (it's still a permanent).
+    let mut changed = s.clone();
+    changed.permanent_mut(51).unwrap().types = vec![CardType::Enchantment];
+    let (_, removed) = c.normalized(&changed);
+    assert_eq!(removed.iter().map(|r| r.id).collect::<Vec<_>>(), vec![51]);
+    // A planeswalker's controller change also removes it.
+    let c = combat(&s, &attack(&[(10, pm(40))]), &block(&[]));
+    let mut pw = s.clone();
+    pw.permanent_mut(40).unwrap().controller = P3;
+    let (_, removed) = c.normalized(&pw);
+    assert_eq!(removed.iter().map(|r| r.id).collect::<Vec<_>>(), vec![40]);
 }
 
 // ---------------------------------------------------------------- damage
@@ -1271,6 +1334,38 @@ fn benalish_hero_banding() {
     assert_eq!(r.decisions.len(), 1);
     assert_eq!(dealt(&r, 20, pm(10)), 4);
     assert_eq!(dealt(&r, 20, pm(12)), 0);
+
+    // A blocking Hero: its controller assigns the damage of the creature it blocks, and
+    // may put all of it on the Hero's fellow blocker.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5),
+            creature(20, P2, 1, 1)
+                .named("Benalish Hero")
+                .with(Ability::Banding),
+            creature(21, P2, 2, 2),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10]), (21, &[10])]));
+    let req = only_request(&s, &c);
+    assert_eq!(req.chooser, P2);
+    let attacker = req.sources.iter().find(|o| o.source == 10).unwrap();
+    assert_eq!(attacker.chooser, P2);
+    let r = run_scripted(
+        &s,
+        &c,
+        DamageStep::Only,
+        vec![Assignment::of(&[
+            (10, &[(pm(21), 5)]),
+            (20, &[(pm(10), 1)]),
+            (21, &[(pm(10), 2)]),
+        ])],
+    )
+    .unwrap();
+    assert_eq!(dealt(&r, 10, pm(20)), 0);
+    assert_eq!(dealt(&r, 10, pm(21)), 5);
 }
 
 /// Shelkin Brownie: "Target creature loses all 'bands with other' abilities".
@@ -1286,17 +1381,85 @@ fn shelkin_brownie() {
                 .sub("Wolf")
                 .with(Ability::Banding)
                 .with(Ability::BandsWithOther(Filter::Subtype("Wolf".into()))),
-            creature(11, P1, 2, 2),
+            creature(11, P1, 2, 2).sub("Wolf"),
+            creature(12, P1, 2, 2).sub("Wolf"),
         ],
     );
-    // The Brownie's ability resolves: the creature loses "bands with other" only.
+    let band = |s: &State, ids: &[ObjectId]| {
+        let mut a = attack_p2(ids);
+        a.bands = vec![ids.to_vec()];
+        legal_attack(s, &a)
+    };
+    // "Bands with other Wolves" lets it band with any number of Wolves.
+    assert!(band(&s, &[10, 11, 12]));
+    // The Brownie's ability resolves: the creature loses "bands with other" only...
     s.permanent_mut(10)
         .unwrap()
         .abilities
         .retain(|a| !matches!(a, Ability::BandsWithOther(_)));
+    assert!(!band(&s, &[10, 11, 12]));
+    // ...and keeps banding: it still bands with one creature without banding.
+    assert!(band(&s, &[10, 11]));
+}
+
+/// Banding Sliver: band members don't share abilities; a blocking creature with banding
+/// takes over the assignment of the attacker it blocks along with other creatures.
+#[test]
+fn banding_sliver() {
+    ruling!("Banding Sliver", "Banding Sliver can be blocked by a creature without flying, and this causes the blocking creature to also block the creature with flying.");
+    ruling!(
+        "Banding Sliver",
+        "While blocking, a creature with banding can block along with any number of creatures."
+    );
+    cr!("702.22g", "702.22h", "702.22j");
+    let sliver = |id, controller| {
+        creature(id, controller, 3, 3)
+            .named("Banding Sliver")
+            .sub("Sliver")
+            .with(Ability::Banding)
+    };
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            sliver(10, P1),
+            creature(11, P1, 2, 2).with(Ability::Flying),
+            creature(20, P2, 2, 4),
+        ],
+    );
     let mut a = attack_p2(&[10, 11]);
     a.bands = vec![vec![10, 11]];
-    assert!(legal_attack(&s, &a));
+    let c = combat_after(&s, &a);
+    // The Sliver doesn't get flying from its band, so 20 can block it...
+    assert!(!legal_block(&s, &c, &block(&[(20, &[11])])));
+    let b = block(&[(20, &[10])]);
+    assert!(legal_block(&s, &c, &b));
+    // ...and that blocks the flyer too.
+    let mut c = c;
+    c.add_blocks(&s, &b).unwrap();
+    assert_eq!(c.blockers_of(11), vec![20]);
+
+    // A blocking Sliver with two other blockers: the defending player assigns.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 6, 6).with(Ability::Trample),
+            sliver(20, P2),
+            creature(21, P2, 1, 1),
+            creature(22, P2, 1, 1),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack_p2(&[10]),
+        &block(&[(20, &[10]), (21, &[10]), (22, &[10])]),
+    );
+    let req = only_request(&s, &c);
+    assert_eq!(req.chooser, P2);
+    let attacker = req.sources.iter().find(|o| o.source == 10).unwrap();
+    assert_eq!(attacker.chooser, P2);
+    assert_eq!(attacker.recipients, vec![pm(20), pm(21), pm(22)]);
 }
 
 /// Thorn Elemental: "You may have this creature assign its combat damage as though it
@@ -1304,6 +1467,10 @@ fn shelkin_brownie() {
 #[test]
 fn thorn_elemental() {
     ruling!("Thorn Elemental", "If blocked by a creature with banding, the defending player decides whether or not the damage is assigned");
+    ruling!(
+        "Thorn Elemental",
+        "You can't split the damage assignment between them."
+    );
     cr!("702.22j", "510.1c");
     let mut s = game();
     add(
@@ -1328,6 +1495,24 @@ fn thorn_elemental() {
             }],
         }],
     };
+    // All of it as though unblocked, or all of it to the blocker: never split.
+    let split = Assignment {
+        sources: vec![SourceAssignment {
+            source: 10,
+            as_though_unblocked: true,
+            damage: vec![
+                DamageAmount {
+                    to: pl(P2),
+                    amount: 6,
+                },
+                DamageAmount {
+                    to: pm(20),
+                    amount: 1,
+                },
+            ],
+        }],
+    };
+    assert!(validate(&s, &req, &split).is_err());
     let r = run_scripted(&s, &c, DamageStep::Only, vec![through.clone()]);
     // The blocker's own (forced) damage is the defending player's decision.
     let mut p = Scripted::assignments([through.clone()]);
