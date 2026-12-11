@@ -153,8 +153,9 @@ impl Pending {
 }
 
 enum Resolution {
-    /// The event happens (as modified), then the plan runs.
-    Happens(Event, Vec<Vec<Pending>>),
+    /// The event happens (as modified), then the plan runs. The set: the effects that
+    /// had their opportunity on it (CR 614.5), which an instruction's events inherit.
+    Happens(Event, BTreeSet<EffectId>, Vec<Vec<Pending>>),
     /// The event doesn't happen; the plan runs instead.
     Replaced(Vec<Vec<Pending>>),
 }
@@ -758,9 +759,9 @@ impl<'a> Engine<'a> {
             let rest: Vec<&Pending> = queue.iter().collect();
             let rest_events: Vec<Event> = rest.iter().map(|p| p.ev.clone()).collect();
             match self.resolve(p, &rest_events, &mut used, &mut prevented) {
-                Resolution::Happens(ev, plan) => {
+                Resolution::Happens(ev, applied, plan) => {
                     if ev.is_instruction() {
-                        let mut expansion = self.expand(&ev);
+                        let mut expansion = self.expand(&ev, &applied);
                         expansion.extend(plan);
                         plans.push(expansion);
                     } else {
@@ -852,7 +853,7 @@ impl<'a> Engine<'a> {
             }
             if cands.is_empty() {
                 let after = std::mem::take(&mut p.after);
-                return Resolution::Happens(p.ev, after);
+                return Resolution::Happens(p.ev, p.applied, after);
             }
             let tier = cands
                 .iter()
@@ -1742,12 +1743,20 @@ impl<'a> Engine<'a> {
             .unwrap_or_default()
     }
 
-    /// Expand an instruction into the steps of events it consists of.
-    fn expand(&mut self, ev: &Event) -> Vec<Vec<Pending>> {
+    /// Expand an instruction into the steps of events it consists of. They are the
+    /// instruction's own events: an effect that already had its opportunity on it (or
+    /// on the event it replaced) gets none on them (CR 614.5; Thought Reflection's
+    /// "draw two cards instead" isn't doubled again).
+    fn expand(&mut self, ev: &Event, applied: &BTreeSet<EffectId>) -> Vec<Vec<Pending>> {
+        let part = |ev: Event| Pending {
+            ev,
+            applied: applied.clone(),
+            after: vec![],
+        };
         let zc = |o: ObjectId, from: Zone, to: Zone, cause: Cause, by: PlayerId| {
             let mut z = ZoneChange::new(o, from, to, cause);
             z.by = Some(by);
-            Pending::new(Event::ZoneChange(z))
+            part(Event::ZoneChange(z))
         };
         match ev {
             Event::Draw {
@@ -1758,7 +1767,7 @@ impl<'a> Engine<'a> {
                 // CR 121.2: one at a time.
                 (0..*count)
                     .map(|_| {
-                        vec![Pending::new(Event::Draw {
+                        vec![part(Event::Draw {
                             player: *player,
                             count: 1,
                             produced_by: *produced_by,
@@ -1792,7 +1801,7 @@ impl<'a> Engine<'a> {
                     z.enter.tapped = token.tapped;
                     z.enter.attacking = token.attacking;
                     z.enter.copy_of = token.copy_of;
-                    step.push(Pending::new(Event::ZoneChange(z)));
+                    step.push(part(Event::ZoneChange(z)));
                 }
                 self.out.groups.push(vec![ev.clone()]);
                 vec![step]

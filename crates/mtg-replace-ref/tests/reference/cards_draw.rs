@@ -395,3 +395,55 @@ fn words_cycle_choose_which_to_use_for_each_draw() {
     assert_eq!(hand(&out, P0), vec![30, 100]);
     assert!(out.effects.iter().all(|e| e.uses == Some(0)));
 }
+
+/// Thought Reflection: "If you would draw a card, draw two cards instead."
+fn thought_reflection(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+    s.bf(id, controller, chars("Thought Reflection", &[Enchantment]));
+    s.eff(Effect::static_ability(
+        eff,
+        id,
+        controller,
+        Pattern::Draw {
+            player: PlayerRel::You,
+            except_first_in_own_draw_step: false,
+        },
+        Action::ReplaceWith {
+            events: vec![Template::Draw {
+                player: PlayerExpr::You,
+                count: AmountExpr::Fixed(2),
+            }],
+        },
+    ))
+}
+
+#[test]
+fn thought_reflection_doubles_each_draw_once() {
+    cr!("614.5", "121.2", "614.11a");
+    ruling!(
+        "Thought Reflection",
+        "Thought Reflection's effect doubles each card draw"
+    );
+    ruling!(
+        "Thought Reflection",
+        "if you have two Thought Reflections on the battlefield, you'll draw four times the original number of cards"
+    );
+    // Harmonize ("Draw three cards"): six cards. The two draws replacing a draw are
+    // the modified event, so the same Thought Reflection doesn't apply to them again.
+    let mut s = S::new(2);
+    thought_reflection(&mut s, 1, 20, P0);
+    s.library(P0, 100, 10);
+    s.step(vec![Event::draw(P0, 3)]);
+    let out = s.run();
+    assert_eq!(hand(&out, P0), (100..106).collect::<Vec<_>>());
+    assert_eq!(out.applied(), vec![1, 1, 1]);
+
+    // Two of them: four times.
+    let mut s = S::new(2);
+    thought_reflection(&mut s, 1, 20, P0);
+    thought_reflection(&mut s, 2, 21, P0);
+    s.library(P0, 100, 10);
+    s.step(vec![Event::draw(P0, 1)]);
+    let out = s.run();
+    assert_eq!(hand(&out, P0), (100..104).collect::<Vec<_>>());
+    assert_eq!(out.applied(), vec![1, 2, 2]);
+}
