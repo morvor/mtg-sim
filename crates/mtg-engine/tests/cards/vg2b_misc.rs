@@ -302,7 +302,7 @@ fn vg2b_discard_cost_pumps() {
 
 #[test]
 fn vg2b_discard_cost_effects() {
-    cr!("602.2", "118.3", "115.1");
+    cr!("602.2", "118.3", "115.1", "701.44a", "701.15a");
     let rows: &[Row] = &[
         ("Bola Warrior", || {
             // "{R}, {T}, Discard a card: Target creature can't block this turn."
@@ -650,7 +650,7 @@ fn vg2b_discard_cost_effects() {
 
 #[test]
 fn vg2b_life_cost_misc() {
-    cr!("602.2", "119.4", "118.3");
+    cr!("602.2", "119.4", "701.50a");
     let rows: &[Row] = &[
         ("Phyrexian Colossus", || {
             // "Pay 8 life: Untap ~."
@@ -848,7 +848,7 @@ fn vg2b_proliferate() {
 
 #[test]
 fn vg2b_lifelink_and_life_pumps() {
-    cr!("602.2", "702.15a", "611.2a");
+    cr!("602.2", "611.2a");
     let rows: &[Row] = &[
         ("The Destined White Mage", || {
             // "{W}, {T}: Another target creature you control gains lifelink until end of

@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2b_discard() {
-    cr!("602.2", "701.9a", "701.9b", "115.1");
+    cr!("602.2", "701.9a", "701.9b", "115.1", "602.5d");
     let rows: &[Row] = &[
         ("Urborg Mindsucker", || {
             // "{B}, Sacrifice ~: Target opponent discards a card at random. Activate only
@@ -699,7 +699,7 @@ fn vg2b_mill() {
 
 #[test]
 fn vg2b_scry_surveil() {
-    cr!("602.2", "701.22a", "701.25a");
+    cr!("602.2", "701.22a", "701.25a", "701.68a");
     let rows: &[Row] = &[
         ("Oggyar Battle-Seer", || {
             // "{T}: Scry 1."

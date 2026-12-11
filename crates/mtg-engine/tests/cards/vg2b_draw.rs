@@ -15,7 +15,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2b_draw_with_costs() {
-    cr!("602.2", "118.3", "121.1", "601.2h");
+    cr!("602.2", "118.3", "121.1", "601.2h", "602.5d", "702.178a", "702.179e");
     let rows: &[Row] = &[
         ("Solitary Cell", || {
             // "{1}, {T}, Discard a legendary card: Draw a card."
@@ -469,7 +469,7 @@ fn vg2b_draw_with_costs() {
 
 #[test]
 fn vg2b_draw_targets_and_conditions() {
-    cr!("602.2", "602.5b", "121.1", "115.1");
+    cr!("602.2", "121.1", "115.1", "702.57b");
     let rows: &[Row] = &[
         ("Xira Arien", || {
             // "{B}{R}{G}, {T}: Target player draws a card."

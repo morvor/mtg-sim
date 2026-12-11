@@ -12,7 +12,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2b_search_to_battlefield() {
-    cr!("602.2", "701.23a", "701.24a");
+    cr!("602.2", "701.23a", "701.24a", "602.5d");
     let rows: &[Row] = &[
         ("The World Tree", || {
             // "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}, {T}, Sacrifice ~: Search your library for any
@@ -512,7 +512,7 @@ fn vg2b_search_to_battlefield() {
 
 #[test]
 fn vg2b_search_to_hand() {
-    cr!("602.2", "701.23a", "701.20a");
+    cr!("602.2", "701.23a", "701.20a", "602.5d", "702.178a");
     let rows: &[Row] = &[
         ("Dragonstorm Forecaster", || {
             // "{2}, {T}: Search your library for a card named Dragonstorm Globe or

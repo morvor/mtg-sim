@@ -59,6 +59,13 @@ fn dig_to_hand(
         .collect();
     last_offers(t, &offered, &not);
     assert!(now_in(t, ids[take], Zone::Hand(P0)), "taken");
+    let log = t.dump_log();
+    assert!(
+        log.lines()
+            .any(|l| l.contains("reveals") && l.contains(cards[take])),
+        "{} revealed",
+        cards[take]
+    );
     let rest: Vec<ObjectId> = (0..n).filter(|i| *i != take).map(|i| ids[i]).collect();
     bottom_set(t, P0, &rest);
     assert_eq!(
@@ -482,7 +489,7 @@ fn vg2b_look_take_one() {
 
 #[test]
 fn vg2b_look_split() {
-    cr!("602.2", "401.4");
+    cr!("602.2");
     let rows: &[Row] = &[
         ("Waker of Waves", || {
             // "{1}{U}, Discard ~: Look at the top two cards of your library. Put one of them
@@ -626,7 +633,7 @@ fn vg2b_look_split() {
 
 #[test]
 fn vg2b_look_onto_battlefield() {
-    cr!("602.2", "701.20a");
+    cr!("602.2", "401.4");
     let rows: &[Row] = &[
         ("Kinnan, Bonder Prodigy", || {
             // "{5}{G}{U}: Look at the top five cards of your library. You may put a
@@ -939,6 +946,7 @@ fn vg2b_look_then_maybe() {
             act(&mut t, P0, s, "mount card", &[]).expect("activating");
             t.resolve_all();
             assert!(now_in(&t, top[0], Zone::Hand(P0)));
+            assert!(t.dump_log().contains("reveals Brightfield Mustang"));
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Bucolic Ranch");
             pay(&mut t, P0, "3");
@@ -963,6 +971,7 @@ fn vg2b_look_then_maybe() {
             act(&mut t, P0, s, "reveal", &[]).expect("activating");
             t.resolve_all();
             assert!(now_in(&t, top[0], Zone::Hand(P0)), "an artifact: drawn");
+            assert!(t.dump_log().contains("reveals Mind Stone"));
             t.g.untap(s);
             act(&mut t, P0, s, "reveal", &[]).expect("activating");
             t.resolve_all();
@@ -986,6 +995,13 @@ fn vg2b_look_then_maybe() {
             assert!(now_in(&t, page, Zone::Graveyard(P0)));
             t.resolve_all();
             assert!(now_in(&t, top[2], Zone::Hand(P0)), "the first instant");
+            let log = t.dump_log();
+            for n in ["Grizzly Bears", "Forest", "Shock"] {
+                assert!(
+                    log.lines().any(|l| l.contains("reveals") && l.contains(n)),
+                    "{n} revealed"
+                );
+            }
             bottom_set(&t, P0, &top[..2]);
             assert_eq!(top_n(&t, P0, 1), vec![top[3]]);
         }),

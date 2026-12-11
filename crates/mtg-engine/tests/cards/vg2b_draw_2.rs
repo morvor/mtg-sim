@@ -11,7 +11,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2b_draw_riders() {
-    cr!("602.2", "121.1", "701.9a");
+    cr!("602.2", "121.1", "701.9a", "601.2f", "107.4h", "701.47a", "702.178a");
     let rows: &[Row] = &[
         ("Sphinx of the Revelation", || {
             // "{W}{U}{U}, {T}, Pay X {E}: Draw X cards."

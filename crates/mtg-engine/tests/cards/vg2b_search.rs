@@ -399,7 +399,7 @@ const BASICS: [&str; 4] = [
 
 #[test]
 fn vg2b_basic_land_searches() {
-    cr!("602.2", "701.23a", "205.4c");
+    cr!("602.2", "701.23a", "205.4c", "702.142a");
     let rows: &[Row] = &[
         ("Frontier Guide", || {
             // "{3}{G}, {T}: Search your library for a basic land card, put it onto the

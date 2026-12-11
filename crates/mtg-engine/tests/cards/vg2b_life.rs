@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2b_life_each_opponent() {
-    cr!("602.2", "119.3", "119.4", "102.2");
+    cr!("602.2", "119.3", "119.4");
     let rows: &[Row] = &[
         ("Dimension X Pizzasaur", || {
             // "{2}, {T}, Sacrifice ~: You gain 3 life and each opponent loses 3 life."
@@ -265,7 +265,7 @@ fn vg2b_life_each_opponent() {
 
 #[test]
 fn vg2b_life_targeted() {
-    cr!("602.2", "119.3", "115.1");
+    cr!("602.2", "119.3", "115.1", "702.142a");
     let rows: &[Row] = &[
         ("Death Cultist", || {
             // "Sacrifice ~: Target player loses 1 life and you gain 1 life."
@@ -493,7 +493,7 @@ fn vg2b_life_targeted() {
 
 #[test]
 fn vg2b_life_gain() {
-    cr!("602.2", "119.3");
+    cr!("602.2", "119.3", "119.4");
     let rows: &[Row] = &[
         ("Tonic Peddler", || {
             // "{W}, {T}, Discard a card: Target player gains 3 life."
