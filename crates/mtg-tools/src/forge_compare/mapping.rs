@@ -133,7 +133,9 @@ pub fn forge_target_kinds(valid: &str, zone: Option<&str>, ttype: Option<&str>) 
         })
         .collect();
     if let Some(t) = ttype {
-        if t.contains("Spell") || t.contains("Activated") || t.contains("Triggered") {
+        if t.contains("SpellAbility") {
+            kinds = vec!["spell-or-ability".into()];
+        } else if t.contains("Spell") || t.contains("Activated") || t.contains("Triggered") {
             kinds = vec![if t.contains("Spell") && !t.contains("Activated") {
                 "spell".into()
             } else {

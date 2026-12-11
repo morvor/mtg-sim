@@ -728,7 +728,14 @@ fn target_token(t: &Node) -> String {
             None => "1".into(),
         }
     };
-    format!("{kinds}[{}..{}]", num("min"), num("max"))
+    // "For each opponent, up to one target creature that player controls": one target
+    // slot per player, which Forge writes as up to any number of targets.
+    let max = if matches!(t.field("per_player"), Some(Node::Unit) | None) {
+        num("max")
+    } else {
+        "n".into()
+    };
+    format!("{kinds}[{}..{max}]", num("min"))
 }
 
 /// Card types a filter names (positively), lowercased; "permanent"/"card" when none.
@@ -765,18 +772,32 @@ fn collect_kinds(f: &Node, out: &mut Vec<String>, negated: bool) {
         Some(("Filter", "Permanent")) if !negated => {}
         Some(("Filter", "PermanentCard")) if !negated => out.push("permanent".into()),
         Some(("Filter", "And")) => {
-            // An And with several types ("artifact creature") is one kind: keep the
-            // most specific (creature over artifact) — Forge's base type is the first
-            // word of each alternative, e.g. "Creature.Artifact".
+            // Card types that are all required ("artifact creature") are one kind: keep
+            // the most specific (creature over artifact), as Forge's base type is the first
+            // word of an alternative ("Creature.Artifact"). Alternatives inside ("artifact
+            // or creature") each count. A subtype counts when no card type is named
+            // ("target Knight").
             if let Some(Node::Seq(v)) = f.payload() {
-                let mut sub = Vec::new();
+                let mut direct = Vec::new();
+                let mut alts = Vec::new();
+                let mut subtypes = Vec::new();
                 for x in v {
-                    collect_kinds(x, &mut sub, negated);
+                    match x.variant() {
+                        Some(("Filter", "Type")) => collect_kinds(x, &mut direct, negated),
+                        Some(("Filter", "Subtype")) => collect_kinds(x, &mut subtypes, negated),
+                        _ => collect_kinds(x, &mut alts, negated),
+                    }
                 }
-                if sub.len() > 1 && sub.iter().any(|s| s == "creature") {
-                    sub.retain(|s| s == "creature");
+                if direct.len() > 1 && direct.iter().any(|s| s == "creature") {
+                    direct.retain(|s| s == "creature");
                 }
-                out.extend(sub);
+                if !alts.is_empty() {
+                    out.extend(alts);
+                } else if !direct.is_empty() {
+                    out.extend(direct);
+                } else {
+                    out.extend(subtypes);
+                }
             }
         }
         Some(("Filter", "Or")) => {
@@ -784,6 +805,14 @@ fn collect_kinds(f: &Node, out: &mut Vec<String>, negated: bool) {
                 for x in v {
                     collect_kinds(x, out, negated);
                 }
+            }
+        }
+        Some(("Filter", "Subtype")) if !negated => {
+            if let Some(s) = f.payload().and_then(|p| match p {
+                Node::Str(s) => Some(s.clone()),
+                other => other.variant().map(|(_, v)| v.to_string()),
+            }) {
+                out.push(s.to_lowercase());
             }
         }
         _ => {}

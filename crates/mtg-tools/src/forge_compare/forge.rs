@@ -788,6 +788,10 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
         } else {
             None
         });
+        let zone = zone.filter(|_| {
+            !t.split(',')
+                .all(|k| k.starts_with("Player") || k.starts_with("Opponent"))
+        });
         let kinds = mapping::forge_target_kinds(t, zone, p.get("TargetType"));
         ab.targets.push(format!("{kinds}[{min}..{max}]"));
     }

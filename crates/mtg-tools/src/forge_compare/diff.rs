@@ -235,8 +235,8 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
             f.zone.clone().unwrap_or("-".into()),
         );
     }
-    let mut ot = o.targets.clone();
-    let mut ft = f.targets.clone();
+    let mut ot = merge_targets(&o.targets);
+    let mut ft = merge_targets(&f.targets);
     ot.sort();
     ft.sort();
     if ot != ft {
@@ -291,6 +291,33 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
     if o.grants != f.grants {
         push("grants", fmt_set(&o.grants), fmt_set(&f.grants));
     }
+}
+
+/// "target creature ... another target creature" (two slots) and Forge's one slot of two
+/// targets: slots of the same kinds are summed.
+fn merge_targets(v: &[String]) -> Vec<String> {
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for t in v {
+        let (k, rest) = t.split_once('[').unwrap_or((t, "1..1]"));
+        let (min, max) = rest
+            .trim_end_matches(']')
+            .split_once("..")
+            .unwrap_or(("1", "1"));
+        match out.iter_mut().find(|(ok, _, _)| ok == k) {
+            Some(e) => {
+                let add = |a: &str, b: &str| match (a.parse::<i64>(), b.parse::<i64>()) {
+                    (Ok(x), Ok(y)) => (x + y).to_string(),
+                    _ => "n".to_string(),
+                };
+                e.1 = add(&e.1, min);
+                e.2 = add(&e.2, max);
+            }
+            None => out.push((k.to_string(), min.to_string(), max.to_string())),
+        }
+    }
+    out.into_iter()
+        .map(|(k, a, b)| format!("{k}[{a}..{b}]"))
+        .collect()
 }
 
 fn list(v: &[String]) -> String {
