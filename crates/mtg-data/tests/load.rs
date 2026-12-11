@@ -5,7 +5,7 @@ fn loads_all_data() {
     let t = Instant::now();
     let rules = mtg_data::comprehensive_rules();
     eprintln!("CR loaded in {:?}", t.elapsed());
-    assert_eq!(rules.effective_date, "September 25, 2026");
+    assert_eq!(rules.effective_date, "November 6, 2026");
     let n = rules.numbered_rules().count();
     eprintln!("numbered rules: {n}, glossary: {}", rules.glossary.len());
     assert!(n > 3000, "{n}");
