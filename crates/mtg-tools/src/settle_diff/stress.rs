@@ -57,31 +57,46 @@ pub fn boards() -> Vec<Board> {
         ("704.5c: ten poison counters", 2, std2, |t| {
             t.g.players[1].counters.insert("poison".into(), 10);
         }),
-        ("704.5g then 704.5d: a token destroyed, then it ceases", 2, std2, |t| {
-            let tok = t.battlefield(P0, "Grizzly Bears");
-            t.g.objects[tok.0 as usize].kind = mtg_engine::object::ObjKind::Token;
-            damage(t, tok, 2);
-        }),
-        ("704.5f and 704.5q: zero toughness and counters", 2, std2, |t| {
-            let a = t.battlefield(P0, "Grizzly Bears");
-            counters(t, a, "-1/-1", 2);
-            let b = t.battlefield(P1, "Grizzly Bears");
-            counters(t, b, "-1/-1", 1);
-            counters(t, b, "+1/+1", 3);
-            let c = t.battlefield(P1, "Darksteel Myr");
-            counters(t, c, "-1/-1", 1);
-        }),
-        ("704.5g/h: lethal damage, deathtouch and indestructible", 2, std2, |t| {
-            let a = t.battlefield(P0, "Grizzly Bears");
-            damage(t, a, 3);
-            let b = t.battlefield(P1, "Hill Giant");
-            deathtouch(t, b);
-            let c = t.battlefield(P1, "Darksteel Myr");
-            damage(t, c, 5);
-            let d = t.battlefield(P0, "Craw Wurm");
-            deathtouch(t, d);
-            damage(t, d, 6);
-        }),
+        (
+            "704.5g then 704.5d: a token destroyed, then it ceases",
+            2,
+            std2,
+            |t| {
+                let tok = t.battlefield(P0, "Grizzly Bears");
+                t.g.objects[tok.0 as usize].kind = mtg_engine::object::ObjKind::Token;
+                damage(t, tok, 2);
+            },
+        ),
+        (
+            "704.5f and 704.5q: zero toughness and counters",
+            2,
+            std2,
+            |t| {
+                let a = t.battlefield(P0, "Grizzly Bears");
+                counters(t, a, "-1/-1", 2);
+                let b = t.battlefield(P1, "Grizzly Bears");
+                counters(t, b, "-1/-1", 1);
+                counters(t, b, "+1/+1", 3);
+                let c = t.battlefield(P1, "Darksteel Myr");
+                counters(t, c, "-1/-1", 1);
+            },
+        ),
+        (
+            "704.5g/h: lethal damage, deathtouch and indestructible",
+            2,
+            std2,
+            |t| {
+                let a = t.battlefield(P0, "Grizzly Bears");
+                damage(t, a, 3);
+                let b = t.battlefield(P1, "Hill Giant");
+                deathtouch(t, b);
+                let c = t.battlefield(P1, "Darksteel Myr");
+                damage(t, c, 5);
+                let d = t.battlefield(P0, "Craw Wurm");
+                deathtouch(t, d);
+                damage(t, d, 6);
+            },
+        ),
         ("704.5i: planeswalker with no loyalty", 2, std2, |t| {
             let pw = t.battlefield(P0, "Liliana of the Veil");
             counters(t, pw, "loyalty", 0);
@@ -106,30 +121,45 @@ pub fn boards() -> Vec<Board> {
             t.g.objects[a.0 as usize].world_since = Some(1);
             t.g.objects[b.0 as usize].world_since = Some(2);
         }),
-        ("704.5m: Auras attached to nothing and illegally", 2, std2, |t| {
-            t.battlefield(P0, "Pacifism");
-            let land = t.battlefield(P1, "Forest");
-            let p = t.battlefield(P0, "Pacifism");
-            attach(t, p, Entity::Object(land));
-            let knight = t.battlefield(P1, "White Knight");
-            let q = t.battlefield(P0, "Pacifism");
-            attach(t, q, Entity::Object(knight));
-            let bears = t.battlefield(P1, "Grizzly Bears");
-            let r = t.battlefield(P0, "Pacifism");
-            attach(t, r, Entity::Object(bears));
-        }),
-        ("704.5n and 704.5p: Equipment and a creature attached", 2, std2, |t| {
-            let rock = t.battlefield(P0, "Mind Stone");
-            let eq = t.battlefield(P0, "Bonesplitter");
-            attach(t, eq, Entity::Object(rock));
-            let bears = t.battlefield(P0, "Grizzly Bears");
-            let other = t.battlefield(P0, "Hill Giant");
-            attach(t, bears, Entity::Object(other));
-        }),
-        ("704.5s: a Saga with its final chapter reached", 2, std2, |t| {
-            let s = t.battlefield(P0, "History of Benalia");
-            counters(t, s, "lore", 3);
-        }),
+        (
+            "704.5m: Auras attached to nothing and illegally",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Pacifism");
+                let land = t.battlefield(P1, "Forest");
+                let p = t.battlefield(P0, "Pacifism");
+                attach(t, p, Entity::Object(land));
+                let knight = t.battlefield(P1, "White Knight");
+                let q = t.battlefield(P0, "Pacifism");
+                attach(t, q, Entity::Object(knight));
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let r = t.battlefield(P0, "Pacifism");
+                attach(t, r, Entity::Object(bears));
+            },
+        ),
+        (
+            "704.5n and 704.5p: Equipment and a creature attached",
+            2,
+            std2,
+            |t| {
+                let rock = t.battlefield(P0, "Mind Stone");
+                let eq = t.battlefield(P0, "Bonesplitter");
+                attach(t, eq, Entity::Object(rock));
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let other = t.battlefield(P0, "Hill Giant");
+                attach(t, bears, Entity::Object(other));
+            },
+        ),
+        (
+            "704.5s: a Saga with its final chapter reached",
+            2,
+            std2,
+            |t| {
+                let s = t.battlefield(P0, "History of Benalia");
+                counters(t, s, "lore", 3);
+            },
+        ),
         ("704.5v: a Siege with no defense", 2, std2, |t| {
             let b = t.battlefield(P0, "Invasion of Zendikar");
             counters(t, b, "defense", 0);
@@ -138,11 +168,16 @@ pub fn boards() -> Vec<Board> {
             t.battlefield(P1, "Platinum Angel");
             life(t, P1, -3);
         }),
-        ("Platinum Angel dying with its controller at zero life", 2, std2, |t| {
-            let a = t.battlefield(P1, "Platinum Angel");
-            damage(t, a, 4);
-            life(t, P1, 0);
-        }),
+        (
+            "Platinum Angel dying with its controller at zero life",
+            2,
+            std2,
+            |t| {
+                let a = t.battlefield(P1, "Platinum Angel");
+                damage(t, a, 4);
+                life(t, P1, 0);
+            },
+        ),
         ("Phyrexian Unlife at zero life", 2, std2, |t| {
             t.battlefield(P1, "Phyrexian Unlife");
             life(t, P1, 0);
@@ -175,13 +210,18 @@ pub fn boards() -> Vec<Board> {
             damage(t, te, 4);
             damage(t, b, 2);
         }),
-        ("Young Wolf: undying from last known information", 2, std2, |t| {
-            let w = t.battlefield(P0, "Young Wolf");
-            counters(t, w, "-1/-1", 1);
-            let v = t.battlefield(P0, "Young Wolf");
-            counters(t, v, "+1/+1", 1);
-            damage(t, v, 2);
-        }),
+        (
+            "Young Wolf: undying from last known information",
+            2,
+            std2,
+            |t| {
+                let w = t.battlefield(P0, "Young Wolf");
+                counters(t, w, "-1/-1", 1);
+                let v = t.battlefield(P0, "Young Wolf");
+                counters(t, v, "+1/+1", 1);
+                damage(t, v, 2);
+            },
+        ),
         ("Butcher of Malakir: two dying together", 2, std2, |t| {
             let a = t.battlefield(P0, "Butcher of Malakir");
             let b = t.battlefield(P0, "Butcher of Malakir");
@@ -193,13 +233,18 @@ pub fn boards() -> Vec<Board> {
         ("Dandân with no Island", 2, std2, |t| {
             t.battlefield(P0, "Dandân");
         }),
-        ("Free-for-All: a player loses with permanents and triggers", 4, ffa, |t| {
-            t.battlefield(P1, "Grizzly Bears");
-            t.battlefield(P1, "Blood Artist");
-            t.battlefield(P2, "Blood Artist");
-            t.battlefield(P3, "Zulaport Cutthroat");
-            life(t, P1, 0);
-        }),
+        (
+            "Free-for-All: a player loses with permanents and triggers",
+            4,
+            ffa,
+            |t| {
+                t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P1, "Blood Artist");
+                t.battlefield(P2, "Blood Artist");
+                t.battlefield(P3, "Zulaport Cutthroat");
+                life(t, P1, 0);
+            },
+        ),
         ("Free-for-All: two players lose at once", 4, ffa, |t| {
             t.battlefield(P2, "Blood Artist");
             life(t, P1, 0);
@@ -212,12 +257,70 @@ pub fn boards() -> Vec<Board> {
                 t.g.players[p].life = 0;
             }
         }),
-        ("Two-Headed Giant: Grave Pact and the teammate's creature", 4, two_headed, |t| {
-            t.battlefield(P0, "Grave Pact");
-            let b = t.battlefield(P2, "Grizzly Bears");
-            t.battlefield(P1, "Hill Giant");
+        ("Lich's Mirror at zero life", 2, std2, |t| {
+            t.battlefield(P1, "Lich's Mirror");
+            t.battlefield(P1, "Grizzly Bears");
+            t.hand(P1, "Hill Giant");
+            t.graveyard(P1, "Craw Wurm");
+            t.battlefield(P0, "Blood Artist");
+            life(t, P1, -2);
+        }),
+        (
+            "Lich's Mirror and a creature dying in the same check",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P1, "Lich's Mirror");
+                let b = t.battlefield(P1, "Grizzly Bears");
+                damage(t, b, 2);
+                life(t, P1, 0);
+                // Its controller takes the graveyard (Lich's Mirror's ruling), as the reference
+                // always does.
+                t.answer_yes(P1, false);
+            },
+        ),
+        ("Blood Tyrant sees a player lose", 4, ffa, |t| {
+            t.battlefield(P0, "Blood Tyrant");
+            t.battlefield(P2, "Sengir, the Dark Baron");
+            t.battlefield(P1, "Grizzly Bears");
+            life(t, P1, 0);
+        }),
+        ("Sengir dies with other creatures", 2, std2, |t| {
+            let s = t.battlefield(P0, "Sengir, the Dark Baron");
+            let b = t.battlefield(P1, "Grizzly Bears");
+            damage(t, s, 2);
             damage(t, b, 2);
         }),
+        (
+            "Historian's Boon and a Saga's final chapter",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Historian's Boon");
+                t.battlefield(P1, "Historian's Boon");
+                let s = t.battlefield(P0, "History of Benalia");
+                counters(t, s, "lore", 2);
+                t.g.recompute();
+                t.g.add_counters(Entity::Object(s), "lore", 1, None);
+            },
+        ),
+        ("Free-for-All: the active player loses", 4, ffa, |t| {
+            t.battlefield(P0, "Blood Artist");
+            t.battlefield(P1, "Zulaport Cutthroat");
+            t.battlefield(P2, "Blood Artist");
+            life(t, P0, 0);
+        }),
+        (
+            "Two-Headed Giant: Grave Pact and the teammate's creature",
+            4,
+            two_headed,
+            |t| {
+                t.battlefield(P0, "Grave Pact");
+                let b = t.battlefield(P2, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                damage(t, b, 2);
+            },
+        ),
     ]
 }
 

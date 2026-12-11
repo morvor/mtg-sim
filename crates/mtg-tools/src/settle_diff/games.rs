@@ -127,8 +127,11 @@ fn pool() -> &'static Pool {
                 continue;
             }
             let legendary_creature = front.contains("Legendary") && front.contains("Creature");
-            p.cards
-                .push((c.name.clone(), mask_of(&c.color_identity), legendary_creature));
+            p.cards.push((
+                c.name.clone(),
+                mask_of(&c.color_identity),
+                legendary_creature,
+            ));
         }
         p.cards.sort();
         p.planes.sort();

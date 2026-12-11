@@ -83,11 +83,34 @@ struct Rec {
     stack_before: usize,
     /// Whether anything at all happened (otherwise a test's record isn't written).
     eventful: bool,
+    /// The events processed while the current check runs (a check can process events
+    /// itself, e.g. as a player loses the game).
+    check_events: Option<Vec<crate::events::Event>>,
+}
+
+/// Called as events are processed ([`Game::flush_events`]): keeps those of a check being
+/// recorded.
+pub fn flushed(events: &[crate::events::Event]) {
+    ACTIVE.with(|a| {
+        if let Ok(mut a) = a.try_borrow_mut() {
+            if let Some(r) = a.last_mut() {
+                if let Some(v) = r.check_events.as_mut() {
+                    v.extend(events.iter().cloned());
+                }
+            }
+        }
+    });
 }
 
 #[derive(Default)]
 struct Pre {
-    objects: Vec<(ObjectId, Zone, BTreeMap<CounterKind, u32>, Option<Entity>, ObjKind)>,
+    objects: Vec<(
+        ObjectId,
+        Zone,
+        BTreeMap<CounterKind, u32>,
+        Option<Entity>,
+        ObjKind,
+    )>,
     players: Vec<(bool, bool, Option<u32>)>,
     protectors: Vec<(ObjectId, Option<PlayerId>)>,
     sectors: Vec<(ObjectId, Option<String>)>,
@@ -108,6 +131,7 @@ pub fn begin(g: &Game) -> bool {
             pending_before: BTreeSet::new(),
             stack_before: 0,
             eventful: false,
+            check_events: None,
         })
     });
     true
@@ -161,6 +185,7 @@ pub fn loop_top(g: &mut Game) {
         r.steps.push(J::Object(step));
         r.pre = Some(pre);
         r.pending_before = orders;
+        r.check_events = Some(Vec::new());
     });
 }
 
@@ -170,13 +195,20 @@ pub fn after_check(g: &Game, performed: bool) {
         return;
     }
     let mut actions = Vec::new();
-    let pre = ACTIVE.with(|a| a.borrow_mut().last_mut().and_then(|r| r.pre.take()));
+    let (pre, mut events) = ACTIVE.with(|a| {
+        a.borrow_mut()
+            .last_mut()
+            .map(|r| (r.pre.take(), r.check_events.take().unwrap_or_default()))
+            .unwrap_or_default()
+    });
+    events.extend(g.events.iter().cloned());
     if let Some(pre) = pre {
-        actions = actions_of(g, &pre);
+        actions = actions_of(g, &pre, &events);
     }
     with_rec(|r| {
         r.eventful |= performed;
-        r.steps.push(json!({"at": "check", "performed": performed, "actions": actions}));
+        r.steps
+            .push(json!({"at": "check", "performed": performed, "actions": actions}));
     });
 }
 
@@ -200,7 +232,8 @@ pub fn after_state_triggers(g: &Game) {
     let stack = g.stack.len();
     let orders: BTreeSet<u64> = g.pending_triggers.iter().map(|t| t.order).collect();
     with_rec(|r| {
-        r.steps.push(json!({"at": "state_triggers", "new": pending_json(g, &new)}));
+        r.steps
+            .push(json!({"at": "state_triggers", "new": pending_json(g, &new)}));
         r.pending_before = orders;
         r.stack_before = stack;
     });
@@ -285,13 +318,20 @@ fn pre_of(g: &Game) -> Pre {
     let mut pre = Pre::default();
     for id in g.live_objects() {
         let o = g.obj(id);
+        // Libraries and prepared copies aren't exported (see `export`).
+        if matches!(o.zone, Zone::Library(_))
+            || (o.zone == Zone::Exile && crate::designations::is_prepared_copy(g, id))
+        {
+            continue;
+        }
         pre.objects
             .push((id, o.zone, o.counters.clone(), o.attached_to, o.kind));
         if o.zone == Zone::Battlefield && o.is(CardType::Battle) {
             pre.protectors.push((id, crate::battle::protector(g, id)));
         }
         if o.zone == Zone::Battlefield {
-            pre.sectors.push((id, o.sector.as_ref().map(|s| s.to_string())));
+            pre.sectors
+                .push((id, o.sector.as_ref().map(|s| s.to_string())));
             let n = shields(g, id);
             if n > 0 {
                 pre.shields.insert(id, n);
@@ -306,6 +346,14 @@ fn pre_of(g: &Game) -> Pre {
     pre
 }
 
+/// The object a check's zone change turned into `id`, if one did.
+fn minted_from(events: &[crate::events::Event], id: ObjectId) -> Option<ObjectId> {
+    events.iter().find_map(|e| match e {
+        crate::events::Event::ZoneChange { old, new, .. } if *new == id => Some(*old),
+        _ => None,
+    })
+}
+
 fn cause_name(c: &crate::events::MoveCause) -> &'static str {
     use crate::events::MoveCause as M;
     match c {
@@ -317,10 +365,11 @@ fn cause_name(c: &crate::events::MoveCause) -> &'static str {
     }
 }
 
-fn actions_of(g: &Game, pre: &Pre) -> Vec<J> {
+fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
     let mut out = Vec::new();
     let mut moved: BTreeSet<ObjectId> = BTreeSet::new();
-    for e in &g.events {
+    let exported: BTreeSet<ObjectId> = pre.objects.iter().map(|o| o.0).collect();
+    for e in events {
         if let crate::events::Event::ZoneChange {
             old,
             new,
@@ -330,16 +379,50 @@ fn actions_of(g: &Game, pre: &Pre) -> Vec<J> {
             ..
         } = e
         {
+            // Cards drawn from a library (not exported: Lich's Mirror's draw), and objects
+            // that weren't there as the check began nor made by it (a token a replacement
+            // effect created, Kalitas).
+            if matches!(from, Zone::Library(_))
+                || (!exported.contains(old) && minted_from(events, *old).is_none())
+            {
+                continue;
+            }
+            // Objects that came into existence during the check (a card a check put
+            // into a graveyard, then removed as its owner left the game) are named by
+            // the object they were before ("^<old id>").
+            let name = |id: ObjectId| -> J {
+                if exported.contains(&id) {
+                    json!(id.0)
+                } else {
+                    json!(format!(
+                        "^{}",
+                        minted_from(events, id).map(|o| o.0).unwrap_or(id.0)
+                    ))
+                }
+            };
             moved.insert(*old);
+            let object = name(*old);
             out.push(json!({
                 "a": "move",
                 "owner": g.obj(*old).owner.0,
-                "object": old.0,
+                "object": object,
                 "new": new.0,
                 "from": zone_name(*from),
                 "to": zone_name(*to),
                 "cause": cause_name(cause),
             }));
+        }
+    }
+    // Objects a zone change of the check made that then stopped existing without an event
+    // (removed from the game as their owner left it, 800.4a).
+    for e in events {
+        if let crate::events::Event::ZoneChange { old, new, .. } = e {
+            if !moved.contains(new)
+                && g.try_obj(*new)
+                    .is_some_and(|o| o.zone == Zone::Nowhere && o.next.is_none())
+            {
+                out.push(json!({"a": "move", "object": format!("^{}", old.0), "to": "nowhere", "cause": "other"}));
+            }
         }
     }
     for (id, zone, counters, attached, kind) in &pre.objects {
@@ -348,7 +431,10 @@ fn actions_of(g: &Game, pre: &Pre) -> Vec<J> {
             continue;
         }
         if o.zone == Zone::Nowhere && *zone != Zone::Nowhere {
-            if matches!(kind, ObjKind::Token | ObjKind::CardCopy | ObjKind::SpellCopy) {
+            if matches!(
+                kind,
+                ObjKind::Token | ObjKind::CardCopy | ObjKind::SpellCopy
+            ) {
                 out.push(json!({"a": "cease", "object": id.0}));
             } else {
                 out.push(json!({"a": "move", "object": id.0, "from": zone_name(*zone), "to": "nowhere", "cause": "other"}));
@@ -519,7 +605,10 @@ fn ability_kind_json(g: &Game, source: ObjectId, a: &AbilityDef, event: &EventIn
     }
     // The chapter that triggered: the lore count reached, else the greatest.
     let reached = if event.amount > 0 {
-        ch.iter().copied().filter(|n| *n <= event.amount as u32).max()
+        ch.iter()
+            .copied()
+            .filter(|n| *n <= event.amount as u32)
+            .max()
     } else {
         None
     };
@@ -655,15 +744,14 @@ pub fn export(g: &Game) -> Result<J, Skip> {
                 next_synthetic += 1;
             }
         }
-        if p.mods.iter().any(|m| {
-            matches!(
-                m,
-                PlayerModification::ProtectionFrom(_)
-            )
-        }) {
-            let auras_on_player = g.permanent_ids().iter().any(|id| {
-                g.obj(*id).attached_to == Some(Entity::Player(pid))
-            });
+        if p.mods
+            .iter()
+            .any(|m| matches!(m, PlayerModification::ProtectionFrom(_)))
+        {
+            let auras_on_player = g
+                .permanent_ids()
+                .iter()
+                .any(|id| g.obj(*id).attached_to == Some(Entity::Player(pid)));
             if auras_on_player {
                 return Err("protection on a player with Auras attached".into());
             }
@@ -676,15 +764,24 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         }
         players.push(J::Object(pj));
     }
-    // Loss replacement effects (Lich's Mirror) aren't translated.
-    if g.statics
-        .replacements
+    // "If you would lose the game, instead shuffle ... into your library ... and your life
+    // total becomes N" (Lich's Mirror) is translated onto its source; other replacement
+    // effects on losing the game aren't.
+    let mut lose_replacements: BTreeMap<ObjectId, J> = BTreeMap::new();
+    for (src, _, _, _, d) in &g.statics.replacements {
+        if !matches!(d.event, ReplacementEvent::LoseGame(_)) {
+            continue;
+        }
+        match lose_replacement(d) {
+            Some(j) => {
+                lose_replacements.insert(*src, j);
+            }
+            None => return Err("replacement effect on losing the game".into()),
+        }
+    }
+    if g.replacements
         .iter()
-        .any(|(_, _, _, _, d)| matches!(d.event, ReplacementEvent::LoseGame(_)))
-        || g
-            .replacements
-            .iter()
-            .any(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)))
+        .any(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)))
     {
         return Err("replacement effect on losing the game".into());
     }
@@ -707,6 +804,7 @@ pub fn export(g: &Game) -> Result<J, Skip> {
     let mut tx = Tx {
         g,
         translated: Vec::new(),
+        lose_replacements,
     };
     for id in g.live_objects() {
         let o = g.obj(id);
@@ -717,6 +815,11 @@ pub fn export(g: &Game) -> Result<J, Skip> {
             continue;
         }
         if zone_name(o.zone) == "nowhere" {
+            continue;
+        }
+        // A prepared permanent's copy in exile (CR 722.3c, an exception to 704.5e the
+        // reference doesn't have): left out.
+        if o.zone == Zone::Exile && crate::designations::is_prepared_copy(g, id) {
             continue;
         }
         objects.push(tx.object(id)?);
@@ -730,7 +833,12 @@ pub fn export(g: &Game) -> Result<J, Skip> {
                 "triggered_ability",
                 *source,
                 label(ability),
-                ability_kind_json(g, *source, ability, &g.stack_ctx(id).event.clone().unwrap_or_default()),
+                ability_kind_json(
+                    g,
+                    *source,
+                    ability,
+                    &g.stack_ctx(id).event.clone().unwrap_or_default(),
+                ),
             ),
             Some(StackKind::Activated { source, ability }) => {
                 ("activated_ability", *source, label(ability), json!("other"))
@@ -770,25 +878,28 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         "planechase": g.config.variant == Variant::Planechase || g.config.planechase,
     });
     let cleanup = g.turn.step == Step::Cleanup && g.turn.stage != Stage::Priority;
-    let translated: Vec<J> = tx
-        .translated
-        .iter()
-        .map(|(s, l)| json!([s.0, l]))
-        .collect();
+    let translated: Vec<J> = tx.translated.iter().map(|(s, l)| json!([s.0, l])).collect();
     // Replacement effects on zone changes (the reference models only regeneration).
     let moves_replaced = |e: &ReplacementEvent, a: &ReplacementAction| {
         matches!(
             e,
-            ReplacementEvent::ZoneChange { .. } | ReplacementEvent::Dies(_) | ReplacementEvent::Destroy(_)
+            ReplacementEvent::ZoneChange { .. }
+                | ReplacementEvent::Dies(_)
+                | ReplacementEvent::Destroy(_)
         ) && !matches!(a, ReplacementAction::Regenerate)
     };
-    let zone_replacements = g
-        .statics
-        .replacements
+    // Finality counters (CR 122.1h): "if it would be put into a graveyard from the
+    // battlefield, exile it instead".
+    let finality = g
+        .permanent_ids()
         .iter()
-        .any(|(_, _, _, _, d)| moves_replaced(&d.event, &d.action))
-        || g
+        .any(|id| g.obj(*id).counter("finality") > 0);
+    let zone_replacements = finality
+        || g.statics
             .replacements
+            .iter()
+            .any(|(_, _, _, _, d)| moves_replaced(&d.event, &d.action))
+        || g.replacements
             .iter()
             .any(|r| moves_replaced(&r.def.event, &r.def.action));
     // Umbra armor (CR 702.89a): a destruction replacement of an Aura's keyword.
@@ -796,8 +907,22 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         let o = g.obj(*id);
         o.attached_to.is_some() && has_kw(o, KeywordKind::UmbraArmor)
     });
+    // Replacement effects on destruction other than regeneration (Emergence Auras,
+    // umbra armor's keyword is flagged apart).
+    let destroy_replacement = |e: &ReplacementEvent, a: &ReplacementAction| {
+        matches!(e, ReplacementEvent::Destroy(_)) && !matches!(a, ReplacementAction::Regenerate)
+    };
+    let destroy_replacements = g
+        .statics
+        .replacements
+        .iter()
+        .any(|(_, _, _, _, d)| destroy_replacement(&d.event, &d.action))
+        || g.replacements
+            .iter()
+            .any(|r| destroy_replacement(&r.def.event, &r.def.action));
     Ok(json!({
         "zone_replacements": zone_replacements,
+        "destroy_replacements": destroy_replacements,
         "umbra_armor": umbra_armor,
         "players": players,
         "active_player": g.turn.active.0,
@@ -808,6 +933,10 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         "stack": stack,
         "pending_triggers": pending,
         "cleanup_step": cleanup,
+        "game_over": g.result.as_ref().map(|_| {
+            let winners: Vec<u8> = g.players.iter().filter(|p| p.has_won).map(|p| p.id.0).collect();
+            json!({"winners": winners, "draw": winners.is_empty()})
+        }),
         "next_id": g.objects.len() as u32 + 2_000_000,
         "translated": translated,
     }))
@@ -817,6 +946,8 @@ struct Tx<'a> {
     g: &'a Game,
     /// (source, label) of every translated triggered ability.
     translated: Vec<(ObjectId, String)>,
+    /// Translated loss replacements by source.
+    lose_replacements: BTreeMap<ObjectId, J>,
 }
 
 impl Tx<'_> {
@@ -827,10 +958,16 @@ impl Tx<'_> {
         let mut m = Map::new();
         m.insert("id".into(), json!(id.0));
         let names: Vec<&str> = c.names().collect();
-        if c.is_legendary() && o.zone == Zone::Battlefield && (names.len() > 1 || c.all_creature_names) {
+        if c.is_legendary()
+            && o.zone == Zone::Battlefield
+            && (names.len() > 1 || c.all_creature_names)
+        {
             return Err("legendary permanent with several names".into());
         }
-        m.insert("name".into(), json!(if o.face_down { "" } else { c.name.as_str() }));
+        m.insert(
+            "name".into(),
+            json!(if o.face_down { "" } else { c.name.as_str() }),
+        );
         m.insert("owner".into(), json!(o.owner.0));
         m.insert("controller".into(), json!(o.controller.0));
         if o.base_controller != o.owner {
@@ -872,7 +1009,10 @@ impl Tx<'_> {
             let plus = o.counter(counters::PLUS1) as i64;
             let minus = o.counter(counters::MINUS1) as i64;
             m.insert("power".into(), json!(o.power() as i64 - plus + minus));
-            m.insert("toughness".into(), json!(o.toughness() as i64 - plus + minus));
+            m.insert(
+                "toughness".into(),
+                json!(o.toughness() as i64 - plus + minus),
+            );
         } else {
             m.insert("power".into(), json!(o.power()));
             m.insert("toughness".into(), json!(o.toughness()));
@@ -892,10 +1032,7 @@ impl Tx<'_> {
         );
         m.insert("timestamp".into(), json!(o.timestamp));
         if c.has_supertype(Supertype::World) {
-            m.insert(
-                "world_since".into(),
-                json!(o.world_since.unwrap_or(0) + 1),
-            );
+            m.insert("world_since".into(), json!(o.world_since.unwrap_or(0) + 1));
         }
         if on_bf {
             self.battlefield_facts(id, &mut m)?;
@@ -985,6 +1122,9 @@ impl Tx<'_> {
                     }
                 }
             }
+            if let Some(r) = self.lose_replacements.get(&id) {
+                statics.push(json!({ "effect": r }));
+            }
             if c.is_legendary() && crate::legend_rule::exempt(g, id) {
                 statics.push(json!({"effect": {"kind": "legend_rule_doesnt_apply", "affects": {"this": true}}}));
             }
@@ -1029,12 +1169,10 @@ impl Tx<'_> {
         {
             return Err("static regeneration".into());
         }
-        if g
-            .restricted_obj(id, |r| match r {
-                Restriction::CantBeRegenerated(f) => Some(f),
-                _ => None,
-            })
-        {
+        if g.restricted_obj(id, |r| match r {
+            Restriction::CantBeRegenerated(f) => Some(f),
+            _ => None,
+        }) {
             m.insert("cant_be_regenerated".into(), json!(true));
         }
         if let Some(t) = o.attached_to {
@@ -1057,6 +1195,12 @@ impl Tx<'_> {
                     Entity::Player(p) => crate::attach::enchant_player(c)
                         .is_some_and(|pf| g.player_filter_matches(&pf, p, &ctx)),
                 };
+                // "and other applicable effects" (303.4c): "can't be enchanted [by other
+                // Auras]" and the like, as the engine evaluates them.
+                let legal = legal
+                    && (o.is_creature()
+                        || c.is(CardType::Battle)
+                        || crate::attach::legal_aura_attachment(g, id, t));
                 let enchant = match (t, legal) {
                     (Entity::Player(_), true) => json!({"player": "any"}),
                     (_, true) => json!({"permanent": {}}),
@@ -1066,6 +1210,24 @@ impl Tx<'_> {
             }
         } else if c.has_subtype("Aura") {
             m.insert("enchant".into(), json!({"permanent": {}}));
+        }
+        // An Equipment's own restriction ("Equip only to a creature with toughness 4 or
+        // greater", "can't be equipped"): the reference knows only 301.5c.
+        if let Some(Entity::Object(h)) = o.attached_to {
+            let attachment_kinds = ["Aura", "Equipment", "Fortification"]
+                .iter()
+                .filter(|k| c.has_subtype(k))
+                .count();
+            if attachment_kinds == 1
+                && c.has_subtype("Equipment")
+                && !o.is_creature()
+                && g.obj(h).zone == Zone::Battlefield
+                && g.obj(h).is_creature()
+                && !crate::attach::legal_attachment(g, id, Entity::Object(h))
+                && !crate::kw::protection::prevents_attachment(g, h, id)
+            {
+                return Err("Equipment attached to a creature its own restriction excludes".into());
+            }
         }
         if has_kw(o, KeywordKind::Reconfigure) {
             m.insert("reconfigure".into(), json!(true));
@@ -1091,11 +1253,23 @@ impl Tx<'_> {
                         .iter()
                         .any(|x| k.filter.as_ref().is_none_or(|f| g.matches(*x, f, &ctx)))
                     {
-                        return Err(
-                            "untranslated protection from something attached to it".into()
-                        );
+                        return Err("untranslated protection from something attached to it".into());
                     }
                 }
+            }
+        }
+        // A protection whose effect doesn't remove what's attached (CR 702.16n, 702.16p):
+        // the reference would unattach it.
+        let ctx = Ctx::new(Some(id), o.controller);
+        for x in &attached_here {
+            let quality_matches = c
+                .abilities
+                .iter()
+                .filter_map(|a| a.keyword())
+                .filter(|k| k.kind == KeywordKind::Protection)
+                .any(|k| k.filter.as_ref().is_none_or(|f| g.matches(*x, f, &ctx)));
+            if quality_matches && !crate::kw::protection::prevents_attachment(g, id, *x) {
+                return Err("protection that doesn't remove what's attached".into());
             }
         }
         if !prots.is_empty() {
@@ -1103,8 +1277,10 @@ impl Tx<'_> {
         }
         let limits = crate::custom::counter_limits(g, id);
         if !limits.is_empty() {
-            let ml: BTreeMap<String, u32> =
-                limits.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
+            let ml: BTreeMap<String, u32> = limits
+                .into_iter()
+                .map(|(k, n)| (k.to_string(), n))
+                .collect();
             m.insert("max_counters".into(), json!(ml));
         }
         if c.is(CardType::Battle) {
@@ -1142,6 +1318,41 @@ impl Tx<'_> {
         }
         Ok(())
     }
+}
+
+/// "If you would lose the game, instead shuffle your hand, your graveyard, and all
+/// permanents you own into your library, then draw seven cards and your life total becomes
+/// 20." (Lich's Mirror) in the reference's terms; `None` for any other loss replacement.
+fn lose_replacement(d: &ReplacementDef) -> Option<J> {
+    if !matches!(d.event, ReplacementEvent::LoseGame(PlayerFilter::You)) || d.optional {
+        return None;
+    }
+    let ReplacementAction::Instead(e) = &d.action else {
+        return None;
+    };
+    let Effect::Seq(parts) = e.as_ref() else {
+        return None;
+    };
+    let mut shuffle = false;
+    let mut life = None;
+    for p in parts {
+        match p {
+            Effect::ShuffleIntoLibrary {
+                library: PlayerRef::You,
+                ..
+            } => shuffle = true,
+            Effect::SetLife {
+                who: PlayerRef::You,
+                n: Value::Const(n),
+            } => life = Some(*n),
+            Effect::Draw { .. } => {}
+            _ => return None,
+        }
+    }
+    if !shuffle {
+        return None;
+    }
+    Some(json!({"kind": "lose_replacement", "shuffle_into_library": true, "life_becomes": life}))
 }
 
 fn dying_additional(sources: &Filter, cause: Option<&TriggerCond>) -> bool {

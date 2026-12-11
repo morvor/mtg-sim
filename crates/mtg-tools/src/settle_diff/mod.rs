@@ -72,7 +72,7 @@ pub struct Outcome {
 
 // ----- normalized actions -----
 
-fn s(v: &J) -> String {
+pub(crate) fn s(v: &J) -> String {
     match v {
         J::String(x) => x.clone(),
         J::Null => "-".into(),
@@ -92,12 +92,7 @@ fn engine_actions(actions: &J) -> Vec<String> {
                 } else if to == "nowhere" {
                     format!("remove {}", s(&a["object"]))
                 } else {
-                    format!(
-                        "move {} {} -> {}",
-                        s(&a["object"]),
-                        s(&a["cause"]),
-                        to
-                    )
+                    format!("move {} {} -> {}", s(&a["object"]), s(&a["cause"]), to)
                 }
             }
             "cease" => format!("cease {}", s(&a["object"])),
@@ -134,6 +129,21 @@ fn zone_str(z: &mtg_settle_ref::Zone) -> String {
 /// [`engine_actions`]).
 fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
     let mut out = Vec::new();
+    // Objects the check itself made (a card put into a graveyard, then removed as its owner
+    // left the game) are named by the object they were ("^<old id>"), as the engine's are.
+    let minted: BTreeMap<u32, u32> = performed
+        .iter()
+        .filter_map(|p| match &p.event {
+            Event::ZoneChange { object, new_id, .. } => Some((*new_id, *object)),
+            _ => None,
+        })
+        .collect();
+    let id = |x: &u32| -> String {
+        match minted.get(x) {
+            Some(o) => format!("^{o}"),
+            None => x.to_string(),
+        }
+    };
     for p in performed {
         let rule = p.rule.as_str();
         let line = match &p.event {
@@ -143,9 +153,7 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
                 sacrificed,
                 ..
             } => {
-                let destroy_only = rule
-                    .split('+')
-                    .all(|r| r == "704.5g" || r == "704.5h");
+                let destroy_only = rule.split('+').all(|r| r == "704.5g" || r == "704.5h");
                 if matches!(
                     to,
                     mtg_settle_ref::Zone::SchemeDeck | mtg_settle_ref::Zone::PlanarDeck
@@ -164,11 +172,11 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
                 } else {
                     "other"
                 };
-                format!("move {object} {cause} -> {}", zone_str(to))
+                format!("move {} {cause} -> {}", id(object), zone_str(to))
             }
             Event::Regenerated { object } => format!("regenerated {object}"),
-            Event::CeasedToExist { object } => format!("cease {object}"),
-            Event::LeftGameWithOwner { object, .. } => format!("remove {object}"),
+            Event::CeasedToExist { object } => format!("cease {}", id(object)),
+            Event::LeftGameWithOwner { object, .. } => format!("remove {}", id(object)),
             Event::DungeonRemoved { object } => format!("remove {object}"),
             Event::Unattached { object, .. } => format!("unattach {object}"),
             Event::CountersRemoved {
@@ -192,7 +200,11 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
             | Event::SchemeSetAside { .. }
             | Event::Planeswalked { .. }
             | Event::TriggerNotPut { .. } => continue,
-            other => format!("{} {}", rule, serde_json::to_string(other).unwrap_or_default()),
+            other => format!(
+                "{} {}",
+                rule,
+                serde_json::to_string(other).unwrap_or_default()
+            ),
         };
         out.push(line);
     }
@@ -220,12 +232,7 @@ fn translated_set(state: &J) -> BTreeSet<(u32, String)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|x| {
-            Some((
-                x.get(0)?.as_u64()? as u32,
-                x.get(1)?.as_str()?.to_string(),
-            ))
-        })
+        .filter_map(|x| Some((x.get(0)?.as_u64()? as u32, x.get(1)?.as_str()?.to_string())))
         .collect()
 }
 
@@ -304,9 +311,8 @@ impl Replay {
     fn position(&mut self, t: &Trig) -> Option<usize> {
         let exact = (0..self.placed.len()).find(|&i| !self.used[i] && self.placed[i] == *t);
         let loose = || {
-            (0..self.placed.len()).find(|&i| {
-                !self.used[i] && self.placed[i].1 == t.1 && self.placed[i].2 == t.2
-            })
+            (0..self.placed.len())
+                .find(|&i| !self.used[i] && self.placed[i].1 == t.1 && self.placed[i].2 == t.2)
         };
         let i = exact.or_else(loose)?;
         self.used[i] = true;
@@ -483,10 +489,8 @@ pub fn compare_record(rec: &J) -> Outcome {
                         }
                     }
                     if out.mismatches.len() > before_len {
-                        out.inputs.push((
-                            step_name.clone(),
-                            input_json(sj, "check", &res.decisions),
-                        ));
+                        out.inputs
+                            .push((step_name.clone(), input_json(sj, "check", &res.decisions)));
                     }
                 }
             },
@@ -526,8 +530,10 @@ pub fn compare_record(rec: &J) -> Outcome {
                             engine: json!(et),
                             reference: json!(rt),
                         });
-                        out.inputs
-                            .push((format!("state triggers {check_no}"), input_json(sj, "check", &[])));
+                        out.inputs.push((
+                            format!("state triggers {check_no}"),
+                            input_json(sj, "check", &[]),
+                        ));
                     }
                 }
             }
@@ -544,7 +550,8 @@ pub fn compare_record(rec: &J) -> Outcome {
             pending.extend(state_new.iter().cloned());
             sj["pending_triggers"] = J::Array(pending.clone());
             let Ok(mut st) = parse_state(&sj) else {
-                out.errors.push("reference rejected the placement state".into());
+                out.errors
+                    .push("reference rejected the placement state".into());
                 continue;
             };
             out.steps_compared += 1;
@@ -585,7 +592,8 @@ pub fn compare_record(rec: &J) -> Outcome {
                     engine: json!(engine_placed),
                     reference: json!(ref_placed),
                 });
-                out.inputs.push((step_name, input_json(&sj, "settle", &decisions)));
+                out.inputs
+                    .push((step_name, input_json(&sj, "settle", &decisions)));
             }
         }
     }
@@ -652,7 +660,9 @@ fn whole_loop(
     }
     if let Some(l) = untranslated_fired {
         let short: String = l.chars().take(60).collect();
-        return Err(format!("an untranslated ability triggered during the loop: {short}"));
+        return Err(format!(
+            "an untranslated ability triggered during the loop: {short}"
+        ));
     }
     let s0 = &first["state"];
     let objs0 = objects_by_id(s0);
@@ -737,9 +747,21 @@ fn whole_loop(
                 }
             }
             "top" if k > 0 => {
+                let after_placement = steps[..k]
+                    .iter()
+                    .rev()
+                    .find(|s| s["at"] != "top")
+                    .is_some_and(|s| s["at"] == "place");
                 for t in st_["pending"].as_array().into_iter().flatten() {
                     let tr = trig_of_json(t);
                     if !pending.contains(&tr) {
+                        if after_placement {
+                            // Triggered by abilities being put on the stack (their
+                            // targets, 603.3d): outside the reference's model.
+                            return Err(
+                                "an ability triggered as abilities were put on the stack".into()
+                            );
+                        }
                         pending.push(tr);
                     }
                 }
@@ -772,6 +794,11 @@ fn whole_loop(
             }
             _ => {}
         }
+    }
+    if !removed_all.is_empty() {
+        // What the engine did next depends on an ability it removed (a Saga whose final
+        // chapter ability left the stack this way is sacrificed, 704.5s).
+        return Err("a triggered ability was removed for lack of targets (603.3d)".into());
     }
     let stack0 = st.stack.len();
     let res = mtg_settle_ref::settle(&mut st, &mut policy);
@@ -861,9 +888,10 @@ fn whole_loop(
     }
     // The outcome.
     let eo = &rec["result"];
-    let ro = res.game_over.as_ref().map(|o| {
-        json!({"winners": o.winners, "draw": o.draw})
-    });
+    let ro = res
+        .game_over
+        .as_ref()
+        .map(|o| json!({"winners": o.winners, "draw": o.draw}));
     let eo_norm = if eo.is_null() {
         None
     } else {
@@ -1011,8 +1039,10 @@ impl Tally {
             let file = format!("{}/{}.json", dir, sanitize(label));
             let _ = std::fs::write(
                 file,
-                serde_json::to_string_pretty(&json!({"label": label, "record": rec, "inputs": inputs}))
-                    .unwrap_or_default(),
+                serde_json::to_string_pretty(
+                    &json!({"label": label, "record": rec, "inputs": inputs}),
+                )
+                .unwrap_or_default(),
             );
         }
         if e.0 == 1 && self.reports.len() < opts.show {
@@ -1224,7 +1254,14 @@ pub fn run(args: &[String]) {
             v
         };
         let mut t = Tally::default();
-        t.record(f, &rec, &Opts { show: 1, ..opts.copy() });
+        t.record(
+            f,
+            &rec,
+            &Opts {
+                show: 1,
+                ..opts.copy()
+            },
+        );
         report(t, "record");
     }
     if failed {

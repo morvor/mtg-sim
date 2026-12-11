@@ -58,8 +58,8 @@
 mod arena;
 mod forge_compare;
 mod layers_diff;
-mod settle_diff;
 mod referent_sweep;
+mod settle_diff;
 mod structure_coverage;
 mod verified;
 

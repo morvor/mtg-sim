@@ -55,7 +55,9 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
   (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
   only, not of emblems).
-- **Triggered abilities** the loop detects itself: `dies`,
+- **Triggered abilities** the loop detects itself: `dies` (700.4: any permanent put into a
+  graveyard from the battlefield — as first written, only creatures; the differential
+  harness found it with a Rat Aura and Hungry Lynx's "Whenever a Rat dies"),
   `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `sacrificed`,
   `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
   battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
@@ -198,9 +200,13 @@ have controllers), 201.2a (objects with no name share no name).
    protector. A battle the same check puts into the graveyard (defense 0) isn't given a
    protector.
 4. **An Aura that is also a creature or battle** (303.4d "becomes unattached, then is put
-   into its owner's graveyard"): one check performs both 704.5p (unattach) and 704.5m
-   (graveyard); both events are logged. An Equipment that is also an Aura follows the Aura
-   rules only.
+   into its owner's graveyard"): one check performs 704.5p (unattach) and the next 704.5m
+   (graveyard, an Aura attached to nothing), as the Mycosynth Lattice (2009-10-01) and
+   Encroaching Mycosynth (2023-02-04) rulings say ("It's unattached the next time
+   state-based actions are checked, and then immediately put into its owner's graveyard as
+   a second state-based action"). As first written, one check performed both; the
+   differential harness (nversion-settle-2) found it against the engine. An Equipment that
+   is also an Aura follows the Aura rules only.
 5. **Legend rule groups** contain only the permanents the rule applies to (Cadric, Spider-
    Verse rulings), so an exempt token isn't an option. Permanents with no name are never
    grouped.
@@ -271,6 +277,52 @@ have controllers), 201.2a (objects with no name share no name).
 21. **Shared team turns** (805.6, 805.7): the decider for a team's trigger order is its first
     player in APNAP order; the team's abilities may be interleaved in any order (part one
     and part two of 603.3b stay separate).
+
+## Differential harness
+
+`mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
+compares this crate with the engine's settle loop (`sba.rs`, `triggers.rs`). The engine
+records each settle loop (`crates/mtg-engine/src/settle_export.rs`): its state in this
+crate's JSON before every check of state-based actions, what each check did, the state
+triggers it found and the order it put triggered abilities on the stack. The harness then
+compares
+- **step by step**: from the engine's own state before each step, this crate performs the
+  same step (`check_once`; `triggers::detect_state`; `triggers::put_on_stack`), and the
+  actions performed (class of rule — put into a graveyard, destroyed, sacrificed, ceased,
+  unattached, counters removed, lost, left — object and destination), the abilities they
+  triggered (source, controller, label; only abilities the export translated) and the order
+  abilities went on the stack are compared;
+- **the whole loop**: when every state was exported, no ability outside this crate's
+  vocabulary triggered and no characteristic this crate doesn't recompute changed between
+  checks, `settle` runs from the engine's first state and the final zone of every object,
+  the abilities added to the stack and the outcome are compared, under the id mapping the
+  two sides' zone changes give (both mint new ids, 400.7).
+
+The engine's decisions (the legendary permanent it kept, protectors, sectors, commanders,
+each player's trigger order) are replayed by a policy that answers this crate's decisions in
+its own order; the answers it used are written as `answers` in the dumped inputs, so
+`cargo run -p mtg-settle-ref --bin settle-ref < input.json` reproduces a dumped step. The
+export translates what this crate's vocabulary has (triggered abilities: dies, put into a
+graveyard from the battlefield, leaves the battlefield, sacrificed, a player loses the game,
+becomes unattached, chapter abilities, undying, persist, "when you control no ..."; statics:
+Teysa Karlov's additional triggers, Lich's Mirror's replacement; protections by color, card
+type and subtype) and gives what the engine evaluates as facts (a permanent the legend rule
+doesn't apply to; "can't lose" and "doesn't lose for 0 life" as emblems of the player; an
+Aura's enchant restriction as "anything" or "nothing" for what it's attached to); states it
+can't express are skipped and counted by reason. Disagreements explained by a registered
+reading or a named harness limit are counted apart (`settle_diff/known.rs`). This crate
+stays free of any engine dependency.
+
+```sh
+cargo run --release -p mtg-tools -- settle-diff --stress               # this crate's test boards with real cards (also a cargo test)
+cargo run --release -p mtg-tools -- settle-diff --games 200 --jobs 2   # random games: two-player, Free-for-All, 2HG, Commander, Archenemy, Planechase
+MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine   # every settle of the engine's tests ...
+cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap   # ... compared
+```
+Options: `--variant NAME` (one kind of game), `--show N`, `--dump DIR` (each disagreeing
+record with this crate's inputs for the disagreeing steps), `--record FILE` (re-run one
+dumped record), `--show-known`, `--quiet`. The run exits with status 1 on an unexplained
+disagreement or an error.
 
 ## Tests
 

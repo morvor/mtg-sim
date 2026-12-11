@@ -92,7 +92,8 @@ fn redirected(rec: &J) -> bool {
             a["a"] == "move"
                 && a["from"] == "battlefield"
                 && a["to"] != "graveyard"
-                && ["destroy", "state_based", "sacrifice"].contains(&a["cause"].as_str().unwrap_or(""))
+                && ["destroy", "state_based", "sacrifice"]
+                    .contains(&a["cause"].as_str().unwrap_or(""))
         })
 }
 
@@ -111,31 +112,187 @@ fn engine_subset(m: &Mismatch) -> bool {
     true
 }
 
+/// The reference removes (and logs) the +1/+1 and -1/-1 counters of a permanent that 704.5q
+/// or 704.5r applies to even when the same check puts that permanent into a graveyard
+/// (its reading 18); the engine leaves them with the permanent, whose counters cease to
+/// exist with it (CR 122.2, 400.7). Nothing observes the difference: last known
+/// information is from before the check either way (704.8), and no in-scope card triggers
+/// on counters removed from another permanent (Cloudsculpt Armorer is digital-only).
+pub const COUNTERS_ON_LEAVING: &str =
+    "harness: counters removed from a permanent leaving in the same check (unobservable)";
+
+/// The reference gives a sector (704.5u) to a permanent with no sector that the same check
+/// puts into a graveyard; the engine doesn't. The designation leaves with it (it's a new
+/// object, 400.7) and last known information is from before the check (704.8), so nothing
+/// observes it.
+pub const SECTOR_ON_LEAVING: &str =
+    "harness: a sector chosen for a permanent leaving in the same check (unobservable)";
+
+/// The register entry the engine's reading of an Aura Equipment or a Fortification
+/// Equipment follows (legal as each attachment subtype; an Aura Equipment illegal only as
+/// an Equipment becomes unattached first); the reference follows the Aura rules only for an
+/// Aura Equipment and takes either subtype for a Fortification Equipment.
+pub const AURA_EQUIPMENT: &str = "aura-equipment-legal-as-each-subtype";
+
+/// The reference's actions are the engine's plus actions of kind `kind` ("counters",
+/// "sector") about permanents the same check moves.
+fn extra_on_leaving(m: &Mismatch, kind: &str) -> bool {
+    if m.field != "actions" {
+        return false;
+    }
+    let e = strings(&m.engine);
+    let r = strings(&m.reference);
+    let moved: Vec<String> = r
+        .iter()
+        .filter_map(|a| a.strip_prefix("move ").and_then(|x| x.split(' ').next()))
+        .map(String::from)
+        .collect();
+    let extra: Vec<&String> = r.iter().filter(|a| !e.contains(a)).collect();
+    let prefix = format!("{kind} ");
+    e.iter().all(|a| r.contains(a))
+        && !extra.is_empty()
+        && extra.iter().all(|a| {
+            a.strip_prefix(&prefix)
+                .and_then(|x| x.split(' ').next())
+                .is_some_and(|id| moved.iter().any(|m| m == id))
+        })
+}
+
+/// Permanents with two or more attachment subtypes (Aura, Equipment, Fortification) in any
+/// of the record's states.
+fn multi_attachment_ids(rec: &J) -> Vec<String> {
+    let mut v = Vec::new();
+    for st in rec["steps"].as_array().into_iter().flatten() {
+        for o in st["state"]["objects"].as_array().into_iter().flatten() {
+            let subs = strings(&o["subtypes"]);
+            let n = ["Aura", "Equipment", "Fortification"]
+                .iter()
+                .filter(|k| subs.iter().any(|s| s == *k))
+                .count();
+            if n >= 2 {
+                v.push(super::s(&o["id"]));
+            }
+        }
+    }
+    v
+}
+
+/// Every difference is about one of `ids`.
+fn only_about(m: &Mismatch, ids: &[String]) -> bool {
+    match m.field.as_str() {
+        "actions" => {
+            let e = strings(&m.engine);
+            let r = strings(&m.reference);
+            e.iter()
+                .filter(|a| !r.contains(a))
+                .chain(r.iter().filter(|a| !e.contains(a)))
+                .all(|a| {
+                    a.split(' ')
+                        .nth(1)
+                        .is_some_and(|x| ids.iter().any(|i| i == x))
+                })
+        }
+        "final zones" => m
+            .engine
+            .as_object()
+            .is_some_and(|o| o.keys().all(|k| ids.contains(k))),
+        _ => false,
+    }
+}
+
+/// The reference's actions are the engine's plus counter removals from permanents the same
+/// check moves.
+fn counters_on_leaving_explains(m: &Mismatch) -> bool {
+    extra_on_leaving(m, "counters")
+}
+
+/// Lich's Mirror's ruling lets the controller of a creature dying in the check that its
+/// replacement applies to put it into the library or the graveyard; the reference always
+/// takes the graveyard (README "Not covered"), the engine asks.
+pub const LICHS_MIRROR_CHOICE: &str =
+    "harness: Lich's Mirror's graveyard-or-library choice (not a decision of the reference)";
+
+fn lose_replacement_in(rec: &J) -> bool {
+    rec["steps"].as_array().into_iter().flatten().any(|s| {
+        s["state"]["objects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|o| o["statics"].to_string().contains("lose_replacement"))
+    })
+}
+
+/// The engine moved to a library what the reference put into a graveyard; nothing else
+/// differs.
+fn library_instead_of_graveyard(m: &Mismatch) -> bool {
+    match m.field.as_str() {
+        "actions" => {
+            let e = strings(&m.engine);
+            let r = strings(&m.reference);
+            let de: Vec<&String> = e.iter().filter(|a| !r.contains(a)).collect();
+            let dr: Vec<&String> = r.iter().filter(|a| !e.contains(a)).collect();
+            !de.is_empty()
+                && de.len() == dr.len()
+                && de.iter().all(|a| a.ends_with("-> library"))
+                && dr.iter().all(|a| {
+                    a.ends_with("-> graveyard")
+                        && de
+                            .iter()
+                            .any(|x| without_destination(x) == without_destination(a))
+                })
+        }
+        "final zones" => m.engine.as_object().is_some_and(|e| {
+            e.iter().all(|(k, z)| {
+                z == "library" && m.reference.get(k).is_some_and(|r| r == "graveyard")
+            })
+        }),
+        _ => false,
+    }
+}
+
 /// Moves the disagreements of `out` that a registered reading or a named harness
 /// limitation explains to `out.known`.
 pub fn explain(rec: &J, out: &mut Outcome) {
     let zr = zone_replacements_in(rec);
     let redirect = zr && redirected(rec);
     let umbra = flag_in(rec, "umbra_armor");
+    let destroy_repl = flag_in(rec, "destroy_replacements");
+    let multi = multi_attachment_ids(rec);
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
-        let why: Option<&'static str> = if zr && zone_replacement_explains(&m) {
-            Some(ZONE_REPLACEMENT)
-        } else if redirect
-            && matches!(m.field.as_str(), "triggered" | "stack order")
-            && engine_subset(&m)
-        {
-            Some(ZONE_REPLACEMENT)
-        } else if umbra
-            && matches!(
-                m.field.as_str(),
-                "actions" | "triggered" | "stack order" | "final zones"
-            )
-        {
-            Some(UMBRA_ARMOR)
-        } else {
-            None
-        };
+        let why: Option<&'static str> =
+            if lose_replacement_in(rec) && library_instead_of_graveyard(&m) {
+                Some(LICHS_MIRROR_CHOICE)
+            } else if counters_on_leaving_explains(&m) {
+                Some(COUNTERS_ON_LEAVING)
+            } else if extra_on_leaving(&m, "sector") {
+                Some(SECTOR_ON_LEAVING)
+            } else if !multi.is_empty() && only_about(&m, &multi) {
+                Some(AURA_EQUIPMENT)
+            } else if destroy_repl
+                && matches!(
+                    m.field.as_str(),
+                    "actions" | "triggered" | "stack order" | "final zones"
+                )
+            {
+                Some(ZONE_REPLACEMENT)
+            } else if zr && zone_replacement_explains(&m) {
+                Some(ZONE_REPLACEMENT)
+            } else if redirect
+                && matches!(m.field.as_str(), "triggered" | "stack order")
+                && engine_subset(&m)
+            {
+                Some(ZONE_REPLACEMENT)
+            } else if umbra
+                && matches!(
+                    m.field.as_str(),
+                    "actions" | "triggered" | "stack order" | "final zones"
+                )
+            {
+                Some(UMBRA_ARMOR)
+            } else {
+                None
+            };
         match why {
             Some(w) => out.known.push((m, w)),
             None => out.mismatches.push(m),

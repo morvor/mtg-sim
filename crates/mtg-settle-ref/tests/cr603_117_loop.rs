@@ -455,3 +455,35 @@ fn r805_6_shared_team_turns_choices_go_team_by_team() {
     let order: Vec<PlayerId> = r.decisions.iter().map(|d| d.decision.player()).collect();
     assert_eq!(order, vec![P2, P3, P4, P1]);
 }
+
+#[test]
+fn r700_4_a_noncreature_permanent_dies_when_put_into_a_graveyard_from_the_battlefield() {
+    // nversion-settle-2 found the reference counting only creatures as dying.
+    cr!("700.4", "704.5m");
+    let mut s = game(2);
+    let watcher = trigger(
+        permanent(1, "Rat Watcher", P1, &[CardType::Enchantment]),
+        "Whenever a Rat dies",
+        TriggerEvent::Dies {
+            filter: Filter {
+                subtypes: vec!["Rat".into()],
+                ..Filter::default()
+            },
+        },
+    );
+    s.objects.push(watcher);
+    // A Kindred Rat Aura attached to nothing is put into its owner's graveyard (704.5m):
+    // it dies, though it isn't a creature.
+    let mut rat_aura = permanent(
+        2,
+        "Rat Mantle",
+        P2,
+        &[CardType::Kindred, CardType::Enchantment],
+    );
+    rat_aura.subtypes = vec!["Rat".into(), "Aura".into()];
+    rat_aura.enchant = Some(Enchant::Permanent(creatures()));
+    s.objects.push(rat_aura);
+    let r = run(&mut s);
+    let labels: Vec<String> = triggered(&r).iter().map(|t| t.label.clone()).collect();
+    assert_eq!(labels, vec!["Whenever a Rat dies".to_string()]);
+}
