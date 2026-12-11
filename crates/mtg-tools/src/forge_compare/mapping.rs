@@ -106,6 +106,7 @@ pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
         "CollectEvidence" => "collectevidence".into(),
         "Forage" => "forage".into(),
         "PayShards" => "shards".into(),
+        "Draw" => "draw".into(),
         _ => format!("forge:cost:{head}"),
     }
 }
@@ -160,6 +161,31 @@ pub fn forge_target_kinds(valid: &str, zone: Option<&str>, ttype: Option<&str>) 
 pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
     let t = |s: &str| vec![s.to_string()];
     match api {
+        "DealDamage" | "DamageAll" | "EachDamage"
+            if p.is_true("ReplaceDying") || p.has("ReplaceDyingDefined") =>
+        {
+            vec!["damage".into(), "effect".into()]
+        }
+        "DealDamage" | "DamageAll" | "EachDamage" if p.is_true("NoRegen") => {
+            vec!["damage".into(), "modify".into()]
+        }
+        "PutCounter" if p.has("Monstrosity") => t("kwa:monstrosity"),
+        "PutCounter" if p.has("Adapt") => t("kwa:adapt"),
+        "PutCounter" if p.has("Bolster") => t("kwa:bolster"),
+        "PutCounter" if p.has("Support") => t("kwa:support"),
+        "AlterAttribute" if p.get("Attributes").is_some_and(|a| a.contains("Prepared")) => {
+            t("prepared")
+        }
+        "GainControl" => {
+            let mut v = vec!["gaincontrol".to_string()];
+            if p.is_true("Untap") {
+                v.push("untap".into());
+            }
+            if p.has("AddKWs") {
+                v.push("modify".into());
+            }
+            v
+        }
         "DealDamage" | "DamageAll" | "EachDamage" => t("damage"),
         "Destroy" | "DestroyAll" => t("destroy"),
         "ChangeZone" | "ChangeZoneAll" => {
@@ -169,10 +195,18 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
             if hidden && origin.split(',').any(|o| o == "Library") {
                 return t("search");
             }
+            if dest == "Library" && p.is_true("Shuffle") {
+                return t("shuffle");
+            }
             t(&zone_tag(dest))
         }
         "Draw" => t("draw"),
-        "Discard" => t("discard"),
+        "Discard" => match p.get("Mode") {
+            Some(m) if m.starts_with("Reveal") || m.starts_with("Look") => {
+                vec!["reveal".into(), "discard".into()]
+            }
+            _ => t("discard"),
+        },
         "Mill" => t("mill"),
         "GainLife" => t("gainlife"),
         "LoseLife" => t("loselife"),
@@ -206,7 +240,7 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
         "Untap" | "UntapAll" => t("untap"),
         "TapOrUntap" | "TapOrUntapAll" => t("taporuntap"),
         "Sacrifice" | "SacrificeAll" => t("sacrifice"),
-        "GainControl" | "GainControlVariant" => t("gaincontrol"),
+        "GainControlVariant" => t("gaincontrol"),
         "ExchangeControl" => t("exchangecontrol"),
         "Scry" => t("scry"),
         "Surveil" => t("surveil"),
@@ -236,6 +270,7 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
         "AddPhase" => t("extraphase"),
         "DelayedTrigger" => t("delayed"),
         "ImmediateTrigger" => t("reflexive"),
+        "Effect" if p.get("Name").is_some_and(|n| n.contains("Emblem")) => t("emblem"),
         "Effect" => t("effect"),
         "Play" => t("cast"),
         "LosesGame" => t("losegame"),
@@ -328,13 +363,10 @@ fn zone_tag(dest: &str) -> String {
 
 /// What a static ability an Forge `Effect` carries does, for modes other than continuous.
 pub fn forge_effect_static(mode: &str) -> Vec<String> {
+    // Restrictions an effect imposes for a while: our `AddRestriction` (tagged `modify`).
     match mode {
-        "CantBlockBy" | "CantBlock" | "CantAttack" | "MustAttack" | "MustBlock"
-        | "MinMaxBlocker" | "CantAttackUnless" | "CantBlockUnless" => vec!["modify".into()],
-        "CantBeCast" | "CantBeActivated" | "CantPlayLand" | "CantTarget" | "CantGainLife"
-        | "CantPreventDamage" | "CantDraw" | "CantSacrifice" => vec!["effect".into()],
-        "ReduceCost" | "RaiseCost" => vec!["effect".into()],
-        _ => vec!["effect".into()],
+        "ReduceCost" | "RaiseCost" | "Continuous" => vec!["effect".into()],
+        _ => vec!["modify".into()],
     }
 }
 
@@ -352,7 +384,7 @@ pub fn forge_duration(api: &str, d: Option<&str>, p: &super::forge::P) -> Option
             | "ProtectionAll"
             | "Effect"
             | "PreventDamage"
-            | "AlterAttribute"
+            | "Fog"
             | "MustBlock"
     );
     if api == "GainControl" {
@@ -388,7 +420,9 @@ fn duration_tag_forge(d: &str) -> String {
         "UntilYourNextTurn" => "yournextturn".into(),
         "UntilTheEndOfYourNextTurn" => "endyournextturn".into(),
         "UntilHostLeavesPlay" | "AsLongAsInPlay" => "whilesource".into(),
-        "UntilHostLeavesPlayOrEOT" => "whilesource-eot".into(),
+        // "this turn" for an effect whose object is the source: the effect ends either way
+        // when the source leaves (CR 400.7).
+        "UntilHostLeavesPlayOrEOT" => "eot".into(),
         "AsLongAsControl" | "UntilLoseControlOfHost" => "whilecontrol".into(),
         "UntilUntaps" => "untaps".into(),
         "UntilTheEndOfYourNextUntap" => "nextuntap".into(),
@@ -459,8 +493,17 @@ pub fn forge_static(mode: &str, p: &super::forge::P) -> Vec<String> {
             if p.has("GainControl") {
                 v.push("control".to_string());
             }
-            if p.has("MayPlay") || p.has("MayLookAt") {
+            if p.has("MayPlay") {
                 v.push("mayplay".to_string());
+            }
+            if p.has("MayLookAt") {
+                v.push("lookattop".to_string());
+            }
+            if p.get("Affected").is_some_and(|a| {
+                a.starts_with("You") || a.starts_with("Player") || a.starts_with("Opponent")
+            }) {
+                v.retain(|x| x != "abilities");
+                v.push("playereffect".to_string());
             }
             if v.is_empty() {
                 v.push("forge:Continuous".into());
@@ -562,9 +605,8 @@ pub fn our_effect(variant: &str, node: &Node) -> Vec<String> {
         "KeywordAction" | "KeywordActionEx" => vec![our_keyword_action(node)],
         "EnterTapped" => t("r:entertapped"),
         "EnterWithCounters" => t("r:enterwithcounters"),
-        "EnterAs" | "EnterCopyExceptions" | "EnterCopyExtra" | "OnEntry" | "EnterPrepared" => {
-            vec![]
-        }
+        "EnterPrepared" | "SetPrepared" => t("prepared"),
+        "EnterAs" | "EnterCopyExceptions" | "EnterCopyExtra" | "OnEntry" => vec![],
         "Custom" | "Procedure" => t("custom"),
         // Plumbing: sequencing, conditions, choices, bookkeeping.
         "Noop"
@@ -860,6 +902,13 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:TurnedFaceUp" => s("r:turnfaceup"),
         "ours:R:Transforms" => s("r:transform"),
         "ours:YouSacrifice" => "sacrificed".into(),
+        "ours:AttacksAlone" | "forge:AttacksAlone" => s("attacksalone"),
+        "ours:NthSpellCast" => "cast".into(),
+        "ours:BlockedByCreature" => s("becomesblocked"),
+        "forge:AttackerBlockedByCreature" => s("becomesblocked"),
+        "ours:BlocksCreature" => s("blocks"),
+        "forge:R:BeginPhase" => "r:step".into(),
+        "ours:R:SkipStep" => "r:step".into(),
         "ours:IsDealtDamage" => s("dealtdamage"),
         "forge:DamageDoneTarget" | "forge:DamageDoneOnceTarget" => s("dealtdamage"),
         "ours:State" | "ours:StateOf" => "state".into(),
@@ -895,6 +944,15 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:PlayerAttacks" => "attackwith".into(),
         "ours:Transforms" => s("transforms"),
         other => {
+            for pre in [
+                "forge:ChangesZone:",
+                "forge:ChangesZoneAll:",
+                "ours:ZoneChange:",
+            ] {
+                if let Some(z) = other.strip_prefix(pre) {
+                    return s(&format!("zone:{}", z.to_lowercase()));
+                }
+            }
             if let Some(n) = other.strip_prefix("forge:Chapter:") {
                 return format!("chapter:{n}");
             }
@@ -939,6 +997,7 @@ fn cost_effect(part: &str) -> Option<&'static str> {
         "reveal" => "reveal",
         "mill" => "mill",
         "energy" => "payenergy",
+        "draw" => "draw",
         _ => return None,
     })
 }
@@ -946,16 +1005,37 @@ fn cost_effect(part: &str) -> Option<&'static str> {
 fn split_anyof(face: &mut Face) {
     let mut out = Vec::new();
     for a in face.abilities.drain(..) {
-        let alts = a
-            .trigger
-            .as_deref()
-            .and_then(|t| t.strip_prefix("ours:AnyOf["))
+        let t = a.trigger.clone().unwrap_or_default();
+        let alts = if let Some(x) = t
+            .strip_prefix("ours:AnyOf[")
             .and_then(|t| t.strip_suffix(']'))
-            .map(|t| t.split('|').map(str::to_string).collect::<Vec<_>>());
+        {
+            Some(x.split('|').map(str::to_string).collect::<Vec<_>>())
+        } else if let Some(ch) = t
+            .strip_prefix("ours:Custom:chapter:")
+            .filter(|c| c.contains(','))
+        {
+            Some(
+                ch.split(',')
+                    .map(|c| format!("ours:Custom:chapter:{c}"))
+                    .collect(),
+            )
+        } else {
+            None
+        };
         match alts {
             Some(alts) if a.kind == Kind::Triggered => {
                 for t in alts {
                     let mut b = a.clone();
+                    if b.zone.as_deref() == Some("anywhere") {
+                        // Each event's own zone: cycling from the hand, casting on the
+                        // stack, the rest on the battlefield.
+                        b.zone = match canonical_trigger(&t).as_str() {
+                            "cycled:self" => Some("anywhere".into()),
+                            "cast" => Some("stack".into()),
+                            _ => None,
+                        };
+                    }
                     b.trigger = Some(t);
                     out.push(b);
                 }
@@ -1004,8 +1084,7 @@ pub static RULES: &[Rule] = &[
             for a in &mut f.abilities {
                 if a.kind == Kind::Activated
                     && a.targets.is_empty()
-                    && !a.effects.is_empty()
-                    && a.effects.iter().all(|e| e == "mana")
+                    && a.effects.iter().any(|e| e == "mana")
                 {
                     a.kind = Kind::Mana;
                 }
@@ -1177,6 +1256,9 @@ pub static RULES: &[Rule] = &[
                 a.kind = Kind::Static;
                 a.trigger = None;
                 a.effects = vec![tag.into()];
+                if tag == "cantbecountered" {
+                    a.zone = Some("stack".into());
+                }
             }
         },
     },
@@ -1350,6 +1432,59 @@ pub static RULES: &[Rule] = &[
                     a.effects.retain(|e| e != "custom");
                 }
             }
+        },
+    },
+    Rule {
+        id: "permanent-is-default",
+        what: "An effect with no duration lasts indefinitely: Forge's `Duration$ Permanent` (and a gain of control with no end) and our `Duration::Permanent` are the absence of a duration",
+        apply: |o, f, _c| {
+            for face in [o, f] {
+                for a in &mut face.abilities {
+                    a.durations.remove("perm");
+                }
+            }
+        },
+    },
+    Rule {
+        id: "forge-hidden-keywords",
+        what: "Forge grants restrictions as hidden text keywords (\"HIDDEN CARDNAME can't block.\", \"This card doesn't untap during your next untap step.\" with Duration$ Permanent); ours are restrictions with their own duration",
+        apply: |_o, f, _c| {
+            for a in &mut f.abilities {
+                let untap = a.grants.iter().any(|g| g.contains("doesntuntapduringyournextuntapstep"));
+                a.grants.retain(|g| !(g.contains("cardname") || g.contains("thiscard") || g.len() > 24));
+                if untap {
+                    a.durations.remove("perm");
+                    a.durations.insert("nextuntap".into());
+                }
+            }
+        },
+    },
+    Rule {
+        id: "cast-restrictions",
+        what: "\"Cast ~ only during combat\" and the like: our static, Forge's activation restrictions on the spell line",
+        apply: |o, f, _c| {
+            if f.abilities.iter().any(|a| a.raw.contains("cast-restricted")) {
+                o.abilities
+                    .retain(|a| !(a.kind == Kind::Static && a.effects.iter().any(|e| e == "ours:S:CastOnlyIf")));
+            }
+        },
+    },
+    Rule {
+        id: "forge-bookkeeping",
+        what: "Forge's internal triggers (`Static$ True` cleanups with no game effect) and deferred sticker sheets",
+        apply: |_o, f, _c| {
+            f.abilities.retain(|a| {
+                !(a.kind == Kind::Triggered && a.raw.contains("static-trigger") && a.effects.is_empty())
+                    && a.keyword.as_deref() != Some("stickersheet")
+            });
+        },
+    },
+    Rule {
+        id: "changeling-static",
+        what: "Changeling (CR 702.73a): our keyword comes with its characteristic-defining static; Forge's keyword alone",
+        apply: |o, _f, _c| {
+            o.abilities
+                .retain(|a| !(a.kind == Kind::Static && a.text.starts_with("Changeling")));
         },
     },
 ];

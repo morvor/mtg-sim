@@ -30,6 +30,7 @@ pub const CLASSES: &[&str] = &[
     "target",
     "effect-kinds",
     "number",
+    "number-kind",
     "duration",
     "optional",
     "grants",
@@ -249,8 +250,33 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
             join(fe.difference(&oe).copied()),
         );
     }
-    if o.numbers != f.numbers {
-        push("number", fmt_set(&o.numbers), fmt_set(&f.numbers));
+    // Literal numbers and X are compared exactly; what a variable number counts is
+    // classified differently by the two engines often enough to be its own class.
+    let lit = |s: &BTreeSet<String>| -> BTreeSet<String> {
+        s.iter()
+            .filter(|n| n.parse::<i64>().is_ok() || *n == "X")
+            .cloned()
+            .collect()
+    };
+    let var = |s: &BTreeSet<String>| -> BTreeSet<String> {
+        s.iter()
+            .filter(|n| n.parse::<i64>().is_err() && *n != "X")
+            .cloned()
+            .collect()
+    };
+    if lit(&o.numbers) != lit(&f.numbers) {
+        push(
+            "number",
+            fmt_set(&lit(&o.numbers)),
+            fmt_set(&lit(&f.numbers)),
+        );
+    }
+    if var(&o.numbers) != var(&f.numbers) {
+        push(
+            "number-kind",
+            fmt_set(&var(&o.numbers)),
+            fmt_set(&var(&f.numbers)),
+        );
     }
     if o.durations != f.durations {
         push("duration", fmt_set(&o.durations), fmt_set(&f.durations));

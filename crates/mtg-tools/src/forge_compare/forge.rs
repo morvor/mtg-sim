@@ -282,8 +282,18 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         if kind != Kind::Spell && p.get("ActivationZone").is_some_and(|z| z != "Battlefield") {
             ab.zone = Some(p.get("ActivationZone").unwrap().to_lowercase());
         }
-        if kind == Kind::Spell && p.is_true("NonBasicSpell") {
-            ab.raw.insert("forge:NonBasicSpell".into());
+        if kind == Kind::Spell
+            && [
+                "ActivationPhases",
+                "PlayerTurn",
+                "OpponentTurn",
+                "ActivationFirstCombat",
+            ]
+            .iter()
+            .chain(&["ConditionPhases", "CheckSVar", "IsPresent"])
+            .any(|k| p.has(k))
+        {
+            ab.raw.insert("cast-restricted".into());
         }
         let mut ctx = Ctx {
             face,
@@ -295,9 +305,13 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
     for t in &face.triggers {
         let p = P(params(t));
         let mut ab = Ability::new(Kind::Triggered, &format!("T:{}", short(t)));
+        if p.is_true("Static") {
+            ab.raw.insert("static-trigger".into());
+        }
         ab.trigger = Some(trigger_event(&p));
         let mode = p.get("Mode").unwrap_or("");
         if mode != "Always"
+            && !p.is_true("NoResolvingCheck")
             && (p.has("CheckSVar") || p.has("IsPresent") || p.has("CheckDefinedPlayer"))
         {
             ab.intervening_if = true;
@@ -338,8 +352,12 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         {
             ab.raw.insert("trigger-qualified".into());
         }
-        if p.has("OptionalDecider") {
-            ab.optional = true;
+        if let Some(d) = p.get("OptionalDecider") {
+            if matches!(d, "You" | "TriggeredCardController" | "Controller") {
+                ab.optional = true;
+            } else {
+                ab.raw.insert("unless".into());
+            }
         }
         if let Some(z) = p.get("TriggerZones") {
             if z != "Battlefield" {
@@ -348,6 +366,9 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         }
         if ab.trigger.as_deref() == Some("forge:SpellCast:self") {
             ab.zone = Some("stack".into());
+        }
+        if ab.trigger.as_deref() == Some("forge:Cycled:self") {
+            ab.zone = Some("anywhere".into());
         }
         let mut ctx = Ctx {
             face,
@@ -402,8 +423,8 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
             face,
             seen: BTreeSet::new(),
         };
-        if p.is_true("Prevent") {
-            ab.effects.push("forge:Prevent".into());
+        if p.is_true("Prevent") || p.is_true("Skip") || p.is_true("PreventionEffect") {
+            ab.effects.push("prevent".into());
         }
         if let Some(w) = p.get("ReplaceWith") {
             if let Some(sv) = ctx.svar(w).map(str::to_string) {
@@ -491,6 +512,14 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
                     chain(&mut ctx, &P(params(&text)), &mut ab, 1);
                 }
             }
+            // As the permanent enters: counters and tapping are part of its entering.
+            for e in &mut ab.effects {
+                match e.as_str() {
+                    "counters+" => *e = "r:enterwithcounters".into(),
+                    "tap" => *e = "r:entertapped".into(),
+                    _ => {}
+                }
+            }
             out.push(ab);
             return;
         }
@@ -498,6 +527,13 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
     }
     // The keyword's parameters: a number (Bushido:2), a cost (Equip:1, Cycling:2 U), or
     // both (Suspend:4:1 U); a quality (Enchant:Creature, Protection from red) is kept raw.
+    if name == "TypeCycling" {
+        if let Some(c) = rest.get(1) {
+            cost(c.trim(), &mut ab.cost);
+        }
+        out.push(ab);
+        return;
+    }
     if name == "AlternateAdditionalCost" {
         for p in &rest {
             cost(p.trim(), &mut ab.cost);
@@ -663,6 +699,16 @@ fn trigger_event(p: &P) -> String {
         _ => "ValidCard",
     };
     let mut subject = p.get(key).unwrap_or("");
+    if mode == "AttackerBlockedByCreature"
+        && p.get("ValidBlocker")
+            .is_some_and(|b| b.split(',').all(is_self_filter))
+    {
+        t = "forge:Blocks".into();
+        subject = p.get("ValidBlocker").unwrap_or("");
+    }
+    if mode == "Attacks" && p.is_true("Alone") {
+        t = "forge:AttacksAlone".into();
+    }
     if mode == "DamageDone" || mode == "DamageDoneOnce" {
         // "deals damage" names its source; "is dealt damage" only its target.
         let src = p.get("ValidSource").unwrap_or("");
@@ -710,7 +756,12 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
         let kinds = mapping::forge_target_kinds(t, zone, p.get("TargetType"));
         ab.targets.push(format!("{kinds}[{min}..{max}]"));
     }
-    if p.has("OptionalDecider") || p.is_true("Optional") {
+    let decider_is_you = p
+        .get("OptionalDecider")
+        .is_none_or(|d| matches!(d, "You" | "TriggeredCardController" | "Controller"));
+    if (p.has("OptionalDecider") || p.is_true("Optional")) && !decider_is_you {
+        ab.raw.insert("unless".into());
+    } else if p.has("OptionalDecider") || p.is_true("Optional") {
         if matches!(
             api.as_str(),
             "Dig" | "DigUntil" | "DigMultiple" | "PeekAndReveal"
@@ -820,7 +871,9 @@ fn count_tok(ctx: &Ctx, v: &str) -> String {
 }
 
 fn effect_tags(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
-    if api == "Effect" {
+    if api == "Effect" && p.get("Name").is_some_and(|n| n.contains("Emblem")) {
+        ab.effects.push("emblem".into());
+    } else if api == "Effect" {
         // An effect object: what it does is in the statics, triggers and replacement
         // effects it carries.
         let mut tags = Vec::new();
@@ -858,6 +911,7 @@ fn effect_tags(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
         .get("KW")
         .or(p.get("Keywords"))
         .or(p.get("AddKeywords"))
+        .or(p.get("AddKWs"))
         .or(p.get("PumpKeywords"))
     {
         for k in kws.split('&') {

@@ -103,8 +103,32 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                         ab.raw.insert(format!("action:{av}"));
                         // The replacement's own instructions ("instead" bodies).
                         effects(action, &mut ab);
-                        for t in mapping::our_replacement_action(av) {
-                            ab.effects.push(t);
+                        if matches!(av, "MoveInstead" | "RevealAndMoveInstead") {
+                            let mut z = None;
+                            action.walk(&mut |y| {
+                                if z.is_none() {
+                                    if let Some(("ZoneKind", zv)) = y.variant() {
+                                        z = Some(zv);
+                                        return false;
+                                    }
+                                }
+                                true
+                            });
+                            ab.effects.push(match z {
+                                Some("Exile") => "exile".into(),
+                                Some(zv) => format!("move:{}", zv.to_lowercase()),
+                                None => "move:?".into(),
+                            });
+                        } else {
+                            for t in mapping::our_replacement_action(av) {
+                                ab.effects.push(t);
+                            }
+                        }
+                        if action
+                            .payload()
+                            .is_some_and(|p| matches!(p.field("optional"), Some(Node::Bool(true))))
+                        {
+                            ab.optional = true;
                         }
                     }
                 }
@@ -122,7 +146,9 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                 }
                 // "As an additional cost to cast ~, ...": the cost's parts.
                 payload.walk(&mut |x| {
-                    if x.is_variant("CostChange", "AdditionalCost") {
+                    if x.is_variant("CostChange", "AdditionalCost")
+                        || x.is_variant("CostChange", "AdditionalCostChoice")
+                    {
                         let mut parts = BTreeSet::new();
                         if let Some(c) = x.payload() {
                             flat_cost(c, &mut parts);
@@ -229,6 +255,12 @@ fn effects(n: &Node, ab: &mut Ability) {
                             ab.raw.insert("unless".into());
                         }
                     }
+                    if matches!(
+                        x.payload().and_then(|p| p.field("optional")),
+                        Some(Node::Bool(true))
+                    ) {
+                        ab.optional = true;
+                    }
                     if v == "CreateEmblem" {
                         ab.durations.insert("perm".into());
                     }
@@ -323,7 +355,7 @@ fn effects(n: &Node, ab: &mut Ability) {
                     }
                     return false;
                 }
-                "Filter" | "Condition" | "PlayerFilter" | "Sel" => return false,
+                "Filter" | "Condition" | "PlayerFilter" => return false,
                 "Duration" => {
                     ab.durations.insert(mapping::our_duration(v));
                 }
@@ -372,19 +404,32 @@ fn value(v: &Node, out: &mut BTreeSet<String>) {
         Some(("Value", "X")) => {
             out.insert("X".into());
         }
-        Some(("Value", var)) => {
-            let mut has_x = false;
-            v.walk(&mut |y| {
-                if y.is_variant("Value", "X") {
-                    has_x = true;
+        Some(("Value", _)) => {
+            // Classify the leaves under arithmetic: X wins, then a count, then a
+            // property of an object, then a reference to an earlier result.
+            let mut classes = BTreeSet::new();
+            v.walk(&mut |y| match y.variant() {
+                Some(("Value", "X")) => {
+                    classes.insert("X");
+                    false
                 }
-                true
+                Some(("Value", "Const")) => false,
+                Some((
+                    "Value",
+                    "Sum" | "Diff" | "Mul" | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "If",
+                )) => true,
+                Some(("Value", leaf)) => {
+                    classes.insert(mapping::our_value_class(leaf));
+                    false
+                }
+                Some(("Filter" | "Condition" | "PlayerFilter" | "Sel", _)) => false,
+                _ => true,
             });
-            out.insert(if has_x {
-                "X".into()
-            } else {
-                mapping::our_value_class(var).into()
-            });
+            let c = ["X", "count", "prop", "ref"]
+                .into_iter()
+                .find(|c| classes.contains(c))
+                .unwrap_or("count");
+            out.insert(c.into());
         }
         _ => {}
     }
@@ -506,7 +551,11 @@ fn static_tags(variant: &str, payload: &Node) -> Vec<String> {
                         | "ReduceColored"
                         | "ReduceGenericMinOne"
                         | "ReduceMana" => "costless".into(),
-                        "IncreaseGeneric" | "IncreaseMana" | "AdditionalCost" => "costmore".into(),
+                        "IncreaseGeneric"
+                        | "IncreaseMana"
+                        | "AdditionalCost"
+                        | "AdditionalCostChoice" => "costmore".into(),
+                        "OptionalAdditionalCost" => "altcost".into(),
                         "AlternativeCost" | "AlternativeCostWithFlash" => "altcost".into(),
                         other => format!("ours:CostChange:{other}"),
                     };
@@ -521,6 +570,9 @@ fn static_tags(variant: &str, payload: &Node) -> Vec<String> {
             vec![mapping::our_restriction(r)]
         }
         "FlashPermission" => vec!["flashpermission".into()],
+        "PlayerEffect" => vec!["playereffect".into()],
+        "LookAtTopCard" => vec!["lookattop".into()],
+        "RevealTopCard" => vec!["revealtop".into()],
         "PlayPermission" => vec!["mayplay".into()],
         "AdditionalTrigger" => vec!["extratrigger".into()],
         other => vec![format!("ours:S:{other}")],
@@ -565,6 +617,15 @@ fn trigger_token(t: &Node) -> String {
             let toks: Vec<String> = alts.iter().map(trigger_token).collect();
             return format!("ours:AnyOf[{}]", toks.join("|"));
         }
+    }
+    if v == "ZoneChange" {
+        let z = |k: &str| {
+            p.field(k)
+                .and_then(Node::variant)
+                .map(|(_, z)| z)
+                .unwrap_or("Any")
+        };
+        s.push_str(&format!(":{}>{}", z("from"), z("to")));
     }
     if v == "BeginningOf" {
         let mut step = None;
@@ -622,7 +683,12 @@ fn target_token(t: &Node) -> String {
         Some((_, "Spell")) => "spell".to_string(),
         Some((_, "Ability")) | Some((_, "SpellOrAbility")) => "spell-or-ability".to_string(),
         Some((_, "ObjectOrPlayer")) => {
-            let mut k = filter_kinds(what.payload().unwrap_or(&Node::Unit));
+            let f = match what.payload() {
+                Some(Node::Seq(v)) => v.first().unwrap_or(&Node::Unit),
+                Some(other) => other,
+                None => &Node::Unit,
+            };
+            let mut k = filter_kinds(f);
             k.push("player".into());
             k.sort();
             k.dedup();
@@ -691,6 +757,7 @@ fn collect_kinds(f: &Node, out: &mut Vec<String>, negated: bool) {
         }
         Some(("Filter", "Not")) => {}
         Some(("Filter", "Permanent")) if !negated => {}
+        Some(("Filter", "PermanentCard")) if !negated => out.push("permanent".into()),
         Some(("Filter", "And")) => {
             // An And with several types ("artifact creature") is one kind: keep the
             // most specific (creature over artifact) — Forge's base type is the first
