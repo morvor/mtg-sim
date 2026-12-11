@@ -527,8 +527,10 @@ inventory::submit! { StaticPattern { name: "restriction grammar: static restrict
 fn cost_and_cant_be_countered(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let l = end(l.trim());
     let head = l.strip_suffix(" and can't be countered")?;
+    // (`l` can be the end of `text`, after a condition, or a rewording of it: its offsets
+    // needn't fall on characters of `text`.)
     let mut abilities =
-        crate::oracle::statics::parse_static(&format!("{}.", &text[..head.len()]), ctx)?;
+        crate::oracle::statics::parse_static(&format!("{}.", text.get(..head.len())?), ctx)?;
     if abilities.len() != 1 {
         return None;
     }
@@ -580,7 +582,8 @@ fn and_all_able_to_block_it(l: &str, text: &str, ctx: &CompileContext) -> Option
     } else {
         return None;
     };
-    let head_text = &text[..head.len()];
+    // (Not necessarily on a character of `text`: see `cost_and_cant_be_countered`.)
+    let head_text = text.get(..head.len())?;
     let mut abilities = crate::oracle::statics::parse_static(&format!("{head_text}."), ctx)?;
     let AbilityKind::Static(first) = &abilities.first()?.kind else {
         return None;
