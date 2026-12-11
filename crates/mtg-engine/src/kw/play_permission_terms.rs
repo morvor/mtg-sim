@@ -6,7 +6,9 @@
 //! * a generic cost increase for the spell the card becomes when it's cast with that
 //!   permission, part of its total cost (CR 601.2f), so it's also there when the card is
 //!   cast for an alternative cost (CR 118.9d);
-//! * a land played with that permission enters tapped (CR 614.1c).
+//! * a land played with that permission enters tapped: a replacement effect (CR 614.1d)
+//!   its player orders with the others that modify how it enters (CR 616.1;
+//!   [`lands_enter_tapped`]).
 //!
 //! The terms are added to the terms ([`crate::ability::PlayTerms`]) of the permissions
 //! ([`crate::casting::PlayGrant`]) that the same effect just gave for the cards a variable

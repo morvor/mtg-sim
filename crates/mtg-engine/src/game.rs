@@ -770,9 +770,9 @@ pub struct Game {
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
-    /// being modified or performed (CR 614.6): the events caused meanwhile (by a
-    /// replacement effect's "instead" instructions, or while the event is performed) run
-    /// only their own (`Game::rider_scope`).
+    /// being modified (CR 614.6): the events caused meanwhile (by a replacement effect's
+    /// "instead" instructions or "As this enters" choices) run only their own
+    /// (`Game::rider_scope`).
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
     /// the prevention effects applied to them, one per prevention effect (keyed as in
