@@ -62,6 +62,10 @@ fn declining_to_pay_leaves_the_creature_free() {
         "Breaker of Armies",
         "If there’s a cost associated with having it block, its controller isn’t forced to pay that cost. If they don’t, the creature doesn’t have to block."
     );
+    ruling!(
+        "Archangel of Tithes",
+        "The same is true with respect to an attacking Archangel of Tithes and a creature that must block if able"
+    );
     // Not blocking at all pays nothing and obeys nothing: legal.
     let (t, angel, giant, _) = lured_tax(|_, _, _| vec![]);
     assert!(blocking(&t, angel).is_empty());

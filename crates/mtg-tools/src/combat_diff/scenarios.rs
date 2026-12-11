@@ -409,7 +409,7 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
         (
             "reading 5: deathtouch from another attacker and trample",
             |t| {
-                let a = t.battlefield(P0, "Vampire Nighthawk");
+                let a = t.battlefield(P0, "Typhoid Rats");
                 let b = t.battlefield(P0, "Ghor-Clan Rampager");
                 let x = t.battlefield(P1, "Palace Guard");
                 damage_answer(t, P0, &[0, 4]);
@@ -477,5 +477,12 @@ mod tests {
         assert!(t.errors.is_empty(), "{:?}", t.errors);
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
+        assert!(t.total_compared() >= scenarios().len());
+        // The disagreements registered readings explain (the nversion-combat-2 report):
+        // reading 7's scenario, where the engine offers the defending player trample.
+        assert_eq!(
+            t.readings.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(),
+            vec![("banding-assigner-may-trample-over", 1)]
+        );
     }
 }
