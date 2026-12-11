@@ -142,6 +142,13 @@ fn gorm_the_great() {
     s.permanent_mut(21).unwrap().tapped = true;
     assert!(legal_block(&s, &c, &block(&[(20, &[10])])));
     assert!(!legal_block(&s, &c, &block(&[])));
+    // That one can block only at a cost: it needn't, and then Gorm isn't blocked.
+    s.permanent_mut(20)
+        .unwrap()
+        .abilities
+        .push(Ability::BlockCost(1.into()));
+    assert!(legal_block(&s, &c, &block(&[])));
+    assert!(legal_block(&s, &c, &block(&[(20, &[10])])));
 }
 
 /// Nacatl War-Pride: "This creature must be blocked by exactly one creature if able."

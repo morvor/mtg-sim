@@ -51,7 +51,7 @@ fn attack_left_and_right() {
 /// (807.4), so the state is that of one active player's combat.
 #[test]
 fn grand_melee() {
-    cr!("807.2a", "807.2b", "807.4", "807.4a", "801.3");
+    cr!("807.2a", "807.2b", "807.4", "801.3");
     let mut s = table(10);
     s.options.attack_left = true;
     for p in &mut s.players {

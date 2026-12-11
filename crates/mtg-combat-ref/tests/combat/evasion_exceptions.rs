@@ -99,7 +99,7 @@ fn aether_web() {
 /// though it had shadow."
 #[test]
 fn heartwood_dryad() {
-    cr!("509.1b", "702.28b", "609.4a");
+    cr!("509.1b", "702.28b", "609.4");
     let mut s = game();
     let dryad = Ability::CanBlockAsThoughHad {
         ability: Box::new(Ability::Shadow),
@@ -204,9 +204,10 @@ fn landwalk_blockable_for_everyone() {
             creature(10, P1, 2, 2).with(swampwalk.clone()),
             creature(11, P1, 2, 2)
                 .with(swampwalk.clone())
-                .with(islandwalk),
+                .with(islandwalk.clone()),
             land(30, P2, &["Swamp", "Island"]),
             creature(20, P2, 1, 3),
+            creature(21, P2, 1, 3).with(islandwalk),
         ],
     );
     // Quagmire: swampwalk only.
@@ -217,11 +218,16 @@ fn landwalk_blockable_for_everyone() {
     });
     let c = combat_after(&s, &attack_p2(&[10, 11]));
     assert!(legal_block(&s, &c, &block(&[(20, &[10])])));
-    // Landwalk abilities don't cancel one another, and the islandwalk still applies.
-    assert!(has_violation(
-        &check_block(&s, &c, &block(&[(20, &[11])])),
-        |v| { matches!(v, Violation::Landwalk { attacker: 11, .. }) }
-    ));
+    // The islandwalk still applies, even to a blocker with islandwalk of its own (702.14d:
+    // landwalk abilities don't cancel one another).
+    for b in [20, 21] {
+        assert!(
+            has_violation(&check_block(&s, &c, &block(&[(b, &[11])])), |v| {
+                matches!(v, Violation::Landwalk { attacker: 11, .. })
+            }),
+            "{b}"
+        );
+    }
     // Staff of the Ages: every landwalk.
     s.effects[0] = Effect::BlockableAsThoughLacking {
         ability: AbilityRef::Name("landwalk".into()),

@@ -186,7 +186,7 @@ const VOCABULARY: &str = r#"{
 
 #[test]
 fn new_vocabulary_parses_and_round_trips() {
-    cr!("508.1d", "509.1c", "508.1h", "615.7", "616.1");
+    cr!("508.1d", "508.1h");
     let state = State::from_json(VOCABULARY).expect("parses");
     let again: State = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
     assert_eq!(again, state);

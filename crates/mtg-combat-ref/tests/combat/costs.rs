@@ -81,6 +81,24 @@ fn hollow_warrior() {
         .push(Ability::AttacksEachCombatIfAble);
     cr!("508.1d");
     assert!(legal_attack(&s, &with(&[])));
+
+    // Blocking: it taps the other creature, unless that one blocks too.
+    s.active_player = P2;
+    add(&mut s, [creature(20, P2, 2, 2)]);
+    let c = combat_after(&s, &attack(&[(20, pl(P1))]));
+    let with = |pairs: &[(ObjectId, &[ObjectId])]| {
+        let mut d = block(pairs);
+        d.resources = vec![res(P1, &[])];
+        d
+    };
+    let alone = check_block(&s, &c, &with(&[(10, &[20])]));
+    assert!(alone.legal, "{:?}", alone.violations);
+    assert_eq!(alone.total, tap);
+    assert!(unpayable(&check_block(
+        &s,
+        &c,
+        &with(&[(10, &[20]), (11, &[20])])
+    )));
 }
 
 /// Leviathan: "This creature can't attack unless you sacrifice two Islands." Exalted Dragon:
@@ -178,6 +196,12 @@ fn norns_annex() {
     assert!(unpayable(&check_attack(&s, &d)));
     d.attackers.pop();
     assert!(legal_attack(&s, &d));
+    // At 2 life it can still be paid; at 1 life it can't.
+    s.player_mut(P1).unwrap().life = 2;
+    assert!(legal_attack(&s, &d));
+    s.player_mut(P1).unwrap().life = 1;
+    assert!(unpayable(&check_attack(&s, &d)));
+    assert!(legal_attack(&s, &attack(&[])));
 }
 
 /// Sivitri, Dragon Master: "creatures can't attack you or planeswalkers you control unless
@@ -324,6 +348,31 @@ fn hipparion() {
     assert_eq!(paid.total_cost, 1);
     assert_eq!(paid.costs[0].part, CostPart::OwnAgainst(0, 10));
     assert_eq!(block_cost(&s, 20), 0);
+
+    // A cost for each such attacker it blocks: able to block two, paying to block one Lure
+    // creature doesn't oblige paying to block the other as well.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3).with(Ability::AllAbleMustBlock),
+            creature(11, P1, 4, 4).with(Ability::AllAbleMustBlock),
+            creature(20, P2, 1, 3)
+                .with(Ability::CanBlockAdditional(1))
+                .with(Ability::BlockCostAgainst {
+                    attackers: Filter::PowerAtLeast(3),
+                    cost: Cost::generic(1),
+                }),
+        ],
+    );
+    let c = combat_after(&s, &attack_p2(&[10, 11]));
+    assert!(legal_block(&s, &c, &block(&[])));
+    let one = check_block(&s, &c, &block(&[(20, &[10])]));
+    assert!(one.legal, "{:?}", one.violations);
+    assert_eq!((one.obeyed, one.max_obeyable, one.total_cost), (1, 1, 1));
+    let both = check_block(&s, &c, &block(&[(20, &[10, 11])]));
+    assert!(both.legal, "{:?}", both.violations);
+    assert_eq!(both.total_cost, 2);
 }
 
 /// Awesome Presence: "Enchanted creature can't be blocked unless defending player pays {3}
@@ -368,6 +417,35 @@ fn awesome_presence() {
             max_payable: 2
         }
     )));
+
+    // Two-Headed Giant: both defending players' creatures may block it (805.10d), and each
+    // blocking creature is paid for once, by its controller.
+    cr!("805.10d");
+    let mut s = game();
+    s.players = vec![player(P1), player(P2), player(P3), player(P4)];
+    for (i, t) in [1, 1, 2, 2].into_iter().enumerate() {
+        s.players[i].team = Some(t);
+    }
+    s.options.shared_team_turns = true;
+    add(
+        &mut s,
+        [
+            creature(10, P1, 4, 4).with(Ability::BlockersPay(Cost::generic(3))),
+            creature(30, P3, 2, 2),
+            creature(31, P4, 2, 2),
+        ],
+    );
+    let c = combat_after(&s, &attack(&[(10, pl(P3))]));
+    let team = check_block(&s, &c, &block(&[(30, &[10]), (31, &[10])]));
+    assert!(team.legal, "{:?}", team.violations);
+    assert_eq!(team.total_cost, 6);
+    assert_eq!(
+        team.costs
+            .iter()
+            .map(|c| (c.creature, c.player))
+            .collect::<Vec<_>>(),
+        vec![(30, P3), (31, P4)]
+    );
 }
 
 /// Heat Wave: "Nonblue creatures can't block creatures you control unless their controller
@@ -387,6 +465,9 @@ fn heat_wave() {
             creature(21, P2, 2, 2).color(Color::Blue),
         ],
     );
+    // "Blue creatures can't block creatures you control" (every attacker is player 1's).
+    s.effects
+        .push(Effect::CantBlock(Filter::Color(Color::Blue)));
     s.effects.push(Effect::BlockCost {
         amount: Cost::life(1),
         blockers: Filter::Not(Box::new(Filter::Color(Color::Blue))),
@@ -394,8 +475,13 @@ fn heat_wave() {
     });
     let c = combat_after(&s, &attack_p2(&[10, 11]));
     // One payment per blocking creature, however many it blocks.
-    let chk = check_block(&s, &c, &block(&[(20, &[10, 11]), (21, &[10])]));
+    let chk = check_block(&s, &c, &block(&[(20, &[10, 11])]));
+    assert!(chk.legal, "{:?}", chk.violations);
     assert_eq!(chk.total, Cost::life(1));
+    assert!(has_violation(
+        &check_block(&s, &c, &block(&[(21, &[10])])),
+        |v| matches!(v, Violation::CantBlockByEffect { creature: 21, .. })
+    ));
     s.player_mut(P2).unwrap().life = 0;
     let mut d = block(&[(20, &[10])]);
     d.resources = vec![res(P2, &[])];
