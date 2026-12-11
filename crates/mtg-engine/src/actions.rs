@@ -1887,20 +1887,26 @@ impl Game {
             return 0;
         }
         let mut placed = 0;
-        for e in self.replace(ReplEvent::AddCounters {
+        // (The replacement log: a batch of its own, so that the game afterwards is logged.)
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::AddCounters {
             target,
             kind: kind.into(),
             n,
             source: how.source,
             by: how.by,
             origin: how.origin,
-        }) {
+        });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             if let ReplEvent::AddCounters { n, .. } = &e {
                 placed += *n;
             }
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         placed
     }
 
@@ -2037,13 +2043,19 @@ impl Game {
             return 0;
         }
         let before = self.player(p).life;
-        for e in self.replace(ReplEvent::GainLife {
+        // (The replacement log: a batch of its own, so that the game afterwards is logged.)
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::GainLife {
             player: p,
             amount: n,
-        }) {
+        });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         (i64::from(self.player(p).life) - i64::from(before)).clamp(0, i64::from(u32::MAX)) as u32
     }
 
@@ -2071,14 +2083,20 @@ impl Game {
             return 0;
         }
         let before = self.player(p).life;
-        for e in self.replace(ReplEvent::LoseLife {
+        // (The replacement log: a batch of its own, so that the game afterwards is logged.)
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::LoseLife {
             player: p,
             amount: n,
             from_damage: false,
-        }) {
+        });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         (i64::from(before) - i64::from(self.player(p).life)).clamp(0, i64::from(u32::MAX)) as u32
     }
 

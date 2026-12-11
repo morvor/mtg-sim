@@ -296,6 +296,21 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             )
         }
         ReplacementEvent::Dies(f) => (Pattern::dies(filter(f, cx, false)?), is_source(f)),
+        // "If a player would discard this card" (madness, CR 702.35a): a card put from a
+        // hand into a graveyard by a discard, wherever it would go.
+        ReplacementEvent::Discard(p, f) => (
+            Pattern::ZoneChange {
+                object: filter(f, cx, false)?,
+                from: vec![Zone::Hand],
+                to: vec![],
+                causes: vec![mtg_replace_ref::Cause::Discard],
+                by: match p {
+                    PlayerFilter::Any => None,
+                    p => Some(player_filter(p)?),
+                },
+            },
+            is_source(f),
+        ),
         ReplacementEvent::Draw(p) => (
             Pattern::Draw {
                 player: player_filter(p)?,
@@ -701,11 +716,13 @@ pub fn action(
         // "... instead. Return it at the beginning of the next end step." / "When you do,
         // ...": what follows is a delayed or reflexive triggered ability (CR 603.7, 603.12),
         // which happens after the event; the event's replacement is the action.
+        // (Madness's "When this card is exiled this way, its owner may cast it", CR 702.35a,
+        // our engine's custom effect: a triggered ability's.)
         ReplacementAction::Then(inner, e)
             if matches!(
                 e.as_ref(),
                 AEffect::DelayedTrigger { .. } | AEffect::Reflexive { .. } | AEffect::AtNext { .. }
-            ) =>
+            ) || matches!(e.as_ref(), AEffect::Custom(c) if c.starts_with("madness_exiled")) =>
         {
             return action(inner, pat, from, cx)
         }

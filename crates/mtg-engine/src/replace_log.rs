@@ -178,18 +178,27 @@ fn enter_amount(
 }
 
 /// Whether the condition of an "as this enters, if [condition], [do something]" definition
-/// holds for `source` (`None`: another action), evaluated as the pipeline's instruction
-/// would be, in the game as it is (the permanent not yet on the battlefield).
+/// of the entering object holds (`None`: another action), evaluated in the context the
+/// pipeline runs the instruction in (`Game::replace`'s `AsEnters`: the entering object as
+/// its source, the spell's X), in the game as it is (the permanent not yet on the
+/// battlefield).
 fn enter_if_holds(
     g: &Game,
     d: &crate::ability::ReplacementDef,
-    source: ObjectId,
     controller: PlayerId,
+    ev: &ReplEvent,
 ) -> Option<bool> {
+    let ReplEvent::Move(m) = ev else {
+        return None;
+    };
     match &d.action {
         crate::ability::ReplacementAction::AsEnters(e) => match e.as_ref() {
             crate::ability::Effect::If { cond, .. } => {
-                let ctx = crate::eval::Ctx::new(Some(source), controller);
+                let mut ctx =
+                    crate::eval::Ctx::new(Some(m.obj), m.etb.controller.unwrap_or(controller));
+                ctx.cast = m.etb.cast.clone();
+                ctx.x = m.etb.cast.as_ref().and_then(|ci| ci.x).unwrap_or(0);
+                ctx.entering = Some(crate::eval::EntryMods::default());
                 Some(g.eval_cond(cond, &ctx))
             }
             _ => None,
@@ -807,7 +816,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             }
             for (r, d) in o.repls.iter_mut().zip(&defs) {
                 r.amount = enter_amount(g, d, id, ctl, ev);
-                r.cond = enter_if_holds(g, d, id, ctl);
+                r.cond = enter_if_holds(g, d, ctl, ev);
             }
             Some(o)
         }

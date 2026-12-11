@@ -5,7 +5,10 @@ Compares `mtg-engine`'s replacement and prevention pipeline (CR 614–616: `repl
 rules alone (its README has its model and its readings). Items: nversion-replacement-2
 (report: `docs/agents/reports/nversion-replacement-2.md`), nversion-replacement-3
 (`docs/agents/reports/nversion-replacement-3.md`: translation by shape, destructions,
-copies, the corpus-biased random decks).
+copies, the corpus-biased random decks), nversion-replacement-4
+(`docs/agents/reports/nversion-replacement-4.md`: conditions, entering costs, copy
+exceptions, token copies, "can't" effects by kind, life and counters with the game
+afterwards).
 
 ## How it works
 
@@ -42,6 +45,33 @@ copies, the corpus-biased random decks).
    (`ast::restriction`: life, losing and winning, entering, sacrifice; "damage can't be
    prevented" is the damage event's own), and so are the effects shield and finality
    counters create (CR 122.1c, 122.1h) and Ashiok's custom effect on paying life.
+   "Can't" effects about nothing the reference's events are (attacking, blocking,
+   casting, activating, targeting, untapping, countering, playing lands: by the
+   restriction's kind, `translate::NOT_ABOUT_EVENTS`) are left out, and so are "can't
+   cause you to sacrifice" (Sigarda, Host of Herons: ours applies it before any event is
+   proposed) when none of the group's effects makes a player sacrifice, and "can't enter
+   the battlefield" (Grafdigger's Cage, CR 614.17d) when nothing in the group enters from
+   the zones it names (nversion-replacement-4).
+   Also added by nversion-replacement-4: a static ability with a condition ("as long as
+   ...") is translated, as an effect without one, when it was logged as each of the
+   group's events was proposed (our engine's statics are those whose condition holds) and
+   none of them was replaced with instructions; an entering permanent's "as this enters,
+   if [condition], ..." (kicker, escape, "unless you control ...") is given to the
+   reference as the branch our log says the condition takes (`ReplSnap::cond`: the
+   reference has no language for those conditions, so they're ours, not compared); "As ~
+   enters, you may pay N life. If you don't, it enters tapped" is the reference's
+   `EnterOptionalCost`; abilities a permanent gets as it enters ("and with trample") are
+   left out (nothing the reference's events show); "choose odd or even", a card name or a
+   number are choices (the last two as one placeholder: our engine asks them as decisions
+   the replay doesn't match, and what's chosen changes nothing the events show); "you gain
+   that much life plus N"; "sacrifice a [permanent]" instructions; a permanent's own "as
+   this enters" effect our ability language marks as a self-replacement (to apply it
+   first) is translated as the static ability it is; "enter as a copy ..., except
+   [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
+   supertypes, keywords and abilities added change nothing the events show; other
+   exceptions aren't translated); a token copy of a permanent that enters after the event
+   creating it has the copied permanent's "this permanent ..." effects (CR 614.12, 707.2);
+   madness (CR 702.35a: a discard of the card is exiled instead).
    `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
@@ -52,6 +82,9 @@ copies, the corpus-biased random decks).
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and
    the zone change's ("dies", Rest in Peace) together with the reference's one zone
    change, and the game afterwards.
+   A life gain, a life loss and counters put outside any batch are logged as batches of
+   their own (`Game::gain_life`, `lose_life`, `add_counters`), with the game afterwards
+   (nversion-replacement-4).
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
@@ -94,7 +127,10 @@ copies, the corpus-biased random decks).
    an empty library counts as "the first one they draw") never shows as a disagreement
    (register `first-draw-in-draw-step-is-a-card-drawn`); damage marked, counters removed,
    tapping and life paid are compared through the game afterwards, which only a batch has
-   (single events outside one have no game afterwards logged); a prevention effect that
+   (since nversion-replacement-4 a life gain, a life loss and counters put outside any
+   batch are batches of their own, so they have one too; a draw doesn't: the
+   instructions a replacement leaves for after several draws run after all of them,
+   CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
    object, which the reference can't relate to the permanent.
 
