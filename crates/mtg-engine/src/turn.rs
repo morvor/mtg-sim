@@ -544,8 +544,12 @@ impl Game {
         self.take_action(p, action);
     }
 
-    /// Performs a priority action for player `p` (used by the loop and by tests).
+    /// Performs a priority action for player `p` (used by the loop and by tests). A player
+    /// not in the game takes none.
     pub fn take_action(&mut self, p: PlayerId, action: Action) {
+        if p.idx() >= self.players.len() {
+            return;
+        }
         match action {
             Action::Pass => self.pass_priority(p),
             Action::Concede => {
@@ -582,8 +586,11 @@ impl Game {
         }
     }
 
-    /// Player `p` passes priority (CR 117.3d).
+    /// Player `p` passes priority (CR 117.3d). A player not in the game doesn't.
     pub fn pass_priority(&mut self, p: PlayerId) {
+        if p.idx() >= self.players.len() {
+            return;
+        }
         self.turn.illegal_attempts = 0;
         self.turn.passes += 1;
         // CR 807.5a: in Grand Melee, only the players who get priority for this stack.

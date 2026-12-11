@@ -63,6 +63,18 @@ pub struct GameSetup {
     /// and then, if `then_random`, carries on with its seeded generator, otherwise answers
     /// with the engine's defaults.
     pub choice_bytes: Option<(Arc<[u8]>, bool)>,
+    /// The game's configuration apart from its seed, starting player, limits and the
+    /// players' generators (which [`build`] sets): the variant and its options (a
+    /// multiplayer or Commander game, CR 806, 903). The default is a two-player game.
+    pub config: GameConfig,
+    /// The commanders of each deck, by identity (CR 903.3): names of cards in that deck,
+    /// designated before the game starts. Empty: none.
+    pub commanders: Vec<Vec<String>>,
+    /// Each deck's starting board, by identity: permanents its player owns and controls on
+    /// the battlefield before the game starts (as `TestGame::battlefield` puts them: not
+    /// summoning sick, no abilities triggering), so that games reach interactions without
+    /// having to cast into them. Empty: none.
+    pub boards: Vec<Vec<Arc<CardDef>>>,
 }
 
 impl GameSetup {
@@ -75,6 +87,9 @@ impl GameSetup {
             illegal_rate: 0.05,
             invalid_rate: 0.0,
             choice_bytes: None,
+            config: GameConfig::default(),
+            commanders: vec![],
+            boards: vec![],
         }
     }
 
@@ -132,7 +147,7 @@ pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
                 .map(|i| agent_seed(setup.seed ^ 0x5eed, *i as usize + 1))
                 .collect(),
         ),
-        ..Default::default()
+        ..setup.config.clone()
     };
     let decks: Vec<Vec<Arc<CardDef>>> = identity
         .iter()
@@ -166,7 +181,22 @@ pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
                 as Box<dyn crate::decision::Agent>
         })
         .collect();
-    let game = Game::new(config, decks, boxed);
+    let mut game = Game::new(config, decks, boxed);
+    // Commanders and starting boards, deck by deck from deck 0 (the starting player's),
+    // so that a rotated game gives each deck's objects the same timestamps in the same
+    // order.
+    for i in 0..n {
+        let Some(seat) = identity.iter().position(|d| *d as usize == i) else {
+            continue;
+        };
+        let p = PlayerId(seat as u8);
+        for name in setup.commanders.get(i).into_iter().flatten() {
+            game.designate_commander(p, name);
+        }
+        for def in setup.boards.get(i).into_iter().flatten() {
+            crate::testing::place_card(&mut game, p, def.clone(), crate::object::Zone::Battlefield);
+        }
+    }
     {
         let mut r = recorder.lock().unwrap();
         r.canon = Canon::new(&game, identity);

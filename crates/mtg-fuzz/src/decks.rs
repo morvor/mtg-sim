@@ -76,3 +76,173 @@ pub fn deck(input: &mut Input) -> Vec<Arc<CardDef>> {
     }
     deck
 }
+
+/// The cards of `data/rare-cards.txt` still in [`pool`]: verified cards with an ability
+/// using an AST node at most 5 verified cards use (see `examples/rare_cards.rs`), which
+/// random decks seldom draw. The rare-mechanics decks of the game target's second format draw
+/// from these.
+pub fn rare_pool() -> &'static [(String, u8)] {
+    static RARE: OnceLock<Vec<(String, u8)>> = OnceLock::new();
+    RARE.get_or_init(|| {
+        let names: std::collections::HashSet<&str> = include_str!("../data/rare-cards.txt")
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
+        pool()
+            .iter()
+            .filter(|(n, _)| names.contains(n.as_str()))
+            .cloned()
+            .collect()
+    })
+}
+
+/// The cards of [`pool`] that can be a commander (CR 903.3; with the Brawl option,
+/// CR 903.12b), with a color identity of at least one color (their decks' basic lands
+/// are of those colors).
+pub fn commander_pool(brawl: bool) -> &'static [(String, u8)] {
+    static POOLS: [OnceLock<Vec<(String, u8)>>; 2] = [OnceLock::new(), OnceLock::new()];
+    POOLS[brawl as usize].get_or_init(|| {
+        let db = CardDb::global();
+        pool()
+            .iter()
+            .filter(|(n, mask)| {
+                *mask != 0
+                    && db
+                        .get(n)
+                        .is_some_and(|d| mtg_engine::kw::partner::can_be_commander(&d, brawl))
+            })
+            .cloned()
+            .collect()
+    })
+}
+
+/// What a deck of the second format is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeckKind {
+    /// Draw the cards from [`rare_pool`] (falling back on [`pool`] for colors it has none
+    /// of).
+    pub rare: bool,
+    /// A Commander deck (`Some(brawl)`): a commander first, whose color identity the rest
+    /// of the deck keeps to.
+    pub commander: Option<bool>,
+}
+
+/// A deck of the second format and what [`board`] draws from.
+pub struct Deck {
+    pub cards: Vec<Arc<CardDef>>,
+    pub commander: Option<String>,
+    /// The deck's colors as a WUBRG mask.
+    pub mask: u8,
+    /// The deck's candidate cards (verified, within its colors).
+    pub candidates: Vec<&'static str>,
+}
+
+/// A deck of the second format read from `input`: for a Commander deck, two bytes for
+/// the commander (an index into [`commander_pool`]), whose color identity is the deck's;
+/// otherwise a byte for its colors as in [`deck`]. Then as [`deck`]: a byte for the
+/// number of distinct cards (3 to 7), two bytes per card (an index into the cards of
+/// those colors or colorless, from [`rare_pool`] for a rare-mechanics deck), three copies
+/// of each, and 12 basic lands of its colors; a Commander deck also holds its commander.
+pub fn deck_of(input: &mut Input, kind: DeckKind) -> Deck {
+    let db = CardDb::global();
+    let mut commander = None;
+    let mask = match kind.commander {
+        Some(brawl) => {
+            let cands = commander_pool(brawl);
+            let k = input.u16() as usize;
+            match cands.get(k % cands.len().max(1)) {
+                Some((name, mask)) => {
+                    commander = Some(name.clone());
+                    *mask
+                }
+                None => 1,
+            }
+        }
+        None => {
+            let c = input.u8() as usize;
+            let mut m = 1u8 << (c % 5);
+            if (c / 5) % 2 == 1 {
+                m |= 1 << ((c / 10) % 5);
+            }
+            m
+        }
+    };
+    let colors: Vec<usize> = (0..5).filter(|c| mask & (1 << c) != 0).collect();
+    let within = |p: &'static [(String, u8)]| -> Vec<&'static str> {
+        p.iter()
+            .filter(|(_, ci)| ci & !mask == 0)
+            .map(|(n, _)| n.as_str())
+            .collect()
+    };
+    let mut candidates = if kind.rare {
+        within(rare_pool())
+    } else {
+        vec![]
+    };
+    if candidates.is_empty() {
+        candidates = within(pool());
+    }
+    let picks = 3 + input.u8() as usize % 5;
+    let mut cards: Vec<Arc<CardDef>> = (0..12)
+        .filter_map(|i| db.get(BASICS[colors[i % colors.len()]]))
+        .collect();
+    if let Some(def) = commander.as_deref().and_then(|n| db.get(n)) {
+        cards.push(def);
+    }
+    for _ in 0..picks {
+        let k = input.u16() as usize;
+        let Some(name) = candidates.get(k % candidates.len().max(1)) else {
+            continue;
+        };
+        if let Some(def) = db.get(name).filter(|d| d.is_fully_supported()) {
+            for _ in 0..3 {
+                cards.push(def.clone());
+            }
+        }
+    }
+    Deck {
+        cards,
+        commander,
+        mask,
+        candidates,
+    }
+}
+
+/// A starting board read from `input` for a deck: a byte for the number of permanents
+/// (up to `max`), then two bytes per permanent, an index into the deck's candidates that
+/// are permanent cards (artifacts, battles, creatures, enchantments, lands,
+/// planeswalkers), or the deck's basic lands when it has none.
+pub fn board(input: &mut Input, deck: &Deck, max: usize) -> Vec<Arc<CardDef>> {
+    if max == 0 {
+        return vec![];
+    }
+    let db = CardDb::global();
+    let n = input.u8() as usize % (max + 1);
+    let permanents: Vec<Arc<CardDef>> = deck
+        .candidates
+        .iter()
+        .filter_map(|name| db.get(name))
+        .filter(|d| d.is_fully_supported() && is_permanent_card(d))
+        .collect();
+    let lands: Vec<Arc<CardDef>> = deck.cards.iter().take(12).cloned().collect();
+    let from = if permanents.is_empty() {
+        &lands
+    } else {
+        &permanents
+    };
+    (0..n)
+        .filter_map(|_| {
+            let k = input.u16() as usize;
+            from.get(k % from.len().max(1)).cloned()
+        })
+        .collect()
+}
+
+/// Whether a card's front face is a permanent card (CR 110.4).
+fn is_permanent_card(d: &CardDef) -> bool {
+    use mtg_engine::types::CardType::*;
+    let t = &d.front().chars.card_types;
+    [Artifact, Battle, Creature, Enchantment, Land, Planeswalker]
+        .iter()
+        .any(|c| t.contains(*c))
+}
