@@ -8,7 +8,7 @@ text (`data/oracle_cards.jsonl.gz`), without reading the engine, so the two can 
 only for the `cr!`, `cr_example!` and `ruling!` citation macros and to check that each card it
 models still has the Oracle wording it was built from. Like the other `*-ref` crates, its
 citations don't count towards `mtg-tools cr-coverage` (which skips crates whose name ends in
-`-ref`).
+`-ref`) or `rulings-coverage` (which reads only the engine's and the API's tests).
 
 ## Entry points
 
@@ -163,8 +163,8 @@ mana ability activated at most once per mana in the total cost.
   abilities whose cost sacrifices another permanent (Ashnod's Altar) or that are limited to
   once each turn (Kozilek's Translator), mana produced by spells, "mana of the type a land
   could produce", Doubling Cube-style pool changes. A spend restriction is one filter (all
-  of its conditions), so Troyan's and Helga's "... or spells with {X} in their mana costs"
-  isn't expressible; a permanent's characteristics don't say whether its mana cost has {X}.
+  of its conditions), and filters can't ask whether a mana cost has {X}, so Troyan's and
+  Helga's "... or spells with {X} in their mana costs" isn't expressible.
 - Cost increases containing hybrid, Phyrexian or X symbols, or X life (refused with
   `CostError::UnsupportedIncrease`), X defined by text (107.3c, 107.3e–f), Y (107.3p).
 - Copies of spells, split/fused spells' total costs (only their mana values), face-down
