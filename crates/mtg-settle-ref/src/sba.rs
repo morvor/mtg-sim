@@ -41,6 +41,8 @@ struct Plan {
     commanders: Vec<ObjId>,
     schemes: Vec<ObjId>,
     planeswalks: Vec<(PlayerId, ObjId)>,
+    /// Answers to `RegenerationReplacement`: true = the static ability, false = a shield.
+    regen_static: BTreeMap<ObjId, bool>,
 }
 
 impl Plan {
@@ -125,6 +127,7 @@ fn find(state: &State, policy: &mut dyn Policy, decisions: &mut Vec<DecisionReco
         choose_roles(state, p, &mut plan, policy, decisions);
         choose_protectors(state, p, &mut plan, policy, decisions);
         choose_commanders(state, p, &mut plan, policy, decisions);
+        choose_regeneration(state, p, &mut plan, policy, decisions);
     }
     choose_sectors(state, &mut plan, policy, decisions);
     plan
@@ -778,6 +781,70 @@ fn choose_commanders(
 }
 
 // ---------------------------------------------------------------------------------------
+// Regeneration (701.19)
+
+/// The source of a functioning "if [this] would be destroyed, regenerate it" static ability
+/// that applies to `o` (CR 701.19b).
+pub fn static_regeneration(state: &State, o: &Object) -> Option<ObjId> {
+    if !on_battlefield(o) {
+        return None;
+    }
+    active_statics(state)
+        .into_iter()
+        .find_map(|(src, s)| match &s.effect {
+            StaticEffect::Regenerate { affects }
+                if filter_matches(state, affects, o, src.controller, src.id) =>
+            {
+                Some(src.id)
+            }
+            _ => None,
+        })
+}
+
+/// A removal replaced by regeneration: every rule moving it is a destruction (704.5g/h;
+/// reading 17) and it can be regenerated (701.19c).
+fn regenerable(state: &State, id: ObjId, removal: &Removal) -> bool {
+    removal.rules.iter().all(|r| DESTROY_RULES.contains(r))
+        && obj(state, id)
+            .map(|o| !o.cant_be_regenerated)
+            .unwrap_or(false)
+}
+
+/// CR 616.1: a permanent of `player`'s that would be destroyed, with both a static
+/// regeneration ability and a regeneration shield applying: they choose which.
+fn choose_regeneration(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    let both: Vec<ObjId> = plan
+        .removals
+        .iter()
+        .filter(|(id, r)| regenerable(state, **id, r))
+        .filter_map(|(id, _)| obj(state, *id))
+        .filter(|o| {
+            o.controller == player
+                && o.regeneration_shields > 0
+                && static_regeneration(state, o).is_some()
+        })
+        .map(|o| o.id)
+        .collect();
+    for id in both {
+        let yes = matches!(
+            ask(
+                policy,
+                decisions,
+                Decision::RegenerationReplacement { player, object: id },
+            ),
+            Answer::Yes { yes: true }
+        );
+        plan.regen_static.insert(id, yes);
+    }
+}
+
+// ---------------------------------------------------------------------------------------
 // Performing
 
 /// Move object `id` to `to` as a new object (CR 400.7). Returns the event.
@@ -942,11 +1009,18 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
     // is replaced by regeneration unless another rule also puts it into the graveyard
     // (704.7: one shield replaces every destruction of it at once).
     for (id, removal) in &plan.removals {
-        let only_destroy = removal.rules.iter().all(|r| DESTROY_RULES.contains(r));
-        if only_destroy {
+        if regenerable(&before, *id, removal) {
+            // The static ability (701.19b) is evaluated as things were before the check
+            // (its source may be leaving at the same time); with a shield too, as chosen.
+            let by_static = obj(&before, *id).and_then(|o| static_regeneration(&before, o));
             if let Some(o) = obj_mut(state, *id) {
-                if o.regeneration_shields > 0 && !o.cant_be_regenerated {
-                    o.regeneration_shields -= 1;
+                let use_static = by_static.is_some()
+                    && (o.regeneration_shields == 0
+                        || plan.regen_static.get(id).copied().unwrap_or(true));
+                if use_static || o.regeneration_shields > 0 {
+                    if !use_static {
+                        o.regeneration_shields -= 1;
+                    }
                     o.damage = 0;
                     o.deathtouch_damage = false;
                     o.tapped = true;
@@ -954,7 +1028,10 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
                     push(
                         &mut out,
                         &removal.rules.join("+"),
-                        Event::Regenerated { object: *id },
+                        Event::Regenerated {
+                            object: *id,
+                            by_static: by_static.filter(|_| use_static),
+                        },
                     );
                     continue;
                 }

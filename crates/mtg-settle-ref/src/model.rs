@@ -476,6 +476,10 @@ pub enum StaticEffect {
         shuffle_into_library: bool,
         life_becomes: Option<i64>,
     },
+    /// "If [affects] would be destroyed, regenerate it" (Clergy of the Holy Nimbus, Mossbridge
+    /// Troll: `affects` is "this"): a replacement effect that regenerates it each time it
+    /// would be destroyed (CR 701.19b), unless it can't be regenerated (701.19c).
+    Regenerate { affects: Filter },
     /// "If a creature dying causes a triggered ability of a permanent you control to trigger,
     /// that ability triggers an additional time" (Teysa Karlov, CR 603.2d).
     DyingTriggersAdditionalTime,
@@ -753,8 +757,13 @@ pub enum Event {
         sacrificed: bool,
         lki: Box<Object>,
     },
-    /// A permanent was destroyed but regenerated instead (CR 701.19a).
-    Regenerated { object: ObjId },
+    /// A permanent was destroyed but regenerated instead: by a regeneration shield
+    /// (CR 701.19a), or by the static ability of `by_static` (701.19b), which isn't used up.
+    Regenerated {
+        object: ObjId,
+        #[serde(default)]
+        by_static: Option<ObjId>,
+    },
     /// A token or copy ceased to exist (CR 704.5d, 704.5e).
     CeasedToExist { object: ObjId },
     /// An object left the game with its owner (CR 800.4a). For a phased-in permanent this is

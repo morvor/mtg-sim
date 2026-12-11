@@ -36,6 +36,10 @@ pub enum Decision {
     Sector { player: PlayerId, object: ObjId },
     /// CR 704.6d: `player` may put commander `object` into the command zone.
     CommanderToCommandZone { player: PlayerId, object: ObjId },
+    /// CR 616.1, 701.19: `object`, which `player` controls, would be destroyed and both a
+    /// static "regenerate it" ability (701.19b) and a regeneration shield (701.19a) could
+    /// replace that; `yes` applies the static ability (the shield stays), `no` uses a shield.
+    RegenerationReplacement { player: PlayerId, object: ObjId },
     /// CR 603.3b: `player` puts `triggers` on the stack in an order of their choice.
     /// `part` is 1 or 2 (abilities that trigger on another ability triggering). With shared
     /// team turns (CR 805.7) `player` is the first player in APNAP order of a team, and
@@ -55,6 +59,7 @@ impl Decision {
             | Decision::Protector { player, .. }
             | Decision::Sector { player, .. }
             | Decision::CommanderToCommandZone { player, .. }
+            | Decision::RegenerationReplacement { player, .. }
             | Decision::TriggerOrder { player, .. } => *player,
         }
     }
@@ -69,7 +74,9 @@ impl Decision {
             Decision::Sector { .. } => Answer::Sector {
                 sector: Sector::Alpha,
             },
-            Decision::CommanderToCommandZone { .. } => Answer::Yes { yes: true },
+            Decision::CommanderToCommandZone { .. } | Decision::RegenerationReplacement { .. } => {
+                Answer::Yes { yes: true }
+            }
             Decision::TriggerOrder { triggers, .. } => Answer::Order {
                 order: (0..triggers.len()).collect(),
             },
@@ -83,6 +90,7 @@ impl Decision {
             (Decision::Protector { options, .. }, Answer::Player { id }) => options.contains(id),
             (Decision::Sector { .. }, Answer::Sector { .. }) => true,
             (Decision::CommanderToCommandZone { .. }, Answer::Yes { .. }) => true,
+            (Decision::RegenerationReplacement { .. }, Answer::Yes { .. }) => true,
             (Decision::TriggerOrder { triggers, .. }, Answer::Order { order }) => {
                 let mut sorted = order.clone();
                 sorted.sort_unstable();
