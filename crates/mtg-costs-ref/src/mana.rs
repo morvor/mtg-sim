@@ -127,7 +127,9 @@ impl ManaCost {
                 return Err(ParseError(format!("unclosed symbol in {s:?}")));
             };
             let body = &stripped[..end];
-            symbols.push(parse_symbol(body).ok_or_else(|| ParseError(format!("bad symbol {{{body}}}")))?);
+            symbols.push(
+                parse_symbol(body).ok_or_else(|| ParseError(format!("bad symbol {{{body}}}")))?,
+            );
             rest = &stripped[end + 1..];
         }
         Ok(ManaCost { symbols })
@@ -308,9 +310,9 @@ pub fn mana_value(of: &ManaValueOf<'_>) -> u64 {
         },
         ManaValueOf::NonmodalBackFace { front } => front.map_or(0, |c| c.mana_value(0)),
         ManaValueOf::CopyOfNonmodalBackFace | ManaValueOf::CopyOfMelded => 0,
-        ManaValueOf::Melded { fronts } => fronts
-            .iter()
-            .fold(0u64, |a, c| a.saturating_add(c.map_or(0, |c| c.mana_value(0)))),
+        ManaValueOf::Melded { fronts } => fronts.iter().fold(0u64, |a, c| {
+            a.saturating_add(c.map_or(0, |c| c.mana_value(0)))
+        }),
         ManaValueOf::SplitCombined { halves } => halves
             .iter()
             .fold(0u64, |a, c| a.saturating_add(c.mana_value(0))),

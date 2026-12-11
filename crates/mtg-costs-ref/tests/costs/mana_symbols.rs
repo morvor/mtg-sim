@@ -44,32 +44,74 @@ fn mana_value_examples_of_202_3() {
 #[test]
 fn mana_value_of_objects_202_3a_to_d() {
     cr!("202.3a", "202.3b", "202.3c", "202.3d");
-    cr_example!("202.3b", "Huntmaster of the Fells is a nonmodal double-faced card");
-    cr_example!("202.3b", "A Clone enters the battlefield as a copy of Ravager of the Fells");
+    cr_example!(
+        "202.3b",
+        "Huntmaster of the Fells is a nonmodal double-faced card"
+    );
+    cr_example!(
+        "202.3b",
+        "A Clone enters the battlefield as a copy of Ravager of the Fells"
+    );
     cr_example!("202.3b", "Insectile Aberration is the back face");
     let huntmaster = mc("{2}{R}{G}");
-    assert_eq!(mana_value(&ManaValueOf::Object { cost: Some(&huntmaster), x_on_stack: None }), 4);
+    assert_eq!(
+        mana_value(&ManaValueOf::Object {
+            cost: Some(&huntmaster),
+            x_on_stack: None
+        }),
+        4
+    );
     // Transformed to Ravager of the Fells: still 4.
-    assert_eq!(mana_value(&ManaValueOf::NonmodalBackFace { front: Some(&huntmaster) }), 4);
+    assert_eq!(
+        mana_value(&ManaValueOf::NonmodalBackFace {
+            front: Some(&huntmaster)
+        }),
+        4
+    );
     // A Clone (or Insectile Aberration) copying Ravager: 0.
     assert_eq!(mana_value(&ManaValueOf::CopyOfNonmodalBackFace), 0);
     // No mana cost: 0.
-    assert_eq!(mana_value(&ManaValueOf::Object { cost: None, x_on_stack: None }), 0);
+    assert_eq!(
+        mana_value(&ManaValueOf::Object {
+            cost: None,
+            x_on_stack: None
+        }),
+        0
+    );
     // A melded permanent: the sum of its fronts; a copy of it: 0.
     let (a, b) = (mc("{2}{W}{W}"), mc("{3}{W}"));
-    assert_eq!(mana_value(&ManaValueOf::Melded { fronts: vec![Some(&a), Some(&b)] }), 8);
+    assert_eq!(
+        mana_value(&ManaValueOf::Melded {
+            fronts: vec![Some(&a), Some(&b)]
+        }),
+        8
+    );
     assert_eq!(mana_value(&ManaValueOf::CopyOfMelded), 0);
     // A split card: combined off the stack (and fused), one half on the stack.
     let (fire, ice) = (mc("{1}{R}"), mc("{1}{U}"));
-    assert_eq!(mana_value(&ManaValueOf::SplitCombined { halves: vec![&fire, &ice] }), 4);
-    assert_eq!(mana_value(&ManaValueOf::SplitHalfOnStack { half: &ice, x: 0 }), 2);
+    assert_eq!(
+        mana_value(&ManaValueOf::SplitCombined {
+            halves: vec![&fire, &ice]
+        }),
+        4
+    );
+    assert_eq!(
+        mana_value(&ManaValueOf::SplitHalfOnStack { half: &ice, x: 0 }),
+        2
+    );
 }
 
 #[test]
 fn x_counts_on_the_stack_only() {
     cr!("202.3e", "107.3a", "107.3g");
-    ruling!("Void Winnower", "use the value chosen for X to determine if the spell's mana value is even");
-    ruling!("Void Winnower", "For creatures on the battlefield with {X} in their mana costs, the value for X is 0");
+    ruling!(
+        "Void Winnower",
+        "use the value chosen for X to determine if the spell's mana value is even"
+    );
+    ruling!(
+        "Void Winnower",
+        "For creatures on the battlefield with {X} in their mana costs, the value for X is 0"
+    );
     // Endless One ({X}) cast with X = 5 has mana value 5 on the stack; off the stack, 0.
     let mut g = Game::two_player();
     let endless = card(1, "Endless One", "{X}", &[CardType::Creature]);
@@ -79,7 +121,10 @@ fn x_counts_on_the_stack_only() {
     assert_eq!(mc("{X}").mana_value(0), 0);
     // Mistcutter Hydra ({X}{G}) on the battlefield: mana value 1.
     let mut hydra = creature(2, P0, "Mistcutter Hydra", &[Color::G], 0);
-    hydra.mana_value = mana_value(&ManaValueOf::Object { cost: Some(&mc("{X}{G}")), x_on_stack: None });
+    hydra.mana_value = mana_value(&ManaValueOf::Object {
+        cost: Some(&mc("{X}{G}")),
+        x_on_stack: None,
+    });
     assert_eq!(hydra.mana_value, 1);
     g.add_permanent(hydra);
 }
@@ -100,7 +145,10 @@ fn colors_of_mana_costs_202_2() {
 /// announced (CR 601.2b) and only that can then be paid.
 #[test]
 fn hybrid_example_of_107_4e() {
-    cr_example!("107.4e", "{G/W}{G/W} can be paid by spending {G}{G}, {G}{W}, or {W}{W}");
+    cr_example!(
+        "107.4e",
+        "{G/W}{G/W} can be paid by spending {G}{G}, {G}{W}, or {W}{W}"
+    );
     cr!("601.2b", "118.13a");
     let g = Game::two_player();
     let c = card(1, "Hybrid", "{G/W}{G/W}", &[CardType::Sorcery]);
@@ -108,9 +156,18 @@ fn hybrid_example_of_107_4e() {
         hybrid: vec![HybridHalf::Color(a), HybridHalf::Color(b)],
         ..ann()
     };
-    assert_eq!(mana_str(&g, &c, Zone::Hand, &gw(Color::G, Color::G)), "{G}{G}");
-    assert_eq!(mana_str(&g, &c, Zone::Hand, &gw(Color::G, Color::W)), "{W}{G}");
-    assert_eq!(mana_str(&g, &c, Zone::Hand, &gw(Color::W, Color::W)), "{W}{W}");
+    assert_eq!(
+        mana_str(&g, &c, Zone::Hand, &gw(Color::G, Color::G)),
+        "{G}{G}"
+    );
+    assert_eq!(
+        mana_str(&g, &c, Zone::Hand, &gw(Color::G, Color::W)),
+        "{W}{G}"
+    );
+    assert_eq!(
+        mana_str(&g, &c, Zone::Hand, &gw(Color::W, Color::W)),
+        "{W}{W}"
+    );
     // A half that isn't on the symbol, or a missing announcement, is refused.
     assert!(matches!(
         try_total(&g, &c, Zone::Hand, &gw(Color::U, Color::W)),
@@ -118,7 +175,10 @@ fn hybrid_example_of_107_4e() {
     ));
     assert!(matches!(
         try_total(&g, &c, Zone::Hand, &ann()),
-        Err(CostError::HybridChoices { expected: 2, got: 0 })
+        Err(CostError::HybridChoices {
+            expected: 2,
+            got: 0
+        })
     ));
     // Announced {G}{G}: a pool of {G}{W} can't pay it; announced {G}{W}: it can.
     let mut g2 = g.clone();
@@ -166,7 +226,10 @@ fn phyrexian_example_of_107_4f() {
 fn gitaxian_probe() {
     oracle("Gitaxian Probe", "{U/P}");
     ruling!("Gitaxian Probe", "count each Phyrexian mana symbol as 1");
-    ruling!("Gitaxian Probe", "If you're at 1 life or less, you can't pay 2 life.");
+    ruling!(
+        "Gitaxian Probe",
+        "If you're at 1 life or less, you can't pay 2 life."
+    );
     ruling!("Gitaxian Probe", "you choose how to pay for each Phyrexian mana symbol at the same time you would choose modes or choose a value for X");
     ruling!("Gitaxian Probe", "is each color that appears in that mana cost, regardless of how that cost may have been paid");
     cr!("118.3", "119.4", "202.3g", "202.2d");
@@ -216,13 +279,27 @@ fn kitchen_finks_hybrid() {
 #[test]
 fn spectral_procession_monocolored_hybrid() {
     oracle("Spectral Procession", "{2/W}{2/W}{2/W}");
-    ruling!("Spectral Procession", "Spectral Procession is white even if you spend six blue mana to cast it");
-    ruling!("Spectral Procession", "Spectral Procession has a mana value of 6, even if you spend {W}{W}{W} to cast it");
-    ruling!("Spectral Procession", "you can pay for Spectral Procession by spending {W}{W}{W}, {2}{W}{W}, {4}{W}, or {6}");
+    ruling!(
+        "Spectral Procession",
+        "Spectral Procession is white even if you spend six blue mana to cast it"
+    );
+    ruling!(
+        "Spectral Procession",
+        "Spectral Procession has a mana value of 6, even if you spend {W}{W}{W} to cast it"
+    );
+    ruling!(
+        "Spectral Procession",
+        "you can pay for Spectral Procession by spending {W}{W}{W}, {2}{W}{W}, {4}{W}, or {6}"
+    );
     ruling!("Spectral Procession", "it applies to a monocolored hybrid spell only if you've chosen a method of paying for it that includes generic mana");
     cr!("107.4e", "118.7a", "202.2d", "202.3f", "601.2b");
     let mut g = Game::two_player();
-    let sp = card(1, "Spectral Procession", "{2/W}{2/W}{2/W}", &[CardType::Sorcery]);
+    let sp = card(
+        1,
+        "Spectral Procession",
+        "{2/W}{2/W}{2/W}",
+        &[CardType::Sorcery],
+    );
     let (w, two) = (HybridHalf::Color(Color::W), HybridHalf::Generic(2));
     let halves = |h: [HybridHalf; 3]| Announcement {
         hybrid: h.to_vec(),
@@ -248,7 +325,19 @@ fn spectral_procession_monocolored_hybrid() {
     let six = total(&g, &sp, Zone::Hand, &halves([two, two, two])).total;
     assert!(can_pay(&g, &six).unwrap());
     // A generic reduction (Helm of Awakening) applies only if a generic half was chosen.
-    g.add_permanent(static_perm(50, P1, "Helm of Awakening", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), less(1))));
-    assert_eq!(mana_str(&g, &sp, Zone::Hand, &halves([w, w, w])), "{W}{W}{W}");
-    assert_eq!(mana_str(&g, &sp, Zone::Hand, &halves([two, w, w])), "{1}{W}{W}");
+    g.add_permanent(static_perm(
+        50,
+        P1,
+        "Helm of Awakening",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), less(1)),
+    ));
+    assert_eq!(
+        mana_str(&g, &sp, Zone::Hand, &halves([w, w, w])),
+        "{W}{W}{W}"
+    );
+    assert_eq!(
+        mana_str(&g, &sp, Zone::Hand, &halves([two, w, w])),
+        "{1}{W}{W}"
+    );
 }

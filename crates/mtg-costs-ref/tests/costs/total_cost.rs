@@ -6,28 +6,52 @@ use mtg_costs_ref::*;
 use mtg_data::{cr, cr_example, ruling};
 
 fn thalia() -> Permanent {
-    oracle("Thalia, Guardian of Thraben", "Noncreature spells cost {1} more to cast.");
+    oracle(
+        "Thalia, Guardian of Thraben",
+        "Noncreature spells cost {1} more to cast.",
+    );
     let scope = SpellScope {
         spell: Filter::not_types(&[CardType::Creature]),
         ..SpellScope::default()
     };
-    let mut p = static_perm(60, P1, "Thalia, Guardian of Thraben", &[CardType::Creature], CostEffect::spells(scope, more(1)));
+    let mut p = static_perm(
+        60,
+        P1,
+        "Thalia, Guardian of Thraben",
+        &[CardType::Creature],
+        CostEffect::spells(scope, more(1)),
+    );
     p.colors = vec![Color::W];
     p
 }
 
 fn electromancer(id: u32, owner: PlayerId) -> Permanent {
-    oracle("Goblin Electromancer", "Instant and sorcery spells you cast cost {1} less to cast.");
+    oracle(
+        "Goblin Electromancer",
+        "Instant and sorcery spells you cast cost {1} less to cast.",
+    );
     let scope = SpellScope {
         spell: Filter::types(&[CardType::Instant, CardType::Sorcery]).yours(),
         ..SpellScope::default()
     };
-    static_perm(id, owner, "Goblin Electromancer", &[CardType::Creature], CostEffect::spells(scope, less(1)))
+    static_perm(
+        id,
+        owner,
+        "Goblin Electromancer",
+        &[CardType::Creature],
+        CostEffect::spells(scope, less(1)),
+    )
 }
 
 fn helm(id: u32) -> Permanent {
     oracle("Helm of Awakening", "Spells cost {1} less to cast.");
-    static_perm(id, P1, "Helm of Awakening", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), less(1)))
+    static_perm(
+        id,
+        P1,
+        "Helm of Awakening",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), less(1)),
+    )
 }
 
 fn bolt() -> Card {
@@ -39,24 +63,42 @@ fn bolt() -> Card {
 fn altars_reap_example_of_601_2h() {
     cr_example!("601.2h", "you pay {B}, not {1}{B}");
     cr!("601.2f", "601.2h");
-    oracle("Altar's Reap", "As an additional cost to cast this spell, sacrifice a creature.");
-    oracle("Thunderscape Familiar", "Black spells and green spells you cast cost {1} less to cast.");
+    oracle(
+        "Altar's Reap",
+        "As an additional cost to cast this spell, sacrifice a creature.",
+    );
+    oracle(
+        "Thunderscape Familiar",
+        "Black spells and green spells you cast cost {1} less to cast.",
+    );
     ruling!("Thunderscape Familiar", "If this card is sacrificed to pay part of a spell's cost, the cost reduction still applies.");
-    ruling!("Altar's Reap", "You must sacrifice exactly one creature to cast this spell");
+    ruling!(
+        "Altar's Reap",
+        "You must sacrifice exactly one creature to cast this spell"
+    );
     let mut g = Game::two_player();
     let fam_scope = SpellScope {
         spell: Filter::colors(&[Color::B, Color::G]).yours(),
         ..SpellScope::default()
     };
-    let mut fam = static_perm(20, P0, "Thunderscape Familiar", &[CardType::Creature], CostEffect::spells(fam_scope, less(1)));
+    let mut fam = static_perm(
+        20,
+        P0,
+        "Thunderscape Familiar",
+        &[CardType::Creature],
+        CostEffect::spells(fam_scope, less(1)),
+    );
     fam.colors = vec![Color::R];
     g.add_permanent(fam);
     lands(&mut g, P0, 10, &[ManaType::B]);
     let mut reap = card(1, "Altar's Reap", "{1}{B}", &[CardType::Instant]);
-    reap.additional_costs.push(AddCostDef::mandatory(CostSpec::nothing().with(NonManaCost::Sacrifice {
-        filter: Filter::types(&[CardType::Creature]),
-        count: 1,
-    })));
+    reap.additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Sacrifice {
+                filter: Filter::types(&[CardType::Creature]),
+                count: 1,
+            },
+        )));
     put_in_hand(&mut g, reap);
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(out.total.mana.to_string(), "{B}");
@@ -75,9 +117,18 @@ fn altars_reap_example_of_601_2h() {
 
 #[test]
 fn thunderscape_familiar_reduces_once_and_only_generic() {
-    ruling!("Thunderscape Familiar", "If a spell is both black and green, you pay {1} less, not {2} less.");
-    ruling!("Thunderscape Familiar", "Can never affect the colored part of the cost.");
-    ruling!("Thunderscape Familiar", "This can lower the cost to zero, but not below zero.");
+    ruling!(
+        "Thunderscape Familiar",
+        "If a spell is both black and green, you pay {1} less, not {2} less."
+    );
+    ruling!(
+        "Thunderscape Familiar",
+        "Can never affect the colored part of the cost."
+    );
+    ruling!(
+        "Thunderscape Familiar",
+        "This can lower the cost to zero, but not below zero."
+    );
     ruling!("Thunderscape Familiar", "The effect is cumulative.");
     cr!("118.7a", "601.2f");
     let mut g = Game::two_player();
@@ -85,13 +136,25 @@ fn thunderscape_familiar_reduces_once_and_only_generic() {
         spell: Filter::colors(&[Color::B, Color::G]).yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(20, P0, "Thunderscape Familiar", &[CardType::Creature], CostEffect::spells(fam_scope.clone(), less(1))));
+    g.add_permanent(static_perm(
+        20,
+        P0,
+        "Thunderscape Familiar",
+        &[CardType::Creature],
+        CostEffect::spells(fam_scope.clone(), less(1)),
+    ));
     let bg = card(1, "Golgari Thing", "{2}{B}{G}", &[CardType::Sorcery]);
     assert_eq!(mana_str(&g, &bg, Zone::Hand, &ann()), "{1}{B}{G}");
     let bb = card(2, "Black Thing", "{B}{B}", &[CardType::Sorcery]);
     assert_eq!(mana_str(&g, &bb, Zone::Hand, &ann()), "{B}{B}");
     let one = card(3, "Cheap Thing", "{1}{B}", &[CardType::Sorcery]);
-    g.add_permanent(static_perm(21, P0, "Thunderscape Familiar", &[CardType::Creature], CostEffect::spells(fam_scope, less(1))));
+    g.add_permanent(static_perm(
+        21,
+        P0,
+        "Thunderscape Familiar",
+        &[CardType::Creature],
+        CostEffect::spells(fam_scope, less(1)),
+    ));
     assert_eq!(mana_str(&g, &one, Zone::Hand, &ann()), "{B}");
     assert_eq!(mana_str(&g, &bg, Zone::Hand, &ann()), "{B}{G}");
 }
@@ -101,10 +164,22 @@ fn thunderscape_familiar_reduces_once_and_only_generic() {
 #[test]
 fn increases_before_reductions_thalia_and_electromancer() {
     cr!("601.2f", "118.7a");
-    ruling!("Thalia, Guardian of Thraben", "add any cost increases, then apply any cost reductions");
-    ruling!("Thalia, Guardian of Thraben", "Thalia's ability affects each spell that's not a creature spell, including your own.");
-    ruling!("Goblin Electromancer", "Goblin Electromancer's effect reduces only generic mana in the spell's total cost.");
-    ruling!("Goblin Electromancer", "The mana value of the spell remains unchanged");
+    ruling!(
+        "Thalia, Guardian of Thraben",
+        "add any cost increases, then apply any cost reductions"
+    );
+    ruling!(
+        "Thalia, Guardian of Thraben",
+        "Thalia's ability affects each spell that's not a creature spell, including your own."
+    );
+    ruling!(
+        "Goblin Electromancer",
+        "Goblin Electromancer's effect reduces only generic mana in the spell's total cost."
+    );
+    ruling!(
+        "Goblin Electromancer",
+        "The mana value of the spell remains unchanged"
+    );
     let mut g = Game::two_player();
     g.add_permanent(thalia());
     let b = bolt();
@@ -136,10 +211,19 @@ fn two_electromancers() {
 #[test]
 fn sphere_of_resistance_affects_everyone() {
     oracle("Sphere of Resistance", "Spells cost {1} more to cast.");
-    ruling!("Sphere of Resistance", "It affects all players, including you.");
+    ruling!(
+        "Sphere of Resistance",
+        "It affects all players, including you."
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
-    g.add_permanent(static_perm(60, P0, "Sphere of Resistance", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), more(1))));
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Sphere of Resistance",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), more(1)),
+    ));
     let mine = bolt();
     let mut theirs = bolt();
     theirs.owner = P1;
@@ -148,19 +232,34 @@ fn sphere_of_resistance_affects_everyone() {
 }
 
 fn defense_grid(id: u32, owner: PlayerId) -> Permanent {
-    oracle("Defense Grid", "Each spell costs {3} more to cast except during its controller's turn.");
+    oracle(
+        "Defense Grid",
+        "Each spell costs {3} more to cast except during its controller's turn.",
+    );
     let scope = SpellScope {
         not_casters_turn: true,
         ..SpellScope::default()
     };
-    static_perm(id, owner, "Defense Grid", &[CardType::Artifact], CostEffect::spells(scope, more(3)))
+    static_perm(
+        id,
+        owner,
+        "Defense Grid",
+        &[CardType::Artifact],
+        CostEffect::spells(scope, more(3)),
+    )
 }
 
 #[test]
 fn defense_grid_and_sapphire_medallion() {
     ruling!("Defense Grid", "The additional cost can be reduced by effects that reduce costs, such as Sapphire Medallion.");
-    oracle("Sapphire Medallion", "Blue spells you cast cost {1} less to cast.");
-    ruling!("Sapphire Medallion", "apply those increases before applying cost reductions");
+    oracle(
+        "Sapphire Medallion",
+        "Blue spells you cast cost {1} less to cast.",
+    );
+    ruling!(
+        "Sapphire Medallion",
+        "apply those increases before applying cost reductions"
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
     g.add_permanent(defense_grid(60, P0));
@@ -172,7 +271,13 @@ fn defense_grid_and_sapphire_medallion() {
         spell: Filter::colors(&[Color::U]).yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(61, P1, "Sapphire Medallion", &[CardType::Artifact], CostEffect::spells(scope, less(1))));
+    g.add_permanent(static_perm(
+        61,
+        P1,
+        "Sapphire Medallion",
+        &[CardType::Artifact],
+        CostEffect::spells(scope, less(1)),
+    ));
     assert_eq!(mana_str(&g, &counter, Zone::Hand, &ann()), "{2}{U}{U}");
     // On player 1's own turn, no increase.
     g.active_players = vec![P1];
@@ -181,7 +286,10 @@ fn defense_grid_and_sapphire_medallion() {
 
 #[test]
 fn defense_grid_in_two_headed_giant() {
-    ruling!("Defense Grid", "In Two-Headed Giant, spells don't cost extra on your own turn.");
+    ruling!(
+        "Defense Grid",
+        "In Two-Headed Giant, spells don't cost extra on your own turn."
+    );
     cr!("805.4", "805.4a");
     let mut g = Game::two_player();
     g.players.push(Player::new(2, 30));
@@ -199,23 +307,39 @@ fn defense_grid_in_two_headed_giant() {
 
 #[test]
 fn lodestone_golem() {
-    oracle("Lodestone Golem", "Nonartifact spells cost {1} more to cast.");
-    ruling!("Lodestone Golem", "effects that increase the cost are applied before effects that reduce the cost");
+    oracle(
+        "Lodestone Golem",
+        "Nonartifact spells cost {1} more to cast.",
+    );
+    ruling!(
+        "Lodestone Golem",
+        "effects that increase the cost are applied before effects that reduce the cost"
+    );
     ruling!("Lodestone Golem", "The extra mana also doesn't change how many times you kicked the spell or what the value of X is");
-    ruling!("Lodestone Golem", "The ability affects each spell that's not an artifact spell, including your own.");
+    ruling!(
+        "Lodestone Golem",
+        "The ability affects each spell that's not an artifact spell, including your own."
+    );
     cr!("601.2f", "107.3a");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::not_types(&[CardType::Artifact]),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P0, "Lodestone Golem", &[CardType::Artifact, CardType::Creature], CostEffect::spells(scope, more(1))));
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Lodestone Golem",
+        &[CardType::Artifact, CardType::Creature],
+        CostEffect::spells(scope, more(1)),
+    ));
     let fireball = card(1, "Fireball", "{X}{R}", &[CardType::Sorcery]);
     let out = total(&g, &fireball, Zone::Hand, &ann_x(3));
     assert_eq!(out.total.mana.to_string(), "{4}{R}");
     assert_eq!(out.mana_value, 4);
     let mut kavu = card(2, "Kavu Titan", "{1}{G}", &[CardType::Creature]);
-    kavu.additional_costs.push(AddCostDef::kicker(CostSpec::mana(mc("{2}{G}"))));
+    kavu.additional_costs
+        .push(AddCostDef::kicker(CostSpec::mana(mc("{2}{G}"))));
     let kicked = Announcement {
         additional: vec![1],
         ..ann()
@@ -232,9 +356,18 @@ fn lodestone_golem() {
 #[test]
 fn helm_of_awakening() {
     ruling!("Helm of Awakening", "The effect is cumulative.");
-    ruling!("Helm of Awakening", "This can lower the cost to zero, but not below zero.");
-    ruling!("Helm of Awakening", "Can never affect the colored part of the cost.");
-    ruling!("Helm of Awakening", "The lower cost is not optional like with some other cost reducers.");
+    ruling!(
+        "Helm of Awakening",
+        "This can lower the cost to zero, but not below zero."
+    );
+    ruling!(
+        "Helm of Awakening",
+        "Can never affect the colored part of the cost."
+    );
+    ruling!(
+        "Helm of Awakening",
+        "The lower cost is not optional like with some other cost reducers."
+    );
     ruling!("Helm of Awakening", "The generic X cost is still considered generic even if there is a requirement that a specific color be used for it.");
     cr!("601.2f", "118.7a");
     let mut g = Game::two_player();
@@ -257,8 +390,14 @@ fn helm_of_awakening() {
 #[test]
 fn helm_sacrificed_while_paying_still_reduces() {
     ruling!("Helm of Awakening", "If this card is sacrificed to pay part of a spell's cost, the cost reduction still applies.");
-    oracle("Shrapnel Blast", "As an additional cost to cast this spell, sacrifice an artifact.");
-    ruling!("Shrapnel Blast", "You must sacrifice exactly one artifact to cast this spell");
+    oracle(
+        "Shrapnel Blast",
+        "As an additional cost to cast this spell, sacrifice an artifact.",
+    );
+    ruling!(
+        "Shrapnel Blast",
+        "You must sacrifice exactly one artifact to cast this spell"
+    );
     cr!("601.2f", "601.2h");
     let mut g = Game::two_player();
     g.add_permanent(helm(60));
@@ -266,10 +405,14 @@ fn helm_sacrificed_while_paying_still_reduces() {
     g.battlefield[0].owner = P0;
     lands(&mut g, P0, 10, &[ManaType::R]);
     let mut blast = card(1, "Shrapnel Blast", "{1}{R}", &[CardType::Instant]);
-    blast.additional_costs.push(AddCostDef::mandatory(CostSpec::nothing().with(NonManaCost::Sacrifice {
-        filter: Filter::types(&[CardType::Artifact]),
-        count: 1,
-    })));
+    blast
+        .additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Sacrifice {
+                filter: Filter::types(&[CardType::Artifact]),
+                count: 1,
+            },
+        )));
     put_in_hand(&mut g, blast);
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(out.total.mana.to_string(), "{R}");
@@ -277,7 +420,10 @@ fn helm_sacrificed_while_paying_still_reduces() {
 }
 
 fn animar(counters: u64) -> Permanent {
-    oracle("Animar, Soul of Elements", "Creature spells you cast cost {1} less to cast for each +1/+1 counter on Animar.");
+    oracle(
+        "Animar, Soul of Elements",
+        "Creature spells you cast cost {1} less to cast for each +1/+1 counter on Animar.",
+    );
     let scope = SpellScope {
         spell: Filter::types(&[CardType::Creature]).yours(),
         ..SpellScope::default()
@@ -288,7 +434,13 @@ fn animar(counters: u64) -> Permanent {
         max: None,
         floor_one: false,
     };
-    let mut p = static_perm(60, P0, "Animar, Soul of Elements", &[CardType::Creature], CostEffect::spells(scope, kind));
+    let mut p = static_perm(
+        60,
+        P0,
+        "Animar, Soul of Elements",
+        &[CardType::Creature],
+        CostEffect::spells(scope, kind),
+    );
     p.counters.insert("+1/+1".into(), counters);
     p
 }
@@ -296,7 +448,10 @@ fn animar(counters: u64) -> Permanent {
 #[test]
 fn animar_counts_its_counters_as_the_cost_is_determined() {
     ruling!("Animar, Soul of Elements", "The counter put on Animar for a creature spell won't affect the cost of that creature spell, only future ones.");
-    ruling!("Animar, Soul of Elements", "The mana value of the creature remains unchanged");
+    ruling!(
+        "Animar, Soul of Elements",
+        "The mana value of the creature remains unchanged"
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
     g.add_permanent(animar(2));
@@ -309,7 +464,10 @@ fn animar_counts_its_counters_as_the_cost_is_determined() {
     assert_eq!(out.mana_value, 5);
     // Animar's trigger resolves later; the next creature spell sees three counters.
     let mut g2 = out.game.clone();
-    g2.permanent_mut(ObjId(60)).unwrap().counters.insert("+1/+1".into(), 3);
+    g2.permanent_mut(ObjId(60))
+        .unwrap()
+        .counters
+        .insert("+1/+1".into(), 3);
     beast.id = ObjId(2);
     assert_eq!(mana_str(&g2, &beast, Zone::Hand, &ann()), "{G}{G}");
     // Noncreature spells aren't reduced.
@@ -317,22 +475,37 @@ fn animar_counts_its_counters_as_the_cost_is_determined() {
 }
 
 fn ghalta() -> Card {
-    oracle("Ghalta, Primal Hunger", "This spell costs {X} less to cast, where X is the total power of creatures you control.");
-    let mut c = card(1, "Ghalta, Primal Hunger", "{10}{G}{G}", &[CardType::Creature]);
-    c.self_effects.push(CostEffect::this_spell(EffectKind::ReduceGeneric {
-        amount: 1,
-        per: Count::TotalPower(Filter::types(&[CardType::Creature]).yours()),
-        max: None,
-        floor_one: false,
-    }));
+    oracle(
+        "Ghalta, Primal Hunger",
+        "This spell costs {X} less to cast, where X is the total power of creatures you control.",
+    );
+    let mut c = card(
+        1,
+        "Ghalta, Primal Hunger",
+        "{10}{G}{G}",
+        &[CardType::Creature],
+    );
+    c.self_effects
+        .push(CostEffect::this_spell(EffectKind::ReduceGeneric {
+            amount: 1,
+            per: Count::TotalPower(Filter::types(&[CardType::Creature]).yours()),
+            max: None,
+            floor_one: false,
+        }));
     c
 }
 
 #[test]
 fn ghalta_total_power() {
     ruling!("Ghalta, Primal Hunger", "If a creature's power is somehow less than 0, it subtracts from the total power of your other creatures.");
-    ruling!("Ghalta, Primal Hunger", "Ghalta's first ability can't reduce its cost below {G}{G}.");
-    ruling!("Ghalta, Primal Hunger", "Ghalta's mana value remains unchanged");
+    ruling!(
+        "Ghalta, Primal Hunger",
+        "Ghalta's first ability can't reduce its cost below {G}{G}."
+    );
+    ruling!(
+        "Ghalta, Primal Hunger",
+        "Ghalta's mana value remains unchanged"
+    );
     cr!("601.2f", "118.7a");
     let mut g = Game::two_player();
     let gh = ghalta();
@@ -350,7 +523,10 @@ fn ghalta_total_power() {
 
 #[test]
 fn ghalta_cost_locked_before_sacrificing_a_creature_for_mana() {
-    ruling!("Ghalta, Primal Hunger", "If the total power of your creatures is 0 or less, Ghalta's cost remains {10}{G}{G}.");
+    ruling!(
+        "Ghalta, Primal Hunger",
+        "If the total power of your creatures is 0 or less, Ghalta's cost remains {10}{G}{G}."
+    );
     ruling!("Ghalta, Primal Hunger", "if you control three 2/2 creatures, including one you can sacrifice to add {C}, the total cost of Ghalta is {4}{G}{G}");
     cr!("601.2f", "601.2g", "605.3a");
     let mut g = Game::two_player();
@@ -370,29 +546,58 @@ fn ghalta_cost_locked_before_sacrificing_a_creature_for_mana() {
         restriction: None,
     });
     g.add_permanent(spawn);
-    lands(&mut g, P0, 10, &[ManaType::G, ManaType::G, ManaType::R, ManaType::R, ManaType::R]);
+    lands(
+        &mut g,
+        P0,
+        10,
+        &[
+            ManaType::G,
+            ManaType::G,
+            ManaType::R,
+            ManaType::R,
+            ManaType::R,
+        ],
+    );
     put_in_hand(&mut g, gh);
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(out.total.mana.to_string(), "{4}{G}{G}");
-    assert!(out.payment.shape.mana_abilities.iter().any(|a| a.source == ObjId(22)));
+    assert!(out
+        .payment
+        .shape
+        .mana_abilities
+        .iter()
+        .any(|a| a.source == ObjId(22)));
     assert!(out.game.permanent(ObjId(22)).is_none());
 }
 
 #[test]
 fn blasphemous_act() {
-    oracle("Blasphemous Act", "This spell costs {1} less to cast for each creature on the battlefield.");
-    ruling!("Blasphemous Act", "the total cost of Blasphemous Act is {5}{R}");
-    ruling!("Blasphemous Act", "Blasphemous Act's ability can't reduce the total cost to cast the spell below {R}.");
-    ruling!("Blasphemous Act", "The mana value of the spell is determined only by its mana cost");
+    oracle(
+        "Blasphemous Act",
+        "This spell costs {1} less to cast for each creature on the battlefield.",
+    );
+    ruling!(
+        "Blasphemous Act",
+        "the total cost of Blasphemous Act is {5}{R}"
+    );
+    ruling!(
+        "Blasphemous Act",
+        "Blasphemous Act's ability can't reduce the total cost to cast the spell below {R}."
+    );
+    ruling!(
+        "Blasphemous Act",
+        "The mana value of the spell is determined only by its mana cost"
+    );
     cr!("601.2f", "601.2g");
     let mut g = Game::two_player();
     let mut act = card(1, "Blasphemous Act", "{8}{R}", &[CardType::Sorcery]);
-    act.self_effects.push(CostEffect::this_spell(EffectKind::ReduceGeneric {
-        amount: 1,
-        per: Count::Permanents(Filter::types(&[CardType::Creature])),
-        max: None,
-        floor_one: false,
-    }));
+    act.self_effects
+        .push(CostEffect::this_spell(EffectKind::ReduceGeneric {
+            amount: 1,
+            per: Count::Permanents(Filter::types(&[CardType::Creature])),
+            max: None,
+            floor_one: false,
+        }));
     g.add_permanent(creature(20, P0, "A", &[], 1));
     g.add_permanent(creature(21, P1, "B", &[], 1));
     let mut spawn = creature(22, P0, "Spawn", &[], 0);
@@ -408,11 +613,25 @@ fn blasphemous_act() {
     let out = total(&g, &act, Zone::Hand, &ann());
     assert_eq!(out.total.mana.to_string(), "{5}{R}");
     assert_eq!(out.mana_value, 9);
-    lands(&mut g, P0, 10, &[ManaType::R, ManaType::R, ManaType::R, ManaType::R, ManaType::R]);
+    lands(
+        &mut g,
+        P0,
+        10,
+        &[
+            ManaType::R,
+            ManaType::R,
+            ManaType::R,
+            ManaType::R,
+            ManaType::R,
+        ],
+    );
     put_in_hand(&mut g, act.clone());
     let cast_out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(cast_out.total.mana.to_string(), "{5}{R}");
-    assert!(cast_out.game.permanent(ObjId(22)).is_none(), "sacrificed for mana after lock-in");
+    assert!(
+        cast_out.game.permanent(ObjId(22)).is_none(),
+        "sacrificed for mana after lock-in"
+    );
     for i in 0..12 {
         g.add_permanent(creature(100 + i, P1, "X", &[], 1));
     }
@@ -421,16 +640,23 @@ fn blasphemous_act() {
 
 #[test]
 fn fireball_per_target_increase() {
-    oracle("Fireball", "This spell costs {1} more to cast for each target beyond the first.");
+    oracle(
+        "Fireball",
+        "This spell costs {1} more to cast for each target beyond the first.",
+    );
     ruling!("Fireball", "Fireball has a total cost of {7}{R} (even though its mana cost is just {5}{R} and its mana value is 6)");
-    ruling!("Fireball", "You may cast Fireball with zero targets, regardless of the value chosen for X.");
+    ruling!(
+        "Fireball",
+        "You may cast Fireball with zero targets, regardless of the value chosen for X."
+    );
     cr!("601.2f", "601.2c", "202.3e");
     let g = Game::two_player();
     let mut fb = card(1, "Fireball", "{X}{R}", &[CardType::Sorcery]);
-    fb.self_effects.push(CostEffect::this_spell(EffectKind::Increase {
-        cost: CostSpec::mana(mc("{1}")),
-        per: Count::TargetsBeyondFirst,
-    }));
+    fb.self_effects
+        .push(CostEffect::this_spell(EffectKind::Increase {
+            cost: CostSpec::mana(mc("{1}")),
+            per: Count::TargetsBeyondFirst,
+        }));
     let t = |n: u32| Announcement {
         x: 5,
         targets: (0..n).map(|i| Target::Player(PlayerId(i))).collect(),
@@ -445,17 +671,32 @@ fn fireball_per_target_increase() {
 
 #[test]
 fn ugins_conjurant_and_ugin() {
-    oracle("Ugin's Conjurant", "This creature enters with X +1/+1 counters on it.");
-    oracle("Ugin, the Ineffable", "Colorless spells you cast cost {2} less to cast.");
+    oracle(
+        "Ugin's Conjurant",
+        "This creature enters with X +1/+1 counters on it.",
+    );
+    oracle(
+        "Ugin, the Ineffable",
+        "Colorless spells you cast cost {2} less to cast.",
+    );
     ruling!("Ugin's Conjurant", "first choose the value for X you'd like, then apply any cost increases, then any cost reductions");
-    ruling!("Ugin, the Ineffable", "A colorless spell whose mana cost is {2} or {1} will cost {0} to cast.");
+    ruling!(
+        "Ugin, the Ineffable",
+        "A colorless spell whose mana cost is {2} or {1} will cost {0} to cast."
+    );
     cr!("107.3a", "601.2b", "601.2f", "202.3e");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::any().yours().and_colorless(true),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P0, "Ugin, the Ineffable", &[CardType::Planeswalker], CostEffect::spells(scope, less(2))));
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Ugin, the Ineffable",
+        &[CardType::Planeswalker],
+        CostEffect::spells(scope, less(2)),
+    ));
     let conj = card(1, "Ugin's Conjurant", "{X}", &[CardType::Creature]);
     let out = total(&g, &conj, Zone::Hand, &ann_x(5));
     assert_eq!(out.total.mana.to_string(), "{3}");
@@ -503,7 +744,10 @@ fn trinisphere_applies_last() {
 #[test]
 fn trinisphere_tapped_for_improvise_after_lock_in() {
     ruling!("Trinisphere", "If Trinisphere leaves the battlefield or becomes tapped or untapped as a cost to cast a spell, this cost is paid after you've locked in the total cost.");
-    oracle("Inspiring Statuary", "Nonartifact spells you cast have improvise.");
+    oracle(
+        "Inspiring Statuary",
+        "Nonartifact spells you cast have improvise.",
+    );
     cr!("601.2f", "601.2h", "702.126a");
     let mut g = Game::two_player();
     let mut tri = trinisphere(60);
@@ -514,7 +758,13 @@ fn trinisphere_tapped_for_improvise_after_lock_in() {
         spell: Filter::not_types(&[CardType::Artifact]).yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(61, P0, "Inspiring Statuary", &[CardType::Artifact], CostEffect::spells(scope, EffectKind::GrantKeyword(PayKeyword::Improvise))));
+    g.add_permanent(static_perm(
+        61,
+        P0,
+        "Inspiring Statuary",
+        &[CardType::Artifact],
+        CostEffect::spells(scope, EffectKind::GrantKeyword(PayKeyword::Improvise)),
+    ));
     lands(&mut g, P0, 10, &[ManaType::U]);
     put_in_hand(&mut g, card(1, "Opt", "{U}", &[CardType::Instant]));
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
@@ -526,22 +776,45 @@ fn trinisphere_tapped_for_improvise_after_lock_in() {
 
 #[test]
 fn khalni_hydra_colored_reduction_spills_into_generic() {
-    oracle("Khalni Hydra", "This spell costs {G} less to cast for each green creature you control.");
-    ruling!("Khalni Hydra", "It'll reduce the amount of green mana you need to spend first, though.");
+    oracle(
+        "Khalni Hydra",
+        "This spell costs {G} less to cast for each green creature you control.",
+    );
+    ruling!(
+        "Khalni Hydra",
+        "It'll reduce the amount of green mana you need to spend first, though."
+    );
     ruling!("Khalni Hydra", "the number of green creatures you control is checked as you cast Khalni Hydra, before your last chance to activate mana abilities");
     cr!("118.7b", "118.7c", "601.2f", "601.2g");
     let mut g = Game::two_player();
-    let mut hydra = card(1, "Khalni Hydra", "{G}{G}{G}{G}{G}{G}{G}{G}", &[CardType::Creature]);
-    hydra.self_effects.push(CostEffect::this_spell(EffectKind::ReduceMana {
-        cost: mc("{G}"),
-        per: Count::Permanents(Filter::types(&[CardType::Creature]).yours().and_colors(&[Color::G])),
-        colored_only: false,
-    }));
+    let mut hydra = card(
+        1,
+        "Khalni Hydra",
+        "{G}{G}{G}{G}{G}{G}{G}{G}",
+        &[CardType::Creature],
+    );
+    hydra
+        .self_effects
+        .push(CostEffect::this_spell(EffectKind::ReduceMana {
+            cost: mc("{G}"),
+            per: Count::Permanents(
+                Filter::types(&[CardType::Creature])
+                    .yours()
+                    .and_colors(&[Color::G]),
+            ),
+            colored_only: false,
+        }));
     let scope = SpellScope {
         spell: Filter::not_types(&[CardType::Artifact]),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P1, "Lodestone Golem", &[CardType::Artifact], CostEffect::spells(scope, more(1))));
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "Lodestone Golem",
+        &[CardType::Artifact],
+        CostEffect::spells(scope, more(1)),
+    ));
     for i in 0..8 {
         g.add_permanent(creature(20 + i, P0, "Elf", &[Color::G], 1));
     }
@@ -574,13 +847,20 @@ fn demilich_reduction_covers_sphere() {
     ruling!("Demilich", "you would pay {0} to cast Demilich");
     cr!("118.7c", "601.2f");
     let mut g = Game::two_player();
-    g.add_permanent(static_perm(60, P1, "Sphere of Resistance", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), more(1))));
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "Sphere of Resistance",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), more(1)),
+    ));
     let mut d = card(1, "Demilich", "{U}{U}{U}{U}", &[CardType::Creature]);
-    d.self_effects.push(CostEffect::this_spell(EffectKind::ReduceMana {
-        cost: mc("{U}"),
-        per: Count::Fixed(5),
-        colored_only: false,
-    }));
+    d.self_effects
+        .push(CostEffect::this_spell(EffectKind::ReduceMana {
+            cost: mc("{U}"),
+            per: Count::Fixed(5),
+            colored_only: false,
+        }));
     assert_eq!(mana_str(&g, &d, Zone::Hand, &ann()), "{0}");
     d.self_effects[0].kind = EffectKind::ReduceMana {
         cost: mc("{U}"),
@@ -596,17 +876,32 @@ fn edgewalker(id: u32) -> Permanent {
         spell: Filter::subtype("Cleric").yours(),
         ..SpellScope::default()
     };
-    static_perm(id, P0, "Edgewalker", &[CardType::Creature], CostEffect::spells(scope, EffectKind::ReduceMana {
-        cost: mc("{W}{B}"),
-        per: Count::One,
-        colored_only: true,
-    }))
+    static_perm(
+        id,
+        P0,
+        "Edgewalker",
+        &[CardType::Creature],
+        CostEffect::spells(
+            scope,
+            EffectKind::ReduceMana {
+                cost: mc("{W}{B}"),
+                per: Count::One,
+                colored_only: true,
+            },
+        ),
+    )
 }
 
 #[test]
 fn edgewalker_colored_only_reduction() {
-    ruling!("Edgewalker", "If you have more than one of these on the battlefield, the cost reduction is cumulative.");
-    ruling!("Edgewalker", "it can reduce additional costs or alternative costs if they include {W} and/or {B}");
+    ruling!(
+        "Edgewalker",
+        "If you have more than one of these on the battlefield, the cost reduction is cumulative."
+    );
+    ruling!(
+        "Edgewalker",
+        "it can reduce additional costs or alternative costs if they include {W} and/or {B}"
+    );
     ruling!("Edgewalker", "If you choose to pay such a cost with {W} or {B}, Edgewalker can reduce that part of the cost.");
     cr!("601.2f", "601.2b");
     let mut g = Game::two_player();
@@ -616,7 +911,9 @@ fn edgewalker_colored_only_reduction() {
     // The example of its reminder text: {1}{W} costs {1}; the {B} isn't taken from generic.
     assert_eq!(mana_str(&g, &cleric, Zone::Hand, &ann()), "{1}");
     // A kicker {B} is reduced too.
-    cleric.additional_costs.push(AddCostDef::kicker(CostSpec::mana(mc("{B}"))));
+    cleric
+        .additional_costs
+        .push(AddCostDef::kicker(CostSpec::mana(mc("{B}"))));
     let kicked = Announcement {
         additional: vec![1],
         ..ann()
@@ -646,19 +943,34 @@ fn edgewalker_colored_only_reduction() {
 fn morophon_reduces_one_of_each_color() {
     oracle("Morophon, the Boundless", "Spells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay.");
     ruling!("Morophon, the Boundless", "if a spell of the chosen type costs {4}{R}{W}{W}, it will cost {4}{W} after applying Morophon's effect");
-    ruling!("Morophon, the Boundless", "you may choose for the cost to be {2}{W}{U} and then reduce it to {2}");
-    ruling!("Morophon, the Boundless", "Morophon can reduce additional costs or alternative costs of spells of the chosen type");
+    ruling!(
+        "Morophon, the Boundless",
+        "you may choose for the cost to be {2}{W}{U} and then reduce it to {2}"
+    );
+    ruling!(
+        "Morophon, the Boundless",
+        "Morophon can reduce additional costs or alternative costs of spells of the chosen type"
+    );
     cr!("601.2f", "601.2b");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::subtype("Sliver").yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P0, "Morophon, the Boundless", &[CardType::Creature], CostEffect::spells(scope, EffectKind::ReduceMana {
-        cost: mc("{W}{U}{B}{R}{G}"),
-        per: Count::One,
-        colored_only: true,
-    })));
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Morophon, the Boundless",
+        &[CardType::Creature],
+        CostEffect::spells(
+            scope,
+            EffectKind::ReduceMana {
+                cost: mc("{W}{U}{B}{R}{G}"),
+                per: Count::One,
+                colored_only: true,
+            },
+        ),
+    ));
     let mut s = card(1, "Sliver", "{4}{R}{W}{W}", &[CardType::Creature]);
     s.subtypes.push("Sliver".into());
     assert_eq!(mana_str(&g, &s, Zone::Hand, &ann()), "{4}{W}");
@@ -671,10 +983,15 @@ fn morophon_reduces_one_of_each_color() {
     assert_eq!(mana_str(&g, &h, Zone::Hand, &wu), "{2}");
     // An alternative cost (Jodah's {W}{U}{B}{R}{G}) is reduced to {0}.
     g.add_permanent(jodah(61));
-    let j = offered_alternatives(&SpellCast { game: &g, caster: P0, card: &s, zone: Zone::Hand })
-        .iter()
-        .position(|a| a.name == "Jodah")
-        .unwrap();
+    let j = offered_alternatives(&SpellCast {
+        game: &g,
+        caster: P0,
+        card: &s,
+        zone: Zone::Hand,
+    })
+    .iter()
+    .position(|a| a.name == "Jodah")
+    .unwrap();
     let alt = Announcement {
         alternative: Some(j),
         ..ann()
@@ -683,18 +1000,33 @@ fn morophon_reduces_one_of_each_color() {
 }
 
 pub fn jodah(id: u32) -> Permanent {
-    oracle("Jodah, Archmage Eternal", "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast.");
+    oracle(
+        "Jodah, Archmage Eternal",
+        "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast.",
+    );
     let scope = SpellScope {
         spell: Filter::any().yours(),
         ..SpellScope::default()
     };
-    let alt = AltCostDef::new("Jodah", AltBase::Cost(CostSpec::mana(mc("{W}{U}{B}{R}{G}"))));
-    static_perm(id, P0, "Jodah, Archmage Eternal", &[CardType::Creature], CostEffect::spells(scope, EffectKind::GrantAlternative(alt)))
+    let alt = AltCostDef::new(
+        "Jodah",
+        AltBase::Cost(CostSpec::mana(mc("{W}{U}{B}{R}{G}"))),
+    );
+    static_perm(
+        id,
+        P0,
+        "Jodah, Archmage Eternal",
+        &[CardType::Creature],
+        CostEffect::spells(scope, EffectKind::GrantAlternative(alt)),
+    )
 }
 
 #[test]
 fn valiant_changeling_capped_reduction() {
-    oracle("Valiant Changeling", "This effect can't reduce the amount of mana this spell costs by more than {5}.");
+    oracle(
+        "Valiant Changeling",
+        "This effect can't reduce the amount of mana this spell costs by more than {5}.",
+    );
     cr!("601.2f");
     let g = Game::two_player();
     let mut v = card(1, "Valiant Changeling", "{5}{W}{W}", &[CardType::Creature]);
@@ -714,9 +1046,18 @@ fn valiant_changeling_capped_reduction() {
 
 #[test]
 fn grand_arbiter_augustin() {
-    oracle("Grand Arbiter Augustin IV", "Spells your opponents cast cost {1} more to cast.");
-    ruling!("Grand Arbiter Augustin IV", "A spell you cast with mana cost {1}{W}{U} will cost {W}{U} to cast.");
-    ruling!("Grand Arbiter Augustin IV", "Spells you cast that are both blue and white cost {2} less to cast.");
+    oracle(
+        "Grand Arbiter Augustin IV",
+        "Spells your opponents cast cost {1} more to cast.",
+    );
+    ruling!(
+        "Grand Arbiter Augustin IV",
+        "A spell you cast with mana cost {1}{W}{U} will cost {W}{U} to cast."
+    );
+    ruling!(
+        "Grand Arbiter Augustin IV",
+        "Spells you cast that are both blue and white cost {2} less to cast."
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
     let mut p = Permanent::new(60, P0, "Grand Arbiter Augustin IV", &[CardType::Creature]);
@@ -737,8 +1078,24 @@ fn grand_arbiter_augustin() {
         more(1),
     ));
     g.add_permanent(p);
-    assert_eq!(mana_str(&g, &card(1, "A", "{1}{W}{U}", &[CardType::Sorcery]), Zone::Hand, &ann()), "{W}{U}");
-    assert_eq!(mana_str(&g, &card(2, "B", "{3}{W}{U}", &[CardType::Sorcery]), Zone::Hand, &ann()), "{1}{W}{U}");
+    assert_eq!(
+        mana_str(
+            &g,
+            &card(1, "A", "{1}{W}{U}", &[CardType::Sorcery]),
+            Zone::Hand,
+            &ann()
+        ),
+        "{W}{U}"
+    );
+    assert_eq!(
+        mana_str(
+            &g,
+            &card(2, "B", "{3}{W}{U}", &[CardType::Sorcery]),
+            Zone::Hand,
+            &ann()
+        ),
+        "{1}{W}{U}"
+    );
     let mut theirs = card(3, "C", "{1}{W}{U}", &[CardType::Sorcery]);
     theirs.owner = P1;
     assert_eq!(mana_str(&g, &theirs, Zone::Hand, &ann()), "{2}{W}{U}");
@@ -747,25 +1104,50 @@ fn grand_arbiter_augustin() {
 #[test]
 fn colored_increases_and_strive() {
     oracle("Derelor", "Black spells you cast cost {B} more to cast.");
-    oracle("Blinding Flare", "This spell costs {R} more to cast for each target beyond the first.");
+    oracle(
+        "Blinding Flare",
+        "This spell costs {R} more to cast for each target beyond the first.",
+    );
     ruling!("Blinding Flare", "The mana cost and mana value of strive spells don't change no matter how many targets they have.");
-    ruling!("Blinding Flare", "It's legal to cast such a spell with no targets");
+    ruling!(
+        "Blinding Flare",
+        "It's legal to cast such a spell with no targets"
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::colors(&[Color::B]).yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P0, "Derelor", &[CardType::Creature], CostEffect::spells(scope, EffectKind::Increase {
-        cost: CostSpec::mana(mc("{B}")),
-        per: Count::One,
-    })));
-    assert_eq!(mana_str(&g, &card(1, "B", "{1}{B}", &[CardType::Sorcery]), Zone::Hand, &ann()), "{1}{B}{B}");
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Derelor",
+        &[CardType::Creature],
+        CostEffect::spells(
+            scope,
+            EffectKind::Increase {
+                cost: CostSpec::mana(mc("{B}")),
+                per: Count::One,
+            },
+        ),
+    ));
+    assert_eq!(
+        mana_str(
+            &g,
+            &card(1, "B", "{1}{B}", &[CardType::Sorcery]),
+            Zone::Hand,
+            &ann()
+        ),
+        "{1}{B}{B}"
+    );
     let mut flare = card(2, "Blinding Flare", "{R}", &[CardType::Sorcery]);
-    flare.self_effects.push(CostEffect::this_spell(EffectKind::Increase {
-        cost: CostSpec::mana(mc("{R}")),
-        per: Count::TargetsBeyondFirst,
-    }));
+    flare
+        .self_effects
+        .push(CostEffect::this_spell(EffectKind::Increase {
+            cost: CostSpec::mana(mc("{R}")),
+            per: Count::TargetsBeyondFirst,
+        }));
     let three = Announcement {
         targets: vec![Target::Player(P0), Target::Player(P1), Target::Player(P0)],
         ..ann()
@@ -779,14 +1161,23 @@ fn colored_increases_and_strive() {
 #[test]
 fn gloom_increase_is_reducible() {
     oracle("Gloom", "White spells cost {3} more to cast.");
-    ruling!("Gloom", "The extra mana is part of the total cost, so cost reducers can be applied to this cost.");
+    ruling!(
+        "Gloom",
+        "The extra mana is part of the total cost, so cost reducers can be applied to this cost."
+    );
     cr!("601.2f");
     let mut g = Game::two_player();
     let scope = SpellScope {
         spell: Filter::colors(&[Color::W]),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P1, "Gloom", &[CardType::Enchantment], CostEffect::spells(scope, more(3))));
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "Gloom",
+        &[CardType::Enchantment],
+        CostEffect::spells(scope, more(3)),
+    ));
     let w = card(1, "Swords", "{W}", &[CardType::Instant]);
     assert_eq!(mana_str(&g, &w, Zone::Hand, &ann()), "{3}{W}");
     g.add_permanent(helm(61));
@@ -795,9 +1186,15 @@ fn gloom_increase_is_reducible() {
 
 #[test]
 fn targeted_increases_kopala_and_terror_of_the_peaks() {
-    oracle("Kopala, Warden of Waves", "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.");
+    oracle(
+        "Kopala, Warden of Waves",
+        "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.",
+    );
     ruling!("Kopala, Warden of Waves", "Spells and abilities that target more than one Merfolk you control cost only {2} more to cast or activate.");
-    oracle("Terror of the Peaks", "Spells your opponents cast that target this creature cost an additional 3 life to cast.");
+    oracle(
+        "Terror of the Peaks",
+        "Spells your opponents cast that target this creature cost an additional 3 life to cast.",
+    );
     cr!("601.2c", "601.2f");
     let mut g = Game::two_player();
     let kopala_scope = SpellScope {
@@ -805,7 +1202,13 @@ fn targeted_increases_kopala_and_terror_of_the_peaks() {
         target: Some(Filter::subtype("Merfolk").yours()),
         ..SpellScope::default()
     };
-    let mut kopala = static_perm(60, P0, "Kopala, Warden of Waves", &[CardType::Creature], CostEffect::spells(kopala_scope, more(2)));
+    let mut kopala = static_perm(
+        60,
+        P0,
+        "Kopala, Warden of Waves",
+        &[CardType::Creature],
+        CostEffect::spells(kopala_scope, more(2)),
+    );
     kopala.subtypes.push("Merfolk".into());
     let kchars = kopala.chars();
     g.add_permanent(kopala);
@@ -817,10 +1220,19 @@ fn targeted_increases_kopala_and_terror_of_the_peaks() {
         }),
         ..SpellScope::default()
     };
-    let terror = static_perm(61, P0, "Terror of the Peaks", &[CardType::Creature], CostEffect::spells(terror_scope, EffectKind::Increase {
-        cost: CostSpec::nothing().with_life(Amount::Fixed(3)),
-        per: Count::One,
-    }));
+    let terror = static_perm(
+        61,
+        P0,
+        "Terror of the Peaks",
+        &[CardType::Creature],
+        CostEffect::spells(
+            terror_scope,
+            EffectKind::Increase {
+                cost: CostSpec::nothing().with_life(Amount::Fixed(3)),
+                per: Count::One,
+            },
+        ),
+    );
     let tchars = terror.chars();
     g.add_permanent(terror);
     let mut shock = card(1, "Shock", "{R}", &[CardType::Instant]);
@@ -829,13 +1241,35 @@ fn targeted_increases_kopala_and_terror_of_the_peaks() {
         targets: t,
         ..ann()
     };
-    assert_eq!(mana_str(&g, &shock, Zone::Hand, &at(vec![Target::Object(kchars.clone())])), "{2}{R}");
-    assert_eq!(mana_str(&g, &shock, Zone::Hand, &at(vec![Target::Object(kchars.clone()), Target::Object(kchars.clone())])), "{2}{R}");
+    assert_eq!(
+        mana_str(
+            &g,
+            &shock,
+            Zone::Hand,
+            &at(vec![Target::Object(kchars.clone())])
+        ),
+        "{2}{R}"
+    );
+    assert_eq!(
+        mana_str(
+            &g,
+            &shock,
+            Zone::Hand,
+            &at(vec![
+                Target::Object(kchars.clone()),
+                Target::Object(kchars.clone())
+            ])
+        ),
+        "{2}{R}"
+    );
     let tc = total(&g, &shock, Zone::Hand, &at(vec![Target::Object(tchars)])).total;
     assert_eq!((tc.mana.to_string(), tc.life), ("{R}".to_string(), 3));
     // Its controller's own spells aren't affected.
     let mine = bolt();
-    assert_eq!(mana_str(&g, &mine, Zone::Hand, &at(vec![Target::Object(kchars)])), "{R}");
+    assert_eq!(
+        mana_str(&g, &mine, Zone::Hand, &at(vec![Target::Object(kchars)])),
+        "{R}"
+    );
 }
 
 #[test]

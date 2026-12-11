@@ -18,7 +18,9 @@ use std::collections::BTreeSet;
 use crate::cost::{NonManaCost, TotalCost};
 use crate::mana::{ManaType, COLORS};
 use crate::model::{Card, CardType, Filter, Game, ManaSource, ManaUnit, ObjId, PaidFor, PlayerId};
-use crate::policy::{Bucket, Choice, ConvokePays, Decision, DecisionKind, IllegalChoice, Policy, TraceEntry};
+use crate::policy::{
+    Bucket, Choice, ConvokePays, Decision, DecisionKind, IllegalChoice, Policy, TraceEntry,
+};
 
 /// A mana ability activated during the payment and the mana it produced.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,7 +56,9 @@ pub struct PaymentShape {
 impl PaymentShape {
     /// No activated mana ability's whole output was left unspent.
     pub fn is_minimal(&self) -> bool {
-        self.mana_abilities.iter().all(|a| !contains_multiset(&self.mana_left, &a.produced))
+        self.mana_abilities
+            .iter()
+            .all(|a| !contains_multiset(&self.mana_left, &a.produced))
     }
     /// Mana spent per type (W, U, B, R, G, C), for quick checks.
     pub fn spent_types(&self) -> Vec<ManaType> {
@@ -83,14 +87,14 @@ pub enum PayError {
     /// The cost can't be paid (CR 118.3, 118.6, 601.2h "Unpayable costs can't be paid").
     Unpayable,
     /// The policy chose an option that isn't legal (or can't lead to a complete payment).
-    Illegal(IllegalChoice),
+    Illegal(Box<IllegalChoice>),
     /// The search exceeded its budget of explored states.
     Budget,
     NoSuchPlayer,
 }
 
-impl From<IllegalChoice> for PayError {
-    fn from(e: IllegalChoice) -> Self {
+impl From<Box<IllegalChoice>> for PayError {
+    fn from(e: Box<IllegalChoice>) -> Self {
         PayError::Illegal(e)
     }
 }
@@ -264,12 +268,20 @@ impl<'a> Searcher<'a> {
             }
         }
         if tc.convoke {
-            for p in game.battlefield.iter().filter(|p| p.controller == payer && p.is(CardType::Creature)) {
+            for p in game
+                .battlefield
+                .iter()
+                .filter(|p| p.controller == payer && p.is(CardType::Creature))
+            {
                 steps.push(Step::Convoke(p.id));
             }
         }
         if tc.improvise {
-            for p in game.battlefield.iter().filter(|p| p.controller == payer && p.is(CardType::Artifact)) {
+            for p in game
+                .battlefield
+                .iter()
+                .filter(|p| p.controller == payer && p.is(CardType::Artifact))
+            {
                 steps.push(Step::Improvise(p.id));
             }
         }
@@ -492,7 +504,13 @@ impl<'a> Searcher<'a> {
                             Self::advance(s),
                         ));
                     }
-                    return Ok(Expand::Branch(DecisionKind::ManaAbility { source: id, ability: i }, kids));
+                    return Ok(Expand::Branch(
+                        DecisionKind::ManaAbility {
+                            source: id,
+                            ability: i,
+                        },
+                        kids,
+                    ));
                 }
                 Step::Cost(ci) => {
                     let Some(cost) = self.tc.other.get(ci).cloned() else {
@@ -506,8 +524,12 @@ impl<'a> Searcher<'a> {
                 }
                 Step::Loyalty => {
                     if let Some(l) = self.tc.loyalty {
-                        let Some(src) = self.tc.source else { return Ok(Expand::Fail) };
-                        let Some(p) = st.game.permanent_mut(src) else { return Ok(Expand::Fail) };
+                        let Some(src) = self.tc.source else {
+                            return Ok(Expand::Fail);
+                        };
+                        let Some(p) = st.game.permanent_mut(src) else {
+                            return Ok(Expand::Fail);
+                        };
                         if l < 0 {
                             let need = l.unsigned_abs();
                             let have = p.counter("loyalty");
@@ -515,11 +537,16 @@ impl<'a> Searcher<'a> {
                                 return Ok(Expand::Fail);
                             }
                             p.counters.insert("loyalty".into(), have - need);
-                            st.shape.counters_removed.push((src, "loyalty".into(), need));
+                            st.shape
+                                .counters_removed
+                                .push((src, "loyalty".into(), need));
                         } else if l > 0 {
                             let have = p.counter("loyalty");
-                            p.counters.insert("loyalty".into(), have.saturating_add(l as u64));
-                            st.shape.counters_added.push((src, "loyalty".into(), l as u64));
+                            p.counters
+                                .insert("loyalty".into(), have.saturating_add(l as u64));
+                            st.shape
+                                .counters_added
+                                .push((src, "loyalty".into(), l as u64));
                         }
                     }
                     st = Self::advance(st);
@@ -558,15 +585,20 @@ impl<'a> Searcher<'a> {
                             ConvokePays::Generic => s.rem.pay_generic(),
                         }
                         s.shape.convoked.push((id, o));
-                        kids.push((Choice::Convoke { creature: id, pays: o }, Self::advance(s)));
+                        kids.push((
+                            Choice::Convoke {
+                                creature: id,
+                                pays: o,
+                            },
+                            Self::advance(s),
+                        ));
                     }
                     return Ok(Expand::Branch(DecisionKind::Convoke { creature: id }, kids));
                 }
                 Step::Improvise(id) => {
-                    let ok = st
-                        .game
-                        .permanent(id)
-                        .is_some_and(|p| !p.tapped && p.controller == payer && p.is(CardType::Artifact));
+                    let ok = st.game.permanent(id).is_some_and(|p| {
+                        !p.tapped && p.controller == payer && p.is(CardType::Artifact)
+                    });
                     if !ok || !st.rem.any_generic() {
                         st = Self::advance(st);
                         continue;
@@ -581,12 +613,17 @@ impl<'a> Searcher<'a> {
                         (Choice::SkipImprovise, Self::advance(st)),
                         (Choice::Improvise { artifact: id }, Self::advance(s)),
                     ];
-                    return Ok(Expand::Branch(DecisionKind::Improvise { artifact: id }, kids));
+                    return Ok(Expand::Branch(
+                        DecisionKind::Improvise { artifact: id },
+                        kids,
+                    ));
                 }
                 Step::Life => {
                     let need = self.tc.life;
                     if need > 0 {
-                        let Some(pl) = st.game.player_mut(payer) else { return Ok(Expand::Fail) };
+                        let Some(pl) = st.game.player_mut(payer) else {
+                            return Ok(Expand::Fail);
+                        };
                         // CR 118.3, 119.4.
                         if pl.life < 0 || (pl.life as u64) < need {
                             return Ok(Expand::Fail);
@@ -599,7 +636,10 @@ impl<'a> Searcher<'a> {
                 Step::Delve => {
                     if !st.sub.started {
                         st.sub.started = true;
-                        st.sub.cands = st.game.player(payer).map_or(vec![], |p| p.graveyard.iter().map(|c| c.id).collect());
+                        st.sub.cands = st
+                            .game
+                            .player(payer)
+                            .map_or(vec![], |p| p.graveyard.iter().map(|c| c.id).collect());
                         st.sub.after = None;
                     }
                     let next = st.sub.after.map_or(0, |a| a + 1);
@@ -687,13 +727,19 @@ impl<'a> Searcher<'a> {
     }
 
     /// One non-mana cost step: `Ok(Ok(state))` to continue, `Ok(Err(expand))` to stop here.
-    fn cost_step(&mut self, mut st: St, cost: &NonManaCost) -> Result<Result<St, Expand>, PayError> {
+    fn cost_step(
+        &mut self,
+        mut st: St,
+        cost: &NonManaCost,
+    ) -> Result<Result<St, Expand>, PayError> {
         let payer = self.payer();
         let src = self.tc.source;
         let fail = Ok(Err(Expand::Fail));
         match cost {
             NonManaCost::TapSelf => {
-                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else { return fail };
+                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else {
+                    return fail;
+                };
                 if p.tapped {
                     return fail;
                 }
@@ -703,7 +749,9 @@ impl<'a> Searcher<'a> {
                 Ok(Ok(Self::advance(st)))
             }
             NonManaCost::UntapSelf => {
-                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else { return fail };
+                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else {
+                    return fail;
+                };
                 if !p.tapped {
                     return fail;
                 }
@@ -720,7 +768,9 @@ impl<'a> Searcher<'a> {
                         None => return fail,
                     },
                 };
-                let Some(p) = st.game.permanent(id) else { return fail };
+                let Some(p) = st.game.permanent(id) else {
+                    return fail;
+                };
                 if p.controller != payer {
                     return fail;
                 }
@@ -730,7 +780,9 @@ impl<'a> Searcher<'a> {
                 Ok(Ok(Self::advance(st)))
             }
             NonManaCost::RemoveCountersSelf { kind, count } => {
-                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else { return fail };
+                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else {
+                    return fail;
+                };
                 let have = p.counter(kind);
                 if have < *count {
                     return fail;
@@ -741,7 +793,9 @@ impl<'a> Searcher<'a> {
                 Ok(Ok(Self::advance(st)))
             }
             NonManaCost::PutCountersSelf { kind, count } => {
-                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else { return fail };
+                let Some(p) = src.and_then(|s| st.game.permanent_mut(s)) else {
+                    return fail;
+                };
                 let have = p.counter(kind);
                 p.counters.insert(kind.clone(), have.saturating_add(*count));
                 let id = p.id;
@@ -802,7 +856,9 @@ impl<'a> Searcher<'a> {
 
     fn candidates(&self, g: &Game, cost: &NonManaCost, filter: &Filter) -> Vec<ObjId> {
         let payer = self.payer();
-        let Some(pl) = g.player(payer) else { return vec![] };
+        let Some(pl) = g.player(payer) else {
+            return vec![];
+        };
         match cost {
             NonManaCost::TapUntapped { .. } | NonManaCost::Sacrifice { .. } => g
                 .battlefield
@@ -827,13 +883,17 @@ impl<'a> Searcher<'a> {
 
     fn still_valid(&self, g: &Game, cost: &NonManaCost, filter: &Filter, id: ObjId) -> bool {
         let payer = self.payer();
-        let Some(pl) = g.player(payer) else { return false };
+        let Some(pl) = g.player(payer) else {
+            return false;
+        };
         match cost {
-            NonManaCost::TapUntapped { .. } => g
-                .permanent(id)
-                .is_some_and(|p| !p.tapped && p.controller == payer && filter.matches(&p.chars(), payer)),
+            NonManaCost::TapUntapped { .. } => g.permanent(id).is_some_and(|p| {
+                !p.tapped && p.controller == payer && filter.matches(&p.chars(), payer)
+            }),
             NonManaCost::Sacrifice { .. } => g.permanent(id).is_some_and(|p| p.controller == payer),
-            NonManaCost::Discard { .. } | NonManaCost::ExileFromHand { .. } => pl.hand.iter().any(|c| c.id == id),
+            NonManaCost::Discard { .. } | NonManaCost::ExileFromHand { .. } => {
+                pl.hand.iter().any(|c| c.id == id)
+            }
             _ => pl.graveyard.iter().any(|c| c.id == id),
         }
     }
@@ -911,7 +971,12 @@ impl<'a> Searcher<'a> {
         Ok(())
     }
 
-    fn follow(&mut self, st: St, policy: &mut Policy<'_>, trace: &mut Vec<TraceEntry>) -> Result<St, PayError> {
+    fn follow(
+        &mut self,
+        st: St,
+        policy: &mut Policy<'_>,
+        trace: &mut Vec<TraceEntry>,
+    ) -> Result<St, PayError> {
         let mut st = st;
         loop {
             match self.expand(st)? {
@@ -951,7 +1016,9 @@ impl<'a> Searcher<'a> {
 /// Removes a permanent; a nontoken card goes to its owner's graveyard (CR 701.21a). The
 /// model keeps the object's id for the card (CR 400.7 would make it a new object).
 fn sacrifice(g: &mut Game, id: ObjId, owner: PlayerId) {
-    let Some(i) = g.battlefield.iter().position(|p| p.id == id) else { return };
+    let Some(i) = g.battlefield.iter().position(|p| p.id == id) else {
+        return;
+    };
     let p = g.battlefield.remove(i);
     if p.token {
         return;
@@ -985,7 +1052,11 @@ pub fn can_pay(game: &Game, tc: &TotalCost) -> Result<bool, PayError> {
 }
 
 /// Every legal way to pay the total cost, deduplicated and sorted.
-pub fn payment_shapes(game: &Game, tc: &TotalCost, opts: ShapeOptions) -> Result<Vec<PaymentShape>, PayError> {
+pub fn payment_shapes(
+    game: &Game,
+    tc: &TotalCost,
+    opts: ShapeOptions,
+) -> Result<Vec<PaymentShape>, PayError> {
     check(game, tc)?;
     if tc.unpayable {
         return Ok(vec![]);
@@ -994,7 +1065,10 @@ pub fn payment_shapes(game: &Game, tc: &TotalCost, opts: ShapeOptions) -> Result
     let st = s.initial(game);
     let mut out = BTreeSet::new();
     s.enumerate(st, &mut out)?;
-    Ok(out.into_iter().filter(|sh| !opts.minimal || sh.is_minimal()).collect())
+    Ok(out
+        .into_iter()
+        .filter(|sh| !opts.minimal || sh.is_minimal())
+        .collect())
 }
 
 /// Pays the total cost, answering each decision with `policy`.

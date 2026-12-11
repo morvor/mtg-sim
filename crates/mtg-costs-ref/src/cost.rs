@@ -506,13 +506,22 @@ pub enum CostError {
     /// More additional-cost entries than offered.
     TooManyAdditional,
     /// An additional cost announced more times than it may be paid.
-    AdditionalTimes { index: usize, times: u64 },
+    AdditionalTimes {
+        index: usize,
+        times: u64,
+    },
     /// CR 107.3b: X must be 0.
     XMustBeZero,
     /// X announced for a spell or ability with no X in its costs.
     XNotApplicable,
-    HybridChoices { expected: u64, got: usize },
-    PhyrexianChoices { expected: u64, got: usize },
+    HybridChoices {
+        expected: u64,
+        got: usize,
+    },
+    PhyrexianChoices {
+        expected: u64,
+        got: usize,
+    },
     BadHybridChoice(Symbol, HybridHalf),
     BadPhyrexianChoice(Symbol, PhyPay),
     EmergeSacrificeMissing,
@@ -523,11 +532,11 @@ pub enum CostError {
     Overflow,
     /// [`all_spell_total_costs`] found more than 100,000 orders to try.
     TooManyOrders,
-    Illegal(IllegalChoice),
+    Illegal(Box<IllegalChoice>),
 }
 
-impl From<IllegalChoice> for CostError {
-    fn from(e: IllegalChoice) -> Self {
+impl From<Box<IllegalChoice>> for CostError {
+    fn from(e: Box<IllegalChoice>) -> Self {
         CostError::Illegal(e)
     }
 }
@@ -591,7 +600,12 @@ pub(crate) struct SpellView<'a> {
     pub targets: &'a [Target],
 }
 
-pub(crate) fn spell_scope_applies(scope: &SpellScope, viewpoint: PlayerId, game: &Game, v: &SpellView<'_>) -> bool {
+pub(crate) fn spell_scope_applies(
+    scope: &SpellScope,
+    viewpoint: PlayerId,
+    game: &Game,
+    v: &SpellView<'_>,
+) -> bool {
     scope.spell.matches(v.chars, viewpoint)
         && (!scope.not_casters_turn || !game.active_players.contains(&v.caster))
         && scope.from_zone.is_none_or(|z| z == v.zone)
@@ -634,8 +648,15 @@ pub(crate) fn eval_count(c: &Count, game: &Game, a: &Applied<'_>, ann: &Announce
 /// A cost reduction ready to apply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reduction {
-    Generic { amount: u64, floor_one: bool },
-    Mana { cost: ManaCost, times: u64, colored_only: bool },
+    Generic {
+        amount: u64,
+        floor_one: bool,
+    },
+    Mana {
+        cost: ManaCost,
+        times: u64,
+        colored_only: bool,
+    },
 }
 
 /// Everything the determination needs.
@@ -786,7 +807,11 @@ fn add_mana(
     Ok(())
 }
 
-fn add_other(out: &mut Vec<NonManaCost>, other: &[NonManaCost], times: u64) -> Result<(), CostError> {
+fn add_other(
+    out: &mut Vec<NonManaCost>,
+    other: &[NonManaCost],
+    times: u64,
+) -> Result<(), CostError> {
     if times == 0 {
         return Ok(());
     }
@@ -875,7 +900,9 @@ fn apply_reduction(
                 // A hybrid Phyrexian symbol is "one mana of that symbol's color" (118.7f) for
                 // either of its colors: chosen like a hybrid half.
                 let s = match *s {
-                    Symbol::HybridPhyrexian(a, b) => Symbol::Hybrid(HybridHalf::Color(a), HybridHalf::Color(b)),
+                    Symbol::HybridPhyrexian(a, b) => {
+                        Symbol::Hybrid(HybridHalf::Color(a), HybridHalf::Color(b))
+                    }
                     other => other,
                 };
                 let s = match s {
@@ -1073,13 +1100,22 @@ pub(crate) fn determine(
     let mut remaining: Vec<usize> = (0..reductions.len()).collect();
     while !remaining.is_empty() {
         let order_matters = remaining.len() >= 2
-            && remaining
-                .iter()
-                .any(|i| matches!(reductions[*i], Reduction::Generic { floor_one: true, .. }));
+            && remaining.iter().any(|i| {
+                matches!(
+                    reductions[*i],
+                    Reduction::Generic {
+                        floor_one: true,
+                        ..
+                    }
+                )
+            });
         let pick = if order_matters {
             let d = Decision {
                 kind: DecisionKind::ReductionOrder,
-                options: remaining.iter().map(|i| Choice::ApplyReduction(*i)).collect(),
+                options: remaining
+                    .iter()
+                    .map(|i| Choice::ApplyReduction(*i))
+                    .collect(),
             };
             let k = policy.decide(&d)?;
             trace.push(TraceEntry {
@@ -1130,7 +1166,12 @@ impl SpellCast<'_> {
     fn chars(&self, x: u64) -> Chars {
         self.card.chars(self.caster, x)
     }
-    fn view<'b>(&self, chars: &'b Chars, alt: Option<&'b str>, targets: &'b [Target]) -> SpellView<'b> {
+    fn view<'b>(
+        &self,
+        chars: &'b Chars,
+        alt: Option<&'b str>,
+        targets: &'b [Target],
+    ) -> SpellView<'b> {
         SpellView {
             chars,
             caster: self.caster,
@@ -1175,7 +1216,8 @@ fn is_instant_or_sorcery(c: &Card) -> bool {
 /// effects, in order. Announce one by index.
 pub fn offered_alternatives(s: &SpellCast<'_>) -> Vec<AltCostDef> {
     let ok = |a: &AltCostDef| {
-        a.zone.is_none_or(|z| z == s.zone) && (!a.instant_or_sorcery_only || is_instant_or_sorcery(s.card))
+        a.zone.is_none_or(|z| z == s.zone)
+            && (!a.instant_or_sorcery_only || is_instant_or_sorcery(s.card))
     };
     let mut out: Vec<AltCostDef> = s.card.alt_costs.iter().filter(|a| ok(a)).cloned().collect();
     for a in s.applicable(0, None, &[]) {
@@ -1229,7 +1271,11 @@ pub(crate) fn resolve_additional(
 
 /// Determines the total cost of casting a spell (CR 601.2f) from the announcement
 /// (601.2b), asking `policy` the order of reductions and hybrid halves where they matter.
-pub fn spell_total_cost(s: &SpellCast<'_>, ann: &Announcement, policy: &mut Policy<'_>) -> Result<CostOutcome, CostError> {
+pub fn spell_total_cost(
+    s: &SpellCast<'_>,
+    ann: &Announcement,
+    policy: &mut Policy<'_>,
+) -> Result<CostOutcome, CostError> {
     let alts = offered_alternatives(s);
     let alt = match ann.alternative {
         None => None,
@@ -1249,8 +1295,13 @@ pub fn spell_total_cost(s: &SpellCast<'_>, ann: &Announcement, policy: &mut Poli
                     .ok_or(CostError::AlternativeUnavailable)?,
             ),
             AltBase::Emerge { cost, sacrifice } => {
-                let id = ann.emerge_sacrifice.ok_or(CostError::EmergeSacrificeMissing)?;
-                let p = s.game.permanent(id).ok_or(CostError::EmergeSacrificeIllegal)?;
+                let id = ann
+                    .emerge_sacrifice
+                    .ok_or(CostError::EmergeSacrificeMissing)?;
+                let p = s
+                    .game
+                    .permanent(id)
+                    .ok_or(CostError::EmergeSacrificeIllegal)?;
                 if p.controller != s.caster || !sacrifice.matches(&p.chars(), s.caster) {
                     return Err(CostError::EmergeSacrificeIllegal);
                 }
@@ -1263,7 +1314,9 @@ pub fn spell_total_cost(s: &SpellCast<'_>, ann: &Announcement, policy: &mut Poli
             }
         }),
     };
-    if ann.emerge_sacrifice.is_some() && !matches!(alt.map(|a| &a.base), Some(AltBase::Emerge { .. })) {
+    if ann.emerge_sacrifice.is_some()
+        && !matches!(alt.map(|a| &a.base), Some(AltBase::Emerge { .. }))
+    {
         return Err(CostError::EmergeSacrificeIllegal);
     }
     let offered_add = offered_additional(s);
@@ -1338,7 +1391,10 @@ pub fn spell_total_cost(s: &SpellCast<'_>, ann: &Announcement, policy: &mut Poli
 
 /// Every total cost the player could arrive at for this announcement, over all orders of
 /// cost reductions and hybrid halves (deduplicated, in discovery order).
-pub fn all_spell_total_costs(s: &SpellCast<'_>, ann: &Announcement) -> Result<Vec<TotalCost>, CostError> {
+pub fn all_spell_total_costs(
+    s: &SpellCast<'_>,
+    ann: &Announcement,
+) -> Result<Vec<TotalCost>, CostError> {
     explore(|p| spell_total_cost(s, ann, p).map(|o| o.total))
 }
 
@@ -1361,7 +1417,11 @@ pub(crate) fn explore<T: PartialEq>(
             let seen_ref = &mut seen;
             let mut policy = Policy::Callback(Box::new(move |d: &Decision| {
                 let k = seen_ref.len();
-                let i = pre.get(k).copied().unwrap_or(0).min(d.options.len().saturating_sub(1));
+                let i = pre
+                    .get(k)
+                    .copied()
+                    .unwrap_or(0)
+                    .min(d.options.len().saturating_sub(1));
                 seen_ref.push((d.options.len(), i));
                 d.options.get(i).cloned()
             }));

@@ -49,7 +49,13 @@ pub fn artifact(id: u32, owner: PlayerId, name: &str) -> Permanent {
 }
 
 /// A permanent with one static cost effect.
-pub fn static_perm(id: u32, owner: PlayerId, name: &str, types: &[CardType], e: CostEffect) -> Permanent {
+pub fn static_perm(
+    id: u32,
+    owner: PlayerId,
+    name: &str,
+    types: &[CardType],
+    e: CostEffect,
+) -> Permanent {
     let mut p = Permanent::new(id, owner, name, types);
     p.cost_effects.push(e);
     p
@@ -81,7 +87,12 @@ pub fn total(g: &Game, card: &Card, zone: Zone, ann: &Announcement) -> CostOutco
     try_total(g, card, zone, ann).unwrap_or_else(|e| panic!("total cost of {}: {e:?}", card.name))
 }
 
-pub fn try_total(g: &Game, card: &Card, zone: Zone, ann: &Announcement) -> Result<CostOutcome, CostError> {
+pub fn try_total(
+    g: &Game,
+    card: &Card,
+    zone: Zone,
+    ann: &Announcement,
+) -> Result<CostOutcome, CostError> {
     let s = SpellCast {
         game: g,
         caster: card.owner,

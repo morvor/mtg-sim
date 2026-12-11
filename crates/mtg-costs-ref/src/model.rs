@@ -197,7 +197,13 @@ pub struct Card {
 
 impl Card {
     /// A card with a name, a mana cost and types; everything else empty.
-    pub fn new(id: u32, owner: PlayerId, name: &str, cost: Option<ManaCost>, types: &[CardType]) -> Card {
+    pub fn new(
+        id: u32,
+        owner: PlayerId,
+        name: &str,
+        cost: Option<ManaCost>,
+        types: &[CardType],
+    ) -> Card {
         Card {
             id: ObjId(id),
             name: name.to_string(),
@@ -223,7 +229,11 @@ impl Card {
     pub fn colors(&self) -> Vec<Color> {
         match &self.colors_override {
             Some(c) => c.clone(),
-            None => self.mana_cost.as_ref().map(|c| c.colors()).unwrap_or_default(),
+            None => self
+                .mana_cost
+                .as_ref()
+                .map(|c| c.colors())
+                .unwrap_or_default(),
         }
     }
 
@@ -305,7 +315,13 @@ impl ManaAbility {
     }
     /// `{T}: Add one mana of any color.`
     pub fn tap_any_color() -> ManaAbility {
-        ManaAbility::tap_for_one_of(&[ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G])
+        ManaAbility::tap_for_one_of(&[
+            ManaType::W,
+            ManaType::U,
+            ManaType::B,
+            ManaType::R,
+            ManaType::G,
+        ])
     }
 }
 
@@ -528,11 +544,19 @@ impl Game {
         if let Some(c) = p.graveyard.iter().find(|c| c.id == id) {
             return Some((Zone::Graveyard, c));
         }
-        p.exile.iter().find(|c| c.id == id).map(|c| (Zone::Exile, c))
+        p.exile
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| (Zone::Exile, c))
     }
 
     /// Whether a restriction lets mana be spent for `purpose`.
-    pub fn restriction_allows(&self, r: &SpendRestriction, purpose: &PaidFor, viewpoint: PlayerId) -> bool {
+    pub fn restriction_allows(
+        &self,
+        r: &SpendRestriction,
+        purpose: &PaidFor,
+        viewpoint: PlayerId,
+    ) -> bool {
         let check = |k: &Option<FilterKey>, chars: &Chars| match k {
             None => false,
             Some(FilterKey(name)) => self

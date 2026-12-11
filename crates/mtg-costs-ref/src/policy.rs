@@ -124,7 +124,11 @@ pub struct IllegalChoice {
 
 impl fmt::Display for IllegalChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "choice {:?} is not legal at {:?}", self.choice, self.decision)
+        write!(
+            f,
+            "choice {:?} is not legal at {:?}",
+            self.choice, self.decision
+        )
     }
 }
 
@@ -134,7 +138,7 @@ impl Policy<'_> {
     }
 
     /// Picks an option index for a decision with at least two options.
-    pub fn decide(&mut self, d: &Decision) -> Result<usize, IllegalChoice> {
+    pub fn decide(&mut self, d: &Decision) -> Result<usize, Box<IllegalChoice>> {
         let wanted = match self {
             Policy::First => None,
             Policy::Scripted(q) => q.pop_front(),
@@ -142,9 +146,11 @@ impl Policy<'_> {
         };
         match wanted {
             None => Ok(0),
-            Some(c) => d.options.iter().position(|o| *o == c).ok_or(IllegalChoice {
-                decision: d.clone(),
-                choice: c,
+            Some(c) => d.options.iter().position(|o| *o == c).ok_or_else(|| {
+                Box::new(IllegalChoice {
+                    decision: d.clone(),
+                    choice: c,
+                })
             }),
         }
     }

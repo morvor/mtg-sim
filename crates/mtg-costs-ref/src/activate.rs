@@ -2,8 +2,8 @@
 //! analog of a spell's mana cost (602.2b), loyalty abilities.
 
 use crate::cost::{
-    determine, effects_in_play, Applied, Applies, CostEffect, CostError, CostOutcome, CostSpec, EffectKind,
-    Announcement, Inputs, NonManaCost, Target, TotalCost,
+    determine, effects_in_play, Announcement, Applied, Applies, CostEffect, CostError, CostOutcome,
+    CostSpec, EffectKind, Inputs, NonManaCost, Target, TotalCost,
 };
 use crate::mana::Color;
 use crate::model::{CardType, Chars, Game, ObjId, PaidFor, PlayerId};
@@ -106,9 +106,19 @@ fn sorcery_timing_ok(game: &Game, p: PlayerId) -> bool {
 
 /// Whether `activator` may begin to activate ability `index` of `source` (CR 602.2, 602.5,
 /// 606.3).
-pub fn can_begin_activation(game: &Game, activator: PlayerId, source: ObjId, index: usize) -> Result<(), ActivationError> {
-    let p = game.permanent(source).ok_or(ActivationError::NoSuchSource)?;
-    let ab = p.abilities.get(index).ok_or(ActivationError::NoSuchAbility)?;
+pub fn can_begin_activation(
+    game: &Game,
+    activator: PlayerId,
+    source: ObjId,
+    index: usize,
+) -> Result<(), ActivationError> {
+    let p = game
+        .permanent(source)
+        .ok_or(ActivationError::NoSuchSource)?;
+    let ab = p
+        .abilities
+        .get(index)
+        .ok_or(ActivationError::NoSuchAbility)?;
     if ab.mana_ability {
         return Err(ActivationError::ManaAbility);
     }
@@ -151,7 +161,9 @@ fn ability_scope_applies(
             s.source.matches(source, a.viewpoint)
                 && s.activator.matches(a.viewpoint, activator)
                 && (!s.loyalty_only || ab.is_loyalty())
-                && s.keyword.as_ref().is_none_or(|k| ab.keyword.as_ref() == Some(k))
+                && s.keyword
+                    .as_ref()
+                    .is_none_or(|k| ab.keyword.as_ref() == Some(k))
                 && match &s.target {
                     None => true,
                     Some(f) => targets.iter().any(|t| match t {
@@ -177,7 +189,9 @@ pub fn ability_total_cost(
     let p = game.permanent(source).ok_or(CostError::NoSuchCard)?;
     let ab = p.abilities.get(index).ok_or(CostError::NoSuchCard)?;
     let chars = p.chars();
-    if ann.x != 0 && !ab.cost.mana.as_ref().is_some_and(|m| m.has_x()) && ab.cost.life != crate::cost::Amount::X
+    if ann.x != 0
+        && !ab.cost.mana.as_ref().is_some_and(|m| m.has_x())
+        && ab.cost.life != crate::cost::Amount::X
         && !ab.cost.loyalty.is_some_and(|l| l.minus_x)
     {
         return Err(CostError::XNotApplicable);
@@ -196,7 +210,9 @@ pub fn ability_total_cost(
             effects.push(a);
         }
     }
-    let any_type = effects.iter().any(|a| a.effect.kind == EffectKind::SpendAnyType);
+    let any_type = effects
+        .iter()
+        .any(|a| a.effect.kind == EffectKind::SpendAnyType);
     let mut trace = Vec::new();
     let d = determine(
         Inputs {
@@ -245,7 +261,9 @@ pub fn all_ability_total_costs(
     index: usize,
     ann: &Announcement,
 ) -> Result<Vec<TotalCost>, CostError> {
-    crate::cost::explore(|p| ability_total_cost(game, activator, source, index, ann, p).map(|o| o.total))
+    crate::cost::explore(|p| {
+        ability_total_cost(game, activator, source, index, ann, p).map(|o| o.total)
+    })
 }
 
 /// The result of activating an ability.
@@ -270,7 +288,9 @@ pub fn activate(
 ) -> Result<ActivationOutcome, ActivationError> {
     can_begin_activation(game, activator, source, index)?;
     let out = ability_total_cost(game, activator, source, index, ann, policy)?;
-    let p = game.permanent(source).ok_or(ActivationError::NoSuchSource)?;
+    let p = game
+        .permanent(source)
+        .ok_or(ActivationError::NoSuchSource)?;
     if let Some(l) = out.total.loyalty {
         if l < 0 && p.counter("loyalty") < l.unsigned_abs() {
             return Err(ActivationError::NotEnoughLoyalty);

@@ -26,13 +26,27 @@ fn payment_shapes_of_one_w_with_two_plains_and_an_island() {
         })
         .collect();
     assert_eq!(sh.len(), 3, "{used:?}");
-    for want in [vec![ObjId(10), ObjId(11)], vec![ObjId(10), ObjId(12)], vec![ObjId(11), ObjId(12)]] {
+    for want in [
+        vec![ObjId(10), ObjId(11)],
+        vec![ObjId(10), ObjId(12)],
+        vec![ObjId(11), ObjId(12)],
+    ] {
         assert!(used.contains(&want), "{want:?} in {used:?}");
     }
     // With all shapes (not only minimal ones), tapping all three lands is legal too: the
     // excess mana stays in the pool (118.3a).
-    let all = payment_shapes(&g, &tc, ShapeOptions { minimal: false, ..ShapeOptions::default() }).unwrap();
-    assert!(all.iter().any(|s| s.mana_abilities.len() == 3 && s.mana_left.len() == 1));
+    let all = payment_shapes(
+        &g,
+        &tc,
+        ShapeOptions {
+            minimal: false,
+            ..ShapeOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(all
+        .iter()
+        .any(|s| s.mana_abilities.len() == 3 && s.mana_left.len() == 1));
 }
 
 #[test]
@@ -73,7 +87,13 @@ fn policy_first_and_scripted() {
     match pay(&g2, &tc2, &mut bad) {
         Err(PayError::Illegal(e)) => {
             assert_eq!(e.choice, other_island);
-            assert_eq!(e.decision.kind, DecisionKind::ManaAbility { source: ObjId(11), ability: 0 });
+            assert_eq!(
+                e.decision.kind,
+                DecisionKind::ManaAbility {
+                    source: ObjId(11),
+                    ability: 0
+                }
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -89,7 +109,10 @@ fn tapped_permanents_and_insufficient_resources() {
     let tc = cost_of(&g, &c, &ann());
     assert!(!can_pay(&g, &tc).unwrap());
     assert!(shapes(&g, &tc).is_empty());
-    assert_eq!(pay(&g, &tc, &mut Policy::First).unwrap_err(), PayError::Unpayable);
+    assert_eq!(
+        pay(&g, &tc, &mut Policy::First).unwrap_err(),
+        PayError::Unpayable
+    );
 }
 
 #[test]
@@ -148,12 +171,19 @@ fn stoke_the_flames_convoke() {
 
 #[test]
 fn convoke_creature_tapped_or_sacrificed_for_mana_cant_convoke() {
-    ruling!("Stoke the Flames", "You won't be able to tap it again for convoke.");
-    ruling!("Wild Cantor", "Wild Cantor won't be on the battlefield when you pay that spell's costs");
+    ruling!(
+        "Stoke the Flames",
+        "You won't be able to tap it again for convoke."
+    );
+    ruling!(
+        "Wild Cantor",
+        "Wild Cantor won't be on the battlefield when you pay that spell's costs"
+    );
     cr!("601.2g", "702.51a");
     let mut g = Game::two_player();
     let mut elf = creature(20, P0, "Elf", &[Color::G], 1);
-    elf.mana_abilities.push(ManaAbility::tap_for(&[ManaType::R]));
+    elf.mana_abilities
+        .push(ManaAbility::tap_for(&[ManaType::R]));
     g.add_permanent(elf);
     let mut cantor = creature(21, P0, "Wild Cantor", &[Color::R, Color::G], 1);
     cantor.mana_abilities.push(ManaAbility {
@@ -171,7 +201,10 @@ fn convoke_creature_tapped_or_sacrificed_for_mana_cant_convoke() {
     for s in shapes(&g, &tc) {
         let tapped_for_mana: Vec<ObjId> = s.mana_abilities.iter().map(|a| a.source).collect();
         for (c, _) in &s.convoked {
-            assert!(!tapped_for_mana.contains(c), "{c:?} both produced mana and convoked: {s:?}");
+            assert!(
+                !tapped_for_mana.contains(c),
+                "{c:?} both produced mana and convoked: {s:?}"
+            );
         }
         assert_eq!(s.convoked.len() + s.mana_spent.len(), 4);
     }
@@ -186,11 +219,19 @@ fn convoke_with_an_alternative_cost() {
     cr!("702.51b", "118.9");
     let mut g = Game::two_player();
     g.add_permanent(crate::total_cost::jodah(60));
-    for (i, c) in [Color::W, Color::U, Color::B, Color::R, Color::G].iter().enumerate() {
+    for (i, c) in [Color::W, Color::U, Color::B, Color::R, Color::G]
+        .iter()
+        .enumerate()
+    {
         g.add_permanent(creature(20 + i as u32, P0, "C", &[*c], 1));
     }
     let s = stoke();
-    let offered = offered_alternatives(&SpellCast { game: &g, caster: P0, card: &s, zone: Zone::Hand });
+    let offered = offered_alternatives(&SpellCast {
+        game: &g,
+        caster: P0,
+        card: &s,
+        zone: Zone::Hand,
+    });
     let a = Announcement {
         alternative: Some(offered.iter().position(|a| a.name == "Jodah").unwrap()),
         ..ann()
@@ -228,8 +269,14 @@ fn treasure_cruise() -> Card {
 #[test]
 fn treasure_cruise_delve() {
     ruling!("Treasure Cruise", "you can't exile more than seven cards from your graveyard to cast Treasure Cruise unless an effect has increased its cost");
-    ruling!("Treasure Cruise", "Treasure Cruise's mana value is 8 even if you exiled three cards to cast it");
-    ruling!("Treasure Cruise", "It can also be used to pay for additional costs that include generic mana.");
+    ruling!(
+        "Treasure Cruise",
+        "Treasure Cruise's mana value is 8 even if you exiled three cards to cast it"
+    );
+    ruling!(
+        "Treasure Cruise",
+        "It can also be used to pay for additional costs that include generic mana."
+    );
     cr!("702.66a", "702.66b");
     let mut g = Game::two_player();
     for i in 0..9 {
@@ -246,7 +293,13 @@ fn treasure_cruise_delve() {
     g2.battlefield.clear();
     assert!(cast(&g2, P0, ObjId(1), &ann(), &mut Policy::First).is_err());
     // With Sphere of Resistance it can exile eight.
-    g.add_permanent(static_perm(60, P1, "Sphere of Resistance", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), more(1))));
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "Sphere of Resistance",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), more(1)),
+    ));
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(out.total.mana.to_string(), "{8}{U}");
     assert_eq!(out.payment.shape.delved.len(), 8);
@@ -259,10 +312,13 @@ fn delve_can_exile_a_card_discarded_for_the_same_spell() {
     cr!("601.2h", "702.66a");
     let mut g = Game::two_player();
     let mut c = treasure_cruise();
-    c.additional_costs.push(AddCostDef::mandatory(CostSpec::nothing().with(NonManaCost::Discard {
-        filter: Filter::any(),
-        count: 1,
-    })));
+    c.additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Discard {
+                filter: Filter::any(),
+                count: 1,
+            },
+        )));
     for i in 0..6 {
         put_in_graveyard(&mut g, card(100 + i, "Card", "{1}", &[CardType::Artifact]));
     }
@@ -285,12 +341,20 @@ fn whir() -> Card {
 fn whir_of_invention_improvise() {
     ruling!("Whir of Invention", "choose X to be 3, the total cost is {3}{U}{U}{U}. If you tap two artifacts, you'll have to pay {1}{U}{U}{U}.");
     ruling!("Whir of Invention", "Improvise can't pay for {W}, {U}, {B}, {R}, {G}, or {C} mana symbols in a spell's total cost.");
-    ruling!("Whir of Invention", "You won't be able to tap it again for improvise.");
+    ruling!(
+        "Whir of Invention",
+        "You won't be able to tap it again for improvise."
+    );
     cr!("702.126a", "702.126b");
     let mut g = Game::two_player();
     g.add_permanent(artifact(20, P0, "A"));
     g.add_permanent(artifact(21, P0, "B"));
-    lands(&mut g, P0, 10, &[ManaType::U, ManaType::U, ManaType::U, ManaType::R]);
+    lands(
+        &mut g,
+        P0,
+        10,
+        &[ManaType::U, ManaType::U, ManaType::U, ManaType::R],
+    );
     put_in_hand(&mut g, whir());
     let out = cast(&g, P0, ObjId(1), &ann_x(3), &mut Policy::First).unwrap();
     assert_eq!(out.total.mana.to_string(), "{3}{U}{U}{U}");
@@ -306,19 +370,28 @@ fn whir_of_invention_improvise() {
     // An artifact tapped for mana can't also improvise.
     let mut g3 = Game::two_player();
     let mut stone = artifact(20, P0, "Mind Stone");
-    stone.mana_abilities.push(ManaAbility::tap_for(&[ManaType::C]));
+    stone
+        .mana_abilities
+        .push(ManaAbility::tap_for(&[ManaType::C]));
     g3.add_permanent(stone);
     lands(&mut g3, P0, 10, &[ManaType::U, ManaType::U, ManaType::U]);
     let tc = total(&g3, &whir(), Zone::Hand, &ann_x(2)).total;
     assert!(!can_pay(&g3, &tc).unwrap());
     let tc = total(&g3, &whir(), Zone::Hand, &ann_x(1)).total;
     let sh = shapes(&g3, &tc);
-    assert_eq!(sh.len(), 2, "Mind Stone pays the {{1}} either as mana or by improvise: {sh:?}");
+    assert_eq!(
+        sh.len(),
+        2,
+        "Mind Stone pays the {{1}} either as mana or by improvise: {sh:?}"
+    );
 }
 
 #[test]
 fn inspiring_statuary_tap_then_sacrifice() {
-    oracle("Inspiring Statuary", "Nonartifact spells you cast have improvise.");
+    oracle(
+        "Inspiring Statuary",
+        "Nonartifact spells you cast have improvise.",
+    );
     ruling!("Inspiring Statuary", "you may tap that permanent (if it's an artifact) for the spell's improvise ability before you sacrifice it to pay that cost");
     cr!("601.2h", "702.126a");
     let mut g = Game::two_player();
@@ -326,13 +399,23 @@ fn inspiring_statuary_tap_then_sacrifice() {
         spell: Filter::not_types(&[CardType::Artifact]).yours(),
         ..SpellScope::default()
     };
-    g.add_permanent(static_perm(60, P0, "Inspiring Statuary", &[CardType::Artifact], CostEffect::spells(scope, EffectKind::GrantKeyword(PayKeyword::Improvise))));
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Inspiring Statuary",
+        &[CardType::Artifact],
+        CostEffect::spells(scope, EffectKind::GrantKeyword(PayKeyword::Improvise)),
+    ));
     lands(&mut g, P0, 10, &[ManaType::R]);
     let mut blast = card(1, "Shrapnel Blast", "{1}{R}", &[CardType::Instant]);
-    blast.additional_costs.push(AddCostDef::mandatory(CostSpec::nothing().with(NonManaCost::Sacrifice {
-        filter: Filter::types(&[CardType::Artifact]),
-        count: 1,
-    })));
+    blast
+        .additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Sacrifice {
+                filter: Filter::types(&[CardType::Artifact]),
+                count: 1,
+            },
+        )));
     put_in_hand(&mut g, blast);
     // The only artifact both improvises the {1} and is sacrificed.
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
@@ -375,12 +458,13 @@ fn undaunted_counts_opponents_still_in_the_game() {
     g.players.push(Player::new(3, 20));
     g.players[3].left_game = true;
     let mut c = card(1, "Undaunted Spell", "{6}{W}", &[CardType::Sorcery]);
-    c.self_effects.push(CostEffect::this_spell(EffectKind::ReduceGeneric {
-        amount: 1,
-        per: Count::Opponents,
-        max: None,
-        floor_one: false,
-    }));
+    c.self_effects
+        .push(CostEffect::this_spell(EffectKind::ReduceGeneric {
+            amount: 1,
+            per: Count::Opponents,
+            max: None,
+            floor_one: false,
+        }));
     assert_eq!(mana_str(&g, &c, Zone::Hand, &ann()), "{4}{W}");
 }
 
@@ -395,7 +479,9 @@ fn eldrazi_temple_restricted_mana() {
         Filter::subtype("Eldrazi").and_colorless(true),
     );
     let mut temple = Permanent::new(20, P0, "Eldrazi Temple", &[CardType::Land]);
-    temple.mana_abilities.push(ManaAbility::tap_for(&[ManaType::C]));
+    temple
+        .mana_abilities
+        .push(ManaAbility::tap_for(&[ManaType::C]));
     temple.mana_abilities.push(ManaAbility {
         cost: ManaAbilityCost {
             tap: true,
@@ -423,12 +509,20 @@ fn eldrazi_temple_restricted_mana() {
 
 #[test]
 fn myr_superion_only_creature_mana() {
-    oracle("Myr Superion", "Spend only mana produced by creatures to cast this spell.");
+    oracle(
+        "Myr Superion",
+        "Spend only mana produced by creatures to cast this spell.",
+    );
     ruling!("Myr Superion", "Myr Superion can be cast only with mana produced by the abilities of one or more creatures on the battlefield");
     cr!("106.6");
     let mut g = Game::two_player();
     lands(&mut g, P0, 10, &[ManaType::C, ManaType::C]);
-    let mut myr = card(1, "Myr Superion", "{2}", &[CardType::Artifact, CardType::Creature]);
+    let mut myr = card(
+        1,
+        "Myr Superion",
+        "{2}",
+        &[CardType::Artifact, CardType::Creature],
+    );
     myr.mana_from = Some(Filter::types(&[CardType::Creature]));
     let tc = cost_of(&g, &myr, &ann());
     assert!(!can_pay(&g, &tc).unwrap());
@@ -454,13 +548,24 @@ fn consume_spirit_black_mana_on_x() {
     let mut g = Game::two_player();
     let mut cs = card(1, "Consume Spirit", "{X}{1}{B}", &[CardType::Sorcery]);
     cs.x_colors = Some(vec![Color::B]);
-    pool(&mut g, P0, &[ManaType::B, ManaType::B, ManaType::B, ManaType::R]);
+    pool(
+        &mut g,
+        P0,
+        &[ManaType::B, ManaType::B, ManaType::B, ManaType::R],
+    );
     let tc = cost_of(&g, &cs, &ann_x(2));
     assert!(can_pay(&g, &tc).unwrap());
     let p = pay(&g, &tc, &mut Policy::First).unwrap();
-    assert!(p.shape.mana_spent.contains(&(Bucket::Generic, ManaUnit::plain(ManaType::R))));
+    assert!(p
+        .shape
+        .mana_spent
+        .contains(&(Bucket::Generic, ManaUnit::plain(ManaType::R))));
     let mut g2 = Game::two_player();
-    pool(&mut g2, P0, &[ManaType::B, ManaType::B, ManaType::R, ManaType::R]);
+    pool(
+        &mut g2,
+        P0,
+        &[ManaType::B, ManaType::B, ManaType::R, ManaType::R],
+    );
     assert!(!can_pay(&g2, &tc).unwrap());
 }
 
@@ -475,7 +580,13 @@ fn snow_costs() {
     g.add_permanent(snow_land(10, P0, ManaType::G));
     g.add_permanent(land(11, P0, ManaType::G));
     let mut c = card(1, "Snow Spell", "{S}{S}", &[CardType::Sorcery]);
-    g.add_permanent(static_perm(60, P1, "Helm of Awakening", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), less(1))));
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "Helm of Awakening",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), less(1)),
+    ));
     let tc = cost_of(&g, &c, &ann());
     assert_eq!(tc.mana.to_string(), "{S}{S}");
     assert!(!can_pay(&g, &tc).unwrap());
@@ -486,12 +597,29 @@ fn snow_costs() {
     assert!(can_pay(&g, &tc).unwrap());
     // A reduction by {S} reduces generic mana (118.7g).
     let mut g2 = Game::two_player();
-    g2.add_permanent(static_perm(61, P1, "Snow Reducer", &[CardType::Artifact], CostEffect::spells(SpellScope::default(), EffectKind::ReduceMana {
-        cost: mc("{S}"),
-        per: Count::One,
-        colored_only: false,
-    })));
-    assert_eq!(mana_str(&g2, &card(2, "Thing", "{2}{S}", &[CardType::Sorcery]), Zone::Hand, &ann()), "{1}{S}");
+    g2.add_permanent(static_perm(
+        61,
+        P1,
+        "Snow Reducer",
+        &[CardType::Artifact],
+        CostEffect::spells(
+            SpellScope::default(),
+            EffectKind::ReduceMana {
+                cost: mc("{S}"),
+                per: Count::One,
+                colored_only: false,
+            },
+        ),
+    ));
+    assert_eq!(
+        mana_str(
+            &g2,
+            &card(2, "Thing", "{2}{S}", &[CardType::Sorcery]),
+            Zone::Hand,
+            &ann()
+        ),
+        "{1}{S}"
+    );
 }
 
 #[test]
@@ -502,7 +630,10 @@ fn mana_left_in_the_pool_is_announced() {
     let c = card(1, "Thing", "{G}", &[CardType::Sorcery]);
     let tc = cost_of(&g, &c, &ann());
     let p = pay(&g, &tc, &mut Policy::First).unwrap();
-    assert_eq!(p.shape.mana_left, vec![ManaUnit::plain(ManaType::R), ManaUnit::plain(ManaType::G)]);
+    assert_eq!(
+        p.shape.mana_left,
+        vec![ManaUnit::plain(ManaType::R), ManaUnit::plain(ManaType::G)]
+    );
     assert_eq!(p.game.player(P0).unwrap().pool.len(), 2);
 }
 
