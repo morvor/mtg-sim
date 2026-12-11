@@ -440,8 +440,12 @@ fn count_creates(e: &Effect, n: &mut usize) {
 }
 
 /// Whether a compiled ability refers to an object or player through a pronoun that had
-/// no antecedent (so the compiler didn't understand what it refers to).
+/// no antecedent (so the compiler didn't understand what it refers to): the spell's
+/// [`NO_REFERENT`], or the trigger grammar's [`PlayerRef::NoSinglePlayer`] ("that player"
+/// or "they" after a trigger condition naming several players, or none; CR 608.2c: the
+/// text names no player for it to be).
 pub fn has_no_referent(a: &AbilityDef) -> bool {
     let needle = format!("\"Var\":{NO_REFERENT}");
-    serde_json::to_string(&a.kind).is_ok_and(|s| s.contains(&needle))
+    serde_json::to_string(&a.kind)
+        .is_ok_and(|s| s.contains(&needle) || s.contains("\"NoSinglePlayer\""))
 }

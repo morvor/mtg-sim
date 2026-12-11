@@ -2,6 +2,7 @@
 //! which records what it was asked and answered in a shared [`Recorder`].
 
 use super::canon::Canon;
+use super::choices::ChoiceSource;
 use crate::decision::*;
 use crate::game::Game;
 use crate::object::CastMethod;
@@ -363,13 +364,16 @@ pub fn first_difference_text(a: &str, b: &str) -> String {
 /// How a [`PropertyAgent`] plays.
 #[derive(Clone)]
 pub struct AgentState {
-    rng: ChaCha8Rng,
+    rng: ChoiceSource,
     /// The probability of attempting an action that isn't among the legal ones (casting a
     /// card that can't be cast or paid for, activating an ability that can't be
     /// activated, playing a land that can't be played).
     pub illegal_rate: f64,
     /// The probability of taking a mulligan with a first hand.
     pub mulligan_rate: f64,
+    /// The probability of answering a decision with a malformed answer
+    /// ([`super::choices::malformed`]), which the engine must replace with its default.
+    pub invalid_rate: f64,
     /// The turn and step of the latest priority decision and the actions taken in it (see
     /// [`crate::agents::RandomAgent`]).
     acted: (u32, Step, Vec<String>),
@@ -377,12 +381,24 @@ pub struct AgentState {
 
 impl AgentState {
     pub fn new(seed: u64) -> AgentState {
+        AgentState::with_choices(ChoiceSource::Rng(ChaCha8Rng::seed_from_u64(seed)))
+    }
+
+    /// An agent choosing from `choices` (a fuzzer's bytes, say): once they run out, it
+    /// answers every decision with [`Answer::Default`].
+    pub fn with_choices(choices: ChoiceSource) -> AgentState {
         AgentState {
-            rng: ChaCha8Rng::seed_from_u64(seed),
+            rng: choices,
             illegal_rate: 0.0,
             mulligan_rate: 0.1,
+            invalid_rate: 0.0,
             acted: (0, Step::Untap, vec![]),
         }
+    }
+
+    /// Where its choices come from.
+    pub fn choices(&self) -> &ChoiceSource {
+        &self.rng
     }
 }
 
@@ -460,6 +476,12 @@ impl AgentState {
     }
 
     fn choose(&mut self, g: &Game, canon: &Canon, p: PlayerId, d: &Decision) -> Answer {
+        if self.rng.exhausted() {
+            return Answer::Default;
+        }
+        if self.invalid_rate > 0.0 && self.rng.gen_bool(self.invalid_rate) {
+            return super::choices::malformed(&mut self.rng, g, d);
+        }
         match d {
             Decision::Priority { actions } => self.priority(g, canon, p, actions),
             Decision::Mulligan { mulligans_taken } => {

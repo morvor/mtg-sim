@@ -1488,6 +1488,8 @@ impl Renderer<'_> {
                     Case::Poss => "{alt:that player's|their}".into(),
                 }
             }
+            // (Never in a compiled ability: see `PlayerRef::NoSinglePlayer`.)
+            PlayerRef::NoSinglePlayer => "no single player".to_string(),
             PlayerRef::Var(v) if self.target_vars.iter().any(|(x, _, used)| x == v && !used) => {
                 let i = self
                     .target_vars

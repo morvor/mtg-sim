@@ -42,3 +42,11 @@ comparison harness will need.
 
 Effort high; reviewer at max checks the clean-room rule and the rules reading. Parallel sessions: several (touches no
 engine file). Merge the branch before landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. `crates/mtg-combat-ref` with 111 tests (8 added in review); the
+review fixed 5 defects in the reference (a creature whose attack or block cost was paid
+escaping its requirements, the requirement search failing on large boards with nothing to
+obey, an attacked battle's controller change not removing it from combat, loyalty and
+defense below 0, per-player instead of per-team damage announcements under shared team
+turns) and 9 tests' citations or setups. Readings 1, 4, 5 and 7 are debatable (README).
+Report: docs/agents/reports/nversion-combat-1.md (Review section).

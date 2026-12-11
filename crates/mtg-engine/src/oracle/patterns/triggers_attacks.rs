@@ -58,7 +58,7 @@ fn player_attacked(r: &str) -> Option<Parsed> {
         (PlayerRel::You, _) => PlayerRef::TriggerPlayer,
         // The attacking player (CR 506.2, 805.10c).
         (_, "you") | (_, "enchanted player") => PlayerRef::AttackingPlayer,
-        _ => PlayerRef::Iterated,
+        _ => PlayerRef::NoSinglePlayer,
     };
     if matches!(attacker, PlayerRel::You) && matches!(defender, PlayerFilter::You) {
         return None;

@@ -3456,7 +3456,7 @@ fn assign_among(
         Answer::Numbers(v)
             if v.len() == n
                 && v.iter().all(|x| *x >= 0)
-                && v.iter().sum::<i64>() == power as i64 =>
+                && crate::decision::checked_sum(&v) == Some(power as i64) =>
         {
             v.into_iter().map(|x| x as u32).collect()
         }
@@ -3622,7 +3622,7 @@ impl TrampleShape {
     fn valid(&self, v: &[i64], power: u32) -> bool {
         if v.len() != self.len()
             || v.iter().any(|x| *x < 0)
-            || v.iter().sum::<i64>() != power as i64
+            || crate::decision::checked_sum(v) != Some(power as i64)
         {
             return false;
         }
@@ -3676,7 +3676,7 @@ fn divide_freely(
         Answer::Numbers(v)
             if v.len() == recipients.len()
                 && v.iter().all(|x| *x >= 0)
-                && v.iter().sum::<i64>() == power as i64 =>
+                && crate::decision::checked_sum(&v) == Some(power as i64) =>
         {
             v.into_iter().map(|x| x as u32).collect()
         }
@@ -5023,7 +5023,7 @@ pub fn deal_damage_divided_among(
         Answer::Numbers(v)
             if v.len() == n
                 && v.iter().all(|x| *x >= 0)
-                && v.iter().sum::<i64>() == amount as i64 =>
+                && crate::decision::checked_sum(&v) == Some(amount as i64) =>
         {
             v.into_iter().map(|x| x as u32).collect()
         }

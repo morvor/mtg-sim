@@ -348,7 +348,7 @@ fn an_effect_casting_a_card_free_offers_each_way_to_cast_it_by_name() {
 
 #[test]
 fn a_repeatable_additional_cost_is_paid_a_whole_number_of_times() {
-    cr!("702.33c", "601.2b");
+    cr!("702.33c", "601.2b", "601.2h", "733.1");
     supported("Everflowing Chalice");
     // Everflowing Chalice ({0}, multikicker {2}) with four Wastes: kicked twice, it enters
     // with two charge counters. An answer of -1 times isn't a number of times it can be
@@ -373,8 +373,9 @@ fn a_repeatable_additional_cost_is_paid_a_whole_number_of_times() {
     assert_eq!(t.counters(chalice, "charge"), 0);
     // A number of times the player can't pay for makes the casting illegal, and nothing
     // is paid: three times with four Wastes, and an absurd number (which the engine
-    // doesn't build the cost up from).
-    for times in [3, 1_000_000_000] {
+    // doesn't build the cost up from), however great: 2³² + 1 times was cut to 32 bits
+    // and paid as once (found in the review of coverage-fuzz-1).
+    for times in [3, 1_000_000_000, (1 << 32) + 1, i64::MAX] {
         let mut t = TestGame::new(2);
         t.lands(P0, "Wastes", 4);
         let chalice = t.hand(P0, "Everflowing Chalice");
