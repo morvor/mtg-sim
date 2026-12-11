@@ -179,12 +179,12 @@ independent and change nothing the engine does. Then:
    each compared with `crates/mtg-replace-ref`;
    exits 1 when a source has a disagreement no registered reading explains, and the job
    uploads each source's output as `replace-compare` (with each game source's `mtg-sim`
-   report, `NAME-games.txt`). A game in which no decision is made for 60 s (`mtg-sim`'s
-   hang check; the payment solver's search on some X costs,
-   docs/agents/items/mana-solver-x-color-hang.md, hit by the corpus-biased games of seed
-   7) ends that source's `mtg-sim` run early: the games played before it are still
-   compared and the script prints the HANG line; `REPLACE_COMPARE_SIM_TIMEOUT` (default
-   an hour) bounds each `mtg-sim` run besides.
+   report, `NAME-games.txt`). Each source plays all its games (the payment solver's
+   search that hung the corpus-biased games of seed 7 on a color-restricted X was fixed by
+   mana-solver-x-color-hang). A game in which no decision is made for 60 s (`mtg-sim`'s
+   hang check) would end that source's `mtg-sim` run early: the games played before it
+   are still compared and the script prints the HANG line; `REPLACE_COMPARE_SIM_TIMEOUT`
+   (default an hour) bounds each `mtg-sim` run besides.
 2. `mtg-tools combat-diff --snapshots` of the combat records against
    `crates/mtg-combat-ref`; exits 1 on an unexplained disagreement or an error, and the job
    uploads the disagreeing records as `combat-diff-snapshots`. The step fails first if the
