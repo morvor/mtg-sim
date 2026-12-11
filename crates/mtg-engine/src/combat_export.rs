@@ -67,6 +67,9 @@ struct Recorder {
     /// How many random declarations to try at each declaration point.
     random: usize,
     rng: u64,
+    /// Started by the snapshot variable (the test's records are written when its
+    /// `TestGame` is dropped), not by [`start`] (whose caller takes them with [`finish`]).
+    from_env: bool,
 }
 
 impl Recorder {
@@ -115,6 +118,7 @@ fn with_rec<R>(f: impl FnOnce(&mut Recorder) -> R) -> Option<R> {
             *b = Some(Recorder {
                 random: 6,
                 rng: seed | 1,
+                from_env: true,
                 ..Default::default()
             });
         }
@@ -1575,6 +1579,10 @@ pub fn snapshot_test_game(_g: &mut Game) {
     let Some(dir) = snapshot_dir() else {
         return;
     };
+    let from_env = REC.with(|r| r.borrow().as_ref().is_some_and(|x| x.from_env));
+    if !from_env {
+        return;
+    }
     let records = take();
     if records.is_empty() || std::thread::panicking() {
         return;
