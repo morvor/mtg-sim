@@ -133,6 +133,10 @@ fn vg2e_connive_and_explore() {
             // Guidestone Compass: "{1}, {T}: Target creature you control explores. Activate
             // only as a sorcery." A land revealed goes to hand; a nonland: a +1/+1 counter and
             // the card stays on top or goes to the graveyard (P0's choice).
+            ruling!(
+                "Lodestone Needle // Guidestone Compass",
+                "If an ability instructs a creature to explore, its controller reveals the top card of their library."
+            );
             for top in ["Forest", "Shock"] {
                 let mut t = TestGame::new(2);
                 let s = back_face(&mut t, P0, "Lodestone Needle // Guidestone Compass");
@@ -300,6 +304,10 @@ fn vg2e_token_keyword_actions() {
         ("Angrath, Captain of Chaos", || {
             // "−2: Amass Zombies 2." No Army: a 0/0 black Zombie Army token with two +1/+1
             // counters (with menace from Angrath's first ability).
+            ruling!(
+                "Angrath, Captain of Chaos",
+                "To amass Zombies N, if you don't control an Army creature, create a 0/0 black Zombie Army creature token."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Angrath, Captain of Chaos");
             run(&mut t, P0, s, "amass zombies 2", &[]);
@@ -311,6 +319,10 @@ fn vg2e_token_keyword_actions() {
             // "{X}{X}{B}, {T}: Amass Orcs X. Activate only if a creature died this turn." No
             // death: refused; P1's creature died: X = 2 makes a 2/2 Orc Army. The next turn:
             // refused.
+            ruling!(
+                "Barad-dûr",
+                "To amass Orcs N, if you don't control an Army creature, create a 0/0 black Orc Army creature token."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Barad-dûr");
             pay(&mut t, P0, "4B");

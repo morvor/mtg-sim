@@ -35,7 +35,7 @@ fn blockable_by(t: &mut TestGame, a: ObjectId, blockers: &[ObjectId]) {
 
 #[test]
 fn vg2e_cant_be_blocked() {
-    cr!("602.2", "509.1b", "115.1c", "514.2");
+    cr!("602.2", "509.1b", "115.1c", "514.2", "506.8a", "506.8g");
     let rows: &[Row] = &[
         ("Zhuge Jin, Wu Strategist", || {
             // "{T}: Target creature can't be blocked this turn. Activate only during your

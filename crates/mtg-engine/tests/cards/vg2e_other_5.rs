@@ -51,7 +51,7 @@ fn reanimates(
 
 #[test]
 fn vg2e_return_target_from_graveyard_to_battlefield() {
-    cr!("602.2", "115.1c", "400.7", "110.2");
+    cr!("602.2", "115.1c", "400.7", "110.2", "506.8a", "506.8g");
     let rows: &[Row] = &[
         ("Loyal Retainers", || {
             // "Sacrifice this creature: Return target legendary creature card from your
@@ -358,7 +358,7 @@ fn vg2e_return_self_or_all_from_graveyard() {
 
 #[test]
 fn vg2e_put_from_hand_onto_battlefield() {
-    cr!("602.2", "110.2", "305.9");
+    cr!("602.2", "110.2", "506.8a", "506.8g");
     let rows: &[Row] = &[
         ("Sorin, Imperious Bloodlord", || {
             // "−3: You may put a Vampire creature card from your hand onto the battlefield." A

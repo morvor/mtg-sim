@@ -51,7 +51,7 @@ fn countered(t: &TestGame, id: ObjectId, owner: PlayerId) {
 
 #[test]
 fn vg2e_counter_target_spell_of_a_kind() {
-    cr!("602.2", "701.6a", "115.1a", "115.1c");
+    cr!("602.2", "701.6a", "115.1c");
     let rows: &[Row] = &[
         ("Lifeforce", || {
             // "{G}{G}: Counter target black spell." (Deathgrip, Douse: the same structure.)
@@ -684,7 +684,7 @@ fn vg2e_counter_unless_pays() {
 
 #[test]
 fn vg2e_counter_target_ability() {
-    cr!("602.2", "701.6a", "115.1b", "605.3b");
+    cr!("602.2", "701.6a", "115.1c");
     let rows: &[Row] = &[
         ("Azorius Guildmage", || {
             // "{2}{U}: Counter target activated ability." A triggered ability and a spell

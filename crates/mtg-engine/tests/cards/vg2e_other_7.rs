@@ -146,7 +146,7 @@ fn vg2e_transform_self() {
 
 #[test]
 fn vg2e_copy_spell_or_ability() {
-    cr!("602.2", "707.10", "707.10c", "115.1a");
+    cr!("602.2", "707.10", "707.10c", "115.1c");
     let rows: &[Row] = &[
         ("Slick Imitator", || {
             // "Max speed — {1}, Sacrifice this creature: Copy target spell you control. You

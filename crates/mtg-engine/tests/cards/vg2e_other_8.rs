@@ -13,7 +13,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2e_reveal_and_sort() {
-    cr!("602.2", "701.20a", "606.3");
+    cr!("602.2", "701.20a", "606.4");
     let rows: &[Row] = &[
         ("Tamiyo, Collector of Tales", || {
             // "+1: Choose a nonland card name, then reveal the top four cards of your library.
@@ -275,6 +275,10 @@ fn vg2e_attach_move_and_venture() {
             // "Steal — {1}, {T}: Move a counter from target creature an opponent controls onto
             // target creature you control. Activate only as a sorcery." One +1/+1 counter
             // moves; the first target can't be P0's, the second can't be P1's.
+            ruling!(
+                "Rikku, Resourceful Guardian",
+                "To move a counter from one permanent to another, the counter is removed from the first permanent and put on the second."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Rikku, Resourceful Guardian");
             pay(&mut t, P0, "1");
@@ -314,6 +318,10 @@ fn vg2e_attach_move_and_venture() {
         ("Secret Door", || {
             // "{4}{U}: Venture into the dungeon. Activate only as a sorcery." Twice: the first
             // room, then the room P0 chooses next (Mine Tunnels: a Treasure).
+            ruling!(
+                "Secret Door",
+                "To venture into the dungeon, a player moves their venture marker into the next room of the dungeon they are currently in."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Secret Door");
             pay(&mut t, P0, "4U4U");

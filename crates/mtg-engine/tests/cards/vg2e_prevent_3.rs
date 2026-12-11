@@ -12,7 +12,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2e_prevent_all_combat_damage() {
-    cr!("602.2", "615.1a", "510.2", "514.2");
+    cr!("602.2", "615.1a", "510.2", "514.2", "506.8d", "506.8g");
     let rows: &[Row] = &[
         ("Kami of False Hope", || {
             // "Sacrifice this creature: Prevent all combat damage that would be dealt this

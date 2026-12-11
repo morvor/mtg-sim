@@ -46,7 +46,7 @@ fn moves(
 
 #[test]
 fn vg2e_graveyard_card_to_top_of_library() {
-    cr!("602.2", "401.2", "115.1c", "400.7");
+    cr!("602.2", "115.1c", "400.7", "506.8a", "506.8g");
     let rows: &[Row] = &[
         ("Haunted Crossroads", || {
             // "{B}: Put target creature card from your graveyard on top of your library." A
@@ -135,7 +135,7 @@ fn vg2e_graveyard_card_to_top_of_library() {
 
 #[test]
 fn vg2e_card_to_bottom_of_library() {
-    cr!("602.2", "401.2", "115.1c", "400.7");
+    cr!("602.2", "115.1c", "400.7");
     let rows: &[Row] = &[
         ("Lin Sivvi, Defiant Hero", || {
             // "{3}: Put target Rebel card from your graveyard on the bottom of your library."
@@ -222,7 +222,7 @@ fn vg2e_card_to_bottom_of_library() {
 
 #[test]
 fn vg2e_permanent_into_library() {
-    cr!("602.2", "401.2", "115.1c", "400.7", "606.3");
+    cr!("602.2", "115.1c", "400.7", "606.4");
     let rows: &[Row] = &[
         ("King Crab", || {
             // "{1}{U}, {T}: Put target green creature on top of its owner's library." A
