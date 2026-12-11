@@ -22,3 +22,16 @@ engine-test groups are still untranslated, and two engine behaviours it found ar
 Report: groups compared/skipped per reason before and after (all sources of scripts/replace_compare.sh), disagreements
 by class, bugs fixed, entries. Effort high; every classification as our bug or a reading reviewed at max. Merge the
 branch before landing. `cargo test --workspace` passes (and `scripts/replace_compare.sh 300` exits 0); yield row; notify.
+
+## Status (worker, Dec 11)
+
+Done: item 1 (engine: damage batches, destroy-all and state-based destructions keep the
+effects that existed as they were proposed, and the effects of permanents a replacement's
+instructions put onto the battlefield don't reach the batch, CR 614.4), item 3 (every
+disagreement triaged; one more bug of ours fixed: "as this enters, choose ..." compiled as
+self-replacement effects, CR 614.15, 616.1), and item 2 for everything the reference can
+already express. Not done: the reference constructs the worker could not have added (no
+clean-room agent could be spawned from its session); each is specified in rules terms in
+`docs/agents/reports/nversion-replacement-4.md`, "Reference constructs needed", with the
+shapes the harness should then translate. A successor (or the coordinator) runs a
+clean-room agent on that list, then adapts `ast.rs`/`translate.rs`.

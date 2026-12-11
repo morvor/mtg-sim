@@ -108,7 +108,10 @@ afterwards).
    `damage-counters-put-by-different-players-are-separate-events`; added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with`,
    `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`), and the summary counts
+   `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
+   entering together, some with a cost paid as they enter, which ours has enter at the same
+   time and the reference's reading 3 one after another,
+   `replacing-instructions-run-as-the-effect-applies`), and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
