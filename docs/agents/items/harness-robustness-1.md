@@ -65,6 +65,13 @@ sizes after: layers 1,000 games 271 s (slowest game 8.3 s), settle 300 games 139
 (0.4 s), all agreeing. CLI stub runs with two hung seeds (each harness, `--games 6 --game-timeout 3`): both HANG
 lines, two dumps, the other games compared, exit 1. Workflows: actionlint 1.7.12 + ShellCheck 0.11.0 clean (the
 fuzz step's three unquoted-variable infos fixed); the fuzz step stub-run (3,000 inputs pruned to the newest 2,500,
-every target run after a failing one, exit 1 kept). Left: the cache and the guard haven't run on GitHub (scheduled
+every target run after a failing one, exit 1 kept), and the three diff steps with a stub `cargo` (seed 7 → 7,000,000,
+`--game-timeout 300` passed, the `::error::` line and exit 1 on failure, exit 0 otherwise). After merging the branch (nversion-combat-3's combat-diff `Setup` and combat export,
+mana-solver-x-color-hang, verified-gap-2): `cargo test --workspace` 36,062 passing; upstream's and the merged
+`mtg-tools` give identical summaries for `combat-diff --scenarios --games 100`, `--games 40 --2hg --brawl --mix
+requirements`, `--games 40 --players 4`, `settle-diff --stress --games 40`, `layers-diff --stress --games 100` and
+`combat-diff --snapshots` of the merged suite's 23,651 records (23,602 compared, all agreeing); the combat recorder's
+only change here is the writer, whose bytes are `Value`'s `Display` (`serde_json::to_writer`, compact) in one call.
+Left: the cache and the guard haven't run on GitHub (scheduled
 workflows run only on the default branch); the corpus caps are estimates to check against the first nights' logs; a
 game stuck inside one engine call keeps its thread (and a core) until the run ends.
