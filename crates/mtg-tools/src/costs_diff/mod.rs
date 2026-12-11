@@ -228,7 +228,11 @@ enum Way {
 
 /// Every announcement of the hybrid and Phyrexian symbols the engine's record leaves
 /// open, in the reference's order (`phyrexian`: the engine's announced ways, in order).
-fn announcements(costs: &[ManaCost], phyrexian: &J, x: u64) -> Result<Vec<Announcement>, String> {
+pub(crate) fn announcements(
+    costs: &[ManaCost],
+    phyrexian: &J,
+    x: u64,
+) -> Result<Vec<Announcement>, String> {
     let ways_engine: Vec<String> = phyrexian
         .as_array()
         .into_iter()
@@ -340,7 +344,7 @@ impl Subject {
     }
 }
 
-fn x_in(costs: &[ManaCost]) -> bool {
+pub(crate) fn x_in(costs: &[ManaCost]) -> bool {
     costs.iter().any(|c| c.has_x())
 }
 
@@ -505,6 +509,14 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         .filter_map(|v| v.as_str())
         .collect();
     let pool_omitted = omitted.iter().any(|o| o.contains("in the pool"));
+    // The reference may pay more than the engine's filters allow (see the export's
+    // `graveyard_widened`): only the other direction is compared.
+    let widened = rec["graveyard_widened"].as_bool().unwrap_or(false);
+    // Paid in part otherwise than with mana (an activation's "tap an untapped creature
+    // rather than pay that mana"): not modeled.
+    let otherwise_ability =
+        rec["kind"] == "activate" && pay["otherwise"].as_array().is_some_and(|v| !v.is_empty());
+    let declined = pay["error"].as_str() == Some("declined mana abilities");
     if !payable && budget {
         out.partial
             .push("payability: reference search budget".into());
@@ -514,7 +526,10 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             // for mana and for improvise, and a casting it can't complete is reversed,
             // CR 733.1): only a payable cost it calls unpayable disagrees.
             out.checks += 1;
-            if !cp && payable {
+            if !cp && payable && widened {
+                out.partial
+                    .push("payable: graveyard-exile candidates widened".into());
+            } else if !cp && payable {
                 out.mismatches.push(Mismatch {
                     field: "payable".into(),
                     engine: json!(cp),
@@ -533,7 +548,17 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         }
         if !pay.is_null() {
             out.checks += 1;
-            if engine_paid && !payable && !omitted.is_empty() {
+            if engine_paid && !payable && otherwise_ability {
+                out.partial
+                    .push("paid: in part otherwise than with mana (activation)".into());
+            } else if !engine_paid && payable && declined {
+                out.partial.push(
+                    "paid: the player declined to activate mana abilities (casting if able)".into(),
+                );
+            } else if !engine_paid && payable && widened {
+                out.partial
+                    .push("paid: graveyard-exile candidates widened".into());
+            } else if engine_paid && !payable && !omitted.is_empty() {
                 out.partial
                     .push("paid: resources the reference doesn't model may have paid".into());
             } else if engine_paid && !payable {
@@ -585,7 +610,12 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             out.partial
                 .push("X offered: narrowed by targets, other costs or prohibitions".into());
         }
-        let simple = simple && bound.is_none_or(|b| b <= max);
+        let capped = rec["x_capped"].as_bool().unwrap_or(false);
+        if simple && (bound.is_none() || capped) {
+            out.partial
+                .push("X offered: bounded by the text or not recorded".into());
+        }
+        let simple = simple && !capped && bound.is_some_and(|b| b <= max);
         if simple && max >= 0 && max as u64 != x_raw {
             out.partial.push("X offered: another X announced".into());
         }

@@ -403,6 +403,18 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
             .collect()
     };
     for part in &c.parts {
+        // Objects chosen together ("with total mana value 8 or greater", "with fifteen
+        // black mana symbols among them"): the reference takes each object on its own.
+        if crate::x_cost_filters::part_has_x_filter(part)
+            || format!("{part:?}").contains("Together(")
+        {
+            return Err("a cost part choosing objects by what they have together".into());
+        }
+        if let CostPart::TapUntapped { filter, .. } | CostPart::Sacrifice { filter, .. } = part {
+            if crate::casting::filter_names_other_controller(filter) {
+                return Err("a cost part taking another player's permanent".into());
+            }
+        }
         match part {
             CostPart::Tap => other.push(json!({"tap_self": true})),
             CostPart::Untap => other.push(json!({"untap_self": true})),
@@ -432,6 +444,17 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                 zone,
                 count,
             } if matches!(zone, ZoneKind::Hand | ZoneKind::Graveyard) => {
+                let others = g.players.iter().filter(|q| q.id != p).any(|q| {
+                    let l = if *zone == ZoneKind::Hand {
+                        &q.hand
+                    } else {
+                        &q.graveyard
+                    };
+                    l.iter().any(|o| g.matches(*o, filter, ctx))
+                });
+                if others {
+                    return Err("a cost part taking another player's card".into());
+                }
                 let list = if *zone == ZoneKind::Hand {
                     &g.players[p.idx()].hand
                 } else {
@@ -534,6 +557,14 @@ fn mana_ability(
     act: &ActivatedAbility,
 ) -> Result<Option<J>, String> {
     let ctx = Ctx::new(Some(o.id), o.controller);
+    // An ability that can't be activated (Katabatic Winds, "activated abilities of
+    // artifacts can't be activated", a controlled player's lands only) isn't a resource.
+    if g.activation_prohibited(o.controller, o.id, true)
+        || !crate::kw::activation_allowed(g, o.controller, o.id, a)
+        || !crate::player_control::mana_source_allowed(g, o.controller, o.id)
+    {
+        return Ok(None);
+    }
     let taps = act.cost.parts.iter().any(|c| matches!(c, CostPart::Tap));
     let unusable = || taps && o.tapped;
     let fail = |e: String| if unusable() { Ok(None) } else { Err(e) };
@@ -589,26 +620,34 @@ fn mana_ability(
     let Some(units) = crate::mana_abilities::production_units(g, effect, &ctx) else {
         return fail("mana ability whose mana isn't known in advance".into());
     };
-    let one = crate::mana_abilities::one_type_units(g, effect, &ctx).min(units.len());
-    let mut outputs: Vec<Vec<ManaType>> = vec![vec![]];
-    if one >= 2 {
-        let first = units[0].clone();
-        outputs = first.iter().map(|t| vec![*t; one]).collect();
-    }
-    for u in &units[if one >= 2 { one } else { 0 }..] {
-        let mut next = Vec::new();
-        for o in &outputs {
-            for t in u {
-                let mut v = o.clone();
-                v.push(*t);
-                next.push(v);
+    let one = crate::mana_abilities::one_type_units(g, effect, &ctx);
+    // Mana an effect makes the permanent produce instead (Ritual of Subdual): each way the
+    // replacement effects can apply is an output.
+    let mut all_outputs: Vec<Vec<ManaType>> = Vec::new();
+    for units in crate::mana_abilities::replaced_units(g, o.id, units) {
+        let one = one.min(units.len());
+        let mut outputs: Vec<Vec<ManaType>> = vec![vec![]];
+        if one >= 2 {
+            let first = units[0].clone();
+            outputs = first.iter().map(|t| vec![*t; one]).collect();
+        }
+        for u in &units[if one >= 2 { one } else { 0 }..] {
+            let mut next = Vec::new();
+            for o in &outputs {
+                for t in u {
+                    let mut v = o.clone();
+                    v.push(*t);
+                    next.push(v);
+                }
+            }
+            outputs = next;
+            if outputs.len() > OUTPUT_CAP {
+                return fail("mana ability with too many outputs".into());
             }
         }
-        outputs = next;
-        if outputs.len() > OUTPUT_CAP {
-            return fail("mana ability with too many outputs".into());
-        }
+        all_outputs.extend(outputs);
     }
+    let outputs = all_outputs;
     // Each output as a sorted multiset, without repeats.
     let mut set = BTreeSet::new();
     for mut o in outputs {
@@ -727,6 +766,9 @@ fn export_resources(
             "graveyard": if mine { pl.graveyard.iter().map(|c| export_card(g, *c, tags)).collect::<Vec<_>>() } else { vec![] },
         }));
     }
+    if !crate::special_actions::mana_offers(g, p).is_empty() {
+        omitted.push("mana from a special action (Channel)".into());
+    }
     let mut perms = Vec::new();
     for o in g.permanents() {
         if o.controller == p {
@@ -742,7 +784,11 @@ fn export_resources(
                     }
                 }
                 if let AbilityKind::Activated(act) = &a.kind {
-                    if act.is_mana_ability && (act.any_player || act.activator.is_some()) {
+                    if act.is_mana_ability
+                        && (act.any_player
+                            || act.activator.is_some()
+                            || crate::cast_rules::may_activate_others_mana_ability(g, p, o.id, a))
+                    {
                         omitted.push("another player's mana ability the payer may activate".into());
                     }
                 }
@@ -760,11 +806,35 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     if !crate::payment_rules::life_for_mana(g, p).is_empty() {
         return Err("life may pay mana symbols (K'rrik)".into());
     }
+    // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex):
+    // the reference has no such restriction.
+    use crate::rule_statics::payment::{forbids_life, forbids_sacrifice, CostOf};
+    if g.cant_lose_life(p)
+        || forbids_life(g, p, Some(CostOf::Spell))
+        || forbids_life(g, p, Some(CostOf::Ability))
+        || forbids_life(g, p, Some(CostOf::ManaAbility))
+    {
+        return Err("paying life forbidden".into());
+    }
+    if g.permanents().any(|o| {
+        o.controller == p
+            && [CostOf::Spell, CostOf::Ability, CostOf::ManaAbility]
+                .into_iter()
+                .any(|c| forbids_sacrifice(g, p, o.id, Some(c)))
+    }) {
+        return Err("sacrificing forbidden".into());
+    }
+    // A replacement of paying life (CR 118.11's kind: Ashiok, Wicked Manipulator).
+    if g.statics.customs.iter().any(|(_, ctl, name)| {
+        *ctl == p && name == crate::kw::pay_life_exile_instead::PAY_LIFE_EXILE_INSTEAD
+    }) {
+        return Err("a replacement of paying life".into());
+    }
     // Triggered mana abilities of resolved spells ("Until end of turn, whenever a player
     // taps an Island for mana, that player adds an additional {U}", CR 605.4a).
     if g.delayed_triggers
         .iter()
-        .any(|d| matches!(d.trigger, TriggerCond::TappedForMana { .. }))
+        .any(|d| crate::ability::is_triggered_mana_ability(&d.trigger, &d.body))
     {
         return Err("triggered mana ability".into());
     }
@@ -918,22 +988,37 @@ pub(crate) fn cast_determined(
         if crate::kw::partner::commander_tax(g, p, id) > 0 {
             note(Err("commander tax".into()));
         }
-        if opt.permission.as_ref().is_some_and(|c| {
-            c.terms.cost_increase > 0
-                || c.terms.cost_reduction > 0
-                || c.terms.cost_increase_each.is_some()
+        // The changes the way it's cast brings: generic increases and reductions applied
+        // with the others (`total_cost_and_x`).
+        let mut changes = changes;
+        if let Some(c) = &opt.permission {
+            if c.terms.cost_increase_each.is_some()
                 || c.terms.cost_increase_unless_targets.is_some()
                 || c.terms.spend_any_type
                 || c.terms.spend_as_any_color
                 || c.terms.spend_type_as_any_color.is_some()
                 || c.terms.snow_as_any_color
-        }) {
-            note(Err("cost terms of a permission to cast".into()));
+            {
+                note(Err("cost terms of a permission to cast".into()));
+            }
+            if c.terms.cost_increase > 0 {
+                changes.push(json!({"kind": "increase", "cost": {"mana": format!("{{{}}}", c.terms.cost_increase)}}));
+            }
+        } else if crate::kw::play_permission_terms::cost_increase(g, id) > 0 {
+            note(Err("cost terms of a permission to play".into()));
         }
-        if opt.alt_cost_reduction > 0 || (opt.any_time && g.resolution_cost_reduction > 0) {
-            note(Err(
-                "reduction of an alternative cost or a cast during resolution".into(),
-            ));
+        let less = opt.alt_cost.as_ref().map_or(0, |_| opt.alt_cost_reduction)
+            + opt
+                .permission
+                .as_ref()
+                .map_or(0, |c| c.terms.cost_reduction)
+            + if opt.any_time {
+                g.resolution_cost_reduction
+            } else {
+                0
+            };
+        if less > 0 {
+            changes.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
         }
         if opt
             .alt_cost
@@ -943,6 +1028,24 @@ pub(crate) fn cast_determined(
             note(Err(
                 "an alternative cost naming an object with X (Blazing Shoal)".into(),
             ));
+        }
+        if !g.any_color_mana(p, id, false).is_empty() {
+            note(Err("mana spent as though it were mana of any color".into()));
+        }
+        if matches!(
+            opt.face,
+            crate::object::FaceState::Back | crate::object::FaceState::Fused
+        ) {
+            note(Err(
+                "a double-faced spell's back face or a fused split spell".into(),
+            ));
+        }
+        if opt
+            .alt_cost
+            .as_ref()
+            .is_some_and(|c| c.parts.iter().any(crate::casting::cost_part_has_x))
+        {
+            note(Err("X in a non-mana part of the alternative cost".into()));
         }
         if matches!(opt.method, CastMethod::FaceDown(_)) {
             note(Err("face-down spell".into()));
@@ -1015,6 +1118,35 @@ pub(crate) fn cast_determined(
             announced.add(m);
         }
         let phyrexian = phyrexian_ways(g, id, &announced);
+        // A card discarded, or a permanent sacrificed, for the spell may then be exiled from
+        // the graveyard by the same payment (the reference's reading 6; escape after
+        // Village Rites' sacrifice): the export's tags are fixed before the payment, so those
+        // candidates also get the graveyard-exile tags. The reference may then find a
+        // payment the engine's filter wouldn't allow, so "payable" is compared one way only.
+        let specs: Vec<&J> = std::iter::once(&alt)
+            .chain(additional.iter())
+            .chain(own_additional.iter())
+            .collect();
+        let tags_of = |key: &str| -> Vec<String> {
+            specs
+                .iter()
+                .flat_map(|sp| sp["other"].as_array().cloned().unwrap_or_default())
+                .filter_map(|o| o[key].as_str().map(String::from))
+                .collect()
+        };
+        let exile_tags = tags_of("exile_graveyard");
+        let feeders: Vec<String> = tags_of("discard")
+            .into_iter()
+            .chain(tags_of("sacrifice"))
+            .collect();
+        let widened = !exile_tags.is_empty() && !feeders.is_empty();
+        if widened {
+            for v in tags.of.values_mut() {
+                if v.iter().any(|t| feeders.contains(t)) {
+                    v.extend(exile_tags.iter().cloned());
+                }
+            }
+        }
         let mut omitted = Vec::new();
         let (players, perms) = match export_resources(g, p, &tags, &mut index, &mut omitted) {
             Ok(v) => v,
@@ -1065,6 +1197,8 @@ pub(crate) fn cast_determined(
             "alt": alt,
             "additional": additional,
             "own_additional": own_additional,
+            "graveyard_widened": widened,
+            "x_capped": rules.iter().any(|r| !matches!(r, CostRule::XOnlyColors { .. })),
             "x": x,
             "phyrexian": phyrexian,
             "effects": changes,
@@ -1093,6 +1227,7 @@ pub(crate) fn ability_determined(
     p: PlayerId,
     src: ObjectId,
     stack_obj: ObjectId,
+    a: &Ability,
     act: &ActivatedAbility,
     alt: Option<&Cost>,
     x: i64,
@@ -1125,9 +1260,22 @@ pub(crate) fn ability_determined(
         }
         if !g.is_in_zone(src, Zone::Battlefield) {
             note(Err("an ability of a card not on the battlefield".into()));
+        } else if g.obj(src).controller != p {
+            note(Err("an ability of another player's permanent".into()));
         }
         if alt.is_some() {
             note(Err("alternative activation cost".into()));
+        }
+        if !g.ability_any_color_mana(p, src, act).is_empty() {
+            note(Err("mana spent as though it were mana of any color".into()));
+        }
+        // Keyword rules that change the cost (power-up, CR 702.193a).
+        let mut kw_cost = act.cost.clone();
+        crate::kw::activation_cost(g, p, src, a, &mut kw_cost);
+        if format!("{kw_cost:?}") != format!("{:?}", act.cost) {
+            note(Err(
+                "a keyword's change to the activation cost (power-up)".into()
+            ));
         }
         let rules = crate::payment_rules::ability_rules(act);
         let mut x_colors: Option<Vec<String>> = None;

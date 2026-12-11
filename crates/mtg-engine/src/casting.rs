@@ -3632,7 +3632,7 @@ impl Game {
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);
         // The differential harness's record (`costs_export.rs`; off unless enabled).
-        crate::costs_export::ability_determined(self, p, src, id, act, alt.as_ref(), x, &cost);
+        crate::costs_export::ability_determined(self, p, src, id, a, act, alt.as_ref(), x, &cost);
         // Paying part of it other than with mana ("you may tap an untapped creature you
         // control rather than pay that mana").
         let untapped: Vec<ObjectId> = self

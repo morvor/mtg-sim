@@ -705,7 +705,11 @@ fn replacement_orders(reps: &[(ObjectId, PlayerId, ReplacementDef)]) -> Vec<Vec<
 /// as an alternative of its own (an ability that can make only one of them at a time). If
 /// there are too many ways to list, a unit that could be one of several types isn't
 /// multiplied, which underestimates what it makes.
-fn replaced_units(g: &Game, perm: ObjectId, units: Vec<Vec<ManaType>>) -> Vec<Vec<Vec<ManaType>>> {
+pub(crate) fn replaced_units(
+    g: &Game,
+    perm: ObjectId,
+    units: Vec<Vec<ManaType>>,
+) -> Vec<Vec<Vec<ManaType>>> {
     let reps = produce_mana_replacements(g, perm);
     if reps.is_empty() {
         return vec![units];

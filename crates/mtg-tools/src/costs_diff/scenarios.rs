@@ -4,6 +4,8 @@
 
 use super::{Opts, Tally};
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -329,7 +331,258 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.lands(P0, "Island", 1);
             let _ = t.activate(P0, m, 1, &[]);
         }),
+        // total_cost.rs two_electromancers / increases_before_reductions.
+        ("two Goblin Electromancers on Divination", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Goblin Electromancer");
+            t.battlefield(P0, "Goblin Electromancer");
+            t.lands(P0, "Island", 1);
+            let d = t.hand(P0, "Divination");
+            cast(t, P0, d, &[]);
+        }),
+        ("Thalia and Goblin Electromancer on a Lightning Bolt", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Thalia, Guardian of Thraben");
+            t.battlefield(P0, "Goblin Electromancer");
+            t.lands(P0, "Mountain", 2);
+            let b = t.hand(P0, "Lightning Bolt");
+            cast(t, P0, b, &[pl(P1)]);
+        }),
+        ("Defense Grid and Sapphire Medallion", |t| {
+            main_phase(t, P1);
+            t.battlefield(P1, "Defense Grid");
+            t.battlefield(P0, "Sapphire Medallion");
+            t.lands(P0, "Island", 5);
+            let c = t.hand(P0, "Opt");
+            cast(t, P0, c, &[]);
+        }),
+        ("Animar with two counters", |t| {
+            main_phase(t, P0);
+            let a = t.battlefield(P0, "Animar, Soul of Elements");
+            counters(t, a, "+1/+1", 2);
+            t.lands(P0, "Forest", 2);
+            let c = t.hand(P0, "Grizzly Bears");
+            cast(t, P0, c, &[]);
+        }),
+        ("Ugin's Conjurant under Ugin, the Ineffable", |t| {
+            main_phase(t, P0);
+            let u = t.battlefield(P0, "Ugin, the Ineffable");
+            counters(t, u, "loyalty", 4);
+            t.lands(P0, "Wastes", 2);
+            let c = t.hand(P0, "Ugin's Conjurant");
+            let _ = t.cast(P0, c).x(3).try_go();
+        }),
+        ("Khalni Hydra with green creatures", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Llanowar Elves");
+            t.battlefield(P0, "Craw Wurm");
+            t.lands(P0, "Forest", 5);
+            let c = t.hand(P0, "Khalni Hydra");
+            cast(t, P0, c, &[]);
+        }),
+        ("Edgewalker on a Cleric", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Edgewalker");
+            let c = t.hand(P0, "Soul Warden");
+            cast(t, P0, c, &[]);
+        }),
+        ("Valiant Changeling's capped reduction", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Llanowar Elves");
+            t.battlefield(P0, "Hill Giant");
+            t.lands(P0, "Plains", 4);
+            let c = t.hand(P0, "Valiant Changeling");
+            cast(t, P0, c, &[]);
+        }),
+        ("Grand Arbiter Augustin IV on Azorius Charm", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Grand Arbiter Augustin IV");
+            t.lands(P0, "Plains", 1);
+            t.lands(P0, "Island", 1);
+            let c = t.hand(P0, "Azorius Charm");
+            let _ = t.cast(P0, c).modes(&[1]).try_go();
+        }),
+        ("Gloom on a white spell", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Gloom");
+            t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Plains", 4);
+            let c = t.hand(P0, "Swords to Plowshares");
+            let b = t.named_on_battlefield("Grizzly Bears")[0];
+            cast(t, P0, c, &[o(b)]);
+        }),
+        ("Kopala taxes a spell targeting a Merfolk", |t| {
+            main_phase(t, P0);
+            let k = t.battlefield(P1, "Kopala, Warden of Waves");
+            t.lands(P0, "Mountain", 3);
+            let b = t.hand(P0, "Lightning Bolt");
+            cast(t, P0, b, &[o(k)]);
+        }),
+        ("Terror of the Peaks taxes life", |t| {
+            main_phase(t, P0);
+            let k = t.battlefield(P1, "Terror of the Peaks");
+            t.lands(P0, "Mountain", 1);
+            let b = t.hand(P0, "Lightning Bolt");
+            cast(t, P0, b, &[o(k)]);
+        }),
+        ("Spellwild Ouphe reduces a spell targeting it", |t| {
+            main_phase(t, P0);
+            let k = t.battlefield(P0, "Spellwild Ouphe");
+            t.lands(P0, "Forest", 1);
+            let b = t.hand(P0, "Titanic Growth");
+            cast(t, P0, b, &[o(k)]);
+        }),
+        // alternative.rs: Fist of Suns, Omniscience, flashback, Catalyst Stone.
+        ("Fist of Suns pays {W}{U}{B}{R}{G} for a Craw Wurm", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Fist of Suns");
+            for l in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+                t.lands(P0, l, 1);
+            }
+            let c = t.hand(P0, "Craw Wurm");
+            let m = alt_method(t, P0, c);
+            let _ = t.cast(P0, c).method(m).try_go();
+        }),
+        ("Omniscience casts Fireball for free", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Omniscience");
+            let c = t.hand(P0, "Fireball");
+            let m = alt_method(t, P0, c);
+            let _ = t.cast(P0, c).method(m).targets(&[pl(P1)]).try_go();
+        }),
+        ("Think Twice flashback", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Island", 3);
+            let c = t.graveyard(P0, "Think Twice");
+            let _ = t.cast(P0, c).method(FLASHBACK).try_go();
+        }),
+        ("Catalyst Stone and Think Twice flashback", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Catalyst Stone");
+            t.lands(P0, "Island", 1);
+            let c = t.graveyard(P0, "Think Twice");
+            let _ = t.cast(P0, c).method(FLASHBACK).try_go();
+        }),
+        ("Force of Will's alternative cost under Trinisphere", |t| {
+            main_phase(t, P1);
+            t.battlefield(P1, "Trinisphere");
+            t.lands(P1, "Mountain", 3);
+            let bolt = t.hand(P1, "Lightning Bolt");
+            let spell = t.cast(P1, bolt).target(P0).go();
+            t.hand(P0, "Opt");
+            t.lands(P0, "Island", 3);
+            let fow = t.hand(P0, "Force of Will");
+            let m = alt_method(t, P0, fow);
+            let _ = t.cast(P0, fow).method(m).target(spell).try_go();
+        }),
+        // additional.rs: kicker costs, multikicker with X, buyback.
+        ("Comet Storm with X and multikicker", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Mountain", 6);
+            let c = t.hand(P0, "Comet Storm");
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
+            let _ = t.cast(P0, c).targets(&[pl(P1), pl(P1)]).x(2).try_go();
+        }),
+        ("Whispers of the Muse with buyback", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Island", 6);
+            let c = t.hand(P0, "Whispers of the Muse");
+            let _ = t.cast(P0, c).kicked(true).try_go();
+        }),
+        ("Toxic Deluge pays X life", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Swamp", 3);
+            let c = t.hand(P0, "Toxic Deluge");
+            let _ = t.cast(P0, c).x(2).try_go();
+        }),
+        // payment.rs: Inspiring Statuary tap then sacrifice, Consume Spirit's black X,
+        // undaunted.
+        (
+            "Inspiring Statuary: improvise, then sacrifice the same artifact",
+            |t| {
+                main_phase(t, P0);
+                t.battlefield(P0, "Inspiring Statuary");
+                t.battlefield(P0, "Ornithopter");
+                t.lands(P0, "Mountain", 1);
+                let c = t.hand(P0, "Shrapnel Blast");
+                cast(t, P0, c, &[pl(P1)]);
+            },
+        ),
+        ("Consume Spirit with Helm of Awakening", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Helm of Awakening");
+            t.lands(P0, "Swamp", 3);
+            t.lands(P0, "Mountain", 1);
+            let c = t.hand(P0, "Consume Spirit");
+            let _ = t.cast(P0, c).x(2).target(P1).try_go();
+        }),
+        ("Curtains' Call with undaunted", |t| {
+            main_phase(t, P0);
+            let a = t.battlefield(P1, "Grizzly Bears");
+            let b = t.battlefield(P1, "Hill Giant");
+            t.lands(P0, "Swamp", 5);
+            let c = t.hand(P0, "Curtains' Call");
+            cast(t, P0, c, &[o(a), o(b)]);
+        }),
+        // Readings 9 and 13 with Phyrexian mana paid with life.
+        ("Trinisphere and Gitaxian Probe", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Trinisphere");
+            t.lands(P0, "Wastes", 2);
+            let c = t.hand(P0, "Gitaxian Probe");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
+        // Reading 13: Morophon naming Imp reduces Vault Skirge's {B/P} announced as 2 life.
+        (
+            "Morophon and Vault Skirge's Phyrexian symbol announced as life",
+            |t| {
+                main_phase(t, P0);
+                choose_creature_type(t, P0, "Imp");
+                t.enter(P0, "Morophon, the Boundless");
+                t.lands(P0, "Wastes", 1);
+                let c = t.hand(P0, "Vault Skirge");
+                // "How will you pay {B/P}?": either way, {B}, 2 life.
+                t.answer(P0, DecisionKind::Option, Answer::Index(2));
+                cast(t, P0, c, &[]);
+            },
+        ),
+        // Reading 1: Morophon's colored-only reduction and Aang's spilling one.
+        (
+            "Morophon and Aang, Master of Elements on Hydroid Krasis",
+            |t| {
+                main_phase(t, P0);
+                choose_creature_type(t, P0, "Hydra");
+                t.enter(P0, "Morophon, the Boundless");
+                let a = t.battlefield(P0, "Avatar Aang // Aang, Master of Elements");
+                mtg_engine::dfc::transform(&mut t.g, a);
+                t.g.recompute();
+                t.lands(P0, "Wastes", 3);
+                let c = t.hand(P0, "Hydroid Krasis");
+                let _ = t.cast(P0, c).x(6).try_go();
+            },
+        ),
     ]
+}
+
+fn choose_creature_type(t: &mut TestGame, p: PlayerId, ty: &str) {
+    let i = mtg_engine::types::subtype_lists()
+        .creature
+        .iter()
+        .position(|c| c == ty)
+        .expect("a creature type");
+    t.answer(p, DecisionKind::Option, Answer::Index(i));
+}
+
+const FLASHBACK: CastMethod = CastMethod::Keyword(KeywordKind::Flashback);
+
+fn alt_method(t: &TestGame, p: PlayerId, card: ObjectId) -> CastMethod {
+    t.cast_options(p, card)
+        .into_iter()
+        .map(|o| o.method)
+        .find(|m| matches!(m, CastMethod::Alternative(_) | CastMethod::Free))
+        .unwrap_or(CastMethod::Normal)
 }
 
 pub fn run(opts: &Opts) -> Tally {
@@ -377,5 +630,21 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
+        // The disagreements registered readings explain (the nversion-costs-2 report):
+        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana, and
+        // Morophon reducing Vault Skirge's {B/P} announced as life.
+        assert_eq!(
+            t.readings
+                .iter()
+                .map(|(k, v)| (k.as_str(), *v))
+                .collect::<Vec<_>>(),
+            vec![
+                (
+                    "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
+                    1
+                ),
+                ("phyrexian-symbol-colored-reduction", 1),
+            ]
+        );
     }
 }
