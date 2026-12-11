@@ -382,7 +382,7 @@ impl Game {
                 Answer::Numbers(v)
                     if v.len() == idx.len()
                         && v.iter().all(|n| *n >= 0)
-                        && v.iter().sum::<i64>() == x as i64
+                        && crate::decision::checked_sum(&v) == Some(x as i64)
                         && v.iter().zip(&idx).all(|(n, i)| *n <= events[*i].2 as i64) =>
                 {
                     v.into_iter().map(|n| n as u32).collect()

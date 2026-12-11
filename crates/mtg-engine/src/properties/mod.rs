@@ -29,12 +29,14 @@
 
 pub mod agent;
 pub mod canon;
+pub mod choices;
 pub mod copies;
 pub mod damage;
 pub mod payment;
 
 pub use agent::{AgentState, PropertyAgent, Recorder};
 pub use canon::Canon;
+pub use choices::{ByteChoices, ChoiceSource};
 
 use crate::card::{CardDb, CardDef};
 use crate::game::{Game, GameConfig};
@@ -54,6 +56,13 @@ pub struct GameSetup {
     pub max_actions: u64,
     /// See [`AgentState::illegal_rate`].
     pub illegal_rate: f64,
+    /// See [`AgentState::invalid_rate`].
+    pub invalid_rate: f64,
+    /// The agents' choices from these bytes instead of seeded generators (a fuzzer's
+    /// input): the agent of deck `i` reads every `n`th byte from byte `i` ([`ByteChoices`]),
+    /// and then, if `then_random`, carries on with its seeded generator, otherwise answers
+    /// with the engine's defaults.
+    pub choice_bytes: Option<(Arc<[u8]>, bool)>,
 }
 
 impl GameSetup {
@@ -64,6 +73,8 @@ impl GameSetup {
             max_turns: 40,
             max_actions: 4000,
             illegal_rate: 0.05,
+            invalid_rate: 0.0,
+            choice_bytes: None,
         }
     }
 
@@ -131,8 +142,20 @@ pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
     let agents: Vec<Arc<Mutex<AgentState>>> = identity
         .iter()
         .map(|i| {
-            let mut s = AgentState::new(agent_seed(setup.seed, *i as usize));
+            let seed = agent_seed(setup.seed, *i as usize);
+            let mut s = match &setup.choice_bytes {
+                None => AgentState::new(seed),
+                Some((data, then_random)) => {
+                    AgentState::with_choices(ChoiceSource::Bytes(ByteChoices::new(
+                        data.clone(),
+                        *i as usize,
+                        n,
+                        then_random.then(|| ChaCha8Rng::seed_from_u64(seed)),
+                    )))
+                }
+            };
             s.illegal_rate = setup.illegal_rate;
+            s.invalid_rate = setup.invalid_rate;
             Arc::new(Mutex::new(s))
         })
         .collect();

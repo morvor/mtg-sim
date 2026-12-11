@@ -1,0 +1,336 @@
+//! Read-only questions about a [`State`]: players, teams, APNAP order, functioning static
+//! abilities, filters and the characteristics the state-based actions read.
+
+use crate::model::*;
+
+pub fn player(state: &State, id: PlayerId) -> Option<&Player> {
+    state.players.iter().find(|p| p.id == id)
+}
+
+pub fn player_mut(state: &mut State, id: PlayerId) -> Option<&mut Player> {
+    state.players.iter_mut().find(|p| p.id == id)
+}
+
+/// The player is still in the game (CR 800.4).
+pub fn in_game(state: &State, id: PlayerId) -> bool {
+    player(state, id).map(|p| !p.left_game).unwrap_or(false)
+}
+
+/// A player's team key: their team, or a team of their own (CR 102.3).
+pub fn team_key(state: &State, id: PlayerId) -> (bool, u32) {
+    match player(state, id).and_then(|p| p.team) {
+        Some(t) => (true, t),
+        None => (false, id),
+    }
+}
+
+/// Teammates, or the same player (CR 102.3).
+pub fn same_team(state: &State, a: PlayerId, b: PlayerId) -> bool {
+    a == b || team_key(state, a) == team_key(state, b)
+}
+
+/// `b` is an opponent of `a` (CR 102.2, 102.3): any player not on `a`'s team.
+pub fn is_opponent(state: &State, a: PlayerId, b: PlayerId) -> bool {
+    !same_team(state, a, b)
+}
+
+/// The shared team turns option is used (CR 805.1: always in Two-Headed Giant).
+pub fn shared_team_turns(state: &State) -> bool {
+    state.variant.shared_team_turns || state.variant.two_headed_giant
+}
+
+/// The players still in the game, in turn order starting from the active player, or, if the
+/// active player has left the game, from the next player in turn order (CR 101.4, 800.4j).
+/// With shared team turns, team by team: the active team's players first, then each other
+/// team's in turn order (CR 805.6).
+pub fn apnap_order(state: &State) -> Vec<PlayerId> {
+    let n = state.players.len();
+    let start = state
+        .players
+        .iter()
+        .position(|p| p.id == state.active_player)
+        .unwrap_or(0);
+    let mut order: Vec<PlayerId> = (0..n)
+        .map(|i| &state.players[(start + i) % n.max(1)])
+        .filter(|p| !p.left_game)
+        .map(|p| p.id)
+        .collect();
+    if shared_team_turns(state) {
+        let teams = team_units(state, &order);
+        order = teams.into_iter().flatten().collect();
+    }
+    order
+}
+
+/// `order` grouped by team, each team at the place of its first player (stable within a
+/// team).
+pub fn team_units(state: &State, order: &[PlayerId]) -> Vec<Vec<PlayerId>> {
+    let mut units: Vec<((bool, u32), Vec<PlayerId>)> = Vec::new();
+    for &p in order {
+        let k = team_key(state, p);
+        match units.iter_mut().find(|(t, _)| *t == k) {
+            Some((_, v)) => v.push(p),
+            None => units.push((k, vec![p])),
+        }
+    }
+    units.into_iter().map(|(_, v)| v).collect()
+}
+
+/// The next player in turn order after `from` (inclusive) who is still in the game.
+pub fn next_in_game_from(state: &State, from: PlayerId) -> Option<PlayerId> {
+    let n = state.players.len();
+    let start = state.players.iter().position(|p| p.id == from)?;
+    (0..n)
+        .map(|i| &state.players[(start + i) % n])
+        .find(|p| !p.left_game)
+        .map(|p| p.id)
+}
+
+pub fn rel_matches(state: &State, rel: Rel, you: PlayerId, other: PlayerId) -> bool {
+    match rel {
+        Rel::Any => true,
+        Rel::You => you == other,
+        Rel::Opponent => is_opponent(state, you, other),
+        Rel::NotYou => you != other,
+    }
+}
+
+pub fn obj(state: &State, id: ObjId) -> Option<&Object> {
+    state.objects.iter().find(|o| o.id == id)
+}
+
+pub fn obj_mut(state: &mut State, id: ObjId) -> Option<&mut Object> {
+    state.objects.iter_mut().find(|o| o.id == id)
+}
+
+/// A phased-in permanent on the battlefield. Phased-out permanents are treated as though
+/// they don't exist (CR 702.26b).
+pub fn on_battlefield(o: &Object) -> bool {
+    o.zone == Zone::Battlefield && !o.phased_out
+}
+
+pub fn is_permanent_on_battlefield(state: &State, id: ObjId) -> bool {
+    obj(state, id).map(on_battlefield).unwrap_or(false)
+}
+
+/// The object's abilities function: a phased-in permanent, or an emblem, scheme, plane or
+/// phenomenon in the command zone (CR 113.6p).
+pub fn functioning(o: &Object) -> bool {
+    on_battlefield(o)
+        || (o.zone == Zone::Command
+            && o.card_types.iter().any(|t| {
+                matches!(
+                    t,
+                    CardType::Emblem | CardType::Scheme | CardType::Plane | CardType::Phenomenon
+                )
+            }))
+}
+
+pub fn has_type(o: &Object, t: CardType) -> bool {
+    o.card_types.contains(&t)
+}
+
+pub fn has_subtype(o: &Object, s: &str) -> bool {
+    o.subtypes.iter().any(|x| x == s)
+}
+
+pub fn has_supertype(o: &Object, s: Supertype) -> bool {
+    o.supertypes.contains(&s)
+}
+
+pub fn counters(o: &Object, kind: &str) -> u32 {
+    o.counters.get(kind).copied().unwrap_or(0)
+}
+
+/// Does `filter` match permanent `o`, for an ability controlled by `you` whose source is
+/// `source`?
+pub fn filter_matches(
+    state: &State,
+    filter: &Filter,
+    o: &Object,
+    you: PlayerId,
+    source: ObjId,
+) -> bool {
+    if !filter.types.is_empty() && !filter.types.iter().any(|t| has_type(o, *t)) {
+        return false;
+    }
+    if !filter.subtypes.is_empty() && !filter.subtypes.iter().any(|s| has_subtype(o, s)) {
+        return false;
+    }
+    if !filter.supertypes.iter().all(|s| has_supertype(o, *s)) {
+        return false;
+    }
+    if let Some(name) = &filter.name {
+        if &o.name != name {
+            return false;
+        }
+    }
+    if !rel_matches(state, filter.controller, you, o.controller) {
+        return false;
+    }
+    if !rel_matches(state, filter.owner, you, o.owner) {
+        return false;
+    }
+    if !filter.colors.is_empty() && !filter.colors.iter().any(|c| o.colors.contains(c)) {
+        return false;
+    }
+    if filter.not_colors.iter().any(|c| o.colors.contains(c)) {
+        return false;
+    }
+    if let Some(kind) = &filter.without_counter {
+        if counters(o, kind) > 0 {
+            return false;
+        }
+    }
+    if let Some(tok) = filter.token {
+        if o.token != tok {
+            return false;
+        }
+    }
+    match filter.this {
+        Some(true) if o.id != source => return false,
+        Some(false) if o.id == source => return false,
+        _ => {}
+    }
+    true
+}
+
+pub fn condition_holds(state: &State, cond: &Condition, you: PlayerId, source: ObjId) -> bool {
+    match cond {
+        Condition::YouControl { filter } => state.objects.iter().any(|o| {
+            on_battlefield(o)
+                && o.controller == you
+                && filter_matches(state, filter, o, you, source)
+        }),
+        Condition::ExactlyOnBattlefield { filter, count } => {
+            state
+                .objects
+                .iter()
+                .filter(|o| on_battlefield(o) && filter_matches(state, filter, o, you, source))
+                .count() as u32
+                == *count
+        }
+    }
+}
+
+/// Every functioning static ability whose condition holds, with its source.
+pub fn active_statics(state: &State) -> Vec<(&Object, &StaticAbility)> {
+    let mut v = Vec::new();
+    for o in &state.objects {
+        if !functioning(o) {
+            continue;
+        }
+        for s in &o.statics {
+            let ok = match &s.condition {
+                None => true,
+                Some(c) => condition_holds(state, c, o.controller, o.id),
+            };
+            if ok {
+                v.push((o, s));
+            }
+        }
+    }
+    v
+}
+
+/// Toughness: the given value plus counters (CR 122.1a) plus this model's `modify_pt`
+/// static abilities (layer 7c).
+pub fn toughness(state: &State, o: &Object) -> i64 {
+    let mut t = o.toughness + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64;
+    for (src, s) in active_statics(state) {
+        if let StaticEffect::ModifyPt {
+            toughness: dt,
+            affects,
+            ..
+        } = &s.effect
+        {
+            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+                t += dt;
+            }
+        }
+    }
+    t
+}
+
+pub fn power(state: &State, o: &Object) -> i64 {
+    let mut p = o.power + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64;
+    for (src, s) in active_statics(state) {
+        if let StaticEffect::ModifyPt {
+            power: dp, affects, ..
+        } = &s.effect
+        {
+            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+                p += dp;
+            }
+        }
+    }
+    p
+}
+
+/// The player can't lose the game: they control a functioning "you can't lose the game"
+/// ability, or (Two-Headed Giant) their teammate does (CR 810.8a).
+pub fn cant_lose(state: &State, p: PlayerId) -> bool {
+    active_statics(state).iter().any(|(src, s)| {
+        matches!(s.effect, StaticEffect::CantLose)
+            && (src.controller == p
+                || (state.variant.two_headed_giant && same_team(state, src.controller, p)))
+    })
+}
+
+/// "You don't lose the game for having 0 or less life" applies to `p`.
+pub fn dont_lose_for_zero_life(state: &State, p: PlayerId) -> bool {
+    active_statics(state).iter().any(|(src, s)| {
+        matches!(s.effect, StaticEffect::DontLoseForZeroLife) && src.controller == p
+    })
+}
+
+/// The source of a functioning "if you would lose the game, instead ..." controlled by `p`.
+pub fn lose_replacement(state: &State, p: PlayerId) -> Option<(ObjId, bool, Option<i64>)> {
+    active_statics(state)
+        .iter()
+        .find_map(|(src, s)| match &s.effect {
+            StaticEffect::LoseReplacement {
+                shuffle_into_library,
+                life_becomes,
+            } if src.controller == p => Some((src.id, *shuffle_into_library, *life_becomes)),
+            _ => None,
+        })
+}
+
+/// The object is the source of a triggered ability (of `kind`, if given) that has triggered
+/// but not yet left the stack: waiting to be put on the stack or on the stack.
+pub fn source_of_pending_trigger(
+    state: &State,
+    source: ObjId,
+    kind: impl Fn(&AbilityKind) -> bool,
+) -> bool {
+    state
+        .pending_triggers
+        .iter()
+        .any(|t| t.source == source && kind(&t.kind))
+        || state.stack.iter().any(|s| {
+            s.kind == StackKind::TriggeredAbility && s.source == source && kind(&s.ability_kind)
+        })
+}
+
+/// One more than the largest object id in use (by an object, or as the source or subject of
+/// an ability on the stack or waiting, which may name an object that no longer exists), or
+/// `state.next_id` if larger.
+pub fn fresh_id(state: &mut State) -> ObjId {
+    let max = state
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .chain(state.stack.iter().map(|s| s.source))
+        .chain(
+            state
+                .pending_triggers
+                .iter()
+                .flat_map(|t| std::iter::once(t.source).chain(t.about_object)),
+        )
+        .max()
+        .unwrap_or(0);
+    let id = state.next_id.max(max + 1);
+    state.next_id = id + 1;
+    id
+}

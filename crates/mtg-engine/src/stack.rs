@@ -1271,7 +1271,7 @@ impl Game {
                         Answer::Numbers(v)
                             if v.len() == slot.len()
                                 && v.iter().all(|x| *x >= 1)
-                                && v.iter().sum::<i64>() == total as i64 =>
+                                && crate::decision::checked_sum(&v) == Some(total as i64) =>
                         {
                             v.into_iter().map(|x| x as u32).collect()
                         }

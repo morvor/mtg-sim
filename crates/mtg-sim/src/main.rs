@@ -44,7 +44,7 @@
 //! by `--transcript` (run with the same seed, decks and other agents): every request must
 //! be the recorded one, or the game is reported as a rules violation.
 
-mod checks;
+use mtg_sim::checks;
 mod coverage;
 mod decks;
 mod every_card;
