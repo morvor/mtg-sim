@@ -32,3 +32,16 @@ the harness is worth running nightly in CI.
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. `mtg-tools layers-diff` (export `crates/mtg-engine/src/layers_export.rs`, harness
+`crates/mtg-tools/src/layers_diff/`) compares the engine with `crates/mtg-layers-ref` on the final boards of the test suite
+(17,417 states), random layer-heavy games at every priority pass (111,237 states in 1000 games) and 45 stress boards; after
+the fixes the two agree on every compared state but for registered readings and two named harness limits. One engine bug
+(a dependency loop applied out of timestamp order while waiting for an outside effect, `Game::pick_next_effect`; register
+`dependency-loop-waits-as-a-whole`, provisional), five reference bugs; README readings 2 and 5a registered provisional
+(`started-effect-continues-after-its-condition-stops`, `dependent-effect-waits-without-jumping-ahead`), 11 agrees with the
+decided `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`. Lignify's 2007 ruling logged (misleading);
+Volrath's Shapeshifter's 2004 ruling not logged (the user's decision of Nov 5, `full-text-undefined-mana-cost`, settles it;
+the reference's reading recorded there as an alternative). The review tightened the harness's explanations (they could hide
+real disagreements), made panics fail a run, and compared anthem-only and self-removing-static boards (two more translation
+gaps fixed). Nightly: (b) and (c), about 3 minutes; (a) weekly. Report: docs/agents/reports/nversion-layers-2.md (Review).

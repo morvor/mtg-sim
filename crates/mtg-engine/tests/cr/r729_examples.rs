@@ -45,7 +45,7 @@ fn cards_brought_into_a_subgame_go_to_the_main_game_library() {
     }
     assert!(s.in_hand(P0, "Grizzly Bears"));
     assert!(s.in_hand(P0, "Hill Giant"));
-    subgame::finish(&mut t.g, Subgame { game: s.g, outside });
+    subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
     // Both are in P0's main-game library now, with the other cards from the subgame.
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.g.player(P0).sideboard.is_empty());

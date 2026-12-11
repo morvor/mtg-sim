@@ -1287,3 +1287,81 @@ fn tarmogoyf_counts_in_every_zone() {
     );
     assert_eq!(out.o("goyf").pt(), Some((2, 3)));
 }
+
+/// Found by the differential harness (nversion-layers-2): a P/T copy exception gave power
+/// and toughness to the copiable values of a copy that isn't a creature, so an effect that
+/// later made it a creature without setting them (crewing) left it 7/7.
+#[test]
+fn a_pt_copy_exception_gives_nothing_to_a_noncreature_copy() {
+    ruling!(
+        "Mindlink Mech",
+        "This is because a copy effect can't set the power and toughness of a permanent if being a creature isn't part of that permanent's copiable characteristics."
+    );
+    ruling!(
+        "Quicksilver Gargantuan",
+        "it will not have the characteristics of power or toughness at all, so it won't be 7/7"
+    );
+    cr!("707.9b", "208.3", "208.5");
+    let out = run(
+        vec![
+            perm("vault", 1, mutavault()),
+            perm("qg", 10, quicksilver_gargantuan()),
+        ],
+        vec![
+            mutavault_effect("animate", 5, "vault"),
+            copy_eff("qg-copy", 10, "qg", "vault", quicksilver_exceptions()),
+            eff(
+                "crewed",
+                12,
+                &["qg"],
+                vec![Modification::add_types(&[Artifact, Creature], &[])],
+            ),
+        ],
+    );
+    let qg = out.o("qg");
+    assert_eq!((qg.copiable.power, qg.copiable.toughness), (None, None));
+    assert_eq!(qg.pt(), Some((0, 0)));
+}
+
+/// Found by the differential harness (nversion-layers-2): an "in addition" subtype exception
+/// gave a creature type to a copy that isn't a creature (CR 205.3d).
+#[test]
+fn a_subtype_copy_exception_gives_nothing_to_a_copy_without_the_card_type() {
+    ruling!(
+        "Glasspool Mimic // Glasspool Shore",
+        "If Glasspool Mimic isn't a creature, most likely because it copied a creature that was only temporarily a creature, it won't be a Shapeshifter Rogue, even if it becomes a creature later."
+    );
+    cr!("205.3d", "707.9b");
+    let mimic = Characteristics::creature(
+        "Glasspool Mimic",
+        "{2}{U}",
+        &["Shapeshifter", "Rogue"],
+        0,
+        0,
+    );
+    let except = CopyExceptions {
+        add_types: Some(TypeAdd {
+            subtypes: vec![SubtypeRef::lit("Shapeshifter"), SubtypeRef::lit("Rogue")],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let out = run(
+        vec![perm("vault", 1, mutavault()), perm("mimic", 10, mimic)],
+        vec![
+            mutavault_effect("animate", 5, "vault"),
+            copy_eff("mimic-copy", 10, "mimic", "vault", except),
+            mutavault_effect("animate-mimic", 12, "mimic"),
+        ],
+    );
+    let m = out.o("mimic");
+    assert!(m.is(Creature));
+    assert!(
+        !m.subtypes
+            .iter()
+            .any(|s| s == "Shapeshifter" || s == "Rogue"),
+        "{:?}",
+        m.subtypes
+    );
+    assert!(m.copiable.subtypes.is_empty());
+}

@@ -1150,9 +1150,16 @@ impl Game {
             }
         }
         // An effect may apply once everything it depends on outside its own dependency
-        // loop has been applied.
+        // loop has been applied, and the effects of a loop are applied in timestamp order
+        // (CR 613.8b): the loop waits as a whole for the effects outside it that any of its
+        // members depends on (register `dependency-loop-waits-as-a-whole`).
+        let in_loop = |i: usize, k: usize| i == k || (reach[i][k] && reach[k][i]);
         (0..n)
-            .find(|&i| (0..n).all(|j| !dep[i][j] || reach[j][i]))
+            .find(|&i| {
+                (0..n)
+                    .filter(|&k| in_loop(i, k))
+                    .all(|k| (0..n).all(|j| !dep[k][j] || in_loop(i, j)))
+            })
             .unwrap_or(0)
     }
 
