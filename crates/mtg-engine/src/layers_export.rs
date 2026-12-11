@@ -233,7 +233,9 @@ fn turn_order(g: &Game) -> Vec<u32> {
 /// Whether the board is worth comparing: some continuous effect from a resolved spell or
 /// ability other than one that only modifies power and toughness (CR 613.4c; a switch,
 /// 613.4d, counts), a static ability on the battlefield generating one (anthems and lords
-/// included), or a face-down permanent.
+/// included; a permanent's own ability counts though the layers removed it, as Humility
+/// with two Opalescences or Volrath's Shapeshifter's full text does), or a face-down
+/// permanent.
 pub fn layer_relevant(g: &Game) -> bool {
     if g.effects.iter().any(|e| {
         e.layer1.is_some()
@@ -246,13 +248,17 @@ pub fn layer_relevant(g: &Game) -> bool {
     g.battlefield.iter().any(|id| {
         let o = g.obj(*id);
         o.face_down
-            || o.chars.abilities.iter().any(|a| match &a.kind {
-                AbilityKind::Static(s) => matches!(
-                    &s.effect,
-                    StaticEffect::Continuous { mods, .. } if !mods.is_empty()
-                ),
-                _ => false,
-            })
+            || o.chars
+                .abilities
+                .iter()
+                .chain(&o.base.abilities)
+                .any(|a| match &a.kind {
+                    AbilityKind::Static(s) => matches!(
+                        &s.effect,
+                        StaticEffect::Continuous { mods, .. } if !mods.is_empty()
+                    ),
+                    _ => false,
+                })
     })
 }
 
