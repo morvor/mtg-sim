@@ -426,6 +426,57 @@ fn r614_12a_choices_are_made_before_it_enters() {
     );
 }
 
+#[test]
+fn r614_12a_a_choice_with_one_option_isnt_a_decision() {
+    cr!("614.12a");
+    ruling!(
+        "Black Vise",
+        "You choose one opposing player as it enters and it only affects that one player."
+    );
+    // Black Vise: "As this artifact enters, choose an opponent." Then a Voice of All.
+    let scenario = |players: u32, answers: Vec<Answer>| {
+        let mut s = S::new(players);
+        s.add(10, P0, Zone::Stack, chars("Black Vise", &[Artifact]));
+        s.eff(Effect::self_ability(
+            1,
+            10,
+            P0,
+            Pattern::enters(ObjFilter::this()),
+            Action::EnterChoose {
+                label: "opponent".into(),
+                options: ChoiceSet::Opponent,
+            },
+        ));
+        s.add(11, P0, Zone::Stack, creature_chars("Voice of All", 2, 2));
+        s.eff(choose_color_on_enter(2, 11, P0));
+        s.step(vec![Event::resolve_permanent(10, P0)]);
+        s.step(vec![Event::resolve_permanent(11, P0)]);
+        s.script(answers);
+        s.run()
+    };
+    // Two players: the only opponent is chosen without a decision, so the scripted
+    // answer goes to the color choice.
+    let out = scenario(2, vec![Answer::Value(OptionValue::Color(Color::Blue))]);
+    assert_eq!(out.decisions.len(), 1);
+    assert_eq!(out.decisions[0].about, "color");
+    assert_eq!(out.state.obj(10).unwrap().choices["opponent"], "player 1");
+    assert_eq!(out.state.obj(11).unwrap().choices["color"], "blue");
+    // Three players: two opponents to choose from.
+    let out = scenario(
+        3,
+        vec![
+            Answer::Value(OptionValue::Player(P2)),
+            Answer::Value(OptionValue::Color(Color::Blue)),
+        ],
+    );
+    assert_eq!(
+        out.decisions[0].options,
+        vec![OptionValue::Player(P1), OptionValue::Player(P2)]
+    );
+    assert_eq!(out.state.obj(10).unwrap().choices["opponent"], "player 2");
+    assert_eq!(out.state.obj(11).unwrap().choices["color"], "blue");
+}
+
 /// Breeding Pool: "As this land enters, you may pay 2 life. If you don't, it enters
 /// tapped."
 pub fn breeding_pool(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {

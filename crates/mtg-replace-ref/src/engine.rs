@@ -707,6 +707,14 @@ impl<'a> Engine<'a> {
         min: usize,
         max: usize,
     ) -> Vec<usize> {
+        // A choice with a single legal answer (one option; all of them, or none, to
+        // take) isn't a decision: it isn't recorded and consumes no answer.
+        if max == 0 {
+            return vec![];
+        }
+        if min >= options.len() {
+            return (0..options.len()).collect();
+        }
         let (chosen, defaulted) = self
             .policy
             .answer(&mut self.next_answer, &options, min, max);
