@@ -78,7 +78,7 @@ fn mode(t: &mut TestGame, i: usize) {
 
 #[test]
 fn tokens_on_entering() {
-    cr!("603.2", "603.6a", "111.1", "111.4");
+    cr!("603.2", "603.6a", "111.1");
     cases(&[
         // "When this creature enters, create two 2/2 red Human Knight creature tokens with
         // trample and haste."

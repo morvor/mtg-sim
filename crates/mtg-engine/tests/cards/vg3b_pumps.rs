@@ -892,7 +892,7 @@ fn pumps_in_combat() {
 
 #[test]
 fn pumps_at_beginning_of_combat_and_other_events() {
-    cr!("507.1", "603.2", "611.2a", "514.2");
+    cr!("603.2b", "611.2a", "514.2");
     cases(&[
         // "At the beginning of combat on your turn, target artifact creature you control
         // gets +2/+0 until end of turn."
