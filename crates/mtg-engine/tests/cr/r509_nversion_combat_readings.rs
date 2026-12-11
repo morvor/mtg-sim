@@ -4,7 +4,7 @@
 //! another attacker's deathtouch damage counts as lethal damage for a trampler
 //! (`marked-deathtouch-damage-isnt-lethal-for-trample`).
 
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -51,10 +51,15 @@ fn a_lured_flyer_in_a_band_puts_no_requirement_on_a_creature_that_cant_block_it(
     let (t, hero, angel, _) = lured_band(false);
     assert!(!is_blocked(&t, hero));
     assert!(!is_blocked(&t, angel));
-    // Blocking the Hero is legal too, and blocks the Angel along with it.
-    let (t, hero, angel, _) = lured_band(true);
+    // Blocking the Hero is legal too, and blocks the Angel along with it. The Bears block a
+    // creature with banding, so P0 divides their damage (CR 702.22k): all 2 to the Angel.
+    let (t, hero, angel, bears) = lured_band(true);
     assert!(is_blocked(&t, hero));
     assert!(is_blocked(&t, angel));
+    assert!(t.asked().iter().any(|(p, d)| *p == P0
+        && matches!(d, Decision::AssignCombatDamage { creature, .. } if *creature == bears)));
+    assert!(t.on_battlefield(hero));
+    assert_eq!(t.obj_now(angel).damage, 2);
 }
 
 #[test]
@@ -64,15 +69,15 @@ fn another_attackers_deathtouch_damage_is_lethal_damage_for_trample() {
     let mut t = TestGame::new(2);
     // Typhoid Rats (1/1 deathtouch) and Ghor-Clan Rampager (4/4 trample), both blocked by
     // Palace Guard (1/4, blocks any number of creatures).
-    let hawk = t.battlefield(P0, "Typhoid Rats");
+    let rats = t.battlefield(P0, "Typhoid Rats");
     let rampager = t.battlefield(P0, "Ghor-Clan Rampager");
     let guard = t.battlefield(P1, "Palace Guard");
     // The Rats assign their deathtouch damage to the Guard: the Rampager may assign all 4
     // to the player.
     t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![0, 4]));
     t.attack(
-        &[(hawk, Entity::Player(P1)), (rampager, Entity::Player(P1))],
-        &[(guard, hawk), (guard, rampager)],
+        &[(rats, Entity::Player(P1)), (rampager, Entity::Player(P1))],
+        &[(guard, rats), (guard, rampager)],
     );
     assert_eq!(t.life(P1), 16);
     t.settle();
