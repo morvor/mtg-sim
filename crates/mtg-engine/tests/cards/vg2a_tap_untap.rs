@@ -646,7 +646,7 @@ fn vg2a_tap_or_untap_and_groups() {
 
 #[test]
 fn vg2a_untap_this_and_become_creature() {
-    cr!("602.2", "602.5", "701.26b", "118.3", "611.2b", "302.6", "301.7b");
+    cr!("602.2", "602.5", "701.26b", "118.3", "301.7b");
     let rows: &[Row] = &[
         ("Locust Swarm", || {
             // "{G}: Untap ~. Activate only once each turn."

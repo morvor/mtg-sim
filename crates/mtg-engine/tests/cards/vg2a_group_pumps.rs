@@ -17,7 +17,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2a_creatures_you_control() {
-    cr!("602.2", "611.2a", "611.2c", "514.2", "109.4", "118.3");
+    cr!("602.2", "611.2a", "611.2c", "514.2", "109.5", "118.3", "702.16a");
     let rows: &[Row] = &[
         ("Castle Embereth", || {
             // "{1}{R}{R}, {T}: Creatures you control get +1/+0 until end of turn."
@@ -281,7 +281,7 @@ fn vg2a_creatures_you_control() {
 
 #[test]
 fn vg2a_other_creatures_and_types() {
-    cr!("602.2", "611.2a", "611.2c", "514.2", "205.3m", "109.4");
+    cr!("602.2", "611.2a", "611.2c", "514.2", "205.3m", "109.5", "602.5d");
     let rows: &[Row] = &[
         ("War Screecher", || {
             // "{5}{W}, {T}: Other creatures you control get +1/+1 until end of turn."

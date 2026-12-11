@@ -42,7 +42,7 @@ fn loyalty(t: &TestGame, id: ObjectId) -> u32 {
 
 #[test]
 fn vg2a_target_pumps_by_type() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "205.3m");
+    cr!("602.2", "115.1", "611.2a", "514.2", "205.3m", "602.5d");
     let rows: &[Row] = &[
         ("Zhalfirin Commander", || {
             // "{1}{W}{W}: Target Knight creature gets +1/+1 until end of turn."
@@ -218,7 +218,7 @@ fn vg2a_target_pumps_by_type() {
 
 #[test]
 fn vg2a_target_pumps_by_color_and_quality() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "105.2", "208.1", "205.4d");
+    cr!("602.2", "115.1", "611.2a", "514.2", "105.2", "208.1", "205.4a");
     let rows: &[Row] = &[
         ("Spirit Weaver", || {
             // "{2}: Target green or blue creature gets +0/+1 until end of turn."
@@ -402,7 +402,7 @@ fn vg2a_target_pumps_by_color_and_quality() {
 
 #[test]
 fn vg2a_target_pumps_you_control() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "109.4", "307.1");
+    cr!("602.2", "115.1", "611.2a", "514.2", "109.5", "602.5d", "606.4", "115.4");
     let rows: &[Row] = &[
         ("Zookeeper Mechan", || {
             // "{6}{R}: Target creature you control gets +4/+0 until end of turn. Activate
@@ -555,6 +555,7 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Arlinn Kord");
             let b = t.battlefield_sick(P0, "Grizzly Bears");
+            let a = t.battlefield(P1, "Mind Stone");
             let l = loyalty(&t, s);
             pump_target(
                 &mut t,
@@ -562,7 +563,7 @@ fn vg2a_target_pumps_you_control() {
                 s,
                 "+1:",
                 b,
-                &[],
+                &[a],
                 (2, 2),
                 &[K::Vigilance, K::Haste],
             );
@@ -574,7 +575,8 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Rowan, Fearless Sparkmage");
             let o = t.battlefield(P1, "Hill Giant");
-            pump_target(&mut t, P0, s, "+1:", o, &[], (3, 0), &[K::FirstStrike]);
+            let a = t.battlefield(P1, "Mind Stone");
+            pump_target(&mut t, P0, s, "+1:", o, &[a], (3, 0), &[K::FirstStrike]);
             assert_eq!(loyalty(&t, s), 6);
         }),
         ("Garruk, Unleashed", || {
@@ -583,7 +585,8 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Garruk, Unleashed");
             let b = t.battlefield(P0, "Grizzly Bears");
-            pump_target(&mut t, P0, s, "+1:", b, &[], (3, 3), &[K::Trample]);
+            let l = t.battlefield(P0, "Forest");
+            pump_target(&mut t, P0, s, "+1:", b, &[l, s], (3, 3), &[K::Trample]);
             assert_eq!(loyalty(&t, s), 5);
         }),
         ("Sorin, Vampire Lord", || {
@@ -591,7 +594,8 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Sorin, Vampire Lord");
             let b = t.battlefield(P0, "Grizzly Bears");
-            pump_target(&mut t, P0, s, "+1:", b, &[], (2, 0), &[]);
+            let l = t.battlefield(P1, "Forest");
+            pump_target(&mut t, P0, s, "+1:", b, &[l, s], (2, 0), &[]);
             assert_eq!(loyalty(&t, s), 5);
         }),
         ("Samut, the Tested", || {
@@ -599,7 +603,8 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Samut, the Tested");
             let b = t.battlefield(P0, "Grizzly Bears");
-            pump_target(&mut t, P0, s, "+1:", b, &[], (0, 0), &[K::DoubleStrike]);
+            let a = t.battlefield(P0, "Mind Stone");
+            pump_target(&mut t, P0, s, "+1:", b, &[a, s], (0, 0), &[K::DoubleStrike]);
             assert_eq!(loyalty(&t, s), 5);
         }),
         ("Bane's Invoker", || {

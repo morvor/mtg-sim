@@ -15,7 +15,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2a_land_animation_with_granted_abilities() {
-    cr!("602.2", "611.2a", "613.1d", "613.1f", "305.9", "514.2");
+    cr!("602.2", "611.2a", "613.1d", "613.1f", "514.2");
     let rows: &[Row] = &[
         ("Genju of the Fens", || {
             // "Enchant Swamp / {2}: Until end of turn, enchanted Swamp becomes a 2/2 black
@@ -124,7 +124,7 @@ fn vg2a_put_from_hand_with_haste() {
 
 #[test]
 fn vg2a_gain_control() {
-    cr!("602.2", "611.2b", "115.1", "108.4");
+    cr!("602.2", "611.2b", "115.1", "613.1b");
     let rows: &[Row] = &[
         ("Helm of Possession", || {
             // "{2}, {T}, Sacrifice a creature: Gain control of target creature for as long

@@ -49,7 +49,7 @@ fn grant_and(
 
 #[test]
 fn vg2a_target_keyword_grants_by_color() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "105.2");
+    cr!("602.2", "115.1", "611.2a", "514.2", "105.2", "702.80a", "702.18a");
     let rows: &[Row] = &[
         ("Jawbone Skulkin", || {
             // "{2}: Target red creature gains haste until end of turn."
@@ -205,7 +205,7 @@ fn vg2a_target_keyword_grants_by_color() {
 
 #[test]
 fn vg2a_target_keyword_grants_by_type() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "205.3m", "205.4d");
+    cr!("602.2", "115.1", "611.2a", "514.2", "205.3m", "205.4a", "602.5d", "702.36b", "702.14a");
     let rows: &[Row] = &[
         ("Shizo, Death's Storehouse", || {
             // "{B}, {T}: Target legendary creature gains fear until end of turn." Fear:
@@ -391,7 +391,7 @@ fn vg2a_target_keyword_grants_by_type() {
 
 #[test]
 fn vg2a_target_keyword_grants_you_control() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "109.4");
+    cr!("602.2", "115.1", "611.2a", "514.2", "109.5", "602.5d", "702.16a", "702.12b");
     let rows: &[Row] = &[
         ("Crimson Mage", || {
             // "{R}: Target creature you control gains haste until end of turn."
@@ -660,7 +660,7 @@ fn vg2a_target_keyword_grants_you_control() {
 
 #[test]
 fn vg2a_target_keyword_grants_by_quality() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "208.1");
+    cr!("602.2", "115.1", "611.2a", "514.2", "208.1", "602.5d", "702.14a");
     let rows: &[Row] = &[
         ("Beacon Behemoth", || {
             // "{1}: Target creature with power 5 or greater gains vigilance until end of
