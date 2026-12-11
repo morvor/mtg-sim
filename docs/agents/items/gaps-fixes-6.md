@@ -35,7 +35,7 @@ Parallel sessions: register-sweep-7. Merge the branch before landing.
 
 `cargo test --workspace` passes; yield row; follow worker.md's one-item-per-session rule and notify the coordinator.
 
-## Result (worker, Dec 10; landing commit: the reviewer's)
+## Result (worker, Dec 10; landed with the review, `3a55674`)
 
 1. **Riders belong to their event (fixed, `a666198`).** The rider queue (`Game::post_replacement_effects`)
    is filled by `ReplacementAction::Then` riders ("... instead. When you do, ...", Land Equilibrium's "then
@@ -80,7 +80,7 @@ cards above), 0 failures; no tier changes (Essence Burn's fuzz-cast check now pa
 `c79f95d`). Properties at 200 games, `--jobs 2`: seat, snapshot and rollback held, no violations, panics
 or slow games.
 
-## Review (Dec 11; review commit: REVIEW_COMMIT)
+## Review (Dec 11; review commit `3a55674`)
 
 Each fix was reverted alone and the tests run on the unfixed engine (the rider scope of "instead"
 instructions, the one of "As this enters" choices, the land play's tapped term, and each of the three call
@@ -141,6 +141,14 @@ counters, a land entering has no such step). The temporary replacement is locked
 so no other land entering meanwhile and not the land once it has left and returned, and it's removed after the
 land play's move whatever became of it. Library searches keep their order rightly: their candidates have one
 owner, whose cards are listed the same way in either seating.
+
+Final code (`f29d608`): the 2,424 cards re-swept (`--threads 2`, 4,848 games): 0 failures, no tier change
+(19,913 verified, as the base; Essence Burn's fuzz-cast note is back, never cast in its games as in the full
+sweep at d03c61d, round-trip either way); the workspace's 34,643 tests pass; seat, snapshot and rollback at 200
+games, `--jobs 2`, held (449,857, 456,221 and 234,662 decisions; 11,808 reversed actions checked). The worker's
+sweep of the same cards had 12 more abilities used and Essence Burn cast; the final code's sweep is the same
+when run again and the new state-based action drain ran no rider in those cards' games, so that sweep's
+binary probably predated the worker's last edits (its numbers are superseded).
 
 ### Remaining
 - The face-down land's play cost (Glade of the Pump Spells, legal nowhere) and the replaced land play

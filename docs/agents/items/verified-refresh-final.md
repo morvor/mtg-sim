@@ -71,14 +71,14 @@ docs/PROPERTIES.md ("Final runs"), the "Final (Dec 10)" column of finish-line-pl
   replacement, the move made by Heart's Forest sacrifice runs the queue and does Land
   Equilibrium's sacrifice before Heart enters. A core replacement-pipeline change (every such
   rider uses it): its own work item.
-  **Fixed (gaps-fixes-6, Dec 10, landing commit: see the reviewer's)**: each rider belongs to the
+  **Fixed (gaps-fixes-6, Dec 10, `a666198`; review `3a55674`)**: each rider belongs to the
   event it modifies (`Game::rider_scope`); tests `tests/cr/r614_006_rider_belongs_to_its_event.rs`.
 - **Lightstall Inquisitor + Heart of Yavimaya:** "Each land played this way enters tapped"
   travels with the land play's own move, which Heart's replacement discards, so Heart enters
   untapped. That is one legal ordering under CR 616.1 and 614.5 (the tapped effect first),
   but the engine never offers the other order (the permission term isn't a replacement the
   player can order).
-  **Fixed (gaps-fixes-6, Dec 10, landing commit: see the reviewer's)**: the term is a replacement
+  **Fixed (gaps-fixes-6, Dec 10, `1a071c7`; review `3a55674`)**: the term is a replacement
   effect the player orders (CR 614.1d, 616.1; register `land-played-this-way-enters-tapped-is-ordered`,
   provisional); tests `tests/cr/r616_001_land_played_this_way_enters_tapped.rs`.
 - **Cost of a face-down land:** a land's play cost is computed while the card is still face
@@ -90,7 +90,7 @@ docs/PROPERTIES.md ("Final runs"), the "Final (Dec 10)" column of finish-line-pl
   takes candidates in the caller's order (the property agent never answers Default there);
   targets that must go together are still filled in by the engine in APNAP order rather than
   re-asked (listed as an alternative in `together-choice-completed-by-the-player`).
-  **The Default answer fixed (gaps-fixes-6, Dec 10, landing commit: see the reviewer's)**: the first
+  **The Default answer fixed (gaps-fixes-6, Dec 10, `e613747`; review `3a55674`)**: the first
   question lists the candidates in APNAP order (`target_groups::order_together_candidates`); tests
   `tests/cr/r702_024a_together_choice_default_in_apnap_order.rs`. The step budget and the
   engine-filled together targets are left as they are (no real card reaches the budget; the
