@@ -487,8 +487,15 @@ impl Game {
         if ak.has_keyword(KeywordKind::Skulk) && b.power() > a.power() {
             return false;
         }
-        // Landwalk (702.14c)
+        // Landwalk (702.14c): the lands of the attacker's defending player (508.5), the
+        // player it's attacking: with shared team turns, not necessarily the blocker's
+        // controller, a teammate of that player (805.10d–e).
         let ignore_landwalk = self.blocks_ignoring(blocker, attacker, KeywordKind::Landwalk);
+        let defending = self
+            .combat
+            .as_ref()
+            .and_then(|c| c.defending_player_of(self, attacker))
+            .unwrap_or(b.controller);
         for kw in ak.keywords_of(KeywordKind::Landwalk) {
             if ignore_landwalk || crate::kw::landwalk::landwalk_ignored(self, kw) {
                 continue;
@@ -496,7 +503,7 @@ impl Game {
             if let Some(f) = &kw.filter {
                 let ctx = Ctx::new(Some(attacker), a.controller);
                 if self.permanents().any(|o| {
-                    o.controller == b.controller && o.chars.is_land() && self.matches(o.id, f, &ctx)
+                    o.controller == defending && o.chars.is_land() && self.matches(o.id, f, &ctx)
                 }) {
                     return false;
                 }
