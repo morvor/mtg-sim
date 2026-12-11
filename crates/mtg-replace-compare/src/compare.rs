@@ -433,6 +433,9 @@ const GROUPING_READINGS: &[(&str, &str)] = &[
     ),
 ];
 
+/// The corpus's life floors ("damage that would reduce your life total to less than 1").
+const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
+
 /// The life a player loses from damage, by player: (total, number of events).
 fn life_lost(v: &[N]) -> BTreeMap<u32, (u32, usize)> {
     let mut m: BTreeMap<u32, (u32, usize)> = BTreeMap::new();
@@ -485,6 +488,43 @@ fn registered_reading(
     });
     if per_source_ok && (per_source || offered_per_event) {
         return Some("damage-life-loss-per-source");
+    }
+    // A life floor that looked at the life the same damage event gains: only the life
+    // lost (and so the life total afterwards) differs, for a player who gains life in it.
+    let kinds_in = |ks: &[&str]| findings.iter().all(|f| ks.contains(&f.kind.as_str()));
+    let (oa, ob) = multiset_diff(ours, theirs);
+    let only = |v: &[N], f: fn(&N) -> bool| !v.is_empty() && v.iter().all(f);
+    let gains = |p: u32| {
+        ours.iter()
+            .any(|n| matches!(n, N::GainLife { player, .. } if *player == p))
+    };
+    if kinds_in(&["events", "end state"])
+        && only(&oa, |n| matches!(n, N::LoseLife { .. }))
+        && only(&ob, |n| matches!(n, N::LoseLife { .. }))
+        && oa
+            .iter()
+            .all(|n| matches!(n, N::LoseLife { player, .. } if gains(*player)))
+        && LIFE_FLOORS
+            .iter()
+            .any(|c| ref_applied.iter().any(|a| a.starts_with(c)))
+    {
+        return Some("life-floor-counts-life-gained-in-the-same-damage-event");
+    }
+    // Counters damage dealt at the same time causes, put by different players (Vizier of
+    // Remedies): ours has more events of the same counters on the same object.
+    if kinds_in(&["events"])
+        && only(&oa, |n| matches!(n, N::Counters { .. }))
+        && only(&ob, |n| matches!(n, N::Counters { .. }))
+        && oa.len() > ob.len()
+        && ref_applied
+            .iter()
+            .any(|a| a.starts_with("Vizier of Remedies"))
+        && oa.iter().chain(ob.iter()).all(|n| {
+            matches!((n, &oa[0]), (N::Counters { on, kind, .. }, N::Counters { on: o, kind: k, .. })
+                if on == o && kind == k)
+        })
+    {
+        return Some("damage-counters-put-by-different-players-are-separate-events");
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         return GROUPING_READINGS
@@ -582,7 +622,18 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         }) => {}
                 Some("ChooseEntities") | Some("ChooseTargets") => {
                     // A default (or invalid) answer chooses the first `min` candidates.
-                    let es = match ans.get("Entities").and_then(|v| v.as_array()) {
+                    let cands = body.get("candidates").and_then(|c| c.as_array());
+                    let min = body.get("min").and_then(|m| m.as_u64()).unwrap_or(0);
+                    let max = body.get("max").and_then(|m| m.as_u64()).unwrap_or(u64::MAX);
+                    let valid = |v: &Vec<serde_json::Value>| {
+                        (min..=max).contains(&(v.len() as u64))
+                            && cands.is_none_or(|c| v.iter().all(|e| c.contains(e)))
+                    };
+                    let es = match ans
+                        .get("Entities")
+                        .and_then(|v| v.as_array())
+                        .filter(|v| valid(v))
+                    {
                         Some(v) => v.clone(),
                         None => {
                             let min = body.get("min").and_then(|m| m.as_u64()).unwrap_or(0);
@@ -857,15 +908,15 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .iter()
         .flat_map(|r| r.state.objects.iter().map(|o| o.id))
         .collect();
-    let back: BTreeMap<u32, u32> = after
-        .map(|a| {
-            a.renamed
-                .iter()
-                .filter(|(_, n)| !known.contains(n))
-                .map(|(o, n)| (*n, *o))
-                .collect()
-        })
-        .unwrap_or_default();
+    // (An object two of the events' objects became — a creature that died and the card
+    // returned from the graveyard — is named as the latest of them, the one it came from.)
+    let mut back: BTreeMap<u32, u32> = BTreeMap::new();
+    for (o, n) in after.map(|a| a.renamed.as_slice()).unwrap_or_default() {
+        if !known.contains(n) {
+            let e = back.entry(*n).or_insert(*o);
+            *e = (*e).max(*o);
+        }
+    }
     let mut c = Comparison {
         label: g.label.clone(),
         status: Status::Trivial,

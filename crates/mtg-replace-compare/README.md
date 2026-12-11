@@ -39,6 +39,14 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
    draws, tokens entering, game wins and losses) as multisets; the choices among effects
    (chooser and options; a choice offered by one side only is a finding); other decisions
    either side asked and the other didn't; life totals afterwards.
+5. **Known readings**: a disagreement that comes from a reading registered in
+   `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
+   rules differently, is labelled with the entry (`compare::registered_reading`:
+   `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
+   `replacing-instructions-run-as-the-effect-applies`), and the summary counts the
+   disagreements "to triage" apart. Each of those is a finding: our bug, the reference's,
+   or a new reading to register (`docs/agents/reports/nversion-replacement-2.md` has the
+   triage of the first run).
 
 ## Sources
 
@@ -57,8 +65,14 @@ cargo run --release -p mtg-replace-compare -- scenarios [filter] [-v]
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--card NAME]
 cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
 cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
-scripts/replace_compare.sh       # all three sources, counts only
+scripts/replace_compare.sh [GAMES]   # all sources (also a corpus deck), counts only
 ```
+
+`cargo test -p mtg-replace-compare` runs every scenario and fails on a disagreement that
+isn't at a registered reading (seconds). The log-based sources are heavy (the engine's
+whole test suite with the log on, ~1 hour on a 4-core machine, plus a few minutes of
+`mtg-sim` games): run `scripts/replace_compare.sh` nightly or weekly and triage any
+disagreement "to triage".
 
 Each disagreement prints the findings, the effects each side applied, and with `-v` both
 event lists and the reference's input as JSON (with the scripted policy), which reproduces

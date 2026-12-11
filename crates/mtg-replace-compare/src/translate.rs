@@ -772,10 +772,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             ) {
                 // Only the abilities it has as it would exist on the battlefield (CR
                 // 614.12: none under Humility).
-                if !e.texts.is_empty() {
-                    let texts: Vec<String> = e.texts.iter().map(|t| t.to_lowercase()).collect();
-                    list.retain(|ce| texts.iter().any(|t| t.contains(ce.hint)));
-                }
+                let texts: Vec<String> = e.texts.iter().map(|t| t.to_lowercase()).collect();
+                list.retain(|ce| texts.iter().any(|t| t.contains(ce.hint)));
                 add(
                     list,
                     format!("static:{obj}:"),

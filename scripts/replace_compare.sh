@@ -23,3 +23,8 @@ echo "== corpus decks"
 DECK=crates/mtg-replace-compare/decks/corpus.txt
 MTG_REPLACE_LOG="$PWD/$OUT/log-corpus" target/release/mtg-sim --deck "$DECK" --deck "$DECK" --cards compiled --games "$GAMES" >/dev/null 2>&1 || echo "(mtg-sim reported failures)"
 "$BIN" logs "$OUT/log-corpus" | tee "$OUT/corpus.txt" | tail -40
+# Exit 1 when a source has a disagreement no registered reading explains (to triage).
+if grep -h "disagreements:" "$OUT"/scenarios.txt "$OUT"/tests.txt "$OUT"/sim.txt "$OUT"/corpus.txt | grep -qv ", 0 to triage"; then
+    echo "disagreements to triage: see $OUT/*.txt"
+    exit 1
+fi

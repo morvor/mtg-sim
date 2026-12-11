@@ -68,9 +68,22 @@ impl Summary {
         for (r, n) in &self.readings {
             println!("  reading {n:6}  {r}");
         }
+        // By kind of reason: the effects and restrictions outside the corpus summed up.
+        let mut kinds: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for (r, n) in &self.skipped {
+            let k = r.split(':').next().unwrap_or(r);
+            let e = kinds.entry(k).or_default();
+            e.0 += n;
+            e.1 += 1;
+        }
+        for (k, (n, distinct)) in &kinds {
+            if *distinct > 1 {
+                println!("  skipped {n:6}  {k}: ({distinct} sources)");
+            }
+        }
         let mut v: Vec<(&String, &usize)> = self.skipped.iter().collect();
         v.sort_by(|a, b| b.1.cmp(a.1));
-        for (r, n) in v.iter().take(40) {
+        for (r, n) in v.iter().take(60) {
             println!("  skipped {n:6}  {r}");
         }
     }
