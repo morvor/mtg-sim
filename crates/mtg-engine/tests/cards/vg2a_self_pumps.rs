@@ -574,14 +574,22 @@ fn vg2a_self_pumps_with_riders() {
         ("Glade Watcher", || {
             // "Formidable — {G}: ~ can attack this turn as though it didn't have defender.
             // Activate only if creatures you control have total power 8 or greater."
+            ruling!(
+                "Glade Watcher",
+                "Once you activate these abilities, it doesn't matter what happens to the total power of creatures you control."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Glade Watcher");
             pay(&mut t, P0, "G");
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P1, "Craw Wurm");
             assert!(refused(&mut t, P0, s, "defender", &[]), "total power 6");
-            t.battlefield(P0, "Grizzly Bears");
-            attacks_despite_defender(&mut t, s, "defender", (0, 0));
+            let b = t.battlefield(P0, "Grizzly Bears");
+            act(&mut t, P0, s, "defender", &[]).unwrap();
+            // The total power drops to 6 before the ability resolves: it still does.
+            t.g.destroy(b, None);
+            t.resolve_all();
+            assert!(t.g.can_attack(s), "can attack as though it didn't have defender");
         }),
         ("Vectis Agents", || {
             // "{U}{B}: ~ gets -2/-0 until end of turn and can't be blocked this turn."

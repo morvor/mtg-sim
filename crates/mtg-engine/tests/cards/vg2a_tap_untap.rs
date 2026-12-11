@@ -836,6 +836,10 @@ fn vg2a_untap_this_and_become_creature() {
         ("Halo Fountain", || {
             // "{W}{W}{W}{W}{W}, {T}, Untap fifteen tapped creatures you control: You win the
             // game."
+            ruling!(
+                "Halo Fountain",
+                "Untapping creatures is part of the cost of all of Halo Fountain's abilities."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Halo Fountain");
             pay(&mut t, P0, "WWWWW");

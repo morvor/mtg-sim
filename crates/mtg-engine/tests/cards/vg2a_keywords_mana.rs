@@ -318,19 +318,22 @@ fn vg2a_upkeep_costs_and_entering() {
         }),
         ("Famished Worldsire", || {
             // "Devour land 3 (As this creature enters, you may sacrifice any number of
-            // lands. It enters with three times that many +1/+1 counters on it.)"
+            // lands. It enters with three times that many +1/+1 counters on it.)" Cast with
+            // eight lands; two of them (tapped for mana) are devoured.
             let mut t = TestGame::new(2);
-            let l1 = t.battlefield(P0, "Forest");
-            let l2 = t.battlefield(P0, "Forest");
-            let l3 = t.battlefield(P0, "Forest");
+            let l = pay(&mut t, P0, "5GGG");
             let b = t.battlefield(P0, "Grizzly Bears");
-            t.answer_choose(P0, &[Entity::Object(l1), Entity::Object(l2)]);
-            let w = t.enter(P0, "Famished Worldsire");
+            let w = t.hand(P0, "Famished Worldsire");
+            t.cast(P0, w).go();
+            t.answer_choose(P0, &[Entity::Object(l[0]), Entity::Object(l[1])]);
+            t.resolve();
             let c = last_offered(&t);
             assert!(!c.contains(&Entity::Object(b)), "devour land: not a creature");
-            assert!(c.contains(&Entity::Object(l3)));
-            assert_eq!(t.counters(w, "+1/+1"), 6);
-            assert!(!t.on_battlefield(l1) && !t.on_battlefield(l2) && t.on_battlefield(l3));
+            assert!(c.contains(&Entity::Object(l[2])));
+            let id = t.named_on_battlefield("Famished Worldsire")[0];
+            assert_eq!(t.counters(id, "+1/+1"), 6, "three for each of two lands");
+            assert!(!t.on_battlefield(l[0]) && !t.on_battlefield(l[1]));
+            assert!(t.on_battlefield(l[2]) && t.on_battlefield(b));
             t.resolve_all();
         }),
         ("Lightning Crafter", || {
