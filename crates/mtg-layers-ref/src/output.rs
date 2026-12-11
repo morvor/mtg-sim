@@ -21,6 +21,9 @@ pub struct ComputedObject {
     pub subtypes: Vec<String>,
     /// "Is every creature type" (changeling and similar effects).
     pub all_creature_types: bool,
+    /// "Has all names of nonlegendary creature cards" (CR 612.7), besides `name`.
+    #[serde(default)]
+    pub all_creature_names: bool,
     pub supertypes: Vec<Supertype>,
     pub abilities: Vec<Ability>,
     /// `None` when the object has no power (a noncreature permanent, CR 208.3).

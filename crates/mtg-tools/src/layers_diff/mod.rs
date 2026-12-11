@@ -108,6 +108,8 @@ struct Side {
     card_types: Vec<String>,
     subtypes: Vec<String>,
     all_creature_types: bool,
+    /// "All names of nonlegendary creature cards" (CR 612.7).
+    all_creature_names: bool,
     supertypes: Vec<String>,
     abilities: Vec<String>,
     power: J,
@@ -122,6 +124,7 @@ fn engine_side(o: &J) -> Side {
         card_types: lower_sorted(&o["card_types"]),
         subtypes: subtypes_cmp(lower_sorted(&o["subtypes"]), all),
         all_creature_types: all,
+        all_creature_names: o["all_creature_names"].as_bool().unwrap_or(false),
         supertypes: lower_sorted(&o["supertypes"]),
         abilities: lower_sorted(&o["abilities"]),
         power: o["power"].clone(),
@@ -139,6 +142,7 @@ fn reference_side(c: &ComputedObject) -> Side {
             c.all_creature_types,
         ),
         all_creature_types: c.all_creature_types,
+        all_creature_names: c.all_creature_names,
         supertypes: strs(&c.supertypes),
         abilities: names_of(&c.abilities),
         power: json!(c.power),
@@ -167,6 +171,7 @@ fn reference_copiable(c: &Characteristics) -> Side {
         card_types: strs(&c.card_types),
         subtypes: subtypes_cmp(c.subtypes.iter().map(|s| s.to_lowercase()).collect(), all),
         all_creature_types: all,
+        all_creature_names: false,
         supertypes: strs(&c.supertypes),
         abilities: names_of(&c.abilities),
         power: json!(c.power),
@@ -195,6 +200,11 @@ fn diff_sides(out: &mut Vec<Mismatch>, id: &str, name: &str, prefix: &str, e: &S
             "all_creature_types",
             json!(e.all_creature_types),
             json!(r.all_creature_types),
+        );
+        push(
+            "all_creature_names",
+            json!(e.all_creature_names),
+            json!(r.all_creature_names),
         );
     }
     push("supertypes", json!(e.supertypes), json!(r.supertypes));
