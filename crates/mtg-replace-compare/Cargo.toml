@@ -6,10 +6,9 @@ license.workspace = true
 description = "Compares mtg-engine's replacement and prevention pipeline with the clean-room reference mtg-replace-ref"
 
 [dependencies]
+mtg-data = { path = "../mtg-data" }
 mtg-engine = { path = "../mtg-engine" }
 mtg-replace-ref = { path = "../mtg-replace-ref" }
 serde.workspace = true
 serde_json.workspace = true
 
-[dev-dependencies]
-mtg-data = { path = "../mtg-data" }

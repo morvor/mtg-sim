@@ -84,6 +84,19 @@ impl Game {
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
+        // CR 614.4: the static replacement effects that exist as these events are proposed
+        // apply to all of them (`ZoneState::batch_statics`), with those of an enclosing
+        // batch whose events these are part of.
+        let prev_batch_statics = self.zones.batch_statics.take();
+        if moves.len() > 1 || prev_batch_statics.is_some() {
+            let mut now = self.statics.replacements.clone();
+            for e in prev_batch_statics.iter().flatten() {
+                if !now.iter().any(|x| x.0 == e.0 && x.3.uid == e.3.uid) {
+                    now.push(e.clone());
+                }
+            }
+            self.zones.batch_statics = Some(now);
+        }
         // CR 616.1: when several players choose among replacement effects for
         // simultaneous events, they do so in APNAP order.
         let apnap = self.apnap();
@@ -141,6 +154,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        self.zones.batch_statics = prev_batch_statics;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
@@ -1269,6 +1283,12 @@ impl Game {
     /// Only the instructions left by the events of the current [`Game::rider_scope`] run:
     /// those of an event still being modified wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
+        let log = crate::replace_log::post_begin();
+        self.run_post_replacement_effects_queue();
+        crate::replace_log::followup_end(self, log);
+    }
+
+    fn run_post_replacement_effects_queue(&mut self) {
         let mut batch = std::collections::VecDeque::new();
         loop {
             let floor = self.rider_floor.min(self.post_replacement_effects.len());
@@ -1632,15 +1652,19 @@ impl Game {
         if self.obj(obj).has_keyword(KeywordKind::Indestructible) {
             return false;
         }
+        let log = crate::replace_log::batch_begin();
         let evs = self.replace(ReplEvent::Destroy {
             obj,
             source: cause.obj,
             by: cause.by,
         });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         !self.is_live(obj)
     }
@@ -1674,6 +1698,7 @@ impl Game {
         for obj in &objs {
             self.assert_live(*obj, "destroy");
         }
+        let log = crate::replace_log::batch_begin();
         for obj in objs {
             // (One may leave as an earlier one's destruction is replaced: "destroy this
             // Aura instead", CR 702.89a.)
@@ -1718,6 +1743,8 @@ impl Game {
                 }
             }
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let res = self.move_objects(moves);
         for ((old, new), (cause, by)) in ids.iter().zip(res.iter()).zip(causes) {
@@ -1729,11 +1756,12 @@ impl Game {
                 });
             }
         }
+        crate::replace_log::followup_end(self, log);
         res.into_iter().flatten().collect()
     }
 
     /// Keys of all regeneration replacement effects (shields and static regeneration).
-    fn regeneration_keys(&self) -> Vec<ReplKey> {
+    pub(crate) fn regeneration_keys(&self) -> Vec<ReplKey> {
         let regen = |d: &ReplacementDef| matches!(d.action, ReplacementAction::Regenerate);
         let mut keys: Vec<ReplKey> = self
             .replacements

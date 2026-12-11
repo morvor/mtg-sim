@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       replace_games:
-        description: Random-deck and corpus-deck games of scripts/replace_compare.sh (each)
+        description: Random-deck, corpus-biased random-deck and corpus-deck games of scripts/replace_compare.sh (each)
         type: number
         default: 300
 
@@ -80,7 +80,7 @@ jobs:
         # own there, so an earlier run's records would be compared too.
         run: |
           scripts/replace_compare.sh "$GAMES" || {
-            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log or the script's target/replace-compare/log-sim or log-corpus (crates/mtg-replace-compare/README.md)."
+            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log, or a game source's DIR written by its mtg-sim line in the script run with MTG_REPLACE_LOG=DIR (the script deletes its game logs once compared; target/replace-compare/NAME-games.txt has each mtg-sim report, a HANG included) (crates/mtg-replace-compare/README.md)."
             exit 1
           }
       - name: mtg-tools combat-diff --snapshots

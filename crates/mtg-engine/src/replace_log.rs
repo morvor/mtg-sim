@@ -75,6 +75,8 @@ pub struct Record {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateSnap {
+    /// Teams share a life total (Two-Headed Giant, CR 810.9).
+    pub shared_life: bool,
     /// The game uses limited ranges of influence (CR 801).
     pub limited_range: bool,
     pub turn: u32,
@@ -128,14 +130,59 @@ pub struct ObjSnap {
     pub attached_to: Option<u32>,
     /// A merged permanent (CR 730).
     pub merged: bool,
+    /// A copy of a card or of a spell (CR 707.10, 707.12): neither a card nor a token.
+    pub copy: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
+    /// Its static replacement abilities (only for an entering permanent as it would
+    /// exist).
+    pub repls: Vec<ReplSnap>,
+}
+
+/// A static replacement ability of an entering permanent.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReplSnap {
+    pub uid: u64,
+    pub text: String,
+    pub def: serde_json::Value,
+    /// The static ability has a condition.
+    pub conditional: bool,
+    /// The number of counters an "enters with" effect would put, evaluated as the event is
+    /// proposed (an amount that isn't a constant: X, kicker, colors spent ...).
+    pub amount: Option<i64>,
+}
+
+/// The number an "enters with N counters" definition would put, evaluated for `source`
+/// (`None`: another action, or a constant).
+fn enter_amount(
+    g: &Game,
+    d: &crate::ability::ReplacementDef,
+    source: ObjectId,
+    controller: PlayerId,
+    ev: &ReplEvent,
+) -> Option<i64> {
+    match (&d.action, ev) {
+        (crate::ability::ReplacementAction::EnterWithCounters(_, v), ReplEvent::Move(m))
+            if v.as_const().is_none() && m.to == Zone::Battlefield =>
+        {
+            let ctx = crate::eval::Ctx::new(Some(source), controller);
+            Some(i64::from(g.enter_counters_amount(&ctx, Some(source), m, v)))
+        }
+        _ => None,
+    }
 }
 
 /// A static ability generating a replacement effect.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StaticSnap {
+    /// See [`ReplSnap::amount`].
+    pub amount: Option<i64>,
+    /// The static ability has a condition (it holds as the event is proposed).
+    pub conditional: bool,
+    /// That condition (`Condition`), when there's one.
+    pub condition: Option<serde_json::Value>,
     pub source: u32,
     pub source_name: String,
     pub controller: u8,
@@ -174,6 +221,11 @@ pub struct CustomSnap {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RestrictionSnap {
+    /// "static" (a static ability's) or "rule" (a resolved spell's or ability's, with
+    /// `objects`); empty in logs from before nversion-replacement-3.
+    pub kind: String,
+    /// The objects a resolved effect's restriction was locked to.
+    pub objects: Option<Vec<u32>>,
     pub source: Option<u32>,
     pub source_name: String,
     pub controller: u8,
@@ -289,6 +341,9 @@ pub enum EvSnap {
         obj: u32,
         source: Option<u32>,
         by: Option<u8>,
+        /// Regeneration doesn't apply to it ("can't be regenerated", CR 701.19c).
+        #[serde(default)]
+        cant_regenerate: bool,
     },
     LoseGame {
         player: u8,
@@ -345,6 +400,10 @@ struct State {
     /// Decisions made in a batch before its first event was offered (a shield split).
     pending: Vec<DecisionSnap>,
     label: Option<String>,
+    /// A top-level event outside any batch whose replacement left instructions for after it
+    /// (CR 121.7: "draw that many cards instead"): it was made a batch of its own, and
+    /// [`post_begin`] makes those instructions its followups.
+    pending_post: Option<u64>,
 }
 
 thread_local! {
@@ -554,6 +613,25 @@ pub fn batch_performed(log: &Option<Option<u64>>) {
     }
 }
 
+/// The instructions replacement effects left for after an event are about to run: when
+/// the event was a top-level one outside any batch (see `pending_post`), what they do
+/// follows from it until [`followup_end`].
+pub fn post_begin() -> Option<Option<u64>> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let b = s.pending_post.take()?;
+        if s.followup.is_some() || s.batch.is_some() || s.open.is_some() {
+            return None;
+        }
+        s.followup = Some(b);
+        s.performed = true;
+        Some(None)
+    })
+}
+
 /// The events following from a batch have happened: the game afterwards is logged as a
 /// record of entry "after" (its `followup` is the batch).
 pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
@@ -659,7 +737,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             if m.to == Zone::Battlefield && g.obj(m.obj).zone != Zone::Battlefield =>
         {
             let id = m.obj;
-            Some(g.with_hypothetical_entry(m, |g| {
+            let (mut o, defs, ctl) = g.with_hypothetical_entry(m, |g| {
                 let mut o = obj_snap(g, id);
                 o.texts = g
                     .obj(id)
@@ -668,8 +746,43 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .iter()
                     .map(|a| a.text.clone())
                     .collect();
-                o
-            }))
+                let ctl = g.entering_controller(m);
+                let mut defs = Vec::new();
+                o.repls = g
+                    .obj(id)
+                    .chars
+                    .abilities
+                    .iter()
+                    .filter_map(|a| match &a.kind {
+                        crate::ability::AbilityKind::Static(s) => match &s.effect {
+                            crate::ability::StaticEffect::Replacement(d) => {
+                                defs.push(d.clone());
+                                Some(ReplSnap {
+                                    uid: a.uid,
+                                    text: a.text.clone(),
+                                    def: serde_json::to_value(d).unwrap_or_default(),
+                                    conditional: s.condition.is_some(),
+                                    amount: None,
+                                })
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
+                (o, defs, ctl)
+            });
+            // Amounts are computed as the pipeline computes them: in the game as it is,
+            // not with the permanent already there (a card counting the cards in its own
+            // graveyard counts itself, Golgari Grave-Troll's ruling; Ambitious
+            // Dragonborn's isn't counted by a creature counting creatures).
+            if g.dirty {
+                g.recompute();
+            }
+            for (r, d) in o.repls.iter_mut().zip(&defs) {
+                r.amount = enter_amount(g, d, id, ctl, ev);
+            }
+            Some(o)
         }
         _ => None,
     };
@@ -681,6 +794,16 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .replacements
             .iter()
             .map(|(s, c, ts, a, d)| StaticSnap {
+                amount: enter_amount(g, d, *s, *c, ev),
+                conditional: matches!(&a.kind,
+                    crate::ability::AbilityKind::Static(st) if st.condition.is_some()),
+                condition: match &a.kind {
+                    crate::ability::AbilityKind::Static(st) => st
+                        .condition
+                        .as_ref()
+                        .and_then(|c| serde_json::to_value(c).ok()),
+                    _ => None,
+                },
                 source: s.0,
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,
@@ -713,6 +836,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .restrictions
             .iter()
             .map(|(s, c, r)| RestrictionSnap {
+                kind: "static".into(),
+                objects: None,
                 source: Some(s.0),
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,
@@ -720,6 +845,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             })
             .chain(g.rule_effects.iter().map(|e| {
                 RestrictionSnap {
+                    kind: "rule".into(),
+                    objects: e.objects.as_ref().map(|v| v.iter().map(|o| o.0).collect()),
                     source: e.source.map(|s| s.0),
                     source_name: e
                         .source
@@ -754,6 +881,9 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.pre = s.followup.is_some() && !s.performed;
         rec.label = s.label.clone().unwrap_or_else(thread_label);
         rec.decisions = std::mem::take(&mut s.pending);
+        if rec.followup.is_none() {
+            s.pending_post = None;
+        }
         s.depth = 0;
         s.nested_batch = None;
         for b in [rec.batch, rec.followup].into_iter().flatten() {
@@ -782,6 +912,19 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
                 rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                // Instructions its replacement left for after it: they follow from it.
+                if rec.batch.is_none()
+                    && rec.followup.is_none()
+                    && g.post_replacement_effects.len() > g.rider_floor
+                {
+                    let b = next_batch_id();
+                    rec.batch = Some(b);
+                    STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.pending_post = Some(b);
+                        s.logged_batches.push(b);
+                    });
+                }
                 let winners: Vec<PlayerId> = match &g.result {
                     Some(crate::game::GameResult::Win(w)) => w.clone(),
                     _ => vec![],
@@ -924,6 +1067,8 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         crate::keywords::KeywordKind::Lifelink,
         crate::keywords::KeywordKind::Indestructible,
         crate::keywords::KeywordKind::Deathtouch,
+        crate::keywords::KeywordKind::Toxic,
+        crate::keywords::KeywordKind::Changeling,
     ]
     .into_iter()
     .filter(|k| o.has_keyword(*k))
@@ -960,7 +1105,12 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             _ => None,
         },
         merged: !o.merged_with.is_empty(),
+        copy: matches!(
+            o.kind,
+            crate::object::ObjKind::CardCopy | crate::object::ObjKind::SpellCopy
+        ),
         texts: vec![],
+        repls: vec![],
     }
 }
 
@@ -993,7 +1143,14 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
     for id in ev.map(ev_objects).unwrap_or_default() {
         add(id);
     }
+    // A player about to lose: their graveyard too (Lich's Mirror's replacement moves it).
+    if let Some(ReplEvent::LoseGame { player }) = ev {
+        for c in &g.player(*player).graveyard {
+            add(*c);
+        }
+    }
     StateSnap {
+        shared_life: g.config.variant == crate::game::Variant::TwoHeadedGiant,
         limited_range: g.config.range_of_influence.is_some() || !g.config.player_ranges.is_empty(),
         turn: g.turn.number,
         active: g.turn.active.0,
@@ -1143,6 +1300,18 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             obj: obj.0,
             source: source.map(|s| s.0),
             by: by.map(|p| p.0),
+            cant_regenerate: {
+                let keys = g.regeneration_keys();
+                (g.is_live(*obj)
+                    && g.restricted_obj(*obj, |r| match r {
+                        crate::ability::Restriction::CantBeRegenerated(f) => Some(f),
+                        _ => None,
+                    }))
+                    || (!keys.is_empty()
+                        && g.repl_context
+                            .last()
+                            .is_some_and(|c| keys.iter().all(|k| c.contains(k))))
+            },
         },
         ReplEvent::LoseGame { player } => EvSnap::LoseGame { player: player.0 },
         ReplEvent::Action {

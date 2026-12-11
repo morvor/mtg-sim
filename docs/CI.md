@@ -202,9 +202,17 @@ of JSON, about 1 GB in memory while it is recorded. Then:
 1. `scripts/replace_compare.sh` with `REPLACE_COMPARE_TESTS_LOG` naming that log (the
    script then compares it instead of running `cargo test -p mtg-engine` itself; run by
    hand without it, the script is unchanged): the replacement scenarios, the tests' log,
-   300 random-deck and 300 corpus-deck games, each compared with `crates/mtg-replace-ref`;
+   300 random-deck, 300 corpus-biased random-deck (spells drawn from the cards with a
+   replacement or prevention effect, nversion-replacement-3) and 300 corpus-deck games,
+   each compared with `crates/mtg-replace-ref`;
    exits 1 when a source has a disagreement no registered reading explains, and the job
-   uploads each source's output as `replace-compare`.
+   uploads each source's output as `replace-compare` (with each game source's `mtg-sim`
+   report, `NAME-games.txt`). A game in which no decision is made for 60 s (`mtg-sim`'s
+   hang check; the payment solver's search on some X costs,
+   docs/agents/items/mana-solver-x-color-hang.md, hit by the corpus-biased games of seed
+   7) ends that source's `mtg-sim` run early: the games played before it are still
+   compared and the script prints the HANG line; `REPLACE_COMPARE_SIM_TIMEOUT` (default
+   an hour) bounds each `mtg-sim` run besides.
 2. `mtg-tools combat-diff --snapshots` of the combat records against
    `crates/mtg-combat-ref`; exits 1 on an unexplained disagreement or an error, and the job
    uploads the disagreeing records as `combat-diff-snapshots`. The step fails first if the
@@ -255,7 +263,15 @@ side lost life (2, 2, and 12 after Furnace of Rath) that the reference's Worship
 among copy effects, ThreadId 123 twice), and Kalitas, Traitor of Ghet with Leyline of the
 Void and Doubling Season (grouping, choices and tokens, ThreadId 263, 300, 34). They are
 for the replacement comparison's triage (nversion-replacement-3 or a follow-up), not CI;
-`scripts/replace_compare.sh` reproduces them.
+`scripts/replace_compare.sh` reproduces them. Triaged by nversion-replacement-3's review
+(Dec 11; docs/agents/reports/nversion-replacement-3.md, "Review"): the three Worship groups
+are the registered reading `life-floor-counts-life-gained-in-the-same-damage-event` (the
+reference's floor reduced the loss to nothing, which the harness's label now takes); the
+Clone and Phyrexian Metamorph ones the harness's replay of our choices stopping before it
+had matched every one of their 35 and 85 choices among copy effects (fixed); the Kalitas
+ones an engine bug (fixed: a static replacement effect whose source a replacement's
+instructions moved during a batch of zone changes still applies to the batch's other
+events, CR 614.4).
 
 **Second run here (commit `05bfe35`, ci-4, with the settle and layers snapshots): the job
 still fails on the same 8.** The settle loops (46,878) and the final boards (18,546) agree,
@@ -759,7 +775,7 @@ on:
   workflow_dispatch:
     inputs:
       replace_games:
-        description: Random-deck and corpus-deck games of scripts/replace_compare.sh (each)
+        description: Random-deck, corpus-biased random-deck and corpus-deck games of scripts/replace_compare.sh (each)
         type: number
         default: 300
 
@@ -831,7 +847,7 @@ jobs:
         # own there, so an earlier run's records would be compared too.
         run: |
           scripts/replace_compare.sh "$GAMES" || {
-            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log or the script's target/replace-compare/log-sim or log-corpus (crates/mtg-replace-compare/README.md)."
+            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log, or a game source's DIR written by its mtg-sim line in the script run with MTG_REPLACE_LOG=DIR (the script deletes its game logs once compared; target/replace-compare/NAME-games.txt has each mtg-sim report, a HANG included) (crates/mtg-replace-compare/README.md)."
             exit 1
           }
       - name: mtg-tools combat-diff --snapshots
