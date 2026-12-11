@@ -508,9 +508,9 @@ fn payer_phrase(r: &str) -> Option<PayerPhrase<'_>> {
 
 /// The player a pronoun ("they", "that player") in the "unless" part refers to: the one
 /// player target the effect introduced, the controller the effect mentions ("... deals
-/// damage to its controller unless that player sacrifices it"), or what "that player"
-/// means.
-fn pronoun_player(eff: &str, b: &Builder, first_new: usize) -> Option<PlayerRef> {
+/// damage to its controller unless that player sacrifices it"), the player the effect's
+/// clause names as its subject ([`subject_player`]), or what "that player" means.
+fn pronoun_player(eff: &str, b: &mut Builder, first_new: usize) -> Option<PlayerRef> {
     let new_players: Vec<u8> = (first_new..b.targets.len())
         .filter(|i| matches!(b.targets[*i].what, TargetKind::Player(_)))
         .map(|i| i as u8)
@@ -523,8 +523,38 @@ fn pronoun_player(eff: &str, b: &Builder, first_new: usize) -> Option<PlayerRef>
         [] if mentions_controller && !is_no_referent(&b.it) && !matches!(b.it, Sel::This) => {
             Some(PlayerRef::ControllerOf(Box::new(b.it.clone())))
         }
-        [] if !is_no_player_referent(&b.it_player) => Some(b.it_player.clone()),
+        [] => subject_player(eff, b)
+            .or_else(|| (!is_no_player_referent(&b.it_player)).then(|| b.it_player.clone())),
         _ => None,
+    }
+}
+
+/// The single player (other than you) the clause `eff` names as its subject, if it names
+/// no new target: "that source's controller loses 2 life unless they pay {1}" (Elesh Norn):
+/// "they" is that source's controller, whatever player the trigger condition is about (a
+/// trigger with several events has none, `PlayerRef::Iterated`).
+fn subject_player(eff: &str, b: &mut Builder) -> Option<PlayerRef> {
+    if eff.starts_with("you ") {
+        return None;
+    }
+    let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
+    let parsed = player_ref(eff, b);
+    let new_targets = b.targets.len() != saved.0;
+    b.targets.truncate(saved.0);
+    (b.it, b.it_player) = (saved.1, saved.2);
+    let (who, rest) = parsed?;
+    // The subject: a verb follows ("that player's library" isn't one).
+    if new_targets || !rest.starts_with(' ') || is_no_player_referent(&who) {
+        return None;
+    }
+    match who {
+        PlayerRef::You
+        | PlayerRef::EachPlayer
+        | PlayerRef::EachOpponent
+        | PlayerRef::EachOtherPlayer
+        | PlayerRef::Each(_)
+        | PlayerRef::Iterated => None,
+        who => Some(who),
     }
 }
 
@@ -982,8 +1012,7 @@ fn static_unless(l: &str, text: &str, ctx: &crate::oracle::CompileContext) -> Op
     let not = Condition::Not(Box::new(cond));
     // With "and", the parts before the restriction are unconditional: exactly one
     // restriction, last.
-    let restriction =
-        |a: &Ability| matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::Restriction(_)));
+    let restriction = |a: &Ability| matches!(&a.kind, AbilityKind::Static(s) if matches!(s.effect, StaticEffect::Restriction(_)));
     if last_only
         && (abilities.len() < 2
             || !abilities.last().is_some_and(restriction)

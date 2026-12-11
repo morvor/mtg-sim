@@ -861,6 +861,10 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
                 {
+                    // "its owner draws that many cards and each other player loses that
+                    // much life": other than the player the first half names.
+                    let ec =
+                        super::patterns::each_other_player_of_trigger::other_than_first(&ea, c, ec);
                     // "Create two 1/1 blue Fish creature tokens and create two tapped
                     // Treasure tokens.": each "create" is an instruction of its own (CR
                     // 608.2c), a creation of its own, unlike one "create" naming several

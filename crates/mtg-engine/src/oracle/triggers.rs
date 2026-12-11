@@ -285,6 +285,7 @@ fn parse_triggered_at(
     let named = super::patterns::trigger_grammar_combat_cast::name_referents(&trigger);
     let mut body = parse_trigger_body(eff, ctx, it, it_player)?;
     drop(named);
+    super::patterns::each_other_player_of_trigger::rewrite(&mut body, &lower, eff);
     super::patterns::that_much_of_condition::that_much_of_condition(
         &mut body,
         &trigger,
