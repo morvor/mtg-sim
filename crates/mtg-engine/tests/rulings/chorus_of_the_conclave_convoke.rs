@@ -17,6 +17,11 @@ fn creatures_tapped_for_convoke_pay_for_chorus_counters() {
         "Chorus of the Conclave",
         "Chorus of the Conclave's ability combines well with the convoke mechanic, effectively letting you tap creatures to put +1/+1 counters on the creature with convoke that you're casting, if you choose to do so."
     );
+    // Chorus's additional cost is in the total cost convoke pays for.
+    ruling!(
+        "Siege Wurm",
+        "When calculating a spell's total cost, include any alternative costs, additional costs, or anything else that increases or reduces the cost to cast the spell. Convoke applies after the total cost is calculated."
+    );
     for name in ["Chorus of the Conclave", "Siege Wurm"] {
         assert!(card(name).is_fully_supported(), "{name}");
     }

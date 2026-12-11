@@ -168,6 +168,39 @@ fn an_amount_of_mana_that_cant_be_paid_reverses_a_free_spell() {
     }
 }
 
+/// Cost reductions apply to the total cost, the amount of mana announced included
+/// (CR 601.2f): with Etherium Sculptor ("Artifact spells you cast cost {1} less to cast."),
+/// four announced for Memnite ({0}) cost {3}, and five cost {4}, more than three mana pays.
+/// (The amount was stopped at the mana available: four announced was cast as three, for
+/// {2}, leaving a mana. Review of item ci-2.)
+#[test]
+fn a_cost_reduction_applies_to_the_amount_of_mana_announced() {
+    cr!("601.2b", "601.2f", "601.2h", "733.1");
+    supported("Chorus of the Conclave");
+    supported("Etherium Sculptor");
+    let setup = || {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Chorus of the Conclave");
+        t.battlefield(P0, "Etherium Sculptor");
+        let memnite = t.hand(P0, "Memnite");
+        add_mana(&mut t, P0, ManaType::G, 3);
+        (t, memnite)
+    };
+    let (mut t, memnite) = setup();
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(4));
+    t.cast(P0, memnite).go();
+    assert_eq!(pool(&t, P0, ManaType::G), 0);
+    t.resolve_all();
+    let memnite = t.named_on_battlefield("Memnite")[0];
+    assert_eq!(t.counters(memnite, "+1/+1"), 4);
+    assert_eq!(t.pt(memnite), (5, 5));
+    let (mut t, memnite) = setup();
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(5));
+    assert!(t.cast(P0, memnite).try_go().is_err());
+    assert_eq!(pool(&t, P0, ManaType::G), 3);
+    assert!(t.in_hand(P0, "Memnite"));
+}
+
 #[test]
 fn an_amount_of_mana_paid_as_an_additional_cost_gives_counters() {
     cr!("118.8", "601.2b", "601.2f", "601.2h", "733.1", "614.1c", "122.6");
