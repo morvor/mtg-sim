@@ -38,7 +38,7 @@ without them).
 | same, `tabi-cat-room.log` | none | Same kind, one game | 1 (11 turns) | 2026 client; 304 states | No |
 | same, 8 focused logs (`bounce`, `copy`, `counter`, `etb-trigger`, `exile-on-counter`, `sacrifice`, `saga-chapter`, `simultaneous-triggers`) | none | Hand-made fixtures: 1–2 state messages each, invented match ids and names | 8 (no turn played in them) | — | No |
 | manabot-community__manabot `client.log` | MIT | Says "Sanitized Arena client capture. Only GRE board and outcome fields are retained": no colors, abilities, supertypes, few annotations | 2 (13 and 23 turns) | 2026-11 client; 939 states; card ids 0/68 mapped (a set newer than our data) | License allows; content not useful |
-| same, `duke-steuer-g5.log` | MIT | Says "synthetic offline projection": 26 full states reconstructed from a recorded pro game | 1 (synthetic) | — | License allows; not Arena output |
+| same, the other log (`*-g5.log`, named after its players) | MIT | Says "synthetic offline projection": 26 full states reconstructed from a recorded pro game | 1 (synthetic) | — | License allows; not Arena output |
 | sensei-top__sensei-top (7 `*_session.log`) | AGPL-3.0 | Real client log excerpts; most start mid-game or skip messages (missing state ids) | 12 (match_session 5, intermission 2, others 1) | 2026-08 client; 499 states | AGPL: only with the AGPL's terms; keep out |
 | FugiTech__deckmaster `test_log.txt` | MIT | A real client log of the 2018 protocol: no persistent annotations (each message repeats the annotations in force), abilities as `abilities` | 2 (1 and 13 turns) | 2018-04 client; 346 states; 5/18 card ids mapped | License allows |
 | L0nE-F0x__Filthy-Net-Deck `bo1_win_full.log` | MIT | A fixture: one state message | 1 (none played) | 2026-07 | License allows; not useful |
@@ -162,7 +162,7 @@ token_id_map.json --every-state`):
 | `tabi-cat-room.log` | 1 | 10 / 10 (89) | 40 / 40 (426) | 4 / 4 (33) | 1 unmapped combatant |
 | chasparos focused logs | 8 | 0 | 0 | 0 | no turn played |
 | manabot `client.log` | 2 | 0 | 0 | 0 | sanitized (36 turn starts, 15 combats) |
-| manabot `duke-steuer-g5.log` | 1 | 0 | 0 | 0 | synthetic (12 turn starts) |
+| manabot `*-g5.log` | 1 | 0 | 0 | 0 | synthetic (12 turn starts) |
 | sensei-top (7 logs) | 12 | 7 / 7 (20) | 24 / 24 (74) | 0 | 19 turn starts and 3 combats after missing messages |
 | FugiTech `test_log.txt` (2018) | 2 | 12 / 12 (77) | 28 / 28 (192) | 0 | combat: 7 unmapped, 3 pumped combatants |
 | L0nE-F0x, riffle | 4 | 0 | 0 | 0 | one state; synthetic |
