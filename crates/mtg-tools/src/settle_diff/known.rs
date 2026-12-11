@@ -92,7 +92,8 @@ fn redirected(rec: &J) -> bool {
             a["a"] == "move"
                 && a["from"] == "battlefield"
                 && a["to"] != "graveyard"
-                && ["destroy", "state_based", "sacrifice"]
+                && a["to"] != "nowhere"
+                && ["destroy", "state_based", "sacrifice", "other"]
                     .contains(&a["cause"].as_str().unwrap_or(""))
         })
 }
