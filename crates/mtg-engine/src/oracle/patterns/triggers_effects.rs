@@ -82,7 +82,7 @@ fn player_gets_counters(l: &str, b: &mut Builder) -> Option<Effect> {
     let (who, rest) = if let Some(r) = l.strip_prefix("you get ") {
         (PlayerRef::You, r)
     } else if let Some(r) = l.strip_prefix("that player gets ") {
-        if !b.in_trigger || matches!(b.it_player, PlayerRef::Iterated) {
+        if !b.in_trigger || matches!(b.it_player, PlayerRef::Iterated | PlayerRef::NoSinglePlayer) {
             return None;
         }
         (b.it_player.clone(), r)
@@ -231,7 +231,7 @@ fn their_choice_and_they(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     // "they [verb]": the trigger's player.
     let r = l.strip_prefix("they ")?;
-    if !b.in_trigger || matches!(b.it_player, PlayerRef::Iterated) {
+    if !b.in_trigger || matches!(b.it_player, PlayerRef::Iterated | PlayerRef::NoSinglePlayer) {
         return None;
     }
     let (verb, rest) = split_word(r);

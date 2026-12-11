@@ -406,7 +406,7 @@ fn either_events(r: &str) -> Option<Parsed> {
             let player = if same(&pa.2, &pb.2) {
                 pa.2.clone()
             } else {
-                PlayerRef::Iterated
+                PlayerRef::NoSinglePlayer
             };
             let mut conds = Vec::new();
             for c in [pa.0, pb.0] {

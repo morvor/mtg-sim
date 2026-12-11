@@ -94,7 +94,7 @@ fn add_additional_mana(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         (PlayerRef::ControllerOf(Box::new(b.it.clone())), r)
     } else if let Some(r) = l.strip_prefix("that player adds ") {
-        if matches!(b.it_player, PlayerRef::Iterated) {
+        if matches!(b.it_player, PlayerRef::Iterated | PlayerRef::NoSinglePlayer) {
             return None;
         }
         (b.it_player.clone(), r)

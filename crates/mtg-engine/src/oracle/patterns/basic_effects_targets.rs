@@ -367,7 +367,7 @@ fn damage_recipient(s: &str, b: &mut Builder) -> Option<(Sel, String, bool)> {
         s.strip_prefix("target planeswalker that player controls or battle that player protects")
     {
         if super::oracle_hardening_referents::is_no_player_referent(&b.it_player)
-            || matches!(b.it_player, PlayerRef::Iterated)
+            || matches!(b.it_player, PlayerRef::Iterated | PlayerRef::NoSinglePlayer)
         {
             return None;
         }

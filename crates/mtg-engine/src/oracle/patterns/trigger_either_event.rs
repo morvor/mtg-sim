@@ -44,7 +44,7 @@ fn either_event(r: &str) -> Option<Parsed> {
         let player = if same(&pa.2, &pb.2) {
             pa.2.clone()
         } else {
-            PlayerRef::Iterated
+            PlayerRef::NoSinglePlayer
         };
         return Some((TriggerCond::AnyOf(vec![pa.0, pb.0]), it, player));
     }
