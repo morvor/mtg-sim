@@ -479,7 +479,13 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
         catch_unwind(AssertUnwindSafe(|| f(&mut g))).map_err(|_| ())
     };
     let absent = [PlayerId(2), PlayerId(255)];
-    for o in [bolt, doomed, ObjectId(n), ObjectId(n + 1), ObjectId(u32::MAX)] {
+    for o in [
+        bolt,
+        doomed,
+        ObjectId(n),
+        ObjectId(n + 1),
+        ObjectId(u32::MAX),
+    ] {
         for p in [P0, P1, PlayerId(2), PlayerId(255)] {
             for sa in kinds(o) {
                 let r = run(&mut |g| perform_special_action(g, p, sa.clone()).is_ok());
@@ -525,7 +531,10 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
             run(&mut |g| mtg_engine::keyword_impls::special_actions(g, p).is_empty()),
             Ok(true)
         );
-        assert_eq!(run(&mut |g| g.activatable_abilities(p).is_empty()), Ok(true));
+        assert_eq!(
+            run(&mut |g| g.activatable_abilities(p).is_empty()),
+            Ok(true)
+        );
         assert_eq!(
             run(&mut |g| !g.designate_commander(p, "Saw It Coming")),
             Ok(true)

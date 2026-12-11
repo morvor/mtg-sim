@@ -37,10 +37,59 @@ fn commanders_colors_are_chosen_in_apnap_order_from_the_starting_player() {
             assert!(t.g.designate_commander(p, "The Prismatic Piper"));
         }
         t.g.start();
-        let asked: Vec<PlayerId> = t.script.lock().unwrap().asked.iter().map(|(p, _)| *p).collect();
+        let asked: Vec<PlayerId> = t
+            .script
+            .lock()
+            .unwrap()
+            .asked
+            .iter()
+            .map(|(p, _)| *p)
+            .collect();
         let order: Vec<PlayerId> = (0..3)
             .map(|k| PlayerId(((starting.idx() + k) % 3) as u8))
             .collect();
         assert_eq!(asked, order, "starting {starting:?}");
+    }
+}
+
+/// Revealing a card from one's deck "before you shuffle your deck to start the game"
+/// (Arcane Savant, CR 607.2n) is done in APNAP order from the starting player too: each
+/// player's questions come together, the starting player's first. (They were asked in
+/// seat order until item coverage-fuzz-2's review.)
+#[test]
+fn cards_are_revealed_before_shuffling_in_apnap_order_from_the_starting_player() {
+    cr!("101.4", "101.4e");
+    let deck = || -> Vec<Arc<CardDef>> {
+        std::iter::once(card("Arcane Savant"))
+            .chain((0..59).map(|_| card("Island")))
+            .collect()
+    };
+    for starting in [P0, P1] {
+        let mut t = pregame(
+            GameConfig {
+                skip_mulligans: true,
+                starting_player: Some(starting),
+                ..GameConfig::default()
+            },
+            vec![deck(), deck()],
+        );
+        // An instant each drafted that isn't in their deck.
+        for p in [P0, P1] {
+            assert_eq!(t.g.add_to_sideboard(p, vec![card("Opt")]).len(), 1);
+        }
+        t.g.start();
+        let mut asked: Vec<PlayerId> = t
+            .script
+            .lock()
+            .unwrap()
+            .asked
+            .iter()
+            .map(|(p, _)| *p)
+            .collect();
+        asked.dedup();
+        let other = PlayerId(1 - starting.0);
+        assert_eq!(asked, vec![starting, other], "starting {starting:?}");
+        // Each revealed their Arcane Savant and exiled their Opt.
+        assert_eq!(t.g.exile.len(), 2, "starting {starting:?}");
     }
 }

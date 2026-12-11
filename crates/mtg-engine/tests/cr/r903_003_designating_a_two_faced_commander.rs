@@ -21,7 +21,10 @@ fn deck_of(commander: &str, land: &str) -> Vec<Arc<CardDef>> {
 fn a_two_faced_commander_is_designated_by_either_name() {
     mtg_engine::cr!("903.3", "903.6");
     for (full, front) in [
-        ("Sasaya, Orochi Ascendant // Sasaya's Essence", "Sasaya, Orochi Ascendant"),
+        (
+            "Sasaya, Orochi Ascendant // Sasaya's Essence",
+            "Sasaya, Orochi Ascendant",
+        ),
         (
             "Kytheon, Hero of Akros // Gideon, Battle-Forged",
             "Kytheon, Hero of Akros",
@@ -34,7 +37,10 @@ fn a_two_faced_commander_is_designated_by_either_name() {
                     starting_player: Some(P0),
                     ..GameConfig::commander_game()
                 },
-                vec![deck_of(full, "Forest"), deck_of("Isamaru, Hound of Konda", "Plains")],
+                vec![
+                    deck_of(full, "Forest"),
+                    deck_of("Isamaru, Hound of Konda", "Plains"),
+                ],
             );
             // Names that aren't the card's (its back face's, the faces the other way
             // round) designate nothing.
@@ -46,7 +52,11 @@ fn a_two_faced_commander_is_designated_by_either_name() {
             assert!(t.g.designate_commander(P1, "Isamaru, Hound of Konda"));
             t.g.start();
             let ids = t.g.find_in_zone(Zone::Command, front);
-            assert_eq!(ids.len(), 1, "{name}: the commander starts in the command zone");
+            assert_eq!(
+                ids.len(),
+                1,
+                "{name}: the commander starts in the command zone"
+            );
             assert!(t.obj(ids[0]).is_commander);
             assert_eq!(t.library_size(P0) + t.hand_size(P0), 99, "{name}");
         }

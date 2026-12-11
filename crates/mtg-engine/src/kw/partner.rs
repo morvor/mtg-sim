@@ -393,13 +393,10 @@ pub fn commander_damage_key(g: &Game, id: ObjectId) -> SmolStr {
     }
     let o = g.obj(id);
     let front = key.split(" // ").next().unwrap_or(&key);
-    let shared = g.players.iter().any(|pl| {
-        pl.id != o.owner
-            && pl
-                .commander_names
-                .iter()
-                .any(|n| *n == key || *n == front)
-    });
+    let shared = g
+        .players
+        .iter()
+        .any(|pl| pl.id != o.owner && pl.commander_names.iter().any(|n| *n == key || *n == front));
     if !shared {
         return key;
     }
