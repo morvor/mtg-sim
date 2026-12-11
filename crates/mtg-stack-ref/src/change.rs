@@ -108,10 +108,11 @@ impl Game {
             ChangeKind::TheTargets => {
                 // 115.7a: every target changes to another legal target, or none does.
                 let opts = self.new_target_options(item, false);
-                if opts.is_empty() {
-                    return;
+                match opts.len() {
+                    0 => return,
+                    1 => opts.into_iter().next().unwrap(),
+                    _ => self.ask(DecisionKind::ChangeTheTargets, item, opts),
                 }
-                self.ask(DecisionKind::ChangeTheTargets, item, opts)
             }
             ChangeKind::ATargetToSource => {
                 // 115.7b: one target becomes the source, if that is a legal change.
@@ -127,10 +128,11 @@ impl Game {
                         opts.push(after);
                     }
                 }
-                if opts.is_empty() {
-                    return;
+                match opts.len() {
+                    0 => return,
+                    1 => opts.into_iter().next().unwrap(),
+                    _ => self.ask(DecisionKind::ChangeATarget, item, opts),
                 }
-                self.ask(DecisionKind::ChangeATarget, item, opts)
             }
         };
         if after == before {
