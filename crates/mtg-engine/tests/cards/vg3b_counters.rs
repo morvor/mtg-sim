@@ -78,15 +78,17 @@ fn counters_on_entering() {
         ("Ooze Patrol", |t, n| {
             t.graveyard(P0, "Forest");
             t.graveyard(P0, "Grizzly Bears");
+            t.graveyard(P0, "Ornithopter");
             t.graveyard(P1, "Grizzly Bears");
             t.library_top(P0, "Sol Ring");
             t.library_top(P0, "Lightning Bolt");
             let c = etb(t, P0, n);
-            assert_eq!(t.graveyard_size(P0), 4, "milled two");
+            assert_eq!(t.graveyard_size(P0), 5, "milled two");
             assert_eq!(
                 p1p1(t, c),
-                2,
-                "Grizzly Bears and Sol Ring, not the land, the instant or the opponent's card"
+                3,
+                "Grizzly Bears, Sol Ring and Ornithopter (an artifact creature counts once), \
+                 not the land, the instant or the opponent's card"
             );
         }),
         // "When this creature enters, put a +1/+1 counter on each other artifact creature
@@ -134,6 +136,8 @@ fn counters_on_entering() {
             let mut t2 = TestGame::new(2);
             let r = t2.graveyard(P0, "Sol Ring");
             let b = t2.graveyard(P0, "Grizzly Bears");
+            let a = t2.graveyard(P0, "Glorious Anthem");
+            let theirs = t2.graveyard(P1, "Sol Ring");
             mode(&mut t2, 1);
             t2.answer_targets(P0, &[obj(r)]);
             let c = etb(&mut t2, P0, n);
@@ -141,6 +145,8 @@ fn counters_on_entering() {
                 !offered(&t2).contains(&obj(b)),
                 "an artifact or enchantment card"
             );
+            assert!(offered(&t2).contains(&obj(a)), "an enchantment card");
+            assert!(!offered(&t2).contains(&obj(theirs)), "your graveyard");
             assert!(t2.in_hand(P0, "Sol Ring"));
             assert_eq!(p1p1(&t2, c), 0);
         }),
@@ -154,6 +160,20 @@ fn counters_on_entering() {
             mode(&mut t2, 2);
             let c = etb(&mut t2, P0, n);
             assert_eq!((p1p1(&t2, c), t2.life(P0)), (0, 24));
+            let mut t3 = TestGame::new(2);
+            let r = t3.battlefield(P1, "Sol Ring");
+            let a = t3.battlefield(P1, "Glorious Anthem");
+            let b = t3.battlefield(P1, "Grizzly Bears");
+            mode(&mut t3, 1);
+            t3.answer_targets(P0, &[obj(a)]);
+            let c = etb(&mut t3, P0, n);
+            assert!(offered(&t3).contains(&obj(r)), "an artifact");
+            assert!(
+                !offered(&t3).contains(&obj(b)),
+                "an artifact or enchantment"
+            );
+            assert!(!t3.on_battlefield(a) && t3.on_battlefield(r));
+            assert_eq!((p1p1(&t3, c), t3.life(P0)), (0, 20));
         }),
         // "When this creature enters, choose one — • Put a +1/+1 counter on this creature.
         // • Return target creature to its owner's hand."
@@ -165,9 +185,11 @@ fn counters_on_entering() {
             assert!(t.on_battlefield(b));
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P1, "Grizzly Bears");
+            let r = t2.battlefield(P1, "Sol Ring");
             mode(&mut t2, 1);
             t2.answer_targets(P0, &[obj(b)]);
             let c = etb(&mut t2, P0, n);
+            assert!(!offered(&t2).contains(&obj(r)), "a creature");
             assert_eq!(t2.zone(b), Zone::Hand(P1));
             assert_eq!(p1p1(&t2, c), 0);
         }),
@@ -175,8 +197,10 @@ fn counters_on_entering() {
         // 1 life."
         ("Sunshower Druid", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!((p1p1(t, b), t.life(P0)), (1, 21));
         }),
         // "When this creature enters, you may put a +1/+1 counter on another target
@@ -237,8 +261,16 @@ fn counters_on_entering() {
         // to its owner's hand. If it was a Soldier, put a +1/+1 counter on this creature."
         ("Zephyr Sentinel", |t, n| {
             let s = t.battlefield(P0, "Elite Vanguard");
+            let theirs = t.battlefield(P1, "Elite Vanguard");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(s)]);
             let c = etb(t, P0, n);
+            for d in [c, theirs, r] {
+                assert!(
+                    !offered(t).contains(&obj(d)),
+                    "another creature you control"
+                );
+            }
             assert_eq!(t.zone(s), Zone::Hand(P0));
             assert_eq!(p1p1(t, c), 1);
             let mut t2 = TestGame::new(2);
@@ -268,15 +300,30 @@ fn counters_on_entering() {
             t.advance_to(P0, Step::PrecombatMain);
             t.answer_targets(P0, &[obj(theirs)]);
             attack_p1(t, &[e]);
+            assert!(!offered(t).contains(&obj(b)), "defending player controls");
             assert!(tapped(t, theirs));
+            // An opponent's creature with a +1/+1 counter attacking: no trigger.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let mine = t2.battlefield(P0, "Grizzly Bears");
+            t2.set_step(P1, Step::PrecombatMain);
+            let x = t2.battlefield(P1, "Grizzly Bears");
+            with_p1p1_add(&mut t2, x, 1);
+            t2.attack(&[(x, pl(P0))], &[]);
+            t2.resolve_all();
+            assert!(target_choices(&t2, P0).is_empty(), "a creature you control");
+            assert!(!tapped(&t2, mine));
         }),
         // "When this creature enters, choose one — • Destroy up to one target artifact.
         // • Sacrifice an artifact. If you do, put two +1/+1 counters on this creature."
         ("Gearbane Orangutan", |t, n| {
             let r = t.battlefield(P0, "Sol Ring");
+            let b = t.battlefield(P0, "Grizzly Bears");
             mode(t, 1);
+            t.answer_choose(P0, &[obj(r)]);
             let c = etb(t, P0, n);
-            assert!(!t.on_battlefield(r), "sacrificed");
+            assert_eq!(last_offered(t), vec![obj(r)], "an artifact");
+            assert!(!t.on_battlefield(r) && t.on_battlefield(b), "sacrificed");
             assert_eq!(p1p1(t, c), 2);
             let mut t2 = TestGame::new(2);
             mode(&mut t2, 1);
@@ -284,9 +331,11 @@ fn counters_on_entering() {
             assert_eq!(p1p1(&t2, c), 0, "no artifact to sacrifice");
             let mut t3 = TestGame::new(2);
             let r = t3.battlefield(P1, "Sol Ring");
+            let b = t3.battlefield(P1, "Grizzly Bears");
             mode(&mut t3, 0);
             t3.answer_targets(P0, &[obj(r)]);
             let c = etb(&mut t3, P0, n);
+            assert!(!offered(&t3).contains(&obj(b)), "an artifact");
             assert!(!t3.on_battlefield(r));
             assert_eq!(p1p1(&t3, c), 0);
         }),
@@ -302,6 +351,9 @@ fn counters_on_entering() {
             assert_eq!(p1p1(t, b), 1, "an opponent's upkeep");
             p0_upkeep(t);
             assert_eq!(p1p1(t, b), 2);
+            next_turn(t);
+            p0_upkeep(t);
+            assert_eq!(p1p1(t, b), 4, "doubled: two more");
         }),
         // "When this creature enters, mill three cards. You may put a noncreature, nonland
         // card from among the cards milled this way into your hand. If you don't, put a
@@ -355,7 +407,13 @@ fn counters_on_events() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
             kill(t, b);
-            assert!(!yes_no_asked(t), "not an artifact");
+            let h = t.hand(P0, "Sol Ring");
+            t.g.discard(P0, h, None);
+            t.resolve_all();
+            assert!(
+                !yes_no_asked(t),
+                "not an artifact; an artifact put into a graveyard from a hand"
+            );
             let r = t.battlefield(P1, "Sol Ring");
             t.answer_yes(P0, true);
             kill(t, r);
@@ -373,8 +431,8 @@ fn counters_on_events() {
             etb(t, P1, "Craw Wurm");
             assert!(!yes_no_asked(t), "power 2; an opponent's creature");
             t.answer_yes(P0, true);
-            etb(t, P0, "Craw Wurm");
-            assert_eq!(p1p1(t, c), 1);
+            etb(t, P0, "Spined Wurm");
+            assert_eq!(p1p1(t, c), 1, "power 5");
             t.answer_yes(P0, false);
             etb(t, P0, "Craw Wurm");
             assert_eq!(p1p1(t, c), 1, "declined");
@@ -393,6 +451,10 @@ fn counters_on_events() {
             t.g.add_counters(obj(c), "+1/+1", 1, None);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 1, "only once each turn");
+            next_turn(t);
+            t.g.add_counters(obj(c), "+1/+1", 1, None);
+            t.resolve_all();
+            assert_eq!(t.hand_size(P0), 2, "again in a new turn");
         }),
         // "Whenever a land an opponent controls enters, that player loses 1 life. Put a
         // +1/+1 counter on this creature."
@@ -421,11 +483,13 @@ fn counters_on_events() {
         ("Invigorating Boon", |t, n| {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             let fox = t.hand(P1, "Flourishing Fox");
             t.set_step(P1, Step::PrecombatMain);
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             cycle(t, P1, fox, "Plains", 1);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(p1p1(t, b), 1, "any player");
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
@@ -446,6 +510,9 @@ fn counters_on_events() {
             assert_eq!(p1p1(t, c), 3);
             p1_casts(t, "Craw Wurm", &[]);
             assert_eq!(p1p1(t, c), 3, "an opponent's spell");
+            t.set_step(P0, Step::PrecombatMain);
+            cast_resolve(t, P0, "Overwhelming Forces", &[pl(P1)]);
+            assert_eq!(p1p1(t, c), 3, "a noncreature spell with mana value 8");
         }),
         // "Heroic — Whenever you cast a spell that targets this creature, put a +1/+1
         // counter on each creature you control."
@@ -471,8 +538,16 @@ fn counters_on_events() {
             cast_resolve(t, P0, "Raging Poltergeist", &[]);
             assert_eq!(p1p1(t, b), 1, "a Spirit spell");
             t.answer_targets(P0, &[obj(b)]);
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, "Ethereal Haze", &[]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(p1p1(t, b), 2, "an Arcane spell");
+            p1_casts(t, "Raging Poltergeist", &[]);
+            assert!(
+                target_choices(t, P0).len() == 2,
+                "an opponent's Spirit spell"
+            );
+            assert_eq!(p1p1(t, b), 2);
         }),
         // "Landfall — Whenever a land you control enters, put a +1/+1 counter on this
         // creature. If that land is a Forest, put two +1/+1 counters on this creature
@@ -499,7 +574,9 @@ fn counters_on_events() {
             assert_eq!((p1p1(t, b), t.life(P0)), (0, 20), "an opponent's land");
             mode(t, 0);
             t.answer_targets(P0, &[obj(b)]);
+            let r = t.battlefield(P0, "Sol Ring");
             etb(t, P0, "Forest");
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!((p1p1(t, b), t.life(P0)), (1, 20));
             mode(t, 1);
             etb(t, P0, "Forest");
@@ -522,6 +599,13 @@ fn counters_on_events() {
             t.answer_targets(P0, &[obj(c)]);
             etb(t, P0, "Forest");
             assert_eq!(p1p1(t, c), 7, "the third time: one");
+            next_turn(t);
+            t.answer_targets(P0, &[obj(c)]);
+            etb(t, P0, "Forest");
+            assert_eq!(p1p1(t, c), 8, "a new turn: the first time");
+            t.answer_targets(P0, &[obj(c)]);
+            etb(t, P0, "Forest");
+            assert_eq!(p1p1(t, c), 16, "a new turn: the second time doubles");
         }),
         // "Whenever one or more other creatures die, put a +1/+1 counter on this creature.
         // This ability triggers only once each turn."
@@ -549,6 +633,12 @@ fn counters_on_events() {
             assert_eq!(p1p1(t, c), 0, "your own spell");
             p1_casts(t, "Giant Growth", &[obj(c)]);
             assert_eq!(p1p1(t, c), 1);
+            // An ability an opponent controls.
+            let s = t.battlefield(P1, "Prodigal Sorcerer");
+            t.activate(P1, s, 0, &[obj(c)]).expect("Prodigal Sorcerer");
+            t.resolve_all();
+            assert_eq!(p1p1(t, c), 2, "an opponent's ability");
+            assert!(t.on_battlefield(c));
         }),
         // "Whenever an opponent casts a creature spell, put a +1/+1 counter on enchanted
         // creature."
@@ -606,10 +696,12 @@ fn counters_on_events() {
         // counter on target creature."
         ("Naya Sojourners", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             let c = t.battlefield(P0, n);
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             kill(t, c);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(p1p1(t, b), 1, "dies");
             let h = t.hand(P0, n);
             t.answer_targets(P0, &[obj(b)]);
@@ -632,21 +724,31 @@ fn counters_on_events() {
             );
             t.battlefield(P0, n);
             let w = t.battlefield(P0, "Plains");
+            let w2 = t.battlefield(P0, "Plains");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.g.gain_life(P1, 2);
             t.resolve_all();
             assert!(!yes_no_asked(t), "an opponent gained life");
-            t.answer_targets(P0, &[obj(b)]);
-            t.answer_yes(P0, true);
+            for _ in 0..2 {
+                t.answer_targets(P0, &[obj(b)]);
+                t.answer_yes(P0, true);
+            }
             t.g.gain_life(P0, 2);
             t.resolve_all();
-            assert_eq!(p1p1(t, b), 1);
-            assert!(tapped(t, w), "paid {{W}}");
+            t.clear_answers();
+            assert_eq!(p1p1(t, b), 1, "2 life in one event: one trigger");
+            assert!(!offered(t).contains(&obj(r)), "a creature");
+            assert!(tapped(t, w) != tapped(t, w2), "paid {{W}} once");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, false);
             t.g.gain_life(P0, 2);
             t.resolve_all();
             assert_eq!(p1p1(t, b), 1, "declined");
+            assert!(
+                !(tapped(t, w) && tapped(t, w2)),
+                "declined: one Plains still untapped"
+            );
         }),
     ]);
 }
@@ -664,11 +766,13 @@ fn counters_at_upkeep_end_step_and_combat() {
         // "At the beginning of each player's upkeep, that player may put a +1/+1 counter
         // on target creature of their choice."
         ("Ley Line", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P1, &[obj(theirs)]);
             t.answer_yes(P1, true);
             p1_upkeep(t);
+            let offered = target_choices(t, P1).pop().expect("P1 chooses the target");
+            assert!(!offered.contains(&obj(c)), "a creature");
             assert_eq!(p1p1(t, theirs), 1, "the upkeep's player chooses");
             let mine = t.battlefield(P0, "Grizzly Bears");
             t.answer_targets(P0, &[obj(mine)]);
@@ -706,6 +810,19 @@ fn counters_at_upkeep_end_step_and_combat() {
             t2.g.lose_life(P1, 1);
             p0_end(&mut t2);
             assert_eq!((p1p1(&t2, c), t2.hand_size(P0)), (1, 1));
+            next_turn(&mut t2);
+            t2.g.lose_life(P1, 1);
+            t2.advance_to(P1, Step::End);
+            t2.resolve_all();
+            assert_eq!(
+                (p1p1(&t2, c), t2.hand_size(P0)),
+                (1, 1),
+                "an opponent's end step"
+            );
+            // A later turn of yours in which no opponent lost life.
+            t2.advance_to(P0, Step::End);
+            t2.resolve_all();
+            assert_eq!(p1p1(&t2, c), 1, "life lost in an earlier turn");
         }),
         // "At the beginning of your upkeep, put a +1/+1 counter on this creature. At the
         // beginning of your end step, destroy each creature with mana value equal to the
@@ -721,6 +838,10 @@ fn counters_at_upkeep_end_step_and_combat() {
             p0_end(t);
             assert!(!t.on_battlefield(e), "mana value 1");
             assert!(t.on_battlefield(b) && t.on_battlefield(c));
+            let e2 = t.battlefield(P1, "Llanowar Elves");
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(t.on_battlefield(e2), "an opponent's end step");
         }),
         // "At the beginning of your upkeep, you may exile a creature card from a
         // graveyard. If you do, put a +1/+1 counter on this creature. If you don't, tap
@@ -753,6 +874,7 @@ fn counters_at_upkeep_end_step_and_combat() {
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(b)]);
             p0_upkeep(t);
+            assert!(!last_offered(t).contains(&obj(o)), "a nonartifact creature");
             assert!(!t.on_battlefield(b) && t.on_battlefield(o));
             assert_eq!(p1p1(t, c), 1);
             assert!(!tapped(t, c));
@@ -778,6 +900,9 @@ fn counters_at_upkeep_end_step_and_combat() {
             t2.advance_to(P0, Step::BeginningOfCombat);
             t2.resolve_all();
             assert_eq!(p1p1(&t2, c), 1);
+            t2.advance_to(P1, Step::BeginningOfCombat);
+            t2.resolve_all();
+            assert_eq!(p1p1(&t2, c), 1, "an opponent's turn");
         }),
         // "Whenever this creature enters or attacks, put a +1/+1 counter on target
         // creature you control with power 2 or less."
@@ -817,6 +942,18 @@ fn counters_at_upkeep_end_step_and_combat() {
                 (p1p1(&t2, c), t2.hand_size(P0)),
                 (1, 1),
                 "the Toad needn't attack"
+            );
+            let mut t3 = TestGame::new(2);
+            let c = t3.battlefield(P0, n);
+            let a = t3.battlefield(P1, "Grizzly Bears");
+            let b = t3.battlefield(P1, "Grizzly Bears");
+            t3.set_step(P1, Step::PrecombatMain);
+            t3.attack(&[(a, pl(P0)), (b, pl(P0))], &[]);
+            t3.resolve_all();
+            assert_eq!(
+                (p1p1(&t3, c), t3.hand_size(P0)),
+                (0, 0),
+                "an opponent attacked with two"
             );
         }),
         // "Whenever enchanted creature blocks or becomes blocked, you may put a +1/+1

@@ -71,8 +71,10 @@ fn pumps_on_entering() {
         // gains vigilance until end of turn."
         ("Sandstone Bridge", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             let l = etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(tapped(t, l), "enters tapped");
             assert_eq!(t.pt(b), (3, 3));
             assert!(kw(t, b, K::Vigilance));
@@ -83,17 +85,20 @@ fn pumps_on_entering() {
         // of turn. • Target creature gets -0/-2 until end of turn."
         ("Tormentor Exarch", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             mode(t, 0);
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (4, 2));
             ends(t, b, (2, 2));
             let mut t2 = TestGame::new(2);
-            let b = t2.battlefield(P1, "Grizzly Bears");
+            let b = t2.battlefield(P1, "Hill Giant");
             mode(&mut t2, 1);
             t2.answer_targets(P0, &[obj(b)]);
             etb(&mut t2, P0, n);
-            assert!(!t2.on_battlefield(b), "2/0");
+            assert_eq!(t2.pt(b), (3, 1), "-0/-2");
+            ends(&mut t2, b, (3, 3));
         }),
         // "When this creature enters, up to one target creature an opponent controls gets
         // -2/-0 until end of turn."
@@ -114,8 +119,10 @@ fn pumps_on_entering() {
             t.graveyard(P0, "Forest");
             t.graveyard(P1, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (4, 4), "two creature cards in your graveyard");
             ends(t, b, (2, 2));
         }),
@@ -166,9 +173,11 @@ fn pumps_on_entering() {
         ("Intrepid Provisioner", |t, n| {
             let h = t.battlefield(P0, "Elite Vanguard");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Elite Vanguard");
             t.answer_targets(P0, &[obj(h)]);
             let c = etb(t, P0, n);
             assert!(!offered(t).contains(&obj(b)) && !offered(t).contains(&obj(c)));
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(h), (4, 3));
             ends(t, h, (2, 1));
         }),
@@ -176,8 +185,10 @@ fn pumps_on_entering() {
         // until end of turn."
         ("Rampart Hunter", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (4, 4));
             assert!(kw(t, b, K::Deathtouch));
             ends(t, b, (2, 2));
@@ -201,9 +212,13 @@ fn pumps_on_entering() {
         ("Fang Guardian", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let v = t.battlefield(P0, "Cryptcaller Chariot");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             let c = etb(t, P0, n);
             assert!(!offered(t).contains(&obj(theirs)) && !offered(t).contains(&obj(c)));
+            assert!(offered(t).contains(&obj(v)), "a Vehicle");
+            assert!(!offered(t).contains(&obj(r)), "a creature or Vehicle");
             assert_eq!(t.pt(b), (4, 4));
             ends(t, b, (2, 2));
         }),
@@ -230,17 +245,20 @@ fn pumps_on_entering() {
         // "When this creature enters, if you control two or more Gates, target creature an
         // opponent controls gets -2/-2 until end of turn."
         ("Ubul Sar Gatekeepers", |t, n| {
-            let b = t.battlefield(P1, "Grizzly Bears");
+            let b = t.battlefield(P1, "Hill Giant");
+            let mine = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Azorius Guildgate");
             t.battlefield(P1, "Azorius Guildgate");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
             t.clear_answers();
-            assert!(t.on_battlefield(b), "one Gate you control");
+            assert_eq!(t.pt(b), (3, 3), "one Gate you control");
             t.battlefield(P0, "Azorius Guildgate");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
-            assert!(!t.on_battlefield(b));
+            assert!(!offered(t).contains(&obj(mine)), "an opponent controls");
+            assert_eq!(t.pt(b), (1, 1));
+            ends(t, b, (3, 3));
         }),
         // "Kicker {R}. Trample. When this creature enters, if it was kicked, it gets +1/+1
         // and gains haste until end of turn."
@@ -264,9 +282,11 @@ fn pumps_on_entering() {
         // it."
         ("Guac & Marshmallow Pizza", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.g.tap(b);
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (4, 4));
             assert!(!tapped(t, b));
             ends(t, b, (2, 2));
@@ -277,10 +297,22 @@ fn pumps_on_entering() {
             ruling!("Silumgar Butcher", "when the controller of the exploit ability sacrifices a creature as that ability resolves");
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P1, "Craw Wurm");
+            let r = t.battlefield(P1, "Sol Ring");
+            let mine = t.battlefield(P0, "Sol Ring");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(b)]);
             t.answer_targets(P0, &[obj(g)]);
-            etb(t, P0, n);
+            let c = etb(t, P0, n);
+            let o = last_offered(t);
+            assert!(
+                o.contains(&obj(b)) && o.contains(&obj(c)),
+                "a creature: {o:?}"
+            );
+            assert!(
+                !o.contains(&obj(g)) && !o.contains(&obj(mine)),
+                "a creature you control"
+            );
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(!t.on_battlefield(b), "exploited");
             assert_eq!(t.pt(g), (3, 1));
             ends(t, g, (6, 4));
@@ -320,8 +352,10 @@ fn pumps_on_permanents_entering() {
         // +1/+1 until end of turn."
         ("Nighthawk, Dark Defender", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (3, 3));
             etb(t, P0, "Grizzly Bears");
             etb(t, P1, "Black Widow, Intel Expert");
@@ -343,6 +377,9 @@ fn pumps_on_permanents_entering() {
             assert!(kw(t, c, K::Vigilance));
             ends(t, c, (3, 3));
             assert!(!kw(t, c, K::Vigilance));
+            let mut t2 = TestGame::new(2);
+            let c = etb(&mut t2, P0, n);
+            assert_eq!(t2.pt(c), (3, 3), "another Knight: not itself");
         }),
         // "Whenever this creature or another Ally you control enters, you may have Ally
         // creatures you control get +1/+0 until end of turn."
@@ -356,6 +393,18 @@ fn pumps_on_permanents_entering() {
             t2.answer_yes(P0, false);
             let c = etb(&mut t2, P0, n);
             assert_eq!(t2.pt(c), (1, 1), "declined");
+            // Another Ally you control entering; an opponent's Ally isn't pumped.
+            let mut t3 = TestGame::new(2);
+            let c = t3.battlefield(P0, n);
+            let theirs = t3.battlefield(P1, "Expedition Envoy");
+            etb(&mut t3, P1, "Expedition Envoy");
+            assert_eq!(t3.pt(c), (1, 1), "an opponent's Ally entering");
+            t3.answer_yes(P0, true);
+            let e = etb(&mut t3, P0, "Expedition Envoy");
+            assert_eq!(
+                (t3.pt(c), t3.pt(e), t3.pt(theirs)),
+                ((2, 1), (3, 1), (2, 1))
+            );
         }),
         // "Whenever another creature you control enters, that creature gets +3/+3 until
         // end of turn."
@@ -364,7 +413,12 @@ fn pumps_on_permanents_entering() {
             let theirs = etb(t, P1, "Grizzly Bears");
             let b = etb(t, P0, "Grizzly Bears");
             assert_eq!((t.pt(b), t.pt(theirs), t.pt(c)), ((5, 5), (2, 2), (2, 2)));
+            let c2 = etb(t, P0, n);
+            assert_eq!(t.pt(c2), (5, 5), "the first Forcemage pumps it; not itself");
             ends(t, b, (2, 2));
+            let mut t2 = TestGame::new(2);
+            let c = etb(&mut t2, P0, n);
+            assert_eq!(t2.pt(c), (2, 2), "another creature: not itself");
         }),
         // "Alliance — Whenever another creature you control enters, target creature other
         // than this creature gets +1/+1 and gains trample until end of turn."
@@ -392,14 +446,21 @@ fn pumps_on_permanents_entering() {
             assert!(kw(t, b, K::Trample));
             etb(t, P0, "Grizzly Bears");
             assert_eq!(t.pt(b), (3, 3), "not a Kithkin");
+            etb(t, P1, "Goldmeadow Stalwart");
+            assert_eq!(t.pt(b), (3, 3), "an opponent's Kithkin");
+            t.answer_targets(P0, &[obj(b)]);
+            etb(t, P0, "Goldmeadow Stalwart");
+            assert_eq!(t.pt(b), (4, 4), "another Kithkin");
             ends(t, b, (2, 2));
         }),
         // "Constellation — Whenever this creature or another enchantment you control
         // enters, target creature gets +1/+1 until end of turn."
         ("Oakheart Dryads", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (3, 3));
             etb(t, P1, "Pacifism");
             t.clear_answers();
@@ -438,30 +499,40 @@ fn pumps_on_permanents_entering() {
         // -1/-1 until end of turn."
         ("Caustic Crawler", |t, n| {
             t.battlefield(P0, n);
-            let e = t.battlefield(P1, "Llanowar Elves");
+            let e = t.battlefield(P1, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             etb(t, P1, "Swamp");
             assert!(!yes_no_asked(t), "an opponent's land");
             t.answer_targets(P0, &[obj(e)]);
             t.answer_yes(P0, true);
             etb(t, P0, "Swamp");
-            assert!(!t.on_battlefield(e));
+            assert!(!offered(t).contains(&obj(r)), "a creature");
+            assert_eq!(t.pt(e), (2, 2));
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, false);
             etb(t, P0, "Swamp");
             assert_eq!(t.pt(b), (2, 2), "declined");
+            ends(t, e, (3, 3));
         }),
         // "Whenever Quickbeam or another Treefolk you control enters, up to two target
         // creatures each get +2/+2 and gain trample until end of turn."
         ("Quickbeam, Upstart Ent", |t, n| {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(a), obj(b)]);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "creatures");
             assert_eq!((t.pt(a), t.pt(b)), ((4, 4), (4, 4)));
             assert!(kw(t, a, K::Trample) && kw(t, b, K::Trample));
             etb(t, P0, "Grizzly Bears");
             assert_eq!(t.pt(a), (4, 4), "not a Treefolk");
+            etb(t, P1, "Oakgnarl Warrior");
+            assert_eq!(t.pt(a), (4, 4), "an opponent's Treefolk");
+            t.answer_targets(P0, &[obj(a)]);
+            etb(t, P0, "Oakgnarl Warrior");
+            assert_eq!(t.pt(a), (6, 6), "another Treefolk");
             ends(t, a, (2, 2));
         }),
     ]);
@@ -477,17 +548,28 @@ fn pumps_on_spells() {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P0, "Wastes");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
             assert!(!yes_no_asked(t), "not a green spell");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             p1_casts(t, "Grizzly Bears", &[]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (3, 3), "any player's green spell");
             assert!(tapped(t, w), "paid {{1}}");
+            let w2 = t.battlefield(P0, "Wastes");
+            let asked = t.asked().len();
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, false);
             p1_casts(t, "Grizzly Bears", &[]);
+            assert!(
+                t.asked()[asked..]
+                    .iter()
+                    .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::YesNo { .. })),
+                "able to pay"
+            );
             assert_eq!(t.pt(b), (3, 3), "declined");
+            assert!(!tapped(t, w2), "declined");
             t.advance_to(P0, Step::Upkeep);
             assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
@@ -507,8 +589,15 @@ fn pumps_on_spells() {
             t.answer_yes(P0, false);
             cast_resolve(t, P0, "Sol Ring", &[]);
             assert_eq!(t.pt(b), (4, 2), "declined");
+            let r = t.named_on_battlefield("Sol Ring")[0];
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             ends(t, b, (2, 2));
             assert!(!kw(t, b, K::Deathtouch));
+            p1_casts(t, "Sol Ring", &[]);
+            assert!(
+                target_choices(t, P0).len() == 2,
+                "an opponent's artifact spell"
+            );
         }),
         // "Repartee — Whenever you cast an instant or sorcery spell that targets a
         // creature, this creature gets +1/+1 until end of turn."
@@ -520,6 +609,16 @@ fn pumps_on_spells() {
             cast_resolve(t, P0, "Lightning Bolt", &[obj(b)]);
             assert_eq!(t.pt(c), (4, 4));
             ends(t, c, (3, 3));
+            t.advance_to(P0, Step::PrecombatMain);
+            let x = t.battlefield(P1, "Hill Giant");
+            cast_resolve(t, P0, "Pacifism", &[obj(x)]);
+            assert_eq!(t.pt(c), (3, 3), "an Aura spell targeting a creature");
+            cast_resolve(t, P0, "Flame Slash", &[obj(x)]);
+            assert_eq!(t.pt(c), (4, 4), "a sorcery targeting a creature");
+            ends(t, c, (3, 3));
+            let y = t.battlefield(P1, "Hill Giant");
+            p1_casts(t, "Lightning Bolt", &[obj(y)]);
+            assert_eq!(t.pt(c), (3, 3), "an opponent's instant");
         }),
         // "Whenever you cast a Spirit or Arcane spell, each other creature you control
         // gets +1/+1 and gains trample until end of turn."
@@ -532,7 +631,11 @@ fn pumps_on_spells() {
             cast_resolve(t, P0, "Ethereal Haze", &[]);
             assert_eq!((t.pt(b), t.pt(theirs), t.pt(c)), ((3, 3), (2, 2), (4, 4)));
             assert!(kw(t, b, K::Trample));
+            cast_resolve(t, P0, "Raging Poltergeist", &[]);
+            assert_eq!(t.pt(b), (4, 4), "a Spirit spell");
             ends(t, b, (2, 2));
+            p1_casts(t, "Raging Poltergeist", &[]);
+            assert_eq!(t.pt(b), (2, 2), "an opponent's Spirit spell");
         }),
         // "Magecraft — Whenever you cast or copy an instant or sorcery spell, creatures you
         // control get +1/+1 until end of turn."
@@ -545,8 +648,19 @@ fn pumps_on_spells() {
             assert_eq!((t.pt(c), t.pt(theirs)), ((3, 3), (2, 2)));
             p1_casts(t, "Lightning Bolt", &[pl(P0)]);
             assert_eq!(t.pt(theirs), (2, 2), "an opponent's spell");
+            assert_eq!(t.pt(c), (3, 3), "an opponent's spell");
             t.advance_to(P0, Step::Upkeep);
             assert_eq!(t.pt(c), (2, 2), "until end of turn");
+            // Casting Twincast and copying the Bolt: three triggers.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let bolt = pay(&mut t2, P0, "Lightning Bolt");
+            let s = t2.cast(P0, bolt).target(pl(P1)).go();
+            let tw = pay(&mut t2, P0, "Twincast");
+            t2.cast(P0, tw).target(obj(s)).go();
+            t2.resolve_all();
+            assert_eq!(t2.life(P1), 14, "the Bolt and its copy");
+            assert_eq!(t2.pt(c), (5, 5), "cast, cast, copy");
         }),
         // "Magecraft — Whenever you cast or copy an instant or sorcery spell, target
         // creature gets +1/+0 until end of turn."
@@ -563,6 +677,27 @@ fn pumps_on_spells() {
             assert_eq!(t.life(P1), 17);
             assert_eq!(t.pt(b), (3, 2));
             ends(t, b, (2, 2));
+            p1_casts(t, "Lightning Bolt", &[pl(P0)]);
+            assert_eq!(target_choices(t, P0).len(), 2, "an opponent's spell");
+            // Twincast copying the Bolt: three triggers.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            let r = t2.battlefield(P0, "Sol Ring");
+            let bolt = pay(&mut t2, P0, "Lightning Bolt");
+            t2.answer_targets(P0, &[pl(P1)]);
+            t2.answer_targets(P0, &[obj(b)]);
+            let s = t2.cast(P0, bolt).go();
+            t2.resolve();
+            let tw = pay(&mut t2, P0, "Twincast");
+            t2.answer_targets(P0, &[obj(s)]);
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.cast(P0, tw).go();
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.resolve_all();
+            assert!(!offered(&t2).contains(&obj(r)), "a creature");
+            assert_eq!(t2.life(P1), 14);
+            assert_eq!(t2.pt(b), (5, 2), "cast, cast, copy");
         }),
         // "Flurry — Whenever you cast your second spell each turn, this creature gets
         // +1/+1 until end of turn."
@@ -575,6 +710,17 @@ fn pumps_on_spells() {
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(t.pt(c), (3, 3), "the third spell");
             ends(t, c, (2, 2));
+            // In the next turn (an opponent's), your second spell again.
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            assert_eq!(t.pt(c), (2, 2), "the next turn's first spell");
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            assert_eq!(t.pt(c), (3, 3), "the next turn's second spell");
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Grizzly Bears", &[]);
+            cast_resolve(&mut t2, P1, "Grizzly Bears", &[]);
+            assert_eq!(t2.pt(c), (2, 2), "an opponent's second spell");
         }),
         // "Whenever you cast a spell with mana value 4 or greater, this creature gets +2/+0
         // and gains vigilance until end of turn."
@@ -587,24 +733,32 @@ fn pumps_on_spells() {
             assert!(kw(t, c, K::Vigilance));
             ends(t, c, (2, 4));
             assert!(!kw(t, c, K::Vigilance));
+            p1_casts(t, "Hill Giant", &[]);
+            assert_eq!(t.pt(c), (2, 4), "an opponent's spell");
         }),
         // "Whenever you cast a spell during an opponent's turn, you may have target
         // creature get -1/-1 until end of turn."
         ("Dreamspoiler Witches", |t, n| {
             t.battlefield(P0, n);
-            let e = t.battlefield(P1, "Llanowar Elves");
+            let e = t.battlefield(P1, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, "Ethereal Haze", &[]);
             assert!(!yes_no_asked(t), "your own turn");
             t.set_step(P1, Step::PrecombatMain);
+            cast_resolve(t, P1, "Ethereal Haze", &[]);
+            assert!(!yes_no_asked(t), "an opponent's spell");
             t.answer_targets(P0, &[obj(e)]);
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Ethereal Haze", &[]);
-            assert!(!t.on_battlefield(e));
+            assert!(!offered(t).contains(&obj(r)), "a creature");
+            assert_eq!(t.pt(e), (2, 2));
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, false);
             cast_resolve(t, P0, "Ethereal Haze", &[]);
             assert_eq!(t.pt(b), (2, 2), "declined");
+            t.advance_to(P0, Step::Upkeep);
+            assert_eq!(t.pt(e), (3, 3), "until end of turn");
         }),
     ]);
 }
@@ -650,9 +804,17 @@ fn pumps_in_combat() {
         ("Comet Crawler", |t, n| {
             let c = t.battlefield(P0, n);
             let r = t.battlefield(P0, "Sol Ring");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let f = t.battlefield(P0, "Forest");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(r)]);
             attack_p1(t, &[c]);
+            let o = last_offered(t);
+            assert!(o.contains(&obj(b)), "a creature");
+            assert!(
+                !o.contains(&obj(c)) && !o.contains(&obj(f)),
+                "another creature or artifact"
+            );
             assert!(!t.on_battlefield(r));
             assert_eq!(t.pt(c), (4, 3));
             assert_eq!((t.life(P0), t.life(P1)), (24, 16), "lifelink");
@@ -678,6 +840,12 @@ fn pumps_in_combat() {
             assert!(!offered(t).contains(&obj(b)), "a Goblin");
             assert_eq!(t.pt(g), (3, 2));
             ends(t, g, (2, 2));
+            t.set_step(P1, Step::PrecombatMain);
+            let x = t.battlefield(P1, "Swab Goblin");
+            t.attack(&[(x, pl(P0))], &[]);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent attacked");
+            assert_eq!(t.pt(x), (2, 2));
         }),
         // "Whenever you attack, target creature you control gets +1/+0 and gains menace
         // until end of turn."
@@ -692,6 +860,11 @@ fn pumps_in_combat() {
             assert!(kw(t, b, K::Menace));
             ends(t, b, (2, 2));
             assert!(!kw(t, b, K::Menace));
+            t.set_step(P1, Step::PrecombatMain);
+            t.attack(&[(theirs, pl(P0))], &[]);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent attacked");
+            assert!(!kw(t, b, K::Menace) && !kw(t, theirs, K::Menace));
         }),
         // "Whenever this creature attacks, target creature you control without flying gets
         // +1/+1 until end of turn."
@@ -699,9 +872,11 @@ fn pumps_in_combat() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P0, "Ornithopter");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b)]);
             attack_p1(t, &[c]);
             assert!(!offered(t).contains(&obj(o)) && !offered(t).contains(&obj(c)));
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(b), (3, 3));
             ends(t, b, (2, 2));
         }),
@@ -786,6 +961,11 @@ fn pumps_in_combat() {
             attack_p1(t, &[c, a]);
             assert_eq!((t.pt(a), t.pt(home), t.pt(c)), ((2, 3), (2, 2), (3, 4)));
             ends(t, a, (2, 2));
+            t.advance_to(P1, Step::PrecombatMain);
+            let x = t.battlefield(P1, "Grizzly Bears");
+            t.attack(&[(x, pl(P0))], &[]);
+            assert_eq!(t.pt(x), (2, 2), "an opponent's creature attacking");
+            t.resolve_all();
         }),
         // "Whenever this creature attacks, Human creatures you control get +1/+0 until end
         // of turn."
@@ -849,6 +1029,11 @@ fn pumps_in_combat() {
             assert!(kw(t, a, K::FirstStrike));
             ends(t, a, (2, 2));
             assert!(!kw(t, a, K::FirstStrike));
+            t.set_step(P1, Step::PrecombatMain);
+            let x = t.battlefield(P1, "Grizzly Bears");
+            t.attack(&[(x, pl(P0))], &[]);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent attacked");
         }),
         // "Whenever a creature you control attacks alone, it gets +1/+1 until end of turn.
         // Tap up to one target creature defending player controls."
@@ -872,6 +1057,14 @@ fn pumps_in_combat() {
             let b = t2.battlefield(P0, "Grizzly Bears");
             attack_p1(&mut t2, &[a, b]);
             assert_eq!(t2.pt(a), (2, 2), "not alone");
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            t3.set_step(P1, Step::PrecombatMain);
+            let x = t3.battlefield(P1, "Grizzly Bears");
+            t3.attack(&[(x, pl(P0))], &[]);
+            assert_eq!(t3.pt(x), (2, 2), "an opponent's creature attacking alone");
+            t3.resolve_all();
+            assert!(target_choices(&t3, P0).is_empty());
         }),
         // "Whenever this creature attacks, other attacking creatures you control with
         // flying get +2/+2 until end of turn."
@@ -906,6 +1099,10 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             assert!(!offered(t).contains(&obj(b)) && !offered(t).contains(&obj(theirs)));
             assert_eq!(t.pt(o), (2, 2));
             ends(t, o, (0, 2));
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's turn");
+            assert_eq!(t.pt(o), (0, 2));
         }),
         // "At the beginning of combat on your turn, target creature you control gets +1/+0
         // and gains first strike until end of turn."
@@ -922,6 +1119,7 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             t.advance_to(P1, Step::BeginningOfCombat);
             t.resolve_all();
             assert_eq!(t.pt(b), (2, 2), "an opponent's combat");
+            assert_eq!(target_choices(t, P0).len(), 1, "no trigger");
         }),
         // "At the beginning of combat on your turn, up to two target creatures you control
         // each get +1/+0 until end of turn."
@@ -935,19 +1133,27 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             assert!(!offered(t).contains(&obj(theirs)));
             assert_eq!((t.pt(a), t.pt(b)), ((3, 2), (3, 2)));
             ends(t, a, (2, 2));
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's turn");
         }),
         // "At the beginning of combat on your turn, target creature you control with power
         // 2 or less gets +1/+0 and gains deathtouch until end of turn."
         ("Slimy Dualleech", |t, n| {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
-            let w = t.battlefield(P0, "Craw Wurm");
+            let w = t.battlefield(P0, "Hill Giant");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b)]);
             begin_combat(t);
             assert!(!offered(t).contains(&obj(w)), "power 2 or less");
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(b), (3, 2));
             assert!(kw(t, b, K::Deathtouch));
             ends(t, b, (2, 2));
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's turn");
         }),
         // "At the beginning of combat on your turn, target Spider you control gets +2/+2
         // until end of turn."
@@ -955,12 +1161,17 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             let c = t.battlefield(P0, n);
             let s = t.battlefield(P0, "Woolly Spider");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Woolly Spider");
             t.answer_targets(P0, &[obj(s)]);
             begin_combat(t);
             assert!(!offered(t).contains(&obj(b)), "a Spider");
             assert!(offered(t).contains(&obj(c)), "it is a Spider itself");
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(s), (4, 5));
             ends(t, s, (2, 3));
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's turn");
         }),
         // "At the beginning of combat on your turn, you may have target Vampire get +2/+0
         // until end of turn."
@@ -973,6 +1184,9 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             assert!(!offered(t).contains(&obj(b)), "a Vampire");
             assert_eq!(t.pt(c), (5, 3));
             ends(t, c, (3, 3));
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's turn");
             let mut t2 = TestGame::new(2);
             let c = t2.battlefield(P0, n);
             t2.answer_targets(P0, &[obj(c)]);
@@ -1024,6 +1238,15 @@ fn pumps_at_beginning_of_combat_and_other_events() {
             cast_resolve(t, P0, "Giant Growth", &[obj(c)]);
             assert_eq!(t.pt(c), (4, 6));
             ends(t, c, (1, 1));
+            t.set_step(P1, Step::PrecombatMain);
+            let s = t.battlefield(P1, "Prodigal Sorcerer");
+            t.activate(P1, s, 0, &[obj(c)]).expect("Prodigal Sorcerer");
+            t.resolve_all();
+            assert!(
+                t.on_battlefield(c),
+                "an ability: +0/+2 first, then 1 damage"
+            );
+            assert_eq!((t.pt(c), damage(t, c)), ((1, 3), 1));
         }),
         // "When you cycle this card, Elf creatures get +2/+2 until end of turn."
         ("Gempalm Strider", |t, n| {

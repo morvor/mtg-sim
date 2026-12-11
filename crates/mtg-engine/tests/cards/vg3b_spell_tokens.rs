@@ -132,8 +132,15 @@ fn spell_tokens_plain_and_counted() {
         // black Insect creature tokens, where X is the sacrificed creature's power."
         ("Carrion", |t, n| {
             let w = t.battlefield(P0, "Hill Giant");
+            t.battlefield(P0, "Sol Ring");
+            t.battlefield(P1, "Craw Wurm");
             t.answer_choose(P0, &[obj(w)]);
             cast_resolve(t, P0, n, &[]);
+            assert_eq!(
+                last_offered(t),
+                vec![obj(w)],
+                "sacrifice a creature (yours)"
+            );
             assert!(!t.on_battlefield(w));
             assert_tokens(
                 t,
@@ -162,7 +169,8 @@ fn spell_tokens_plain_and_counted() {
         ("Unfathomable Truths", |t, n| {
             cast_resolve(t, P0, n, &[]);
             assert_eq!(t.hand_size(P0), 3);
-            assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            sac_for_c(t, ts[0]);
         }),
         // "Vampires' Vengeance deals 2 damage to each non-Vampire creature. Create a Blood
         // token."
@@ -170,9 +178,12 @@ fn spell_tokens_plain_and_counted() {
             let v = t.battlefield(P1, "Voldaren Epicure");
             let b = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let g = t.battlefield(P1, "Hill Giant");
             cast_resolve(t, P0, n, &[]);
             assert!(t.on_battlefield(v), "a Vampire");
+            assert_eq!(t.obj_now(v).damage, 0, "a Vampire");
             assert!(!t.on_battlefield(b) && !t.on_battlefield(mine));
+            assert_eq!(t.obj_now(g).damage, 2, "2 damage");
             assert_tokens(t, P0, 1, "Blood", None, &[], CardType::Artifact);
         }),
         // "Each player creates a 1/1 green Cat creature token for each untapped Forest they
@@ -204,7 +215,7 @@ fn spell_tokens_plain_and_counted() {
         // control gets +1/+0 until end of turn. Activate only as a sorcery.'"
         ("Form a Posse", |t, n| {
             cast_x(t, n, 3, &[]);
-            assert_tokens(
+            let ts = assert_tokens(
                 t,
                 P0,
                 3,
@@ -213,17 +224,40 @@ fn spell_tokens_plain_and_counted() {
                 &[Red],
                 CardType::Creature,
             );
+            // "{T}: Target creature you control gets +1/+0 until end of turn. Activate only
+            // as a sorcery."
+            next_turn(t);
+            t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
+            t.activate(P0, ts[0], 0, &[obj(b)])
+                .expect("the Mercenary's ability");
+            t.resolve_all();
+            assert!(!offered(t).contains(&obj(theirs)), "a creature you control");
+            assert_eq!(t.pt(b), (3, 2));
+            assert!(tapped(t, ts[0]));
+            t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+            assert!(
+                t.activate(P0, ts[1], 0, &[obj(b)]).is_err(),
+                "only as a sorcery"
+            );
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "Return target artifact or creature card from your graveyard to your hand.
         // Create a 1/1 colorless Soldier artifact creature token."
         ("Emergency Weld", |t, n| {
             let r = t.graveyard(P0, "Sol Ring");
             let f = t.graveyard(P0, "Forest");
+            let b = t.graveyard(P0, "Grizzly Bears");
+            let theirs = t.graveyard(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(r)]);
             assert!(
                 !offered(t).contains(&obj(f)),
                 "an artifact or creature card"
             );
+            assert!(offered(t).contains(&obj(b)), "a creature card");
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert!(t.in_hand(P0, "Sol Ring"));
             let ts = assert_tokens(t, P0, 1, "Soldier", Some((1, 1)), &[], CardType::Artifact);
             assert!(t.obj_now(ts[0]).is(CardType::Creature));
@@ -252,6 +286,16 @@ fn spell_tokens_plain_and_counted() {
             let ts = assert_tokens(t, P0, 3, "Wizard", Some((2, 2)), &[], CardType::Creature);
             assert!(t.obj_now(ts[0]).chars.has_subtype("Soldier"));
             assert_eq!(t.obj_now(ts[0]).chars.name, "Cadet");
+            let mut t2 = TestGame::new(2);
+            t2.g.gain_life(P0, 4);
+            next_turn(&mut t2);
+            t2.g.gain_life(P0, 1);
+            cast_resolve(&mut t2, P0, n, &[]);
+            assert_eq!(
+                ntok(&t2, P0),
+                1,
+                "life gained in an earlier turn: not counted"
+            );
         }),
         // "Each opponent discards a card. You create a 1/1 black and green Pest creature
         // token with 'Whenever this token attacks, you gain 1 life.'"
@@ -282,7 +326,9 @@ fn spell_tokens_plain_and_counted() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert!(!offered(t).contains(&obj(k)), "nonblack");
             assert!(!t.on_battlefield(b));
-            assert_tokens(t, P0, 2, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 2, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            sac_for_c(t, ts[0]);
+            sac_for_c(t, ts[1]);
         }),
         // "Domain — Create a 1/1 green Saproling creature token for each basic land type
         // among lands you control."
@@ -327,13 +373,17 @@ fn spell_tokens_plain_and_counted() {
             assert!(kw(t, ts[0], K::Reach));
             cast_resolve(t, P0, n, &[obj(u)]);
             assert_eq!(ntok(t, P0), 1, "colorless (devoid), not blue");
+            let a = t.battlefield(P1, "Air Elemental");
+            cast_resolve(t, P0, n, &[obj(a)]);
+            assert_eq!(ntok(t, P0), 2, "blue");
         }),
         // "Spawning Breath deals 1 damage to any target. Create a 0/1 colorless Eldrazi
         // Spawn creature token."
         ("Spawning Breath", |t, n| {
             cast_resolve(t, P0, n, &[pl(P1)]);
             assert_eq!(t.life(P1), 19);
-            assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            sac_for_c(t, ts[0]);
         }),
         // "Make Mischief deals 1 damage to any target. Create a 1/1 red Devil creature
         // token. It has 'When this token dies, it deals 1 damage to any target.'"
@@ -350,8 +400,10 @@ fn spell_tokens_plain_and_counted() {
         ("Revive the Shire", |t, n| {
             let f = t.graveyard(P0, "Forest");
             let i = t.graveyard(P0, "Lightning Bolt");
+            let theirs = t.graveyard(P1, "Forest");
             cast_resolve(t, P0, n, &[obj(f)]);
             assert!(!offered(t).contains(&obj(i)), "a permanent card");
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert!(t.in_hand(P0, "Forest"));
             assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
         }),
@@ -369,8 +421,20 @@ fn spell_tokens_plain_and_counted() {
                 &[White, Black],
                 CardType::Creature,
             );
-            assert!(ts.iter().all(|x| tapped(t, *x)));
+            assert!(ts.iter().all(|x| tapped(t, *x) && kw(t, *x, K::Flying)));
             assert!(t.on_battlefield(r), "X is less than 6");
+            let mut t2 = TestGame::new(2);
+            let r = t2.battlefield(P1, "Sol Ring");
+            let a = t2.battlefield(P0, "Glorious Anthem");
+            let f = t2.battlefield(P1, "Forest");
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            cast_x(&mut t2, n, 6, &[]);
+            assert_eq!(ntok(&t2, P0), 6);
+            assert!(
+                !t2.on_battlefield(r) && !t2.on_battlefield(a),
+                "noncreature, nonland"
+            );
+            assert!(t2.on_battlefield(f) && t2.on_battlefield(b));
         }),
         // "Create a 1/1 green Insect creature token for each Forest you control. Shuffle
         // Beacon of Creation into its owner's library."
@@ -394,8 +458,12 @@ fn spell_tokens_plain_and_counted() {
         ("Feed the Cauldron", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
+            let k = t.battlefield(P1, "Keepers of the Faith");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(b)]);
             assert!(!offered(t).contains(&obj(g)), "mana value 3 or less");
+            assert!(offered(t).contains(&obj(k)), "mana value 3");
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(!t.on_battlefield(b));
             assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
             let mut t2 = TestGame::new(2);
@@ -419,6 +487,13 @@ fn spell_tokens_plain_and_counted() {
                 CardType::Creature,
             );
             assert!(kw(t, ts[0], K::Vigilance));
+            let mut t2 = TestGame::new(2);
+            cast_x(&mut t2, n, 10, &[]);
+            let soldiers = tokens(&t2, P0, "Soldier");
+            let angels = tokens(&t2, P0, "Angel");
+            assert_eq!((soldiers.len(), angels.len()), (10, 10), "X is 10");
+            assert_eq!(t2.pt(angels[0]), (4, 4));
+            assert!(kw(&t2, angels[0], K::Flying) && kw(&t2, angels[0], K::Vigilance));
         }),
         // "Create a 3/3 green Beast creature token. Then if an opponent controls more
         // creatures than you, return Pulse of the Tangle to its owner's hand."
@@ -456,6 +531,13 @@ fn spell_tokens_plain_and_counted() {
                 CardType::Creature,
             );
             assert!(kw(t, ts[0], K::Flying));
+            t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let f = t.battlefield(P1, "Birds of Paradise");
+            declare(t, &[(b, pl(P0)), (f, pl(P0))]);
+            t.advance_to(P1, mtg_engine::turn::Step::DeclareAttackers);
+            assert!(!t.g.can_block(ts[0], b), "only creatures with flying");
+            assert!(t.g.can_block(ts[0], f));
         }),
         // "Draw two cards. Create a 1/1 white Glimmer enchantment creature token."
         ("Glimmerburst", |t, n| {
@@ -492,14 +574,24 @@ fn spell_tokens_plain_and_counted() {
                 &[Green],
                 CardType::Creature,
             );
+            let mut t3 = TestGame::new(2);
+            let b = t3.battlefield(P1, "Grizzly Bears");
+            kill(&mut t3, b);
+            next_turn(&mut t3);
+            cast_resolve(&mut t3, P0, n, &[]);
+            assert_eq!(ntok(&t3, P0), 1, "died in an earlier turn");
         }),
         // "Destroy target creature. Its controller creates a 1/1 white and black Inkling
         // creature token with flying."
         ("Harsh Annotation", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(!t.on_battlefield(b));
             assert_eq!(ntok(t, P0), 0);
+            let ink = all_tokens(t, P1);
+            assert!(ink.len() == 1 && kw(t, ink[0], K::Flying));
             assert_tokens(
                 t,
                 P1,
@@ -515,8 +607,10 @@ fn spell_tokens_plain_and_counted() {
         ("Resculpt", |t, n| {
             let r = t.battlefield(P1, "Sol Ring");
             let f = t.battlefield(P1, "Forest");
+            let b = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(r)]);
             assert!(!offered(t).contains(&obj(f)));
+            assert!(offered(t).contains(&obj(b)), "a creature");
             assert_eq!(t.zone(r), Zone::Exile);
             assert_tokens(
                 t,
@@ -555,10 +649,12 @@ fn spell_tokens_plain_and_counted() {
         ("Second Breakfast", |t, n| {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             let c = pay(t, P0, n);
             t.answer_targets(P0, &[obj(a), obj(b)]);
             t.cast(P0, c).go();
             t.resolve_all();
+            assert!(!offered(t).contains(&obj(r)), "creatures");
             assert_eq!((t.pt(a), t.pt(b)), ((4, 3), (4, 3)));
             assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
             next_turn(t);
@@ -588,6 +684,12 @@ fn spell_tokens_plain_and_counted() {
             assert_tokens(t, P1, 1, "Bear", Some((2, 2)), &[Green], CardType::Creature);
             assert_eq!(ntok(t, P0), 0, "no artifact or enchantment");
             assert!(!t.on_battlefield(r));
+            let mut t2 = TestGame::new(2);
+            let a = t2.battlefield(P0, "Glorious Anthem");
+            cast_resolve(&mut t2, P0, n, &[]);
+            assert_eq!(ntok(&t2, P0), 1, "an enchantment");
+            assert_eq!(ntok(&t2, P1), 0);
+            assert!(!t2.on_battlefield(a));
         }),
         // "Target opponent discards two cards. You create a 2/2 black Zombie creature
         // token with decayed."
@@ -613,8 +715,10 @@ fn spell_tokens_plain_and_counted() {
         // white Spirit creature token with flying."
         ("Afterlife", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P1, "Regenerate", &[obj(b)]);
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(!t.on_battlefield(b), "can't be regenerated");
             let ts = assert_tokens(
                 t,
@@ -631,8 +735,10 @@ fn spell_tokens_plain_and_counted() {
         ("Crack Open", |t, n| {
             let a = t.battlefield(P1, "Glorious Anthem");
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(a)]);
             assert!(!offered(t).contains(&obj(b)));
+            assert!(offered(t).contains(&obj(r)), "an artifact");
             assert!(!t.on_battlefield(a));
             assert_tokens(t, P0, 1, "Treasure", None, &[], CardType::Artifact);
         }),
@@ -658,6 +764,8 @@ fn spell_tokens_plain_and_counted() {
             cast_resolve(t, P0, n, &[obj(g)]);
             assert_eq!(t.zone(g), Zone::Exile);
             assert_eq!(ntok(t, P0), 0, "its owner");
+            let sp = all_tokens(t, P1);
+            assert!(sp.len() == 1 && kw(t, sp[0], K::Flying));
             assert_tokens(
                 t,
                 P1,
@@ -671,7 +779,9 @@ fn spell_tokens_plain_and_counted() {
         // "Return target creature to its owner's hand. Create a Treasure token."
         ("Depths of Desire", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.zone(b), Zone::Hand(P1));
             assert_tokens(t, P0, 1, "Treasure", None, &[], CardType::Artifact);
         }),
@@ -758,7 +868,10 @@ fn spell_tokens_plain_and_counted() {
         ("Essence Feed", |t, n| {
             cast_resolve(t, P0, n, &[pl(P1)]);
             assert_eq!((t.life(P0), t.life(P1)), (23, 17));
-            assert_tokens(t, P0, 3, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 3, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            for x in ts {
+                sac_for_c(t, x);
+            }
         }),
         // "Create two 1/1 green Phyrexian Insect creature tokens with infect."
         ("Carrion Call", |t, n| {
@@ -807,8 +920,16 @@ fn spell_tokens_modal_and_delayed() {
             assert!(kw(t, ts[0], K::Flying));
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P1, "Grizzly Bears");
+            let pw = t2.battlefield(P1, "Ajani Goldmane");
+            let r = t2.battlefield(P1, "Sol Ring");
+            t2.answer_choose(P1, &[obj(b)]);
             cast_modes(&mut t2, n, &[0], &[pl(P1)]);
-            assert!(!t2.on_battlefield(b));
+            let o = last_offered(&t2);
+            assert!(
+                o.contains(&obj(pw)) && !o.contains(&obj(r)),
+                "a creature or planeswalker"
+            );
+            assert!(!t2.on_battlefield(b) && t2.on_battlefield(pw));
             assert_eq!(ntok(&t2, P0), 0);
         }),
         // "Target creature gets +1/+0 until end of turn. When that creature dies this turn,
@@ -816,7 +937,9 @@ fn spell_tokens_modal_and_delayed() {
         ("Make Your Mark", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             let other = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert_eq!(t.pt(b), (3, 2));
             kill(t, other);
             assert_eq!(ntok(t, P0), 0, "another creature died");
@@ -843,11 +966,14 @@ fn spell_tokens_modal_and_delayed() {
         // token."
         ("Felonious Rage", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let other = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
             assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(b), (4, 2));
             assert!(kw(t, b, K::Haste));
+            kill(t, other);
+            assert_eq!(ntok(t, P0), 0, "another creature died");
             kill(t, b);
             assert_tokens(
                 t,
@@ -881,11 +1007,22 @@ fn spell_tokens_modal_and_delayed() {
             );
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P0, "Grizzly Bears");
+            let r = t2.battlefield(P0, "Sol Ring");
             cast_modes(&mut t2, n, &[1], &[obj(b)]);
+            assert!(!offered(&t2).contains(&obj(r)), "a creature");
             assert_eq!(t2.pt(b), (3, 3));
             assert!(kw(&t2, b, K::Trample));
             next_turn(&mut t2);
             assert_eq!(t2.pt(b), (2, 2));
+            assert!(!kw(&t2, b, K::Trample), "until end of turn");
+            let mut t3 = TestGame::new(2);
+            let beast = t3.battlefield(P0, "Leopard-Spotted Jiao");
+            let bear = t3.battlefield(P0, "Grizzly Bears");
+            cast_modes(&mut t3, n, &[2], &[obj(beast)]);
+            assert!(!offered(&t3).contains(&obj(bear)), "a Beast");
+            cast_resolve(&mut t3, P0, "Cleansing Nova", &[]);
+            assert!(t3.on_battlefield(beast), "regenerated");
+            assert!(!t3.on_battlefield(bear));
         }),
         // "Choose one — • Create two 1/1 colorless Soldier artifact creature tokens. •
         // Creatures you control get +2/+0 until end of turn."
@@ -905,8 +1042,13 @@ fn spell_tokens_modal_and_delayed() {
         // token."
         ("Scarblade's Malice", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let other = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert!(kw(t, b, K::Deathtouch) && kw(t, b, K::Lifelink));
+            kill(t, other);
+            assert_eq!(ntok(t, P0), 0, "another creature died");
             kill(t, b);
             assert_tokens(
                 t,
@@ -932,7 +1074,9 @@ fn spell_tokens_modal_and_delayed() {
             assert_tokens(t, P0, 1, "Robot", Some((1, 1)), &[], CardType::Artifact);
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P0, "Grizzly Bears");
+            let r = t2.battlefield(P0, "Sol Ring");
             cast_modes(&mut t2, n, &[1], &[obj(b)]);
+            assert!(!offered(&t2).contains(&obj(r)), "a creature");
             assert_eq!(t2.pt(b), (5, 2));
             assert!(kw(&t2, b, K::FirstStrike));
             next_turn(&mut t2);
@@ -955,10 +1099,12 @@ fn spell_tokens_modal_and_delayed() {
             let a = t2.battlefield(P1, "Grizzly Bears");
             let b = t2.battlefield(P1, "Grizzly Bears");
             let c = t2.battlefield(P1, "Grizzly Bears");
+            let r = t2.battlefield(P1, "Sol Ring");
             let ch = pay(&mut t2, P0, n);
             t2.answer_targets(P0, &[obj(a), obj(b)]);
             t2.cast(P0, ch).modes(&[0]).go();
             t2.resolve_all();
+            assert!(!offered(&t2).contains(&obj(r)), "creatures");
             assert!(tapped(&t2, a) && tapped(&t2, b) && !tapped(&t2, c));
         }),
         // "Target creature you control gets +2/+0 and gains lifelink until end of turn.
@@ -966,9 +1112,14 @@ fn spell_tokens_modal_and_delayed() {
         // flying."
         ("Blessed Defiance", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let other = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
+            assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert_eq!(t.pt(b), (4, 2));
             assert!(kw(t, b, K::Lifelink));
+            kill(t, other);
+            assert_eq!(ntok(t, P0), 0, "another creature died");
             kill(t, b);
             let ts = assert_tokens(
                 t,

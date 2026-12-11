@@ -151,6 +151,15 @@ fn static_pumps_conditional_self() {
             assert_eq!(p(t, c), (4, 3), "the same number");
             hand_n(t, P0, 1);
             assert_eq!(p(t, c), (7, 6));
+            // Two opponents: more than one of them isn't enough.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            hand_n(t, P0, 2);
+            hand_n(t, P1, 1);
+            hand_n(t, P2, 3);
+            assert_eq!(p(t, c), (4, 3), "not more than each opponent");
+            hand_n(t, P0, 2);
+            assert_eq!(p(t, c), (7, 6));
         }),
         // "This creature gets +2/+1 as long as an opponent has 10 or less life."
         ("Ruthless Cullblade", |t, n| {
@@ -269,6 +278,14 @@ fn static_pumps_conditional_self() {
             assert_eq!(p(t, c), (4, 1));
             declared(t, &[c]);
             assert_eq!(p(t, c), (2, 1), "attacking");
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let x = t2.battlefield(P1, "Hill Giant");
+            t2.set_step(P1, Step::PrecombatMain);
+            declare(&mut t2, &[(x, pl(P0))]);
+            block(&mut t2, P0, &[(c, x)]);
+            t2.advance_to(P1, Step::DeclareBlockers);
+            assert_eq!(p(&mut t2, c), (2, 1), "blocking");
         }),
         // "This creature gets -2/-2 as long as white is the most common color among all
         // permanents or is tied for most common."
@@ -294,8 +311,10 @@ fn static_pumps_conditional_self() {
         // creature gets +1/+1 and has first strike."
         ("Battlewise Aven", |t, n| {
             let c = t.battlefield(P0, n);
+            gy_n(t, P1, "Grizzly Bears", 7);
             gy_n(t, P0, "Grizzly Bears", 6);
-            assert_eq!(p(t, c), (2, 2));
+            assert_eq!(p(t, c), (2, 2), "seven cards in an opponent's graveyard");
+            assert!(!kw(t, c, K::FirstStrike));
             t.graveyard(P0, "Grizzly Bears");
             assert_eq!(p(t, c), (3, 3));
             assert!(kw(t, c, K::FirstStrike));
@@ -358,18 +377,29 @@ fn static_pumps_conditional_self() {
             assert_eq!(p(t, c), (2, 2), "your own white creature doesn't count");
             t.battlefield(P1, "Blind Phantasm");
             assert_eq!(p(t, c), (1, 1), "an opponent's blue creature");
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.battlefield(P1, "Glorious Anthem");
+            assert_eq!(
+                p(&mut t2, c),
+                (2, 2),
+                "an opponent's white noncreature permanent"
+            );
+            t2.battlefield(P1, "Savannah Lions");
+            assert_eq!(p(&mut t2, c), (1, 1), "an opponent's white creature");
         }),
         // "This creature gets +1/+1 as long as an opponent controls a nontoken white
         // permanent."
         ("Beasts of Bogardan", |t, n| {
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Savannah Lions");
+            assert_eq!(p(t, c), (3, 3), "your own white permanent");
+            t.set_step(P1, Step::PrecombatMain);
+            cast_resolve(t, P1, "Raise the Alarm", &[]);
+            assert_eq!(tokens(t, P1, "Soldier").len(), 2);
+            assert_eq!(p(t, c), (3, 3), "an opponent's white tokens");
             etb(t, P1, "Omen of the Sun");
             assert_eq!(p(t, c), (4, 4), "a white enchantment of the opponent's");
-            let mut t2 = TestGame::new(2);
-            let c = t2.battlefield(P0, n);
-            t2.battlefield(P0, "Savannah Lions");
-            assert_eq!(p(&mut t2, c), (3, 3), "your own white permanent");
         }),
         // "As long as this creature is equipped, it gets +1/+1 and has first strike."
         ("Auriok Glaivemaster", |t, n| {
@@ -394,6 +424,8 @@ fn static_pumps_conditional_self() {
             assert_eq!(p(t, c), (1, 1));
             on(t, "Bonesplitter", c);
             assert_eq!(p(t, c), (4, 2));
+            on(t, "Bonesplitter", c);
+            assert_eq!(p(t, c), (7, 3), "for each Equipment");
         }),
         // "As long as you have more cards in hand than each opponent, this creature gets
         // +2/+2 and has flying."
@@ -405,6 +437,16 @@ fn static_pumps_conditional_self() {
             hand_n(t, P0, 1);
             assert_eq!(p(t, c), (4, 4));
             assert!(kw(t, c, K::Flying));
+            // Two opponents: more than one of them isn't enough.
+            *t = TestGame::new(3);
+            let c = t.battlefield(P0, n);
+            hand_n(t, P0, 2);
+            hand_n(t, P1, 1);
+            hand_n(t, P2, 2);
+            assert_eq!(p(t, c), (2, 2), "not more than each opponent");
+            assert!(!kw(t, c, K::Flying));
+            hand_n(t, P0, 1);
+            assert_eq!(p(t, c), (4, 4));
         }),
         // "Domain — This creature gets +1/+1 for each basic land type among lands you
         // control."
@@ -465,6 +507,14 @@ fn static_pumps_lords_and_global() {
             declared(t, &[a]);
             assert_eq!((p(t, a), p(t, home)), ((3, 2), (2, 2)));
             assert!(kw(t, a, K::Menace) && !kw(t, home, K::Menace));
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let x = t2.battlefield(P1, "Grizzly Bears");
+            t2.set_step(P1, Step::PrecombatMain);
+            declare(&mut t2, &[(x, pl(P0))]);
+            t2.advance_to(P1, Step::DeclareAttackers);
+            assert_eq!(p(&mut t2, x), (2, 2), "an opponent's attacking creature");
+            assert!(!kw(&mut t2, x, K::Menace));
         }),
         // "During your turn, attacking creatures get +1/+0."
         ("Raph's Bravado", |t, n| {
@@ -508,6 +558,14 @@ fn static_pumps_lords_and_global() {
             declared(t, &[a, h]);
             assert_eq!((p(t, a), p(t, h), p(t, home)), ((3, 2), (2, 1), (2, 2)));
             assert!(kw(t, a, K::Trample) && !kw(t, h, K::Trample));
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let x = t2.battlefield(P1, "Grizzly Bears");
+            t2.set_step(P1, Step::PrecombatMain);
+            declare(&mut t2, &[(x, pl(P0))]);
+            t2.advance_to(P1, Step::DeclareAttackers);
+            assert_eq!(p(&mut t2, x), (2, 2), "an opponent's attacking creature");
+            assert!(!kw(&mut t2, x, K::Trample));
         }),
         // "Threshold — Other creatures you control get +2/+2 as long as there are seven or
         // more cards in your graveyard."
@@ -515,8 +573,9 @@ fn static_pumps_lords_and_global() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            gy_n(t, P1, "Grizzly Bears", 7);
             gy_n(t, P0, "Grizzly Bears", 6);
-            assert_eq!(p(t, b), (2, 2));
+            assert_eq!(p(t, b), (2, 2), "seven cards in an opponent's graveyard");
             t.graveyard(P0, "Grizzly Bears");
             assert_eq!((p(t, b), p(t, theirs), p(t, c)), ((4, 4), (2, 2), (6, 6)));
         }),
@@ -566,8 +625,11 @@ fn static_pumps_lords_and_global() {
             let c = t.battlefield(P0, n);
             let k = t.battlefield(P0, "Crookshank Kobolds");
             let theirs = t.battlefield(P1, "Crookshank Kobolds");
+            let b = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((p(t, k), p(t, theirs), p(t, c)), ((0, 2), (0, 1), (1, 2)));
             assert!(kw(t, k, K::Trample));
+            assert_eq!(p(t, b), (2, 2), "not a Kobold");
+            assert!(!kw(t, b, K::Trample) && !kw(t, theirs, K::Trample) && !kw(t, c, K::Trample));
         }),
         // "Other Centaur creatures you control get +1/+1 and have vigilance and trample."
         ("Pheres-Band Warchief", |t, n| {
@@ -586,8 +648,11 @@ fn static_pumps_lords_and_global() {
             let c = t.battlefield(P0, n);
             let d = t.battlefield(P0, "Raptor Companion");
             let theirs = t.battlefield(P1, "Raptor Companion");
+            let b = t.battlefield(P0, "Grizzly Bears");
             assert_eq!((p(t, d), p(t, theirs), p(t, c)), ((4, 2), (3, 1), (5, 5)));
             assert!(kw(t, d, K::Hexproof) && !kw(t, c, K::Hexproof));
+            assert_eq!(p(t, b), (2, 2), "not a Dinosaur");
+            assert!(!kw(t, b, K::Hexproof) && !kw(t, theirs, K::Hexproof));
         }),
     ]);
 }
@@ -631,11 +696,20 @@ fn static_pumps_auras_and_equipment() {
             let w = t.battlefield(P0, "Craw Wurm");
             on(t, n, w);
             assert_eq!(p(t, w), (5, 3));
-            let e = t.battlefield(P1, "Llanowar Elves");
+            let e = t.battlefield(P1, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             super::structure_activated_2::act(t, P0, w, "-1/-1", &[obj(e)])
                 .expect("granted ability");
             t.resolve_all();
-            assert!(!t.on_battlefield(e));
+            let ch = target_choices(t, P0);
+            assert!(
+                !ch.is_empty() && !ch[ch.len() - 1].contains(&obj(r)),
+                "a creature"
+            );
+            assert_eq!(p(t, e), (2, 2));
+            assert!(t.obj_now(w).tapped, "{{T}}");
+            next_turn(t);
+            assert_eq!(p(t, e), (3, 3), "until end of turn");
         }),
         // "Enchanted creature gets +2/+2 and has flying and shroud."
         ("Zephid's Embrace", |t, n| {

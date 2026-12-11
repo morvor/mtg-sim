@@ -9,6 +9,7 @@
 
 pub use super::vg1b_common::*;
 use mtg_engine::events::MoveCause;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -125,8 +126,28 @@ pub fn pl(p: PlayerId) -> Entity {
 /// so the spell doesn't resolve and none of its effects happen (CR 608.2b).
 pub fn cast_losing_target(t: &mut TestGame, name: &str, target: ObjectId) {
     let c = pay(t, P0, name);
-    t.cast(P0, c).target(target).go();
+    let s = t.cast(P0, c).target(target).go();
+    let targeted = t.obj_now(s).stack.as_ref().is_some_and(|si| {
+        si.chosen
+            .iter()
+            .any(|cm| cm.targets.iter().any(|v| v.contains(&obj(target))))
+    });
+    assert!(targeted, "{name} is cast targeting it");
     t.g.move_object(target, Zone::Exile, MoveCause::Effect, None);
     t.resolve_all();
     assert!(t.in_graveyard(P0, name), "{name} is put into the graveyard");
+}
+
+/// Activates `id`'s "Sacrifice this token: Add {C}." (its first activated ability) for P0
+/// and checks it: the token is sacrificed and P0 gets {C}.
+pub fn sac_for_c(t: &mut TestGame, id: ObjectId) {
+    let before = t.g.player(P0).mana_pool.count(ManaType::C);
+    t.activate(P0, id, 0, &[])
+        .expect("the token's mana ability");
+    assert!(!t.on_battlefield(id), "the token is sacrificed");
+    assert_eq!(
+        t.g.player(P0).mana_pool.count(ManaType::C),
+        before + 1,
+        "the token adds {{C}}"
+    );
 }

@@ -89,10 +89,12 @@ fn damage_at_beginning_and_end_of_steps() {
             let c = t.battlefield(P0, n);
             p1_upkeep(t);
             assert!(!yes_no_asked(t), "an opponent's upkeep");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_yes(P0, true);
             p0_upkeep(t);
             assert!(!offered(t).contains(&obj(c)), "a player or planeswalker");
+            assert!(offered(t).contains(&obj(pw)), "a planeswalker");
             assert_eq!(lives(t), (20, 19));
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
@@ -107,12 +109,15 @@ fn damage_at_beginning_and_end_of_steps() {
             t.set_step(P1, Step::PrecombatMain);
             t.battlefield(P0, n);
             let a = t.battlefield(P1, "Ajani Goldmane");
+            let u = t.battlefield(P1, "Ugin, the Spirit Dragon");
             let b = t.battlefield(P1, "Craw Wurm");
             t.advance_to(P1, Step::End);
             t.resolve_all();
             assert!(t.on_battlefield(a), "an opponent's end step");
+            assert_eq!(t.counters(u, "loyalty"), 7);
             p0_end(t);
             assert!(!t.on_battlefield(a));
+            assert_eq!(t.counters(u, "loyalty"), 2, "5 damage");
             assert_eq!(damage(t, b), 0, "planeswalkers only");
             assert_eq!(lives(t), (20, 20));
         }),
@@ -121,11 +126,13 @@ fn damage_at_beginning_and_end_of_steps() {
         ("Cinder Giant", |t, n| {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let g = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             p1_upkeep(t);
             assert!(t.on_battlefield(b), "an opponent's upkeep");
             p0_upkeep(t);
             assert!(!t.on_battlefield(b));
+            assert_eq!(damage(t, g), 2);
             assert_eq!(
                 (damage(t, c), damage(t, theirs)),
                 (0, 0),
@@ -166,6 +173,23 @@ fn damage_on_entering_casting_and_events() {
             assert_eq!((t.life(P0), t.life(P1), t.life(PlayerId(2))), (22, 18, 18));
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(t.life(P1), 18, "the third spell");
+            // The next turn (an opponent's): its first and second spells of yours.
+            next_turn(t);
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            assert_eq!(t.life(PlayerId(2)), 18, "the next turn's first spell");
+            cast_resolve(t, P0, "Lightning Bolt", &[pl(P1)]);
+            assert_eq!(
+                (t.life(P0), t.life(P1), t.life(PlayerId(2))),
+                (24, 10, 16),
+                "the next turn's second spell"
+            );
+            // An opponent's second spell.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Grizzly Bears", &[]);
+            cast_resolve(&mut t2, P1, "Grizzly Bears", &[]);
+            assert_eq!(lives(&t2), (20, 20), "an opponent's spells");
         }),
         // "Whenever an opponent casts a Spirit or Arcane spell, Ishi-Ishi deals 2 damage
         // to that player."
@@ -182,7 +206,7 @@ fn damage_on_entering_casting_and_events() {
         // "When this creature enters, it deals 5 damage to target creature an opponent
         // controls that was dealt damage this turn."
         ("Unsparing Boltcaster", |t, n| {
-            let w = t.battlefield(P1, "Craw Wurm");
+            let w = t.battlefield(P1, "Ancient Brontodon");
             let fresh = t.battlefield(P1, "Craw Wurm");
             let mine = t.battlefield(P0, "Craw Wurm");
             cast_resolve(t, P0, "Lightning Bolt", &[obj(w)]);
@@ -191,8 +215,20 @@ fn damage_on_entering_casting_and_events() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(fresh)), "dealt damage this turn");
             assert!(!offered(t).contains(&obj(mine)), "an opponent controls");
-            assert!(!t.on_battlefield(w));
+            assert_eq!(damage(t, w), 8, "3, then 5");
             assert_eq!(damage(t, fresh), 0);
+            // Dealt damage in an earlier turn: not a legal target.
+            let mut t2 = TestGame::new(2);
+            let w = t2.battlefield(P1, "Ancient Brontodon");
+            cast_resolve(&mut t2, P0, "Lightning Bolt", &[obj(w)]);
+            next_turn(&mut t2);
+            t2.advance_to(P0, Step::PrecombatMain);
+            etb(&mut t2, P0, n);
+            assert!(
+                target_choices(&t2, P0).len() == 1,
+                "no legal target: no target choice"
+            );
+            assert_eq!(damage(&t2, w), 0);
         }),
         // "When Tinybones enters, each opponent discards a card. Whenever a player
         // discards one or more cards, Tinybones deals 1 damage to each opponent."
@@ -220,6 +256,9 @@ fn damage_on_entering_casting_and_events() {
             t.answer_targets(P0, &[pl(P1)]);
             etb(t, P0, "Glorious Anthem");
             assert_eq!(lives(t), (20, 18));
+            t.answer_targets(P0, &[pl(P1)]);
+            etb(t, P0, "Nyx-Fleece Ram");
+            assert_eq!(lives(t), (20, 17), "an enchantment creature");
         }),
         // "When Dong Zhou enters, target creature an opponent controls deals damage equal
         // to its power to that player."
@@ -235,15 +274,20 @@ fn damage_on_entering_casting_and_events() {
         // target creature with flying."
         ("Lys Alana Bowmaster", |t, n| {
             t.battlefield(P0, n);
-            let bird = t.battlefield(P1, "Birds of Paradise");
+            let bird = t.battlefield(P1, "Serra Angel");
             let b = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, "Grizzly Bears", &[]);
-            assert!(!yes_no_asked(t), "not an Elf spell");
+            p1_casts(t, "Llanowar Elves", &[]);
+            assert!(
+                !yes_no_asked(t),
+                "not an Elf spell; an opponent's Elf spell"
+            );
+            t.set_step(P0, Step::PrecombatMain);
             t.answer_targets(P0, &[obj(bird)]);
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Llanowar Elves", &[]);
             assert!(!offered(t).contains(&obj(b)), "with flying");
-            assert!(!t.on_battlefield(bird));
+            assert_eq!(damage(t, bird), 2);
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
             let bird = t2.battlefield(P1, "Birds of Paradise");
@@ -251,6 +295,7 @@ fn damage_on_entering_casting_and_events() {
             t2.answer_yes(P0, false);
             cast_resolve(&mut t2, P0, "Llanowar Elves", &[]);
             assert!(t2.on_battlefield(bird), "declined");
+            assert_eq!(damage(&t2, bird), 0);
         }),
         // "When enchanted creature dies, this Aura deals 3 damage to that creature's
         // controller."
@@ -275,15 +320,25 @@ fn damage_on_entering_casting_and_events() {
             kill(t, theirs);
             assert!(!yes_no_asked(t), "not a Goblin; an opponent's Goblin");
             let g = t.battlefield(P0, "Swab Goblin");
+            let x = t.battlefield(P1, "Grizzly Bears");
+            let pw = t.battlefield(P1, "Ajani Goldmane");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_yes(P0, true);
             kill(t, g);
+            assert!(offered(t).contains(&obj(pw)), "a planeswalker");
+            assert!(!offered(t).contains(&obj(x)), "a player or planeswalker");
             assert_eq!(lives(t), (20, 19));
             let g = t.battlefield(P0, "Swab Goblin");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_yes(P0, false);
             kill(t, g);
             assert_eq!(lives(t), (20, 19), "declined");
+            t.clear_answers();
+            let s = t.named_on_battlefield(n)[0];
+            t.answer_targets(P0, &[pl(P1)]);
+            t.answer_yes(P0, true);
+            kill(t, s);
+            assert_eq!(lives(t), (20, 19), "another: not itself (a Kindred Goblin)");
         }),
         // "Whenever another creature you control dies, it deals damage equal to its power
         // to target player or planeswalker."
@@ -297,6 +352,10 @@ fn damage_on_entering_casting_and_events() {
             kill(t, w);
             assert!(!offered(t).contains(&obj(c)), "a player or planeswalker");
             assert_eq!(lives(t), (20, 14));
+            t.answer_targets(P0, &[pl(P1)]);
+            kill(t, c);
+            t.clear_answers();
+            assert_eq!(lives(t), (20, 14), "another: not itself");
         }),
         // "When you cycle this card, you may have it deal 1 damage to any target."
         ("Solar Blast", |t, n| {
@@ -322,7 +381,14 @@ fn damage_on_entering_casting_and_events() {
         // "Whenever another Villain and/or artifact you control enters, this creature
         // deals 1 damage to target opponent."
         ("HYDRA Assault Robot", |t, n| {
-            t.battlefield(P0, n);
+            t.answer_targets(P0, &[pl(P1)]);
+            etb(t, P0, n);
+            t.clear_answers();
+            assert_eq!(
+                lives(t),
+                (20, 20),
+                "another: not itself (an artifact Villain)"
+            );
             etb(t, P1, "Sol Ring");
             etb(t, P0, "Grizzly Bears");
             assert_eq!(
@@ -335,13 +401,16 @@ fn damage_on_entering_casting_and_events() {
             assert!(!offered(t).contains(&pl(P0)), "an opponent");
             assert_eq!(lives(t), (20, 19));
             t.answer_targets(P0, &[pl(P1)]);
+            etb(t, P0, "Minotaur, Roxxon CEO");
+            assert_eq!(lives(t), (20, 18), "a nonartifact Villain");
+            t.answer_targets(P0, &[pl(P1)]);
             etb(t, P0, "Titanium Man");
-            assert_eq!(lives(t), (20, 18), "a Villain");
+            assert_eq!(lives(t), (20, 17), "an artifact Villain: once");
         }),
         // "Blood Chalice — Whenever another creature you control dies, this creature
         // deals 1 damage to any target."
         ("Sanguinary Priest", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
             assert_eq!(lives(t), (20, 20), "an opponent's creature");
@@ -349,6 +418,10 @@ fn damage_on_entering_casting_and_events() {
             t.answer_targets(P0, &[pl(P1)]);
             kill(t, b);
             assert_eq!(lives(t), (21, 19), "1 damage, and lifelink");
+            t.answer_targets(P0, &[pl(P1)]);
+            kill(t, c);
+            t.clear_answers();
+            assert_eq!(lives(t), (21, 19), "another: not itself");
         }),
         // "Whenever you cast a multicolored spell, this enchantment deals X damage to any
         // target, where X is the number of colors that spell is."
@@ -362,6 +435,8 @@ fn damage_on_entering_casting_and_events() {
             t.cast(P0, h).go();
             t.resolve_all();
             assert_eq!(lives(t), (23, 12), "2 from the Cannons, 3 from the Helix");
+            p1_casts(t, "Lightning Helix", &[pl(P0)]);
+            assert_eq!(lives(t), (20, 15), "an opponent's spell: the Helix only");
         }),
         // "Whenever a creature is dealt damage, this enchantment deals that much damage to
         // that creature's controller."
@@ -399,12 +474,18 @@ fn damage_on_entering_casting_and_events() {
             t.answer_yes(P1, true);
             p1_casts(t, "Grizzly Bears", &[]);
             assert_eq!(lives(t), (20, 18), "can't pay: no mana left");
+            t.clear_answers();
             p1_casts(t, "Lightning Bolt", &[pl(P0)]);
             assert_eq!(lives(t), (17, 18), "not a creature spell");
             t.lands(P1, "Wastes", 2);
             t.answer_yes(P1, true);
             p1_casts(t, "Grizzly Bears", &[]);
             assert_eq!(lives(t), (17, 18), "paid {{2}}");
+            t.lands(P1, "Wastes", 2);
+            t.answer_yes(P1, false);
+            p1_casts(t, "Grizzly Bears", &[]);
+            assert_eq!(lives(t), (17, 16), "able to pay, declined");
+            assert_eq!(untapped(t, P1, "Wastes"), 2, "it could have paid {{2}}");
         }),
         // "Whenever you discard one or more cards, Spider-Man deals that much damage to
         // any target."
@@ -414,6 +495,10 @@ fn damage_on_entering_casting_and_events() {
             t.g.discard(P1, theirs, None);
             t.resolve_all();
             assert_eq!(lives(t), (20, 20), "an opponent discarded");
+            assert!(
+                target_choices(t, P0).is_empty(),
+                "an opponent discarded: no trigger"
+            );
             let a = t.hand(P0, "Grizzly Bears");
             let b = t.hand(P0, "Grizzly Bears");
             t.answer_targets(P0, &[pl(P1)]);
@@ -428,8 +513,13 @@ fn damage_on_entering_casting_and_events() {
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(lives(t), (20, 20), "mana value 2");
             t.answer_targets(P0, &[pl(P1)]);
-            cast_resolve(t, P0, "Craw Wurm", &[]);
-            assert_eq!(lives(t), (20, 15));
+            cast_resolve(t, P0, "Spined Wurm", &[]);
+            assert_eq!(lives(t), (20, 15), "mana value 5");
+            cast_resolve(t, P0, "Overwhelming Forces", &[pl(P1)]);
+            assert_eq!(lives(t), (20, 15), "a noncreature spell");
+            p1_casts(t, "Spined Wurm", &[]);
+            assert_eq!(lives(t), (20, 15), "an opponent's spell");
+            assert_eq!(target_choices(t, P0).len(), 2, "no other trigger");
         }),
         // "When this creature enters, it deals 5 damage to target opponent unless that
         // player sacrifices a creature of their choice."
@@ -437,14 +527,24 @@ fn damage_on_entering_casting_and_events() {
             t.answer_targets(P0, &[pl(P1)]);
             etb(t, P0, n);
             assert_eq!(lives(t), (20, 15), "no creature to sacrifice");
+            assert!(!target_choices(t, P0)[0].contains(&pl(P0)), "an opponent");
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P1, "Grizzly Bears");
+            let r = t2.battlefield(P1, "Sol Ring");
             t2.answer_targets(P0, &[pl(P1)]);
             t2.answer_yes(P1, true);
             t2.answer_choose(P1, &[obj(b)]);
             etb(&mut t2, P0, n);
+            assert!(!last_offered(&t2).contains(&obj(r)), "a creature");
             assert!(!t2.on_battlefield(b));
             assert_eq!(lives(&t2), (20, 20), "sacrificed instead");
+            let mut t3 = TestGame::new(2);
+            let b = t3.battlefield(P1, "Grizzly Bears");
+            t3.answer_targets(P0, &[pl(P1)]);
+            t3.answer_yes(P1, false);
+            etb(&mut t3, P0, n);
+            assert!(t3.on_battlefield(b), "declined to sacrifice");
+            assert_eq!(lives(&t3), (20, 15));
         }),
         // "When this Aura enters, it deals 1 damage to enchanted creature. Enchanted
         // creature gets +3/+0 and has trample."
@@ -464,19 +564,36 @@ fn damage_on_entering_casting_and_events() {
             t.g.tap(other);
             t.resolve_all();
             assert_eq!(lives(t), (20, 20), "not the enchanted creature");
+            t.g.tap(b);
+            t.resolve_all();
+            assert_eq!(lives(t), (20, 17), "can't pay: no mana");
+            t.g.untap(b);
+            t.lands(P1, "Wastes", 3);
+            t.answer_yes(P1, true);
+            t.g.tap(b);
+            t.resolve_all();
+            assert_eq!(lives(t), (20, 17), "paid {{3}}");
+            assert_eq!(untapped(t, P1, "Wastes"), 0);
+            t.g.untap(b);
+            t.lands(P1, "Wastes", 3);
             t.answer_yes(P1, false);
             t.g.tap(b);
             t.resolve_all();
-            assert_eq!(lives(t), (20, 17));
+            assert_eq!(lives(t), (20, 14), "able to pay, declined");
+            assert_eq!(untapped(t, P1, "Wastes"), 3);
         }),
         // "Whenever an opponent draws a card, if you control a red permanent, you may have
         // this creature deal 1 damage to that player."
         ("Kederekt Parasite", |t, n| {
             ruling!("Kederekt Parasite", "the ability won't trigger at all unless you control a permanent of the specified color");
             t.battlefield(P0, n);
+            t.battlefield(P1, "Swab Goblin");
             t.g.draw_cards(P1, 1);
             t.resolve_all();
-            assert!(!yes_no_asked(t), "no red permanent");
+            assert!(
+                !yes_no_asked(t),
+                "no red permanent you control (only the opponent's)"
+            );
             t.battlefield(P0, "Swab Goblin");
             t.g.draw_cards(P0, 1);
             t.resolve_all();
@@ -523,6 +640,14 @@ fn damage_in_combat() {
             let other = t.battlefield(P1, "Grizzly Bears");
             p1_attacks(t, &[w, other]);
             assert_eq!(lives(t), (12, 14), "6 back, not the unenchanted Bears' 2");
+            // Damage to a creature, not to you: no trigger.
+            next_turn(t);
+            t.advance_to(P1, Step::PrecombatMain);
+            let bl = t.battlefield(P0, "Ancient Brontodon");
+            t.attack(&[(w, pl(P0))], &[(bl, w)]);
+            t.resolve_all();
+            assert_eq!(damage(t, bl), 6);
+            assert_eq!(lives(t), (12, 14), "dealt damage to a creature");
         }),
         // "Whenever this creature becomes blocked, it deals 2 damage to each attacking
         // creature and each blocking creature."
@@ -571,6 +696,13 @@ fn damage_in_combat() {
             t2.answer_yes(P1, true);
             blocked(&mut t2, c, w);
             assert_eq!(lives(&t2), (20, 20), "paid {{2}}");
+            let mut t4 = TestGame::new(2);
+            let c = t4.battlefield(P0, n);
+            let w = t4.battlefield(P1, "Craw Wurm");
+            t4.lands(P1, "Wastes", 2);
+            t4.answer_yes(P1, false);
+            blocked(&mut t4, c, w);
+            assert_eq!(lives(&t4), (20, 18), "able to pay, declined");
             let mut t3 = TestGame::new(2);
             let c = t3.battlefield(P0, n);
             attack_p1(&mut t3, &[c]);
@@ -597,11 +729,11 @@ fn damage_in_combat() {
         ("Extra Arms", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
-            let e = t.battlefield(P1, "Grizzly Bears");
+            let e = t.battlefield(P1, "Hill Giant");
             let other = t.battlefield(P0, "Grizzly Bears");
             t.answer_targets(P0, &[obj(e)]);
             attack_p1(t, &[b, other]);
-            assert!(!t.on_battlefield(e));
+            assert_eq!(damage(t, e), 2);
             assert_eq!(lives(t), (20, 16), "one trigger: the enchanted creature");
         }),
         // "Whenever a creature you control becomes blocked, this enchantment deals 1
@@ -618,6 +750,16 @@ fn damage_in_combat() {
             t2.answer_targets(P0, &[pl(P1)]);
             blocked(&mut t2, b, w);
             assert_eq!(lives(&t2), (20, 19));
+            // An opponent's creature becoming blocked: no trigger.
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            let bl = t3.battlefield(P0, "Craw Wurm");
+            t3.set_step(P1, Step::PrecombatMain);
+            let a = t3.battlefield(P1, "Grizzly Bears");
+            t3.attack(&[(a, pl(P0))], &[(bl, a)]);
+            t3.resolve_all();
+            assert!(target_choices(&t3, P0).is_empty(), "a creature you control");
+            assert_eq!(lives(&t3), (20, 20));
         }),
         // "Battalion — Whenever this creature and at least two other creatures attack,
         // this creature deals 1 damage to any target."
@@ -635,6 +777,14 @@ fn damage_in_combat() {
             t2.answer_targets(P0, &[pl(P1)]);
             attack_p1(&mut t2, &[c, a, b]);
             assert_eq!(lives(&t2), (20, 14));
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            let a = t3.battlefield(P0, "Grizzly Bears");
+            let b = t3.battlefield(P0, "Grizzly Bears");
+            let d = t3.battlefield(P0, "Grizzly Bears");
+            attack_p1(&mut t3, &[a, b, d]);
+            assert!(target_choices(&t3, P0).is_empty(), "it didn't attack");
+            assert_eq!(lives(&t3), (20, 14));
         }),
         // "Whenever Titanium Man attacks, choose one — • Titanium Man gains flying until
         // end of turn. • Titanium Man deals 1 damage to any target."
@@ -662,6 +812,13 @@ fn damage_in_combat() {
             t.hand(P1, "Grizzly Bears");
             attack_p1(t, &[c]);
             assert_eq!(t.hand_size(P1), 1);
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.hand(P1, "Grizzly Bears");
+            let bl = t2.battlefield(P1, "Ancient Brontodon");
+            blocked(&mut t2, c, bl);
+            assert_eq!(damage(&t2, bl), 3);
+            assert_eq!(t2.hand_size(P1), 1, "damage to a creature");
         }),
         // "Whenever this creature becomes blocked, you may have it deal 1 damage to any
         // target."
@@ -711,12 +868,12 @@ fn damage_in_combat() {
         // "Whenever enchanted creature deals damage, this Aura deals that much damage to
         // that creature."
         ("Guilty Conscience", |t, n| {
-            let w = t.battlefield(P1, "Craw Wurm");
+            let w = t.battlefield(P1, "Keepers of the Faith");
             cast_resolve(t, P0, n, &[obj(w)]);
             let other = t.battlefield(P1, "Grizzly Bears");
             p1_attacks(t, &[w, other]);
-            assert_eq!(t.life(P0), 12);
-            assert!(!t.on_battlefield(w), "dealt 6 to itself");
+            assert_eq!(t.life(P0), 16);
+            assert_eq!(damage(t, w), 2, "dealt 2, so 2 to itself");
             assert_eq!(damage(t, other), 0, "not enchanted");
         }),
         // "Whenever this creature deals combat damage to a player, reveal the top card of
@@ -735,11 +892,14 @@ fn damage_in_combat() {
             let c = t.battlefield(P0, n);
             let f = t.battlefield(P0, "Forest");
             let r = t.battlefield(P0, "Sol Ring");
+            let b = t.battlefield(P0, "Grizzly Bears");
             t.g.tap(f);
             t.g.tap(r);
+            t.g.tap(b);
             t.answer_targets(P0, &[obj(f)]);
             attack_p1(t, &[c]);
             assert!(!offered(t).contains(&obj(r)), "a creature or land");
+            assert!(offered(t).contains(&obj(b)), "a creature");
             assert!(!tapped(t, f));
         }),
         // "Whenever this creature deals combat damage to a player, you gain 1 life and draw
@@ -785,9 +945,12 @@ fn damage_in_combat() {
         ("Zephyr Winder", |t, n| {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Sol Ring");
             t.g.tap(b);
+            t.g.tap(r);
             t.answer_targets(P0, &[obj(b)]);
             attack_p1(t, &[c]);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(!tapped(t, b));
         }),
         // "Whenever Black Widow deals combat damage to an opponent, you and that player
@@ -796,6 +959,16 @@ fn damage_in_combat() {
             let c = t.battlefield(P0, n);
             attack_p1(t, &[c]);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (2, 2));
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let bl = t2.battlefield(P1, "Ancient Brontodon");
+            blocked(&mut t2, c, bl);
+            assert_eq!(damage(&t2, bl), 3);
+            assert_eq!(
+                (t2.hand_size(P0), t2.hand_size(P1)),
+                (0, 0),
+                "damage to a creature"
+            );
         }),
         // "Whenever a Goblin deals combat damage to a player, that player discards a card."
         ("Cabal Slaver", |t, n| {

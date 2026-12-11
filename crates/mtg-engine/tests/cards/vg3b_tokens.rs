@@ -121,10 +121,21 @@ fn tokens_on_entering() {
                 &[Green],
                 CardType::Creature,
             );
+            let first = ts[0];
             for x in ts {
                 assert!(t.obj_now(x).chars.has_subtype("Phyrexian"));
                 assert!(kw(t, x, K::Toxic));
             }
+            // Toxic 1: a Beast's combat damage gives the player one poison counter.
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            attack_p1(t, &[first]);
+            assert_eq!(t.life(P1), 17);
+            assert_eq!(
+                t.g.player(P1).counters.get("poison").copied(),
+                Some(1),
+                "toxic 1"
+            );
         }),
         // "When this creature enters, create a 1/1 black and green Pest creature token
         // with 'When this token dies, you gain 1 life.'"
@@ -169,8 +180,9 @@ fn tokens_on_entering() {
             assert_eq!((s.len(), c.len()), (1, 1));
             assert_eq!(t.pt(s[0]), (1, 1));
             assert_eq!(t.pt(c[0]), (0, 3));
-            assert!(t.obj_now(s[0]).chars.colors.contains(Green));
-            assert!(t.obj_now(c[0]).chars.colors.contains(Blue));
+            let colors = |x: ObjectId| t.obj_now(x).chars.colors.iter().collect::<Vec<_>>();
+            assert_eq!(colors(s[0]), vec![Green], "a green Squirrel");
+            assert_eq!(colors(c[0]), vec![Blue], "a blue Crab");
         }),
         // "When this enchantment enters, create two 1/1 white Human Soldier creature
         // tokens and you gain 2 life."
@@ -273,8 +285,9 @@ fn tokens_on_entering() {
         // with vigilance equal to the number of opponents you attacked this turn."
         ("Militant Angel", |t, n| {
             *t = TestGame::new(3);
+            let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
-            attack_p1(t, &[b]);
+            attack_p1(t, &[a, b]);
             etb(t, P0, n);
             let ts = assert_tokens(
                 t,
@@ -285,10 +298,33 @@ fn tokens_on_entering() {
                 &[White],
                 CardType::Creature,
             );
-            assert!(kw(t, ts[0], K::Vigilance));
+            assert!(
+                kw(t, ts[0], K::Vigilance),
+                "two attackers, one opponent: one"
+            );
+            // A later turn in which you didn't attack: none.
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            etb(t, P0, n);
+            assert_eq!(ntok(t, P0), 1, "attacked in an earlier turn");
             let mut t2 = TestGame::new(3);
+            let a = t2.battlefield(P0, "Grizzly Bears");
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.attack(&[(a, pl(P1)), (b, pl(PlayerId(2)))], &[]);
+            t2.resolve_all();
             etb(&mut t2, P0, n);
-            assert_eq!(ntok(&t2, P0), 0, "no opponent attacked");
+            assert_eq!(ntok(&t2, P0), 2, "two opponents attacked");
+            let mut t3 = TestGame::new(3);
+            etb(&mut t3, P0, n);
+            assert_eq!(ntok(&t3, P0), 0, "no opponent attacked");
+            let mut t4 = TestGame::new(2);
+            t4.set_step(P1, Step::PrecombatMain);
+            let x = t4.battlefield(P1, "Grizzly Bears");
+            t4.attack(&[(x, pl(P0))], &[]);
+            t4.resolve_all();
+            assert_eq!(t4.life(P0), 18);
+            etb(&mut t4, P0, n);
+            assert_eq!(ntok(&t4, P0), 0, "an opponent attacked you");
         }),
     ]);
 }
@@ -373,6 +409,15 @@ fn tokens_on_entering_modal() {
             mode(&mut t2, 1);
             etb(&mut t2, P0, n);
             assert_eq!((t2.hand_size(P0), t2.life(P0), ntok(&t2, P0)), (1, 19, 0));
+            let mut t3 = TestGame::new(2);
+            let g1 = t3.graveyard(P1, "Grizzly Bears");
+            let g0 = t3.graveyard(P0, "Grizzly Bears");
+            mode(&mut t3, 2);
+            t3.answer_targets(P0, &[pl(P1)]);
+            etb(&mut t3, P0, n);
+            assert_eq!(t3.zone(g1), Zone::Exile, "target player's graveyard");
+            assert_eq!(t3.zone(g0), Zone::Graveyard(P0), "only that player's");
+            assert_eq!((t3.hand_size(P0), t3.life(P0), ntok(&t3, P0)), (0, 20, 0));
         }),
         // "When this creature enters, choose one — • You get {E}{E}{E}. • Put a +1/+1
         // counter on target creature. • Create a 1/1 colorless Servo artifact creature
@@ -384,11 +429,20 @@ fn tokens_on_entering_modal() {
             assert!(t.obj_now(ts[0]).is(CardType::Creature));
             let mut t2 = TestGame::new(2);
             let b = t2.battlefield(P1, "Grizzly Bears");
+            let r = t2.battlefield(P1, "Sol Ring");
             mode(&mut t2, 1);
             t2.answer_targets(P0, &[obj(b)]);
             etb(&mut t2, P0, n);
+            let offered = target_choices(&t2, P0).pop().expect("a target choice");
+            assert!(!offered.contains(&obj(r)), "a creature");
             assert_eq!(t2.counters(b, "+1/+1"), 1);
             assert_eq!(ntok(&t2, P0), 0);
+            let mut t3 = TestGame::new(2);
+            mode(&mut t3, 0);
+            etb(&mut t3, P0, n);
+            let energy = t3.g.player(P0).counters.get("energy").copied();
+            assert_eq!(energy, Some(3), "{{E}}{{E}}{{E}}");
+            assert_eq!(ntok(&t3, P0), 0);
         }),
         // "When this creature enters, choose one — • Create a 1/1 black Rat creature token
         // with 'This token can't block.' • ... • Creatures you control gain menace until
@@ -408,6 +462,32 @@ fn tokens_on_entering_modal() {
             assert_eq!(ntok(&t2, P0), 0);
             next_turn(&mut t2);
             assert!(!kw(&t2, b, K::Menace), "until end of turn");
+            // "You may sacrifice another creature. If you do, scry 2, then draw a card."
+            let mut t3 = TestGame::new(2);
+            let b = t3.battlefield(P0, "Grizzly Bears");
+            t3.battlefield(P0, "Sol Ring");
+            mode(&mut t3, 1);
+            t3.answer_yes(P0, true);
+            t3.answer_choose(P0, &[obj(b)]);
+            let c = etb(&mut t3, P0, n);
+            let o = last_offered(&t3);
+            assert!(!o.contains(&obj(c)), "another creature");
+            assert_eq!(o, vec![obj(b)], "a creature");
+            assert!(!t3.on_battlefield(b), "sacrificed");
+            assert_eq!(scries(&t3), vec![2]);
+            assert_eq!(
+                (t3.hand_size(P0), ntok(&t3, P0)),
+                (1, 0),
+                "then draw a card"
+            );
+            let mut t4 = TestGame::new(2);
+            let b = t4.battlefield(P0, "Grizzly Bears");
+            mode(&mut t4, 1);
+            t4.answer_yes(P0, false);
+            etb(&mut t4, P0, n);
+            assert!(t4.on_battlefield(b), "declined");
+            assert!(scries(&t4).is_empty());
+            assert_eq!(t4.hand_size(P0), 0, "declined: no draw");
         }),
     ]);
 }
@@ -492,6 +572,7 @@ fn tokens_at_upkeep() {
             p0_upkeep(t);
             let ts = assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
             assert!(t.obj_now(ts[0]).chars.has_subtype("Eldrazi"));
+            sac_for_c(t, ts[0]);
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
             p1_upkeep(&mut t2);
@@ -513,6 +594,7 @@ fn tokens_at_upkeep() {
             p0_upkeep(t);
             let ts = assert_tokens(t, P0, 1, "Scion", Some((1, 1)), &[], CardType::Creature);
             assert!(t.obj_now(ts[0]).chars.has_subtype("Eldrazi"));
+            sac_for_c(t, ts[0]);
         }),
         // "At the beginning of your upkeep, if an opponent controls more lands than you,
         // create a Treasure token."
@@ -729,7 +811,7 @@ fn tokens_on_dying_or_leaving() {
         // "Whenever another non-Spirit creature you control dies, create a 1/1 white
         // Spirit creature token with flying."
         ("Requiem Angel", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
             let s = t.battlefield(P0, "Raging Poltergeist");
@@ -747,11 +829,13 @@ fn tokens_on_dying_or_leaving() {
                 CardType::Creature,
             );
             assert!(kw(t, ts[0], K::Flying));
+            kill(t, c);
+            assert_eq!(ntok(t, P0), 1, "another: not itself");
         }),
         // "Whenever another nontoken creature you control dies, create a 3/1 black and red
         // Graveborn creature token with haste."
         ("Sek'Kuar, Deathkeeper", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             kill(t, theirs);
             assert_eq!(ntok(t, P0), 0, "an opponent's creature");
@@ -769,11 +853,13 @@ fn tokens_on_dying_or_leaving() {
             assert!(kw(t, ts[0], K::Haste));
             kill(t, ts[0]);
             assert_eq!(ntok(t, P0), 0, "a token dying doesn't trigger it");
+            kill(t, c);
+            assert_eq!(ntok(t, P0), 0, "another: not itself");
         }),
         // "Whenever another nontoken creature dies, you may create a 1/1 black Rat
         // creature token. Rats you control have deathtouch."
         ("Ogre Slumlord", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_yes(P0, true);
             kill(t, theirs);
@@ -786,12 +872,18 @@ fn tokens_on_dying_or_leaving() {
                 "Ogre Slumlord",
                 "All Rats you control have deathtouch while Ogre Slumlord is on the battlefield"
             );
-            let other = t.battlefield(P1, "Grizzly Bears");
-            assert!(!kw(t, other, K::Deathtouch));
+            let rat = t.battlefield(P0, "Muck Rats");
+            let their_rat = t.battlefield(P1, "Muck Rats");
+            assert!(kw(t, rat, K::Deathtouch), "a nontoken Rat you control");
+            assert!(!kw(t, their_rat, K::Deathtouch), "Rats you control");
             t.answer_yes(P0, true);
             kill(t, ts[0]);
             t.clear_answers();
             assert_eq!(ntok(t, P0), 0, "a token dying doesn't trigger it");
+            t.answer_yes(P0, true);
+            kill(t, c);
+            t.clear_answers();
+            assert_eq!(ntok(t, P0), 0, "another: not itself");
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
             let b = t2.battlefield(P0, "Grizzly Bears");
@@ -856,7 +948,8 @@ fn tokens_on_dying_or_leaving() {
         ("Chittering Dispatcher", |t, n| {
             let c = t.battlefield(P0, n);
             bounce(t, c);
-            assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            sac_for_c(t, ts[0]);
         }),
         // "When this creature leaves the battlefield, create a Mutagen token."
         ("Zoo Escapees", |t, n| {
@@ -958,6 +1051,13 @@ fn tokens_on_other_events() {
             assert_eq!(ntok(t, P0), 1, "an opponent's enchantment; a creature");
             etb(t, P0, "Glorious Anthem");
             assert_eq!(ntok(t, P0), 2);
+            cast_resolve(t, P0, "Glimmerburst", &[]);
+            assert_eq!(
+                tokens(t, P0, "Glimmer").len(),
+                1,
+                "an enchantment token entered"
+            );
+            assert_eq!(tokens(t, P0, "Soldier").len(), 2, "nontoken");
         }),
         // "Whenever another nontoken Bird you control enters, create a 1/1 blue Fish
         // creature token."
@@ -969,6 +1069,9 @@ fn tokens_on_other_events() {
             assert_eq!(ntok(t, P0), 0, "an opponent's Bird; not a Bird");
             etb(t, P0, "Birds of Paradise");
             assert_tokens(t, P0, 1, "Fish", Some((1, 1)), &[Blue], CardType::Creature);
+            cast_resolve(t, P0, "Rise of Eagles", &[]);
+            assert_eq!(tokens(t, P0, "Bird").len(), 2, "two Bird tokens entered");
+            assert_eq!(tokens(t, P0, "Fish").len(), 1, "nontoken");
         }),
         // "Whenever another nontoken Elf enters, you may create a 1/1 green Insect
         // creature token."
@@ -998,6 +1101,11 @@ fn tokens_on_other_events() {
             t2.answer_yes(P0, false);
             etb(&mut t2, P0, "Llanowar Elves");
             assert_eq!(ntok(&t2, P0), 0, "declined");
+            let mut t3 = TestGame::new(2);
+            t3.answer_yes(P0, true);
+            etb(&mut t3, P0, n);
+            assert!(!yes_no_asked(&t3), "another: not itself (an Elf)");
+            assert_eq!(ntok(&t3, P0), 0);
         }),
         // "Enrage — Whenever this creature is dealt damage, create a 3/3 green Dinosaur
         // creature token with trample."
@@ -1034,6 +1142,14 @@ fn tokens_on_other_events() {
             t.g.draw_cards(P1, 2);
             t.resolve_all();
             assert_eq!(ntok(t, P0) + ntok(t, P1), 1, "an opponent's draws");
+            // Each turn: the count starts again in the next turn.
+            next_turn(t);
+            t.g.draw_cards(P0, 1);
+            t.resolve_all();
+            assert_eq!(ntok(t, P0), 1, "the next turn's first card");
+            t.g.draw_cards(P0, 1);
+            t.resolve_all();
+            assert_eq!(ntok(t, P0), 2, "the next turn's second card");
         }),
         // "Whenever you draw your second card each turn, create a 0/1 colorless Eldrazi
         // Spawn creature token."
@@ -1044,10 +1160,15 @@ fn tokens_on_other_events() {
             assert_eq!(ntok(t, P0), 0, "the first card");
             t.g.draw_cards(P0, 2);
             t.resolve_all();
-            assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
+            let ts = assert_tokens(t, P0, 1, "Spawn", Some((0, 1)), &[], CardType::Creature);
             t.g.draw_cards(P1, 2);
             t.resolve_all();
             assert_eq!(ntok(t, P0) + ntok(t, P1), 1, "an opponent's draws");
+            sac_for_c(t, ts[0]);
+            next_turn(t);
+            t.g.draw_cards(P0, 2);
+            t.resolve_all();
+            assert_eq!(ntok(t, P0), 1, "the next turn's second card");
         }),
         // "Whenever you discard one or more cards, create a tapped 2/2 black Zombie
         // creature token. This ability triggers only once each turn."
@@ -1201,6 +1322,15 @@ fn tokens_in_combat() {
             attack_p1(t, &[c, b]);
             let ts = assert_tokens(t, P0, 1, "Dragon", Some((6, 6)), &[Red], CardType::Creature);
             assert!(kw(t, ts[0], K::Flying));
+            t.set_step(P1, Step::PrecombatMain);
+            let d = t.battlefield(P1, "Shivan Dragon");
+            t.attack(&[(d, pl(P0))], &[]);
+            t.resolve_all();
+            assert_eq!(
+                ntok(t, P0) + ntok(t, P1),
+                1,
+                "an opponent's Dragon attacked"
+            );
         }),
         // "Raid — At the beginning of your end step, if you attacked this turn, create a
         // Food token."
@@ -1210,6 +1340,9 @@ fn tokens_in_combat() {
             attack_p1(t, &[b]);
             p0_end(t);
             assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
+            next_turn(t);
+            p0_end(t);
+            assert_eq!(ntok(t, P0), 1, "attacked in an earlier turn");
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
             p0_end(&mut t2);

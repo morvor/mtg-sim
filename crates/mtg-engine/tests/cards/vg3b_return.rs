@@ -112,9 +112,11 @@ fn return_on_entering() {
             let a = t.battlefield(P1, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
             let c = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             t.answer_targets(P0, &[obj(a), obj(b)]);
             t.answer_yes(P0, true);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "creatures");
             assert!(in_hand_of(t, a, P1) && in_hand_of(t, b, P0) && t.on_battlefield(c));
             let mut t2 = TestGame::new(2);
             let a = t2.battlefield(P1, "Grizzly Bears");
@@ -135,6 +137,8 @@ fn return_on_entering() {
             );
             let mut t2 = TestGame::new(2);
             regrowth(&mut t2, n, "Divination", &[], false);
+            let mut t3 = TestGame::new(2);
+            regrowth(&mut t3, n, "Lightning Bolt", &["Sol Ring"], false);
         }),
         // "When this creature enters, you may return target instant card from your
         // graveyard to your hand."
@@ -166,10 +170,12 @@ fn return_on_entering() {
             let a = t.graveyard(P0, "Forest");
             let b = t.graveyard(P0, "Plains");
             let x = t.graveyard(P0, "Grizzly Bears");
+            let theirs = t.graveyard(P1, "Forest");
             t.answer_targets(P0, &[obj(a), obj(b)]);
             t.answer_yes(P0, true);
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(x)), "land cards");
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert!(in_hand_of(t, a, P0) && in_hand_of(t, b, P0));
             let mut t2 = TestGame::new(2);
             let a = t2.graveyard(P0, "Forest");
@@ -181,7 +187,9 @@ fn return_on_entering() {
         // "When this creature enters, you may return target instant or sorcery card from
         // your graveyard to your hand."
         ("Mnemonic Wall", |t, n| {
-            regrowth(t, n, "Divination", &["Grizzly Bears", "Sol Ring"], true)
+            regrowth(t, n, "Divination", &["Grizzly Bears", "Sol Ring"], true);
+            let mut t2 = TestGame::new(2);
+            regrowth(&mut t2, n, "Lightning Bolt", &["Grizzly Bears"], false);
         }),
         // "When this creature enters, return target artifact card with mana value 1 or less
         // from your graveyard to your hand."
@@ -192,9 +200,12 @@ fn return_on_entering() {
         // owner's hand. If you do, you gain 3 life."
         ("Geothermal Kami", |t, n| {
             let a = t.battlefield(P0, "Glorious Anthem");
+            t.battlefield(P1, "Glorious Anthem");
+            t.battlefield(P0, "Sol Ring");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(a)]);
             etb(t, P0, n);
+            assert_eq!(last_offered(t), vec![obj(a)], "an enchantment you control");
             assert!(in_hand_of(t, a, P0));
             assert_eq!(t.life(P0), 23);
             let mut t2 = TestGame::new(2);
@@ -215,9 +226,11 @@ fn return_on_entering() {
             let a = t.graveyard(P0, "Grizzly Bears");
             let b = t.graveyard(P0, "Hill Giant");
             let f = t.graveyard(P0, "Forest");
+            let theirs = t.graveyard(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(a), obj(b)]);
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(f)));
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert!(in_hand_of(t, a, P0) && in_hand_of(t, b, P0));
         }),
         // "When this creature enters, you may return target enchantment card from your
@@ -282,20 +295,50 @@ fn return_on_entering() {
             etb(t, P0, n);
             assert!(t.on_battlefield(b), "didn't attack");
             let a = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             attack_p1(t, &[a]);
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             etb(t, P0, n);
+            assert!(!offered(t).contains(&obj(r)), "a creature");
             assert!(in_hand_of(t, b, P1));
+            let b = t.battlefield(P1, "Grizzly Bears");
+            t.answer_targets(P0, &[obj(b)]);
+            t.answer_yes(P0, false);
+            etb(t, P0, n);
+            assert!(yes_no_asked(t));
+            assert!(t.on_battlefield(b), "declined");
+            next_turn(t);
+            t.advance_to(P0, Step::PrecombatMain);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let asked = t.asked().len();
+            t.answer_targets(P0, &[obj(b)]);
+            t.answer_yes(P0, true);
+            etb(t, P0, n);
+            assert_eq!(t.asked().len(), asked, "attacked in an earlier turn");
+            assert!(t.on_battlefield(b));
+            let mut t2 = TestGame::new(2);
+            t2.set_step(P1, Step::PrecombatMain);
+            let x = t2.battlefield(P1, "Grizzly Bears");
+            t2.attack(&[(x, pl(P0))], &[]);
+            t2.resolve_all();
+            assert_eq!(t2.life(P0), 18);
+            t2.answer_targets(P0, &[obj(x)]);
+            t2.answer_yes(P0, true);
+            etb(&mut t2, P0, n);
+            assert!(target_choices(&t2, P0).is_empty(), "an opponent attacked");
+            assert!(t2.on_battlefield(x));
         }),
         // "When this creature enters or dies, return up to one target Aura or Equipment
         // card from your graveyard to your hand."
         ("Super Mutant Scavenger", |t, n| {
             let a = t.graveyard(P0, "Bonesplitter");
             let x = t.graveyard(P0, "Sol Ring");
+            let theirs = t.graveyard(P1, "Bonesplitter");
             t.answer_targets(P0, &[obj(a)]);
             let c = etb(t, P0, n);
             assert!(!offered(t).contains(&obj(x)));
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert!(in_hand_of(t, a, P0));
             let p = t.graveyard(P0, "Pacifism");
             t.answer_targets(P0, &[obj(p)]);
@@ -331,7 +374,7 @@ fn return_on_entering() {
             regrowth(
                 t,
                 n,
-                "Grizzly Bears",
+                "Keepers of the Faith",
                 &["Hill Giant", "Lightning Bolt"],
                 false,
             );
@@ -351,9 +394,11 @@ fn return_on_entering() {
         ("Tazeem Raptor", |t, n| {
             let f = t.battlefield(P0, "Forest");
             t.battlefield(P1, "Forest");
+            t.battlefield(P0, "Sol Ring");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(f)]);
             etb(t, P0, n);
+            assert_eq!(last_offered(t), vec![obj(f)], "a land you control");
             assert!(in_hand_of(t, f, P0));
             let mut t2 = TestGame::new(2);
             let f = t2.battlefield(P0, "Forest");
@@ -379,9 +424,15 @@ fn return_on_entering() {
         ("Enslaved Horror", |t, n| {
             let g = t.graveyard(P1, "Grizzly Bears");
             let mine = t.graveyard(P0, "Grizzly Bears");
+            t.graveyard(P1, "Forest");
             t.answer_yes(P1, true);
             t.answer_choose(P1, &[obj(g)]);
             etb(t, P0, n);
+            assert_eq!(
+                last_offered(t),
+                vec![obj(g)],
+                "a creature card from their graveyard"
+            );
             assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
             assert_eq!(
                 t.obj_now(t.named_on_battlefield("Grizzly Bears")[0])
@@ -389,6 +440,12 @@ fn return_on_entering() {
                 P1
             );
             assert_eq!(t.zone(mine), Zone::Graveyard(P0), "each other player");
+            let mut t2 = TestGame::new(2);
+            let g = t2.graveyard(P1, "Grizzly Bears");
+            t2.answer_yes(P1, false);
+            etb(&mut t2, P0, n);
+            assert!(yes_no_asked(&t2));
+            assert_eq!(t2.zone(g), Zone::Graveyard(P1), "declined");
         }),
         // "When Renet enters, return each other nonland permanent that entered this turn to
         // its owner's hand."
@@ -427,11 +484,25 @@ fn return_unless_lands() {
         ("Bull Elephant", |t, n| {
             let a = t.battlefield(P0, "Forest");
             let b = t.battlefield(P0, "Forest");
+            let p = t.battlefield(P0, "Plains");
+            let theirs = t.battlefield(P1, "Forest");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(a), obj(b)]);
             let c = etb(t, P0, n);
+            let o = last_offered(t);
+            assert!(
+                !o.contains(&obj(p)) && !o.contains(&obj(theirs)),
+                "Forests you control"
+            );
             assert!(t.on_battlefield(c));
             assert!(in_hand_of(t, a, P0) && in_hand_of(t, b, P0));
+            let mut t3 = TestGame::new(2);
+            let a = t3.battlefield(P0, "Forest");
+            let b = t3.battlefield(P0, "Forest");
+            t3.answer_yes(P0, false);
+            let c = etb(&mut t3, P0, n);
+            assert_eq!(t3.zone(c), Zone::Graveyard(P0), "declined: sacrificed");
+            assert!(t3.on_battlefield(a) && t3.on_battlefield(b));
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, "Forest");
             t2.battlefield(P1, "Forest");
@@ -447,9 +518,16 @@ fn bounce_land(t: &mut TestGame, n: &str, basic: &str) {
     let m = t.battlefield(P0, basic);
     let tm = t.battlefield(P0, basic);
     t.g.tap(tm);
+    t.battlefield(P1, basic);
+    t.battlefield(P0, "Wastes");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(m)]);
     let c = etb(t, P0, n);
+    assert_eq!(
+        last_offered(t),
+        vec![obj(m)],
+        "an untapped {basic} you control"
+    );
     assert!(
         t.on_battlefield(c) && tapped(t, c),
         "enters tapped and stays"
@@ -460,12 +538,20 @@ fn bounce_land(t: &mut TestGame, n: &str, basic: &str) {
     let tm = t2.battlefield(P0, basic);
     t2.g.tap(tm);
     t2.battlefield(P1, basic);
+    t2.battlefield(P0, "Wastes");
+    t2.answer_yes(P0, true);
     let c = etb(&mut t2, P0, n);
     assert_eq!(
         t2.zone(c),
         Zone::Graveyard(P0),
         "no untapped {basic} you control"
     );
+    let mut t3 = TestGame::new(2);
+    let m = t3.battlefield(P0, basic);
+    t3.answer_yes(P0, false);
+    let c = etb(&mut t3, P0, n);
+    assert_eq!(t3.zone(c), Zone::Graveyard(P0), "declined: sacrificed");
+    assert!(t3.on_battlefield(m));
 }
 
 #[test]
@@ -491,8 +577,10 @@ fn return_at_upkeep_end_step_and_events() {
             let c = t.battlefield(P0, n);
             let f = t.battlefield(P0, "Mountain");
             t.battlefield(P1, "Mountain");
+            t.battlefield(P0, "Sol Ring");
             t.answer_choose(P0, &[obj(f)]);
             attack_p1(t, &[c]);
+            assert_eq!(last_offered(t), vec![obj(f)], "a land you control");
             assert!(in_hand_of(t, f, P0));
         }),
         // "At the beginning of your upkeep, return enchanted creature and all Auras
@@ -518,6 +606,8 @@ fn return_at_upkeep_end_step_and_events() {
             assert!(t.on_battlefield(c), "six permanents");
             t.battlefield(P0, "Wastes");
             next_turn(t);
+            t.resolve_all();
+            assert!(t.on_battlefield(c), "an opponent's upkeep");
             p0_upkeep(t);
             assert!(in_hand_of(t, c, P0));
         }),
@@ -527,10 +617,12 @@ fn return_at_upkeep_end_step_and_events() {
             t.battlefield(P0, n);
             let g = t.graveyard(P0, "Craw Wurm");
             let f = t.graveyard(P0, "Forest");
+            let theirs = t.graveyard(P1, "Craw Wurm");
             t.answer_targets(P0, &[obj(g)]);
             t.answer_yes(P0, true);
             p0_upkeep(t);
             assert!(!offered(t).contains(&obj(f)));
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert_eq!(t.zone(g), Zone::Battlefield);
             let mut t2 = TestGame::new(2);
             t2.battlefield(P0, n);
@@ -546,10 +638,16 @@ fn return_at_upkeep_end_step_and_events() {
             let c = t.battlefield(P0, n);
             let a = t.battlefield(P0, "Glorious Anthem");
             let theirs = t.battlefield(P1, "Glorious Anthem");
+            let r = t.battlefield(P0, "Sol Ring");
             t.answer_targets(P0, &[obj(a)]);
             p0_upkeep(t);
             assert!(!offered(t).contains(&obj(c)) && !offered(t).contains(&obj(theirs)));
+            assert!(!offered(t).contains(&obj(r)), "an enchantment");
             assert!(in_hand_of(t, a, P0));
+            let a2 = t.battlefield(P0, "Glorious Anthem");
+            p1_upkeep(t);
+            assert_eq!(target_choices(t, P0).len(), 1, "an opponent's upkeep");
+            assert!(t.on_battlefield(a2));
         }),
         // "At the beginning of your end step, if this creature didn't enter the battlefield
         // this turn, return it to its owner's hand."
@@ -557,7 +655,9 @@ fn return_at_upkeep_end_step_and_events() {
             let c = etb(t, P0, n);
             p0_end(t);
             assert!(t.on_battlefield(c), "entered this turn");
-            next_turn(t);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(t.on_battlefield(c), "an opponent's end step");
             p0_end(t);
             assert!(in_hand_of(t, c, P0));
         }),
@@ -567,9 +667,11 @@ fn return_at_upkeep_end_step_and_events() {
             t.battlefield(P0, n);
             let f = t.graveyard(P0, "Forest");
             let b = t.graveyard(P0, "Grizzly Bears");
+            let theirs = t.graveyard(P1, "Forest");
             t.answer_targets(P0, &[obj(f)]);
             p0_upkeep(t);
             assert!(!offered(t).contains(&obj(b)));
+            assert!(!offered(t).contains(&obj(theirs)), "your graveyard");
             assert_eq!(t.zone(f), Zone::Battlefield);
             assert!(tapped(t, f));
         }),
@@ -582,11 +684,18 @@ fn return_at_upkeep_end_step_and_events() {
             cast_resolve(t, P0, "Ethereal Haze", &[]);
             assert!(!yes_no_asked(t), "your own turn");
             t.set_step(P1, Step::PrecombatMain);
+            cast_resolve(t, P1, "Ethereal Haze", &[]);
+            assert!(!yes_no_asked(t), "an opponent's spell");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Ethereal Haze", &[]);
             assert!(!offered(t).contains(&obj(theirs)), "you control");
             assert!(in_hand_of(t, b, P0));
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.answer_targets(P0, &[obj(b)]);
+            t.answer_yes(P0, false);
+            cast_resolve(t, P0, "Ethereal Haze", &[]);
+            assert!(t.on_battlefield(b), "declined");
         }),
         // "Whenever a player cycles a card, return this creature to its owner's hand."
         ("Fleeting Aven", |t, n| {
@@ -615,17 +724,32 @@ fn return_at_upkeep_end_step_and_events() {
         ("Triton Cavalry", |t, n| {
             let c = t.battlefield(P0, n);
             let a = t.battlefield(P1, "Glorious Anthem");
+            let r = t.battlefield(P1, "Sol Ring");
             let gg = pay(t, P0, "Giant Growth");
             t.answer_targets(P0, &[obj(c)]);
             t.answer_targets(P0, &[obj(a)]);
             t.answer_yes(P0, true);
             t.cast(P0, gg).go();
             t.resolve_all();
+            assert!(!offered(t).contains(&obj(r)), "an enchantment");
             assert!(in_hand_of(t, a, P1));
             let b = t.battlefield(P0, "Grizzly Bears");
             let a2 = t.battlefield(P1, "Glorious Anthem");
             cast_resolve(t, P0, "Giant Growth", &[obj(b)]);
             assert!(t.on_battlefield(a2), "targets another creature");
+            t.answer_targets(P0, &[obj(a2)]);
+            t.answer_yes(P0, false);
+            cast_resolve(t, P0, "Giant Growth", &[obj(c)]);
+            assert!(yes_no_asked(t));
+            assert!(t.on_battlefield(a2), "declined");
+            let n_targets = target_choices(t, P0).len();
+            p1_casts(t, "Giant Growth", &[obj(c)]);
+            assert_eq!(
+                target_choices(t, P0).len(),
+                n_targets,
+                "an opponent's spell"
+            );
+            assert!(t.on_battlefield(a2));
         }),
         // "Whenever enchanted creature deals damage to a player, return target creature
         // that player controls to its owner's hand."
@@ -645,10 +769,15 @@ fn return_at_upkeep_end_step_and_events() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
+            let mine = t.battlefield(P0, "Grizzly Bears");
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             attack_p1(t, &[c]);
             assert!(!offered(t).contains(&obj(g)), "toughness 2 or less");
+            assert!(
+                !offered(t).contains(&obj(mine)),
+                "defending player controls"
+            );
             assert!(in_hand_of(t, b, P1));
             let mut t2 = TestGame::new(2);
             let c = t2.battlefield(P0, n);
@@ -710,6 +839,21 @@ fn return_at_upkeep_end_step_and_events() {
             t.answer_yes(P0, false);
             p1_casts(t, "Lightning Bolt", &[obj(b3)]);
             assert!(t.on_battlefield(b3), "declined");
+            let x = t.battlefield(P1, "Grizzly Bears");
+            t.answer_yes(P0, true);
+            p1_casts(t, "Giant Growth", &[obj(x)]);
+            assert!(t.on_battlefield(x), "a permanent an opponent controls");
+            assert_eq!(t.pt(x), (5, 5));
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.answer_yes(P0, true);
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Disenchant", &[obj(c)]);
+            assert_eq!(
+                t2.zone(c),
+                Zone::Graveyard(P0),
+                "another permanent: not itself"
+            );
         }),
         // "Whenever a player casts a creature spell, each player returns all cards with the
         // same name as that spell from their graveyard to the battlefield."
@@ -723,6 +867,9 @@ fn return_at_upkeep_end_step_and_events() {
             assert_eq!(t.zone(b), Zone::Battlefield);
             assert_eq!(t.obj_now(b).controller, P1);
             assert_eq!(t.zone(g), Zone::Graveyard(P0), "another name");
+            let r = t.graveyard(P0, "Sol Ring");
+            cast_resolve(t, P0, "Sol Ring", &[]);
+            assert_eq!(t.zone(r), Zone::Graveyard(P0), "not a creature spell");
         }),
     ]);
 }
