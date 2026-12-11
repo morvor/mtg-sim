@@ -130,7 +130,11 @@ impl Recorder {
             self.canon.answer(g, d, a)
         );
         self.lines.push(line);
-        if self.check_rollbacks {
+        // Only an action chosen at priority starts one: an `Answer::Action` to any other
+        // decision is a malformed answer (`choices::malformed`) the engine replaces with
+        // its default, given in the middle of an action already begun (a target chosen as
+        // an ability is activated), whose game isn't the one a reversal returns to.
+        if self.check_rollbacks && matches!(d, Decision::Priority { .. }) {
             if let Answer::Action(x) = a {
                 if !matches!(x, Action::Pass | Action::Concede) {
                     self.actions_started += 1;

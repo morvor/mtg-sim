@@ -423,3 +423,132 @@ fn the_public_action_calls_refuse_objects_and_players_that_dont_exist() {
     assert_eq!(attempt(P0, bears, 0)[1], Ok(true));
     assert_eq!(attempt(P0, pyromancer, uid)[2], Ok(true));
 }
+
+/// `keyword_impls::perform_special_action` (public; `perform_action` checks its action
+/// first) refuses a special action naming an object the game never had or one that has
+/// left its zone (CR 400.7), or taken by a player not in the game, with the same Illegal
+/// result as `play_land`, `cast_spell` and `activate_ability`, rather than panicking (item
+/// coverage-fuzz-2; ci-2 found it). The other public calls that take a player's action or
+/// set up a player (`take_action`, `pass_priority`, `legal_actions`,
+/// `activatable_abilities`, `designate_commander`, `add_to_sideboard`) do nothing for a
+/// player not in the game. A live object named by a player in the game still acts.
+#[test]
+fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
+    use mtg_engine::decision::SpecialAction;
+    use mtg_engine::keyword_impls::perform_special_action;
+    use mtg_engine::object::CastMethod;
+    use mtg_engine::testing::*;
+    use mtg_engine::turn::Step;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    mtg_engine::cr!("400.7", "116.2h", "702.143a");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Island", 3);
+    let foretold = t.hand(P0, "Saw It Coming");
+    let doomed = t.battlefield(P1, "Grizzly Bears");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.lands(P0, "Mountain", 1);
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    t.g.destroy(doomed, None);
+    t.settle();
+    assert!(!t.g.is_live(bolt) && !t.g.is_live(doomed));
+    t.g.turn.priority = Some(P0);
+    t.g.recompute();
+    let n = t.g.objects.len() as u32;
+    let kinds = |o: ObjectId| {
+        vec![
+            SpecialAction::TurnFaceUp { obj: o },
+            SpecialAction::Suspend { card: o },
+            SpecialAction::Foretell { card: o },
+            SpecialAction::Plot { card: o },
+            SpecialAction::CompanionToHand { card: o },
+            SpecialAction::Static {
+                source: o,
+                ability: 0,
+            },
+            SpecialAction::Other {
+                name: format!("{}0", mtg_engine::rooms::UNLOCK_ACTION),
+                obj: Some(o),
+            },
+        ]
+    };
+    // On a copy of the game: Ok(true) taken, Ok(false) refused, Err a panic.
+    let run = |f: &mut dyn FnMut(&mut mtg_engine::Game) -> bool| {
+        let mut g = t.g.clone();
+        catch_unwind(AssertUnwindSafe(|| f(&mut g))).map_err(|_| ())
+    };
+    let absent = [PlayerId(2), PlayerId(255)];
+    for o in [
+        bolt,
+        doomed,
+        ObjectId(n),
+        ObjectId(n + 1),
+        ObjectId(u32::MAX),
+    ] {
+        for p in [P0, P1, PlayerId(2), PlayerId(255)] {
+            for sa in kinds(o) {
+                let r = run(&mut |g| perform_special_action(g, p, sa.clone()).is_ok());
+                assert_eq!(r, Ok(false), "{sa:?} by {p:?}");
+            }
+        }
+    }
+    for p in absent {
+        for sa in kinds(foretold)
+            .into_iter()
+            .chain([SpecialAction::Offer { id: 0 }, SpecialAction::RollPlanarDie])
+        {
+            let r = run(&mut |g| perform_special_action(g, p, sa.clone()).is_ok());
+            assert_eq!(r, Ok(false), "{sa:?} by {p:?}");
+        }
+        // The other calls: no panic, and nothing done.
+        let before = format!("{:?}", (t.g.turn.priority, t.g.turn.passes));
+        for action in [
+            Action::Pass,
+            Action::Concede,
+            Action::PlayLand { card: foretold },
+            Action::Cast {
+                card: foretold,
+                method: CastMethod::Normal,
+            },
+            Action::Special(SpecialAction::Foretell { card: foretold }),
+        ] {
+            let r = run(&mut |g| {
+                g.take_action(p, action.clone());
+                format!("{:?}", (g.turn.priority, g.turn.passes)) == before
+                    && g.players.iter().all(|pl| !pl.has_lost)
+                    && g.is_live(foretold)
+            });
+            assert_eq!(r, Ok(true), "take_action {action:?} by {p:?}");
+        }
+        let r = run(&mut |g| {
+            g.pass_priority(p);
+            format!("{:?}", (g.turn.priority, g.turn.passes)) == before
+        });
+        assert_eq!(r, Ok(true), "pass_priority by {p:?}");
+        assert_eq!(run(&mut |g| g.legal_actions(p).is_empty()), Ok(true));
+        assert_eq!(
+            run(&mut |g| mtg_engine::keyword_impls::special_actions(g, p).is_empty()),
+            Ok(true)
+        );
+        assert_eq!(
+            run(&mut |g| g.activatable_abilities(p).is_empty()),
+            Ok(true)
+        );
+        assert_eq!(
+            run(&mut |g| !g.designate_commander(p, "Saw It Coming")),
+            Ok(true)
+        );
+        assert_eq!(
+            run(&mut |g| g
+                .add_to_sideboard(p, vec![mtg_engine::card::card("Lightning Bolt")])
+                .is_empty()),
+            Ok(true)
+        );
+    }
+    // A live card foretold by its owner: taken (CR 702.143a: a special action, paying {2}).
+    let r = run(&mut |g| {
+        perform_special_action(g, P0, SpecialAction::Foretell { card: foretold }).is_ok()
+    });
+    assert_eq!(r, Ok(true));
+}

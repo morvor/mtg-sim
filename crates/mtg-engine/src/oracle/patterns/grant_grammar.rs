@@ -747,10 +747,12 @@ fn group_subject_effect(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let (masked, _) = mask_quotes(body)?;
     let (i, plural, singular, vlen) = find_verb(&masked, &EFFECT_VERBS[4..])?;
-    let subject = &body[..i];
-    if subject.contains('"') {
+    // The subject comes before any quote, so the masked and plain texts agree there (past
+    // a quote, an index into the masked text needn't even fall on a character of `body`).
+    if masked[..i].contains('"') {
         return None;
     }
+    let subject = &body[..i];
     let verb = body[i..i + vlen].trim();
     let phrase = match subject
         .strip_prefix("each ")
@@ -1116,10 +1118,11 @@ fn grant_to_returned(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }
     let mut words = l.splitn(3, ' ');
     let (w1, w2) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+    // (Nothing after the subject: "It.", "That creature.")
     let rest = match (w1, w2) {
-        ("it", _) => &l[3..],
+        ("it", _) => l.get(3..).unwrap_or(""),
         ("that", w) if w == "creature" || crate::oracle::phrases::subtype_word(w).is_some() => {
-            &l[5 + w.len() + 1..]
+            l.get(5 + w.len() + 1..).unwrap_or("")
         }
         _ => return false,
     };
@@ -1444,3 +1447,42 @@ fn you_may_have_it_deal(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "grants: you may have it deal N damage to ...", priority: 120, parse: you_may_have_it_deal } }
+
+#[cfg(test)]
+mod tests {
+    use crate::card::Layout;
+    use crate::oracle::{compile, CompileContext};
+    use crate::types::TypeLine;
+
+    /// A quote before a group subject's verb (found by the oracle fuzz target, item
+    /// coverage-fuzz-2): the verb's index in the masked text (`"#0"`) was used to cut the
+    /// plain text, inside the quote's multibyte character, and the compiler panicked. Such
+    /// a sentence isn't a group subject; it compiles (as unsupported) without panicking.
+    #[test]
+    fn a_quote_before_the_verb_is_not_cut_inside_a_character() {
+        let tl = TypeLine::parse("Instant");
+        let ctx = CompileContext {
+            card_name: "Test Card",
+            full_name: "Test Card",
+            type_line: &tl,
+            layout: Layout::Normal,
+            face_index: 0,
+            keywords: &[],
+            power: None,
+            toughness: None,
+        };
+        for text in [
+            "\"T\u{FFFD}\" gain )",
+            "\"x\u{2014}\" gain flying until end of turn.",
+            "Until end of turn, \"\u{e9}\u{e9}\u{2014}\" creatures gain haste.",
+        ] {
+            let _ = compile(text, &ctx);
+        }
+        // Group subjects still compile.
+        let r = compile(
+            "Each creature you control gains flying until end of turn.",
+            &ctx,
+        );
+        assert!(r.unsupported.is_empty(), "{:?}", r.unsupported);
+    }
+}

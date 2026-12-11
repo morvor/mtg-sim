@@ -19,9 +19,19 @@
 //! the property the header picks: rollback identity (every reversed action left the game
 //! as it was, CR 733.1), checked in that game, or, in a shorter game of the same input,
 //! determinism, snapshot equivalence or seat symmetry (`docs/PROPERTIES.md`).
+//!
+//! A second input format, marked by a first byte [`V2`], widens what the games reach (the
+//! first format's inputs, the committed seeds among them, read as before): a header picks
+//! the variant (a two-player game, a free-for-all of three or four players, CR 806, or a
+//! Commander game of two to four players, with the Brawl option or not, CR 903), decks
+//! drawn from cards with rare mechanics ([`crate::decks::rare_pool`]), and a
+//! starting board for each player (permanents on the battlefield before the first turn).
+//! See [`parse_v2`].
 
+use crate::decks::DeckKind;
 use crate::input::Input;
 use mtg_engine::decision::Agent;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::properties::{self, GameSetup, PropertyAgent, Recording};
 use mtg_sim::checks::{self, CheckingAgent, Ledger, Violation};
 use std::sync::{Arc, Mutex};
@@ -53,8 +63,18 @@ pub struct GameInput {
     pub property: Property,
 }
 
-/// Reads a game from `data`.
+/// The first byte of an input of the second format ([`parse_v2`]). No committed seed of
+/// the first format starts with it.
+pub const V2: u8 = 0xF5;
+
+/// The most permanents a player's starting board can have, by the header's two bits.
+pub const BOARD_SIZES: [usize; 4] = [0, 3, 6, 10];
+
+/// Reads a game from `data`: of the second format if it starts with [`V2`].
 pub fn parse(data: &[u8]) -> GameInput {
+    if data.first() == Some(&V2) {
+        return parse_v2(&data[1..]);
+    }
     let mut input = Input::new(data);
     let h = input.u8();
     let players = if h % 8 == 7 { 3 } else { 2 };
@@ -69,6 +89,83 @@ pub fn parse(data: &[u8]) -> GameInput {
         .map(|_| crate::decks::deck(&mut input))
         .collect();
     let mut setup = GameSetup::new(decks, seed);
+    setup.max_turns = MAX_TURNS;
+    setup.max_actions = MAX_ACTIONS;
+    setup.illegal_rate = 0.05;
+    setup.invalid_rate = 0.05;
+    setup.choice_bytes = Some((Arc::from(input.rest()), false));
+    GameInput { setup, property }
+}
+
+/// Reads a game of the second format (after the [`V2`] byte):
+///
+/// * a byte: the property (bits 0–1: determinism, snapshot equivalence, seat symmetry,
+///   rollback identity), where the snapshot is taken (bits 2–4, × 8 units of play),
+///   rare-mechanics decks (bit 5: [`crate::decks::rare_pool`]), and the most permanents of
+///   each starting board (bits 6–7: [`BOARD_SIZES`]);
+/// * a byte: the variant (bits 0–1: a two-player game; a free-for-all, CR 806; a
+///   Commander game, CR 903; a Commander game with the Brawl option, CR 903.12), the
+///   number of players of a multiplayer game (bits 2–3: 3 or 4 in a free-for-all, 2 to 4
+///   in Commander), and in a game of more than two, the attack multiple players option
+///   (bit 4 switches it from the variant's default, CR 802) and the limited range of
+///   influence option (bits 5–6: none, 1 or 2, CR 801);
+/// * the 4-byte seed;
+/// * each player's deck ([`crate::decks::deck_of`]: a Commander deck starts with its
+///   commander), then each player's starting board ([`crate::decks::board`]);
+/// * the agents' choices, as in the first format.
+pub fn parse_v2(data: &[u8]) -> GameInput {
+    let mut input = Input::new(data);
+    let h = input.u8();
+    let property = match h % 4 {
+        0 => Property::Determinism,
+        1 => Property::Snapshot(((h >> 2) % 8) as u64 * 8),
+        2 => Property::SeatSymmetry,
+        _ => Property::Rollback,
+    };
+    let rare = h & 0x20 != 0;
+    let board_max = BOARD_SIZES[(h >> 6) as usize];
+    let v = input.u8();
+    let more = ((v >> 2) % 4) as usize;
+    let (mut config, players, commander) = match v % 4 {
+        0 => (GameConfig::default(), 2, None),
+        1 => (
+            GameConfig {
+                variant: Variant::FreeForAll,
+                ..GameConfig::default()
+            },
+            3 + more % 2,
+            None,
+        ),
+        2 => (GameConfig::commander_game(), 2 + more % 3, Some(false)),
+        _ => (GameConfig::brawl_game(), 2 + more % 3, Some(true)),
+    };
+    if players > 2 {
+        if v & 0x10 != 0 {
+            config.attack_multiple_players = !config.attack_multiple_players;
+        }
+        config.range_of_influence = match (v >> 5) % 4 {
+            1 => Some(1),
+            2 => Some(2),
+            _ => None,
+        };
+    }
+    let seed = input.u32() as u64;
+    let kind = DeckKind { rare, commander };
+    let decks: Vec<crate::decks::Deck> = (0..players)
+        .map(|_| crate::decks::deck_of(&mut input, kind))
+        .collect();
+    let boards = decks
+        .iter()
+        .map(|d| crate::decks::board(&mut input, d, board_max))
+        .collect();
+    let commanders = decks
+        .iter()
+        .map(|d| d.commander.iter().cloned().collect())
+        .collect();
+    let mut setup = GameSetup::new(decks.into_iter().map(|d| d.cards).collect(), seed);
+    setup.config = config;
+    setup.commanders = commanders;
+    setup.boards = boards;
     setup.max_turns = MAX_TURNS;
     setup.max_actions = MAX_ACTIONS;
     setup.illegal_rate = 0.05;
