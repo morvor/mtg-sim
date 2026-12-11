@@ -65,7 +65,10 @@ pub struct GameSetup {
     pub choice_bytes: Option<(Arc<[u8]>, bool)>,
     /// The game's configuration apart from its seed, starting player, limits and the
     /// players' generators (which [`build`] sets): the variant and its options (a
-    /// multiplayer or Commander game, CR 806, 903). The default is a two-player game.
+    /// multiplayer or Commander game, CR 806, 903). The default is a two-player game. Its
+    /// fields indexed by seat (`teams`, `player_ranges`, `top_of_library`) aren't rotated
+    /// with the decks, so they must be left empty (seat symmetry would compare games that
+    /// aren't the same game seated differently).
     pub config: GameConfig,
     /// The commanders of each deck, by identity (CR 903.3): names of cards in that deck,
     /// designated before the game starts. Empty: none.
@@ -135,6 +138,12 @@ fn agent_seed(seed: u64, identity: usize) -> u64 {
 /// `(i + rotation) % n`, so turn order is unchanged and deck 0 still goes first.
 pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
     let n = setup.players();
+    debug_assert!(
+        setup.config.teams.is_none()
+            && setup.config.player_ranges.is_empty()
+            && setup.config.top_of_library.is_empty(),
+        "GameSetup::config fields indexed by seat aren't rotated"
+    );
     let identity: Vec<u8> = (0..n).map(|s| ((s + n - rotation % n) % n) as u8).collect();
     let config = GameConfig {
         seed: setup.seed,

@@ -21,6 +21,7 @@ fn deck_of(commander: &str, land: &str) -> Vec<Arc<CardDef>> {
 #[test]
 fn commanders_get_timestamps_in_apnap_order_as_they_enter_the_command_zone() {
     cr!("613.7d", "613.7m", "103.2c", "101.4e");
+    interp!("simultaneous-entries-listed-by-owner-then-creation");
     let commanders = [
         "Isamaru, Hound of Konda",
         "Niv-Mizzet, Parun",
@@ -58,4 +59,34 @@ fn commanders_get_timestamps_in_apnap_order_as_they_enter_the_command_zone() {
         assert!(ts(order[0]) < ts(order[1]), "starting {starting:?}");
         assert!(ts(order[1]) < ts(order[2]), "starting {starting:?}");
     }
+}
+
+/// Two commanders of one player (partners, CR 702.124) enter together with the other
+/// player's: the starting player's first, then the other player's, in the order their cards
+/// were created (the register's policy for the order 613.7m leaves to the player).
+#[test]
+fn a_players_two_commanders_get_timestamps_in_creation_order() {
+    cr!("613.7m", "103.2c");
+    interp!("simultaneous-entries-listed-by-owner-then-creation");
+    let mut deck: Vec<Arc<CardDef>> = vec![card("Thrasios, Triton Hero"), card("Tymna the Weaver")];
+    deck.extend((0..98).map(|_| card("Plains")));
+    let mut t = pregame(
+        GameConfig {
+            skip_mulligans: true,
+            starting_player: Some(P1),
+            ..GameConfig::commander_game()
+        },
+        vec![deck, deck_of("Isamaru, Hound of Konda", "Plains")],
+    );
+    assert!(t.g.designate_commander(P0, "Tymna the Weaver"));
+    assert!(t.g.designate_commander(P0, "Thrasios, Triton Hero"));
+    assert!(t.g.designate_commander(P1, "Isamaru, Hound of Konda"));
+    t.g.start();
+    let ts = |name: &str| {
+        let ids = t.g.find_in_zone(Zone::Command, name);
+        assert_eq!(ids.len(), 1, "{name}");
+        t.obj(ids[0]).timestamp
+    };
+    assert!(ts("Isamaru, Hound of Konda") < ts("Thrasios, Triton Hero"));
+    assert!(ts("Thrasios, Triton Hero") < ts("Tymna the Weaver"));
 }

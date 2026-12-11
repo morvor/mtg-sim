@@ -110,7 +110,7 @@ impl Game {
 
     /// Designates the card named `name` in `p`'s deck as their commander (CR 903.3), before
     /// the game starts: its front face's name or, for a card with two faces, its full name
-    /// ("A // B"). Returns false if the deck has no such card (or `p` isn't in the game).
+    /// ("A // B"). Returns false if the deck has no such card (or the game has no player `p`).
     pub fn designate_commander(&mut self, p: PlayerId, name: &str) -> bool {
         if p.idx() >= self.players.len() {
             return false;
@@ -139,7 +139,7 @@ impl Game {
 
     /// Adds cards to a player's sideboard (CR 100.4), outside the game.
     pub fn add_to_sideboard(&mut self, p: PlayerId, cards: Vec<Arc<CardDef>>) -> Vec<ObjectId> {
-        // A player not in the game has no sideboard in it.
+        // A player id the game doesn't have: no sideboard.
         if p.idx() >= self.players.len() {
             return vec![];
         }
@@ -376,24 +376,25 @@ fn commanders_to_command_zone(g: &mut Game) {
     }
     // CR 613.7d, 613.7m: each commander receives a timestamp as it enters the command
     // zone; entering it at the same time, the active player's (the starting player's,
-    // CR 101.4e) come first, then the others' in APNAP order.
-    for p in g.apnap() {
-        let cmdrs: Vec<ObjectId> = g
-            .player(p)
-            .library
-            .iter()
-            .copied()
-            .filter(|id| g.obj(*id).is_commander)
-            .collect();
-        for c in cmdrs {
-            g.players[p.idx()].library.retain(|x| *x != c);
-            let ts = g.new_timestamp();
-            let o = &mut g.objects[c.0 as usize];
-            o.zone = Zone::Command;
-            o.face_down = false;
-            o.timestamp = ts;
-            g.command.push(c);
-        }
+    // CR 101.4e) come first, then the others' in APNAP order, each player's in the order
+    // they were created (`sort_objects_apnap`; register
+    // `simultaneous-entries-listed-by-owner-then-creation`).
+    let mut cmdrs: Vec<ObjectId> = g
+        .player_ids()
+        .into_iter()
+        .flat_map(|p| g.player(p).library.clone())
+        .filter(|id| g.obj(*id).is_commander)
+        .collect();
+    g.sort_objects_apnap(&mut cmdrs);
+    for c in cmdrs {
+        let p = g.obj(c).owner;
+        g.players[p.idx()].library.retain(|x| *x != c);
+        let ts = g.new_timestamp();
+        let o = &mut g.objects[c.0 as usize];
+        o.zone = Zone::Command;
+        o.face_down = false;
+        o.timestamp = ts;
+        g.command.push(c);
     }
     g.dirty = true;
 }

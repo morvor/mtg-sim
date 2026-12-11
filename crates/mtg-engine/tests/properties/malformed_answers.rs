@@ -440,7 +440,7 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
     use mtg_engine::testing::*;
     use mtg_engine::turn::Step;
     use std::panic::{catch_unwind, AssertUnwindSafe};
-    mtg_engine::cr!("400.7", "116.2", "702.143a");
+    mtg_engine::cr!("400.7", "116.2h", "702.143a");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.lands(P0, "Island", 3);
@@ -468,7 +468,7 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
                 ability: 0,
             },
             SpecialAction::Other {
-                name: "unlock".into(),
+                name: format!("{}0", mtg_engine::rooms::UNLOCK_ACTION),
                 obj: Some(o),
             },
         ]
@@ -521,6 +521,10 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
         });
         assert_eq!(r, Ok(true), "pass_priority by {p:?}");
         assert_eq!(run(&mut |g| g.legal_actions(p).is_empty()), Ok(true));
+        assert_eq!(
+            run(&mut |g| mtg_engine::keyword_impls::special_actions(g, p).is_empty()),
+            Ok(true)
+        );
         assert_eq!(run(&mut |g| g.activatable_abilities(p).is_empty()), Ok(true));
         assert_eq!(
             run(&mut |g| !g.designate_commander(p, "Saw It Coming")),

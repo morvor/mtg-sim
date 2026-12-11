@@ -545,7 +545,7 @@ impl Game {
     }
 
     /// Performs a priority action for player `p` (used by the loop and by tests). A player
-    /// not in the game takes none.
+    /// id the game doesn't have takes none.
     pub fn take_action(&mut self, p: PlayerId, action: Action) {
         if p.idx() >= self.players.len() {
             return;
@@ -586,7 +586,7 @@ impl Game {
         }
     }
 
-    /// Player `p` passes priority (CR 117.3d). A player not in the game doesn't.
+    /// Player `p` passes priority (CR 117.3d). A player id the game doesn't have doesn't.
     pub fn pass_priority(&mut self, p: PlayerId) {
         if p.idx() >= self.players.len() {
             return;

@@ -518,8 +518,8 @@ impl Game {
     // ------------------------------------------------------------------
 
     /// Priority actions available to a player (a superset check: some may still fail
-    /// when attempted, in which case the game state is rolled back). None for a player not
-    /// in the game.
+    /// when attempted, in which case the game state is rolled back). None for a player id
+    /// the game doesn't have.
     pub fn legal_actions(&mut self, p: PlayerId) -> Vec<Action> {
         if p.idx() >= self.players.len() {
             return vec![];
@@ -2893,7 +2893,7 @@ impl Game {
     // ------------------------------------------------------------------
 
     /// Activated abilities the player may activate now: (source, ability). None for a
-    /// player not in the game.
+    /// player id the game doesn't have.
     pub fn activatable_abilities(&mut self, p: PlayerId) -> Vec<(ObjectId, Ability)> {
         if p.idx() >= self.players.len() {
             return vec![];

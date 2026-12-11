@@ -462,3 +462,40 @@ fn a_card_brought_in_from_outside_must_fit_the_deck() {
     t4.battlefield(P0, "Kaheera, the Orphanguard");
     assert!(!companion_action(&mut t4, P0, k4));
 }
+
+/// Two players whose decks have the same commander: combat damage from each is counted
+/// on its own (CR 903.10a, "by the same commander"), not added up under their shared name
+/// (item coverage-fuzz-2: the fuzzer's Commander decks pick commanders independently).
+#[test]
+fn two_players_commanders_with_the_same_name_are_counted_apart() {
+    cr!("903.10a");
+    let mut t = commander_game(3);
+    let mine = t.battlefield(P1, "Colossal Dreadmaw");
+    make_commander(&mut t, mine);
+    let theirs = t.battlefield(P2, "Colossal Dreadmaw");
+    make_commander(&mut t, theirs);
+    // Each 6/6 deals its combat damage to P0 (whose life stays high).
+    let hit = |t: &mut TestGame, _p: PlayerId, c: ObjectId| {
+        t.g.players[0].life = 40;
+        t.g.deal_damage(c, Entity::Player(P0), 6, true);
+        t.settle();
+    };
+    let counts = |t: &TestGame| {
+        let mut v: Vec<u32> = t.player(P0).commander_damage.values().copied().collect();
+        v.sort();
+        v
+    };
+    // 12 from each: 24 in all, but not 21 from the same commander.
+    for _ in 0..2 {
+        hit(&mut t, P1, mine);
+        hit(&mut t, P2, theirs);
+    }
+    assert_eq!(counts(&t), vec![12, 12]);
+    assert!(!t.has_lost(P0));
+    // 18, then 24 from P1's: 21 or more from one commander.
+    hit(&mut t, P1, mine);
+    assert!(!t.has_lost(P0));
+    hit(&mut t, P1, mine);
+    assert_eq!(counts(&t), vec![12, 24]);
+    assert!(t.has_lost(P0));
+}

@@ -36,10 +36,14 @@ fn a_two_faced_commander_is_designated_by_either_name() {
                 },
                 vec![deck_of(full, "Forest"), deck_of("Isamaru, Hound of Konda", "Plains")],
             );
+            // Names that aren't the card's (its back face's, the faces the other way
+            // round) designate nothing.
+            let back = full.split(" // ").nth(1).unwrap();
+            let reversed = format!("{back} // {front}");
+            assert!(!t.g.designate_commander(P0, back), "{back}");
+            assert!(!t.g.designate_commander(P0, &reversed), "{reversed}");
             assert!(t.g.designate_commander(P0, name), "{name}");
             assert!(t.g.designate_commander(P1, "Isamaru, Hound of Konda"));
-            // A card that isn't in the deck is no commander.
-            assert!(!t.g.designate_commander(P0, "Gideon, Battle-Forged // Kytheon, Hero of Akros"));
             t.g.start();
             let ids = t.g.find_in_zone(Zone::Command, front);
             assert_eq!(ids.len(), 1, "{name}: the commander starts in the command zone");

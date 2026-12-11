@@ -164,7 +164,7 @@ fn starting_boards_are_on_the_battlefield_before_the_first_turn() {
             .iter()
             .map(|id| run.game.obj(*id))
             .filter(|o| o.owner.0 as usize == i && o.controller.0 as usize == i)
-            .map(|o| o.base.name.as_str())
+            .map(|o| o.card.as_ref().map_or("", |c| c.name.as_str()))
             .collect();
         want.sort();
         have.sort();
