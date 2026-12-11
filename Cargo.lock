@@ -427,6 +427,7 @@ name = "mtg-tools"
 version = "0.1.0"
 dependencies = [
  "mtg-combat-ref",
+ "mtg-costs-ref",
  "mtg-data",
  "mtg-engine",
  "mtg-layers-ref",

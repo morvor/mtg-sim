@@ -60,6 +60,7 @@ pub mod cost_needs;
 pub mod cost_order;
 pub mod cost_rules;
 pub mod cost_sets;
+pub mod costs_export;
 pub mod counter_replacement;
 pub mod counter_rules;
 pub mod counts_as_named;

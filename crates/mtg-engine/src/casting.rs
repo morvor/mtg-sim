@@ -2283,6 +2283,7 @@ impl Game {
             }
             // (A value the alternative cost can't be paid with isn't a legal choice, nor is
             // one the spell's text forbids: "X can't be 0", CR 107.3a.)
+            crate::costs_export::x_offered(x_min, max);
             let answer = self.ask(
                 p,
                 Decision::ChooseX {
@@ -2418,7 +2419,9 @@ impl Game {
                 }
             }
         }
+        crate::costs_export::begin_total();
         let (mut total, mut x_left) = self.total_cost_and_x(p, id, &chars, opt, x as u32, &extra);
+        crate::costs_export::end_total();
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
@@ -2443,6 +2446,8 @@ impl Game {
         crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
+        // The differential harness's record (`costs_export.rs`; off unless enabled).
+        crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
         // pay part of it other than with mana (the X part first, as for reductions).
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
@@ -2453,7 +2458,11 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
-        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total)?;
+        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        if let Err(e) = &relied_on {
+            crate::costs_export::paid(self, Err(&e.0), &[]);
+        }
+        let relied_on = relied_on?;
         // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
         let paid_otherwise: Vec<ObjectId> = untapped
             .into_iter()
@@ -2523,11 +2532,17 @@ impl Game {
         // A spell cast "if able" during a resolution: activating mana abilities for it is
         // still the player's choice (CR 601.2g).
         if !crate::cost_rules::agrees_to_activate_mana_abilities(self, p, id, &total, &spend) {
+            crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
             return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
         }
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
         self.paid_otherwise = prev_otherwise;
+        crate::costs_export::paid(
+            self,
+            paid.as_ref().map_err(|e| e.0.as_str()),
+            &paid_otherwise,
+        );
         ctx.cost_of = None;
         let paid = paid?;
         if paid_otherwise
@@ -2765,14 +2780,15 @@ impl Game {
                         match &cm.change {
                             // A repeated part ("{1}{G} more for each target beyond the
                             // first") is part of the total before reductions apply.
-                            CostChange::AdditionalCost(c) => add_cost(
-                                &mut cost,
-                                &crate::kw::cumulative_upkeep::expand_repeated(
+                            CostChange::AdditionalCost(c) => {
+                                let c = crate::kw::cumulative_upkeep::expand_repeated(
                                     self,
                                     &crate::cost_sets::unannounced_repeats_left_out(self, card, c),
                                     &ctx,
-                                ),
-                            ),
+                                );
+                                crate::costs_export::own_additional(&c);
+                                add_cost(&mut cost, &c)
+                            }
                             // Alternative and optional costs are announced as the spell
                             // is cast (see `cost_choices`).
                             other => {
@@ -3438,6 +3454,7 @@ impl Game {
             } else {
                 max
             };
+            crate::costs_export::x_offered(min, max);
             x = match self.ask(
                 p,
                 Decision::ChooseX {
@@ -3532,6 +3549,7 @@ impl Game {
                 .collect();
             let mana: Vec<crate::mana::ManaType> =
                 added.iter().flat_map(|(_, m)| m.iter().copied()).collect();
+            crate::costs_export::mana_activated(src, a.uid, &mana);
             // CR 605.1b: the mana each player added because of it.
             for (player, m) in added {
                 if !m.is_empty() {
@@ -3606,10 +3624,14 @@ impl Game {
             return Err(Illegal("no legal targets".into()));
         }
         // Costs (CR 601.2f: with the targets chosen).
+        crate::costs_export::begin_total();
         let (mut cost, x_left) =
             self.ability_total_cost_and_x(p, src, a, act, Some(id), x as u32, alt.as_ref());
+        crate::costs_export::end_total();
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);
+        // The differential harness's record (`costs_export.rs`; off unless enabled).
+        crate::costs_export::ability_determined(self, p, src, id, act, alt.as_ref(), x, &cost);
         // Paying part of it other than with mana ("you may tap an untapped creature you
         // control rather than pay that mana").
         let untapped: Vec<ObjectId> = self
@@ -3666,6 +3688,11 @@ impl Game {
         let paid = self.with_paid_otherwise(&paid_otherwise, |g| {
             g.pay_total_cost(p, &cost, Some(src), &spend, &ctx)
         });
+        crate::costs_export::paid(
+            self,
+            paid.as_ref().map_err(|e| e.0.as_str()),
+            &paid_otherwise,
+        );
         ctx.cost_of = None;
         ctx.stack_obj = before;
         let paid = paid?;

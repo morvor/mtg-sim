@@ -57,6 +57,8 @@ impl CostChanges {
     /// false for changes that are announced choices instead (alternative and optional
     /// costs), which this leaves alone.
     pub fn add(&mut self, g: &Game, cost: &mut Cost, change: &CostChange, ctx: &Ctx) -> bool {
+        // The differential harness's capture (`costs_export.rs`; off unless enabled).
+        crate::costs_export::change(g, change, ctx);
         let n = |v: &Value| g.eval_value(v, ctx).max(0) as u32;
         match change {
             CostChange::IncreaseGeneric(v) => {
