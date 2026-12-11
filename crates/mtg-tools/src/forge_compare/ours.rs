@@ -624,6 +624,11 @@ fn trigger_token(t: &Node) -> String {
             return format!("ours:AnyOf[{}]", toks.join("|"));
         }
     }
+    if v == "PlayerAction" {
+        if let Some(n) = p.field("name").and_then(Node::as_str) {
+            return format!("ours:PlayerAction:{n}");
+        }
+    }
     if v == "ZoneChange" {
         let z = |k: &str| {
             p.field(k)

@@ -448,7 +448,10 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
                 p.get("Destination").unwrap_or("Any")
             ));
         }
-        if p.get("ValidCard").is_some_and(|v| v.contains("Self")) {
+        if ["ValidCard", "ValidSource", "ValidTarget"]
+            .iter()
+            .any(|k| p.get(k).is_some_and(|v| v.split(',').all(is_self_filter)))
+        {
             t.push_str(":self");
         }
         ab.trigger = Some(t);
@@ -537,6 +540,13 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
         "ETBReplacement" => {
             if rest.iter().any(|r| *r == "Optional") {
                 ab.optional = true;
+            }
+            // "Other:SVar:Mandatory:Battlefield:<ValidCard>": the replacement applies to
+            // other objects entering.
+            if let Some(v) = rest.get(4) {
+                if !v.split(',').all(is_self_filter) {
+                    ab.raw.insert("etb-other".into());
+                }
             }
             let mut ctx = Ctx {
                 face,
@@ -734,7 +744,7 @@ fn trigger_event(p: &P) -> String {
         _ => "ValidCard",
     };
     let mut subject = p.get(key).unwrap_or("");
-    if mode == "AttackerBlockedByCreature"
+    if (mode == "AttackerBlockedByCreature" || mode == "AttackerBlocked")
         && p.get("ValidBlocker")
             .is_some_and(|b| b.split(',').all(is_self_filter))
     {
@@ -762,7 +772,7 @@ fn trigger_event(p: &P) -> String {
 /// "Card.Self", "Creature.Self+kicked", ...: this object.
 fn is_self_filter(s: &str) -> bool {
     let s = s.trim();
-    s.split(['.', '+']).nth(1) == Some("Self")
+    s.split(['.', '+']).skip(1).any(|q| q == "Self")
 }
 
 /// The effects of an ability line and the sub-abilities it chains to.
@@ -811,6 +821,21 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
         } else {
             ab.optional = true;
         }
+    }
+    // "Sacrifice it at the beginning of the next end step" as a parameter of the effect
+    // that put the permanent onto the battlefield or animated it.
+    if let Some(at) = p.get("AtEOT") {
+        ab.effects.push("delayed".into());
+        ab.effects.push(match at {
+            "Sacrifice" => "sacrifice".into(),
+            "Exile" => "exile".into(),
+            "Hand" => "move:hand".into(),
+            "Destroy" => "destroy".into(),
+            other => format!("forge:AtEOT:{other}"),
+        });
+    }
+    if p.is_true("RevealOptional") {
+        ab.optional = true;
     }
     if api == "Mana" {
         if let Some(pr) = p.get("Produced") {

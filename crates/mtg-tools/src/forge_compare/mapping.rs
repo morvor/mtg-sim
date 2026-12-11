@@ -904,6 +904,30 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:TurnedFaceUp" => s("r:turnfaceup"),
         "ours:R:Transforms" => s("r:transform"),
         "ours:YouSacrifice" => "sacrificed".into(),
+        "ours:AttacksRecipient" => s("attacks"),
+        "ours:PlayerAttacksWith" | "forge:AttackersDeclaredOneTarget" | "ours:PlayerAttacked" => {
+            "attackwith".into()
+        }
+        "ours:Custom:mutates" | "forge:Mutates" => s("mutates"),
+        "forge:DamageDealtOnce" => s("damage"),
+        "forge:Phase:Main" => "main".into(),
+        "ours:CommitCrime" | "forge:CommitCrime" => "crime".into(),
+        "ours:Custom:exploit:this exploits a creature" | "forge:Exploited" => "exploits".into(),
+        "ours:PlayerAction:scry" | "forge:Scry" => "scry".into(),
+        "ours:PlayerAction:surveil" | "forge:Surveil" => "surveil".into(),
+        "ours:PlayerAction:monstrous" | "forge:BecomeMonstrous" => s("monstrous"),
+        "ours:PlayerAction:ring tempts" | "forge:RingTemptsYou" => "ringtempts".into(),
+        "ours:PlayerAction:fully unlock" | "forge:FullyUnlock" => "fullyunlock".into(),
+        "ours:CountersPutBy" | "forge:CounterPlayerAddedAll" => s("counters"),
+        "forge:DiscardedAll" => "discard".into(),
+        "ours:Expend" | "forge:ManaExpend" => "expend".into(),
+        "ours:PlayerDealtDamage" => "dealtdamage".into(),
+        "ours:CounterThreshold" => s("counters"),
+        "ours:DayNightChanges" | "forge:DayTimeChanges" => "daynight".into(),
+        "ours:RollDie" | "forge:RolledDie" | "forge:RolledDieOnce" => "rolldie".into(),
+        "ours:FlipCoin" | "forge:FlippedCoin" => "flipcoin".into(),
+        "ours:PlayerLoses" | "forge:LosesGame" => "losegame".into(),
+        "forge:UnlockDoor" => s("unlockdoor"),
         "ours:AttacksAlone" | "forge:AttacksAlone" => s("attacksalone"),
         "ours:NthSpellCast" => "cast".into(),
         "ours:BlockedByCreature" => s("becomesblocked"),
@@ -954,6 +978,9 @@ pub fn canonical_trigger(raw: &str) -> String {
                 if let Some(z) = other.strip_prefix(pre) {
                     return s(&format!("zone:{}", z.to_lowercase()));
                 }
+            }
+            if other.starts_with("ours:Custom:door unlocked") {
+                return "unlockdoor:self".into();
             }
             if let Some(n) = other.strip_prefix("forge:Chapter:") {
                 return format!("chapter:{n}");
@@ -1013,6 +1040,11 @@ fn split_anyof(face: &mut Face) {
             .and_then(|t| t.strip_suffix(']'))
         {
             Some(x.split('|').map(str::to_string).collect::<Vec<_>>())
+        } else if let Some(rest) = t.strip_prefix("ours:BlocksOrBecomesBlocked") {
+            Some(vec![
+                format!("ours:Blocks{rest}"),
+                format!("ours:BecomesBlocked{rest}"),
+            ])
         } else if let Some(ch) = t
             .strip_prefix("ours:Custom:chapter:")
             .filter(|c| c.contains(','))
@@ -1234,7 +1266,11 @@ pub static RULES: &[Rule] = &[
                 {
                     a.kind = Kind::Replacement;
                     a.keyword = None;
-                    a.trigger = Some("forge:R:Moved:Any>Battlefield:self".into());
+                    a.trigger = Some(if a.raw.contains("etb-other") {
+                        "forge:R:Moved:Any>Battlefield".into()
+                    } else {
+                        "forge:R:Moved:Any>Battlefield:self".into()
+                    });
                 }
             }
         },
