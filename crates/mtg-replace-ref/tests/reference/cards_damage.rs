@@ -539,3 +539,41 @@ fn soul_scar_mage_order_with_other_effects() {
         assert_eq!(!out.prevented.is_empty(), prevented);
     }
 }
+
+#[test]
+fn mirrorwood_treefolk_redirects_all_simultaneous_damage() {
+    cr!("614.9");
+    ruling!(
+        "Mirrorwood Treefolk",
+        "in which case damage from all of those sources is redirected"
+    );
+    // Mirrorwood Treefolk's ability resolved targeting P1: "The next time damage would
+    // be dealt to this creature this turn, that damage is dealt to any target instead."
+    // Two creatures deal combat damage to it at once: both are redirected, and the
+    // effect is used up (README reading 1); later damage is dealt to it.
+    let mut s = S::new(2);
+    s.creature(20, P0, "Mirrorwood Treefolk", 2, 4);
+    s.creature(10, P1, "A", 2, 2);
+    s.creature(11, P1, "B", 3, 3);
+    s.eff(
+        Effect::resolved(
+            1,
+            Some(20),
+            P0,
+            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::is(20))),
+            Action::Redirect {
+                to: Target::Player(P1),
+            },
+        )
+        .once(),
+    );
+    s.step(vec![
+        Event::combat_damage(10, Target::Object(20), 2),
+        Event::combat_damage(11, Target::Object(20), 3),
+    ]);
+    s.step(vec![Event::damage(10, Target::Object(20), 1)]);
+    let out = s.run();
+    assert_eq!(life(&out, P1), 15);
+    assert_eq!(out.state.obj(20).unwrap().damage, 1);
+    assert_eq!(out.effects[0].uses, Some(0));
+}

@@ -148,8 +148,9 @@ cards that are entering aren't milled or exiled (614.13c).
 1. **"The next time" over simultaneous events.** An effect used up after one use (a
    "next time ..." shield, regeneration shield, skip) applies to every event of one
    simultaneous step it matches and is then used up. CR 615.8 says this for damage ("the
-   next instance of damage from that source"); the reference extends it to every
-   one-shot replacement. (Only an event it changed uses it up: a shield applied to damage
+   next instance of damage from that source"), and Mirrorwood Treefolk's ruling for a
+   "next time" redirection of combat damage from several sources; the reference extends
+   it to every one-shot replacement (two lifelink sources' life gains at once, say). (Only an event it changed uses it up: a shield applied to damage
    that can't be prevented, or a redirection that does nothing, stays, CR 609.7b.)
 2. **Splitting a prevention shield** (615.7). When a "prevent the next N" shield applies
    to damage while other damage dealt at the same time could also use it, the player
