@@ -66,9 +66,10 @@ triggered abilities are opaque named tokens. Because effects hang off abilities,
 ability copies its effect (with the copy as source), changing its text changes the effect,
 and removing it stops the effect.
 
-**`EffectSpec`**: `cda` (characteristic-defining, 604.3; ignored on an ability granted by an
-effect, which is never one, 604.3a(2), (4)), `affects`, optional `condition` ("as long as
-..."), optional `functions_in` (zones; default battlefield, or every zone for a CDA), `mods`.
+**`EffectSpec`**: `cda` (characteristic-defining, 604.3; honoured only for an ability that
+affects just its source, has no condition and wasn't granted by an effect, 604.3a(2)–(5)),
+`affects`, optional `condition` ("as long as ..."), optional `functions_in` (zones; default
+battlefield, or every zone for a CDA), `mods`.
 
 **`ContinuousEffect`** (top-level `effects`, typically from resolved spells/abilities):
 `id`, optional `source`, `controller`, `timestamp` (613.7b), informational `duration`, `kind`

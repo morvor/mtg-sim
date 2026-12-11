@@ -470,9 +470,13 @@ fn ability_name_matches(ability: &str, removed: &str) -> bool {
 /// (4): only an ability printed on the object, given to a token by the effect that created
 /// it, or acquired through a copy or text-changing effect can be one; an ability granted by
 /// another effect (layer 6) never is, whatever it says (CR 613.6's Svogthos example applies
-/// such a granted "power and toughness are each equal to" ability in layer 7b).
+/// such a granted "power and toughness are each equal to" ability in layer 7b). Nor is one
+/// that affects other objects (604.3a(3)) or applies only under a condition (604.3a(5)).
 fn is_cda(ab: &AbInst, spec: &EffectSpec) -> bool {
-    spec.cda && !matches!(ab.origin, Origin::Granted { .. })
+    spec.cda
+        && !matches!(ab.origin, Origin::Granted { .. })
+        && spec.affects == Affects::Source
+        && spec.condition.is_none()
 }
 
 fn default_zones(cda: bool) -> Vec<Zone> {
@@ -528,6 +532,17 @@ fn swap_str(s: &str, from: &str, to: &str) -> String {
                     out.push_str(&to.to_lowercase());
                 }
                 i = end;
+                // A plural "-s" after a word whose replacement already ends in "s" ("Islands"
+                // to "Plains", not "Plainss").
+                if to.ends_with(['s', 'S'])
+                    && rest.starts_with('s')
+                    && rest[1..]
+                        .chars()
+                        .next()
+                        .is_none_or(|c| !c.is_ascii_alphabetic())
+                {
+                    i += 1;
+                }
                 continue;
             }
         }
@@ -1071,6 +1086,10 @@ impl<'a> Engine<'a> {
                     },
                     Layer::L7c => {
                         if let Some((p, t)) = pt_counter(&c.kind) {
+                            // CR 122.1a: on a creature, or a creature card elsewhere.
+                            if !o.ch.card_types.contains(&CardType::Creature) {
+                                continue;
+                            }
                             vec![Modification::ModifyPt {
                                 power: Value::Fixed(p.saturating_mul(c.count)),
                                 toughness: Value::Fixed(t.saturating_mul(c.count)),
@@ -2157,6 +2176,8 @@ mod tests {
             swap_str("Each land is a Swamp.", "Swamp", "Forest"),
             "Each land is a Forest."
         );
+        assert_eq!(swap_str("no Islands.", "Island", "Plains"), "no Plains.");
+        assert_eq!(swap_str("Islandwalk", "Island", "Plains"), "Plainswalk");
     }
 
     #[test]

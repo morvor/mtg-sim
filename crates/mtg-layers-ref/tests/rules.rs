@@ -370,6 +370,62 @@ fn a_creature_with_no_power_or_toughness_has_zero() {
 }
 
 #[test]
+fn power_toughness_counters_count_only_on_creatures() {
+    cr!("122.1a", "208.3");
+    // A Vehicle card in a graveyard has its printed power and toughness; a +1/+1 counter on
+    // it (not a creature card) doesn't change them. On a creature card it does.
+    let vehicle = Characteristics::card("Smuggler's Copter", "{2}", &[Artifact])
+        .with_subtypes(&["Vehicle"])
+        .with_pt(3, 3);
+    let out = run(
+        vec![
+            card_in("copter", Zone::Graveyard, vehicle).with_counter("+1/+1", 1),
+            card_in("bear", Zone::Graveyard, grizzly_bears()).with_counter("+1/+1", 1),
+        ],
+        vec![],
+    );
+    assert_eq!(out.o("copter").pt(), Some((3, 3)));
+    assert_eq!(out.o("bear").pt(), Some((3, 3)));
+}
+
+#[test]
+fn characteristic_defining_needs_the_criteria_of_604_3a() {
+    cr!("604.3a", "113.6a");
+    // Flagged as characteristic-defining, but conditional (604.3a(5)) or affecting other
+    // objects (604.3a(3)): an ordinary static ability, functioning only on the battlefield.
+    let conditional = Characteristics::creature("Odd Shifter", "{2}", &["Shapeshifter"], 2, 2)
+        .with_ability(Ability::static_(
+            "As long as it's your turn, this creature is every creature type.",
+            EffectSpec::cda(vec![Modification::AllCreatureTypes]).when(Condition::Const(true)),
+        ));
+    let lord = Characteristics::creature("Odd Lord", "{2}", &["Elf"], 2, 2).with_ability(
+        Ability::static_(
+            "Other creatures are Elves in addition to their other types.",
+            EffectSpec {
+                affects: Affects::matching_in(Filter::not(Filter::Source), &Zone::ALL),
+                ..EffectSpec::cda(vec![Modification::add_types(&[], &["Elf"])])
+            },
+        ),
+    );
+    let out = run(
+        vec![
+            card_in("shifter", Zone::Graveyard, conditional),
+            card_in("lord", Zone::Graveyard, lord),
+            card_in("bear", Zone::Graveyard, grizzly_bears()),
+        ],
+        vec![],
+    );
+    assert!(!out.o("shifter").all_creature_types);
+    assert!(!out.o("bear").has_subtype("Elf"));
+    // A real one (changeling) functions there.
+    let out = run(
+        vec![card_in("colossus", Zone::Graveyard, chameleon_colossus())],
+        vec![],
+    );
+    assert!(out.o("colossus").all_creature_types);
+}
+
+#[test]
 fn song_of_the_dryads_makes_a_colorless_forest() {
     ruling!("Song of the Dryads", "It gains “{T}: Add {G}” and loses all other abilities from its rules text. It will still have any abilities it gained from other effects");
     cr!("305.7", "305.6", "205.1a");
