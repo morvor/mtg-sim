@@ -156,6 +156,14 @@ pub struct TestGame {
     pub script: Arc<Mutex<Script>>,
 }
 
+/// With `MTG_LAYERS_SNAPSHOT` set, a test's final board goes to the layer-system
+/// differential harness (`layers_export.rs`).
+impl Drop for TestGame {
+    fn drop(&mut self) {
+        crate::layers_export::snapshot_test_game(&mut self.g);
+    }
+}
+
 impl std::ops::Deref for TestGame {
     type Target = Game;
     fn deref(&self) -> &Game {

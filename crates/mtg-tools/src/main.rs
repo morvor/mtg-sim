@@ -42,8 +42,12 @@
 //! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
 //!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
 //!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
+//! * `layers-diff [--snapshots DIR] [--stress] [--games N] [--state FILE]` — differential
+//!   test of the layer system against the clean-room reference `mtg-layers-ref` (see
+//!   `layers_diff/mod.rs`).
 
 mod arena;
+mod layers_diff;
 mod structure_coverage;
 mod verified;
 
@@ -1407,8 +1411,9 @@ fn main() {
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("arena-replay") => arena::run(&args[1..]),
+        Some("layers-diff") => layers_diff::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }
