@@ -24,3 +24,12 @@ Report: events compared/skipped per reason before and after, disagreements by cl
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. Translation by AST shape (engine-test skips 14,881 → 5,301), destructions with their
+zone changes, copies, "can't" effects, shield and finality counters, Ashiok, marked damage, counters removed, life
+paid; a corpus-biased random-deck source. 0 disagreements to triage in every source, the weekly job's configuration
+included (its corpus decks had 7 the implementer's seeds didn't show: one engine bug among them, fixed: a batch's
+static replacement effects whose source a replacement's instructions moved stopped applying, CR 614.4). The
+destruction order is decided by CR 616.1g (the reference fixed); one provisional reading registered
+(`prevented-this-way-once-per-instance`). Left: the mana-solver hang (item `mana-solver-x-color-hang`) and the
+untranslated effects (`logs --shapes`). Report: docs/agents/reports/nversion-replacement-3.md ("Review").

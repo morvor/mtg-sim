@@ -223,7 +223,15 @@ side lost life (2, 2, and 12 after Furnace of Rath) that the reference's Worship
 among copy effects, ThreadId 123 twice), and Kalitas, Traitor of Ghet with Leyline of the
 Void and Doubling Season (grouping, choices and tokens, ThreadId 263, 300, 34). They are
 for the replacement comparison's triage (nversion-replacement-3 or a follow-up), not CI;
-`scripts/replace_compare.sh` reproduces them.
+`scripts/replace_compare.sh` reproduces them. Triaged by nversion-replacement-3's review
+(Dec 11; docs/agents/reports/nversion-replacement-3.md, "Review"): the three Worship groups
+are the registered reading `life-floor-counts-life-gained-in-the-same-damage-event` (the
+reference's floor reduced the loss to nothing, which the harness's label now takes); the
+Clone and Phyrexian Metamorph ones the harness's replay of our choices stopping before it
+had matched every one of their 35 and 85 choices among copy effects (fixed); the Kalitas
+ones an engine bug (fixed: a static replacement effect whose source a replacement's
+instructions moved during a batch of zone changes still applies to the batch's other
+events, CR 614.4).
 
 ## Not in CI
 

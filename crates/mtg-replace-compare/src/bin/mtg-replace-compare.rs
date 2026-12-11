@@ -22,6 +22,8 @@ fn show(c: &compare::Comparison, verbose: bool) {
                 println!("    input: {}", serde_json::to_string(i).unwrap());
             }
         }
+    } else if let (true, Status::Skipped(why)) = (verbose, &c.status) {
+        println!("--- skipped {} [{}]: {why}", c.label, c.cards.join(", "));
     }
 }
 
@@ -97,7 +99,8 @@ fn main() {
             sum.print("scenarios");
         }
         Some("logs") => {
-            // `logs <dir> [--min-applied N] [--card NAME] [-v]`
+            // `logs <dir> [--min-applied N] [--card NAME] [--label TEXT] [-v] [--shapes]
+            // [--agreements]`
             let dir = args.get(1).expect("logs <dir>");
             let min_applied: usize = args
                 .iter()
@@ -116,6 +119,7 @@ fn main() {
                 .and_then(|i| args.get(i + 1))
                 .cloned();
             let shapes_wanted = args.iter().any(|a| a == "--shapes");
+            let agreements = args.iter().any(|a| a == "--agreements");
             let mut shapes: std::collections::BTreeMap<String, (usize, String)> =
                 Default::default();
             let mut sum = Summary::default();
@@ -127,11 +131,18 @@ fn main() {
                 .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
                 .collect();
             files.sort();
+            // Lines that aren't a record (a process stopped while writing one: mtg-sim's
+            // hang check, a timeout) are counted, not compared.
+            let mut unreadable = 0usize;
             for f in files {
                 let text = std::fs::read_to_string(&f).unwrap_or_default();
                 let recs: Vec<mtg_engine::replace_log::Record> = text
                     .lines()
-                    .filter_map(|l| serde_json::from_str(l).ok())
+                    .filter_map(|l| {
+                        let r = serde_json::from_str(l).ok();
+                        unreadable += usize::from(r.is_none() && !l.trim().is_empty());
+                        r
+                    })
                     .collect();
                 // Records of one test or game are compared together (their batches).
                 let mut by_label: std::collections::BTreeMap<String, Vec<_>> = Default::default();
@@ -157,6 +168,14 @@ fn main() {
                         }
                         sum.add(&c);
                         show(&c, verbose);
+                        // (`--agreements`: what each side did in the groups that agree,
+                        // to spot-check that they compare something.)
+                        if let (true, Status::Agree) = (agreements, &c.status) {
+                            println!("--- agree {} [{}]", c.label, c.cards.join(", "));
+                            println!("    ours:   {:?}", c.ours);
+                            println!("    theirs: {:?}", c.theirs);
+                            println!("    ref applied:  {:?}", c.ref_applied);
+                        }
                         if let (true, Some(d)) = (shapes_wanted, &c.untranslated) {
                             let e = shapes.entry(shape(d)).or_default();
                             e.0 += 1;
@@ -176,6 +195,9 @@ fn main() {
             }
             if min_applied > 0 {
                 println!("groups with fewer than {min_applied} effects applied: {below}");
+            }
+            if unreadable > 0 {
+                println!("log lines that aren't a record (not compared): {unreadable}");
             }
             sum.print(dir);
         }

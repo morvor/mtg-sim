@@ -120,6 +120,7 @@ cargo run --release -p mtg-replace-compare -- scenarios [filter] [-v]
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--card NAME]
 cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests --shapes   # untranslated shapes
+cargo run --release -p mtg-replace-compare -- logs target/replog-tests --card NAME --agreements   # what agreeing groups compared
 cargo run --release -p mtg-replace-compare -- pool target/pool.txt
 cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
 scripts/replace_compare.sh [GAMES]   # all sources (also a corpus deck), counts only
