@@ -247,8 +247,8 @@ pub fn destroy(t: &mut TestGame, id: ObjectId, no_regen: bool) -> bool {
 }
 
 /// The game of a regeneration row: the player activating, the ability's source (its cost
-/// payable), the creature to regenerate (attacking P1 or blocking for `p`, unless `fight`
-/// is false), its target if the ability targets, and the decoys not offered.
+/// payable), the permanent to regenerate (`who`), whether the ability targets it, the other
+/// legal targets and the decoys not offered.
 pub struct Regen {
     pub p: PlayerId,
     pub src: ObjectId,
@@ -259,38 +259,17 @@ pub struct Regen {
 }
 
 /// Checks a regeneration ability (CR 701.19a, 701.19c): in a game `setup` builds, the
-/// creature attacks (P0's) and gets the shield from the ability containing `text` (the
-/// target choice offered it and `also`, none of the decoys); destroyed, it stays on the
-/// battlefield tapped with its damage removed and is removed from combat (CR 704.5g's
-/// destruction for lethal damage is what it replaces); destroyed again, it dies (one
-/// shield). A second game: the shield is gone on the next turn. A third: the
-/// shield doesn't help against "it can't be regenerated".
-pub fn regen(setup: fn(&mut TestGame) -> Regen, text: &str) {
+/// creature attacks (if it's the active player's; then it's untapped again) and gets the
+/// shield from the ability containing `text` (the target choice offered it and `also`, none
+/// of the decoys); dealt lethal damage (CR 704.5g's destruction is what it replaces), it
+/// stays on the battlefield tapped with its damage removed and is removed from combat;
+/// destroyed again, it dies (one shield). Another game: the shield is gone on the next turn.
+/// A third: the shield doesn't help against "it can't be regenerated". Returns the first
+/// game, for the row's own checks.
+pub fn regen(setup: fn(&mut TestGame) -> Regen, text: &str) -> TestGame {
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
-    let ctl = t.obj_now(s.who).controller;
-    if ctl == t.g.turn.active {
-        attacking(&mut t, &[s.who]);
-        assert!(in_combat(&t, s.who), "attacking");
-    }
     let tg = if s.target { vec![ob(s.who)] } else { vec![] };
-    act(&mut t, s.p, s.src, text, &tg).expect("activating");
-    if s.target {
-        let mut yes = vec![s.who];
-        yes.extend(s.also.iter().copied());
-        offers(&t, s.p, &yes, &s.decoys);
-    }
-    t.resolve_all();
-    let src = p1_source(&mut t);
-    let lethal = t.pt(s.who).1.max(1) as u32;
-    hit(&mut t, src, ob(s.who), lethal);
-    assert!(t.on_battlefield(s.who), "regenerated from lethal damage");
-    assert!(t.obj_now(s.who).tapped, "tapped");
-    assert_eq!(t.obj_now(s.who).damage, 0, "damage removed");
-    assert!(!in_combat(&t, s.who), "removed from combat");
-    assert!(destroy(&mut t, s.who, false), "one shield");
-    let mut t = TestGame::new(2);
-    let s = setup(&mut t);
     act(&mut t, s.p, s.src, text, &tg).expect("activating");
     t.resolve_all();
     next_turn(&mut t);
@@ -300,6 +279,33 @@ pub fn regen(setup: fn(&mut TestGame) -> Regen, text: &str) {
     act(&mut t, s.p, s.src, text, &tg).expect("activating");
     t.resolve_all();
     assert!(destroy(&mut t, s.who, true), "it can't be regenerated");
+    let mut t = TestGame::new(2);
+    let s = setup(&mut t);
+    let ctl = t.obj_now(s.who).controller;
+    if ctl == t.g.turn.active && t.obj_now(s.who).chars.is_creature() {
+        attacking(&mut t, &[s.who]);
+        assert!(in_combat(&t, s.who), "attacking");
+        // Untapped again, so that the regeneration's tapping shows.
+        t.g.untap(s.who);
+        t.g.recompute();
+    }
+    act(&mut t, s.p, s.src, text, &tg).expect("activating");
+    if s.target {
+        let mut yes = vec![s.who];
+        yes.extend(s.also.iter().copied());
+        offers(&t, s.p, &yes, &s.decoys);
+    }
+    t.resolve_all();
+    assert!(!is_tapped(&t, s.who), "untapped before the shield is used");
+    let src = p1_source(&mut t);
+    let lethal = t.pt(s.who).1.max(1) as u32;
+    hit(&mut t, src, ob(s.who), lethal);
+    assert!(t.on_battlefield(s.who), "regenerated from lethal damage");
+    assert!(t.obj_now(s.who).tapped, "tapped");
+    assert_eq!(t.obj_now(s.who).damage, 0, "damage removed");
+    assert!(!in_combat(&t, s.who), "removed from combat");
+    assert!(destroy(&mut t, s.who, false), "one shield");
+    t
 }
 
 /// The "choose entities" decision asked of `p` most recently offered every one of `yes`
