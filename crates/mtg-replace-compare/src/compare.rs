@@ -455,6 +455,15 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
         "replacing-instructions-run-as-the-effect-applies",
         GroupingShape::SequencesMoved,
     ),
+    // Permanents entering together, some with a cost paid as they enter ("As ~ enters,
+    // you may pay 2 life", Breeding Pool, Watery Grave; a modified event, CR 614.1c,
+    // 614.6, 614.12b): they enter at the same time as the others; the reference's reading
+    // 3 has each one that paid enter after them.
+    (
+        "] replaced",
+        "replacing-instructions-run-as-the-effect-applies",
+        GroupingShape::EntriesSplit,
+    ),
     // A destruction among several replaced by a zone change ("If this creature would be
     // destroyed, exile it instead.", a test's custom card: no real card has one) is
     // performed as the effect applies, before the other permanents are destroyed.
@@ -479,6 +488,11 @@ enum GroupingShape {
     /// the rest, which make it up (`replacing-instructions-run-as-the-effect-applies`: a
     /// modified event performed as its effect applies).
     LoneFirst,
+    /// Where ours has one group of permanents entering the battlefield, the reference has
+    /// two or more in a row that make it up (`replacing-instructions-run-as-the-effect-applies`:
+    /// a permanent whose entering is modified by an effect with a cost enters with the
+    /// others).
+    EntriesSplit,
 }
 
 impl GroupingShape {
@@ -537,6 +551,42 @@ impl GroupingShape {
                     splits += 1;
                     i = k + 1;
                     j += 1;
+                }
+                splits > 0 && i == ours.len() && j == theirs.len()
+            }
+            GroupingShape::EntriesSplit => {
+                let entering = |g: &[N]| {
+                    g.iter()
+                        .all(|n| matches!(n, N::Move { to, .. } if to == "battlefield"))
+                };
+                let (mut i, mut j, mut splits) = (0, 0, 0);
+                while i < ours.len() && j < theirs.len() {
+                    if ours[i] == theirs[j] {
+                        i += 1;
+                        j += 1;
+                        continue;
+                    }
+                    if !entering(&ours[i]) {
+                        return false;
+                    }
+                    // theirs[j..=k] make up ours[i].
+                    let mut k = j;
+                    let mut found = None;
+                    while k < theirs.len() && entering(&theirs[k]) {
+                        let mut all: Vec<N> = theirs[j..=k].iter().flatten().cloned().collect();
+                        all.sort();
+                        if k > j && all == ours[i] {
+                            found = Some(k);
+                            break;
+                        }
+                        k += 1;
+                    }
+                    let Some(k) = found else {
+                        return false;
+                    };
+                    splits += 1;
+                    i += 1;
+                    j = k + 1;
                 }
                 splits > 0 && i == ours.len() && j == theirs.len()
             }
@@ -817,6 +867,12 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
         || g.primary.iter().any(|r| match &r.event {
             EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => *obj == src,
             _ => false,
+        })
+        // (A token copy of a permanent entering after the event that created it: its
+        // abilities are the copied permanent's, `translate`.)
+        || g.later.iter().any(|r| {
+            matches!(&r.event, EvSnap::Move { obj, copy_of: Some(x), .. }
+                if *obj == src && t.input.effects.iter().any(|e| e.source == Some(*x)))
         })
 }
 

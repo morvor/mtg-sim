@@ -533,6 +533,24 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            // "Sacrifice a creature" (the player chooses).
+            AEffect::Sacrifice {
+                who,
+                filter: f,
+                count,
+            } => vec![Template::Sacrifice {
+                player: self.player(who)?,
+                filter: filter(
+                    f,
+                    &Cx {
+                        src: 0,
+                        attached: None,
+                    },
+                    false,
+                )
+                .filter(|o| !o.this && !o.other && o.is.is_none())?,
+                count: Some(fixed(count)?),
+            }],
             AEffect::SetLife { who, n } => vec![Template::SetLife {
                 player: self.player(who)?,
                 amount: self.amount(n)?,
@@ -760,6 +778,11 @@ pub fn action(
             multiply: u32::try_from(*k).ok()?,
             add: 0,
         },
+        // ("If you would gain life, you gain that much life plus 1 instead.")
+        ReplacementAction::Add(v) if life => Action::ModifyCount {
+            multiply: 1,
+            add: i64::from(fixed(v)?),
+        },
         ReplacementAction::Instead(e) => Action::ReplaceWith {
             events: templates(e)?,
         },
@@ -779,6 +802,17 @@ fn entering(p: &Pattern) -> bool {
 /// choices made as it enters, in order.
 fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
     Some(match e {
+        // "As this enters, you may pay N life. If you don't, it enters tapped." (CR 614.12a)
+        AEffect::Seq(v) if optional_cost(v).is_some() => {
+            vec![Action::EnterOptionalCost {
+                cost: optional_cost(v)?,
+            }]
+        }
+        // (A branch of "if [condition], ..." that does nothing, `def_with_logged`.)
+        AEffect::Noop => vec![],
+        // "... and with trample": a continuous effect from the moment it enters, on its
+        // abilities, which the reference's events don't show.
+        AEffect::OnEntry(inner) if grants_abilities_only(inner) => vec![],
         AEffect::Seq(v) => {
             let mut out = vec![];
             for x in v {
@@ -802,6 +836,61 @@ fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
     })
 }
 
+/// "You may pay N life. If you don't, it enters tapped": the cost (as the reference's
+/// instructions), or `None` for anything else.
+fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
+    let [AEffect::PayOptional {
+        who: PlayerRef::You,
+        cost,
+        then,
+        otherwise,
+    }, AEffect::If {
+        cond: ab::Condition::Not(c),
+        then: tapped,
+        otherwise: none,
+    }] = v
+    else {
+        return None;
+    };
+    if !matches!(c.as_ref(), ab::Condition::PrevHappened)
+        || !matches!(tapped.as_ref(), AEffect::EnterTapped)
+        || !matches!(none.as_ref(), AEffect::Noop)
+        || !matches!(then.as_ref(), AEffect::Noop)
+        || !matches!(otherwise.as_ref(), AEffect::Noop)
+        || cost.mana.is_some()
+        || cost.parts.is_empty()
+    {
+        return None;
+    }
+    cost.parts
+        .iter()
+        .map(|p| match p {
+            ab::CostPart::PayLife(n) => Some(Template::PayLife {
+                player: PlayerExpr::You,
+                amount: AmountExpr::Fixed(fixed(n)?),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A continuous effect that only gives the permanent keywords or abilities.
+fn grants_abilities_only(e: &AEffect) -> bool {
+    match e {
+        AEffect::Modify {
+            what: Sel::This,
+            mods,
+            ..
+        } => mods.iter().all(|m| {
+            matches!(
+                m,
+                ab::Modification::AddKeyword(_) | ab::Modification::AddAbility(_)
+            )
+        }),
+        _ => false,
+    }
+}
+
 /// The options of an "as this enters, choose ..." choice (CR 614.12a).
 fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
     let words = |v: &[&str]| ChoiceSet::Labels(v.iter().map(|s| s.to_string()).collect());
@@ -822,6 +911,13 @@ fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
         ChoiceKind::CreatureType => {
             ChoiceSet::Labels(mtg_engine::types::subtype_lists().creature.clone())
         }
+        ChoiceKind::OddOrEven => words(&["odd", "even"]),
+        // A card name, or a number: our engine asks them as decisions the comparison
+        // doesn't replay (`Decision::NameCard`, a number), and what's chosen doesn't change
+        // the events the reference shows: one placeholder option, no decision on either
+        // side.
+        ChoiceKind::CardName | ChoiceKind::CardNameFiltered(_) => words(&["(a card name)"]),
+        ChoiceKind::Number { .. } => words(&["(a number)"]),
         ChoiceKind::CreatureTypeOtherThan(except) => ChoiceSet::Labels(
             mtg_engine::types::subtype_lists()
                 .creature
@@ -844,11 +940,18 @@ pub fn effect(
     cx: &Cx,
     from: From<'_>,
 ) -> Option<Effect> {
-    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's.
-    if def.self_replacement {
+    let (mut pattern, self_only) = pattern(&def.event, cx)?;
+    // A self-replacement effect of a resolving spell (CR 614.15) is the spell's. A
+    // permanent's own "as this enters" effect our ability language marks as one (to have it
+    // applied first, 616.1a) is a static ability of the permanent for the rules, translated
+    // as such: where the order matters, the comparison shows it.
+    if def.self_replacement
+        && !(matches!(from, From::Static)
+            && self_only
+            && matches!(def.action, ReplacementAction::AsEnters(_)))
+    {
         return None;
     }
-    let (mut pattern, self_only) = pattern(&def.event, cx)?;
     if let From::Instance {
         locked: Some(ids), ..
     } = from
@@ -891,10 +994,56 @@ pub fn effect_of_parts(
     cx: &Cx,
     from: From<'_>,
 ) -> Option<Effect> {
+    // "... enter as a copy of X, except [exceptions]" (CR 707.9b): our ability language
+    // says the exceptions as a part of their own; the reference's copy takes the card
+    // types it adds ("except it's an artifact in addition to its other types"). Exceptions
+    // to its subtypes, supertypes, keywords and abilities change nothing its events show
+    // (an effect looking at those types on the entering copy would, and would show as a
+    // disagreement); any other exception isn't translated.
+    let (exceptions, defs): (Vec<&ReplacementDef>, Vec<&ReplacementDef>) =
+        defs.iter().partition(|d| {
+            d.self_replacement
+                && matches!(&d.action, ReplacementAction::AsEnters(e)
+                    if matches!(e.as_ref(), AEffect::EnterCopyExceptions(_)))
+        });
+    let mut add_types: Vec<CardType> = Vec::new();
+    for d in &exceptions {
+        let ReplacementAction::AsEnters(e) = &d.action else {
+            return None;
+        };
+        let AEffect::EnterCopyExceptions(mods) = e.as_ref() else {
+            return None;
+        };
+        for m in mods {
+            match m {
+                ab::Modification::AddTypes(v) => {
+                    for t in v {
+                        add_types.push(card_type(*t)?);
+                    }
+                }
+                ab::Modification::AddSubtypes(_)
+                | ab::Modification::AllCreatureTypes
+                | ab::Modification::AddSupertypes(_)
+                | ab::Modification::RemoveSupertypes(_)
+                | ab::Modification::AddKeyword(_)
+                | ab::Modification::AddAbility(_) => {}
+                _ => return None,
+            }
+        }
+    }
     let mut parts = defs
         .iter()
         .map(|d| effect(d, id, controller, timestamp, cx, from))
         .collect::<Option<Vec<Effect>>>()?;
+    if !exceptions.is_empty() {
+        let [copy] = parts.as_mut_slice() else {
+            return None;
+        };
+        let Action::EnterAsCopy { add_types: a, .. } = &mut copy.action else {
+            return None;
+        };
+        a.extend(add_types);
+    }
     if parts.len() == 1 {
         return parts.pop();
     }
@@ -1047,9 +1196,30 @@ pub fn counter_effects(
 /// [`def_of`], with an "enters with N counters" amount that isn't a constant replaced by
 /// the number our log evaluated for it as the event was proposed (X, kicker, ...).
 pub fn def_with_amount(v: &serde_json::Value, amount: Option<i64>) -> Option<ReplacementDef> {
+    def_with_logged(v, amount, None)
+}
+
+/// [`def_with_amount`], with an "as this enters, if [condition], ..." definition reduced
+/// to the branch our log says its condition takes as the event is proposed
+/// (`ReplSnap::cond`: kicker, escape, "if you control a Swamp"): the reference has no
+/// language for those conditions, so it's given the instruction that happens.
+pub fn def_with_logged(
+    v: &serde_json::Value,
+    amount: Option<i64>,
+    cond: Option<bool>,
+) -> Option<ReplacementDef> {
     let mut d = def_of(v)?;
     if let (ReplacementAction::EnterWithCounters(_, n), Some(a)) = (&mut d.action, amount) {
         *n = Value::Const(i32::try_from(a).ok()?);
+    }
+    if let (ReplacementAction::AsEnters(e), Some(holds)) = (&mut d.action, cond) {
+        if let AEffect::If {
+            then, otherwise, ..
+        } = e.as_ref()
+        {
+            let branch = if holds { then } else { otherwise };
+            *e = branch.clone();
+        }
     }
     Some(d)
 }

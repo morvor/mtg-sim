@@ -565,6 +565,145 @@ fn locked_object(v: &serde_json::Value) -> Option<u32> {
     }
 }
 
+/// "Can't" effects (CR 614.17, and the rules' other prohibitions) about things none of the
+/// reference's events are: attacking, blocking, casting, activating, targeting, untapping,
+/// countering, playing lands ... (by the restriction's kind, not its words: "can't be
+/// countered" isn't about counters).
+const NOT_ABOUT_EVENTS: &[&str] = &[
+    "AssignAsThoughUnblocked",
+    "AssignsNoCombatDamage",
+    "AttackAsThoughHaste",
+    "AttackCost",
+    "AttackDespiteDefender",
+    "AttackOnlyAlone",
+    "AttackOnlyNearestOpponent",
+    "AttackPlayersDespiteDefender",
+    "AttackTogether",
+    "BlockAsThoughUntapped",
+    "BlockCost",
+    "BlockCostAgainst",
+    "BlockerCountRequirement",
+    "CanBlockOnly",
+    "CantActivate",
+    "CantAttack",
+    "CantAttackAlone",
+    "CantAttackOrBlock",
+    "CantAttackPermanentsOf",
+    "CantAttackPlayer",
+    "CantBe",
+    "CantBeBlocked",
+    "CantBeBlockedBy",
+    "CantBeCopied",
+    "CantBeCountered",
+    "CantBeTargeted",
+    "CantBlock",
+    "CantBlockAlone",
+    "CantCast",
+    "CantPayToCastOrActivate",
+    "CantPlayLandCards",
+    "CantPlayLands",
+    "CantSearch",
+    "CantTransform",
+    "CantTurnFaceUp",
+    "DamageByToughness",
+    "DoesntUntap",
+    "DoesntUntapDuringUntapStepOf",
+    "ExtraBlocks",
+    "Goaded",
+    "MaxAttackers",
+    "MaxAttackersAgainst",
+    "MaxBlockedBy",
+    "MaxBlockers",
+    "MaxSpellsOfKindPerTurn",
+    "MaxSpellsPerTurn",
+    "MaxUntaps",
+    "MinBlockers",
+    "MinBlockersCounted",
+    "MustAttack",
+    "MustAttackObject",
+    "MustAttackOtherThan",
+    "MustAttackPlayer",
+    "MustBeBlocked",
+    "MustBeBlockedBy",
+    "MustBeBlockedByAll",
+    "MustBlock",
+    "MustBlockAttacker",
+    "MustTarget",
+    "PlayerCantBeTargeted",
+    "PlayerMustAttack",
+    "SorcerySpeedOnly",
+    "TargetableAsThoughNo",
+    "UntapDuringOthersUntapSteps",
+];
+
+/// Whether a "can't" effect the corpus doesn't translate has nothing to do with the
+/// group's events, so that it's left out of the reference's input: one about something the
+/// reference's events never are (`NOT_ABOUT_EVENTS`; a custom rule about untapping,
+/// combat or activating); "spells and abilities your opponents control can't cause you to
+/// sacrifice permanents" (Sigarda, Host of Herons), which our engine applies as the
+/// instruction is carried out, before any event is proposed, when none of the group's
+/// effects makes a player sacrifice; "[cards] can't enter the battlefield" (CR 614.17d,
+/// Grafdigger's Cage), which ours checks before a zone change is proposed, when nothing in
+/// the group enters the battlefield (from the zones it names).
+fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
+    let (kind, body) = match &r.restriction {
+        serde_json::Value::String(k) => (k.as_str(), serde_json::Value::Null),
+        serde_json::Value::Object(m) if m.len() == 1 => {
+            let (k, v) = m.iter().next().unwrap();
+            (k.as_str(), v.clone())
+        }
+        _ => return false,
+    };
+    if NOT_ABOUT_EVENTS.contains(&kind) {
+        return true;
+    }
+    let events = || {
+        g.all().flat_map(|rec| {
+            std::iter::once(&rec.event).chain(rec.results.iter()).chain(
+                rec.nested
+                    .iter()
+                    .flat_map(|n| std::iter::once(&n.event).chain(n.results.iter())),
+            )
+        })
+    };
+    match kind {
+        "Custom" => body.as_str().is_some_and(|c| {
+            c.starts_with("untap:") || c.starts_with("combat:") || c.contains("activate")
+        }),
+        // (Ours checks it as the instruction to sacrifice is carried out: an event in the
+        // group is a sacrifice it allowed. Only instructions a replacement effect gives
+        // could differ: none of ours translated make a player sacrifice but Dralnu's own.)
+        "CantCauseSacrifice" => !g.all().any(|rec| {
+            rec.statics
+                .iter()
+                .any(|st| st.def.to_string().contains("\"Sacrifice\""))
+                || rec
+                    .instances
+                    .iter()
+                    .any(|i| i.def.to_string().contains("\"Sacrifice\""))
+        }),
+        "CantEnterFrom" | "CantEnter" | "CantEnterBattlefield" => {
+            let zones: Vec<String> = body
+                .get("zones")
+                .and_then(|z| z.as_array())
+                .map(|v| {
+                    v.iter()
+                        .filter_map(|z| z.as_str().map(|s| s.to_lowercase()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            !events().any(|e| match e {
+                EvSnap::Move { from, to, .. } => {
+                    to == "battlefield" && (zones.is_empty() || zones.contains(from))
+                }
+                EvSnap::CreateTokens { .. } => zones.is_empty(),
+                _ => false,
+            })
+        }
+        _ => false,
+    }
+}
+
 /// Builds the reference's input for a group (without the policy, see `compare`).
 pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Skip> {
     let first = g.primary[0];
@@ -674,6 +813,9 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     let mut untranslated: Option<&RestrictionSnap> = None;
     for r in &first.restrictions {
         if corpus::is_corpus(&r.source_name) {
+            continue;
+        }
+        if restriction_elsewhere(r, g) {
             continue;
         }
         let shaped = match r.kind.as_str() {
@@ -952,24 +1094,36 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             None => abilities.push((st.source, &st.text, vec![st])),
         }
     }
-    for (source, text, parts) in &abilities {
+    for (source, _, parts) in &abilities {
         if done.contains(source) {
             continue;
         }
-        // A static ability with a condition ("while you have no cards in hand", "as long
-        // as ..."): logged while it holds, but it may stop holding during the group (two
-        // Phials of Galadriel drawing three), which the reference's input can't say.
-        // A condition on how the source itself was cast (flashback's "if it was cast with
-        // flashback, exile it instead") can't change during the group: translated.
+        // A static ability with a condition ("as long as ..."): logged while it holds (our
+        // engine's statics are those whose condition holds), but it may stop holding during
+        // the group (two Phials of Galadriel drawing three), which the reference's input
+        // can't say. So it's translated (as an effect without a condition) when it was
+        // logged as each of the group's events was proposed, and none of them was
+        // replaced with instructions (events offered while it was being replaced, which
+        // no snapshot shows: Blood Scrivener's "while you have no cards in hand, instead
+        // you draw two cards", whose draws aren't made with an empty hand). A condition on
+        // how the source itself was cast (flashback's "if it was cast with flashback,
+        // exile it instead") can't change during the group.
         let fixed = |st: &&StaticSnap| {
             st.condition
                 .as_ref()
                 .is_some_and(|c| c.get("CostPaid").is_some())
         };
-        let t = text.to_lowercase();
-        if parts.iter().any(|st| st.conditional && !fixed(st))
-            || t.contains(" while ")
-            || t.contains("as long as")
+        let held_throughout = |st: &&StaticSnap| {
+            g.all().all(|r| {
+                r.nested.is_empty()
+                    && r.statics
+                        .iter()
+                        .any(|x| x.source == st.source && x.uid == st.uid)
+            })
+        };
+        if parts
+            .iter()
+            .any(|st| st.conditional && !fixed(st) && !held_throughout(st))
         {
             continue;
         }
@@ -1156,7 +1310,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             for (_, parts) in &abilities {
                 let Some(defs) = parts
                     .iter()
-                    .map(|x| crate::ast::def_with_amount(&x.def, x.amount))
+                    .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
                     .collect::<Option<Vec<_>>>()
                 else {
                     continue;
@@ -1440,6 +1594,44 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             });
         }
     }
+    // A token that's a copy of a permanent, entering after the event creating it (a
+    // later record): its own "this permanent ..." abilities are the copied permanent's,
+    // which the reference applies to it as it enters (CR 614.12, 707.2); our candidates
+    // name the token: they map to the copied permanent's effects.
+    let mut aliases: Vec<KeyMap> = Vec::new();
+    for rec in &g.later {
+        let EvSnap::Move {
+            obj,
+            from,
+            to,
+            copy_of: Some(x),
+            ..
+        } = &rec.event
+        else {
+            continue;
+        };
+        if to != "battlefield" || !(from == "nowhere" || from == "outside") || !on_bf(*x) {
+            continue;
+        }
+        let prefix = format!("static:{x}:");
+        for k in keymap.iter().filter(|k| k.key.starts_with(&prefix)) {
+            let hint = match k.key[prefix.len()..].parse::<u64>() {
+                Ok(uid) => first
+                    .statics
+                    .iter()
+                    .find(|st| st.source == *x && st.uid == uid)
+                    .map_or(k.hint.clone(), |st| st.text.to_lowercase()),
+                Err(_) => k.hint.clone(),
+            };
+            aliases.push(KeyMap {
+                key: format!("static:{obj}:"),
+                name: k.name.clone(),
+                hint,
+                effect: k.effect,
+            });
+        }
+    }
+    keymap.extend(aliases);
     let _ = (Origin::Resolved,);
     let input = Input {
         state: r::GameState {

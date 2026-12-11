@@ -151,6 +151,10 @@ pub struct ReplSnap {
     /// The number of counters an "enters with" effect would put, evaluated as the event is
     /// proposed (an amount that isn't a constant: X, kicker, colors spent ...).
     pub amount: Option<i64>,
+    /// For an "as this enters" effect that is one "if [condition], [do something]"
+    /// instruction (kicker, escape, "enters tapped unless you control ..."): whether the
+    /// condition holds as the event is proposed.
+    pub cond: Option<bool>,
 }
 
 /// The number an "enters with N counters" definition would put, evaluated for `source`
@@ -169,6 +173,27 @@ fn enter_amount(
             let ctx = crate::eval::Ctx::new(Some(source), controller);
             Some(i64::from(g.enter_counters_amount(&ctx, Some(source), m, v)))
         }
+        _ => None,
+    }
+}
+
+/// Whether the condition of an "as this enters, if [condition], [do something]" definition
+/// holds for `source` (`None`: another action), evaluated as the pipeline's instruction
+/// would be, in the game as it is (the permanent not yet on the battlefield).
+fn enter_if_holds(
+    g: &Game,
+    d: &crate::ability::ReplacementDef,
+    source: ObjectId,
+    controller: PlayerId,
+) -> Option<bool> {
+    match &d.action {
+        crate::ability::ReplacementAction::AsEnters(e) => match e.as_ref() {
+            crate::ability::Effect::If { cond, .. } => {
+                let ctx = crate::eval::Ctx::new(Some(source), controller);
+                Some(g.eval_cond(cond, &ctx))
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -763,6 +788,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                                     def: serde_json::to_value(d).unwrap_or_default(),
                                     conditional: s.condition.is_some(),
                                     amount: None,
+                                    cond: None,
                                 })
                             }
                             _ => None,
@@ -781,6 +807,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             }
             for (r, d) in o.repls.iter_mut().zip(&defs) {
                 r.amount = enter_amount(g, d, id, ctl, ev);
+                r.cond = enter_if_holds(g, d, id, ctl);
             }
             Some(o)
         }
