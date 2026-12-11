@@ -176,7 +176,7 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
                 };
                 format!("move {} {cause} -> {}", id(object), zone_str(to))
             }
-            Event::Regenerated { object } => format!("regenerated {object}"),
+            Event::Regenerated { object, .. } => format!("regenerated {object}"),
             Event::CeasedToExist { object } => format!("cease {}", id(object)),
             Event::LeftGameWithOwner { object, .. } => format!("remove {}", id(object)),
             Event::DungeonRemoved { object } => format!("remove {object}"),
@@ -201,7 +201,9 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
             | Event::LifeBecame { .. }
             | Event::SchemeSetAside { .. }
             | Event::Planeswalked { .. }
-            | Event::TriggerNotPut { .. } => continue,
+            | Event::TriggerNotPut { .. }
+            | Event::PoisonCountersLost { .. }
+            | Event::CardsDrawn { .. } => continue,
             other => format!(
                 "{} {}",
                 rule,
@@ -350,6 +352,8 @@ impl Policy for Replay {
                 yes: self.commanders_moved.contains(object)
                     || (self.loose && self.commander_owners.contains(player)),
             }),
+            // Not replayed yet: the first listed option.
+            Decision::RegenerationReplacement { .. } | Decision::LossReplacement { .. } => None,
             Decision::TriggerOrder { triggers, .. } => {
                 let mut keyed: Vec<(usize, usize)> = triggers
                     .iter()

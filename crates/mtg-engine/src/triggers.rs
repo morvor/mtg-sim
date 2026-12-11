@@ -2965,6 +2965,14 @@ impl Game {
                 continue;
             }
             if self.eval_cond(c, &ctx) {
+                // CR 603.4: with an intervening "if" clause, it triggers only if that
+                // condition is true too (Lurking Jackals' "if this permanent is an
+                // enchantment" once it has become a creature).
+                if let Some(i) = &t.intervening_if {
+                    if !self.eval_cond(i, &ctx) {
+                        continue;
+                    }
+                }
                 self.state_triggers_active.insert(key);
                 self.trigger_order += 1;
                 found.push(PendingTrigger {
@@ -3018,6 +3026,17 @@ impl Game {
                 });
                 if pending || on_stack {
                     continue;
+                }
+                // CR 603.4: an intervening "if" clause must hold as it triggers.
+                if let Some(i) = &t.intervening_if {
+                    let mut c = ctx.clone();
+                    c.event = Some(EventInfo {
+                        object: Some(o),
+                        ..Default::default()
+                    });
+                    if !self.eval_cond(i, &c) {
+                        continue;
+                    }
                 }
                 self.trigger_order += 1;
                 found.push(PendingTrigger {
