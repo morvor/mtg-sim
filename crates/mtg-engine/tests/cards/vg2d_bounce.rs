@@ -37,7 +37,7 @@ fn vg2d_bounce_target() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Erratic Portal");
             pay(&mut t, P0, "1");
-            let bear = t.battlefield(P1, "Grizzly Bears");
+            let bear = owned_by(&mut t, P0, P1, "Grizzly Bears");
             pay(&mut t, P1, "1");
             t.answer_yes(P1, true);
             run(&mut t, P0, s, "unless its controller pays", &[ob(bear)]);

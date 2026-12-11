@@ -330,14 +330,19 @@ fn vg2d_bounce_later_and_put_onto_battlefield() {
             let theirs = t.hand(P1, "Lightning Bolt");
             t.g.turn.priority = Some(P1);
             let theirs = t.cast_with(P1, theirs, &[pl(P0)]).expect("P1's Bolt");
+            let bear = t.battlefield(P1, "Grizzly Bears");
             let bolt = t.hand(P0, "Lightning Bolt");
             let bolt = t.cast_with(P0, bolt, &[pl(P1)]).expect("P0's Bolt");
             act(&mut t, P0, s, "copy target", &[ob(bolt)]).expect("activating");
             let c = offered(&t, P0);
             assert!(c.contains(&ob(bolt)) && !c.contains(&ob(theirs)));
             in_hand_of(&t, s, P0);
+            // The copy gets a new target: P1's Grizzly Bears.
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[ob(bear)]);
             t.resolve_all();
-            lives(&t, &[17, 14]);
+            in_yard(&t, bear, P1);
+            lives(&t, &[17, 17]);
         }),
     ];
     run_rows(rows);

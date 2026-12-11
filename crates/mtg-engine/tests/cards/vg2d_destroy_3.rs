@@ -719,3 +719,40 @@ fn vg2d_destroy_power_up() {
     ];
     run_rows(rows);
 }
+
+#[test]
+fn vg2d_destroy_modal() {
+    cr!("602.2", "700.2", "701.8a", "701.34a");
+    let rows: &[Row] = &[("Cankerbloom", || {
+        // "{1}, Sacrifice this creature: Choose one — • Destroy target artifact. •
+        // Destroy target enchantment. • Proliferate."
+        use mtg_engine::decision::Answer;
+        for m in 0..2 {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cankerbloom");
+            pay(&mut t, P0, "1");
+            let stone = t.battlefield(P1, "Mind Stone");
+            let anthem = t.battlefield(P1, "Glorious Anthem");
+            let bear = t.battlefield(P1, "Grizzly Bears");
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![m]));
+            let (target, decoy) = if m == 0 {
+                (stone, anthem)
+            } else {
+                (anthem, stone)
+            };
+            destroys(&mut t, P0, s, "choose one", target, &[], &[decoy, bear]);
+            in_yard(&t, s, P0);
+        }
+        let mut t = TestGame::new(2);
+        let s = t.battlefield(P0, "Cankerbloom");
+        pay(&mut t, P0, "1");
+        let bear = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 1);
+        let stone = t.battlefield(P1, "Mind Stone");
+        t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![2]));
+        choose(&mut t, P0, &[bear]);
+        run(&mut t, P0, s, "choose one", &[]);
+        has_counters(&t, bear, &[("+1/+1", 2)]);
+        kept(&t, &[stone]);
+    })];
+    run_rows(rows);
+}

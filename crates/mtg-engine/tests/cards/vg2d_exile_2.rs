@@ -97,9 +97,15 @@ fn vg2d_exile_cards_from_graveyards() {
         }),
         ("Pharika, God of Affliction", || {
             // "{B}{G}: Exile target creature card from a graveyard. Its owner creates a 1/1
-            // black and green Snake enchantment creature token with deathtouch."
+            // black and green Snake enchantment creature token with deathtouch." With no
+            // devotion, Pharika isn't a creature; its ability works all the same.
+            ruling!(
+                "Pharika, God of Affliction",
+                "The abilities of Gods function as long as they're on the battlefield, regardless of whether they're creatures."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Pharika, God of Affliction");
+            assert!(!t.obj_now(s).chars.is_creature(), "devotion below seven");
             pay(&mut t, P0, "BG");
             let card = t.graveyard(P1, "Grizzly Bears");
             let mine = t.graveyard(P0, "Hill Giant");

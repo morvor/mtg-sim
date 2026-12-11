@@ -224,6 +224,14 @@ fn vg2d_exile_top_and_play() {
         }),
         ("Puresight Merrow", || {
             // "{W/U}, {Q}: Look at the top card of your library. You may exile that card."
+            ruling!(
+                "Puresight Merrow",
+                "If the permanent is already untapped, you can’t activate its {Q} ability."
+            );
+            ruling!(
+                "Puresight Merrow",
+                "you untap the creature with that ability as a cost"
+            );
             for yes in [true, false] {
                 let mut t = TestGame::new(2);
                 let s = t.battlefield(P0, "Puresight Merrow");
