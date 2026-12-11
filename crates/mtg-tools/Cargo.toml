@@ -8,4 +8,5 @@ description = "Coverage and reporting tools (CR coverage, rulings coverage, card
 mtg-data = { path = "../mtg-data" }
 regex.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 mtg-engine = { path = "../mtg-engine" }

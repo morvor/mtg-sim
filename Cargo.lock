@@ -198,6 +198,7 @@ dependencies = [
  "mtg-engine",
  "regex",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

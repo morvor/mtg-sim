@@ -42,7 +42,11 @@
 //! * `forge-compare --forge PATH [--card NAME] [--report OUT.tsv] [--summary] [--dump]` — the
 //!   static card-by-card comparison with Forge's card scripts, read at run time from a Forge
 //!   checkout outside the repository (see `forge_compare/mod.rs`).
+//! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
+//!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
+//!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
 
+mod arena;
 mod forge_compare;
 mod structure_coverage;
 mod verified;
@@ -1407,8 +1411,9 @@ fn main() {
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
+        Some("arena-replay") => arena::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }
