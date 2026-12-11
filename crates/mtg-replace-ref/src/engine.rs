@@ -902,6 +902,17 @@ impl<'a> Engine<'a> {
         used: &mut BTreeSet<EffectId>,
         prevented: &mut BTreeMap<EffectId, Prevented>,
     ) -> Resolution {
+        // A zone change of an object that isn't in that zone (any more) never happens:
+        // replacement effects have nothing to replace (CR 614.7, 400.7).
+        if let Event::ZoneChange(z) = &p.ev {
+            if self.state.obj(z.object).is_none_or(|o| o.zone != z.from) {
+                self.out.ignored.push(Ignored {
+                    event: p.ev.clone(),
+                    reason: "object is no longer in that zone (CR 400.7, 614.7)".into(),
+                });
+                return Resolution::Replaced(std::mem::take(&mut p.after));
+            }
+        }
         loop {
             if is_nothing(&p.ev) {
                 // CR 614.7a, 119.10: no event to replace.

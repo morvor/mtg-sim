@@ -108,6 +108,53 @@ fn r614_7_no_event_no_replacement() {
 }
 
 #[test]
+fn r614_7_an_event_about_an_object_that_left_never_happens() {
+    cr!("614.7", "400.7");
+    // Kalitas-like: "If a nontoken creature an opponent controls would die, instead
+    // exile that card and create a 2/2 black Zombie creature token." The creature was
+    // exiled by an earlier step; a later "destroy" of it never happens, so the effect
+    // does nothing: no Zombie.
+    let mut s = S::new(2);
+    s.creature(10, P1, "Bear", 2, 2);
+    s.creature(20, P0, "Kalitas", 3, 4);
+    s.eff(Effect::static_ability(
+        1,
+        20,
+        P0,
+        Pattern::dies(
+            ObjFilter::typed(Creature)
+                .token(false)
+                .controlled_by(PlayerRel::Opponent),
+        ),
+        Action::ReplaceWith {
+            events: vec![
+                Template::MoveEventObject { to: Zone::Exile },
+                Template::CreateTokens {
+                    controller: PlayerExpr::You,
+                    count: AmountExpr::Fixed(1),
+                    token: TokenSpec {
+                        chars: creature_chars("Zombie", 2, 2),
+                        ..Default::default()
+                    },
+                },
+            ],
+        },
+    ));
+    s.step(vec![Event::zone_change(
+        10,
+        Zone::Battlefield,
+        Zone::Exile,
+        Cause::Effect,
+    )]);
+    s.step(vec![Event::destroy(10)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 10), Zone::Exile);
+    assert!(out.applications.is_empty());
+    assert!(out.state.objects.iter().all(|o| !o.token));
+    assert_eq!(out.ignored.len(), 1);
+}
+
+#[test]
 fn r614_8_regeneration() {
     cr!("614.8", "701.19a", "701.19b", "701.19c");
     let mut s = S::new(2);
@@ -699,6 +746,55 @@ fn r614_13b_same_object_cant_be_chosen_twice() {
 }
 
 #[test]
+fn r614_13b_creatures_entering_together_cant_share_a_devoured_creature() {
+    cr!("614.13a", "614.13b", "702.82a");
+    ruling!(
+        "Thunder-Thrash Elder",
+        "the creature with devour can't devour that other creature"
+    );
+    ruling!(
+        "Thunder-Thrash Elder",
+        "A creature you already control can be devoured by only one of them"
+    );
+    // Two Thunder-Thrash Elders (devour 3) enter at the same time: neither can devour
+    // the other, and the Bear the first one devours isn't offered to the second.
+    let mut s = S::new(2);
+    s.creature(11, P0, "Runeclaw Bear", 2, 2);
+    s.creature(12, P0, "Hill Giant", 3, 3);
+    for (eff, id) in [(1, 10), (2, 13)] {
+        s.add(
+            id,
+            P0,
+            Zone::Graveyard,
+            creature_chars("Thunder-Thrash Elder", 1, 1),
+        );
+        s.eff(devour(eff, id, 3));
+    }
+    s.step(vec![
+        Event::enter(10, Zone::Graveyard, P0),
+        Event::enter(13, Zone::Graveyard, P0),
+    ]);
+    s.script(vec![Answer::Indices(vec![0]), Answer::Indices(vec![0])]);
+    let out = s.run();
+    assert_eq!(
+        out.decisions[0].options,
+        vec![OptionValue::Object(11), OptionValue::Object(12)]
+    );
+    assert_eq!(out.decisions[1].options, vec![OptionValue::Object(12)]);
+    for (id, zone) in [
+        (10, Zone::Battlefield),
+        (13, Zone::Battlefield),
+        (11, Zone::Graveyard),
+        (12, Zone::Graveyard),
+    ] {
+        assert_eq!(zone_of(&out, id), zone);
+    }
+    for id in [10, 13] {
+        assert_eq!(out.state.obj(id).unwrap().counters["+1/+1"], 3);
+    }
+}
+
+#[test]
 fn r614_13c_library_cards_entering_are_not_exiled() {
     cr!("614.13c", "614.12a");
     cr_example!("614.13c", "Ashiok, Wicked Manipulator has");
@@ -879,6 +975,41 @@ fn r614_17c_an_event_that_cant_happen_is_modified_only_by_self_replacements() {
     assert!(out.applications.is_empty());
     assert_eq!(life(&out, P0), 20);
     assert_eq!(out.state.player(P0).unwrap().library.len(), 3);
+    assert_eq!(out.ignored.len(), 1);
+}
+
+#[test]
+fn r614_17_an_instruction_that_cant_happen_does_nothing() {
+    cr!("614.17");
+    // "Players can't create tokens": a token creation is stopped as a whole, no token
+    // enters.
+    let mut s = S::new(2);
+    s.bf(21, P1, chars("No Tokens", &[Enchantment]));
+    s.restrict(Restriction {
+        id: 9,
+        name: "players can't create tokens".into(),
+        source: Some(21),
+        controller: P1,
+        origin: Origin::Static {
+            self_only: false,
+            zones: vec![Zone::Battlefield],
+        },
+        pattern: Pattern::CreateTokens {
+            controller: PlayerRel::Any,
+        },
+    });
+    s.step(vec![Event::CreateTokens {
+        controller: P0,
+        count: 2,
+        token: TokenSpec {
+            chars: creature_chars("Soldier", 1, 1),
+            ..Default::default()
+        },
+        by_effect: true,
+    }]);
+    let out = s.run();
+    assert!(out.state.objects.iter().all(|o| !o.token));
+    assert!(out.groups.is_empty());
     assert_eq!(out.ignored.len(), 1);
 }
 
