@@ -674,6 +674,17 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
+            if let (Action::LifeFloor { floor }, Event::LoseLife { player, amount, .. }) =
+                (&e.action, ev)
+            {
+                // "Damage that would reduce your life total to less than N": only damage
+                // that takes it from N or more to less. A life total already less than N
+                // goes down as normal (Fortune Thief: "won't apply at all").
+                let life = self.state.player(*player).map_or(0, |x| x.life);
+                if life < *floor || life - i64::from(*amount) >= *floor {
+                    continue;
+                }
+            }
             out.push((i, cx));
         }
         out.sort_by_key(|(i, _)| (self.effects[*i].timestamp, self.effects[*i].id));

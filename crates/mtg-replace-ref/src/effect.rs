@@ -433,7 +433,9 @@ pub enum Action {
         to: Target,
     },
     /// "Damage that would reduce your life total to less than N reduces it to N
-    /// instead" (applies to the life loss that is damage's result, CR 120.4c).
+    /// instead" (applies to the life loss that is damage's result, CR 120.4c, when it
+    /// would take a life total of N or more below N; not to a life total already less
+    /// than N, Fortune Thief's ruling).
     LifeFloor {
         floor: i64,
     },

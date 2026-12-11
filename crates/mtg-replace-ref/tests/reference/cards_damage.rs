@@ -293,6 +293,16 @@ fn worship_reduces_the_life_total_to_one_not_the_damage() {
     // The 25 damage is dealt; the life loss is what's reduced.
     assert_eq!(damage_dealt(&out), vec![(10, Target::Player(P0), 25)]);
     assert_eq!(life(&out, P0), 1);
+    // At the edge: damage that would leave 0 leaves 1; damage that leaves 1 or more
+    // isn't changed.
+    for (dealt, left) in [(20, 1), (19, 1), (18, 2)] {
+        let mut s = S::new(2);
+        worship(&mut s, 1, 20, P0);
+        s.creature(21, P0, "Any Creature", 1, 1);
+        s.creature(10, P1, "Big", 25, 25);
+        s.step(vec![Event::combat_damage(10, Target::Player(P0), dealt)]);
+        assert_eq!(life(&s.run(), P0), left, "{dealt} damage");
+    }
 
     // Life loss that isn't damage isn't affected; nor is damage without a creature.
     let mut s = S::new(2);
@@ -309,6 +319,32 @@ fn worship_reduces_the_life_total_to_one_not_the_damage() {
     s.creature(10, P1, "Big", 25, 25);
     s.step(vec![Event::damage(10, Target::Player(P0), 25)]);
     assert_eq!(life(&s.run(), P0), -5);
+}
+
+#[test]
+fn fortune_thief_doesnt_apply_below_one_life() {
+    cr!("614.1a", "120.3a");
+    ruling!("Fortune Thief", "If your life total is less than 1 but you've somehow avoided losing the game, Fortune Thief's effect won't apply at all if you're dealt damage.");
+    // Fortune Thief: "Damage that would reduce your life total to less than 1 reduces
+    // it to 1 instead." At 0 life, 3 damage takes P0 to -3.
+    let mut s = S::new(2);
+    s.player(P0).life = 0;
+    s.creature(20, P0, "Fortune Thief", 0, 1);
+    s.eff(Effect::static_ability(
+        1,
+        20,
+        P0,
+        Pattern::LoseLife {
+            player: PlayerRel::You,
+            from_damage: Some(true),
+        },
+        Action::LifeFloor { floor: 1 },
+    ));
+    s.creature(10, P1, "Hitter", 3, 3);
+    s.step(vec![Event::damage(10, Target::Player(P0), 3)]);
+    let out = s.run();
+    assert_eq!(life(&out, P0), -3);
+    assert!(out.applications.is_empty());
 }
 
 /// Pariah: "All damage that would be dealt to you is dealt to enchanted creature
