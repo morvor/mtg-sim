@@ -41,6 +41,24 @@ fn two_headed() -> GameConfig {
     GameConfig::two_headed_giant(vec![0, 1, 0, 1])
 }
 
+/// Free-for-All with a range of influence of 1 (CR 801).
+fn ranged() -> GameConfig {
+    GameConfig {
+        range_of_influence: Some(1),
+        ..GameConfig::free_for_all()
+    }
+}
+
+/// Emperor, two teams of three (CR 809).
+fn emperor() -> GameConfig {
+    GameConfig::emperor(vec![0, 0, 0, 1, 1, 1])
+}
+
+/// `source` dealt damage to `to` this turn.
+fn dealt_damage(t: &mut TestGame, source: ObjectId, to: ObjectId) {
+    t.g.history.damage_by_source.insert((source, to));
+}
+
 /// The boards: (label, players, config, builder).
 pub fn boards() -> Vec<Board> {
     let std2: fn() -> GameConfig = GameConfig::default;
@@ -330,6 +348,100 @@ pub fn boards() -> Vec<Board> {
                 t.enter(P0, "Man-o'-War");
             },
         ),
+        (
+            "603.4 with 603.8: Lurking Jackals and Hidden Predators (state triggers with an intervening if)",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Lurking Jackals");
+                t.battlefield(P0, "Hidden Predators");
+                t.battlefield(P1, "Craw Wurm");
+                life(t, P1, 10);
+            },
+        ),
+        (
+            "603.2c: \"one or more other creatures you control die\" once for the event",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Vengeful Townsfolk");
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Hill Giant");
+                damage(t, a, 2);
+                damage(t, b, 3);
+            },
+        ),
+        (
+            "Sengir Vampire: a creature dealt damage by it this turn dies",
+            2,
+            std2,
+            |t| {
+                let v = t.battlefield(P0, "Sengir Vampire");
+                let a = t.battlefield(P1, "Grizzly Bears");
+                let b = t.battlefield(P1, "Hill Giant");
+                damage(t, a, 2);
+                damage(t, b, 3);
+                dealt_damage(t, v, a);
+            },
+        ),
+        (
+            "Bridge from Below in a graveyard (113.6b) and a creature dying",
+            2,
+            std2,
+            |t| {
+                t.graveyard(P0, "Bridge from Below");
+                let a = t.battlefield(P0, "Grizzly Bears");
+                damage(t, a, 2);
+            },
+        ),
+        (
+            "701.19b: Clergy of the Holy Nimbus regenerates itself",
+            2,
+            std2,
+            |t| {
+                let c = t.battlefield(P0, "Clergy of the Holy Nimbus");
+                damage(t, c, 2);
+                let a = t.battlefield(P1, "Grizzly Bears");
+                damage(t, a, 2);
+            },
+        ),
+        (
+            "603.2d: Drivnod, Carnage Dominus and Blood Artist",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Drivnod, Carnage Dominus");
+                t.battlefield(P0, "Blood Artist");
+                let a = t.battlefield(P1, "Grizzly Bears");
+                damage(t, a, 2);
+            },
+        ),
+        (
+            "104.3, 614: Exquisite Archangel replaces its controller's loss",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Exquisite Archangel");
+                t.battlefield(P1, "Blood Artist");
+                life(t, P0, 0);
+            },
+        ),
+        (
+            "801: Blood Artist sees only deaths within its controller's range",
+            5,
+            ranged,
+            |t| {
+                t.battlefield(P0, "Blood Artist");
+                let a = t.battlefield(P1, "Grizzly Bears");
+                let b = t.battlefield(P2, "Grizzly Bears");
+                damage(t, a, 2);
+                damage(t, b, 2);
+            },
+        ),
+        ("809.5b: an emperor loses, and their team", 6, emperor, |t| {
+            t.battlefield(P0, "Blood Artist");
+            life(t, P1, 0);
+        }),
         ("Free-for-All: the active player loses", 4, ffa, |t| {
             t.battlefield(P0, "Blood Artist");
             t.battlefield(P1, "Zulaport Cutthroat");
