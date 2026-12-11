@@ -135,11 +135,12 @@ pub fn balanced_end(s: &str, start: usize) -> Option<usize> {
 /// A client log.
 pub fn parse_log(text: &str) -> Record {
     let mut r = Record {
-        // A comment line calling the file synthetic (some fixtures carry one).
+        // A fixture saying it is synthetic in its first lines (a comment, or the engine
+        // version line of a made-up log).
         synthetic: text
             .lines()
             .take(5)
-            .any(|l| l.starts_with('#') && l.to_lowercase().contains("synthetic")),
+            .any(|l| l.to_lowercase().contains("synthetic")),
         ..Default::default()
     };
     let mut seats: std::collections::BTreeSet<u32> = Default::default();

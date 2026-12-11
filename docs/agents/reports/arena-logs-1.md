@@ -1,0 +1,257 @@
+# arena-logs-1: MTG Arena game logs as a source of truth
+
+Work item `arena-logs-1` (brief: `docs/agents/items/arena-logs-1.md`). Step 1 (finding sources) and
+step 2 (feasibility) were mostly done by the item's coordinator; this report adds the measured
+facts per log, the prototype (`mtg-tools arena-replay`), its results on every log found, and a
+plan for a corpus run. No raw log is in the repository: the logs live in the git-ignored cache
+`data/cache/arena-logs/<owner>__<repo>/` (their commits in `SOURCES.commits.tsv` there). Nothing
+in this report, the tool's output or the tests names a player, a screen name or an account id;
+match ids appear only as an index ("match 2 game 1").
+
+**Bottom line.** The prototype checks 230 turn-start boards, 637 more boards within turns and
+68 combat damage steps from 44 recorded games against our engine: **no divergence is left that
+is our engine's**. Every divergence the tool reported while it was being built (11 kinds, below)
+was a limitation of the prototype or of the record, and each led to a general fix in the tool.
+A mutation check (the tool deliberately leaving +1/+1 counters off) makes 70 of 212 turn-start
+checks, 188 of 587 in-turn checks and 13 of 68 combat checks diverge, so the comparisons do
+bite. What limits the method is mapping and missing state, not the engine: 9 to 39% of the card
+ids in a complete 2026 game don't map to a card offline (more in older or newer logs), and
+records cut down (sanitized fixtures) or with missing messages can't be checked, or only
+partly.
+
+## Sources (coordinator)
+
+_Placeholder for the coordinator's source-search notes, the hosts that were blocked, and the
+licenses' details._
+
+### Per-log facts (measured)
+
+"Games" counts the games the tool found (a full state or a new match id/game number starts
+one). "Messages" counts GRE state messages plus the logging player's client-to-GRE messages.
+"Card ids mapped" is over the distinct `grpId`s of card and token objects seen, with the FDN maps
+of the SilverquiLLM-bench bundle given as `--grp-map` (the other logs' counts change little
+without them).
+
+| Source (cache dir) | License | What it records | Games | Format / date | Store raw data in the repo? |
+|---|---|---|---|---|---|
+| chasparos__MTGArenaLogReader `multigame.log` (16 MB) | none (all rights reserved) | A real client log, detailed logging on, anonymized user id: every GRE message to one seat (full + diff states, all annotations, persistent annotations), the logging player's own client messages (`PerformActionResp` 134, `DeclareAttackersResp` 37, `SelectNResp` 19, `SelectTargetsResp` 18, `MulliganResp` 9, ...) | 6 (two Constructed Bo3 matches; the logging player is seat 2 in the first, seat 1 in the second) | 2026-07 client; 2,884 state messages, 4 gaps in state ids | No (no license) |
+| same, `tabi-cat-room.log` | none | Same kind, one game | 1 (11 turns) | 2026 client; 304 states | No |
+| same, 8 focused logs (`bounce`, `copy`, `counter`, `etb-trigger`, `exile-on-counter`, `sacrifice`, `saga-chapter`, `simultaneous-triggers`) | none | Hand-made fixtures: 1–2 state messages each, invented match ids and names | 8 (no turn played in them) | — | No |
+| manabot-community__manabot `client.log` | MIT | Says "Sanitized Arena client capture. Only GRE board and outcome fields are retained": no colors, abilities, supertypes, few annotations | 2 (13 and 23 turns) | 2026-11 client; 939 states; card ids 0/68 mapped (a set newer than our data) | License allows; content not useful |
+| same, `duke-steuer-g5.log` | MIT | Says "synthetic offline projection": 26 full states reconstructed from a recorded pro game | 1 (synthetic) | — | License allows; not Arena output |
+| sensei-top__sensei-top (7 `*_session.log`) | AGPL-3.0 | Real client log excerpts; most start mid-game or skip messages (missing state ids) | 12 (match_session 5, intermission 2, others 1) | 2026-08 client; 499 states | AGPL: only with the AGPL's terms; keep out |
+| FugiTech__deckmaster `test_log.txt` | MIT | A real client log of the 2018 protocol: no persistent annotations (each message repeats the annotations in force), abilities as `abilities` | 2 (1 and 13 turns) | 2018-04 client; 346 states; 5/18 card ids mapped | License allows |
+| L0nE-F0x__Filthy-Net-Deck `bo1_win_full.log` | MIT | A fixture: one state message | 1 (none played) | 2026-07 | License allows; not useful |
+| riffletcg__riffle `sample.log` | AGPL-3.0 | A made-up log ("Initialize engine version ... (synthetic)"): 11 state messages | 3 | — | Keep out; not useful |
+| ShawnMcCool__scry-2 (33 fixtures) | MIT | One message per file (deck, rank, draft, single GRE states) | — (not games; not run) | 2026-04 | License allows; not useful |
+| snowfoxbuilds__SilverquiLLM-bench `golden/*.json` | MIT (the repo); the data are 17lands GRE replay exports | One game per file: `{"seat_id", "opponent_seat_id", "events": [GRE messages, a few client messages]}`; 17lands strips most transient annotations (no `DamageDealt`, `ZoneTransfer`, `AbilityInstanceCreated`, `ResolutionStart`) and puts a combat damage step's damage in the message after the one entering the step | 7 FDN Limited games (6–30 turns), plus `sample_replay.json` marked `"_synthetic": true` | 2024-11; 3,709 states | 17lands' terms apply to the data, not only the repo's MIT; keep out until checked |
+| same, `card_id_map.json`, `token_id_map.json` | MIT (built by that repo from Scryfall and the corpus) | grpId → card name for FDN and SPG (592 entries, 10 marked synthetic and skipped), token and Arena-only ids | — | — | Derived mapping; could be stored if wanted |
+
+## Feasibility
+
+What a log determines and what it doesn't (counts from `multigame.log` unless said):
+
+- **One player's view.** State messages are addressed to the logging seat. The opponent's hand
+  is a list of instance ids without card ids; both libraries are id lists (60 cards each at the
+  start of every game here) whose cards are unknown until drawn or revealed. Of the opponent's
+  60 cards, the instances seen with a card id per game were 3–34 (an instance is a card in one
+  zone, so a card seen in two zones counts twice).
+- **Decisions.** Only the logging player's are logged (the client messages above). The
+  opponent's show only through their results: a declared attack (`attackState`), a block
+  (`blockInfo`), a spell on the stack, the damage it dealt.
+- **Randomness.** Shuffles are annotated (`Shuffle`, 0–2 per game) without the order; the die
+  roll for the starting player is logged.
+- **Arena's shortcuts.** Auto-passing and auto-tapping show up as state changes without a client
+  message; a player's "stops" decide which steps the client sees at all.
+- **Missing messages.** 4 of the 2,884 state messages of `multigame.log` follow a state that
+  isn't in the log (`prevGameStateId` names a state never received); 5 of the 7 sensei-top logs
+  start mid-game or have gaps. A diff after a gap may have lost deletions and annotation changes.
+- **Card ids.** `grpId` is Arena's id of a printing. Offline, the only mapping is Scryfall's
+  `arena_id` in the Oracle bulk file (one printing per card; 11,681 cards have one). The tool
+  adds: other printings with the same title id (Arena's `name` field, a localized-title id) as a
+  mapped one, basic lands by their types, a double-faced card's back face by its other face's id
+  (`othersideGrpId`), predefined tokens (CR 111.10) by their subtype, and tokens without
+  abilities from Arena's characteristics. With that, per game: `multigame.log` 70–91% of the
+  card ids map, `tabi-cat-room.log` 78%, the FDN games 61–85% (84–97% with the bundle's map), the
+  2018 log 28–29%, the 2026-11 sanitized log 0% (a set newer than our data). Scryfall's
+  per-printing data (which has every printing's `arena_id`) would map nearly all of them, but its
+  hosts are blocked here.
+
+So a replay from turn 1 isn't determined by a log, as the coordinator found: hidden libraries
+and hands, unlogged shuffles and opponent choices. What is determined is each **state** Arena
+sends (as the logging player sees it: the battlefield, graveyards, exile, life totals,
+counters, attachments, combat) and what happened between two states (annotations). The
+prototype therefore checks **segments anchored on Arena's own states**: rebuild Arena's state in
+our engine, compute or run one step, compare with Arena's next state.
+
+## Prototype
+
+```sh
+cargo run --release -p mtg-tools -- arena-replay <Player.log or replay .json>... \
+    [--grp-map FILE]... [--every-state] [--verbose]
+```
+
+Code: `crates/mtg-tools/src/arena/` (`log.rs` reading, `state.rs` accumulation, `cards.rs` ids,
+`build.rs` our state from Arena's, `checks.rs` the checks, `mod.rs` the command; tests with a
+small synthetic log in `tests.rs`). Two small additions elsewhere: `ScryfallCard::arena_id`
+(mtg-data) and `TestGame::place_def` (places a card definition directly). 44 games run in about
+2 seconds (release build).
+
+**Reading.** A client log in any of the layouts seen (JSON on the header line or the next lines,
+one line or pretty-printed, 2018 to 2026 headers): from every line that starts a JSON value, or
+a header line naming a GRE message, one balanced JSON value is read; GRE events and client
+messages are kept. A 17lands replay export (`{"events": [...]}`) is recognized by its shape.
+`--grp-map` takes a TSV (`grpId<TAB>name`) or the bundle's JSON maps.
+
+**Accumulating.** A full state replaces the state; a diff replaces objects, zones and players by
+id, adds persistent annotations and applies `diffDeletedInstanceIds` and
+`diffDeletedPersistentAnnotationIds`; a new match id or game number starts a new game. In a 2018
+log (no persistent annotations), the characteristics-changing annotations of the last message
+stand for the persistent ones. A state after a missing message is not checked until the next
+full state.
+
+**Building our state.** Seat 1 and 2 become our players 0 and 1: life totals, library and hand
+sizes (fillers), graveyard and exile contents, the active player and step. Each permanent is
+placed with its controller, owner, tapped status, damage, summoning sickness, +1/+1 and loyalty
+counters, a counter of another kind when the card's text names exactly one kind of counter
+(Arena's numbers for counter kinds aren't known), attachments (`Attachment` annotations), class
+level (`ClassLevel`) and face (back face by `othersideGrpId`). A permanent is **real** when its
+card is mapped, in our data, a paper card, fully compiled, of a layout whose state a placed card
+captures (not rooms, flip cards, levelers, cases, mutate, prototype), has no choice made as it
+entered, and isn't affected by an effect we don't have; otherwise it is a **proxy**: an object
+with Arena's current types, subtypes, supertypes, colors and P/T and no abilities, there so that
+"for each creature you control" counts right, never compared. Token copies of cards and tokens
+built from Arena's characteristics are real but not compared themselves (a copy's exceptions,
+CR 707.9, aren't in the log).
+
+**Effects we don't have.** Arena lists every continuous effect as a persistent annotation naming
+its source and the objects it applies to. An effect whose source isn't a real permanent, or that
+a resolving spell or ability created (the annotation names the ability, `sourceAbilityGRPID`, or
+its `LayeredEffectCreated` came from an ability or an object on the stack — checked on the full
+logs: of 73 effect annotations whose creation was logged, the 40 created by an ability named it
+and the 33 created by a permanent on the battlefield didn't), is one our
+game doesn't have: a P/T-only effect makes the objects it applies to uncertain (not compared, and
+not usable in combat), any other turns them into proxies, until nothing changes.
+
+**Checks.**
+
+- **static** — at the first state of each turn (no until-end-of-turn effect can be live):
+  power/toughness of creatures, card types, supertypes, subtypes and colors of every real
+  permanent, ours after our layers vs Arena's.
+- **static+** (`--every-state`) — the same at every later state with a new board, an empty
+  stack and nobody attacking or blocking.
+- **combat** — at each message entering a combat damage step: our battlefield and combat
+  (attackers and what they attack, blockers and what they block, first-strike state) are built
+  from the state before it; our step runs (players pass); damage assignment among several
+  blockers or with trample is Arena's (from `DamageDealt` annotations, or, in 17lands exports,
+  from the damage each blocker has marked); life gained and lost earlier in the turn is seeded
+  from Arena's life totals; then life totals, damage marked on each real creature, which real
+  permanents left the battlefield (after state-based actions) and the triggered abilities put on
+  the stack (by source) are compared with Arena's state at the end of the step's window (until a
+  player acts, something resolves or the step ends). Skipped unless every attacker and blocker is
+  real with certain P/T and every nonland permanent is real.
+
+## Results
+
+All 44 games, with the FDN maps given (`--grp-map card_id_map.json --grp-map
+token_id_map.json --every-state`):
+
+| Record | Games | Static: run / passed (values) | Static+: run / passed (values) | Combat: run / passed (values) | Main skip reasons |
+|---|---|---|---|---|---|
+| `multigame.log` | 6 | 75 / 75 (706) | 251 / 251 (2,546) | 21 / 21 (147) | static: 15 after missing messages; combat: 10 unmapped nonland permanent, 9 after missing messages, 6 rooms |
+| `tabi-cat-room.log` | 1 | 10 / 10 (89) | 40 / 40 (426) | 4 / 4 (33) | 1 unmapped combatant |
+| chasparos focused logs | 8 | 0 | 0 | 0 | no turn played |
+| manabot `client.log` | 2 | 0 | 0 | 0 | sanitized (36 turn starts, 15 combats) |
+| manabot `duke-steuer-g5.log` | 1 | 0 | 0 | 0 | synthetic (12 turn starts) |
+| sensei-top (7 logs) | 12 | 7 / 7 (20) | 24 / 24 (74) | 0 | 19 turn starts and 3 combats after missing messages |
+| FugiTech `test_log.txt` (2018) | 2 | 12 / 12 (77) | 28 / 28 (192) | 0 | combat: 7 unmapped, 3 pumped combatants |
+| L0nE-F0x, riffle | 4 | 0 | 0 | 0 | one state; synthetic |
+| SilverquiLLM-bench FDN (17lands) | 7 | 126 / 126 (1,702) | 294 / 294 (4,389) | 43 / 43 (367) | combat: 13 permanents changed by effects we don't have (crewed Vehicles, ...), 7 unmapped combatants, 7 pumped combatants |
+| **Total** | **44** | **230 / 230 (2,594)** | **637 / 637 (7,627)** | **68 / 68 (547)** | |
+
+The 68 combat checks involved: blocks 18 (2 with several blockers), creatures leaving the
+battlefield 17, triggered abilities 22, lifelink 18, deathtouch 27 (no first strike, double
+strike or trample among them). Without the bundle's map the FDN games give 124 static and 15
+combat checks instead of 126 and 43.
+
+**Mutation check.** With the tool changed to leave +1/+1 counters off (not committed), the same
+logs give 70 diverging static checks of 212, 188 of 587 static+ and 13 of 68 combat checks: the
+comparisons catch a wrong P/T at once.
+
+### Divergences found, and their classification
+
+Every divergence the tool reported during development, all of class (3), prototype limitation
+or record limitation, each fixed in the tool as a general rule (none by card name):
+
+| # | Where | What diverged | Why | Class / fix |
+|---|---|---|---|---|
+| 1 | `multigame.log` combat, 7 steps | Arena put Tinybones, the Pickpocket's trigger on the stack, we didn't | Arena creates the ability instance and removes it when it has no legal target (the opponent's graveyard had only a sorcery); CR 603.3d: "If a choice is required when the triggered ability goes on the stack but no legal choices can be made for it, ... the ability is simply removed from the stack." Both agree. | (3): compare the abilities still on the stack at the window's end |
+| 2 | `tabi-cat-room.log` static | Inquisitive Glimmer: Arena's subtypes include Reflection | A token copy made with an exception (CR 707.9); the log has the token's card id only | (3): token copies aren't compared |
+| 3 | manabot `client.log` static | Heartwood token: Arena colorless, ours red and green | The record is sanitized (no object anywhere has colors); CR 111.10x: "A Heartwood token is a red and green Heartwood artifact token" — ours is right | (3): records without abilities or colors aren't checked |
+| 4 | FugiTech 2018 static, 6 turns | Skymarcher Aspirant, Duskborne Skymarcher 1 larger in Arena | A Vampire lord not mapped; the 2018 protocol has no persistent annotations, so its effect wasn't seen | (3): older logs' per-message annotations stand for persistent ones |
+| 5 | sensei-top `intermission_session.log` combat | Arena dealt 1 more damage | Momo, Friendly Flier had +1/+1 until end of turn from its own trigger: an effect from a real permanent that a resolving ability made | (3): effects named by `sourceAbilityGRPID` or created by an ability are ours to lack |
+| 6 | FDN `fdn_dormant_events` combat, 4 steps | Arena dealt 1–2 more damage | Dauntless Veteran's attack trigger (+1/+1 until end of turn), same as 5; 17lands drops `LayeredEffectCreated` | (3): as 5 |
+| 7 | FDN, all combats | Arena "dealt no damage, nobody died" | 17lands exports deal the damage in the message after the one entering the step and strip `DamageDealt`/`ZoneTransfer` | (3): compare with the state at the end of the step's window, damage as marked |
+| 8 | FDN `fdn_consuming_aberration_mill` combat, 3 steps | Arena put Nine-Lives Familiar's dies trigger on the stack, we didn't | Its revival counters weren't placed (unknown Arena counter kind), so its "if it had a revival counter on it" was false | (3): a counter of the one kind the card names |
+| 9 | FDN `fdn_equipment_funding` combat | Cat Collector triggered for us, not for Arena | "Whenever you gain life for the first time during each of your turns": the player had gained life earlier that turn, which our rebuilt game didn't know | (3): life gained and lost this turn seeded from Arena's life totals |
+| 10 | FDN `fdn_equipment_funding` combat | Felidar Savior's 3 damage split 1/2 by Arena, 2/1 by us | A blocked creature's damage is divided "as its controller chooses" (CR 510.1c); the export has no damage annotations | (3): the division taken from the damage each blocker has marked |
+| 11 | sensei-top `combat_session.log` static+ | Slickshot Show-Off +2/+0 in Arena | Its until-end-of-turn pump came in messages missing from the log (10 state ids missing) | (3): states after missing messages aren't checked |
+
+No divergence was classified as (1) our engine's bug or (2) Arena's own deviation. Arena's
+rebalanced and digital-only cards (`is_paper()` false) are never placed as real, so they can't
+diverge; none appeared on a battlefield here.
+
+## Engine bugs fixed
+
+None: no divergence was ours. No interpretation entry was added (the tool's choices are
+documented in its code and above; none is a reading of the rules our engine makes).
+
+## Remaining gaps (prototype)
+
+- Mapping: unmapped cards are proxies (9–39% of a complete 2026 game's card ids without
+  per-printing data); nonbasic lands from other printings are the most common.
+- Rooms (`Split` layout with doors), flip cards, levelers, cases, mutate and prototype
+  permanents are proxies; so are permanents with a choice made as they entered (the choice
+  isn't in a state message, though `ChoiceResult` annotations might give it).
+- Creatures pumped by a resolved spell or ability are left out of combat checks; applying
+  Arena's own P/T modification as an effect would bring most of them back.
+- A crewed Vehicle or animated land (a type-changing effect from a resolved ability) turns into
+  a proxy and blocks combat checks it's not part of when nonland.
+- Turn history is seeded only with life gained and lost; other "this turn" conditions (spells
+  cast, creatures died) aren't.
+- Counter kinds other than +1/+1 and loyalty are guessed from card text.
+- (C) spell and ability resolution against `ResolutionStart`/`ResolutionComplete` with targets
+  from `TargetSpec` isn't implemented.
+
+## Plan for a corpus run
+
+**Corpus.** Either (a) players' own logs, volunteered: Arena writes `Player.log` (and keeps the
+previous session as `Player-prev.log`) once detailed logging is enabled in the client's
+settings; one session holds every game played since the client started, and the tool reads
+several files at once; or (b) 17lands' per-game GRE streams, if their terms allow (its host is
+blocked here, so this report doesn't say what its public datasets contain). Either way the
+card-id mapping should come from Scryfall's per-printing bulk data (`default_cards`, which has
+every printing's `arena_id`); it would be read as a `--grp-map` TSV built once, so the tool needs
+no change for it.
+
+**Size.** One game from a complete record gave 5–29 turn-start checks, 7–73 static+ checks and
+1–11 combat checks here (about 32 board checks and 2.5 combat checks per game on average). To
+see each card of a Limited set (~280 cards) in several combats takes a few hundred games per
+set; a Standard snapshot about a thousand. 1,000 games is roughly 32,000 board checks and
+2,500 combat checks (more once pumped creatures stop blocking combat checks); at the measured
+speed (44 games in 2 s) the run takes under a minute per thousand games, so the cost is in
+mapping and triage, not runtime.
+
+**Engineering, in order** (estimates for one engineer):
+
+1. Per-printing mapping file from Scryfall's bulk data, and a report of unmapped ids per set —
+   0.5 day.
+2. Pumped and animated permanents: apply Arena's P/T and type changes as effects, so combat
+   checks keep them — 1–2 days.
+3. Rooms, classes from annotations, levelers, choices as permanents entered (from `ChoiceResult`
+   annotations) — 1 day.
+4. (C) resolution checks: spells and abilities with Arena's targets, compared at
+   `ResolutionComplete` — 3–5 days.
+5. Triage tooling: group divergences by card and by kind across games, print a reproduction
+   (the state and the step) as a `TestGame` snippet — 1 day.
+6. Triage itself: a few hours per distinct divergence class; unknown count.

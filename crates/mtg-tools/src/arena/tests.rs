@@ -10,10 +10,10 @@ use serde_json::{json, Value};
 
 /// Three state messages (a full state, a one-line diff, a pretty-printed diff), a client
 /// message, a header with its JSON on the same line, and noise.
-const SYNTHETIC_LOG: &str = r#"Initialize engine version: synthetic
+const SYNTHETIC_LOG: &str = r#"Initialize engine version: test
 [UnityCrossThreadLogger]2030-01-01 10:00:00: Match to PLAYER: GreToClientEvent
 { "greToClientEvent": { "greToClientMessages": [ { "type": "GREMessageType_ConnectResp", "systemSeatIds": [ 2 ] }, { "type": "GREMessageType_GameStateMessage", "systemSeatIds": [ 2 ], "gameStateMessage": { "type": "GameStateType_Full", "gameStateId": 1, "gameInfo": { "matchID": "m-1", "gameNumber": 1, "stage": "GameStage_Play", "type": "GameType_Duel" }, "players": [ { "systemSeatNumber": 1, "lifeTotal": 20 }, { "systemSeatNumber": 2, "lifeTotal": 20 } ], "turnInfo": { "phase": "Phase_Beginning", "step": "Step_Upkeep", "turnNumber": 3, "activePlayer": 1, "priorityPlayer": 1 }, "zones": [ { "zoneId": 28, "type": "ZoneType_Battlefield", "objectInstanceIds": [ 100, 101, 102 ] }, { "zoneId": 31, "type": "ZoneType_Hand", "ownerSeatId": 1, "objectInstanceIds": [ 200, 201 ] }, { "zoneId": 32, "type": "ZoneType_Library", "ownerSeatId": 1, "objectInstanceIds": [ 300, 301, 302 ] }, { "zoneId": 35, "type": "ZoneType_Hand", "ownerSeatId": 2, "objectInstanceIds": [] }, { "zoneId": 36, "type": "ZoneType_Library", "ownerSeatId": 2, "objectInstanceIds": [ 400, 401 ] }, { "zoneId": 27, "type": "ZoneType_Stack", "objectInstanceIds": [ 500 ] } ], "gameObjects": [ { "instanceId": 500, "grpId": 900099, "type": "GameObjectType_Ability", "zoneId": 27, "ownerSeatId": 1, "controllerSeatId": 1, "parentId": 100 }, { "instanceId": 100, "grpId": 900001, "type": "GameObjectType_Card", "zoneId": 28, "ownerSeatId": 1, "controllerSeatId": 1, "cardTypes": [ "CardType_Creature" ], "subtypes": [ "SubType_Bear" ], "color": [ "CardColor_Green" ], "power": { "value": 3 }, "toughness": { "value": 3 }, "name": 7001, "uniqueAbilities": [ { "id": 1, "grpId": 900100 } ] }, { "instanceId": 101, "grpId": 900002, "type": "GameObjectType_Card", "zoneId": 28, "ownerSeatId": 2, "controllerSeatId": 2, "superTypes": [ "SuperType_Basic" ], "cardTypes": [ "CardType_Land" ], "subtypes": [ "SubType_Forest" ], "name": 7002 }, { "instanceId": 102, "grpId": 900003, "type": "GameObjectType_Card", "zoneId": 28, "ownerSeatId": 2, "controllerSeatId": 2, "cardTypes": [ "CardType_Creature" ], "subtypes": [ "SubType_Bear" ], "color": [ "CardColor_Green" ], "power": { "value": 2 }, "toughness": { "value": 2 }, "name": 7001 } ], "persistentAnnotations": [ { "id": 50, "affectorId": 4001, "affectedIds": [ 100 ], "type": [ "AnnotationType_ModifiedToughness", "AnnotationType_ModifiedPower", "AnnotationType_Counter" ], "details": [ { "key": "count", "type": "KeyValuePairValueType_int32", "valueInt32": [ 1 ] }, { "key": "counter_type", "type": "KeyValuePairValueType_int32", "valueInt32": [ 1 ] } ] }, { "id": 51, "affectorId": 101, "affectedIds": [ 101 ], "type": [ "AnnotationType_ColorProduction" ] } ] } } ] } }
-OnSceneLoaded for Synthetic
+OnSceneLoaded for TestScene
 { this line is not JSON
 [UnityCrossThreadLogger]2030-01-01 10:00:05: PLAYER to Match: ClientToGremessage
 {
@@ -288,7 +288,7 @@ fn replay_reports_per_game() {
     let g = &games[0];
     assert_eq!(g.snapshots, 3);
     assert_eq!(g.client_messages, 1);
-    assert_eq!(g.static_checks.passed, 1);
+    assert_eq!(g.static_checks.passed, 1, "{:?}", g.static_checks);
     assert_eq!(g.combat_checks.passed, 1);
     assert_eq!(g.coverage.ids, 3);
     assert_eq!(g.coverage.mapped_total(), 3);
@@ -298,4 +298,9 @@ fn replay_reports_per_game() {
     let g = &replay(&rec, &m, None)[0];
     assert_eq!(g.static_checks.run + g.combat_checks.run, 0);
     assert_eq!(g.static_checks.skipped.len(), 1);
+    // A record saying it's synthetic isn't checked either.
+    let rec = log::parse(&format!("# a synthetic fixture\n{SYNTHETIC_LOG}"));
+    assert!(rec.synthetic);
+    let g = &replay(&rec, &m, None)[0];
+    assert_eq!(g.static_checks.run + g.combat_checks.run, 0);
 }

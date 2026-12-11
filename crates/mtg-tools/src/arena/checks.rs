@@ -559,9 +559,11 @@ pub fn combat_check_with(
     if !arena_trig.is_empty() {
         features.push("triggered ability");
     }
-    if d.end.objects.iter().any(|(id, o)| {
-        b.is_real(*id) && o.get("damage").and_then(|v| v.as_i64()).unwrap_or(0) > 0
-    }) {
+    if d.end
+        .objects
+        .iter()
+        .any(|(id, o)| b.is_real(*id) && o.get("damage").and_then(|v| v.as_i64()).unwrap_or(0) > 0)
+    {
         features.push("damage marked on a creature");
     }
     compared += 1;
