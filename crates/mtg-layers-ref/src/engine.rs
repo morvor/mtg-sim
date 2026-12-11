@@ -76,7 +76,7 @@ pub fn mod_layer(m: &Modification, cda: bool) -> Option<Layer> {
     Some(match m {
         M::Copy(_) => Layer::L1a,
         M::Control(_) => Layer::L2,
-        M::TextSwap { .. } | M::FullText { .. } | M::SetName(_) => Layer::L3,
+        M::TextSwap { .. } | M::FullText { .. } | M::SetName(_) | M::AllCreatureNames => Layer::L3,
         M::AddTypes(_)
         | M::SetCardTypes(_)
         | M::SetSubtypes(_)
@@ -86,6 +86,7 @@ pub fn mod_layer(m: &Modification, cda: bool) -> Option<Layer> {
         | M::AddSupertypes(_)
         | M::LoseAllCreatureTypes
         | M::LoseAllLandTypes
+        | M::CreatureTypesOf(_)
         | M::AllCreatureTypes => Layer::L4,
         M::SetColors(_) | M::AddColors(_) => Layer::L5,
         M::AddAbilities(_)
@@ -161,6 +162,8 @@ struct Chars {
     card_types: BTreeSet<CardType>,
     subtypes: Vec<String>,
     all_creature_types: bool,
+    /// CR 612.7.
+    all_creature_names: bool,
     supertypes: BTreeSet<Supertype>,
     abilities: Vec<AbInst>,
     power: Option<i64>,
@@ -217,6 +220,7 @@ impl Chars {
             card_types: c.card_types.iter().copied().collect(),
             subtypes: Vec::new(),
             all_creature_types: false,
+            all_creature_names: false,
             supertypes: c.supertypes.iter().copied().collect(),
             abilities: text_abilities(&c.abilities, prefix),
             power: c.power,
@@ -389,6 +393,7 @@ enum RMod {
         vals: Characteristics,
     },
     SetName(String),
+    AllCreatureNames,
     AddTypes {
         card_types: Vec<CardType>,
         subtypes: Vec<String>,
@@ -403,6 +408,8 @@ enum RMod {
     LoseAllCreatureTypes,
     LoseAllLandTypes,
     AllCreatureTypes,
+    /// The creature types of another object (every creature type?, the listed ones).
+    CreatureTypes(bool, Vec<String>),
     SetColors(BTreeSet<Color>),
     AddColors(BTreeSet<Color>),
     AddAbilities(Vec<Ability>),
@@ -497,6 +504,32 @@ fn shares_creature_type(a: &Chars, b: &Chars) -> bool {
         (false, true) => !a_ts.is_empty(),
         (false, false) => a_ts.iter().any(|x| b_ts.iter().any(|y| same_word(x, y))),
     }
+}
+
+/// The creature types a party is made of (CR 700.8).
+const PARTY: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+
+/// The most roles of [`PARTY`] that objects with these role masks can fill, one object per
+/// role (CR 700.8a–b): the largest set of roles reachable by giving each object at most one
+/// of its roles.
+fn party(masks: &[u8]) -> i64 {
+    let mut reachable: BTreeSet<u8> = BTreeSet::from([0]);
+    for m in masks {
+        let mut next = reachable.clone();
+        for r in &reachable {
+            for b in 0..4 {
+                if m & (1 << b) != 0 && r & (1 << b) == 0 {
+                    next.insert(r | (1 << b));
+                }
+            }
+        }
+        reachable = next;
+    }
+    reachable
+        .iter()
+        .map(|r| r.count_ones() as i64)
+        .max()
+        .unwrap_or(0)
 }
 
 /// The number an object has for [`Value::Aggregate`] (0 for a characteristic it lacks).
@@ -739,14 +772,18 @@ impl Swap<'_> {
                 self.value(b);
             }
             Value::Divide { value, .. } => self.value(value),
+            Value::PartySize { filter, .. } => self.filter(filter),
             Value::ManaValue
             | Value::Fixed(_)
             | Value::Power
             | Value::Toughness
+            | Value::BasePower
+            | Value::BaseToughness
             | Value::PowerOf(_)
             | Value::ToughnessOf(_)
             | Value::ManaValueOf(_)
             | Value::CountersOn { .. }
+            | Value::KeywordAmount { .. }
             | Value::ByObject(_) => {}
         }
     }
@@ -1092,6 +1129,11 @@ impl<'a> Engine<'a> {
             ObjRef::Affected => ctx.affected,
             ObjRef::Attached => ctx.source.and_then(|s| work.objs[s].attached_to),
             ObjRef::Id(id) => work.idx(id),
+            ObjRef::LastOf { ids, filter } => ids
+                .iter()
+                .filter_map(|id| work.idx(id))
+                .filter(|&i| !work.objs[i].phased_out && Self::matches(work, ctx, i, filter))
+                .last(),
         }?;
         (!work.objs[i].phased_out).then_some(i)
     }
@@ -1139,6 +1181,44 @@ impl<'a> Engine<'a> {
                 .map(|v| Self::eval_value(work, ctx, target, v))
                 .fold(0i64, |a, b| a.saturating_add(b)),
             Value::Power => work.objs[target].ch.power.unwrap_or(0),
+            Value::BasePower => {
+                let o = &work.objs[target];
+                o.base_pt
+                    .0
+                    .or(if o.base_pt == (None, None) {
+                        o.ch.power
+                    } else {
+                        None
+                    })
+                    .unwrap_or(0)
+            }
+            Value::BaseToughness => {
+                let o = &work.objs[target];
+                o.base_pt
+                    .1
+                    .or(if o.base_pt == (None, None) {
+                        o.ch.toughness
+                    } else {
+                        None
+                    })
+                    .unwrap_or(0)
+            }
+            Value::PartySize { filter, zones } => {
+                let zones = zones.clone().unwrap_or_else(|| vec![Zone::Battlefield]);
+                let masks: Vec<u8> = Self::matching(work, ctx, filter, &zones)
+                    .into_iter()
+                    .map(|i| {
+                        let o = &work.objs[i];
+                        PARTY
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, t)| o.ch.has_subtype(t))
+                            .fold(0u8, |m, (b, _)| m | (1 << b))
+                    })
+                    .filter(|m| *m != 0)
+                    .collect();
+                party(&masks)
+            }
             Value::Toughness => work.objs[target].ch.toughness.unwrap_or(0),
             Value::PowerOf(r) => Self::obj_ref(work, ctx, r)
                 .and_then(|i| work.objs[i].ch.power)
@@ -1210,6 +1290,22 @@ impl<'a> Engine<'a> {
                 }
             }
             Value::ByObject(m) => m.get(&work.objs[target].id).copied().unwrap_or(0),
+            Value::KeywordAmount { keyword, object } => Self::obj_ref(work, ctx, object)
+                .map(|i| {
+                    work.objs[i]
+                        .ch
+                        .abilities
+                        .iter()
+                        .filter(|a| {
+                            a.ability
+                                .keyword
+                                .as_deref()
+                                .is_some_and(|k| k.eq_ignore_ascii_case(keyword))
+                        })
+                        .map(|a| a.ability.amount.unwrap_or(0).max(0))
+                        .fold(0i64, |a, b| a.saturating_add(b))
+                })
+                .unwrap_or(0),
         }
     }
 
@@ -1608,6 +1704,7 @@ impl<'a> Engine<'a> {
                 None => RMod::Noop,
             },
             M::SetName(n) => RMod::SetName(n.clone()),
+            M::AllCreatureNames => RMod::AllCreatureNames,
             M::AddTypes(t) => RMod::AddTypes {
                 card_types: t.card_types.clone(),
                 subtypes: subs(&t.subtypes),
@@ -1621,6 +1718,13 @@ impl<'a> Engine<'a> {
             M::AddSupertypes(s) => RMod::AddSupertypes(s.clone()),
             M::LoseAllCreatureTypes => RMod::LoseAllCreatureTypes,
             M::LoseAllLandTypes => RMod::LoseAllLandTypes,
+            M::CreatureTypesOf(r) => match Self::obj_ref(work, ctx, r) {
+                Some(i) => {
+                    let (all, ts) = creature_types(&work.objs[i].ch);
+                    RMod::CreatureTypes(all, ts.into_iter().cloned().collect())
+                }
+                None => RMod::Noop,
+            },
             M::AllCreatureTypes => RMod::AllCreatureTypes,
             M::SetColors(c) => RMod::SetColors(colors(c)),
             M::AddColors(c) => RMod::AddColors(colors(c)),
@@ -2069,12 +2173,18 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
             ch.card_types = new.card_types;
             ch.subtypes = new.subtypes;
             ch.all_creature_types = false;
+            ch.all_creature_names = false;
             ch.supertypes = new.supertypes;
             ch.abilities = new.abilities;
             ch.power = new.power;
             ch.toughness = new.toughness;
         }
-        RMod::SetName(n) => ch.name = Some(n.clone()),
+        // CR 612.8: it loses any names it had and has only the specified name.
+        RMod::SetName(n) => {
+            ch.name = Some(n.clone());
+            ch.all_creature_names = false;
+        }
+        RMod::AllCreatureNames => ch.all_creature_names = true,
         RMod::AddTypes {
             card_types,
             subtypes: subs,
@@ -2143,6 +2253,14 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
             ch.all_creature_types = false;
         }
         RMod::LoseAllLandTypes => ch.subtypes.retain(|s| subtypes::kind(s) != Kind::Land),
+        RMod::CreatureTypes(all, ts) => {
+            ch.subtypes.retain(|s| subtypes::kind(s) != Kind::Creature);
+            for s in ts {
+                ch.add_subtype(s);
+            }
+            ch.all_creature_types = *all;
+            ch.normalize_subtypes();
+        }
         RMod::AllCreatureTypes => {
             ch.all_creature_types = true;
             ch.normalize_subtypes();
@@ -2485,6 +2603,7 @@ pub(crate) fn compute_state(state: &GameState) -> ComputedState {
                 card_types: ch.card_types.iter().copied().collect(),
                 subtypes: ch.subtypes.clone(),
                 all_creature_types: ch.all_creature_types,
+                all_creature_names: ch.all_creature_names,
                 supertypes: ch.supertypes.iter().copied().collect(),
                 abilities: ch.abilities.iter().map(|a| a.ability.clone()).collect(),
                 power: pt(ch.power),
