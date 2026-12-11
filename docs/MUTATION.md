@@ -4969,7 +4969,10 @@ code paths that create objects and set controllers or owners, and every caller o
   different sides of the range. Also latent, with no card: a "one or more" batch grouped by its
   objects' controllers (`BatchPer::ObjectController`) reads the controller of each object in its
   new zone, so departures from the battlefield would be grouped by owner (no pool card groups a
-  batch of departures that way).
+  batch of departures that way). **Both fixed by register-sweep-7 (Dec 10: CR 603.6c, 603.10 and
+  801.7a settle the first; docs/agents/engine-gaps.md, "Handed over by register-sweep-7"), with a
+  bug found beside them: a "leaves your graveyard" trigger matched a card that left for the
+  battlefield as the permanent it became, not as it last existed (CR 603.10a).**
 - Rulings read for the review, every one: Kaya, Spirits' Justice (3), Laelia, the Blade Reforged
   (7), Aang, Airbending Master (7), Dour Port-Mage (2), Hero of Bretagard (4), Ranar the
   Ever-Watchful (4), Leyline of Combustion (3), Zurgo and Ojutai (3: once for each player or
