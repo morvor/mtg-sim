@@ -22,3 +22,49 @@ coverage-fuzz-2's "LEFT", docs/agents/items/coverage-fuzz-2.md).
 Each fix with a test that fails without it (a doctored record, a panicking stub, a sleeping game behind a test flag).
 Report: what changed, tests, measured overhead. Effort high; reviewer at max. Merge the branch before landing.
 `cargo test --workspace` passes; yield row; notify.
+
+STATUS (Dec 11): done. (1) `settle-diff`, `layers-diff`, `combat-diff --snapshots`: each record's comparison runs
+under `catch_unwind` (`crates/mtg-tools/src/record_guard.rs`; `snapshots_with` in each harness takes the comparison
+as a parameter): a panic is an error of the run (`comparison panicked (<label>): <message>`, so the run exits 1 after
+printing its summary), dumped as `panic_<label>.json`, and the other records are still compared.
+`mtg-replace-compare logs`: the same per group (`Summary::compare_guarded`, "comparisons that panicked", exit 1 after
+the summary; under `scripts/replace_compare.sh`'s `pipefail` a failing source still ends the script, as before).
+(2) Recorders: `crates/mtg-engine/src/record_file.rs` serializes a record whole and writes it with one `write_all`
+(the three `write_line`s used `writeln!(f, "{value}")`, which writes a `Value` token by token); the settle record
+moves its steps into the record (`json!` serialized a deep copy); `settle_export::begin` returns a `Started` guard
+whose drop (a panic unwinding through the settle loop) closes its record, so none stays open on the thread
+(`settle_export::is_recording`). The combat recorder needed no change: its pending attack/damage records are replaced
+at the next declaration and `start` resets it per game. (3) `layers-diff --snapshots` labels: a test's second and
+later boards are `<test> #2`, `#3` (the first keeps the plain name, so existing labels don't change). (4)
+`--game-timeout SECS` (default 300) for the three harnesses' `--games` (`crates/mtg-tools/src/game_guard.rs`): each
+game on a thread of its own, its worker waiting at most that long; then a `HANG: game N ...` line (seed, last
+decision, reproduce command), `hang_seed_N.json` in `--dump`, one error key counting the hangs, exit 1, and the run
+goes on. A thread can't be killed: the hung one is left behind, and the agents (wrapped in `Watched`) unwind the game
+at its next decision once the guard gave up (a slow game's thread ends; one stuck inside one engine call keeps a core
+until the process exits). A cooperative deadline alone wouldn't catch the hangs met so far (inside one call).
+Test-only switch: `MTG_DIFF_TEST_HANG_SEEDS=<seeds>` (games sleep at their first decision). Nightly: the three jobs
+pass `--game-timeout 300`. (5) `cast_options` and `can_begin_cast` return nothing / false when
+`check_actor_and_object` refuses, `permitted_cards` nothing for an absent player. (6) Nightly fuzz: each target's
+corpus cached (`actions/cache/restore` + `save` v6.1.0, pinned to `55cc8345…`, a lightweight tag; key
+`fuzz-corpus-<target>-<run id>-<attempt>`, restore prefix per target; saved after a failing night too), cut before
+fuzzing to its newest inputs (oracle 10,000, protocol 2,000, game 2,500, game_fast 8,000) since libFuzzer replays the
+whole corpus within the target's minutes; 180-min timeout kept. docs/CI.md (tables, cache, pins, verbatim copy) and
+crates/mtg-fuzz/README.md updated.
+Tests (each fails with its fix reverted, checked): `record_guard::tests::a_panicking_record_is_counted_and_the_other_records_are_compared`
+and `several_boards_of_one_test_have_labels_of_their_own` (mtg-tools), `game_guard::tests::a_hung_game_is_reported_and_the_run_goes_on`
+(hangs without the timeout), `record_file::tests::a_crash_while_writing_leaves_no_truncated_record` (engine unit),
+`properties/recorders.rs` (a decision panicking mid-check of the legend rule), `malformed_answers::casting_queries_refuse_what_doesnt_exist`
+(each of the three guards reverted alone fails it), mtg-replace-compare `harness.rs::a_comparison_that_panics_is_counted_and_the_run_goes_on`.
+Equivalence, before (17189561) and after, same machine: `cargo test -p mtg-engine` with the three snapshot variables
+35,065 → 35,068 passing (the 3 new tests), test time 350 → 330 s (sum of the binaries; noise); records and their
+sorted-content SHA-256 identical (settle 46,755 lines `9ffedd8a…`, layers 18,832 `7220bd25…`, combat 23,230
+`d3e595ab…`); `settle-diff`/`layers-diff`/`combat-diff --snapshots` summaries identical (46,755 loops / 18,569 boards
+/ 22,819 records agreeing), 9.9/4.1/11.4 s → 10.0/4.2/11.8 s. Nightly commands, seed 1,000,000 (settle 40 games, layers
+100, combat 100, with the stress boards or scenarios): summaries identical, 111/47/26 s → 114/44/23 s. At the nightly
+sizes after: layers 1,000 games 271 s (slowest game 8.3 s), settle 300 games 139 s (2.2 s), combat 1,000 games 60 s
+(0.4 s), all agreeing. CLI stub runs with two hung seeds (each harness, `--games 6 --game-timeout 3`): both HANG
+lines, two dumps, the other games compared, exit 1. Workflows: actionlint 1.7.12 + ShellCheck 0.11.0 clean (the
+fuzz step's three unquoted-variable infos fixed); the fuzz step stub-run (3,000 inputs pruned to the newest 2,500,
+every target run after a failing one, exit 1 kept). Left: the cache and the guard haven't run on GitHub (scheduled
+workflows run only on the default branch); the corpus caps are estimates to check against the first nights' logs; a
+game stuck inside one engine call keeps its thread (and a core) until the run ends.

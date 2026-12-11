@@ -33,8 +33,9 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// The default of `--game-timeout`, in seconds: generous (the nightly games take about a
-/// second each, the slowest seen here 9 s), well under the jobs' 60-minute timeout.
+/// The default of `--game-timeout`, in seconds: generous (the nightly games take well under
+/// a second each on average, the slowest measured 8.3 s, a layers-diff game), well under the
+/// jobs' 60-minute timeout.
 pub const DEFAULT_LIMIT_SECS: u64 = 300;
 
 /// Test-only: game seeds (comma-separated) made to sleep until the guard gives up on them.
