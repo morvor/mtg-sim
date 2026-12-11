@@ -1868,9 +1868,10 @@ fn run(state: &GameState) -> (Work, Vec<TraceStep>, BTreeMap<PlayerId, Vec<Strin
 }
 
 /// CR 611.2c: the set of objects an effect from a resolved spell or ability affects is
-/// determined when the effect begins. An effect given as `Matching` is evaluated against
-/// the game computed with only the effects that began before it (earlier timestamps), and
-/// replaced by the resulting fixed list.
+/// determined when the effect begins; CR 707.2b: so are the values a copy effect copies.
+/// For each such effect (in timestamp order), the game is computed with only the effects
+/// that began before it (earlier timestamps); a `Matching` set is replaced by the resulting
+/// fixed list and a copy effect's `source` by the values it read.
 fn lock_resolved_sets(state: &GameState) -> GameState {
     let needs_copy_lock = |e: &ContinuousEffect| {
         e.mods

@@ -437,8 +437,10 @@ pub struct ConditionalExceptions {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CopySpec {
-    /// The object copied; its current copiable values are used (copy effects and face-down
-    /// status included, CR 707.2, 707.3).
+    /// The object copied (its copiable values: copy effects and face-down status included,
+    /// CR 707.2, 707.3). For an effect listed in [`GameState::effects`] as `resolved`, the
+    /// values are those the object had when the effect began, computed from the effects with
+    /// earlier timestamps (CR 707.2b); for a static ability, its current values.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<ObjectId>,
     /// The copiable values as they were when the copy effect began (CR 707.2b, 707.2c).

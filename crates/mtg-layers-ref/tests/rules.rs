@@ -253,6 +253,15 @@ fn setting_card_types_keeps_instant_and_removes_unrelated_subtypes() {
     assert!(s.has_subtype("Arcane"));
     let b = out.o("bear");
     assert_eq!(b.card_types, vec![Land]);
+    // A changeling that stops being a creature has no creature types either.
+    let out2 = run(
+        vec![
+            perm("colossus", 1, chameleon_colossus()),
+            perm("song", 2, song_of_the_dryads()).attached_to("colossus"),
+        ],
+        vec![],
+    );
+    assert!(!out2.o("colossus").all_creature_types && !out2.o("colossus").has_subtype("Elf"));
     // The Bear type went with the creature type; Elf can't be gained by a non-creature.
     assert_eq!(b.subtypes, vec!["Forest".to_string()]);
     assert_eq!(b.pt(), None);

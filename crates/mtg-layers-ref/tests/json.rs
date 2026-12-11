@@ -42,7 +42,8 @@ fn example_file_computes() {
 
 fn kitchen_sink() -> GameState {
     let mut face_down = perm("fd", 9, grinning_demon()).face_down();
-    face_down.face_down_characteristics = Some(Characteristics::card("", "", &[Creature]).with_pt(2, 2));
+    face_down.face_down_characteristics =
+        Some(Characteristics::card("", "", &[Creature]).with_pt(2, 2));
     face_down.face_down_characteristics.as_mut().unwrap().name = None;
     let mut flipped = perm("flip", 10, jushi_apprentice());
     flipped.flipped = true;
@@ -56,14 +57,21 @@ fn kitchen_sink() -> GameState {
             perm("vs", 4, volraths_shapeshifter("top")),
             card_in("top", Zone::Graveyard, craw_wurm()),
             perm("goyf", 5, tarmogoyf()).with_counter_at("+1/+1", 2, 7),
-            perm("cm", 6, control_magic()).attached_to("goyf").controlled_by(1),
+            perm("cm", 6, control_magic())
+                .attached_to("goyf")
+                .controlled_by(1),
             perm("moritte", 7, moritte()),
             perm("leyline", 8, leyline_of_sanctity()),
             face_down,
             flipped,
         ],
         effects: vec![
-            eff_all("all", 20, creatures(), vec![Modification::modify_pt(1, 0), Modification::SwitchPt]),
+            eff_all(
+                "all",
+                20,
+                creatures(),
+                vec![Modification::modify_pt(1, 0), Modification::SwitchPt],
+            ),
             copy_eff("m-copy", 7, "moritte", "goyf", moritte_exceptions()),
             copy_eff("q", 21, "fd", "goyf", quicksilver_exceptions()),
             text_swap("hack", 22, "goyf", Word::Color(Green), Word::Color(Blue)),
@@ -123,10 +131,14 @@ fn invalid_inputs_are_errors() {
     s.objects.push(perm("ps", 99, sol_ring()));
     assert_eq!(compute(&s), Err(Error::DuplicateObjectId("ps".into())));
     let mut s = kitchen_sink();
-    s.effects.push(eff("ghost", 30, &["nobody"], vec![Modification::SwitchPt]));
+    s.effects
+        .push(eff("ghost", 30, &["nobody"], vec![Modification::SwitchPt]));
     assert!(matches!(compute(&s), Err(Error::UnknownObject { .. })));
     assert!(matches!(from_json("{\"objects\": 3}"), Err(Error::Json(_))));
     // References inside abilities to missing objects are tolerated (the effect does nothing).
-    let out = run(vec![perm("vs", 1, volraths_shapeshifter("missing"))], vec![]);
+    let out = run(
+        vec![perm("vs", 1, volraths_shapeshifter("missing"))],
+        vec![],
+    );
     assert_eq!(out.o("vs").name.as_deref(), Some("Volrath's Shapeshifter"));
 }

@@ -927,19 +927,19 @@ fn text_changes_dont_touch_names_or_granted_abilities() {
             "This creature can't attack unless defending player controls an Island.",
         ))
         .with_ability(kw("When you control no Islands, sacrifice this creature."));
-    let swampwalk_aura = Characteristics::card("Walking Aura", "{B}", &[Enchantment])
+    let islandwalk_aura = Characteristics::card("Walking Aura", "{U}", &[Enchantment])
         .with_subtypes(&["Aura"])
         .with_ability(Ability::static_(
-            "Enchanted creature has swampwalk.",
+            "Enchanted creature has islandwalk.",
             EffectSpec::new(
                 Affects::Attached,
-                vec![Modification::add_keywords(&["Swampwalk"])],
+                vec![Modification::add_keywords(&["Islandwalk"])],
             ),
         ));
     let out = run(
         vec![
             perm("fish", 1, fish),
-            perm("aura", 2, swampwalk_aura).attached_to("fish"),
+            perm("aura", 2, islandwalk_aura).attached_to("fish"),
         ],
         vec![text_swap(
             "hack",
@@ -953,7 +953,8 @@ fn text_changes_dont_touch_names_or_granted_abilities() {
     assert_eq!(f.name.as_deref(), Some("Island Fish Jasconius"));
     assert!(f.has_ability("When you control no Swamps, sacrifice this creature."));
     assert!(f.has_ability("This creature can't attack unless defending player controls an Swamp."));
-    assert!(f.has_ability("Swampwalk"));
+    // The granted ability isn't the creature's text.
+    assert!(f.has_ability("Islandwalk") && !f.has_ability("Swampwalk"));
     // Hacking the Aura itself changes what it grants.
     let fish2 = Characteristics::creature("Island Fish Jasconius", "{4}{U}{U}{U}", &["Fish"], 6, 8);
     let aura2 = Characteristics::card("Walking Aura", "{B}", &[Enchantment])
