@@ -30,8 +30,12 @@ Covered:
   creatures you control attack if able"), restrictions needing others to attack ("can't
   attack unless [N] other [filter] creature(s) also attack"), restrictions on what a creature may attack ("can't attack [you / its owner /
   planeswalkers you control]", "creatures [with a filter] can't attack [player]"), bands (508.1e,
-  702.22c–d), and costs to attack (per-creature and Propaganda/Ghostly Prison/Archangel of
-  Tithes taxes, 508.1h) against a declared maximum payable.
+  702.22c–d), and costs to attack (508.1h: per-creature costs and taxes such as
+  Propaganda, Archangel of Tithes, Norn's Annex, War Tax, Flooded Woodlands; generic,
+  colored and Phyrexian mana, life, sacrifices, taps, discards and opaque "other" costs; a
+  cost of {0} is a cost) with the costs listed per creature, the total, and whether each
+  player can pay their share (a maximum of mana, or the mana sources, hand and other
+  payments the declaration lists).
 - **Declare blockers (509.1)**: who can block what (509.1a, 310.9c, 802.4, 805.10d), how
   many creatures a creature can block ("an additional N", cumulative; "any number"),
   evasion (flying/reach, shadow, horsemanship, fear, intimidate, skulk, landwalk with a land
@@ -45,7 +49,10 @@ Covered:
   creature(s) also block", "no more than N can block",
   requirements ("blocks each combat if able", "blocks [creature] if able", Lure's "all
   creatures able to block it do so", "must be blocked if able") maximized, and costs to
-  block (509.1d).
+  block (509.1d) as for attacks, including costs keyed to the attacker blocked (Hipparion's
+  "can't block creatures with power 3 or greater unless you pay {1}", Awesome Presence's
+  "can't be blocked unless defending player pays {3} for each creature blocking it", Heat
+  Wave's tax on nonblue creatures blocking your creatures).
 - **The combat**: attacking/blocking creatures, blocked status that survives the loss of
   all blockers (509.1h), band propagation of blocks (702.22h), removal from combat derived
   from the state (506.4, 506.4c, 506.4e, 702.22f), including an attacked planeswalker or
@@ -76,8 +83,10 @@ Out of scope (say so in any comparison):
   the resulting `Combat` (e.g. `blocked: true` with no blockers for Choking Vines, and for
   the whole band, 702.22i).
 - Phasing, regeneration and "remove from combat" effects: use `Combat::remove`.
-- Last strike, and 506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist)
-  and non-mana costs (all costs are generic mana amounts).
+- Last strike, and 506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist).
+  Special actions that make an effect stop applying (Lost in Thought's "exile three cards
+  from their graveyard ... to ignore this effect") aren't costs to attack: write the state
+  after the choice.
 - Two-Headed Giant shared life (810.9): damage and life are per player.
 
 ## API
@@ -100,10 +109,19 @@ legal_assignments(&state, &request, cap)?;                       // every legal 
 validate(&state, &request, &answer)?;                            // 510.1e
 ```
 
-- `DeclarationCheck { legal, violations, requirements, obeyed, max_obeyable, total_cost }`.
+- `DeclarationCheck { legal, violations, requirements, obeyed, max_obeyable, total_cost,
+  total, costs }`: `costs` lists each cost the declaration incurs (`CostItem { creature,
+  player, target, part, cost }`, `part` saying where it comes from: `{"own": i}` (the
+  creature's ability at index i), `{"own_against": [i, attacker]}`, `{"attacker_ability":
+  [attacker, i]}`, `{"effect": i}`), `total` is their sum as a `Cost`, and `total_cost` its
+  mana symbols (for generic costs, the mana). `attack_costs(state, creature, target)` and
+  `block_costs(state, creature, attackers)` list the costs of one creature;
+  `attack_cost`/`block_cost` (mana symbols; `block_cost` counts only costs that don't depend
+  on what it blocks) are kept for mana-only callers.
   Every violated restriction is listed with its reason (`Flying { attacker, blocker }`,
   `Menace { attacker, blockers }`, `CantAttackAlone { creature }`, `CostUnaffordable {
-  total, max_payable }`, ...), and when fewer requirements are obeyed than possible,
+  total, max_payable }` (total mana symbols over `max_payable`), `CostUnpayable { player,
+  total, reason }` (that player's share against their `resources`), ...), and when fewer requirements are obeyed than possible,
   `AttackRequirementsNotMaximized { obeyed, max, witness }` /
   `BlockRequirementsNotMaximized { .. }` with a declaration that obeys `max`. For a legal
   declaration, `requirements` lists every requirement in effect and whether it's obeyed.
@@ -182,7 +200,8 @@ A `State`:
   `{"cant_be_blocked_by": filter}`, `{"min_blockers": n}`, `{"max_blockers": n}`,
   `{"can_block_additional": n}`, `{"can_block_only": filter}`, `{"must_block_if_able":
   attacker_id}`, `{"block_cost": n}`, `{"attack_cost": n}`, `{"bands_with_other": filter}`,
-  `{"toxic": n}`, `{"attacks_if_able": targets}` ("attacks [targets] if able": one
+  `{"toxic": n}`, `{"block_cost_against": {"attackers": filter, "cost": cost}}` (Hipparion),
+  `{"blockers_pay": cost}` (on the attacker: Awesome Presence), `{"attacks_if_able": targets}` ("attacks [targets] if able": one
   requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
   ("can't attack [targets]"; "can attack only X" is `{"not": X}`),
   `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
@@ -196,6 +215,14 @@ A `State`:
   to `"any"`, `at_least` to 1). Repeat an ability for several instances.
 - An `ability_ref` is an ability (`"shadow"`, `{"landwalk": {"subtype": "Swamp"}}`: exactly
   that one) or a bare name (`"landwalk"`: every ability with that name).
+- Costs: a number is generic mana; otherwise `{"generic": n, "colored": [color, ...],
+  "phyrexian": [color, ...], "life": n, "sacrifice": [objects], "tap": [objects], "discard":
+  n, "other": [string]}` (every field optional), where objects are `{"count": n (default 1),
+  "filter": filter (default "any"), "not_declared": bool}` among the paying player's
+  permanents. An {X} in a combat cost already has its value (write it into `generic`).
+  `"attack_cost"` and `"block_cost"` abilities take a cost (Hollow Warrior: `{"tap":
+  [{"filter": {"type": "creature"}, "not_declared": true}]}`; Leviathan: `{"sacrifice":
+  [{"count": 2, "filter": {"subtype": "Island"}}]}`).
 - Targets (sets of players and permanents, absolute: write "you", "its owner", "the chosen
   player" as ids): `"any"`, `"any_player"`, `{"player": p}`, `{"players": [p, ...]}`,
   `{"player_other_than": [p, ...]}`, `{"permanent": id}`, `{"permanents": filter}`,
@@ -211,7 +238,11 @@ A `State`:
 - `effects` (from other permanents; all instances apply): `{"max_attackers": n}`,
   `{"max_blockers": n}`, `{"max_attackers_against": {"player": p, "max": n}}`,
   `{"cant_attack": filter}`, `{"cant_block": filter}`, `{"attack_cost": {"player": p,
-  "planeswalkers": bool, "amount": n}}`, `{"block_cost": {"amount": n}}`,
+  "planeswalkers": bool, "targets": targets, "creatures": filter, "amount": cost}}` (each of
+  `player`/`planeswalkers`, `targets` covers targets; with neither `player` nor `targets`, it
+  taxes attacking anything; `creatures` defaults to `"any"`), `{"block_cost": {"amount": cost,
+  "blockers": filter, "attackers": filter}}` (once per blocker matching `blockers` that blocks
+  an attacker matching `attackers`; both default to `"any"`),
   `{"cant_attack_target": {"creatures": filter, "targets": targets}}` (Form of the Dragon,
   Reverence, Chronomantic Escape), `{"attack_requirement": {"creatures": filter, "targets":
   targets}}` (Taunt, Gideon Jura, Kardur: one requirement per matching creature an attacking
@@ -240,6 +271,17 @@ Declarations:
  "bands": [], "max_payable": 2}
 {"player": 2, "blockers": [{"creature": 20, "attackers": [10]}], "max_payable": 0}
 ```
+
+Declarations may list `resources`, what paying players can pay with (508.1i-j, 509.1e-f):
+`[{"player": 1, "mana": [{"colors": ["blue"], "permanent": 30}, {"colors": [], "amount": 2}],
+"hand": 3, "other": ["return an enchantment you control to its owner's hand"]}]`. Each
+listed player's share of the total must be payable: mana symbols from distinct units of mana
+of an allowed color (no colors: colorless, generic only), each Phyrexian symbol with its
+color or 2 life, life up to their life total (119.4), sacrifices from distinct permanents they
+control, taps from distinct untapped permanents they control (not declared attackers without
+vigilance, 508.1f; not declared creatures for `not_declared`; not a `permanent` whose mana is
+used), discards up to `hand`, and each `other` cost listed among theirs. Players not listed
+aren't checked; `max_payable` (mana symbols) still applies to the whole total.
 
 A `Combat` (what `Combat::from_attack`/`add_blocks` build; write it directly for states
 where creatures entered attacking, were made blocked, etc.):
@@ -426,6 +468,25 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     player's, as in reading 12), matching the filter as they are when declared. Okk's
     "greater power" is written with Okk's power as a number. Follows the text.
 
+26. **A cost of {0} is a cost (508.1d, 509.1c).** A tax or "unless its controller pays" that
+    comes to nothing still lists a cost the player may decline, so it excuses requirements
+    like any other cost (War Tax and War Cadence rulings: "a cost of zero is not
+    automatically paid"). Follows the rulings. (Before nversion-combat-3 this crate left
+    costs of zero out.)
+27. **Which costs are separate, and paying them.** Each instance of a creature's own cost,
+    each tax effect, and for blocks each cost keyed to an attacker (one per attacker for
+    Hipparion's kind, one per blocking creature for Awesome Presence's) is a separate cost, so
+    a requirement never obliges paying one the checked declaration doesn't pay (reading 1).
+    "For each blocking creature they control" (Heat Wave, War Cadence, Archangel of Tithes) is
+    once per blocker, however many attackers it blocks; "for each creature they control
+    that's blocking it" (Awesome Presence) once per blocker of that attacker (its ruling: in
+    Two-Headed Giant still once per creature). Payability (508.1i-j) treats costs as paid in
+    any order: a permanent may be tapped for a tap cost (or for mana) and then sacrificed,
+    but one permanent pays only one tap cost and a permanent tapped for a tap cost makes no
+    mana; each Phyrexian symbol is paid separately with mana or life (Norn's Annex rulings).
+    Follows the text; the payability model is simple by design (no mana abilities with
+    costs, no hybrid or snow mana).
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -462,7 +523,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 138 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 148 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 
@@ -503,4 +564,5 @@ Where the engine's registered readings differ from this crate's: reading 7 (tram
 702.22j) is `banding-assigner-may-trample-over` in `docs/interpretations/combat.md`
 (provisional), and reading 1 for blocks is `block-requirements-once-a-cost-is-paid`
 (provisional, the engine now agrees); a tax that comes to {0} is a cost to the engine
-(`combat-tax-of-zero-is-a-cost`, decided), while this crate leaves costs of zero out.
+(`combat-tax-of-zero-is-a-cost`, decided), and since nversion-combat-3 this crate agrees
+(reading 26, from the War Tax and War Cadence rulings).

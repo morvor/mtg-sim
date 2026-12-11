@@ -87,7 +87,7 @@ fn viashino_bey() {
             creature(10, P1, 4, 4),
             creature(11, P1, 2, 2),
             creature(12, P1, 2, 2).tapped(),
-            creature(13, P1, 2, 2).with(Ability::AttackCost(1)),
+            creature(13, P1, 2, 2).with(Ability::AttackCost(1.into())),
         ],
     );
     s.effects.push(Effect::AttackRequirementIf {
@@ -116,11 +116,7 @@ fn wars_toll() {
     });
     assert!(!legal_attack(&s, &attack_p2(&[10])));
     assert!(legal_attack(&s, &attack_p2(&[10, 11])));
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: false,
-        amount: 2,
-    });
+    s.effects.push(tax(P2, false, 2));
     assert!(legal_attack(&s, &attack_p2(&[10])));
     // A planeswalker the tax doesn't cover: the other one must attack it.
     add(&mut s, [planeswalker(40, P2, 3)]);

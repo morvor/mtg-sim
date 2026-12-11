@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::cost::Cost;
 use crate::declare::{
-    AttackDeclaration, CostPart, DeclarationCheck, DeclaredAttacker, Requirement,
-    RequirementStatus, Violation, SEARCH_CAP,
+    cost_problems, AttackDeclaration, CostItem, CostPart, DeclarationCheck, DeclaredAttacker,
+    Requirement, RequirementStatus, Violation, SEARCH_CAP,
 };
 use crate::error::CombatError;
 use crate::model::{Ability, CardType, Effect, ObjectId, PlayerId, State, Target, Targets};
@@ -107,50 +108,73 @@ fn target_problems(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Vec<
     v
 }
 
-/// The cost to have `id` attack `target` (508.1h): its own "can't attack unless its
-/// controller pays" abilities plus every attack-tax effect covering the target.
+/// The cost to have `id` attack `target` (508.1h), in mana symbols (for costs of generic
+/// mana alone, the generic mana): its own "can't attack unless its controller pays"
+/// abilities plus every attack-tax effect covering it. See [`attack_costs`] for the parts.
 pub fn attack_cost(state: &State, id: ObjectId, target: Target) -> u32 {
-    attack_cost_parts(state, id, target)
-        .iter()
-        .map(|(_, n)| n)
-        .sum()
+    Cost::sum(attack_cost_parts(state, id, target).iter().map(|(_, c)| c)).mana_symbols()
 }
 
-/// The separate costs that make up [`attack_cost`], each with its amount: every instance
-/// of the creature's own "can't attack unless its controller pays" ability and every
-/// attack-tax effect covering the target. Parts of zero are left out.
-fn attack_cost_parts(state: &State, id: ObjectId, target: Target) -> Vec<(CostPart, u32)> {
+/// The separate costs to have `id` attack `target` (508.1h).
+pub fn attack_costs(state: &State, id: ObjectId, target: Target) -> Vec<CostItem> {
+    let player = state.permanent(id).map_or(0, |p| p.controller);
+    attack_cost_parts(state, id, target)
+        .into_iter()
+        .map(|(part, cost)| CostItem {
+            creature: id,
+            player,
+            target: Some(target),
+            part,
+            cost,
+        })
+        .collect()
+}
+
+/// The separate costs to have `id` attack `target`, each with its value: every instance of
+/// the creature's own "can't attack unless" ability and every attack-tax effect covering the
+/// creature and the target, including costs of {0}.
+fn attack_cost_parts(state: &State, id: ObjectId, target: Target) -> Vec<(CostPart, Cost)> {
     let Some(p) = state.permanent(id) else {
         return vec![];
     };
     let mut out = vec![];
     for (i, a) in p.abilities.iter().enumerate() {
-        if let Ability::AttackCost(n) = a {
-            out.push((CostPart::Own(i), *n));
+        if let Ability::AttackCost(c) = a {
+            out.push((CostPart::Own(i), c.clone()));
         }
     }
     for (i, e) in state.effects.iter().enumerate() {
         if let Effect::AttackCost {
             player,
             planeswalkers,
+            targets,
+            creatures,
             amount,
         } = e
         {
-            let covered = match target {
-                Target::Player(t) => t == *player,
+            if !creatures.matches(p) {
+                continue;
+            }
+            let by_player = player.is_some_and(|player| match target {
+                Target::Player(t) => t == player,
                 Target::Permanent(pw) => {
                     *planeswalkers
-                        && state.permanent(pw).is_some_and(|x| {
-                            x.is(CardType::Planeswalker) && x.controller == *player
-                        })
+                        && state
+                            .permanent(pw)
+                            .is_some_and(|x| x.is(CardType::Planeswalker) && x.controller == player)
                 }
-            };
-            if covered {
-                out.push((CostPart::Effect(i), *amount));
+            });
+            let by_targets = targets
+                .as_ref()
+                .is_some_and(|ts| ts.contains(state, target));
+            let everything = player.is_none() && targets.is_none();
+            if by_player || by_targets || everything {
+                out.push((CostPart::Effect(i), amount.clone()));
             }
         }
     }
-    out.retain(|(_, n)| *n > 0);
+    // A cost of {0} is still a cost: the player may choose not to pay it (War Tax and War
+    // Cadence rulings), so it excuses requirements like any other (reading 26).
     out
 }
 
@@ -451,18 +475,26 @@ pub fn check_attackers(
     v.extend(group_problems(state, &attacks));
     v.extend(band_problems(state, decl));
 
-    let total_cost: u32 = attacks
+    let mut seen_cost = BTreeSet::new();
+    let costs: Vec<CostItem> = attacks
         .iter()
-        .map(|(c, t)| attack_cost(state, *c, *t))
-        .sum();
-    if let Some(max) = decl.max_payable {
-        if total_cost > max {
-            v.push(Violation::CostUnaffordable {
-                total: total_cost,
-                max_payable: max,
-            });
-        }
-    }
+        .filter(|(c, _)| seen_cost.insert(*c))
+        .flat_map(|(c, t)| attack_costs(state, *c, *t))
+        .collect();
+    let declared: BTreeSet<ObjectId> = attacks.iter().map(|(c, _)| *c).collect();
+    let tapped_by_attacking: BTreeSet<ObjectId> = declared
+        .iter()
+        .copied()
+        .filter(|c| !state.has_ability(*c, &Ability::Vigilance))
+        .collect();
+    v.extend(cost_problems(
+        state,
+        &costs,
+        decl.max_payable,
+        &decl.resources,
+        &declared,
+        &tapped_by_attacking,
+    ));
 
     let reqs = requirements(state, &c);
     let paid = paid_by(state, decl);
@@ -487,7 +519,7 @@ pub fn check_attackers(
             witness,
         });
     }
-    Ok(DeclarationCheck::finish(v, statuses, max, total_cost))
+    Ok(DeclarationCheck::finish(v, statuses, max, costs))
 }
 
 /// Every player, planeswalker and battle that could be attacked.

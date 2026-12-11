@@ -7,6 +7,7 @@ mod attackers;
 mod banding;
 mod blockers;
 mod cards;
+mod costs;
 mod cr_examples;
 mod damage;
 mod evasion_exceptions;

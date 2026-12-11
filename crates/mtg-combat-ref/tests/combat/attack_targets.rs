@@ -44,11 +44,7 @@ fn alluring_siren() {
     assert!(violates_requirements(&check_attack(&s, &attack(&[]))));
     // A cost to attack the player: not attacking is legal, and so is attacking the
     // planeswalker (no cost the requirement could make it pay).
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: false,
-        amount: 2,
-    });
+    s.effects.push(tax(P2, false, 2));
     assert!(legal_attack(&s, &attack(&[])));
     assert!(legal_attack(&s, &attack(&[(10, pm(40))])));
 }
@@ -122,11 +118,7 @@ fn territorial_hellkite() {
             .with(Ability::Flying)
             .with(Ability::AttacksIfAble(Targets::Player(P3)))],
     );
-    s.effects.push(Effect::AttackCost {
-        player: P3,
-        planeswalkers: false,
-        amount: 2,
-    });
+    s.effects.push(tax(P3, false, 2));
     assert!(legal_attack(&s, &attack(&[])));
     assert!(legal_attack(&s, &attack(&[(10, pl(P2))])));
     assert!(legal_attack(&s, &attack(&[(10, pl(P3))])));
@@ -136,7 +128,7 @@ fn territorial_hellkite() {
         &mut s,
         [creature(10, P1, 6, 5)
             .with(Ability::AttacksIfAble(Targets::Player(P3)))
-            .with(Ability::AttackCost(1))],
+            .with(Ability::AttackCost(1.into()))],
     );
     assert!(legal_attack(&s, &attack(&[])));
     assert!(legal_attack(&s, &attack(&[(10, pl(P3))])));
@@ -378,11 +370,7 @@ fn seeker_of_slaanesh() {
     assert!(!legal_attack(&s, &attack(&[])));
     assert!(legal_attack(&s, &attack_p2(&[11])));
     assert!(legal_attack(&s, &attack_p2(&[10, 11])));
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: true,
-        amount: 1,
-    });
+    s.effects.push(tax(P2, true, 1));
     assert!(legal_attack(&s, &attack(&[])));
 }
 

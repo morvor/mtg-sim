@@ -3,12 +3,15 @@
 use std::collections::BTreeSet;
 
 use crate::combat::Combat;
+use crate::cost::Cost;
 use crate::declare::{
-    BlockDeclaration, CostPart, DeclarationCheck, DeclaredBlocker, Requirement, RequirementStatus,
-    Violation, SEARCH_CAP,
+    cost_problems, BlockDeclaration, CostItem, CostPart, DeclarationCheck, DeclaredBlocker,
+    Requirement, RequirementStatus, Violation, SEARCH_CAP,
 };
 use crate::error::CombatError;
-use crate::model::{Ability, CardType, Color, Effect, ObjectId, Permanent, PlayerId, State};
+use crate::model::{
+    Ability, CardType, Color, Effect, Filter, ObjectId, Permanent, PlayerId, State,
+};
 
 /// The players whose creatures this declaration may use (509.1a, 802.4, 805.10d).
 pub(crate) fn declaring_players(
@@ -251,30 +254,84 @@ fn capacity(p: &Permanent) -> Option<u32> {
     )
 }
 
-/// The cost for a creature to block (509.1d): its own "can't block unless" costs plus
-/// every "creatures can't block unless their controller pays" effect.
+/// The cost for a creature to block (509.1d), in mana symbols (for costs of generic mana
+/// alone, the generic mana), counting only the costs that don't depend on what it blocks:
+/// its own "can't block unless" costs and every "creatures can't block unless their
+/// controller pays" effect that applies whatever it blocks. See [`block_costs`].
 pub fn block_cost(state: &State, id: ObjectId) -> u32 {
-    block_cost_parts(state, id).iter().map(|(_, n)| n).sum()
+    Cost::sum(block_cost_parts(state, id, None).iter().map(|(_, c)| c)).mana_symbols()
 }
 
-/// The separate costs that make up [`block_cost`], each with its amount. None of them
-/// depends on which attacker the creature blocks, so a declaration that blocks with a
-/// creature pays all of them. Parts of zero are left out.
-fn block_cost_parts(state: &State, id: ObjectId) -> Vec<(CostPart, u32)> {
+/// The separate costs to have `id` block `attackers` (509.1d).
+pub fn block_costs(state: &State, id: ObjectId, attackers: &[ObjectId]) -> Vec<CostItem> {
+    let player = state.permanent(id).map_or(0, |p| p.controller);
+    block_cost_parts(state, id, Some(attackers))
+        .into_iter()
+        .map(|(part, cost)| CostItem {
+            creature: id,
+            player,
+            target: None,
+            part,
+            cost,
+        })
+        .collect()
+}
+
+/// The separate costs for `id` to block `attackers` (`None`: only the costs that apply
+/// whatever it blocks), each with its value: its own "can't block unless" costs, its "can't
+/// block [filter] unless" costs for each matching attacker, each attacker's "can't be
+/// blocked unless defending player pays ... for each creature blocking it", and each block
+/// tax effect matching it and at least one of the attackers, including costs of {0}.
+fn block_cost_parts(
+    state: &State,
+    id: ObjectId,
+    attackers: Option<&[ObjectId]>,
+) -> Vec<(CostPart, Cost)> {
     let mut out = vec![];
-    if let Some(p) = state.permanent(id) {
-        for (i, a) in p.abilities.iter().enumerate() {
-            if let Ability::BlockCost(n) = a {
-                out.push((CostPart::Own(i), *n));
+    let Some(p) = state.permanent(id) else {
+        return out;
+    };
+    let blocked: Vec<&Permanent> = attackers
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|a| state.permanent(*a))
+        .collect();
+    for (i, ab) in p.abilities.iter().enumerate() {
+        match ab {
+            Ability::BlockCost(c) => out.push((CostPart::Own(i), c.clone())),
+            Ability::BlockCostAgainst { attackers: f, cost } => {
+                for a in blocked.iter().filter(|a| f.matches(a)) {
+                    out.push((CostPart::OwnAgainst(i, a.id), cost.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    for a in &blocked {
+        for (j, ab) in a.abilities.iter().enumerate() {
+            if let Ability::BlockersPay(c) = ab {
+                out.push((CostPart::AttackerAbility(a.id, j), c.clone()));
             }
         }
     }
     for (i, e) in state.effects.iter().enumerate() {
-        if let Effect::BlockCost { amount } = e {
-            out.push((CostPart::Effect(i), *amount));
+        if let Effect::BlockCost {
+            amount,
+            blockers,
+            attackers: f,
+        } = e
+        {
+            let applies = match attackers {
+                None => *f == Filter::Any,
+                Some(_) => blocked.iter().any(|a| f.matches(a)),
+            };
+            if blockers.matches(p) && applies {
+                out.push((CostPart::Effect(i), amount.clone()));
+            }
         }
     }
-    out.retain(|(_, n)| *n > 0);
+    // A cost of {0} is still a cost: the player may choose not to pay it (War Tax and War
+    // Cadence rulings), so it excuses requirements like any other (reading 26).
     out
 }
 
@@ -495,19 +552,20 @@ pub fn check_blockers(
         .collect();
     v.extend(group_problems(&c, &blocks));
 
-    let total_cost: u32 = decl
+    let costs: Vec<CostItem> = decl
         .blockers
         .iter()
-        .map(|b| block_cost(state, b.creature))
-        .sum();
-    if let Some(max) = decl.max_payable {
-        if total_cost > max {
-            v.push(Violation::CostUnaffordable {
-                total: total_cost,
-                max_payable: max,
-            });
-        }
-    }
+        .flat_map(|b| block_costs(state, b.creature, &b.attackers))
+        .collect();
+    let declared: BTreeSet<ObjectId> = decl.blockers.iter().map(|b| b.creature).collect();
+    v.extend(cost_problems(
+        state,
+        &costs,
+        decl.max_payable,
+        &decl.resources,
+        &declared,
+        &BTreeSet::new(),
+    ));
 
     let reqs = requirements(&c);
     let statuses: Vec<RequirementStatus> = reqs
@@ -518,7 +576,7 @@ pub fn check_blockers(
         })
         .collect();
     let obeyed = statuses.iter().filter(|s| s.obeyed).count() as u32;
-    let paid: BTreeSet<ObjectId> = decl.blockers.iter().map(|b| b.creature).collect();
+    let paid: BTreeSet<(ObjectId, CostPart)> = costs.iter().map(|c| (c.creature, c.part)).collect();
     let (max, witness) = maximize(&c, &reqs, &paid)?;
     if obeyed < max {
         v.push(Violation::BlockRequirementsNotMaximized {
@@ -527,7 +585,7 @@ pub fn check_blockers(
             witness,
         });
     }
-    Ok(DeclarationCheck::finish(v, statuses, max, total_cost))
+    Ok(DeclarationCheck::finish(v, statuses, max, costs))
 }
 
 /// All subsets of `items` with at most `k` elements (`None`: any size), smallest first.
@@ -562,13 +620,12 @@ fn binomial_sum(m: usize, k: usize) -> u128 {
 }
 
 /// 509.1c: the most requirements obeyable without violating a restriction and without
-/// paying a cost to block with any creature not in `paid` (the creatures the checked
-/// declaration blocks with, whose costs it pays), by explicit search over every blocker's
-/// possible sets of blocked attackers.
+/// paying a cost the checked declaration doesn't pay (`paid`: each blocker's cost parts), by
+/// explicit search over every blocker's possible sets of blocked attackers.
 fn maximize(
     c: &Ctx,
     reqs: &[Requirement],
-    paid: &BTreeSet<ObjectId>,
+    paid: &BTreeSet<(ObjectId, CostPart)>,
 ) -> Result<(u32, Vec<DeclaredBlocker>), CombatError> {
     if reqs.is_empty() {
         // Nothing to obey: every declaration obeys the maximum, 0.
@@ -587,9 +644,7 @@ fn maximize(
         if !c.declaring.contains(&p.controller) || !p.is_creature() {
             continue;
         }
-        if !blocker_problems(c, p.id)?.is_empty()
-            || (!paid.contains(&p.id) && !block_cost_parts(c.state, p.id).is_empty())
-        {
+        if !blocker_problems(c, p.id)?.is_empty() {
             continue;
         }
         let mut can: Vec<ObjectId> = vec![];
@@ -610,7 +665,20 @@ fn maximize(
                 cap: SEARCH_CAP,
             });
         }
-        options.push((p.id, subsets(&can, cap)));
+        // Only the sets of attackers it can block paying no cost the checked declaration
+        // doesn't pay (509.1c).
+        let affordable: Vec<Vec<ObjectId>> = subsets(&can, cap)
+            .into_iter()
+            .filter(|set| {
+                set.is_empty()
+                    || block_cost_parts(c.state, p.id, Some(set))
+                        .iter()
+                        .all(|(part, _)| paid.contains(&(p.id, *part)))
+            })
+            .collect();
+        if affordable.len() > 1 {
+            options.push((p.id, affordable));
+        }
     }
     let mut best: Option<(u32, Blocks)> = None;
     let mut current = vec![];

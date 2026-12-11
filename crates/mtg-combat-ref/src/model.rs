@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::cost::Cost;
+
 /// A player id (any number; players are seated in the order of [`State::players`]).
 pub type PlayerId = u32;
 /// A permanent id.
@@ -196,8 +198,20 @@ pub enum Ability {
     /// "This creature blocks [that creature] this combat if able." (Crashing Boars,
     /// provoke)
     MustBlockIfAble(ObjectId),
-    /// "This creature can't block unless its controller pays {N}." (a cost, 509.1d)
-    BlockCost(u32),
+    /// "This creature can't block unless its controller pays [cost]." (a cost, 509.1d; a
+    /// number is generic mana)
+    BlockCost(Cost),
+    /// "This creature can't block [attackers matching the filter] unless you pay [cost]"
+    /// (Hipparion: creatures with power 3 or greater, {1}): a cost for each such attacker it
+    /// blocks.
+    BlockCostAgainst {
+        attackers: Filter,
+        cost: Cost,
+    },
+    /// On an attacking creature: "can't be blocked unless defending player pays [cost] for
+    /// each creature they control that's blocking it" (Awesome Presence): a cost for each
+    /// creature declared to block it, paid by that creature's controller.
+    BlockersPay(Cost),
 
     // ---- attacking ----
     /// 702.3
@@ -250,8 +264,10 @@ pub enum Ability {
     /// 702.20 (tapping on attack is outside the declaration's legality; recorded for the
     /// harness)
     Vigilance,
-    /// "This creature can't attack unless its controller pays {N}." (a cost, 508.1h)
-    AttackCost(u32),
+    /// "This creature can't attack unless its controller pays [cost]." (a cost, 508.1h: Hollow
+    /// Warrior's tap, Leviathan's and Exalted Dragon's sacrifices, Brainwash's {3}; a number is
+    /// generic mana)
+    AttackCost(Cost),
 
     // ---- banding (702.22) ----
     Banding,
@@ -498,18 +514,35 @@ pub enum Effect {
     /// One requirement per instance while `player` is an attacking player, obeyed when any
     /// creature that player controls attacks one of the targets.
     PlayerMustAttack { player: PlayerId, targets: Targets },
-    /// "Creatures can't attack [player] (and, with `planeswalkers`, planeswalkers they
-    /// control) unless their controller pays {amount} for each of those creatures."
-    /// (Propaganda, Ghostly Prison, Archangel of Tithes)
+    /// "Creatures [matching `creatures`] can't attack [player] (and, with `planeswalkers`,
+    /// planeswalkers they control; or [targets]) unless their controller pays [amount] for
+    /// each of those creatures." (Propaganda, Ghostly Prison, Archangel of Tithes, Norn's
+    /// Annex's {W/P}, Sivitri's 2 life, Onakke Oathkeeper's planeswalkers only; with neither
+    /// `player` nor `targets`, attacking anything: War Tax, Flooded Woodlands' "green
+    /// creatures can't attack unless their controller sacrifices a land" for each.) A
+    /// creature attacking a covered target pays it once.
     AttackCost {
-        player: PlayerId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<PlayerId>,
         #[serde(default)]
         planeswalkers: bool,
-        amount: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        targets: Option<Targets>,
+        #[serde(default = "any_filter")]
+        creatures: Filter,
+        amount: Cost,
     },
-    /// "Creatures can't block unless their controller pays {amount} for each of those
-    /// creatures." (attacking Archangel of Tithes)
-    BlockCost { amount: u32 },
+    /// "Creatures [matching `blockers`] can't block [creatures matching `attackers`] unless
+    /// their controller pays [amount] for each blocking creature they control." (attacking
+    /// Archangel of Tithes, War Cadence; Heat Wave: nonblue creatures blocking creatures you
+    /// control, 1 life). Each blocker that blocks at least one matching attacker pays it once.
+    BlockCost {
+        amount: Cost,
+        #[serde(default = "any_filter")]
+        blockers: Filter,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
 }
 
 /// Multiplayer options that change who attacks whom (CR 506.2, 802, 805).
