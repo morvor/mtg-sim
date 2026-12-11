@@ -7,7 +7,7 @@ on a failure.
 | Target | What the bytes are | What's checked |
 |---|---|---|
 | `game` (`src/game.rs`) | header (players: 2, or 3 for one header in eight; the property), seed, each deck (colors, 3–7 verified cards × 3, 12 basics), then every decision's answer: the agent of deck `i` reads every `n`th byte; out of bytes, it answers with the engine's defaults | No panic. Malformed answers (out of range, wrong kind, not an option, duplicates, `Answer::Default`) at 5% and illegal priority actions at 5%, which the engine must replace with its defaults. The simulator's rules checks (`mtg_sim::checks`) before every 4th priority decision and at every event. Then the property the header picks (`docs/PROPERTIES.md`): rollback identity (in the same game), or, in a shorter game of the same input, determinism, snapshot equivalence or seat symmetry |
-| `protocol` (`src/protocol.rs`) | header (seed), two decks, then one answer per line: raw text (a line starting with `{`, or with byte 0) or an answer shaped for the request at hand (well-formed JSON with near-miss values, sometimes several fields or the wrong `id`); a line starting with byte 1 is first offered to the wrong seat | No panic. Every request serializes to one JSON line and back, options are numbered 0, 1, …, priority offers pass first and conceding last. Every answer `docs/AGENT_PROTOCOL.md` says must be rejected (unparseable, not exactly one answer field, wrong `id`, index out of range) gets the same request again with `error` and `attempt + 1` until the retries run out; a re-ask always has an `error`; a new decision never does. The wrong seat's answer and answers after the game are refused |
+| `protocol` (`src/protocol.rs`) | header (seed), two decks, then one answer per line: raw text (a line starting with `{`, or with byte 0) or an answer shaped for the request at hand (well-formed JSON with near-miss values, sometimes several fields or the wrong `id`); a line starting with byte 1 is first offered to the wrong seat | No panic, the session's game thread included (`Session::failure`). Every request serializes to one JSON line and back, options are numbered 0, 1, …, priority offers pass first and conceding last. Every answer `docs/AGENT_PROTOCOL.md` says must be rejected (unparseable, not exactly one answer field, wrong `id`, index out of range) gets the same request again with `error` and `attempt + 1` until the retries run out; a re-ask always has an `error`; a new decision never does. The wrong seat's answer and answers after the game are refused |
 | `oracle` (`src/oracle.rs`) | header (layout, whether the name and type line are read or picked from a list), name, type line, mana cost, P/T lines, then the Oracle text (`\n//\n` separates faces) | `CardDef::from_scryfall` (the compiler, as every real card goes through it), each face's characteristics and the round-trip renderer: no panic; the fuzzer's `-timeout` catches a hang. Inputs over 4096 bytes are skipped |
 
 The game target reuses the property checks' agent (`mtg_engine::properties::PropertyAgent`,
@@ -22,6 +22,12 @@ minimized repro of every crash found and fixed (named `crash-<what>`). `cargo te
 mtg-fuzz` (part of `cargo test --workspace`, stable) replays them all (`tests/corpus.rs`,
 a few seconds). `known-failures/<target>/` would hold repros of crashes not fixed yet; they
 aren't replayed.
+
+The `game` and `protocol` inputs pick their decks by index among the verified cards
+(`docs/verified-cards.tsv`), so when the tiers change the same bytes play other cards: a
+`crash-*` seed reproduces its crash only with the tiers it was found with (the engine test
+named with its fix is what pins the bug), and a seed can start failing on a bug of a newly
+verified card, to be fixed like any crash the fuzzer finds.
 
 Replay inputs on stable, with timings:
 
@@ -54,8 +60,10 @@ a second with two processes, the protocol target about 9, the oracle target abou
 Re-running a corpus of a few thousand game inputs takes a quarter of an hour before new
 fuzzing starts.
 `--sanitizer none`: the engine is safe Rust, and AddressSanitizer would multiply the
-memory of the card database for nothing. One process with the card database loaded peaks
-at about 250 MB (game), 150 MB (protocol); the oracle target doesn't load it (35 MB).
+memory of the card database for nothing. One process's resident memory, as libFuzzer
+reports it (`rss:`), reaches about 350 MB (game), 550 MB (protocol) and 250 MB (oracle,
+which doesn't load the card database: its corpus grows to thousands of inputs) in a
+40-minute run.
 Keep to two workers on a 4-core, 15 GB machine, and don't fuzz while building.
 
 A crash leaves `fuzz/artifacts/<target>/crash-<hash>` (or `timeout-`, `oom-`). Then:
@@ -83,17 +91,20 @@ like this:
 ```sh
 cd fuzz
 cargo +nightly fuzz build --sanitizer none -a
+failed=0
 for t in game protocol oracle; do
   mkdir -p corpus/$t
+  # In fork mode libFuzzer exits with its last job's status: go on to the next target.
   cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
       -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
-      -rss_limit_mb=3072 -max_len=4096
+      -rss_limit_mb=3072 -max_len=4096 || failed=1
 done
-if ls artifacts/*/* >/dev/null 2>&1; then exit 1; fi   # a crash, timeout or OOM input
+if ls artifacts/*/* >/dev/null 2>&1; then failed=1; fi   # a crash, timeout or OOM input
 # Keep the cached corpus small between nights (minimized in place):
 for t in game protocol oracle; do
   cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
 done
+exit $failed
 ```
 
 `cargo test --workspace` (every push) already replays the seeds on stable.

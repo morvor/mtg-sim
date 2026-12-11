@@ -58,3 +58,49 @@ database's memory).
   execution plays a checked game of up to 8 turns and a property game, under coverage instrumentation).
   Longer nightly runs with a cached corpus are the way to go deeper; a cheaper variant (no property
   game) would be a possible follow-up.
+
+## Review (coverage-fuzz-1, Dec 11)
+
+- Both fixes confirmed by reverting them: without the `Game::ask` check the nonexistent-object test fails;
+  without `MAX_X` the spell test panics (overflow) and the ability test activates Helix Pinnacle with
+  X = 2³²+2 as X = 2 (after minutes spent trying to pay 4,294,967,295 for X = 2⁶³−1).
+- Engine bugs found by the review (each with a test that fails without its fix):
+  1. Answers dividing an amount were added up unchecked (`iter().sum::<i64>()`, 8 sites: combat damage
+     assignment, divisions at casting, Butcher Orgg's, banding's, Master of the Wild Hunt's, counters
+     distributed, prevention shields, per-source prevention): `[2⁶³−1, 1, 0]` made a debug build panic,
+     and in a release build `[2⁶³−1, 2⁶³−1, 6]` wrapped around to 4, was accepted, and each number was cut
+     to 32 bits (4,294,967,295 damage). Now `decision::checked_sum`. Tests
+     `tests/cr/r510_001c_divisions_adding_up_by_overflowing.rs`. (mtg-api's protocol already checked its
+     sums, item ci-1; in-process agents weren't.)
+  2. A repeatable optional cost's count (multikicker, replicate) was cut to 32 bits before it was bounded:
+     2³²+1 times was paid as once. Test: `a_repeatable_additional_cost_is_paid_a_whole_number_of_times`.
+  3. "You may pay any amount of mana" (Chorus of the Conclave) likewise: 2³²+3 was paid as 3. Test:
+     `an_amount_of_mana_paid_as_an_additional_cost_gives_counters`.
+- Other fixes: `Game::perform_action` (public, used by mtg-api and tests) refuses an action naming an object
+  the game never had or taken by a player not in it instead of panicking (`Action::names_only_existing`);
+  a sweep test tries every priority action kind, eleven casting methods and every ability uid on every
+  object of a game with objects in every zone (in range, none panics). `ChoiceSource::Rng` drew 32-bit
+  numbers and bytes as the top of 64-bit draws, so every seeded property game (`mtg-sim --properties`,
+  the repro commands of earlier reports) played differently than before the item: it now delegates to the
+  generator (test `a_seeded_choice_source_draws_what_its_generator_draws`). The malformed answers now
+  include divisions adding up only by overflowing and numbers that cut to 32 bits fall in range. A test
+  that passed without malformed answers (`=> Default` lines come from combat damage and card names too)
+  now checks for answers of the wrong kind to priority. `MAX_X` is `choices::MAX_CHOSEN_NUMBER` and the
+  mana value of {∞}; the register entry's Why said no game has a million life (the engine holds up to
+  2³¹−1): the deviation is an X paid with life, counters or energy past a million. The nightly job runs
+  every target even when libFuzzer's fork mode exits non-zero (it exits with its last job's status), and
+  restores the cache before installing cargo-fuzz. `fuzz/Cargo.lock` follows the root lock's versions
+  (it had newer patch releases of 24 crates, serde_json among them, than the stable replay builds with).
+  The protocol harness didn't look at `Session::failure`: replayed on stable (the corpus test,
+  `examples/replay.rs`), a panic in the session's game thread ended the game quietly and the input
+  passed (under libFuzzer the panic hook aborts the process first); it now fails the input. The README's
+  memory figures are the logs' (`rss:` about 350 MB game, 550 MB protocol, 250 MB oracle).
+- Sanity runs of the reviewed build (`-fork=2`, from 300 inputs sampled from the implementer's corpus plus
+  the seeds; the fuzz build took 12 m 54 s with two jobs): game 11 min, 1,634 executions, cov 106,089,
+  ft 387,141, corpus 788; protocol 5 min, 1,717 executions, cov 98,956, ft 341,932, corpus 626; no crash,
+  timeout or out-of-memory input. (The oracle target's code paths were not changed.)
+- Not changed, for a later item: "you may pay any amount of mana" (Chorus of the Conclave) stops an amount
+  past the mana available at the mana available instead of reversing the casting as an unpayable count
+  of multikicker is (the two agree whenever the spell itself costs mana; a {0} spell pays everything);
+  `cast_spell`, `activate_ability` and `play_land`, public below `perform_action`, still expect objects
+  that exist.

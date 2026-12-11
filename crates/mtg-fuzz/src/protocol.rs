@@ -15,7 +15,8 @@
 //! (one that can't be parsed, has no answer field or several, the wrong `id`, an index out
 //! of range for a `choose_one`) is answered with the same decision again, `error` set and
 //! `attempt` increased, until the retries run out; a re-ask always carries an `error`;
-//! the game ends, after which answers are refused.
+//! the game ends without the engine failing ([`Session::failure`]), after which answers
+//! are refused.
 
 use crate::input::Input;
 use mtg_api::agent::ProtocolOptions;
@@ -239,6 +240,11 @@ pub fn check(data: &[u8]) -> Result<(), String> {
         s.answer_json(seat, &text)
             .map_err(|e| format!("the pending decision couldn't be answered: {e}"))?;
         prev = Some((req, rejected));
+    }
+    // The session catches a panic of its game thread and ends the game (under libFuzzer
+    // its panic hook aborts the process first; replayed on stable, only this sees it).
+    if let Some(f) = s.failure() {
+        return Err(format!("the engine failed: {f}"));
     }
     if let Some((p, Some(why))) = &prev {
         if p.attempt < MAX_RETRIES {
