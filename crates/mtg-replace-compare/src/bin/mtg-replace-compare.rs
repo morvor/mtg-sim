@@ -129,6 +129,21 @@ fn main() {
             }
             sum.print(dir);
         }
-        _ => eprintln!("usage: mtg-replace-compare dump <scenario> | scenarios [filter] [-v]"),
+        Some("pool") => {
+            // `pool [FILE]`: the fully supported cards with a replacement or prevention
+            // effect, for `mtg-sim --random-decks --random-pool FILE`.
+            let names = pool::cards();
+            let text: String = names.iter().map(|n| format!("{n}\n")).collect();
+            match args.get(1) {
+                Some(f) => {
+                    std::fs::write(f, text).expect("write the pool");
+                    eprintln!("{} cards written to {f}", names.len());
+                }
+                None => print!("{text}"),
+            }
+        }
+        _ => eprintln!(
+            "usage: mtg-replace-compare dump <scenario> | scenarios [filter] [-v] | logs <dir> | pool [FILE]"
+        ),
     }
 }

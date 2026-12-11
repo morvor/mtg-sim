@@ -757,6 +757,68 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             );
         }
     }
+    let mut shape_cards: Vec<String> = Vec::new();
+    // Every other static replacement ability, translated by its definition's shape
+    // (`ast`), and the effects of shield and finality counters (CR 122.1c, 122.1h).
+    for st in &first.statics {
+        if done.contains(&st.source) {
+            continue;
+        }
+        let Some(o) = first.state.objects.iter().find(|o| o.id == st.source) else {
+            continue;
+        };
+        let Some(def) = crate::ast::def_of(&st.def) else {
+            continue;
+        };
+        let cx = crate::ast::Cx {
+            src: o.id,
+            attached: o.attached_to,
+        };
+        next += 1;
+        if let Some(mut e) = crate::ast::effect(
+            &def,
+            next,
+            st.controller as u32,
+            st.timestamp,
+            &cx,
+            crate::ast::From::Static,
+        ) {
+            if let Origin::Static { zones, .. } = &mut e.origin {
+                *zones = vec![zone(&o.zone)];
+            }
+            add(
+                vec![CardEffect {
+                    hint: "",
+                    kind: Kind::Effect(e.named(&o.name)),
+                }],
+                format!("static:{}:{}", o.id, st.uid),
+                "",
+                &mut effects,
+                &mut restrictions,
+            );
+            if !shape_cards.contains(&o.name) {
+                shape_cards.push(o.name.clone());
+            }
+        }
+    }
+    for o in &first.state.objects {
+        if o.zone != "battlefield" {
+            continue;
+        }
+        for e in crate::ast::counter_effects(o, &mut next) {
+            let (name, hint) = e.1;
+            add(
+                vec![CardEffect {
+                    hint,
+                    kind: Kind::Effect(e.0),
+                }],
+                format!("static:{}:", o.id),
+                name,
+                &mut effects,
+                &mut restrictions,
+            );
+        }
+    }
     // The entering objects' own abilities ("as this enters ...", "if this would enter").
     for rec in &g.primary {
         if let (EvSnap::Move { obj, by, .. }, Some(e)) = (&rec.event, &rec.entering) {
@@ -784,6 +846,11 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             }
         }
     }
+    for n in shape_cards {
+        if !cards.contains(&n) {
+            cards.push(n);
+        }
+    }
     // An entering object's own "enters tapped" that isn't in the corpus (a tapped land):
     // translated from our candidate's text.
     for rec in &g.primary {
@@ -792,6 +859,48 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         };
         let Some(e) = &rec.entering else { continue };
         if corpus::is_corpus(&e.name) {
+            continue;
+        }
+        // Its own abilities by their definitions' shape (`ast`): those that affect only
+        // itself apply as it enters (CR 614.12); a conditional one isn't translated.
+        if !e.repls.is_empty() {
+            let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
+            for (uid, _text, def, conditional) in &e.repls {
+                if *conditional {
+                    continue;
+                }
+                let Some(def) = crate::ast::def_of(def) else {
+                    continue;
+                };
+                let cx = crate::ast::Cx {
+                    src: *obj,
+                    attached: None,
+                };
+                next += 1;
+                let Some(eff) = crate::ast::effect(
+                    &def,
+                    next,
+                    ctl,
+                    e.timestamp,
+                    &cx,
+                    crate::ast::From::Static,
+                ) else {
+                    continue;
+                };
+                if !matches!(eff.origin, Origin::Static { self_only: true, .. }) {
+                    continue;
+                }
+                keymap.push(KeyMap {
+                    key: format!("static:{obj}:{uid}"),
+                    name: String::new(),
+                    hint: String::new(),
+                    effect: next,
+                });
+                effects.push(eff.named(&e.name));
+                if !cards.iter().any(|c| c == &e.name) {
+                    cards.push(e.name.clone());
+                }
+            }
             continue;
         }
         let key = format!("static:{obj}:");
@@ -824,7 +933,27 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     // Resolved effects.
     for i in &first.instances {
         next += 1;
-        if let Some(e) = instance_effect(i, next) {
+        let by_shape = || {
+            let def = crate::ast::def_of(&i.def)?;
+            let cx = crate::ast::Cx {
+                src: i.source.unwrap_or(0),
+                attached: None,
+            };
+            let mut e = crate::ast::effect(
+                &def,
+                next,
+                i.controller as u32,
+                i.timestamp,
+                &cx,
+                crate::ast::From::Instance {
+                    uses: i.uses,
+                    remaining: i.remaining,
+                },
+            )?;
+            e.source = i.source;
+            Some(e.named(&i.source_name))
+        };
+        if let Some(e) = instance_effect(i, next).or_else(by_shape) {
             if !cards.iter().any(|c| c == &i.source_name) {
                 cards.push(i.source_name.clone());
             }

@@ -130,6 +130,9 @@ pub struct ObjSnap {
     pub merged: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
+    /// Its static replacement abilities (only for an entering permanent as it would
+    /// exist): uid, text, definition, and whether the static ability has a condition.
+    pub repls: Vec<(u64, String, serde_json::Value, bool)>,
 }
 
 /// A static ability generating a replacement effect.
@@ -668,6 +671,24 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .iter()
                     .map(|a| a.text.clone())
                     .collect();
+                o.repls = g
+                    .obj(id)
+                    .chars
+                    .abilities
+                    .iter()
+                    .filter_map(|a| match &a.kind {
+                        crate::ability::AbilityKind::Static(s) => match &s.effect {
+                            crate::ability::StaticEffect::Replacement(d) => Some((
+                                a.uid,
+                                a.text.clone(),
+                                serde_json::to_value(d).unwrap_or_default(),
+                                s.condition.is_some(),
+                            )),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
                 o
             }))
         }
@@ -961,6 +982,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         },
         merged: !o.merged_with.is_empty(),
         texts: vec![],
+        repls: vec![],
     }
 }
 

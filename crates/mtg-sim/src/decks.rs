@@ -128,6 +128,17 @@ fn pool() -> &'static [(String, u8)] {
 /// With a `bar` (`--cards`), only spells at that tier or above (the basic lands aren't
 /// checked).
 pub fn random_deck(rng: &mut StdRng, bar: Option<(&TierTable, Tier)>) -> DeckList {
+    random_deck_from(rng, bar, None)
+}
+
+/// [`random_deck`] with its spells drawn only from the cards named in `only` (a pool:
+/// `--random-pool FILE`, one name per line), e.g. the cards with replacement or prevention
+/// effects (`mtg-replace-compare pool`), so that random games put such cards together.
+pub fn random_deck_from(
+    rng: &mut StdRng,
+    bar: Option<(&TierTable, Tier)>,
+    only: Option<&std::collections::HashSet<String>>,
+) -> DeckList {
     const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
     let mut colors: Vec<usize> = (0..5).collect();
     colors.shuffle(rng);
@@ -136,6 +147,7 @@ pub fn random_deck(rng: &mut StdRng, bar: Option<(&TierTable, Tier)>) -> DeckLis
     let candidates: Vec<&str> = pool()
         .iter()
         .filter(|(_, ci)| ci & !mask == 0)
+        .filter(|(n, _)| only.is_none_or(|o| o.contains(n)))
         // The tier file first (cheap); the live status as a card is picked.
         .filter(|(n, _)| {
             bar.is_none_or(|(t, b)| {
