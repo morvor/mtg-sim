@@ -938,13 +938,21 @@ fn export_resources(
     Ok((json!(players), json!(perms)))
 }
 
-/// Skips for constructs around the payment the reference doesn't model.
+/// Constructs the reference doesn't model that change how the total cost is stated: the
+/// record is skipped. (Life paying mana symbols is announced with the ways of paying them,
+/// so the locked-in total has the life, CR 118.13a.)
+fn total_skips(g: &Game, p: PlayerId) -> Result<(), String> {
+    if !crate::payment_rules::life_for_mana(g, p).is_empty() {
+        return Err("life may pay mana symbols (K'rrik)".into());
+    }
+    Ok(())
+}
+
+/// Constructs around the payment the reference doesn't model: only the payment isn't
+/// compared.
 fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     if g.special.pool_only.is_some() {
         return Err("casting if able, no mana abilities".into());
-    }
-    if !crate::payment_rules::life_for_mana(g, p).is_empty() {
-        return Err("life may pay mana symbols (K'rrik)".into());
     }
     // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex):
     // the reference has no such restriction.
@@ -1139,6 +1147,9 @@ pub(crate) fn cast_determined(
         // What stops only the comparison of the payment (the total cost, the mana value and
         // the order of the reductions are still compared).
         let mut pay_skip: Option<String> = global_skips(g, p).err();
+        if let Err(e) = total_skips(g, p) {
+            note(Err(e));
+        }
         // What the reference doesn't model about the spell or the way it's cast.
         if chars.mana_cost.as_ref().is_some_and(|m| {
             m.symbols
@@ -1447,6 +1458,9 @@ pub(crate) fn ability_determined(
             }
         };
         let mut pay_skip: Option<String> = global_skips(g, p).err();
+        if let Err(e) = total_skips(g, p) {
+            note(Err(e));
+        }
         if !g.is_in_zone(src, Zone::Battlefield) {
             note(Err("an ability of a card not on the battlefield".into()));
         } else if g.obj(src).controller != p {
