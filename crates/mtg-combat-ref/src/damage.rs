@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::{Combat, Removal};
 use crate::error::CombatError;
-use crate::model::{Ability, CardType, ObjectId, Permanent, PlayerId, State, Target};
+use crate::model::{Ability, CardType, Effect, ObjectId, Permanent, PlayerId, State, Target};
 use crate::policy::{Answer, Decision, Policy};
 
 /// Which combat damage step.
@@ -109,6 +109,10 @@ pub struct SourceOptions {
     /// "as though it weren't blocked": all damage may instead go to this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_though_unblocked: Option<Target>,
+    /// Cunning Giant: instead of its normal assignment, all its damage may go to one of these
+    /// (creatures its defending player controls).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternative_recipients: Vec<Target>,
     /// "as though it weren't blocked" while it's attacking nothing (the planeswalker or
     /// battle it attacked was removed from combat, 506.4c): an unblocked creature attacking
     /// nothing assigns no combat damage (510.1b), so it may instead assign none (an answer
@@ -121,6 +125,7 @@ impl SourceOptions {
     /// Whether there is exactly one possible assignment.
     pub fn forced(&self) -> bool {
         self.recipients.len() == 1
+            && self.alternative_recipients.is_empty()
             && self.as_though_unblocked.is_none()
             && !self.as_though_unblocked_assigns_nothing
     }
@@ -338,8 +343,28 @@ fn attacked_planeswalker(state: &State, t: Option<Target>) -> Option<&Permanent>
     }
 }
 
-/// The options of one participant, or why it assigns no damage.
+/// The options of one participant, or why it assigns no damage, with the player who makes
+/// its assignment: by 510.1 its controller; by 702.22j-k the other player; for a creature
+/// attacking a player who has Defensive Formation's effect, that player.
 fn source_options(
+    state: &State,
+    combat: &Combat,
+    id: ObjectId,
+) -> Result<Result<SourceOptions, NoDamageReason>, CombatError> {
+    let mut r = base_source_options(state, combat, id)?;
+    if let (Ok(o), Some(a)) = (&mut r, combat.attacker(id)) {
+        for e in &state.effects {
+            if let Effect::AssignsAttackersDamage { player } = e {
+                if a.target == Some(Target::Player(*player)) {
+                    o.chooser = *player;
+                }
+            }
+        }
+    }
+    Ok(r)
+}
+
+fn base_source_options(
     state: &State,
     combat: &Combat,
     id: ObjectId,
@@ -359,6 +384,7 @@ fn source_options(
         blockers: vec![],
         over_planeswalker: None,
         deathtouch: p.deathtouch(),
+        alternative_recipients: vec![],
         as_though_unblocked: None,
         as_though_unblocked_assigns_nothing: false,
     };
@@ -395,8 +421,23 @@ fn source_options(
         } else {
             None
         };
-        if !combat.is_blocked(id) {
+        // Outmaneuver: a blocked creature that must assign as though unblocked assigns as an
+        // unblocked one (its rulings: to the planeswalker it attacks; even with no blockers).
+        if !combat.is_blocked(id) || p.has_ability(&Ability::AssignsAsThoughUnblocked) {
             let mut o = base;
+            if !combat.is_blocked(id)
+                && p.has_ability(&Ability::MayAssignToDefendingPlayersCreature)
+            {
+                if let Some(d) = combat.defending_player(state, id) {
+                    o.alternative_recipients = state
+                        .permanents
+                        .iter()
+                        .filter(|x| x.controller == d && x.is_creature())
+                        .map(|x| Target::Permanent(x.id))
+                        .collect();
+                }
+            }
+            let alternatives = !o.alternative_recipients.is_empty();
             match a.target {
                 Some(t) if !in_game(&t) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
                 Some(t) => {
@@ -407,9 +448,14 @@ fn source_options(
                     }
                 }
                 None => match removed_pw_defender {
-                    Some(d) if !in_game(&d) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
-                    Some(d) => o.recipients.push(d),
-                    None => return Ok(Err(NoDamageReason::NotAttackingAnything)),
+                    Some(d) if !in_game(&d) && !alternatives => {
+                        return Ok(Err(NoDamageReason::PlayerLeftTheGame))
+                    }
+                    Some(d) if in_game(&d) => o.recipients.push(d),
+                    // Attacking nothing: no normal assignment (510.1b), but Cunning Giant's
+                    // alternative stays (reading 29).
+                    _ if alternatives => {}
+                    _ => return Ok(Err(NoDamageReason::NotAttackingAnything)),
                 },
             }
             return Ok(Ok(o));
@@ -613,6 +659,14 @@ pub fn validate(
     let full = complete(request, answer)?;
     let t = totals(state, request.prior.iter().chain(full.sources.iter()));
     for (o, s) in request.sources.iter().zip(full.sources.iter()) {
+        // Cunning Giant: all of its damage to one creature defending player controls.
+        if !s.as_though_unblocked
+            && s.damage.len() == 1
+            && s.damage[0].amount == o.amount
+            && o.alternative_recipients.contains(&s.damage[0].to)
+        {
+            continue;
+        }
         if s.as_though_unblocked && o.as_though_unblocked.is_none() {
             if !o.as_though_unblocked_assigns_nothing {
                 return Err(format!(
@@ -802,6 +856,16 @@ pub fn legal_assignments(
                     .filter(|(_, n)| *n > 0)
                     .map(|(to, amount)| DamageAmount { to: *to, amount })
                     .collect(),
+            });
+        }
+        for t in &o.alternative_recipients {
+            opts.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: false,
+                damage: vec![DamageAmount {
+                    to: *t,
+                    amount: o.amount,
+                }],
             });
         }
         if let Some(t) = o.as_though_unblocked {

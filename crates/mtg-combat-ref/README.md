@@ -66,7 +66,10 @@ Covered:
   marked and damage assigned by other creatures in the same step), deathtouch making 1
   lethal (702.2c), trample over planeswalkers (702.19c, e, f), blocked creatures with no
   blockers (510.1c, 702.19d), "assigns damage equal to its toughness", "assigns no combat
-  damage", "as though it weren't blocked", banding's swap of who assigns (702.22j–k), the
+  damage", "as though it weren't blocked" (optional, per creature, or mandatory as with
+  Outmaneuver), Cunning Giant's "assign its combat damage to a creature defending player
+  controls", banding's swap of who assigns (702.22j–k) and Defensive Formation's ("rather
+  than the attacking player, you assign the combat damage of each creature attacking you"), the
   whole assignment checked at once (510.1e), and the results (120.3: life loss, poison from
   infect and toxic, loyalty and defense counters removed, damage marked, -1/-1 counters from
   wither/infect, deathtouch marks, lifelink as one life-gain event per source, 702.15e;
@@ -141,7 +144,10 @@ order (510.1, 802.5). Under shared team turns each team announces as one (805.10
 request per team, the active team first; `players` lists the team and `chooser` is its first
 member. A request lists, sorted by id, every creature those players assign for (their
 attackers or blockers, plus the other side's creatures that banding hands them, 702.22j–k),
-each with its `chooser`, `amount`, allowed `recipients`, `blockers` (for the trample check),
+each with its `chooser` (the player who assigns its damage: its controller, the other player
+under banding, or the player a Defensive Formation effect names for creatures attacking them),
+`amount`, allowed `recipients`, `alternative_recipients` (Cunning Giant: all of its damage
+may instead go to one of these), `blockers` (for the trample check),
 `over_planeswalker` (702.19c), `deathtouch` and `as_though_unblocked`; the damage already
 announced this step (`prior`); and a legal `default`.
 
@@ -197,7 +203,9 @@ A `State`:
   `can_only_attack_alone`, `attacks_each_combat_if_able`, `haste`, `vigilance`, `banding`,
   `first_strike`, `double_strike`, `trample`, `trample_over_planeswalkers`, `deathtouch`,
   `lifelink`, `infect`, `wither`, `assigns_damage_equal_to_toughness`,
-  `assigns_no_combat_damage`, `may_assign_as_though_unblocked`; objects for
+  `assigns_no_combat_damage`, `may_assign_as_though_unblocked`,
+  `assigns_as_though_unblocked` (no choice: Outmaneuver, Predatory Focus once chosen),
+  `may_assign_to_defending_players_creature` (Cunning Giant); objects for
   `{"landwalk": filter}`, `{"protection": filter}`, `{"cant_be_blocked_except_by": filter}`,
   `{"cant_be_blocked_by": filter}`, `{"min_blockers": n}`, `{"max_blockers": n}`,
   `{"can_block_additional": n}`, `{"can_block_only": filter}`, `{"must_block_if_able":
@@ -260,6 +268,8 @@ A `State`:
   `{"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [bey]}}`; War's Toll): each
   matching creature of an attacking player attacks if able when another creature matching
   `if_attacks` attacks.
+- `{"assigns_attackers_damage": {"player": p}}` (Defensive Formation: `p` assigns the combat
+  damage of each creature attacking `p`, making every choice, trample's included).
 - `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
   filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
 - Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
@@ -501,6 +511,24 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     that can't be blocked by exactly one may be blocked by several or by none (its ruling),
     since neither obeys the requirement. Follows the rulings.
 
+29. **Cunning Giant** assigns all of its combat damage to one creature its defending player
+    controls ("to a creature"), tapped or not, in combat or not, instead of its normal
+    assignment, whenever it's unblocked, even if what it attacked was removed from combat
+    (its defending player is still defined, 802.2a, 805.10e). Debatable (no rulings): the
+    other readings let it divide its damage among several such creatures, or apply 510.1b
+    first so that an unblocked creature attacking nothing assigns no damage at all.
+30. **Defensive Formation** covers creatures attacking its controller (not their planeswalkers
+    or battles: "attacking you"); that player makes every choice for them, including trample
+    and "as though it weren't blocked" (its ruling), and announces them with their own
+    blockers' assignments (510.1, in APNAP order). This ruling keeps trample for a defending
+    player who assigns an attacker's damage, which is the other reading of reading 7 for
+    banding; banding's text and rule (702.22j) are kept as reading 7 says. Follows the ruling.
+31. **"Assigns its combat damage as though it weren't blocked" without a choice** (Outmaneuver,
+    Predatory Focus once chosen) makes a blocked creature assign as an unblocked one: to the
+    planeswalker it attacks, not the player; even with no blockers left; nothing if it
+    attacks nothing; its blockers still deal their damage (Outmaneuver, Predatory Focus and
+    Indomitable Might rulings). Follows the rulings.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -537,7 +565,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 152 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 156 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 

@@ -2,6 +2,7 @@
 
 mod helpers;
 
+mod assigners;
 mod attack_targets;
 mod attackers;
 mod banding;

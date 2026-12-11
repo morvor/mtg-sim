@@ -313,6 +313,14 @@ pub enum Ability {
     AssignsNoCombatDamage,
     /// "You may have this creature assign its combat damage as though it weren't blocked."
     MayAssignAsThoughUnblocked,
+    /// "[This creature] assigns its combat damage as though it weren't blocked" with no
+    /// choice (Outmaneuver; Predatory Focus once its controller chose to use it): a blocked
+    /// creature with it assigns its combat damage as an unblocked one would (to what it
+    /// attacks, nothing if it attacks nothing), and its blockers still deal theirs.
+    AssignsAsThoughUnblocked,
+    /// "If this creature is unblocked, you may have it assign its combat damage to a creature
+    /// defending player controls." (Cunning Giant): all of it, to one such creature.
+    MayAssignToDefendingPlayersCreature,
 }
 
 fn one() -> u32 {
@@ -504,6 +512,12 @@ pub enum Effect {
         #[serde(default = "any_filter")]
         blockers: Filter,
     },
+    /// "Rather than the attacking player, [player] assigns the combat damage of each creature
+    /// attacking [player]. [They] can divide that creature's combat damage as [they] choose
+    /// among any of the creatures blocking it." (Defensive Formation): the player makes every
+    /// assignment choice for creatures attacking them, trample and "as though it weren't
+    /// blocked" included (its ruling).
+    AssignsAttackersDamage { player: PlayerId },
     /// "Creatures [matching filter] can't attack [targets]" (Form of the Dragon: creatures
     /// without flying can't attack you; Reverence; Chronomantic Escape: creatures can't
     /// attack you; Mystic Barrier: each player may attack only the nearest opponent in a
