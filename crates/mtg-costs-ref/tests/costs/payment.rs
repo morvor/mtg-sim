@@ -408,6 +408,33 @@ fn delve_can_exile_a_card_discarded_for_the_same_spell() {
     let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
     assert_eq!(out.payment.shape.discarded, vec![ObjId(200)]);
     assert!(out.payment.shape.delved.contains(&ObjId(200)));
+    // A creature sacrificed for the same spell can be delved too, but a token can't: it isn't
+    // a card (it doesn't reach the graveyard in the model).
+    let mut c = treasure_cruise();
+    c.additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Sacrifice {
+                filter: Filter::types(&[CardType::Creature]),
+                count: 1,
+            },
+        )));
+    let mut g = Game::two_player();
+    for i in 0..6 {
+        put_in_graveyard(&mut g, card(100 + i, "Card", "{1}", &[CardType::Artifact]));
+    }
+    lands(&mut g, P0, 10, &[ManaType::U]);
+    let mut token = creature(30, P0, "Token", &[Color::G], 1);
+    token.token = true;
+    g.add_permanent(token);
+    put_in_hand(&mut g, c);
+    assert_eq!(
+        cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap_err(),
+        CastError::Pay(PayError::Unpayable)
+    );
+    g.permanent_mut(ObjId(30)).unwrap().token = false;
+    let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.sacrificed, vec![ObjId(30)]);
+    assert!(out.payment.shape.delved.contains(&ObjId(30)));
 }
 
 fn whir() -> Card {
