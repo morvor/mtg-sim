@@ -685,3 +685,185 @@ fn shared_team_turns_teams_announce_together() {
         Err(CombatError::IllegalAnswer { decision: 0, .. })
     ));
 }
+
+// ---- found by the differential harness (nversion-combat-2) ----
+
+/// 800.4e: combat damage isn't assigned to a player who has left the game (not among the
+/// state's players); the creature attacking them assigns none.
+#[test]
+fn no_combat_damage_to_a_player_who_left_the_game() {
+    cr!("800.4e");
+    let mut s = multiplayer(3);
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2),
+            creature(11, P1, 3, 3).with(Ability::Trample),
+            creature(30, P3, 1, 1),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack(&[(10, pl(P2)), (11, pl(P3))]),
+        &BlockDeclaration {
+            player: Some(P3),
+            blockers: vec![DeclaredBlocker {
+                creature: 30,
+                attackers: vec![11],
+            }],
+            max_payable: None,
+        },
+    );
+    // P2 leaves the game: 10 assigns nothing. Then P3 leaves too, with its blocker: 11's
+    // trample can't reach P3, so it assigns nothing either.
+    s.players.retain(|p| p.id != P2);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.no_damage.contains(&NoDamage {
+        source: 10,
+        reason: NoDamageReason::PlayerLeftTheGame
+    }));
+    assert_eq!(dealt_to(&r, pl(P2)), 0);
+    assert_eq!(dealt(&r, 11, pm(30)), 1);
+    assert_eq!(dealt(&r, 11, pl(P3)), 2);
+    s.players.retain(|p| p.id != P3);
+    s.permanents.retain(|p| p.id != 30);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.events.is_empty());
+    assert!(r.no_damage.contains(&NoDamage {
+        source: 11,
+        reason: NoDamageReason::NoBlockers
+    }));
+}
+
+/// 510.1b, 506.4c: a creature that may assign its damage "as though it weren't blocked"
+/// while it attacks nothing (its planeswalker left) may choose that and assign none.
+#[test]
+fn as_though_unblocked_while_attacking_nothing_assigns_no_damage() {
+    cr!("510.1b", "506.4c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 4, 4).with(Ability::MayAssignAsThoughUnblocked),
+            creature(20, P2, 1, 1),
+            planeswalker(40, P2, 3),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(40))]), &block(&[(20, &[10])]));
+    s.permanents.retain(|p| p.id != 40);
+    let req = only_request(&s, &c);
+    let o = &req.sources[0];
+    assert!(o.as_though_unblocked.is_none() && o.as_though_unblocked_assigns_nothing);
+    assert!(!o.forced());
+    // Both answers are legal: all to the blocker, or none as though unblocked.
+    let all = legal_assignments(&s, &req, 1000).unwrap();
+    assert_eq!(all.len(), 2);
+    let nothing = Assignment {
+        sources: vec![SourceAssignment {
+            source: 10,
+            as_though_unblocked: true,
+            damage: vec![],
+        }],
+    };
+    // (The blocker's own damage is the second decision, forced.)
+    let r = run_scripted(
+        &s,
+        &c,
+        DamageStep::Only,
+        vec![nothing, Assignment::default()],
+    )
+    .unwrap();
+    assert_eq!(dealt(&r, 10, pm(20)), 0);
+    assert_eq!(dealt(&r, 20, pm(10)), 1);
+    // It can't assign damage to something as though unblocked.
+    let wrong = Assignment {
+        sources: vec![SourceAssignment {
+            source: 10,
+            as_though_unblocked: true,
+            damage: vec![DamageAmount {
+                to: pl(P2),
+                amount: 4,
+            }],
+        }],
+    };
+    assert!(run_scripted(&s, &c, DamageStep::Only, vec![wrong, Assignment::default()]).is_err());
+}
+
+/// 702.19b–c: a creature planeswalker that blocks the trampler attacking it is one
+/// recipient, listed once.
+#[test]
+fn an_attacked_planeswalker_blocking_its_attacker_is_one_recipient() {
+    cr!("702.19b", "702.19c");
+    let mut s = game();
+    let mut pw = planeswalker(40, P2, 2);
+    pw.types.push(CardType::Creature);
+    pw.power = 1;
+    pw.toughness = 3;
+    add(
+        &mut s,
+        [
+            creature(10, P1, 6, 6).with(Ability::TrampleOverPlaneswalkers),
+            pw,
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(40))]), &block(&[(40, &[10])]));
+    let req = only_request(&s, &c);
+    let o = req.sources.iter().find(|o| o.source == 10).unwrap();
+    assert_eq!(o.recipients, vec![pm(40), pl(P2)]);
+    // It needs the greater of lethal damage (3) and its loyalty (2) before its controller.
+    let ok = Assignment::of(&[(10, &[(pm(40), 3), (pl(P2), 3)])]);
+    assert!(validate(&s, &req, &ok).is_ok());
+    let short = Assignment::of(&[(10, &[(pm(40), 2), (pl(P2), 4)])]);
+    assert!(validate(&s, &req, &short).is_err());
+}
+
+/// 510.1c: "You may have this creature assign its combat damage as though it weren't
+/// blocked" is a choice even when no creatures block it any more: declining it, it assigns
+/// no combat damage.
+#[test]
+fn as_though_unblocked_with_no_blockers_left_is_still_a_choice() {
+    cr!("510.1c");
+    ruling!(
+        "Thorn Elemental",
+        "you choose whether you want to assign all damage to blocking creatures, or if you want to assign all of it to the player or planeswalker this creature is attacking"
+    );
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 7, 7).with(Ability::MayAssignAsThoughUnblocked),
+            creature(20, P2, 1, 1),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pl(P2))]), &block(&[(20, &[10])]));
+    s.permanents.retain(|p| p.id != 20);
+    let req = only_request(&s, &c);
+    let all = legal_assignments(&s, &req, 1000).unwrap();
+    assert_eq!(all.len(), 2);
+    let decline = Assignment {
+        sources: vec![SourceAssignment {
+            source: 10,
+            as_though_unblocked: false,
+            damage: vec![],
+        }],
+    };
+    let r = run_scripted(&s, &c, DamageStep::Only, vec![decline]).unwrap();
+    assert!(r.events.is_empty());
+    let r = run_scripted(
+        &s,
+        &c,
+        DamageStep::Only,
+        vec![Assignment {
+            sources: vec![SourceAssignment {
+                source: 10,
+                as_though_unblocked: true,
+                damage: vec![DamageAmount {
+                    to: pl(P2),
+                    amount: 7,
+                }],
+            }],
+        }],
+    )
+    .unwrap();
+    assert_eq!(dealt_to(&r, pl(P2)), 7);
+}

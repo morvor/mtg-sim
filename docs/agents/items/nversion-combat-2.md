@@ -32,3 +32,18 @@ to run `combat-diff` nightly (time per 1,000 games).
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. `mtg-tools combat-diff` (export `crates/mtg-engine/src/combat_export.rs`, harness
+`crates/mtg-tools/src/combat_diff/`) compares the engine with `crates/mtg-combat-ref` at every combat decision point: 22,609
+records of the test suite (`MTG_COMBAT_SNAPSHOT`), 136 records of 48 scenarios rebuilt from the reference's tests (a cargo
+test), 15,783 records of 1000 random combat-heavy games (75-85 s at 2 jobs); no unexplained disagreement, 17 explained by
+registered readings, 411 + 176 records skipped by reason. One engine bug: a creature whose cost to block was paid could
+ignore its blocking requirements (`best_blocks_paying`, register `block-requirements-once-a-cost-is-paid`, provisional).
+Four reference bugs (800.4e; "as though unblocked" while attacking nothing and with no blockers left; duplicated
+recipients). Readings: 7 differs (`banding-assigner-may-trample-over`, provisional), 4 agrees
+(`band-requirements-on-declared-pairs`, provisional), 5 agrees (decided `marked-deathtouch-damage-isnt-lethal-for-trample`),
+1 agrees for attacks (decided) and now for blocks. Banding Sliver's "damage assignment order" ruling logged as outdated
+(CR 2024-11-08). The review made the harness's explanations exact (they could hide real disagreements), narrowed the
+results guard and the offers' interplay, added a dealt-equals-assigned check, compared chooser effects and range of
+influence, fixed register quotes and two weak tests, and ran mutants (all caught). Nightly: (b) and (c); (a) weekly.
+Report: docs/agents/reports/nversion-combat-2.md (Review).

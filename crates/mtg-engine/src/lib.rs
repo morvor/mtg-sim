@@ -49,6 +49,7 @@ pub mod choosing_opponent;
 pub mod chosen_object_value;
 pub mod classes;
 pub mod combat;
+pub mod combat_export;
 pub mod commander_rules;
 pub mod control_change;
 pub mod copy;

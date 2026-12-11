@@ -88,6 +88,22 @@ pub fn game(data: &[u8]) {
     })
 }
 
+/// The cheaper game target, `game_fast`: the same input as [`game`], and the same checked
+/// game (the rules checks; rollback identity when the header picks it, since it's checked
+/// in that game), without the shorter games played again for the other properties
+/// (determinism, snapshots, seat symmetry), which take most of [`game`]'s time. More
+/// executions a second for the checks of a single game; [`game`] remains the target for
+/// the properties.
+pub fn game_fast(data: &[u8]) {
+    let data = data.to_vec();
+    crate::with_big_stack(move || {
+        let g = parse(&data);
+        if let Err(e) = play_checked(&g.setup, g.property == Property::Rollback) {
+            panic!("{e}");
+        }
+    })
+}
+
 /// Plays the game of `g` with every check, then checks its property.
 pub fn check(g: &GameInput) -> Result<(), String> {
     play_checked(&g.setup, g.property == Property::Rollback)?;
