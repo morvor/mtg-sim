@@ -552,13 +552,19 @@ pub fn run(args: &[String]) {
         dump_all: args.iter().any(|a| a == "--dump-all"),
     };
     let mut any = false;
+    // Exit status 1 when a run has an unexplained disagreement or a reference error (for CI).
+    let mut failed = false;
+    let mut report = |t: Tally, what: &str| {
+        t.print(what, opts.quiet);
+        failed |= t.disagreed > 0 || !t.errors.is_empty();
+    };
     if let Some(dir) = arg(args, "--snapshots") {
         any = true;
-        snapshots(dir, &opts).print("(a) test boards", opts.quiet);
+        report(snapshots(dir, &opts), "(a) test boards");
     }
     if args.iter().any(|a| a == "--stress") {
         any = true;
-        stress::run(&opts).print("(c) stress boards", opts.quiet);
+        report(stress::run(&opts), "(c) stress boards");
     }
     if let Some(n) = arg(args, "--games").and_then(|s| s.parse::<u64>().ok()) {
         any = true;
@@ -571,7 +577,7 @@ pub fn run(args: &[String]) {
         let turns = arg(args, "--turns")
             .and_then(|s| s.parse().ok())
             .unwrap_or(12);
-        games::run(n, seed, jobs, turns, &opts).print("(b) random games", opts.quiet);
+        report(games::run(n, seed, jobs, turns, &opts), "(b) random games");
     }
     if let Some(f) = arg(args, "--state") {
         any = true;
@@ -582,6 +588,9 @@ pub fn run(args: &[String]) {
             Ok(out) => println!("{}", describe(f, &v["state"], &out)),
             Err(e) => println!("reference error: {e}"),
         }
+    }
+    if failed {
+        std::process::exit(1);
     }
     if !any {
         eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--quiet]");

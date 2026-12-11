@@ -215,6 +215,10 @@ Run (b) and (c) nightly; (a) weekly or before milestones.
 - (a) needs the engine's whole test suite run with `MTG_LAYERS_SNAPSHOT` (a full test build,
   about 50 minutes here); its signal was the richest (most findings above), but it changes only
   when tests are added.
+`layers-diff` exits with status 1 on an unexplained disagreement or a reference error, so a job
+in ci-1's `.github/workflows/nightly.yml` (not added here; the workflows landed while this item
+ran) can be: `cargo run --release -p mtg-tools -- layers-diff --stress --games 1000 --seed "$SEED"
+--jobs 2 --quiet --dump target/layers-diff` with the dump directory uploaded as an artifact.
 Remaining value is bounded by the skip rate (45% of (b) states); widening the reference's
 vocabulary (P/T filters, max/min, domain) would raise coverage.
 
