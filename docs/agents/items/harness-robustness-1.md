@@ -112,8 +112,9 @@ The review fixed:
   reproduce command.
 - A game the guard gave up on was still compared once its agents unwound it (settle-diff and
   combat-diff compare a game's records after it), possibly writing dumps no summary counted:
-  the three harnesses return nothing for a stopped game (`Progress::stopped`; no test: one
-  would build the harnesses' card pools, minutes in a debug build).
+  the three harnesses compare no more of a stopped game and return nothing for it
+  (`Progress::stopped`; no test: one would build the harnesses' card pools, minutes in a
+  debug build).
 - Nightly fuzz: the corpus pruning split names on whitespace and failed the step (xargs,
   under `bash -e`) on a quote in a name; it is NUL-delimited now (stub-run: 3,000 inputs cut
   to the newest 2,500, names with spaces, quotes and newlines pruned right, every target run
@@ -132,3 +133,22 @@ The review fixed:
   the color, as the game does when the color is chosen; its 76 boards agree, and its
   assertions (planner against brute force) are unchanged. Not an engine bug: in a game the
   color is chosen as the Gauntlet enters.
+
+Measured by the review on the final tree (merged with origin at 39ce7dbb), same machine:
+`cargo test -p mtg-engine` with the three snapshot variables, 35,136 tests passing (test
+time 319 s; 6 min 31 s with the build), records settle 46,878, layers 18,943, combat 23,632
+lines, every line whole JSON (the merged items' tests add to the implementer's pre-merge
+counts; their post-merge combat count was 23,651, the properties binary's records are the
+same run to run); `--snapshots`: settle 46,878 loops all agreeing (10.1 s), combat 23,583
+records all agreeing (13.5 s), layers 18,680 boards, 18,679 agreeing (3.9 s), the one the
+stale test board above (with the test fixed its 76 boards agree). The nightly commands at
+seed 1,000,000 and the nightly sizes: combat 136 scenario and 15,651 game records agreeing,
+57.7 s (slowest game 0.4 s); settle 37 stress-board and 2,257 game loops agreeing, 135.6 s
+(slowest 2.2 s); layers 50 stress-board and 193,693 game states agreeing, 265.2 s (slowest
+8.0 s; the implementer's pre-merge run had 193,683). The guard from the command line with
+the hang switch: `layers-diff --games 6` with 2 hung seeds: two HANG lines (`--turns 12` in
+their replay commands), two dumps, exit 1; `combat-diff --2hg --brawl --games 10 --jobs 1`
+with 4 hung seeds: three HANG lines (`--2hg --brawl --turns 14`), `STOPPED` with 6 of 10 not
+played, exit 1; `settle-diff --variant planechase`: its HANG line with `--turns 12 --variant
+planechase`. Game 21's replay command gives the run's 20 compared records (the seed-only
+command plays another game: 18).

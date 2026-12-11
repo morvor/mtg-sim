@@ -157,7 +157,7 @@ replays it (with the options that shaped the game, e.g. `--turns 12`), dumped as
 `hang_seed_N.json` with the disagreements, and counted as an error (the summary's
 `errors:` count of `HANG` lines, exit 1), while the run goes on with the other games. A
 hung game's thread can't be killed: it is left behind, stopped at its next decision if it
-makes one (the part it played isn't compared), and ends with the process. Since a game
+makes one (none of it is counted), and ends with the process. Since a game
 stuck inside one engine call keeps a core busy, a run starts no more games after 3 HANGs
 (a `STOPPED:` line, and the games left are an error, "games not played"), so a bug that
 hangs many games still ends the run with its summary, at most about a quarter of an hour
@@ -166,7 +166,8 @@ line with its message and the command that replays it), and the run goes on. Wit
 first night's seed at the nightly sizes the slowest game took 8.3 s (`layers-diff`, 1,000
 games in 271 s, 193,683 states agreeing), 2.2 s (`settle-diff`, 300 games and the stress
 boards in 139 s, 2,257 loops agreeing) and 0.4 s (`combat-diff`, 1,000 games and the
-scenarios in 60 s, 15,574 records agreeing), far under the guard; a hang now costs the
+scenarios in 60 s, 15,574 records agreeing; 15,651 game records in 58 s in the review's
+run, after nversion-combat-3's export), far under the guard; a hang now costs the
 job 5 minutes, with the summary and the artifacts kept, instead of the job's 60-minute
 timeout with neither.
 
@@ -196,9 +197,10 @@ which the cache keeps), at most `oracle` 10,000, `protocol` 2,000, `game` 2,500 
 most (estimates from the README's rates; the step prints each corpus's size before and its
 disk use after, so the first nights' logs can check them). The committed seeds are always
 read too. Caches count against the repository's 10 GB (least recently used evicted); a
-corpus is tens of MB. Untested on GitHub (the scheduled workflows run only once on the
-default branch); the step was stub-tested locally (pruning 3,000 inputs to 2,500, every
-target run after a failing one, the failure kept).
+corpus is tens of MB. Untested on GitHub (scheduled workflows run only from the default
+branch); the step was stub-tested locally (pruning 3,000 inputs to 2,500, every
+target run after a failing one, the failure kept; the pruning is NUL-delimited, checked with
+names holding spaces, quotes and newlines).
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -247,8 +249,9 @@ the largest record of the measured run, a test's endless loop ending in a draw
 (`r_p184_dragons::scalelord_reckoners_targeting_each_other_loop_into_a_draw`), is 143 MB
 of JSON, about 1 GB in memory while it is recorded. Each recorder serializes a record whole
 and writes it in one call (`crates/mtg-engine/src/record_file.rs`), so a test binary that
-crashes leaves no truncated line; a settle unwound by a panic that a test catches closes
-its record. In the three `--snapshots` comparisons below a record whose comparison panics
+crashes leaves no truncated line (the text is in memory as it is written, 143 MB for that
+record, while its steps are no longer copied into it); a settle unwound by a panic that a
+test catches closes its record. In the three `--snapshots` comparisons below a record whose comparison panics
 is an error of the run (the step fails), dumped as `panic_<label>.json` with the others,
 and the remaining records are still compared; `mtg-replace-compare logs` likewise counts a
 group whose comparison panics ("comparisons that panicked") and exits 1 after its summary.

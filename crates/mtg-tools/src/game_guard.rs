@@ -14,7 +14,7 @@
 //! that is only slow, still making decisions, is stopped cooperatively: its agents call
 //! [`Progress::see`] at each decision, which unwinds the game (silently, with
 //! `resume_unwind`) once the guard gave up on it, so its thread ends and stops using a
-//! core (and the harness doesn't compare the part it played, [`Progress::stopped`]). A game
+//! core (and the harness compares no more of it, [`Progress::stopped`]). A game
 //! stuck inside one engine call (no decisions) keeps its thread busy until the process
 //! exits. A cooperative deadline alone (checked in the game loop) wouldn't do: the hangs met
 //! so far (docs/agents/items/mana-solver-x-color-hang.md) were inside one call. Since each
@@ -106,7 +106,7 @@ impl Progress {
         self.checkpoint();
     }
 
-    /// Whether the guard gave up on the game (a harness compares nothing of a game it gave
+    /// Whether the guard gave up on the game (a harness compares no more of a game it gave
     /// up on: nobody waits for that result, and its dumps would be of a game the summary
     /// doesn't count).
     pub fn stopped(&self) -> bool {
