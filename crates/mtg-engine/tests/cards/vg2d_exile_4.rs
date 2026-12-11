@@ -71,6 +71,8 @@ fn vg2d_exile_top_and_play() {
             in_yard(&t, anthem, P0);
             exiled(&t, top[1]);
             assert!(plays(&mut t, P0, top[1]));
+            p0_next_main(&mut t);
+            assert!(!plays(&mut t, P0, top[0]), "only that turn");
         }),
         ("Chase Stein, Runaway", || {
             // "{T}, Discard a card: Exile the top card of your library. Until the end of
@@ -113,7 +115,12 @@ fn vg2d_exile_top_and_play() {
             run(&mut t, P0, s, "exile the top card", &[]);
             has_counters(&t, s, &[]);
             exiled(&t, top[0]);
-            assert!(plays(&mut t, P0, top[0]));
+            p0_next_main(&mut t);
+            assert!(!plays(&mut t, P0, top[0]), "only that turn");
+            add_counters(&mut t, s, "+1/+1", 2);
+            let top = stack(&mut t, P0, &["Island"]);
+            run(&mut t, P0, s, "exile the top card", &[]);
+            assert!(plays(&mut t, P0, top[0]), "this turn");
         }),
         ("Jessica Jones, Private Eye", || {
             // "{T}, Put a stun counter on Jessica Jones: Exile the top X cards of your
@@ -134,6 +141,8 @@ fn vg2d_exile_top_and_play() {
             }
             assert_eq!(t.zone(top[3]), Zone::Library(P0));
             assert!(plays(&mut t, P0, top[2]), "this turn");
+            p0_next_main(&mut t);
+            assert!(!plays(&mut t, P0, top[0]), "only that turn");
         }),
         ("Molly Hayes, Runaway", || {
             // "Power-up — {5}{R}: Put two +1/+1 counters on Molly Hayes. Exile the top card
@@ -153,6 +162,16 @@ fn vg2d_exile_top_and_play() {
                 refused(&mut t, P0, s, "two +1/+1 counters", &[]),
                 "only once"
             );
+            // Not after the end of P0's next turn.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Molly Hayes, Runaway");
+            old(&mut t, s);
+            pay(&mut t, P0, "5R");
+            let top = stack(&mut t, P0, &["Forest"]);
+            run(&mut t, P0, s, "two +1/+1 counters", &[]);
+            p0_next_main(&mut t);
+            p0_next_main(&mut t);
+            assert!(!plays(&mut t, P0, top[0]), "it ended");
         }),
         ("Chaos Harlequin", || {
             // "{R}: Exile the top card of your library. If that card is a land card, this
@@ -268,6 +287,16 @@ fn vg2d_exile_top_and_play() {
             assert!(t.on_battlefield(top[1]), "cast for free");
             assert_eq!(t.zone(top[2]), Zone::Library(P0));
             lives(&t, &[20, 18]);
+            // Declined: the card stays in exile.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Nico Minoru, Runaway");
+            pay(&mut t, P0, "2R");
+            t.hand(P0, "Lightning Bolt");
+            let top = stack(&mut t, P0, &["Grizzly Bears"]);
+            t.answer_yes(P0, false);
+            run(&mut t, P0, s, "until you exile a nonland card", &[]);
+            exiled(&t, top[0]);
+            lives(&t, &[20, 20]);
         }),
         ("Mindmelter", || {
             // "{3}{C}: Target opponent exiles a card from their hand. Activate only as a
@@ -427,6 +456,21 @@ fn vg2d_exiled_with_linked() {
             in_yard(&t, s, P0);
             lives(&t, &[20, 17]);
             in_yard(&t, bolt, P1);
+            // Declined: nothing cast; the card stays exiled.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Shell of the Last Kappa");
+            pay(&mut t, P0, "3");
+            pay(&mut t, P1, "R");
+            let bolt = t.hand(P1, "Lightning Bolt");
+            t.g.turn.priority = Some(P1);
+            let bolt = t.cast_with(P1, bolt, &[pl(P0)]).expect("P1's Bolt at P0");
+            run(&mut t, P0, s, "spell that targets you", &[ob(bolt)]);
+            p0_next_main(&mut t);
+            pay(&mut t, P0, "3");
+            t.answer_yes(P0, false);
+            run(&mut t, P0, s, "cast a spell from among", &[]);
+            exiled(&t, bolt);
+            lives(&t, &[20, 20]);
         }),
         ("Gustha's Scepter", || {
             // "{T}: Exile a card from your hand face down. You may look at it for as long

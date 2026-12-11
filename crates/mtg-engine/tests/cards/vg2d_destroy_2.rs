@@ -855,7 +855,15 @@ fn vg2d_destroy_with_other_costs() {
             );
             let gob = t.battlefield(P0, "Raging Goblin");
             choose(&mut t, P0, &[gob]);
-            destroys(&mut t, P0, s, "destroy target land", target, &[], &[]);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "destroy target land",
+                target,
+                &[],
+                &[their_gob],
+            );
             chose_among(&t, gob, &[gob], &[bear, s, their_gob]);
             in_yard(&t, gob, P0);
         }),
@@ -960,8 +968,17 @@ fn vg2d_destroy_with_other_costs() {
                 "one land"
             );
             let i = t.battlefield(P0, "Island");
+            let their_bear = t.battlefield(P1, "Grizzly Bears");
             choose(&mut t, P0, &[f, i]);
-            destroys(&mut t, P0, s, "destroy target land", target, &[], &[]);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "destroy target land",
+                target,
+                &[],
+                &[their_bear],
+            );
             chose_among(&t, f, &[f, i], &[bear, target]);
             in_yard(&t, f, P0);
             in_yard(&t, i, P0);

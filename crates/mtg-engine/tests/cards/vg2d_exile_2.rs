@@ -607,7 +607,12 @@ fn vg2d_exile_from_graveyard_costs() {
             assert_eq!(t.pt(mine), (1, 3));
             assert_eq!(t.pt(memnite), (0, 3), "an artifact creature");
             assert_eq!(t.pt(s), (3, 2), "other");
-            t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(0));
+            // Untapped again (so {T} could be paid), with artifact cards to exile: still
+            // refused.
+            let cs = t.g.current(s);
+            t.g.objects[cs.0 as usize].tapped = false;
+            fill_artifacts(&mut t);
+            t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(1));
             assert!(refused(&mut t, P0, s, "-x/-x", &[]), "exhaust: only once");
             next_turn(&mut t);
             assert_eq!(t.pt(giant), (3, 3), "until end of turn");
@@ -625,8 +630,11 @@ fn vg2d_exile_from_graveyard_costs() {
                 "no card an opponent owns in exile"
             );
             let theirs = t.exile(P1, "Lightning Bolt");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[theirs]);
-            run(&mut t, P0, s, "tap target creature", &[ob(bear)]);
+            act(&mut t, P0, s, "tap target creature", &[ob(bear)]).expect("activating");
+            offers(&t, P0, &[bear], &[stone]);
+            t.resolve_all();
             chose_among(&t, theirs, &[theirs], &[mine]);
             in_yard(&t, theirs, P1);
             exiled(&t, mine);
@@ -664,4 +672,9 @@ fn vg2d_exile_from_graveyard_costs() {
         }),
     ];
     run_rows(rows);
+}
+
+/// Puts a Mind Stone card into P0's graveyard.
+fn fill_artifacts(t: &mut TestGame) {
+    t.graveyard(P0, "Mind Stone");
 }

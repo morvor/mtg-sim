@@ -191,8 +191,17 @@ fn vg2d_exile_target() {
                 "four untapped Soldiers"
             );
             soldiers.push(t.battlefield_sick(P0, "Squire"));
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &soldiers);
-            exiles(&mut t, P0, s, "exile target creature", target, &[], &[]);
+            exiles(
+                &mut t,
+                P0,
+                s,
+                "exile target creature",
+                target,
+                &[],
+                &[stone],
+            );
             chose_among(&t, s, &soldiers, &[tapped, bear, theirs]);
             assert!(all_tapped(&t, &soldiers));
             assert!(!is_tapped(&t, bear) && !is_tapped(&t, theirs));

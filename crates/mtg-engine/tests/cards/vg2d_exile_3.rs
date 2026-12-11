@@ -138,7 +138,10 @@ fn vg2d_exile_self_from_graveyard_counters() {
                 "only as a sorcery"
             );
             p0_main(&mut t);
-            run(&mut t, P0, s, "double the number", &[ob(bear)]);
+            let stone = t.battlefield(P0, "Mind Stone");
+            act(&mut t, P0, s, "double the number", &[ob(bear)]).expect("activating");
+            offers(&t, P0, &[bear, other], &[stone]);
+            t.resolve_all();
             exiled(&t, s);
             has_counters(&t, bear, &[("+1/+1", 4)]);
             has_counters(&t, other, &[("+1/+1", 1)]);

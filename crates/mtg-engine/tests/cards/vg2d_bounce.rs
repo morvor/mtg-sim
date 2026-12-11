@@ -555,8 +555,9 @@ fn vg2d_bounce_target() {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let their_land = t.battlefield(P1, "Island");
             let target = t.battlefield(P1, "Hill Giant");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[l1, l2, l3]);
-            bounces(&mut t, P0, s, "target creature", target, &[], &[]);
+            bounces(&mut t, P0, s, "target creature", target, &[], &[stone]);
             chose_among(&t, l1, &[l1, l2, l3], &[bear, their_land]);
             in_hand_of(&t, l1, P0);
             in_hand_of(&t, l2, P1);
@@ -583,8 +584,9 @@ fn vg2d_bounce_target() {
                 "one Island"
             );
             let i2 = t.battlefield(P0, "Snow-Covered Island");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[i1, i2]);
-            bounces(&mut t, P0, s, "target creature", target, &[], &[]);
+            bounces(&mut t, P0, s, "target creature", target, &[], &[stone]);
             chose_among(&t, i1, &[i1, i2], &[forest, their_island]);
             in_hand_of(&t, i1, P0);
             in_hand_of(&t, i2, P0);

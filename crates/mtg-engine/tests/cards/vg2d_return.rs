@@ -654,8 +654,9 @@ fn vg2d_return_target_cards_with_riders() {
             )
             .expect("four card types");
             let asks = target_asks(&t, P0);
-            let (c, ..) = asks[asks.len() - 2].clone();
-            let (l, ..) = asks[asks.len() - 1].clone();
+            let (c, cmin, cmax) = asks[asks.len() - 2].clone();
+            let (l, lmin, lmax) = asks[asks.len() - 1].clone();
+            assert_eq!((cmin, cmax, lmin, lmax), (0, 1, 0, 1), "up to one each");
             assert!(c.contains(&ob(bear)) && !c.contains(&ob(land)) && !c.contains(&ob(stone)));
             assert!(l.contains(&ob(land)) && !l.contains(&ob(bear)));
             t.resolve_all();
@@ -814,6 +815,8 @@ fn vg2d_return_target_cards_with_riders() {
                 &[],
                 &[stone, theirs],
             );
+            let (_, min, max) = target_asks(&t, P0).pop().unwrap();
+            assert_eq!((min, max), (0, 1), "up to one");
             has_counters(&t, s, &[("+1/+1", 2)]);
             assert_eq!(t.pt(s), (5, 4));
             pay(&mut t, P0, "5BB");
