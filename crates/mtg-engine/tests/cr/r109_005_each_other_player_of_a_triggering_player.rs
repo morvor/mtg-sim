@@ -87,3 +87,51 @@ fn oft_nabbed_goat_each_player_other_than_its_owner_loses_life() {
     assert_eq!(t.life(P0), life0 - 1);
     assert_eq!(t.life(P1), life1);
 }
+
+/// No card says it, but the reading must not be applied where "you" is named first: in
+/// "Whenever an opponent casts a spell, you draw a card and each other player loses 1 life."
+/// "each other player" contrasts with you (as in Words of Wisdom's "You draw two cards, then
+/// each other player draws a card."), so the caster loses life and you don't.
+#[test]
+fn each_other_player_after_you_is_each_player_other_than_you() {
+    cr!("109.5", "608.2c");
+    use mtg_engine::oracle::{self, CompileContext};
+    let text =
+        "Whenever an opponent casts a spell, you draw a card and each other player loses 1 life.";
+    let tl = TypeLine::parse("Enchantment");
+    let ctx = CompileContext {
+        card_name: "Test Ledger",
+        full_name: "Test Ledger",
+        type_line: &tl,
+        layout: mtg_engine::card::Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let compiled = oracle::compile(text, &ctx);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
+    let def = mtg_engine::card::CardDef::custom(mtg_engine::object::Characteristics {
+        name: smol_str::SmolStr::new("Test Ledger"),
+        mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
+        card_types: tl.card_types,
+        abilities: compiled.abilities,
+        rules_text: std::sync::Arc::from(text),
+        ..Default::default()
+    });
+    let mut t = TestGame::new(2);
+    t.custom(P0, def, mtg_engine::object::Zone::Battlefield);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Island", 1);
+    let opt = t.hand(P1, "Opt");
+    let h0 = t.hand_size(P0);
+    t.cast(P1, opt).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), h0 + 1, "you draw a card");
+    assert_eq!(t.life(P1), 19, "the caster is a player other than you");
+    assert_eq!(t.life(P0), 20);
+}

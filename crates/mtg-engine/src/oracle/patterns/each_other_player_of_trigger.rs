@@ -34,7 +34,7 @@ fn replace(
 
 /// Rewrites a triggered ability's body when its trigger condition `cond` (lowercase) is
 /// about a player ("whenever a player casts ...", "whenever an opponent draws ...") and its
-/// effect text `eff` says "each other player".
+/// effect text `eff` says "each other player" without naming you before it.
 pub fn rewrite(body: &mut Body, cond: &str, eff: &str) {
     let about_a_player = [
         "whenever a player ",
@@ -45,7 +45,16 @@ pub fn rewrite(body: &mut Body, cond: &str, eff: &str) {
     ]
     .iter()
     .any(|p| cond.starts_with(p));
-    if !about_a_player || !eff.to_lowercase().contains("each other player") {
+    let e = eff.to_lowercase();
+    let Some(at) = e.find("each other player") else {
+        return;
+    };
+    // "..., you draw a card and each other player loses 1 life": "other" contrasts with
+    // you, the player named just before it (what `EachOtherPlayer` already means).
+    let you_first = e[..at]
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w == "you");
+    if !about_a_player || you_first {
         return;
     }
     let (Ok(from), Ok(to), Ok(json)) = (
