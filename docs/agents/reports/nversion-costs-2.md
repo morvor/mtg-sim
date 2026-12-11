@@ -95,18 +95,80 @@ cargo run --release -p mtg-tools -- costs-diff --snapshots target/costsnap   # t
 and each casting, activation and mana ability checks one thread-local `RefCell` and a
 `OnceLock` for the variable; nothing is computed. Recording: (c) 1000 games record, translate
 and compare 17,363 records in 69 s with 2 jobs; the snapshot run of the whole test suite
-took SNAPTIME (compile excluded), the comparison of its records COMPARETIME.
+took 9 minutes (incremental build included), as a normal run does, and comparing its 51,699 records 9 minutes.
 
 ## Records compared and skipped
 
-RECORDS_TABLE
+Final runs ("agree" counts records whose only differences a registered reading explains):
+
+| Source | Records compared (cast / activate) | Checks | Agree | Explained by a registered reading | Unexplained | Skipped |
+|---|---:|---:|---:|---:|---:|---:|
+| (a) engine tests (`MTG_COSTS_SNAPSHOT` set for `cargo test --workspace`, 125 MB of records) | 48,605 (36,777 / 11,828) | 229,857 | 48,605 | 2 (`minimum-total-cost-counts-symbols-before-the-ways-are-applied`) | 0 | 3,094 |
+| (b) scenarios (60 boards, 65 records) | 65 (59 / 6) | 309 | 65 | 2 (`minimum-total-cost-counts-symbols-before-the-ways-are-applied` 1, `phyrexian-symbol-colored-reduction` 1) | 0 | 0 |
+| (c) 1000 random games (seeds 1000–1999, 2 jobs, 69 s) | 17,361 (12,038 / 5,323) | 79,894 | 17,361 | 0 | 0 | 1,203 |
+
+Skip reasons (a record is counted under the first construct that stops it), (a), 3,094:
+abilities of cards not on the battlefield (cycling, channel, ninjutsu, ...) 790, crew-style
+"tap creatures with total power N" 295, cost parts that are effects 291, face-down spells 266,
+double-faced back faces and fused split spells 137, cost terms of a permission to cast 129,
+mana spent as though it were another type or color (609.4b) 116, exile-this costs (ExileSelf)
+103, player counters (energy and the like) 84, triggered mana abilities 69, emerge 67,
+"return to hand" costs 90, assist/offering/harmonize 46, another player's permanent's ability
+45, removing counters from among permanents 51, cost parts choosing objects together 49,
+paying life forbidden 52, commander tax 42, "mana of any type" left in a cost 38, loyalty −X
+26, reveal costs 35, collect evidence 40, K'rrik's life for mana 20, and fewer than 20 each
+for the rest (the tool lists them all). (c), 1,203: triggered mana abilities 423, cost parts
+that are effects 247, crew-style 153, abilities of cards not on the battlefield 90, mill costs
+64, Imperiosaur's "spend only mana produced by basic lands" 41, and fewer for the rest. No
+record of any source hit an error; no record's export panicked.
+
+Checks not made inside compared records: the greatest X where something else bounded it
+((a) 1,418 narrowed by targets, other costs or prohibitions, 410 bounded by the text or an
+ability's own search, 60 where another X was announced; (c) 946, 84, 30); "paid, but
+unpayable by the reference" where resources were left out ((a) 350, (c) 297); payability where
+the engine's optimistic check says yes and the cost isn't payable ((a) 24, (c) 11: decided
+`castability-is-optimistic`); payments the player's convoke, improvise or delve choices left
+unpayable ((c) 54); the replay where a mana ability the export didn't list was activated
+((a) 9, (c) 49), restricted mana was in the pool ((a) 37, (c) 8) or the backtracking budget
+ran out ((a) 26); Wild Evocation's declined mana abilities ((a) 2).
+
+Earlier rounds: the first 60 random games had 34 disagreeing records (#4–#9), the first 100
+then 2 (#8, #10); the first snapshot of the test suite 109 of 18,137 compared, the second 49
+of 48,709 (#10–#23); the final runs none unexplained.
 
 ## Disagreements
 
 Classes: (i) engine bug, (ii) reference bug, (iii) a reading where the two differ, (iv)
 harness or translation limitation.
 
-DISAGREEMENTS
+| # | Board (first seen) | Field | Class | Evidence and resolution |
+|---|---|---|---|---|
+| 1 | Morophon naming Hydra and Aang, Master of Elements, Hydroid Krasis with X = 6 (from reading 1; then scenario "Morophon and Aang, Master of Elements on Hydroid Krasis"); Heartstone and Sam, Loyal Attendant with Tough Cookie's {2} ability | total cost (cheaper order unreachable) | i (policy registered provisional) | CR 601.2f: "If multiple cost reductions apply, the player may apply them in any order." `CostChanges::apply` applied them in the order found (timestamps) without asking: with Aang first, Krasis cost {3} (Morophon then had nothing colored to take); with Sam first, Tough Cookie's ability cost {1} (Heartstone's floor then kept the last mana). Fixed: one-mana floors first, colored-only symbol reductions before spilling ones (never worse than any other order); provisional `cost-reductions-in-the-cheapest-order` (the alternative is to ask, as the reference does). Tests `tests/cr/r601_002f_reduction_order.rs` (each fails with its half of the fix reverted). The harness's total check can't see it (the engine's order is a legal one); found by checking reading 1. |
+| 2 | Trinisphere and Gitaxian Probe, {U/P} announced as 2 life (scenario; a: `r601_audit_symbols::trinispheres_floor_counts_a_phyrexian_symbol_as_one_mana`, `m_trinisphere::a_phyrexian_symbol_announced_as_2_life_still_counts_as_one_mana`) | total cost | iii | Engine {2} and 2 life, reference {3} and 2 life (its reading 9: only the mana counts). Provisional `minimum-total-cost-counts-symbols-before-the-ways-are-applied`, which already names the reference's reading as its alternative. Counted by `known.rs` (re-run with the minimum lowered per symbol paid otherwise). |
+| 3 | Morophon naming Imp and Vault Skirge, {B/P} announced as 2 life (scenario) | total cost | iii | Engine {1} (the reduction took the Phyrexian symbol, no life), reference {1} and 2 life (its reading 13). Decided `phyrexian-symbol-colored-reduction`. Counted by `known.rs` (re-run with the symbol's way open). In (a) the engine's Vault Skirge tests announce "either way", which the comparison already enumerates, so none of (a)'s records needs the reading. |
+| 4 | Strike It Rich cast with flashback (c, first runs) | total cost | iv | The harness gave the reference the alternative cost but didn't announce it. Fixed. |
+| 5 | Treasure Cruise, Stoke the Flames, Reverse Engineer (scenarios, first run) | payable | iv | The harness asked the engine's payability of the total without convoke, delve and improvise; it now asks as `can_begin_cast_checking` does (after `kw::payable_otherwise`). |
+| 6 | Maverick Thopterist with two Treasures and tapped lands (c) | payable | iii (decided) | The engine's check counts a Treasure both for improvise and for mana (decided `castability-is-optimistic`); the casting is then reversed. Compared one way only: "unpayable" for a payable cost would disagree, none did. Counted as a check not made (a 51, c 11). |
+| 7 | Maverick Thopterist, Hooting Mandrills (c): the payment failed | paid | iv | The random agent improvised or delved too little, leaving the rest unpayable (the casting is reversed, CR 733.1). The harness now checks again with the engine's convoke, improvise and delve choices kept; none of these was payable that way (c 54 records). |
+| 8 | Lightning Bolt and Food activations with Molten Tide's "whenever you tap a Mountain for mana, add an additional {R}", and Mana Flare-like permanents of the opponent (c) | payment replay | iv | Triggered mana abilities (CR 605.4a) aren't the reference's (README: left out). Now skipped, delayed ones too. |
+| 9 | Word of Binding, Wake the Dead, Aether Tide (c): X | greatest X offered | iv | X narrowed by the number of targets or by the other costs (601.2c, 601.2e), which the reference doesn't model. The export now records the bound the mana alone gives; the check is made only where X wasn't narrowed. Likewise Open the Way ("X can't be greater than the number of players") and Elite Arcanist (X defined by the exiled card): text bounds, not compared. |
+| 10 | Blazing Shoal; Flash of Insight, Conflagrate, Firecat Blitz, Summons of Saruman with flashback or their X costs (a) | mana value | iv | An X in an object filter or a non-mana part of the alternative cost ("exile X blue cards"): the engine's X (and mana value) is right (107.3a, 202.3e); the reference can't express it. Skipped. |
+| 11 | Spells cast transformed (disturb, Sieges, more than meets the eye: Hook-Haunt Drifter, Dorothea's Retribution, Awakened Skyclave, Starscream) (a) | mana value | iv | The back face's mana value is the front face's (202.3c), which the engine gives; the export passed the back face's characteristics (no mana cost). Skipped (the reference models back faces only through `ManaValueOf`). |
+| 12 | Celestial Dawn, Sunglasses of Urza, Chromatic Orrery, Mycosynth Lattice, False Dawn, Oath of Nissa, Drana and Linvala, Quicksilver Elemental, Grell Philosopher, Scheming Fence (a) | paid, payable | iv | Mana spent as though it were another color or type (609.4b), not the reference's. Skipped. |
+| 13 | Ritual of Subdual, Naked Singularity, Mana Reflection (a) | paid, payable | iv | Replacement effects on the mana a permanent makes; the export now gives the outputs as the engine's `replaced_units` computes them. |
+| 14 | Katabatic Winds, "activated abilities of artifacts can't be activated", Word of Command (a) | payable | iv | Mana abilities the engine may not activate were exported; now left out exactly as the engine's `sources_inner` leaves them out. |
+| 15 | Piracy, "tap permanents you don't control" (Giant Growth's test), Channel (a) | paid | iv | Another player's mana abilities and special-action mana aren't modeled: now listed as omitted resources (sound one way). |
+| 16 | Platinum Emperion, Angel of Jubilation, Sylex, Teferi's Protection, Courageous Resolve, Steady Heart with Toxic Deluge or Gitaxian Probe (a) | paid, payable | iv | Paying life or sacrificing forbidden: not modeled. Skipped. |
+| 17 | Ashiok, Wicked Manipulator (a) | payment replay | iv | A replacement of paying life (118.11's kind; README: left out). Skipped. |
+| 18 | Land Leech (a drilled "tap an untapped land an opponent controls"), Night Soil, Thelon of Havenwood (a); Baron Helmut Zemo (a) | paid, payable | iv | Cost parts taking another player's permanents or cards, and parts choosing objects together ("with fifteen black mana symbols among them"): not modeled. Skipped. |
+| 19 | Power-up abilities (Serpent Specialist, Extremis Elite) (a) | total cost | iv | `kw::activation_cost` changes the cost after the other changes; not captured. Skipped. |
+| 20 | Village Rites and Thrill of Possibility escaped with Underworld Breach (a) | paid | iv | The card discarded or creature sacrificed for the spell was then exiled by its escape cost (the reference's reading 6 agrees); the export's tags were fixed before the payment. The graveyard-exile tags now also cover the discard and sacrifice candidates, and payability is then compared one way. |
+| 21 | Wild Evocation's "cast if able" (a) | paid | iv | The player declined to activate mana abilities (allowed by its ruling); counted apart. |
+| 22 | Offering (Blast-Furnace Hellkite, Patron of the Kitsune), assist (Bring Down, Huddle Up, Fan Favorite), harmonize (Unending Whisper, Wild Ride) (a) | paid, payment replay | iv | A permanent sacrificed to reduce the cost, another player paying, a creature tapped to reduce it: not modeled. Skipped. |
+| 23 | Activations whose cost was tapped for "rather than pay that mana" (a: the 602.1e test, Blue Payer) | paid | iv | Not modeled; counted apart. |
+
+No disagreement was a reference bug. After the fixes, the scenarios and the random games agree
+completely, and so do the engine tests' 48,605 records (two explained by a registered reading).
 
 ## The reference README's readings
 
@@ -208,9 +270,31 @@ Run (b) and (c) nightly, (a) weekly or before milestones.
   value is regression detection for the cost and payment code (the mana solver especially:
   every payment is replayed).
 - (a) costs a `cargo test --workspace` with `MTG_COSTS_SNAPSHOT` set (the records take about
-  130 MB: delete the directory afterwards) plus about COMPARETIME to compare.
+  130 MB: delete the directory afterwards) plus about 9 minutes to compare.
 `costs-diff` exits with status 1 on an unexplained disagreement or an error.
 
 ## Remaining gaps
 
-GAPS
+- Constructs skipped (counted by reason in the tool's output; the largest in (a)): abilities
+  of cards not on the battlefield (cycling, channel, ninjutsu: 790), crew-style "tap creatures
+  with total power N" (295), face-down spells (266), costs whose parts are effects (291),
+  double-faced back faces (137), cost terms of a permission to cast (129), emerge (67): the
+  reference has no vocabulary for them, or the export would need the engine to name the
+  chosen object (emerge).
+- Triggered mana abilities (69 in (a), 423 in (c)) and as-though spending (609.4b, 116 in
+  (a)) are skipped: the reference leaves them out.
+- Omitted resources make "paid, but unpayable by the reference" uncomparable on 350 records
+  of (a) and 297 of (c); a fuller translation of mana abilities (filters, "Sacrifice a
+  creature: Add ...", Signets) would need the reference to model mana abilities with mana
+  costs or other costs (README: left out).
+- The greatest-X check is made only where nothing but mana bounded X (1,418 records of (a)
+  narrowed by targets or other costs are not compared); the engine's X search for abilities
+  isn't exported.
+- Which cost changes apply, and their amounts, are the engine's (the comparison is about
+  the arithmetic, order, floors, minimums and payment, not about filters); the reference's
+  readings 15–17 (counts, targeted changes, caps) are checked by the engine's own tests
+  instead.
+- Replay: 26 records of (a) exceeded the backtracking budget (boards with many equivalent
+  units of mana).
+- (c) is two-player only; Two-Headed Giant (reading 19) is covered by the engine's test.
+- Tier files weren't regenerated (no fresh structure log).
