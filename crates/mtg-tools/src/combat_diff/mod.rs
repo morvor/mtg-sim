@@ -266,8 +266,39 @@ fn pairs_json(m: &BTreeMap<(u32, Target), u32>) -> J {
         .collect::<Vec<_>>())
 }
 
+/// The state with the prevention and replacement effects the engine found applying to the
+/// step's damage (`damage_effects` of the record: effects, and each player's protection).
+fn with_damage_effects(rec: &J, state: &State) -> Result<State, Failure> {
+    let mut s = state.clone();
+    let fx = &rec["damage_effects"];
+    for e in fx["effects"].as_array().into_iter().flatten() {
+        s.effects.push(parse(e, "damage effect")?);
+    }
+    if let Some(m) = fx["player_protection"].as_object() {
+        for (p, filters) in m {
+            let Ok(p) = p.parse::<u32>() else { continue };
+            let fs: Vec<mtg_combat_ref::Filter> = parse(filters, "player protection")?;
+            if let Some(pl) = s.player_mut(p) {
+                pl.protection.extend(fs);
+            }
+        }
+    }
+    Ok(s)
+}
+
 fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failure> {
     let combat: Combat = parse(&rec["combat"], "combat")?;
+    // Prevention and replacement effects the reference models (step 2a of
+    // nversion-combat-3): the reference applies them to its damage; `modeled` says whether
+    // its damage dealt and results can be compared with the engine's.
+    let unmodeled = rec["damage_effects_unmodeled"].as_str();
+    let state_fx;
+    let state: &State = if rec["damage_effects"].is_object() {
+        state_fx = with_damage_effects(rec, state)?;
+        &state_fx
+    } else {
+        state
+    };
     let step: DamageStep = parse(&rec["step"], "step")?;
     // 510.4: whether this is a first-strike step.
     if !matches!(step, DamageStep::Second { .. }) {
@@ -312,7 +343,9 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     let mut answers: Vec<Assignment> = Vec::new();
     let mut covered: Vec<u32> = Vec::new();
     for d in &probe.asked {
-        let Decision::AssignCombatDamage(req) = d;
+        let Decision::AssignCombatDamage(req) = d else {
+            continue;
+        };
         let mut sources = Vec::new();
         for o in &req.sources {
             covered.push(o.source);
@@ -363,7 +396,22 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
         });
     }
     out.checks += 1;
+    let dealt = by_pair(&rec["dealt"]);
     let mut script = Scripted::new(answers.into_iter().map(Answer::AssignCombatDamage));
+    // The choices of how prevention and replacement effects apply (616.1, 615.7) are the
+    // engine's: the outcome dealing what the engine dealt, if one does.
+    script.fallback_to_first_legal = true;
+    let compare_dealt = unmodeled.is_none() && !rec["dealt"].is_null();
+    if compare_dealt {
+        script.dealt = dealt
+            .iter()
+            .map(|((s, t), n)| mtg_combat_ref::DealtDamage {
+                source: *s,
+                to: *t,
+                amount: *n,
+            })
+            .collect();
+    }
     let result: StepResult = match damage_step(state, &combat, step.clone(), &mut script) {
         Ok(r) => r,
         Err(CombatError::IllegalAnswer { decision, reason }) => {
@@ -375,17 +423,31 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
             });
             return Ok(());
         }
+        Err(CombatError::PolicyFailed(why)) if compare_dealt => {
+            out.mismatches.push(Mismatch {
+                field: "damage dealt after prevention and replacement".into(),
+                engine: pairs_json(&dealt),
+                reference: json!("not a legal outcome"),
+                detail: why,
+            });
+            return Ok(());
+        }
         Err(e) => return Err(ref_err(e)),
     };
+    // The damage assigned: the reference's validated answers.
     let mut reference: BTreeMap<(u32, Target), u32> = BTreeMap::new();
-    for e in &result.events {
-        *reference.entry((e.source, e.to)).or_insert(0) += e.amount;
+    for (_, a) in &result.decisions {
+        for src in &a.sources {
+            for d in &src.damage {
+                *reference.entry((src.source, d.to)).or_insert(0) += d.amount;
+            }
+        }
     }
     reference.retain(|_, n| *n > 0);
     out.checks += 1;
     if reference != engine {
         out.mismatches.push(Mismatch {
-            field: "damage dealt".into(),
+            field: "damage assigned".into(),
             engine: pairs_json(&engine),
             reference: pairs_json(&reference),
             detail: String::new(),
@@ -398,15 +460,49 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     for o in rec["offers"].as_array().into_iter().flatten() {
         compare_offer(state, &result, o, out)?;
     }
-    // Results, unless prevention, a replacement or a rule that changes results could have
-    // changed the damage or what it does (each reason counted apart).
-    let dealt = by_pair(&rec["dealt"]);
-    let why = if rec["prevented"].as_bool() == Some(true) {
-        Some("results: damage prevented")
-    } else if rec["assignment_modified"].as_bool() == Some(true) {
-        Some("results: the assignment changed before the damage was dealt")
-    } else if rec["dealt"].is_null() {
-        Some("results: the damage events weren't recorded")
+    // Results, unless an effect the reference doesn't model could have changed the damage
+    // or what it does (each reason counted apart).
+    let unmodeled_why = unmodeled
+        .map(|w| format!("results: an effect on the damage the reference doesn't model ({w})"));
+    // The damage dealt: the reference's, after the effects it models (none: what was
+    // assigned), unless an effect it doesn't model applied or the assignment changed.
+    let modified = rec["assignment_modified"].as_bool() == Some(true);
+    if let Some(w) = &unmodeled_why {
+        out.partial.push(w.clone());
+        return Ok(());
+    }
+    if modified {
+        out.partial
+            .push("results: the assignment changed before the damage was dealt".into());
+        return Ok(());
+    }
+    if rec["dealt"].is_null() {
+        out.partial
+            .push("results: the damage events weren't recorded".into());
+        return Ok(());
+    }
+    let mut ref_dealt: BTreeMap<(u32, Target), u32> = BTreeMap::new();
+    for e in &result.events {
+        *ref_dealt.entry((e.source, e.to)).or_insert(0) += e.amount;
+    }
+    ref_dealt.retain(|_, n| *n > 0);
+    out.checks += 1;
+    if rec["damage_effects"].is_object() {
+        out.notes
+            .push("damage dealt compared under prevention or replacement".into());
+    }
+    if dealt != ref_dealt {
+        out.mismatches.push(Mismatch {
+            field: "damage dealt".into(),
+            engine: pairs_json(&dealt),
+            reference: pairs_json(&ref_dealt),
+            detail: "after the prevention and replacement effects the reference models".into(),
+        });
+        return Ok(());
+    }
+    // Results, unless an effect on them could apply (each reason counted apart).
+    let why = if rec["damage_effects"]["followup"].as_bool() == Some(true) {
+        Some("results: a prevention effect's additional instruction (615.5)")
     } else if rec["replaceable"].as_bool() == Some(true) {
         Some("results: a replacement or a rule could change them")
     } else {
@@ -414,17 +510,6 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     };
     if let Some(why) = why {
         out.partial.push(why.into());
-        return Ok(());
-    }
-    // Nothing could change the damage: the engine must deal what it assigned.
-    out.checks += 1;
-    if dealt != engine {
-        out.mismatches.push(Mismatch {
-            field: "damage dealt differs from damage assigned".into(),
-            engine: pairs_json(&dealt),
-            reference: pairs_json(&engine),
-            detail: "no prevention, replacement or results-changing rule applies".into(),
-        });
         return Ok(());
     }
     compare_results(rec, state, &result, out);

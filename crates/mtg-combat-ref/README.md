@@ -706,7 +706,7 @@ nversion-combat-3 construct (listed under Cards), and `search_exactness.rs`, whi
 two requirement searches against every declaration of random small states. The last four
 tests of `damage.rs` come from the differential harness (below).
 
-## Differential harness (nversion-combat-2)
+## Differential harness (nversion-combat-2, nversion-combat-3)
 
 `mtg-tools combat-diff` (`crates/mtg-tools/src/combat_diff/`) compares the engine's combat
 with this crate. The engine records each combat decision point in this crate's JSON
@@ -715,33 +715,49 @@ engine's declaration and its verdict on random declarations; the same for each d
 of blockers, with the combat; and each combat damage step as it begins (after the
 state-based actions of the step before), with the creatures the engine has assign damage,
 the damage assignment decisions it offered (the answers it accepts, enumerated on small
-cases), the damage it assigned and dealt, and the results. The harness checks the
-engine's declarations with `check_attackers`/`check_blockers` (with no `max_payable`: the
-engine checks payability apart), its verdict on each random declaration against `legal`,
+cases, with the damage already assigned in the step and the attackers still to assign),
+the damage it assigned and dealt, the prevention and replacement effects that applied to
+that damage, and the results. The harness checks the engine's declarations with
+`check_attackers`/`check_blockers` (with no `max_payable` and no `resources`: the engine
+checks payability apart), its verdict on each random declaration against `legal`,
 `has_first_strike_step` and `participants`, replays the engine's damage assignment as
-`Scripted` answers (one per announcement, built from the engine's per-creature choices),
-compares the damage dealt and, where no prevention, replacement or other rule changes the
-results, the life, poison, marked damage, loyalty, defense and -1/-1 counters; and on
-small cases the answers the engine accepts against `legal_assignments`. A state with a
-construct this crate can't express is skipped, counted by the first construct that stops
-it. Disagreements explained by a registered reading of the engine (`known.rs`) are counted
-apart, and only once the reading accounts for the whole difference: the zero-tax reading
-is re-checked by running this crate on the state with the reading applied (the creatures
-it excuses unable to attack or block), the banding trample reading only when the damage
-beyond the blockers follows lethal damage to each of them. Where nothing could change the
-damage, the engine must also deal exactly what it assigned.
+`Scripted` answers (one per announcement, built from the engine's per-creature choices)
+and compares the damage assigned; with the prevention and replacement effects the engine
+found applying (written as this crate's effects, only when every one is among those this
+crate models: protection, "prevent all", "prevent N", prevention shields, multiplying and
+adding damage, "can't be prevented"), the damage dealt must be one of `damage_choices`'
+outcomes (`Scripted.dealt`); then the life, poison, marked damage, loyalty, defense and
+-1/-1 counters, unless an effect on those results applies. Offers are compared with
+`legal_assignments`, also where other sources assign to the same permanents (the reference
+is asked the engine's question: the damage already assigned as `prior`, the attackers
+assigning after it in the same request). What the engine evaluated is written as fixed
+lists (`{"ids": [...]}` filters, the targets each creature may attack as
+`cant_attack_targets`, each requirement the engine lists as `attacks_if_able` /
+`attacks_if_another_attacks` / `player_must_attack`, each cost as an `attack_cost` or
+`block_cost` effect for exactly the creatures it applies to). A state with a construct this
+crate can't express is skipped, counted by the first construct that stops it (`--skip-cards`
+lists the cards behind each reason). Disagreements explained by a registered reading of the
+engine (`known.rs`) are counted apart, only once the reading accounts for the whole
+difference.
 
 ```sh
 cargo run --release -p mtg-tools -- combat-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)
 cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --jobs 2
-MTG_COMBAT_SNAPSHOT=$PWD/target/csnap cargo test -p mtg-engine        # record the engine's tests
+cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --players 4 --mix requirements --brawl
+cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --2hg --mix requirements --brawl
+MTG_COMBAT_SNAPSHOT=$PWD/target/csnap cargo test --workspace         # record the engine's tests
 cargo run --release -p mtg-tools -- combat-diff --snapshots target/csnap
-# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known, --quiet
+# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known,
+# --skip-cards (the cards behind each skip reason), --quiet; games: --players N (free-for-all,
+# attack multiple players), --2hg, --mix requirements (requirement and multi-block cards),
+# --brawl (varied attack and block declarations), --turns T
 ```
 
 Where the engine's registered readings differ from this crate's: reading 7 (trample under
 702.22j) is `banding-assigner-may-trample-over` in `docs/interpretations/combat.md`
-(provisional), and reading 1 for blocks is `block-requirements-once-a-cost-is-paid`
-(provisional, the engine now agrees); a tax that comes to {0} is a cost to the engine
-(`combat-tax-of-zero-is-a-cost`, decided), and since nversion-combat-3 this crate agrees
-(reading 26, from the War Tax and War Cadence rulings).
+(provisional); reading 6 for an attacker whose damage banding gives the defending player is
+`banded-attackers-damage-counts-for-trample` (provisional, the engine counts that damage for
+the attacking player's tramplers); reading 1 for blocks is
+`block-requirements-once-a-cost-is-paid` (provisional, the engine agrees); a tax that comes
+to {0} is a cost to the engine (`combat-tax-of-zero-is-a-cost`, decided), and since
+nversion-combat-3 this crate agrees (reading 26, from the War Tax and War Cadence rulings).

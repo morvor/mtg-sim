@@ -1149,7 +1149,11 @@ pub fn attack_taxes(g: &Game, decl: &[(ObjectId, Entity)]) -> Taxes {
 /// The restrictions that make `creature` pay a cost to attack `target` (CR 508.1d,
 /// 508.1h): each one's index in [`Game::all_restrictions`], with its cost, and whether
 /// that cost contains {X}.
-fn attack_costs(g: &Game, creature: ObjectId, target: Entity) -> Vec<(usize, Cost, bool)> {
+pub(crate) fn attack_costs(
+    g: &Game,
+    creature: ObjectId,
+    target: Entity,
+) -> Vec<(usize, Cost, bool)> {
     let mut out = Vec::new();
     for (i, (s, c, r, locked)) in g.all_restrictions().into_iter().enumerate() {
         if let Restriction::AttackCost {

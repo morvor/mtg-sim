@@ -61,6 +61,11 @@ struct Recorder {
     pending_damage: Option<J>,
     /// Damage assignment decisions offered in the current step.
     offers: Vec<J>,
+    /// The prevention and replacement effects on the current step's damage, as the
+    /// reference's effects (`Err`: one it can't express), when any applies.
+    damage_effects: Option<Result<J, String>>,
+    /// The combat damage dealt in the current step, as `deal_damage_batch` dealt it.
+    dealt: Option<Vec<J>>,
     /// The context of the next offers ([`assigning`]): the damage assigned so far in the
     /// step, the attackers assigning after (whose damage the engine counts on), whether
     /// it's the engine's second pass.
@@ -281,6 +286,7 @@ fn export_state_inner(g: &Game) -> Result<J, String> {
         .filter(|p| g.are_opponents(ap, *p))
         .collect();
     let mut options = Map::new();
+    whole_game(g, &mut perms, &mut effects, &mut options)?;
     let shared = crate::combat::shared_team_turns(g);
     if shared {
         options.insert("shared_team_turns".into(), json!(true));
@@ -292,6 +298,17 @@ fn export_state_inner(g: &Game) -> Result<J, String> {
             .unwrap_or_default();
         if g.config.attack_multiple_players {
             options.insert("attack_multiple_players".into(), json!(true));
+        } else if g.config.attack_side.is_some()
+            || matches!(
+                g.config.variant,
+                Variant::Emperor | Variant::AlternatingTeams | Variant::GrandMelee
+            )
+        {
+            // The seating options say whom it may attack (`whole_game`); Grand Melee is
+            // range of influence 1 with the attack left option (CR 807.2).
+            if g.config.variant == Variant::GrandMelee && g.config.attack_side.is_none() {
+                options.insert("attack_left".into(), json!(true));
+            }
         } else if defending.len() == 1 {
             options.insert("defending_player".into(), json!(pid(defending[0])));
         } else {
@@ -318,59 +335,138 @@ fn global_skips(g: &Game) -> Result<(), String> {
             return Err("a creature listed twice in combat (a test jumped steps)".into());
         }
     }
-    if g.config.attack_side.is_some()
-        || matches!(
-            g.config.variant,
-            Variant::Emperor | Variant::AlternatingTeams | Variant::GrandMelee
-        )
-    {
-        return Err("attack left/right or a seating variant".into());
-    }
     if ranges(g).is_err() {
         return Err("range of influence as measured when the turn began".into());
     }
     for r in crate::game_rules::active(g) {
         let why = match &r.rule {
-            GameRule::CantBeAttacked(_) => "game rule: permanents can't be attacked",
-            GameRule::PlayersCantBeAttacked { .. } => "game rule: players can't be attacked",
             GameRule::LethalDamageByPower(_) | GameRule::LethalDamageOnlyFromOneSource(_) => {
                 "game rule: lethal damage changed"
             }
             GameRule::NegativePowerAssignsAsPositive(_) => {
                 "game rule: negative power assigns as positive"
             }
-            GameRule::AssignsCombatDamageOf(_) => "game rule: another player assigns damage",
-            GameRule::AssignsCombatDamageAmong { .. } => {
-                "game rule: assigns combat damage among defending player's creatures"
+            // "You may assign ~'s combat damage divided as you choose among defending player
+            // and/or any number of creatures they control" (Butcher Orgg); Cunning Giant's
+            // undivided kind is translated in `damage_assigners`.
+            GameRule::AssignsCombatDamageAmong {
+                player, divided, ..
+            } if *player || *divided => {
+                "game rule: assigns combat damage among defending player and their creatures"
             }
-            GameRule::BlockersByRandomPiles => "game rule: blockers by random piles",
             _ => continue,
         };
         blame([r.source]);
         return Err(why.into());
     }
+    Ok(())
+}
+
+/// Translations that concern the whole game: the seating options (CR 803, 809.3c, 811.4),
+/// who assigns attackers' combat damage (Defensive Formation, Cunning Giant), "creatures
+/// you control assign their combat damage as though they weren't blocked" (Predatory Focus
+/// once chosen), and sectors (CR 702.158).
+fn whole_game(
+    g: &Game,
+    perms: &mut BTreeMap<u32, Map<String, J>>,
+    effects: &mut Vec<J>,
+    options: &mut Map<String, J>,
+) -> Result<(), String> {
+    let mut add = |id: ObjectId, a: J| {
+        if let Some(m) = perms.get_mut(&oid(id)) {
+            if let Some(J::Array(v)) = m.get_mut("abilities") {
+                v.push(a);
+            }
+        }
+    };
+    match g.config.attack_side {
+        Some(AttackSide::Left) => {
+            options.insert("attack_left".into(), json!(true));
+        }
+        Some(AttackSide::Right) => {
+            options.insert("attack_right".into(), json!(true));
+        }
+        None => {}
+    }
+    if matches!(
+        g.config.variant,
+        Variant::Emperor | Variant::AlternatingTeams
+    ) {
+        options.insert("attack_adjacent_only".into(), json!(true));
+    }
+    let attackers: Vec<ObjectId> = g.attackers();
+    for r in crate::game_rules::active(g) {
+        match &r.rule {
+            // Defensive Formation: "Rather than the attacking player, you assign the combat
+            // damage of each creature attacking you." The reference's effect covers the
+            // creatures attacking that player; the engine's filter must pick out the same.
+            GameRule::AssignsCombatDamageOf(f) => {
+                let covers = |a: ObjectId| g.matches(a, f, &r.ctx());
+                let attacking_them = |a: ObjectId| {
+                    g.combat
+                        .as_ref()
+                        .and_then(|c| c.attacker(a))
+                        .is_some_and(|ai| ai.target == Some(Entity::Player(r.player)))
+                };
+                if attackers.iter().any(|a| covers(*a) != attacking_them(*a)) {
+                    blame([r.source]);
+                    return Err(
+                        "game rule: another player assigns damage of other creatures".into(),
+                    );
+                }
+                effects.push(json!({ "assigns_attackers_damage": { "player": pid(r.player) } }));
+            }
+            // Cunning Giant: "If ~ is unblocked, you may have it assign its combat damage to
+            // a creature defending player controls."
+            GameRule::AssignsCombatDamageAmong {
+                what,
+                player: false,
+                divided: false,
+                unblocked_only: true,
+            } => {
+                for o in g.permanents() {
+                    if o.is_creature() && g.matches(o.id, what, &r.ctx()) {
+                        add(o.id, json!("may_assign_to_defending_players_creature"));
+                    }
+                }
+            }
+            GameRule::AssignsCombatDamageAmong { .. } => {
+                blame([r.source]);
+                return Err(
+                    "game rule: assigns combat damage among defending player's creatures".into(),
+                );
+            }
+            _ => {}
+        }
+    }
+    // "You may have creatures you control assign their combat damage this turn as though
+    // they weren't blocked", once chosen.
     for p in g.players.iter() {
         if p.has_mod(|m| {
             matches!(m, PlayerModification::Custom(n)
                 if n == crate::kw::assign_as_though_unblocked::ALL_ASSIGN_UNBLOCKED)
         }) {
-            blame(g.player_effects.iter().filter_map(|e| match &e.effect {
-                PlayerModification::Custom(n)
-                    if n == crate::kw::assign_as_though_unblocked::ALL_ASSIGN_UNBLOCKED =>
-                {
-                    e.source
+            for o in g.permanents() {
+                if o.is_creature() && o.controller == p.id {
+                    add(o.id, json!("assigns_as_though_unblocked"));
                 }
-                _ => None,
-            }));
-            return Err("creatures assign combat damage as though unblocked (player)".into());
+            }
         }
     }
-    if g.permanents().any(|o| o.sector.is_some()) {
-        blame_as(
-            g.permanents().filter(|o| o.sector.is_some()).map(|o| o.id),
-            " (a creature in a sector)",
-        );
-        return Err("sectors (Space Sculptor)".into());
+    // Sectors (CR 702.158b) and "creatures in each sector can be blocked this turn only by
+    // creatures in the same sector" (CR 702.158e).
+    for o in g.permanents() {
+        if let Some(sector) = &o.sector {
+            if let Some(m) = perms.get_mut(&oid(o.id)) {
+                m.insert("sector".into(), json!(sector.as_str()));
+            }
+        }
+    }
+    if g.turn_events.iter().any(|e| {
+        matches!(e, crate::events::Event::Custom { name, .. }
+            if name == crate::kw::space_sculptor::SAME_SECTOR_BLOCKING)
+    }) {
+        effects.push(json!("blocked_only_within_sector"));
     }
     Ok(())
 }
@@ -434,8 +530,17 @@ fn custom_combat_static(name: &str) -> bool {
     {
         return false;
     }
-    (n.contains("attack") || n.contains("block") || n.contains("combat damage"))
-        && n != crate::kw::assign_as_though_unblocked::MAY_ASSIGN_UNBLOCKED
+    // Read elsewhere: "as though it weren't blocked" (with or without a choice), landwalk
+    // that doesn't stop blockers (left out of the landwalk exported), shadow exceptions.
+    if name == crate::kw::assign_as_though_unblocked::MAY_ASSIGN_UNBLOCKED
+        || name == crate::kw::assign_as_though_unblocked::ASSIGNS_UNBLOCKED
+        || name.starts_with(crate::kw::landwalk::BLOCKABLE_AS_THOUGH_NO_LANDWALK)
+        || name == crate::kw::shadow::BLOCKS_SHADOW_AS_THOUGH_IT_HAD_SHADOW
+        || name == crate::kw::shadow::BLOCKS_SHADOW_AS_THOUGH_THEY_DIDNT
+    {
+        return false;
+    }
+    n.contains("attack") || n.contains("block") || n.contains("combat damage")
 }
 
 fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> {
@@ -486,11 +591,19 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
         for a in &c.abilities {
             if let AbilityKind::Static(s) = &a.kind {
                 if let StaticEffect::Custom(n) = &s.effect {
+                    use crate::kw::shadow::*;
+                    let functions = g.ability_functions(o, s.zone, s.is_cda);
                     if n.as_str() == crate::kw::assign_as_though_unblocked::MAY_ASSIGN_UNBLOCKED
-                        && g.ability_functions(o, s.zone, s.is_cda)
+                        && functions
                     {
                         abilities.push(json!("may_assign_as_though_unblocked"));
-                    } else if custom_combat_static(n) && g.ability_functions(o, s.zone, s.is_cda) {
+                    } else if n.as_str() == BLOCKS_SHADOW_AS_THOUGH_IT_HAD_SHADOW && functions {
+                        abilities.push(json!({ "can_block_as_though_had": {
+                            "ability": "shadow", "attackers": { "has": "shadow" } } }));
+                    } else if n.as_str() == BLOCKS_SHADOW_AS_THOUGH_THEY_DIDNT && functions {
+                        abilities.push(json!({ "can_block_as_though_lacking": {
+                            "ability": "shadow", "attackers": "any" } }));
+                    } else if custom_combat_static(n) && functions {
                         blame([o.id]);
                         return Err(format!("custom static: {n}"));
                     }
@@ -501,16 +614,23 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
         // "can attack as though it had haste".
         if o.summoning_sick && !o.has_keyword(KeywordKind::Haste) {
             use crate::as_though::{as_though_haste, HasteUse};
-            if as_though_haste(g, o.id, HasteUse::Attack(None)) {
-                abilities.push(json!("haste"));
-            } else if crate::combat::attack_targets(g)
-                .into_iter()
-                .any(|t| as_though_haste(g, o.id, HasteUse::Attack(Some(t))))
+            // Attacking some players only "as though it had haste": what it can attack is
+            // read from the engine's attack options (`restrictions`).
+            if as_though_haste(g, o.id, HasteUse::Attack(None))
+                || crate::combat::attack_targets(g)
+                    .into_iter()
+                    .any(|t| as_though_haste(g, o.id, HasteUse::Attack(Some(t))))
             {
-                blame([o.id]);
-                return Err("attacks some players as though it had haste".into());
+                abilities.push(json!("haste"));
             }
         }
+    }
+    if !o.is_creature() {
+        // A planeswalker's or battle's protection prevents the combat damage it would be
+        // dealt (CR 702.16e): its other keywords don't matter to combat.
+        let mut kws = Vec::new();
+        keywords(g, o, &mut kws)?;
+        abilities.extend(kws.into_iter().filter(|k| k.get("protection").is_some()));
     }
     m.insert("abilities".into(), json!(abilities));
     Ok(m)
@@ -617,13 +737,6 @@ fn restrictions(
         .filter(|o| g.obj(*o).is_creature())
         .collect();
     let attacking: Vec<ObjectId> = g.attackers();
-    // Requirements to attack one of these targets (empty: anything), see below.
-    // (With the requirement's source, for the skip's card list.)
-    let mut specific: Vec<(ObjectId, Option<Vec<Entity>>, Option<ObjectId>)> = Vec::new();
-    // The sources of restrictions on what creatures can attack (for the skip's card list).
-    let mut target_sources: Vec<ObjectId> = Vec::new();
-    // The sources of static "is goaded" effects on each creature (same).
-    let mut goad_sources: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
     let mut add = |id: ObjectId, a: J| {
         if let Some(m) = perms.get_mut(&oid(id)) {
             if let Some(J::Array(v)) = m.get_mut("abilities") {
@@ -678,54 +791,25 @@ fn restrictions(
                 add(c, json!("cant_block"));
             }),
             // What each creature can attack: the pass over the engine's attack options below.
+            // Requirements (goad included): from the engine's own list, below.
             Restriction::CantAttackPlayer { .. }
             | Restriction::CantAttackPermanentsOf { .. }
             | Restriction::AttackPlayersDespiteDefender { .. }
             | Restriction::CantAttackPlayerAgain(_)
-            | Restriction::AttackOnlyNearestOpponent { .. } => target_sources.extend(s),
-            Restriction::Goaded(f) => {
-                target_sources.extend(s);
-                for c in to(f) {
-                    goad_sources.entry(c).or_default().extend(s);
-                }
-            }
+            | Restriction::AttackOnlyNearestOpponent { .. }
+            | Restriction::Goaded(_)
+            | Restriction::MustAttack(_)
+            | Restriction::MustAttackPlayer { .. }
+            | Restriction::MustAttackObject { .. }
+            | Restriction::AttackTogether { .. }
+            | Restriction::MustAttackOtherThan { .. }
+            | Restriction::PlayerMustAttack { .. } => {}
             Restriction::DamageByToughness(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("assigns_damage_equal_to_toughness"))),
             Restriction::AssignsNoCombatDamage(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("assigns_no_combat_damage"))),
-            Restriction::MustAttack(f) => to(f)
-                .into_iter()
-                .for_each(|c| add(c, json!("attacks_each_combat_if_able"))),
-            Restriction::MustAttackPlayer {
-                attackers,
-                defender,
-            } => {
-                for c in &creatures {
-                    let mut cx = ctx.clone();
-                    cx.set_var(vars::AFFECTED, vec![Entity::Object(*c)]);
-                    if g.restriction_applies(*c, attackers, &cx, &locked) {
-                        for p in g.players_in_game() {
-                            if g.player_filter_matches(defender, p, &cx) {
-                                specific.push((*c, Some(vec![Entity::Player(p)]), s));
-                            }
-                        }
-                    }
-                }
-            }
-            Restriction::MustAttackObject {
-                attackers,
-                target: tf,
-            } => {
-                for c in to(attackers) {
-                    for o in order {
-                        if g.matches(*o, tf, &ctx) {
-                            specific.push((c, Some(vec![Entity::Object(*o)]), s));
-                        }
-                    }
-                }
-            }
             Restriction::MustBlock(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("blocks_each_combat_if_able"))),
@@ -784,12 +868,9 @@ fn restrictions(
                 .for_each(|c| add(c, json!("can_attack_as_though_no_defender"))),
             // Read from `as_though_haste` with the permanent.
             Restriction::AttackAsThoughHaste { .. } => {}
-            Restriction::BlockAsThoughUntapped(f) => {
-                if to(f).iter().any(|c| g.obj(*c).tapped) {
-                    blame(s);
-                    return Err("restriction: blocks as though untapped".into());
-                }
-            }
+            Restriction::BlockAsThoughUntapped(f) => to(f)
+                .into_iter()
+                .for_each(|c| add(c, json!("can_block_as_though_untapped"))),
             Restriction::CantAttackAlone(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("cant_attack_alone"))),
@@ -802,7 +883,12 @@ fn restrictions(
                         .into_iter()
                         .for_each(|c| add(c, json!("cant_attack_alone")));
                 } else {
-                    unmodeled("can't attack unless N others attack", what)?
+                    to(what).into_iter().for_each(|c| {
+                        add(
+                            c,
+                            json!({ "cant_attack_unless_others_attack": { "at_least": n } }),
+                        )
+                    });
                 }
             }
             Restriction::CantBlockUnlessOthersBlock { what, n } => {
@@ -811,7 +897,12 @@ fn restrictions(
                         .into_iter()
                         .for_each(|c| add(c, json!("cant_block_alone")));
                 } else {
-                    unmodeled("can't block unless N others block", what)?
+                    to(what).into_iter().for_each(|c| {
+                        add(
+                            c,
+                            json!({ "cant_block_unless_others_block": { "at_least": n } }),
+                        )
+                    });
                 }
             }
             Restriction::MaxAttackers(n) => effects.push(json!({ "max_attackers": n })),
@@ -828,18 +919,23 @@ fn restrictions(
                     }
                 }
             }
-            // Costs: decomposed from the engine's costs in `costs`.
-            Restriction::AttackCost { .. } | Restriction::BlockCost { .. } => {}
-            Restriction::BlockCostAgainst { blockers, .. } => {
-                unmodeled("a cost to block some attackers", blockers)?
-            }
+            // Costs: from the engine's costs in `costs`.
+            Restriction::AttackCost { .. }
+            | Restriction::BlockCost { .. }
+            | Restriction::BlockCostAgainst { .. } => {}
             Restriction::AttackOnlyAlone(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("can_only_attack_alone"))),
             Restriction::MaxAttackersAgainst { player, object, n } => {
-                if object.is_some() {
-                    blame(s);
-                    return Err("restriction: no more than N can attack a permanent".into());
+                if let Some(of) = object {
+                    // "No more than N creatures can attack [each planeswalker you
+                    // control]" (Tomik): one limit per permanent.
+                    for o in order {
+                        if g.matches(*o, of, &ctx) {
+                            effects.push(json!({ "max_attackers_at": {
+                                "targets": { "permanent": oid(*o) }, "max": n } }));
+                        }
+                    }
                 }
                 if let Some(pf) = player {
                     for p in g.players_in_game() {
@@ -851,17 +947,23 @@ fn restrictions(
                     }
                 }
             }
-            Restriction::MustBeBlockedBy { attacker, .. } => {
-                unmodeled("must be blocked by [filter] if able", attacker)?
+            Restriction::MustBeBlockedBy { attacker, blocker } => {
+                for a in to(attacker) {
+                    let by = creatures
+                        .iter()
+                        .copied()
+                        .filter(|b| g.matches(*b, blocker, &ctx));
+                    add(a, json!({ "must_be_blocked_by": { "filter": ids(by) } }));
+                }
             }
-            Restriction::BlockerCountRequirement { attacker, .. } => {
-                unmodeled("must be blocked by N creatures if able", attacker)?
-            }
-            Restriction::AttackTogether { attackers, .. } => {
-                unmodeled("attacks if another attacks", attackers)?
-            }
-            Restriction::MustAttackOtherThan { attackers, .. } => {
-                unmodeled("attacks a player other than [players] if able", attackers)?
+            Restriction::BlockerCountRequirement { attacker, min, max } => {
+                for a in to(attacker) {
+                    let mut m = json!({ "at_least": min });
+                    if let Some(x) = max {
+                        m["at_most"] = json!(x);
+                    }
+                    add(a, json!({ "must_be_blocked_by": m }));
+                }
             }
             Restriction::MaxBlockersOf { who, n } => {
                 let defending: Vec<PlayerId> = g
@@ -888,24 +990,66 @@ fn restrictions(
                         .into_iter()
                         .for_each(|c| add(c, json!("may_assign_as_though_unblocked")));
                 } else {
-                    unmodeled(
-                        "assigns combat damage as though unblocked (no choice)",
-                        what,
-                    )?
+                    to(what)
+                        .into_iter()
+                        .for_each(|c| add(c, json!("assigns_as_though_unblocked")));
                 }
             }
-            Restriction::AttackOnlyWith { attackers, .. } => {
-                unmodeled("can't attack unless [a creature] also attacks", attackers)?
+            Restriction::AttackOnlyWith {
+                attackers,
+                companion,
+            } => {
+                for c in to(attackers) {
+                    let with = creatures
+                        .iter()
+                        .copied()
+                        .filter(|x| *x != c && g.matches(*x, companion, &ctx));
+                    add(
+                        c,
+                        json!({ "cant_attack_unless_others_attack": { "filter": ids(with) } }),
+                    );
+                }
             }
-            Restriction::BlockOnlyWith { blockers, .. } => {
-                unmodeled("can't block unless [a creature] also blocks", blockers)?
+            Restriction::BlockOnlyWith {
+                blockers,
+                companion,
+            } => {
+                for c in to(blockers) {
+                    let with = creatures
+                        .iter()
+                        .copied()
+                        .filter(|x| *x != c && g.matches(*x, companion, &ctx));
+                    add(
+                        c,
+                        json!({ "cant_block_unless_others_block": { "filter": ids(with) } }),
+                    );
+                }
             }
-            Restriction::PlayerMustAttack { .. } => {
-                blame(s);
-                return Err("restriction: a player must attack with a creature".into());
-            }
-            Restriction::BlockIgnoringEvasion { blocker, .. } => {
-                unmodeled("blocks as though the attacker lacked evasion", blocker)?
+            Restriction::BlockIgnoringEvasion {
+                blocker,
+                attackers,
+                evasion,
+            } => {
+                let them: Vec<ObjectId> = creatures
+                    .iter()
+                    .copied()
+                    .filter(|a| g.matches(*a, attackers, &ctx))
+                    .collect();
+                // "can block [attackers] as though it had reach" (Dragon Hunter) for flying,
+                // "as though they didn't have [shadow / landwalk]" otherwise (CR 609.4).
+                let a = match evasion {
+                    KeywordKind::Flying => json!({ "can_block_as_though_had": {
+                        "ability": "reach", "attackers": ids(them) } }),
+                    k => {
+                        let Some(name) = evasion_name(*k) else {
+                            unmodeled("blocks as though the attacker lacked evasion", blocker)?;
+                            continue;
+                        };
+                        json!({ "can_block_as_though_lacking": {
+                            "ability": name, "attackers": ids(them) } })
+                    }
+                };
+                to(blocker).into_iter().for_each(|b| add(b, a.clone()));
             }
             Restriction::Custom(n) if custom_combat_static(n) => {
                 blame(s);
@@ -914,10 +1058,9 @@ fn restrictions(
             _ => {}
         }
     }
-    // What each creature of an attacking player can attack (CR 508.1b-c): the reference
-    // reads restrictions on what a creature attacks only from the targets themselves, so a
-    // creature the engine lets attack some but not all of them isn't expressible; one that
-    // can attack none of them can't attack.
+    // What each creature of an attacking player can attack (CR 508.1b-c), as the engine
+    // evaluated it: a creature that can attack none of the targets can't attack; one that
+    // can attack only some can't attack the others (`cant_attack_targets`).
     if g.combat.is_some() {
         let targets = crate::combat::attack_targets(g);
         let options: BTreeMap<ObjectId, Vec<Entity>> =
@@ -930,60 +1073,53 @@ fn restrictions(
             }
             match options.get(c) {
                 None => add(*c, json!("cant_attack")),
-                // A creature with defender the engine lets attack everything ("can attack
-                // players who attacked you ... as though it didn't have defender", the
-                // condition holding for each).
-                Some(ts) if ts.len() == targets.len() => {
+                Some(ts) => {
+                    // A creature with defender the engine lets attack ("can attack players
+                    // who attacked you ... as though it didn't have defender").
                     if o.has_keyword(KeywordKind::Defender) {
                         add(*c, json!("can_attack_as_though_no_defender"));
                     }
-                }
-                Some(_) => {
-                    if target_sources.is_empty() {
-                        blame_as([*c], " (the creature; no restriction source found)");
+                    if ts.len() < targets.len() {
+                        let only: Vec<J> = ts.iter().map(|t| target_set(*t)).collect();
+                        add(
+                            *c,
+                            json!({ "cant_attack_targets": { "not": { "any_of": only } } }),
+                        );
                     }
-                    blame(target_sources.iter().copied());
-                    return Err("can attack only some players or permanents".into());
                 }
             }
         }
-        // Requirements to attack a specific player or permanent: one the creature can only
-        // obey by attacking (it can attack nothing else) is "attacks each combat if able";
-        // one it can't obey asks nothing; any other isn't expressible.
-        for c in &creatures {
-            let goaders = g.goaders(*c);
-            // CR 701.15b-c: for each player who goaded it, it attacks each combat if able,
-            // and attacks a player other than that player if able.
-            let src = goad_sources.get(c).and_then(|v| v.first().copied());
-            for goader in goaders {
-                specific.push((*c, None, src));
-                let others: Vec<Entity> = targets
-                    .iter()
-                    .copied()
-                    .filter(|t| matches!(t, Entity::Player(p) if *p != goader))
-                    .collect();
-                // (The goaded creature stands for the goading effect.)
-                specific.push((*c, Some(others), src));
-            }
-        }
-        for (c, wanted, src) in std::mem::take(&mut specific) {
-            if !players.contains(&g.obj(c).controller) {
-                continue;
-            }
-            let Some(ts) = options.get(&c) else { continue };
-            let Some(wanted) = wanted else {
-                // Attacks if able, whatever it attacks.
-                add(c, json!("attacks_each_combat_if_able"));
-                continue;
-            };
-            if ts.iter().all(|t| wanted.contains(t)) {
-                add(c, json!("attacks_each_combat_if_able"));
-            } else if ts.iter().any(|t| wanted.contains(t)) {
-                match src {
-                    Some(s) => blame([s]),
-                    None => blame_as([c], " (goaded)"),
+        // Requirements (CR 508.1d): the engine's own list, each as the reference's.
+        for r in crate::combat::attack_requirements(g) {
+            use crate::combat::AttackRequirement as R;
+            match r {
+                R::Attacks(c) => add(c, json!("attacks_each_combat_if_able")),
+                R::AttacksPlayerOtherThan(c, ps) => add(
+                    c,
+                    json!({ "attacks_if_able": {
+                        "player_other_than": ps.iter().map(|p| pid(*p)).collect::<Vec<_>>() } }),
+                ),
+                R::AttacksPlayer(c, p) => {
+                    add(c, json!({ "attacks_if_able": { "player": pid(p) } }))
                 }
-                return Err("requirement to attack a specific player or permanent".into());
+                R::AttacksObject(c, o) => {
+                    add(c, json!({ "attacks_if_able": { "permanent": oid(o) } }))
+                }
+                R::AttacksIfAnyAttacks(c, others) => add(
+                    c,
+                    json!({ "attacks_if_another_attacks": ids(others.into_iter().filter(|x| *x != c)) }),
+                ),
+                R::AttacksWithAny { player, targets } => {
+                    let t = match targets {
+                        None => json!("any"),
+                        Some(v) => {
+                            json!({ "any_of": v.iter().map(|t| target_set(*t)).collect::<Vec<_>>() })
+                        }
+                    };
+                    effects.push(
+                        json!({ "player_must_attack": { "player": pid(player), "targets": t } }),
+                    );
+                }
             }
         }
     }
@@ -995,50 +1131,92 @@ fn restrictions(
                 if matches!(&s.effect, StaticEffect::Custom(n)
                     if n == crate::kw::assign_as_though_unblocked::ASSIGNS_UNBLOCKED))
         }) {
-            blame([*c]);
-            return Err("assigns combat damage as though unblocked (no choice)".into());
+            add(*c, json!("assigns_as_though_unblocked"));
         }
     }
     Ok(())
 }
 
-/// A cost in the reference's vocabulary: an amount of generic mana. `Err` for any other.
-fn generic(c: &Cost) -> Result<u32, String> {
-    if !c.parts.is_empty() {
-        return Err("a non-mana cost to attack or block".into());
-    }
-    let Some(m) = &c.mana else { return Ok(0) };
-    let mut n = 0;
-    for s in &m.symbols {
-        match s {
-            crate::mana::ManaSymbol::Generic(k) => n += *k,
-            _ => return Err("a cost to attack or block with colored or X mana".into()),
-        }
-    }
-    Ok(n)
-}
-
-/// Blames the sources of the costs to attack (or block) for a skip: those the reference
-/// can't express, or all of them.
-fn blame_costs(g: &Game, attack: bool, only_unexpressible: bool) {
-    for (s, _, r, _) in g.all_restrictions() {
-        let cost = match &r {
-            Restriction::AttackCost { cost, .. } if attack => cost,
-            Restriction::BlockCost { cost, .. } if !attack => cost,
-            _ => continue,
-        };
-        if !only_unexpressible || generic(cost).is_err() {
-            blame(s);
-        }
+/// The reference's `Targets` for one player or permanent.
+fn target_set(t: Entity) -> J {
+    match t {
+        Entity::Player(p) => json!({ "player": pid(p) }),
+        Entity::Object(o) => json!({ "permanent": oid(o) }),
     }
 }
 
-/// Costs to attack and block: the engine's cost for each creature (and target), decomposed
-/// into the reference's own costs (each creature's, whatever it attacks) and taxes (per
-/// defending player, covering their planeswalkers or not).
+/// The reference's name of an evasion ability a blocker may block as though the attacker
+/// lacked.
+fn evasion_name(k: KeywordKind) -> Option<&'static str> {
+    Some(match k {
+        KeywordKind::Flying => "flying",
+        KeywordKind::Shadow => "shadow",
+        KeywordKind::Landwalk => "landwalk",
+        KeywordKind::Horsemanship => "horsemanship",
+        KeywordKind::Fear => "fear",
+        KeywordKind::Intimidate => "intimidate",
+        KeywordKind::Skulk => "skulk",
+        _ => return None,
+    })
+}
+
+/// A cost in the reference's vocabulary (its `Cost`): generic, colored and Phyrexian mana
+/// and life as such; anything else (other mana symbols, sacrifices, taps, discards, ...) as
+/// an opaque `other` part named by its description. The harness doesn't check whether
+/// costs can be paid (the engine checks that apart), so what each cost is matters only as
+/// a cost the declaration does or doesn't pay (CR 508.1d, 509.1c).
+fn cost_json(c: &Cost) -> J {
+    let mut generic = 0u32;
+    let mut colored: Vec<&str> = Vec::new();
+    let mut phyrexian: Vec<&str> = Vec::new();
+    let mut life = 0i64;
+    let mut other: Vec<String> = Vec::new();
+    if let Some(m) = &c.mana {
+        for sym in &m.symbols {
+            use crate::mana::ManaSymbol as M;
+            match sym {
+                M::Generic(k) => generic += *k,
+                M::Colored(col) => colored.push(col.word()),
+                M::Phyrexian(col) => phyrexian.push(col.word()),
+                other_sym => other.push(format!("mana {other_sym:?}")),
+            }
+        }
+    }
+    for part in &c.parts {
+        match part {
+            CostPart::PayLife(Value::Const(n)) => life += *n as i64,
+            p => other.push(format!("{p:?}")),
+        }
+    }
+    let mut m = Map::new();
+    m.insert("generic".into(), json!(generic));
+    if !colored.is_empty() {
+        m.insert("colored".into(), json!(colored));
+    }
+    if !phyrexian.is_empty() {
+        m.insert("phyrexian".into(), json!(phyrexian));
+    }
+    if life > 0 {
+        m.insert("life".into(), json!(life));
+    }
+    if !other.is_empty() {
+        m.insert("other".into(), json!(other));
+    }
+    J::Object(m)
+}
+
+/// Costs to attack and block (CR 508.1h, 509.1d), each restriction's cost a cost of its
+/// own, as the reference's `attack_cost` and `block_cost` effects naming exactly the
+/// creatures (and targets, attackers) the engine has pay it: for attacks, the engine's
+/// costs for each creature and target (`combat::attack_costs`, a restriction's cost
+/// counted for that creature); for blocks, each "can't block unless ... pays" for the
+/// blockers it applies to, and each cost keyed to the attackers blocked ("can't block
+/// creatures with power 3 or greater unless you pay {1}") — on the blocker itself as its
+/// own `block_cost_against` ability when it's the blocker's own, otherwise once per
+/// blocker that blocks one of those attackers, as the engine has it.
 fn costs(
     g: &Game,
-    ap: PlayerId,
+    _ap: PlayerId,
     order: &[ObjectId],
     perms: &mut BTreeMap<u32, Map<String, J>>,
     effects: &mut Vec<J>,
@@ -1050,122 +1228,110 @@ fn costs(
             }
         }
     };
-    // Blocks.
-    for c in order.iter().filter(|c| g.obj(**c).is_creature()) {
-        if let Some(cost) = crate::combat::required_block_cost(g, *c) {
-            let n = generic(&cost).inspect_err(|_| blame_costs(g, false, true))?;
-            add(*c, json!({ "block_cost": n }));
+    let creatures: Vec<ObjectId> = order
+        .iter()
+        .copied()
+        .filter(|c| g.obj(*c).is_creature())
+        .collect();
+    let attacking: Vec<ObjectId> = g.attackers();
+    // Blocks: each restriction, its cost (evaluated for each blocker) and the blockers.
+    let mut block_groups: BTreeMap<(usize, String), (J, Vec<ObjectId>, Option<Vec<ObjectId>>)> =
+        BTreeMap::new();
+    for (i, (s, ctl, r, locked)) in g.all_restrictions().into_iter().enumerate() {
+        let (blockers, keyed, cost) = match &r {
+            Restriction::BlockCost { blockers, cost } => (blockers, None, cost),
+            Restriction::BlockCostAgainst {
+                blockers,
+                attackers,
+                cost,
+            } => (blockers, Some(attackers), cost),
+            _ => continue,
+        };
+        for b in &creatures {
+            let mut ctx = Ctx::new(s, ctl);
+            ctx.set_var(vars::AFFECTED, vec![Entity::Object(*b)]);
+            if !g.restriction_applies(*b, blockers, &ctx, &locked) {
+                continue;
+            }
+            let c = crate::kw::cumulative_upkeep::expand_repeated(g, cost, &ctx);
+            let (c, _) = crate::defined_x_costs::fold(g, &c, &ctx);
+            let cj = cost_json(&c);
+            let against: Option<Vec<ObjectId>> = keyed.map(|af| {
+                attacking
+                    .iter()
+                    .copied()
+                    .filter(|a| g.matches(*a, af, &ctx))
+                    .collect()
+            });
+            // The blocker's own "can't block [attackers] unless you pay" (Hipparion).
+            if let (Some(a), Some(src)) = (&against, s) {
+                if src == *b {
+                    add(
+                        *b,
+                        json!({ "block_cost_against": {
+                        "attackers": ids(a.iter().copied()), "cost": cj } }),
+                    );
+                    continue;
+                }
+            }
+            let key = (i, format!("{cj}|{against:?}"));
+            block_groups
+                .entry(key)
+                .or_insert_with(|| (cj, Vec::new(), against.clone()))
+                .1
+                .push(*b);
         }
+    }
+    for (_, (cj, bs, against)) in block_groups {
+        let mut e = json!({ "amount": cj, "blockers": ids(bs) });
+        if let Some(a) = against {
+            e["attackers"] = ids(a);
+        }
+        effects.push(json!({ "block_cost": e }));
     }
     // Attacks: only during a combat with targets known.
     if g.combat.is_none() {
         return Ok(());
     }
-    let attackers: Vec<ObjectId> = order
-        .iter()
-        .copied()
-        .filter(|c| {
-            let o = g.obj(*c);
-            o.is_creature() && crate::combat::attacking_players(g).contains(&o.controller)
-        })
-        .collect();
+    let players = crate::combat::attacking_players(g);
     let targets = crate::combat::attack_targets(g);
-    // cost[c][t]
-    let mut matrix: Vec<(ObjectId, Vec<(Entity, Option<u32>)>)> = Vec::new();
-    let mut any = false;
-    for c in &attackers {
-        let mut row = Vec::new();
+    // (restriction, cost) -> creature -> targets it covers.
+    let mut by_cost: BTreeMap<(usize, String), (J, BTreeMap<ObjectId, Vec<Entity>>)> =
+        BTreeMap::new();
+    for c in creatures
+        .iter()
+        .filter(|c| players.contains(&g.obj(**c).controller))
+    {
         for t in &targets {
-            let x = match crate::combat::required_attack_cost(g, *c, *t) {
-                Some(cost) => {
-                    any = true;
-                    Some(generic(&cost).inspect_err(|_| blame_costs(g, true, true))?)
-                }
-                None => None,
-            };
-            row.push((*t, x));
-        }
-        matrix.push((*c, row));
-    }
-    if !any {
-        return Ok(());
-    }
-    let _ = ap;
-    let kind = |t: Entity| -> (Option<PlayerId>, bool, bool) {
-        match t {
-            Entity::Player(p) => (Some(p), false, false),
-            Entity::Object(o) => {
-                let ob = g.obj(o);
-                if ob.is(CardType::Battle) {
-                    (crate::battle::protector(g, o), false, true)
-                } else {
-                    (Some(ob.controller), true, false)
-                }
-            }
-        }
-    };
-    // Each creature's own cost: the least it pays to attack anything.
-    let mut own: BTreeMap<ObjectId, u32> = BTreeMap::new();
-    let mut tax_player: BTreeMap<PlayerId, Option<u32>> = BTreeMap::new();
-    let mut tax_pw: BTreeMap<PlayerId, Option<u32>> = BTreeMap::new();
-    for (c, row) in &matrix {
-        let all_costed = row.iter().all(|(_, x)| x.is_some());
-        let base = if all_costed {
-            row.iter().filter_map(|(_, x)| *x).min().unwrap_or(0)
-        } else {
-            0
-        };
-        if all_costed {
-            own.insert(*c, base);
-        }
-        for (t, x) in row {
-            let residual = match x {
-                None => None,
-                Some(v) if all_costed => (*v > base).then_some(*v - base),
-                Some(v) => Some(*v),
-            };
-            let (p, pw, battle) = kind(*t);
-            let Some(p) = p else { continue };
-            if battle {
-                if residual.is_some() {
-                    blame_costs(g, true, false);
-                    return Err("a tax to attack a battle".into());
-                }
-                continue;
-            }
-            let slot = if pw {
-                tax_pw.entry(p).or_insert(residual)
-            } else {
-                tax_player.entry(p).or_insert(residual)
-            };
-            if *slot != residual {
-                blame_costs(g, true, false);
-                return Err("costs to attack that differ by creature and target".into());
+            for (i, cost, _) in crate::combat::attack_costs(g, *c, *t) {
+                let cj = cost_json(&cost);
+                by_cost
+                    .entry((i, cj.to_string()))
+                    .or_insert_with(|| (cj, BTreeMap::new()))
+                    .1
+                    .entry(*c)
+                    .or_default()
+                    .push(*t);
             }
         }
     }
-    for (c, n) in own {
-        add(c, json!({ "attack_cost": n }));
-    }
-    let players: BTreeSet<PlayerId> = tax_player.keys().chain(tax_pw.keys()).copied().collect();
-    for p in players {
-        let a = tax_player.get(&p).copied().flatten();
-        let b = tax_pw.get(&p).copied().flatten();
-        match (a, b) {
-            (None, None) => {}
-            (Some(x), None) if !tax_pw.contains_key(&p) => {
-                effects.push(json!({ "attack_cost": { "player": pid(p), "amount": x } }))
-            }
-            (Some(x), None) => {
-                effects.push(json!({ "attack_cost": { "player": pid(p), "amount": x } }))
-            }
-            (Some(x), Some(y)) if x == y => effects.push(
-                json!({ "attack_cost": { "player": pid(p), "planeswalkers": true, "amount": x } }),
-            ),
-            _ => {
-                blame_costs(g, true, false);
-                return Err("a tax to attack planeswalkers that differs from the player's".into());
-            }
+    for (_, (cj, per)) in by_cost {
+        // The creatures with the same targets covered share one effect.
+        let mut groups: BTreeMap<String, (Vec<J>, Vec<ObjectId>)> = BTreeMap::new();
+        for (c, ts) in per {
+            let key: Vec<J> = ts.iter().map(|t| target_set(*t)).collect();
+            groups
+                .entry(json!(key).to_string())
+                .or_insert_with(|| (key, Vec::new()))
+                .1
+                .push(c);
+        }
+        for (_, (ts, cs)) in groups {
+            effects.push(json!({ "attack_cost": {
+                "targets": { "any_of": ts },
+                "creatures": ids(cs),
+                "amount": cj,
+            } }));
         }
     }
     Ok(())
@@ -1516,6 +1682,8 @@ pub(crate) fn damage_begins(g: &Game, first_strike_step: bool, deals: &[ObjectId
     with_rec(|r| {
         r.offers.clear();
         r.context = None;
+        r.damage_effects = None;
+        r.dealt = None;
         r.pending_damage = Some(rec);
     });
 }
@@ -1633,8 +1801,153 @@ fn results(g: &Game) -> J {
     })
 }
 
-/// Whether a replacement or prevention effect could change the damage of `assigned` or
-/// its results (CR 120.3, 614, 615): a damage event, and the results that damage can have
+/// The prevention and replacement effects that apply to the combat damage `assigned` (CR
+/// 615, 614.1a, 702.16e), as the reference's effects (`effects` to add to the state, and
+/// each player's `protection` as the sources it prevents damage from), when every effect
+/// that could apply is one the reference models: protection, "prevent all [combat] damage
+/// [by ...] [to ...]", "prevent N of that damage", a prevention shield ("prevent the next N
+/// damage that would be dealt to ..."), "deals double/triple that damage", "deals that
+/// much damage plus N", and "damage can't be prevented"; a prevention effect with an
+/// additional instruction (CR 615.5) as its prevention, with `followup` set (the
+/// instruction may change results). `None` when no effect applies;
+/// `Err` names the first one it doesn't model. Each effect is written for the sources and
+/// recipients of this step it applies to, which must be all the pairs of those sources and
+/// recipients (the reference's effects apply to sources × recipients).
+fn damage_effects(g: &Game, assigned: &[&(ObjectId, Entity, u32)]) -> Option<Result<J, String>> {
+    use crate::replacement::ReplEvent;
+    // key -> (effect kind as JSON without sources/to, pairs)
+    let mut groups: BTreeMap<String, (J, BTreeSet<(ObjectId, Entity)>)> = BTreeMap::new();
+    let mut player_protection: BTreeMap<PlayerId, BTreeSet<ObjectId>> = BTreeMap::new();
+    let mut any = false;
+    // A prevention effect with an additional instruction (CR 615.5): its prevention is
+    // modeled; the instruction may change results.
+    let mut followup = false;
+    for (s, t, n) in assigned.iter().copied() {
+        let effs = g.damage_effects_for(&ReplEvent::Damage {
+            source: *s,
+            target: *t,
+            amount: *n,
+            combat: true,
+        });
+        for e in effs {
+            any = true;
+            if e.keyword_prevention {
+                match t {
+                    Entity::Player(p) => {
+                        player_protection.entry(*p).or_default().insert(*s);
+                    }
+                    // Exported with the permanent (`protection` of the sources' ids), which
+                    // names only permanents on the battlefield.
+                    Entity::Object(_) => {
+                        if !g.is_live(*s) || g.obj(*s).zone != Zone::Battlefield {
+                            return Some(Err("protection from a source that left".into()));
+                        }
+                    }
+                }
+                continue;
+            }
+            if e.def.optional {
+                return Some(Err("an optional replacement effect".into()));
+            }
+            if !matches!(e.def.event, ReplacementEvent::Damage { .. }) {
+                return Some(Err("a conditional damage replacement effect".into()));
+            }
+            if e.uses.is_some() && e.remaining.is_none() {
+                return Some(Err("\"the next time\" damage would be dealt".into()));
+            }
+            let kind = match (&e.def.action, e.remaining) {
+                (ReplacementAction::Prevent, _) => json!({ "prevent_damage": {} }),
+                (ReplacementAction::PreventAmount(_), Some(r)) => {
+                    json!({ "prevention_shield": { "amount": r } })
+                }
+                (ReplacementAction::PreventAmount(Value::Const(k)), None) if *k > 0 => {
+                    json!({ "prevent_some_damage": { "amount": k } })
+                }
+                (ReplacementAction::PreventAndThen(None, _), None) => {
+                    followup = true;
+                    json!({ "prevent_damage": {} })
+                }
+                (ReplacementAction::PreventAndThen(Some(Value::Const(k)), _), None) if *k > 0 => {
+                    followup = true;
+                    json!({ "prevent_some_damage": { "amount": k } })
+                }
+                (ReplacementAction::Multiply(k), _) if *k >= 2 => {
+                    json!({ "multiply_damage": { "factor": k } })
+                }
+                (ReplacementAction::Add(Value::Const(k)), _) if *k > 0 => {
+                    json!({ "add_damage": { "amount": k } })
+                }
+                (a, _) => {
+                    let name = format!("{a:?}");
+                    let name = name.split(['(', ' ', '{']).next().unwrap_or("").to_string();
+                    return Some(Err(format!("a damage replacement effect: {name}")));
+                }
+            };
+            groups
+                .entry(e.key.clone())
+                .or_insert_with(|| (kind, BTreeSet::new()))
+                .1
+                .insert((*s, *t));
+        }
+    }
+    let unpreventable: BTreeSet<ObjectId> = assigned
+        .iter()
+        .map(|(s, _, _)| *s)
+        .filter(|s| crate::prevention::damage_event_cant_be_prevented(g, *s, true))
+        .collect();
+    if assigned
+        .iter()
+        .any(|(s, t, _)| crate::prevention::damage_cant_be_prevented_or_redirected(g, *s, *t))
+    {
+        return Some(Err("damage to a recipient can't be prevented".into()));
+    }
+    if !any && unpreventable.is_empty() {
+        return None;
+    }
+    let mut effects: Vec<J> = Vec::new();
+    for (_, (kind, pairs)) in groups {
+        let sources: BTreeSet<ObjectId> = pairs.iter().map(|(s, _)| *s).collect();
+        let tos: BTreeSet<Entity> = pairs.iter().map(|(_, t)| *t).collect();
+        // The reference's effect applies to every pair of its sources and recipients.
+        if assigned
+            .iter()
+            .any(|(s, t, _)| sources.contains(s) && tos.contains(t) && !pairs.contains(&(*s, *t)))
+        {
+            return Some(Err(
+                "a damage effect that applies to some of a source's recipients only".into(),
+            ));
+        }
+        let to = json!({ "any_of": tos.iter().map(|t| target_set(*t)).collect::<Vec<_>>() });
+        let (name, mut body) = match kind {
+            J::Object(m) => m.into_iter().next().unwrap_or_default(),
+            _ => continue,
+        };
+        if name == "prevention_shield" {
+            // A shield is on one player or permanent.
+            if tos.len() != 1 {
+                return Some(Err("a prevention shield on several recipients".into()));
+            }
+            body["to"] = target(*tos.iter().next().unwrap());
+        } else {
+            body["sources"] = ids(sources.iter().copied());
+            body["to"] = to;
+        }
+        effects.push(json!({ name: body }));
+    }
+    if !unpreventable.is_empty() {
+        effects.push(json!({ "damage_cant_be_prevented": { "sources": ids(unpreventable) } }));
+    }
+    let protection: Map<String, J> = player_protection
+        .into_iter()
+        .map(|(p, srcs)| (pid(p).to_string(), json!([ids(srcs)])))
+        .collect();
+    Some(Ok(
+        json!({ "effects": effects, "player_protection": protection, "followup": followup }),
+    ))
+}
+
+/// Whether a replacement or prevention effect could change the results of `assigned`
+/// (CR 120.3, 614, 615): the results that damage can have
 /// here: the life loss of a player dealt damage, poison counters from a source with infect
 /// or toxic, -1/-1 counters from one with infect or wither, and the life a source with
 /// lifelink gains. The harness then doesn't compare results. Effects on results that can't
@@ -1647,6 +1960,9 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
     }
     let assigned: Vec<&(ObjectId, Entity, u32)> =
         assigned.iter().filter(|(_, _, n)| *n > 0).collect();
+    // The effects on the damage itself, for the harness (`damage_done`).
+    let effects = damage_effects(g, &assigned);
+    with_rec(|r| r.damage_effects = effects);
     // Rules that change results without being replacement effects: Deification's loyalty
     // floor, "damage is dealt as though its source had infect", counters that can't be
     // removed.
@@ -1699,13 +2015,9 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
             by: Some(g.obj(source).controller),
             origin: crate::events::CounterOrigin::Damage,
         };
+    // (Effects on the damage itself: `damage_effects`.)
     assigned.iter().any(|(s, t, n)| {
-        let mut evs = vec![ReplEvent::Damage {
-            source: *s,
-            target: *t,
-            amount: *n,
-            combat: true,
-        }];
+        let mut evs: Vec<ReplEvent> = Vec::new();
         match t {
             Entity::Player(p) => {
                 evs.push(ReplEvent::LoseLife {
@@ -1731,6 +2043,20 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
         }
         evs.iter().any(|e| g.has_replacement_for(e))
     })
+}
+
+/// The combat damage a batch dealt (`Game::deal_damage_batch`, CR 510.2), after
+/// prevention and replacement: what the damage record compares (the game's event list
+/// isn't reliable for it, as effects performed during the batch may flush it).
+pub(crate) fn combat_damage_dealt(dealt: &[(ObjectId, Entity, u32)]) {
+    if !recording() {
+        return;
+    }
+    let v: Vec<J> = dealt
+        .iter()
+        .map(|(s, t, n)| json!([oid(*s), target(*t), n]))
+        .collect();
+    with_rec(|r| r.dealt.get_or_insert_with(Vec::new).extend(v));
 }
 
 /// The damage of a combat damage step is assigned (`assigned`, CR 510.1) and dealt:
@@ -1776,16 +2102,26 @@ pub(crate) fn damage_done(
         let Some(mut rec) = r.pending_damage.take() else {
             return;
         };
+        let batch_dealt = r.dealt.take();
         if rec.get("skip").is_none() {
             rec["assigned"] = J::Array(assigned);
             rec["assignment_modified"] = json!(modified);
             rec["offers"] = J::Array(std::mem::take(&mut r.offers));
-            if events_known {
+            if let Some(d) = batch_dealt {
+                rec["dealt"] = J::Array(d);
+            } else if events_known {
                 rec["dealt"] = J::Array(dealt);
+            }
+            if events_known {
                 rec["life_gained"] = J::Array(gained);
             }
             rec["prevented"] = json!(prevented);
             rec["replaceable"] = json!(replaceable);
+            match r.damage_effects.take() {
+                Some(Ok(e)) => rec["damage_effects"] = e,
+                Some(Err(why)) => rec["damage_effects_unmodeled"] = json!(why),
+                None => {}
+            }
             rec["after"] = after;
         }
         r.records.push(rec);

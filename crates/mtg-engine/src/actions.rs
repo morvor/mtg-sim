@@ -2237,6 +2237,9 @@ impl Game {
         }
         self.zones.damage_batch_as_infect = outer_as_infect;
         self.damage_event_gains = outer_gains;
+        if combat {
+            crate::combat_export::combat_damage_dealt(&dealt);
+        }
         self.put_batched_damage_counters(damage_counters.unwrap_or_default());
         crate::excess_damage::record_excess(self, &excess_before, &dealt, combat);
         // CR 702.164c: toxic's poison counters, one event for each player and controller.

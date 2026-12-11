@@ -3,17 +3,11 @@
 //! disagreement of another shape on the same board still counts as unexplained.
 
 use super::Mismatch;
-use mtg_combat_ref::{
-    check_attackers, check_blockers, Ability, AttackDeclaration, BlockDeclaration, Combat, Effect,
-    ObjectId, State, Target,
-};
+use mtg_combat_ref::{Ability, Combat, ObjectId, State, Target};
 use serde_json::Value as J;
 
 /// The register id (or harness limitation) explaining the disagreement, if any.
 pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
-    if zero_tax(rec, state, m) {
-        return Some("combat-tax-of-zero-is-a-cost");
-    }
     if banding_trample(rec, state, m) {
         return Some("banding-assigner-may-trample-over");
     }
@@ -88,99 +82,6 @@ fn banded_damage_for_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
         deathtouch || total >= (b.toughness - b.damage).max(0)
     };
     to_blocker.iter().any(|(s, _)| *s != src && banded(*s)) && lethal(true) && !lethal(false)
-}
-
-/// `combat-tax-of-zero-is-a-cost` (decided): a tax that comes to {0} is still a cost, so a
-/// requirement doesn't oblige the creature to attack or block; the reference leaves costs
-/// of zero out (its attack/block cost parts "of zero are left out"). Shape: the engine
-/// accepts a declaration the reference rejects only for not maximizing requirements, and
-/// the reference accepts it once the reading is applied to the state: each creature the
-/// declaration doesn't use whose own cost to attack (or block) is {0} can't attack (or
-/// block), and no creature can attack a player whose tax of {0} the declaration doesn't
-/// pay. Any other difference (a requirement the declaration breaks that no zero cost
-/// excuses, a creature that could obey for free elsewhere) stays unexplained.
-fn zero_tax(rec: &J, state: &State, m: &Mismatch) -> bool {
-    let attack = matches!(
-        m.field.as_str(),
-        "declared attack" | "random attack legality"
-    );
-    let block = matches!(m.field.as_str(), "declared block" | "random block legality");
-    if !(attack || block) || m.engine.as_bool() == Some(false) || m.reference == J::Bool(true) {
-        return false;
-    }
-    let Some(v) = violations(&m.detail) else {
-        return false;
-    };
-    let only_maximize = v.iter().all(|x| {
-        matches!(
-            x["violation"].as_str(),
-            Some("attack_requirements_not_maximized") | Some("block_requirements_not_maximized")
-        )
-    });
-    let Some(declared) = declaration(&m.detail) else {
-        return false;
-    };
-    if v.is_empty() || !only_maximize {
-        return false;
-    }
-    let mut s = state.clone();
-    let mut changed = false;
-    if attack {
-        let Ok(mut decl) = serde_json::from_value::<AttackDeclaration>(declared) else {
-            return false;
-        };
-        decl.max_payable = None;
-        let used: Vec<ObjectId> = decl.attackers.iter().map(|a| a.creature).collect();
-        for p in s.permanents.iter_mut() {
-            if !used.contains(&p.id) && p.abilities.contains(&Ability::AttackCost(0)) {
-                p.abilities.push(Ability::CantAttack);
-                changed = true;
-            }
-        }
-        for e in &state.effects {
-            // A tax of zero on attacking a player (not their planeswalkers, which the
-            // reference's "no more than N can attack [player]" doesn't cover).
-            if let Effect::AttackCost {
-                player,
-                planeswalkers: false,
-                amount: 0,
-            } = e
-            {
-                if decl
-                    .attackers
-                    .iter()
-                    .all(|a| a.target != Target::Player(*player))
-                {
-                    s.effects.push(Effect::MaxAttackersAgainst {
-                        player: *player,
-                        max: 0,
-                    });
-                    changed = true;
-                }
-            }
-        }
-        changed && check_attackers(&s, &decl).is_ok_and(|c| c.legal)
-    } else {
-        let Ok(mut decl) = serde_json::from_value::<BlockDeclaration>(declared) else {
-            return false;
-        };
-        let Ok(combat) = serde_json::from_value::<Combat>(rec["combat"].clone()) else {
-            return false;
-        };
-        decl.max_payable = None;
-        let used: Vec<ObjectId> = decl.blockers.iter().map(|b| b.creature).collect();
-        let tax = state
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::BlockCost { amount: 0 }));
-        for p in s.permanents.iter_mut() {
-            if !used.contains(&p.id) && (tax || p.abilities.contains(&Ability::BlockCost(0))) {
-                p.abilities.push(Ability::CantBlock);
-                changed = true;
-            }
-        }
-        changed && check_blockers(&s, &combat, &decl).is_ok_and(|c| c.legal)
-    }
 }
 
 /// `banding-assigner-may-trample-over` (provisional): when banding makes the defending
@@ -323,21 +224,6 @@ fn trample_lethal_first(rec: &J, state: &State, combat: &Combat, src: ObjectId) 
     lethal && planeswalker
 }
 
-/// The reference's violations in a mismatch's detail ("... violations [...] (obeyed ...").
-fn violations(detail: &str) -> Option<Vec<J>> {
-    let i = detail.find(" violations ")?;
-    let rest = &detail[i + " violations ".len()..];
-    let j = rest.rfind(" (obeyed")?;
-    serde_json::from_str(&rest[..j]).ok()
-}
-
-/// The declaration in a mismatch's detail ("declaration {...} violations ...").
-fn declaration(detail: &str) -> Option<J> {
-    let rest = detail.strip_prefix("declaration ")?;
-    let j = rest.find(" violations ")?;
-    serde_json::from_str(&rest[..j]).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -372,29 +258,27 @@ mod tests {
     }
 
     /// A creature that must attack, with a cost of zero to attack: the engine lets it stay
-    /// home (`combat-tax-of-zero-is-a-cost`), the reference counts it as free. Explained.
+    /// home (`combat-tax-of-zero-is-a-cost`, decided), and since nversion-combat-3 the
+    /// reference agrees (its reading 26): no disagreement left to explain.
     #[test]
-    fn a_creatures_own_zero_cost_explains_not_attacking() {
+    fn a_creatures_own_zero_cost_excuses_not_attacking() {
         let rec = attack_record(
             json!([{"id": 10, "controller": 1, "types": ["creature"],
                     "abilities": ["attacks_each_combat_if_able", {"attack_cost": 0}]}]),
             json!([]),
         );
-        assert_eq!(outcome(rec), (vec![], vec!["combat-tax-of-zero-is-a-cost"]));
+        assert_eq!(outcome(rec), (vec![], vec![]));
     }
 
-    /// A tax of zero on attacking the player, with a planeswalker the creature could attack
-    /// for free: no zero cost excuses staying home, so the difference isn't explained.
+    /// A tax of zero on attacking the player: staying home is legal (both agree), but with a
+    /// planeswalker the creature could attack for free, staying home isn't.
     #[test]
     fn a_zero_tax_on_a_player_doesnt_excuse_a_free_attack_elsewhere() {
         let creature = json!({"id": 10, "controller": 1, "types": ["creature"],
                               "abilities": ["attacks_each_combat_if_able"]});
         let tax = json!([{"attack_cost": {"player": 2, "amount": 0}}]);
         let alone = attack_record(json!([creature.clone()]), tax.clone());
-        assert_eq!(
-            outcome(alone),
-            (vec![], vec!["combat-tax-of-zero-is-a-cost"])
-        );
+        assert_eq!(outcome(alone), (vec![], vec![]));
         let with_pw = attack_record(
             json!([creature, {"id": 40, "controller": 2, "types": ["planeswalker"], "loyalty": 3}]),
             tax,
@@ -407,9 +291,10 @@ mod tests {
 
     /// A blocker whose real cost to block is paid blocks another attacker than the Lure
     /// creature it could block for that cost (the engine's behavior before
-    /// `block-requirements-once-a-cost-is-paid`): no zero cost explains it.
+    /// `block-requirements-once-a-cost-is-paid`): a disagreement, which no zero cost of
+    /// another creature excuses.
     #[test]
-    fn a_paid_block_ignoring_lure_isnt_explained_by_a_zero_tax() {
+    fn a_paid_block_ignoring_lure_is_a_disagreement() {
         let rec = json!({
             "kind": "block",
             "state": {
