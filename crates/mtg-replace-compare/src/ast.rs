@@ -32,7 +32,7 @@ pub struct Cx {
 
 /// Where the effect comes from.
 #[derive(Clone, Copy, Debug)]
-pub enum From {
+pub enum From<'a> {
     /// A static ability of a permanent (or of a permanent as it enters, for its own
     /// "this permanent ..." abilities).
     Static,
@@ -40,6 +40,10 @@ pub enum From {
     Instance {
         uses: Option<u32>,
         remaining: Option<u32>,
+        /// The objects the effect was locked to as it was created ("regenerate target
+        /// creature": the event's object, or the damage's or counters' recipient, must be
+        /// one of them).
+        locked: Option<&'a [u32]>,
     },
 }
 
@@ -477,11 +481,16 @@ fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
 
 /// A destination the reference can say: a zone (its position in a library, face up).
 fn simple(d: &Destination) -> bool {
-    d.zone != ZoneKind::Battlefield && !d.face_down
+    d.zone != ZoneKind::Battlefield
+        && !d.face_down
+        && d.with_counters.is_empty()
+        && !d.noted_counters
+        && d.attached_to.is_none()
+        && d.with_mods.is_empty()
 }
 
 /// What the effect does to an event of `pat`.
-pub fn action(a: &ReplacementAction, pat: &Pattern, from: From) -> Option<(Action, Option<u32>)> {
+pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(Action, Option<u32>)> {
     let damage = matches!(pat, Pattern::Damage { .. });
     let counting = matches!(
         pat,
@@ -502,7 +511,10 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From) -> Option<(Actio
             optional,
             tapped: false,
         } => Action::EnterAsCopy {
-            of: filter(f, &Cx { src: 0, attached: None }, false)?,
+            // (The reference's candidates are permanents: not "a creature card in a
+            // graveyard", Body Double.)
+            of: filter(f, &Cx { src: 0, attached: None }, false)
+                .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield))?,
             optional: *optional,
             add_types: vec![],
         },
@@ -573,13 +585,21 @@ pub fn effect(
     controller: u32,
     timestamp: u64,
     cx: &Cx,
-    from: From,
+    from: From<'_>,
 ) -> Option<Effect> {
     // A self-replacement effect of a resolving spell (CR 614.15) is the spell's.
     if def.self_replacement {
         return None;
     }
-    let (pattern, self_only) = pattern(&def.event, cx)?;
+    let (mut pattern, self_only) = pattern(&def.event, cx)?;
+    if let From::Instance {
+        locked: Some(ids), ..
+    } = from
+    {
+        // (One object: the reference's filter names one.)
+        let [id] = ids else { return None };
+        lock(&mut pattern, *id)?;
+    }
     let (action, shield) = action(&def.action, &pattern, from)?;
     // "You may": only where the reference's action has the choice.
     if def.optional && !matches!(action, Action::EnterAsCopy { .. }) {
@@ -600,6 +620,77 @@ pub fn effect(
         }
     }
     Some(e)
+}
+
+/// The reference's effect for the parts one printed ability was compiled into ("~ enters
+/// tapped with three stun counters on it": one replacement effect, CR 614.1c, which our
+/// pipeline offers as one option): one effect doing all of them (`Action::All`), when
+/// they watch the same events and each modifies the event.
+pub fn effect_of_parts(
+    defs: &[ReplacementDef],
+    id: EffectId,
+    controller: u32,
+    timestamp: u64,
+    cx: &Cx,
+    from: From<'_>,
+) -> Option<Effect> {
+    let mut parts = defs
+        .iter()
+        .map(|d| effect(d, id, controller, timestamp, cx, from))
+        .collect::<Option<Vec<Effect>>>()?;
+    if parts.len() == 1 {
+        return parts.pop();
+    }
+    let first = parts[0].clone();
+    let modifies = |a: &Action| {
+        matches!(
+            a,
+            Action::EnterTapped { .. }
+                | Action::EnterWithCounters { .. }
+                | Action::EnterUnderYourControl
+                | Action::EnterBackFaceUp
+                | Action::ChangeDestination { .. }
+        )
+    };
+    if parts
+        .iter()
+        .any(|p| p.pattern != first.pattern || p.origin != first.origin || !modifies(&p.action))
+    {
+        return None;
+    }
+    let mut e = first;
+    e.action = Action::All {
+        actions: parts.into_iter().map(|p| p.action).collect(),
+    };
+    Some(e)
+}
+
+/// Restricts a pattern's object (the object moving, the damage's or counters' recipient)
+/// to `id`.
+fn lock(p: &mut Pattern, id: u32) -> Option<()> {
+    let set = |f: &mut ObjFilter| match f.is {
+        Some(x) if x != id => None,
+        _ => {
+            f.is = Some(id);
+            Some(())
+        }
+    };
+    match p {
+        Pattern::ZoneChange { object, .. } => set(object),
+        Pattern::Damage { recipient, .. } | Pattern::PutCounters { on: recipient, .. } => {
+            match recipient.object.as_mut() {
+                Some(o) => set(o),
+                None => Some(()),
+            }
+        }
+        Pattern::AnyOf { patterns } => {
+            for q in patterns {
+                lock(q, id)?;
+            }
+            Some(())
+        }
+        _ => Some(()),
+    }
 }
 
 /// The definition of a logged ability or effect.

@@ -1510,6 +1510,19 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Plan(vec![step])
             }
+            Action::All { actions } => {
+                for a in actions {
+                    let part = Effect {
+                        action: a.clone(),
+                        ..eff.clone()
+                    };
+                    match self.apply(&part, cx, p, rest, prevented) {
+                        Applied::Continue => {}
+                        other => return other,
+                    }
+                }
+                Applied::Continue
+            }
             Action::Skip => Applied::Gone,
             Action::SkipThen { then } => {
                 let events = then

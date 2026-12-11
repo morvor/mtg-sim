@@ -449,6 +449,13 @@ pub enum Action {
     },
     /// CR 614.8, 701.19.
     Regenerate,
+    /// One effect that modifies the event in several ways ("This creature enters tapped
+    /// with three stun counters on it": one replacement effect, CR 614.1c, chosen once
+    /// among the others, 616.1). Each action modifies the event in turn; only actions that
+    /// modify the event (not ones that replace it with other events) belong here.
+    All {
+        actions: Vec<Action>,
+    },
     /// CR 614.10.
     Skip,
     /// "Skip X, then do Y" (CR 614.10b): Y happens as the first thing in the next
@@ -556,7 +563,11 @@ impl Effect {
         if matches!(self.origin, Origin::SelfReplacement { .. }) {
             return Tier::SelfReplacement;
         }
-        match self.action {
+        let action = match &self.action {
+            Action::All { actions } => actions.first().unwrap_or(&self.action),
+            a => a,
+        };
+        match action {
             Action::EnterUnderYourControl => Tier::ControlOnEnter,
             Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
             Action::EnterBackFaceUp => Tier::BackFaceOnEnter,

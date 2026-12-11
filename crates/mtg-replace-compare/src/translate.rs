@@ -684,6 +684,40 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         }
         steps.push(ev);
     }
+    // Destructions: the zone changes they became are performed with others at the same
+    // time (a state-based action check's other moves, CR 704.3): those join the step.
+    let destroyed: Vec<u32> = g
+        .primary
+        .iter()
+        .filter_map(|r| match r.event {
+            EvSnap::Destroy { obj, .. } => Some(obj),
+            _ => None,
+        })
+        .collect();
+    if !destroyed.is_empty() {
+        // (The batch of the destroyed permanents' zone changes, or, when none is left to
+        // move, the first one from the battlefield that follows.)
+        let from_bf = |r: &&&Record| matches!(&r.event, EvSnap::Move { from, .. } if from == "battlefield");
+        let batch = g
+            .later
+            .iter()
+            .filter(|r| !r.pre)
+            .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
+            .or_else(|| g.later.iter().filter(|r| !r.pre).find(from_bf))
+            .and_then(|r| r.batch);
+        for r in g.later.iter().filter(|r| batch.is_some() && r.batch == batch) {
+            if let EvSnap::Move { obj, .. } = &r.event {
+                if !destroyed.contains(obj) {
+                    for o in &r.state.objects {
+                        if !objects.iter().any(|x| x.id == o.id) {
+                            objects.push(object(o));
+                        }
+                    }
+                    steps.push(event(&r.event, r)?);
+                }
+            }
+        }
+    }
     let mut next: r::EffectId = 0;
     let mut effects: Vec<Effect> = Vec::new();
     let mut restrictions: Vec<r::Restriction> = Vec::new();
@@ -694,7 +728,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                    name: &str,
                    effects: &mut Vec<Effect>,
                    restrictions: &mut Vec<r::Restriction>| {
-        if !list.is_empty() && !cards.iter().any(|c| c == name) {
+        if !list.is_empty() && !name.is_empty() && !cards.iter().any(|c| c == name) {
             cards.push(name.to_string());
         }
         for ce in list {
@@ -708,6 +742,12 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                     });
                     effects.push(e);
                 }
+                Kind::Alias(id) => keymap.push(KeyMap {
+                    key: key.clone(),
+                    name: name.to_string(),
+                    hint: ce.hint.to_string(),
+                    effect: id,
+                }),
                 Kind::Restriction(rs) => {
                     // Our engine may model a "can't" as a replacement effect that prevents
                     // the event: its candidates map to the restriction (effect 0).
@@ -760,14 +800,30 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     let mut shape_cards: Vec<String> = Vec::new();
     // Every other static replacement ability, translated by its definition's shape
     // (`ast`), and the effects of shield and finality counters (CR 122.1c, 122.1h).
+    // (The parts one printed ability was compiled into are one effect: grouped by source
+    // and text.)
+    let mut abilities: Vec<(u32, &str, Vec<&StaticSnap>)> = Vec::new();
     for st in &first.statics {
-        if done.contains(&st.source) {
+        match abilities
+            .iter_mut()
+            .find(|(s, t, _)| *s == st.source && *t == st.text)
+        {
+            Some(a) => a.2.push(st),
+            None => abilities.push((st.source, &st.text, vec![st])),
+        }
+    }
+    for (source, _, parts) in &abilities {
+        if done.contains(source) {
             continue;
         }
-        let Some(o) = first.state.objects.iter().find(|o| o.id == st.source) else {
+        let Some(o) = first.state.objects.iter().find(|o| o.id == *source) else {
             continue;
         };
-        let Some(def) = crate::ast::def_of(&st.def) else {
+        let Some(defs) = parts
+            .iter()
+            .map(|st| crate::ast::def_of(&st.def))
+            .collect::<Option<Vec<_>>>()
+        else {
             continue;
         };
         let cx = crate::ast::Cx {
@@ -775,27 +831,35 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             attached: o.attached_to,
         };
         next += 1;
-        if let Some(mut e) = crate::ast::effect(
-            &def,
+        if let Some(mut e) = crate::ast::effect_of_parts(
+            &defs,
             next,
-            st.controller as u32,
-            st.timestamp,
+            parts[0].controller as u32,
+            parts[0].timestamp,
             &cx,
             crate::ast::From::Static,
         ) {
             if let Origin::Static { zones, .. } = &mut e.origin {
                 *zones = vec![zone(&o.zone)];
             }
-            add(
-                vec![CardEffect {
-                    hint: "",
-                    kind: Kind::Effect(e.named(&o.name)),
-                }],
-                format!("static:{}:{}", o.id, st.uid),
-                "",
-                &mut effects,
-                &mut restrictions,
-            );
+            let e = e.named(&o.name);
+            for (i, st) in parts.iter().enumerate() {
+                // (One effect; each part's candidate maps to it.)
+                add(
+                    vec![CardEffect {
+                        hint: "",
+                        kind: if i == 0 {
+                            Kind::Effect(e.clone())
+                        } else {
+                            Kind::Alias(e.id)
+                        },
+                    }],
+                    format!("static:{}:{}", o.id, st.uid),
+                    "",
+                    &mut effects,
+                    &mut restrictions,
+                );
+            }
             if !shape_cards.contains(&o.name) {
                 shape_cards.push(o.name.clone());
             }
@@ -865,11 +929,22 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         // itself apply as it enters (CR 614.12); a conditional one isn't translated.
         if !e.repls.is_empty() {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
-            for (uid, _text, def, conditional) in &e.repls {
+            let mut abilities: Vec<(&str, Vec<(u64, &serde_json::Value)>)> = Vec::new();
+            for (uid, text, def, conditional) in &e.repls {
                 if *conditional {
                     continue;
                 }
-                let Some(def) = crate::ast::def_of(def) else {
+                match abilities.iter_mut().find(|(t, _)| t == text) {
+                    Some(a) => a.1.push((*uid, def)),
+                    None => abilities.push((text, vec![(*uid, def)])),
+                }
+            }
+            for (_, parts) in &abilities {
+                let Some(defs) = parts
+                    .iter()
+                    .map(|(_, d)| crate::ast::def_of(d))
+                    .collect::<Option<Vec<_>>>()
+                else {
                     continue;
                 };
                 let cx = crate::ast::Cx {
@@ -877,8 +952,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                     attached: None,
                 };
                 next += 1;
-                let Some(eff) = crate::ast::effect(
-                    &def,
+                let Some(eff) = crate::ast::effect_of_parts(
+                    &defs,
                     next,
                     ctl,
                     e.timestamp,
@@ -890,12 +965,14 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 if !matches!(eff.origin, Origin::Static { self_only: true, .. }) {
                     continue;
                 }
-                keymap.push(KeyMap {
-                    key: format!("static:{obj}:{uid}"),
-                    name: String::new(),
-                    hint: String::new(),
-                    effect: next,
-                });
+                for (uid, _) in parts {
+                    keymap.push(KeyMap {
+                        key: format!("static:{obj}:{uid}"),
+                        name: String::new(),
+                        hint: String::new(),
+                        effect: next,
+                    });
+                }
                 effects.push(eff.named(&e.name));
                 if !cards.iter().any(|c| c == &e.name) {
                     cards.push(e.name.clone());
@@ -948,6 +1025,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 crate::ast::From::Instance {
                     uses: i.uses,
                     remaining: i.remaining,
+                    locked: i.objects.as_deref(),
                 },
             )?;
             e.source = i.source;

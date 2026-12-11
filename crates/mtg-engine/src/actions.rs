@@ -1584,15 +1584,19 @@ impl Game {
         if self.obj(obj).has_keyword(KeywordKind::Indestructible) {
             return false;
         }
+        let log = crate::replace_log::batch_begin();
         let evs = self.replace(ReplEvent::Destroy {
             obj,
             source: cause.obj,
             by: cause.by,
         });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         !self.is_live(obj)
     }
@@ -1626,6 +1630,7 @@ impl Game {
         for obj in &objs {
             self.assert_live(*obj, "destroy");
         }
+        let log = crate::replace_log::batch_begin();
         for obj in objs {
             // (One may leave as an earlier one's destruction is replaced: "destroy this
             // Aura instead", CR 702.89a.)
@@ -1670,6 +1675,8 @@ impl Game {
                 }
             }
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let res = self.move_objects(moves);
         for ((old, new), (cause, by)) in ids.iter().zip(res.iter()).zip(causes) {
@@ -1681,6 +1688,7 @@ impl Game {
                 });
             }
         }
+        crate::replace_log::followup_end(self, log);
         res.into_iter().flatten().collect()
     }
 

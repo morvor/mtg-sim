@@ -375,10 +375,16 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
         },
         Event::WinGame { player } => N::WinGame { player: *player },
         Event::LoseGame { player } => N::LoseGame { player: *player },
-        // (A creation is compared as the tokens entering.)
+        // (A creation is compared as the tokens entering; damage marked, counters removed,
+        // life paid, tapping and regeneration's removal of damage and from combat as the
+        // game afterwards, `end_state_*`.)
         Event::MarkDamage { .. }
         | Event::RemoveCounters { .. }
         | Event::PayLife { .. }
+        | Event::Tap { .. }
+        | Event::Untap { .. }
+        | Event::RemoveAllDamage { .. }
+        | Event::RemoveFromCombat { .. }
         | Event::CreateTokens { .. } => return None,
         other => N::Other(format!("{other:?}")),
     })
@@ -967,6 +973,24 @@ fn end_state_theirs(s: &r::GameState) -> (Vec<(u32, i64)>, Vec<String>) {
     (life, perms)
 }
 
+/// The objects whose destruction (a primary event's result) became a zone change that
+/// follows from it in the group: the zone change stands for it.
+fn superseded(g: &Group) -> Vec<u32> {
+    g.primary
+        .iter()
+        .flat_map(|r| r.results.iter())
+        .filter_map(|e| match e {
+            EvSnap::Destroy { obj, .. } => Some(*obj),
+            _ => None,
+        })
+        .filter(|o| {
+            g.later.iter().any(|r| {
+                matches!(&r.event, EvSnap::Move { obj, from, .. } if obj == o && from == "battlefield")
+            })
+        })
+        .collect()
+}
+
 /// Compares one group. `after`: our game after the batch and what followed from it.
 pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     // Objects our engine made of the events' objects (CR 400.7), named back as those; not
@@ -1055,9 +1079,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             }
         }
     }
-    // A destruction: our pipeline replaces the destruction (regeneration, CR 701.19) apart
-    // from the zone change it becomes (compared on its own); only the former is compared.
-    if matches!(g.primary[0].event, EvSnap::Destroy { .. }) {
+    // A destruction: our pipeline replaces the destruction (regeneration, shield counters,
+    // CR 701.19, 122.1c) apart from the zone change it becomes, which follows from it (the
+    // destruction is a batch of its own, its moves what follows): the reference has both
+    // as one zone change. In a log without that (no game afterwards), only the former is
+    // compared.
+    if matches!(g.primary[0].event, EvSnap::Destroy { .. }) && after.is_none() {
         t.input
             .effects
             .retain(|e| matches!(e.action, r::Action::Regenerate));
@@ -1114,10 +1141,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             format!("{name} [{}] {}", a.rule, a.result)
         })
         .collect();
-    // Events.
+    // Events. (A destruction that became a zone change is that zone change.)
+    let gone = superseded(g);
+    let kept = |e: &EvSnap| !matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj));
     let mut ours_v: Vec<N> = Vec::new();
     for rec in g.all() {
-        for e in &rec.results {
+        for e in rec.results.iter().filter(|e| kept(e)) {
             ours_v.extend(ours(e, rec));
         }
         for n in &rec.nested {
@@ -1231,7 +1260,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         ours_groups.push(
             g.primary
                 .iter()
-                .flat_map(|rec| rec.results.iter().filter_map(move |e| ours(e, rec)))
+                .flat_map(|rec| {
+                    rec.results
+                        .iter()
+                        .filter(|e| kept(e))
+                        .filter_map(move |e| ours(e, rec))
+                })
                 .collect(),
         );
         ours_groups.extend(later_groups(false));
@@ -1370,6 +1404,43 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             });
         }
         let _ = (op, tp);
+        // The permanents that were there before and still are, where either side changed
+        // them: tapped, damage marked (CR 120.3e), counters (put, and removed by a shield
+        // counter's effect, CR 122.1c).
+        for o in &t.input.state.objects {
+            if o.zone != Zone::Battlefield {
+                continue;
+            }
+            let Some(th) = out.state.obj(o.id).filter(|x| x.zone == Zone::Battlefield) else {
+                continue;
+            };
+            let Some(ou) = a
+                .state
+                .objects
+                .iter()
+                .find(|x| x.id == o.id && x.zone == "battlefield")
+            else {
+                continue;
+            };
+            let counters = |m: &BTreeMap<String, u32>| -> BTreeMap<String, u32> {
+                m.iter()
+                    .filter(|(_, n)| **n > 0)
+                    .map(|(k, n)| (k.clone(), *n))
+                    .collect()
+            };
+            let before = (o.tapped, o.damage, counters(&o.counters));
+            let ours_now = (ou.tapped, ou.damage, counters(&ou.counters));
+            let theirs_now = (th.tapped, th.damage, counters(&th.counters));
+            if (ours_now != before || theirs_now != before) && ours_now != theirs_now {
+                findings.push(Finding {
+                    kind: "end state".into(),
+                    detail: format!(
+                        "#{} {} (tapped, damage, counters): before {before:?}, ours {ours_now:?}, reference {theirs_now:?}",
+                        o.id, o.chars.name
+                    ),
+                });
+            }
+        }
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
