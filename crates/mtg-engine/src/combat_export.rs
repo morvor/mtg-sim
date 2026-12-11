@@ -813,7 +813,14 @@ fn restrictions(
             }
             match options.get(c) {
                 None => add(*c, json!("cant_attack")),
-                Some(ts) if ts.len() == targets.len() => {}
+                // A creature with defender the engine lets attack everything ("can attack
+                // players who attacked you ... as though it didn't have defender", the
+                // condition holding for each).
+                Some(ts) if ts.len() == targets.len() => {
+                    if o.has_keyword(KeywordKind::Defender) {
+                        add(*c, json!("can_attack_as_though_no_defender"));
+                    }
+                }
                 Some(_) => return Err("can attack only some players or permanents".into()),
             }
         }
