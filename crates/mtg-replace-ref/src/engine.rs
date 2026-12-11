@@ -108,6 +108,7 @@ pub fn run(input: &Input) -> Outcome {
         chosen_for_enter: BTreeSet::new(),
         life_committed: BTreeMap::new(),
         game_over: false,
+        thens: vec![],
     };
     for step in &input.steps {
         let pend = step.iter().map(|ev| Pending::new(ev.clone())).collect();
@@ -195,6 +196,21 @@ struct Engine<'a> {
     life_committed: BTreeMap<PlayerId, i64>,
     /// A player won or lost: nothing more happens (CR 104.1).
     game_over: bool,
+    /// The additional effects of prevention effects (CR 615.5) waiting for the rest of
+    /// each step (innermost step last): one per effect and recipient, for all the damage
+    /// it prevented to that recipient in the step (Undergrowth Champion's, Oathsworn
+    /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
+    /// prevention effect will apply once to all that damage").
+    thens: Vec<Vec<PendingThen>>,
+}
+
+/// See [`Engine::thens`].
+struct PendingThen {
+    effect: Effect,
+    cx: Ctx,
+    recipient: Target,
+    at: Pending,
+    total: u32,
 }
 
 /// Evaluation context for filters: who "you" is and which object "this" is.
@@ -674,6 +690,9 @@ impl<'a> Engine<'a> {
                 Action::Prevent {
                     amount: PreventAmount::Shield,
                     ..
+                } | Action::PreventEach {
+                    amount: PreventAmount::Shield,
+                    ..
                 }
             ) && e.shield.unwrap_or(0) == 0
             {
@@ -811,6 +830,7 @@ impl<'a> Engine<'a> {
 
         let mut used = BTreeSet::new();
         let mut prevented: BTreeMap<EffectId, Prevented> = BTreeMap::new();
+        self.thens.push(vec![]);
         let mut happens: Vec<Event> = vec![];
         let mut plans: Vec<Vec<Vec<Pending>>> = vec![];
         let mut entry_moves: Vec<(Vec<Pending>, Pending, Vec<Vec<Pending>>)> = vec![];
@@ -910,6 +930,22 @@ impl<'a> Engine<'a> {
         self.out
             .prevented
             .extend(prevented.into_values().filter(|p| p.amount > 0));
+        // The prevention effects' additional effects, right after the step (CR 615.5),
+        // each once for what it prevented to each recipient.
+        for t in self.thens.pop().unwrap_or_default() {
+            let (Action::Prevent { then, .. } | Action::PreventEach { then, .. }) =
+                &t.effect.action
+            else {
+                continue;
+            };
+            let steps: Vec<Vec<Pending>> = then
+                .iter()
+                .map(|tm| self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)))
+                .collect();
+            if !steps.is_empty() {
+                plans.push(steps);
+            }
+        }
 
         // The events happen.
         // "Can't" effects are checked against the game as it is before any of these
@@ -1389,7 +1425,8 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Continue
             }
-            Action::Prevent { amount: how, then } => {
+            Action::Prevent { amount: how, then } | Action::PreventEach { amount: how, then } => {
+                let each = matches!(eff.action, Action::PreventEach { .. });
                 let Event::Damage {
                     amount,
                     preventable,
@@ -1426,12 +1463,39 @@ impl<'a> Engine<'a> {
                 if let Event::Damage { amount, .. } = &mut p.ev {
                     *amount -= n;
                 }
-                // CR 615.5: the rest of the effect happens right after.
-                let steps: Vec<Vec<Pending>> = then
-                    .iter()
-                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
-                    .collect();
-                p.after.extend(steps);
+                // CR 615.5: the rest of the effect happens right after; once for all the
+                // damage it prevents to this recipient at the same time (see `thens`).
+                if !then.is_empty() && each {
+                    let steps: Vec<Vec<Pending>> = then
+                        .iter()
+                        .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                        .collect();
+                    p.after.extend(steps);
+                } else if !then.is_empty() {
+                    let waiting = self.thens.last_mut().and_then(|v| {
+                        v.iter_mut()
+                            .find(|x| x.effect.id == eff.id && x.recipient == recipient)
+                    });
+                    match waiting {
+                        Some(x) => x.total = x.total.saturating_add(n),
+                        None => match self.thens.last_mut() {
+                            Some(v) => v.push(PendingThen {
+                                effect: eff.clone(),
+                                cx,
+                                recipient,
+                                at: p.clone(),
+                                total: n,
+                            }),
+                            None => {
+                                let steps: Vec<Vec<Pending>> = then
+                                    .iter()
+                                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                                    .collect();
+                                p.after.extend(steps);
+                            }
+                        },
+                    }
+                }
                 if amount - n == 0 && n > 0 {
                     Applied::Gone
                 } else {

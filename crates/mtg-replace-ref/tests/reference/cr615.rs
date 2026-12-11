@@ -408,3 +408,129 @@ fn r615_13_prevented_damage_is_reported_once_per_effect_per_step() {
         }]
     );
 }
+
+#[test]
+fn r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources() {
+    cr!("615.5", "615.12");
+    ruling!(
+        "Undergrowth Champion",
+        "If Undergrowth Champion is dealt damage from multiple sources at the same time (for example, if it's blocked by multiple creatures), its prevention effect will apply once to all that damage. You'll remove only one +1/+1 counter."
+    );
+    ruling!(
+        "Oathsworn Knight",
+        "If multiple sources would deal damage to Oathsworn Knight simultaneously (for example, multiple creatures blocking it), its last ability applies once. All of that damage is prevented, and only one counter is removed."
+    );
+    ruling!(
+        "Phantom Tiger",
+        "If this creature would be dealt damage from multiple sources at the same time (say, because it's blocked by multiple creatures), all of the damage is prevented and only one +1/+1 counter is removed."
+    );
+    ruling!(
+        "Phantom Tiger",
+        "If damage that would be dealt to this creature can't be prevented, the damage is dealt and a +1/+1 counter is removed from this creature."
+    );
+    // Phantom Tiger: "If damage would be dealt to this creature, prevent that damage.
+    // Remove a +1/+1 counter from this creature."
+    let tiger = |s: &mut S| {
+        s.creature(10, P0, "Phantom Tiger", 1, 0);
+        s.obj(10).counters.insert("+1/+1".into(), 2);
+        s.eff(Effect::self_ability(
+            1,
+            10,
+            P0,
+            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+            Action::Prevent {
+                amount: PreventAmount::All,
+                then: vec![Template::RemoveCounters {
+                    on: RecipientExpr::Object(ObjExpr::Source),
+                    counter: "+1/+1".into(),
+                    amount: AmountExpr::Fixed(1),
+                }],
+            },
+        ));
+        s.creature(20, P1, "Blocker A", 2, 2);
+        s.creature(21, P1, "Blocker B", 3, 3);
+    };
+    // Two blockers' damage at once: all prevented, one counter removed.
+    let mut s = S::new(2);
+    tiger(&mut s);
+    s.step(vec![
+        Event::combat_damage(20, Target::Object(10), 2),
+        Event::combat_damage(21, Target::Object(10), 3),
+    ]);
+    let out = s.run();
+    assert!(damage_dealt(&out).is_empty());
+    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1);
+    // One at a time: a counter each time.
+    let mut s = S::new(2);
+    tiger(&mut s);
+    s.step(vec![Event::combat_damage(20, Target::Object(10), 2)]);
+    s.step(vec![Event::combat_damage(21, Target::Object(10), 3)]);
+    let out = s.run();
+    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 0);
+    // Unpreventable damage: dealt, and a counter is still removed.
+    let mut s = S::new(2);
+    tiger(&mut s);
+    s.step(vec![Event::Damage {
+        source: 20,
+        recipient: Target::Object(10),
+        amount: 2,
+        combat: false,
+        preventable: false,
+        produced_by: None,
+    }]);
+    let out = s.run();
+    assert_eq!(damage_dealt(&out), vec![(20, Target::Object(10), 2)]);
+    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1);
+}
+
+#[test]
+fn r615_5_a_source_wording_prevention_puts_a_counter_for_each_source() {
+    cr!("615.5");
+    ruling!(
+        "Nine Lives",
+        "If more than one source deals damage to you at once, prevent the damage from each of them and put that many incarnation counters on Nine Lives"
+    );
+    ruling!(
+        "Nine Lives",
+        "If damage that a source would deal to you can't be prevented, you still put an incarnation counter on Nine Lives."
+    );
+    ruling!(
+        "Ironscale Hydra",
+        "You put only one +1/+1 counter on Ironscale Hydra per creature whose combat damage is prevented, no matter how much damage would have been dealt."
+    );
+    // Nine Lives: "If a source would deal damage to you, prevent that damage and put an
+    // incarnation counter on this enchantment."
+    let mut s = S::new(2);
+    s.bf(10, P0, chars("Nine Lives", &[Enchantment]));
+    s.eff(Effect::static_ability(
+        1,
+        10,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::player(PlayerRel::You)),
+        Action::PreventEach {
+            amount: PreventAmount::All,
+            then: vec![Template::PutCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: "incarnation".into(),
+                amount: AmountExpr::Fixed(1),
+            }],
+        },
+    ));
+    s.creature(20, P1, "Attacker A", 2, 2);
+    s.creature(21, P1, "Attacker B", 5, 5);
+    s.step(vec![
+        Event::combat_damage(20, Target::Player(P0), 2),
+        Event::combat_damage(21, Target::Player(P0), 5),
+    ]);
+    s.step(vec![Event::Damage {
+        source: 20,
+        recipient: Target::Player(P0),
+        amount: 1,
+        combat: false,
+        preventable: false,
+        produced_by: None,
+    }]);
+    let out = s.run();
+    assert_eq!(life(&out, P0), 19);
+    assert_eq!(out.state.obj(10).unwrap().counters["incarnation"], 3);
+}

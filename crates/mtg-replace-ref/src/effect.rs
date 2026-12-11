@@ -445,6 +445,18 @@ pub enum Action {
         #[serde(default)]
         then: Vec<Template>,
     },
+    /// `prevent`, but the additional effect happens for each damage event it prevents
+    /// rather than once for all the damage dealt to a recipient at the same time: "If a
+    /// source would deal damage to you, prevent that damage and put an incarnation counter
+    /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
+    /// prevent the damage from each of them and put that many incarnation counters on Nine
+    /// Lives"; Ironscale Hydra's: "only one +1/+1 counter ... per creature whose combat
+    /// damage is prevented").
+    PreventEach {
+        amount: PreventAmount,
+        #[serde(default)]
+        then: Vec<Template>,
+    },
     /// Redirect the damage to another recipient (CR 614.9).
     Redirect {
         to: Target,
@@ -590,7 +602,10 @@ impl Effect {
     }
 
     pub fn is_prevention(&self) -> bool {
-        matches!(self.action, Action::Prevent { .. })
+        matches!(
+            self.action,
+            Action::Prevent { .. } | Action::PreventEach { .. }
+        )
     }
 
     // ---- builders ----

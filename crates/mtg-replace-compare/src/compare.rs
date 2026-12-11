@@ -291,9 +291,8 @@ fn merge_entering_counters(
                 // be put, CR 614.17c.)
                 counters: match put.remove(&obj) {
                     Some(m) => m.into_iter().collect(),
-                    None => actual(obj).unwrap_or_else(|| {
-                        counters.into_iter().filter(|(_, n)| *n > 0).collect()
-                    }),
+                    None => actual(obj)
+                        .unwrap_or_else(|| counters.into_iter().filter(|(_, n)| *n > 0).collect()),
                 },
                 obj: 0,
             },
@@ -649,7 +648,9 @@ fn registered_reading(
                 && t == u
                 && k > 1
                 && ref_applied.iter().any(|a| a.ends_with("] prevented"))
-                && findings.iter().all(|f| f.kind == "events" || f.kind == "grouping")
+                && findings
+                    .iter()
+                    .all(|f| f.kind == "events" || f.kind == "grouping")
             {
                 return Some("prevented-this-way-once-per-instance");
             }
@@ -668,10 +669,7 @@ fn registered_reading(
             .iter()
             .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
         let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
-        if tapped_only
-            && permission
-            && own_replaced
-            && findings.iter().all(|f| f.kind == "events")
+        if tapped_only && permission && own_replaced && findings.iter().all(|f| f.kind == "events")
         {
             return Some("land-played-this-way-enters-tapped-is-ordered");
         }
@@ -869,6 +867,15 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                 .unwrap_or_default();
             let ans = &d.answer;
             if !relevant(g, t, &body) {
+                continue;
+            }
+            // (What a permanent put onto the battlefield attacking attacks, CR 508.4: not a
+            // replacement effect's choice.)
+            if body
+                .get("prompt")
+                .and_then(|p| p.as_str())
+                .is_some_and(|p| p.contains("is attacking"))
+            {
                 continue;
             }
             match kind.as_deref() {
@@ -1126,9 +1133,9 @@ fn replay(input: &mut r::Input, pool: &[Pick]) -> r::Outcome {
                 None if d.kind == DecisionKind::ApplyEffect => {
                     let kinds = DestructionEffects::of(input);
                     let first = |set: &[r::EffectId]| {
-                        d.options.iter().position(
-                            |o| matches!(o, OptionValue::Effect(e) if set.contains(e)),
-                        )
+                        d.options
+                            .iter()
+                            .position(|o| matches!(o, OptionValue::Effect(e) if set.contains(e)))
                     };
                     let i = first(&kinds.destroy)
                         .or_else(|| first(&kinds.enters_with))

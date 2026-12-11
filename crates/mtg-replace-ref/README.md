@@ -281,6 +281,11 @@ life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
   a shield counter doesn't stop it (Protection Magic's ruling). (Until
   nversion-replacement-2 the two weren't distinguished.)
 - A card put into a library goes on top (no shuffling or positions).
+- (Found by nversion-replacement-3, left out:) an object two simultaneous events would
+  move to different zones (CR 400.6: its controller chooses; Lich's Mirror's ruling with a
+  creature dying at the same time); which objects can enter transformed and what a
+  permanent entering transformed has (712.13a, 712.14a; the caller gives `enter.chars`
+  only for the face as proposed); "can't enter the battlefield" effects (614.17d).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you
 do)"; the CR effective 2026-09-25 has only 616.1–616.2, and 614.16 is about tokens and

@@ -543,9 +543,12 @@ fn lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life() {
         .count();
     assert_eq!(draws, 7);
     assert_eq!(life(&out, P0), 20);
-    assert!(out
-        .groups
-        .iter()
-        .flatten()
-        .any(|e| matches!(e, Event::GainLife { player: P0, amount: 24, .. })));
+    assert!(out.groups.iter().flatten().any(|e| matches!(
+        e,
+        Event::GainLife {
+            player: P0,
+            amount: 24,
+            ..
+        }
+    )));
 }

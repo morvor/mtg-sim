@@ -17,9 +17,8 @@ use mtg_engine::ability::{
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
     Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
-    Origin,
-    Pattern, PlayerExpr, PlayerRel, PreventAmount, RecipientExpr, RecipientFilter, Step, Template,
-    TokenSpec, Zone,
+    Origin, Pattern, PlayerExpr, PlayerRel, PreventAmount, RecipientExpr, RecipientFilter, Step,
+    Template, TokenSpec, Zone,
 };
 
 /// What a definition is translated against.
@@ -173,20 +172,23 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
                 q.colors.clear();
                 q == ObjFilter::any() && f(p)
             };
-            if parts
-                .iter()
-                .all(|p| only(p, |p| p.types.len() == 1 && p.subtypes.is_empty() && p.colors.is_empty()))
-            {
+            if parts.iter().all(|p| {
+                only(p, |p| {
+                    p.types.len() == 1 && p.subtypes.is_empty() && p.colors.is_empty()
+                })
+            }) {
                 o.types = parts.iter().flat_map(|p| p.types.clone()).collect();
-            } else if parts
-                .iter()
-                .all(|p| only(p, |p| p.subtypes.len() == 1 && p.types.is_empty() && p.colors.is_empty()))
-            {
+            } else if parts.iter().all(|p| {
+                only(p, |p| {
+                    p.subtypes.len() == 1 && p.types.is_empty() && p.colors.is_empty()
+                })
+            }) {
                 o.subtypes = parts.iter().flat_map(|p| p.subtypes.clone()).collect();
-            } else if parts
-                .iter()
-                .all(|p| only(p, |p| p.colors.len() == 1 && p.types.is_empty() && p.subtypes.is_empty()))
-            {
+            } else if parts.iter().all(|p| {
+                only(p, |p| {
+                    p.colors.len() == 1 && p.types.is_empty() && p.subtypes.is_empty()
+                })
+            }) {
                 o.colors = parts.iter().flat_map(|p| p.colors.clone()).collect();
             } else {
                 return None;
@@ -234,7 +236,11 @@ fn is_source(f: &Filter) -> bool {
     match f {
         Filter::Source => true,
         Filter::In(s) => matches!(s.as_ref(), Sel::This),
-        Filter::And(v) => v.iter().any(is_source) && v.iter().all(|x| is_source(x) || matches!(x, Filter::Permanent | Filter::Type(_))),
+        Filter::And(v) => {
+            v.iter().any(is_source)
+                && v.iter()
+                    .all(|x| is_source(x) || matches!(x, Filter::Permanent | Filter::Type(_)))
+        }
         _ => false,
     }
 }
@@ -272,7 +278,11 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         ReplacementEvent::EntersBattlefield(f) => {
             (Pattern::enters(filter(f, cx, true)?), is_source(f))
         }
-        ReplacementEvent::ZoneChange { filter: f, from, to } => {
+        ReplacementEvent::ZoneChange {
+            filter: f,
+            from,
+            to,
+        } => {
             let entering = *to == Some(ZoneKind::Battlefield);
             (
                 Pattern::ZoneChange {
@@ -380,9 +390,27 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         ReplacementEvent::SkipStep { step, whose } => {
             let player = player_rel(whose)?;
             match step {
-                StepKind::Untap => (Pattern::BeginStep { player, step: Step::Untap }, false),
-                StepKind::Upkeep => (Pattern::BeginStep { player, step: Step::Upkeep }, false),
-                StepKind::Draw => (Pattern::BeginStep { player, step: Step::Draw }, false),
+                StepKind::Untap => (
+                    Pattern::BeginStep {
+                        player,
+                        step: Step::Untap,
+                    },
+                    false,
+                ),
+                StepKind::Upkeep => (
+                    Pattern::BeginStep {
+                        player,
+                        step: Step::Upkeep,
+                    },
+                    false,
+                ),
+                StepKind::Draw => (
+                    Pattern::BeginStep {
+                        player,
+                        step: Step::Draw,
+                    },
+                    false,
+                ),
                 StepKind::Turn => (Pattern::BeginTurn { player }, false),
                 _ => return None,
             }
@@ -394,7 +422,6 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
 fn fixed(v: &Value) -> Option<u32> {
     v.as_const().and_then(|n| u32::try_from(n).ok())
 }
-
 
 /// "It": the object the replaced event is about.
 fn is_event_object(s: &Sel) -> bool {
@@ -473,7 +500,9 @@ impl Env {
                 amount: self.amount(n)?,
             }],
             AEffect::Exile {
-                what, face_down: false, ..
+                what,
+                face_down: false,
+                ..
             } if is_event_object(what) => vec![Template::MoveEventObject { to: Zone::Exile }],
             AEffect::Exile {
                 what: Sel::TopOfLibrary(p, n),
@@ -632,8 +661,15 @@ pub fn action(
             // (The reference's candidates are permanents: not "a creature card in a
             // graveyard", Body Double, nor "that card", a card linked to it, Dynamic
             // Cloner.)
-            of: filter(f, &Cx { src: 0, attached: None }, false)
-                .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield) && o.is.is_none())?,
+            of: filter(
+                f,
+                &Cx {
+                    src: 0,
+                    attached: None,
+                },
+                false,
+            )
+            .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield) && o.is.is_none())?,
             optional: *optional,
             add_types: vec![],
         },
@@ -666,6 +702,8 @@ pub fn action(
             },
         },
         ReplacementAction::Prevent => match pat {
+            // (A "can't" effect: `cant_of`.)
+            Pattern::PutCounters { .. } => return None,
             Pattern::Damage { .. } => Action::Prevent {
                 amount: PreventAmount::All,
                 then: vec![],
@@ -909,6 +947,19 @@ fn lock(p: &mut Pattern, id: u32) -> Option<()> {
             Some(())
         }
         _ => Some(()),
+    }
+}
+
+/// "Counters can't be put on ..." (Solemnity, Blightbeetle), which our ability language
+/// says as an effect preventing the counters: a "can't" effect (CR 614.17), not a
+/// replacement effect. The events it stops, or `None` for any other definition.
+pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<Pattern> {
+    if def.self_replacement || def.optional || !matches!(def.action, ReplacementAction::Prevent) {
+        return None;
+    }
+    match pattern(&def.event, cx)? {
+        (p @ Pattern::PutCounters { .. }, _) => Some(p),
+        _ => None,
     }
 }
 

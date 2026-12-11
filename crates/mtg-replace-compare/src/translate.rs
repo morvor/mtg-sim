@@ -173,10 +173,23 @@ fn color(s: &str) -> Option<r::Color> {
 }
 
 pub fn chars(o: &ObjSnap) -> Chars {
+    // Changeling: every creature type (CR 702.73a).
+    let changeling = o.keywords.iter().any(|k| k == "changeling")
+        || o.texts.iter().any(|t| t.starts_with("Changeling"));
     Chars {
         name: o.name.clone(),
         types: o.types.iter().filter_map(|t| card_type(t)).collect(),
-        subtypes: o.subtypes.clone(),
+        subtypes: if changeling {
+            let mut v = o.subtypes.clone();
+            for t in &mtg_engine::types::subtype_lists().creature {
+                if !v.contains(t) {
+                    v.push(t.clone());
+                }
+            }
+            v
+        } else {
+            o.subtypes.clone()
+        },
         colors: o.colors.iter().filter_map(|c| color(c)).collect(),
         keywords: o.keywords.clone(),
         power: o.power.map(i64::from),
@@ -563,12 +576,24 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if g.all().any(|r| {
         r.state.objects.iter().any(|o| {
             o.keywords.iter().any(|k| k == "toxic")
-                && g.all().any(|x| {
-                    matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id)
-                })
+                && g.all()
+                    .any(|x| matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id))
         })
     }) {
         return Err("damage from a source with toxic (CR 702.164c; not in the reference)".into());
+    }
+    // "All damage is dealt as though its source had wither" (Everlasting Torment): a rule
+    // the sources' keywords as logged don't carry.
+    if g.all().any(|r| {
+        r.customs
+            .iter()
+            .any(|c| c.name == mtg_engine::kw::wither::ALL_DAMAGE_AS_THOUGH_WITHER)
+    }) && g.all().any(|r| matches!(r.event, EvSnap::Damage { .. }))
+    {
+        return Err(
+            "damage dealt as though its source had wither (a rule effect, not the sources' keywords; not in the reference's input)"
+                .into(),
+        );
     }
     if first.state.shared_life {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
@@ -652,24 +677,24 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             continue;
         }
         let shaped = match r.kind.as_str() {
-            "static" | "rule" => serde_json::from_value::<mtg_engine::ability::Restriction>(
-                r.restriction.clone(),
-            )
-            .ok()
-            .and_then(|x| {
-                let src = r.source.unwrap_or(0);
-                let attached = first
-                    .state
-                    .objects
-                    .iter()
-                    .find(|o| o.id == src)
-                    .and_then(|o| o.attached_to);
-                crate::ast::restriction(
-                    &x,
-                    &crate::ast::Cx { src, attached },
-                    r.objects.as_deref(),
-                )
-            }),
+            "static" | "rule" => {
+                serde_json::from_value::<mtg_engine::ability::Restriction>(r.restriction.clone())
+                    .ok()
+                    .and_then(|x| {
+                        let src = r.source.unwrap_or(0);
+                        let attached = first
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == src)
+                            .and_then(|o| o.attached_to);
+                        crate::ast::restriction(
+                            &x,
+                            &crate::ast::Cx { src, attached },
+                            r.objects.as_deref(),
+                        )
+                    })
+            }
             _ => None,
         };
         match shaped {
@@ -709,12 +734,33 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             won: p.won,
             cant_win: p.cant_win,
             cards_drawn_this_step: p.drawn_in_draw_step,
+            // (A player who lost has left the game, CR 800.4a.)
+            left_game: p.lost,
             ..Default::default()
         })
         .collect();
     let mut steps = Vec::new();
     for rec in &g.primary {
         let mut ev = event(&rec.event, rec)?;
+        // A token's characteristics beyond its name and types (subtypes, colors, power and
+        // toughness: "each Wolf you control enters with ..."): those of the token that
+        // entered, as it would exist on the battlefield (CR 614.12).
+        if let Event::CreateTokens { token, .. } = &mut ev {
+            if token.copy_of.is_none() {
+                let entered = g.later.iter().find_map(|r| match (&r.event, &r.entering) {
+                    (EvSnap::Move { from, .. }, Some(e))
+                        if (from == "nowhere" || from == "outside")
+                            && e.name == token.chars.name =>
+                    {
+                        Some(e)
+                    }
+                    _ => None,
+                });
+                if let Some(e) = entered {
+                    token.chars = chars(e);
+                }
+            }
+        }
         // The counters a permanent enters with: our engine proposes them, its own
         // (loyalty, defense, lore) included, as one event per kind as it enters (register
         // `entering-counters-one-event`); the reference gives them in the zone change.
@@ -779,7 +825,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if !destroyed.is_empty() {
         // (The batch of the destroyed permanents' zone changes, or, when none is left to
         // move, the first one from the battlefield that follows.)
-        let from_bf = |r: &&&Record| matches!(&r.event, EvSnap::Move { from, .. } if from == "battlefield");
+        let from_bf =
+            |r: &&&Record| matches!(&r.event, EvSnap::Move { from, .. } if from == "battlefield");
         let batch = g
             .later
             .iter()
@@ -794,7 +841,11 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 steps.push(event(&r.event, r)?);
             }
         }
-        for r in g.later.iter().filter(|r| batch.is_some() && r.batch == batch) {
+        for r in g
+            .later
+            .iter()
+            .filter(|r| batch.is_some() && r.batch == batch)
+        {
             if let EvSnap::Move { obj, .. } = &r.event {
                 if !destroyed.contains(obj) {
                     for o in &r.state.objects {
@@ -901,8 +952,18 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             None => abilities.push((st.source, &st.text, vec![st])),
         }
     }
-    for (source, _, parts) in &abilities {
+    for (source, text, parts) in &abilities {
         if done.contains(source) {
+            continue;
+        }
+        // A static ability with a condition ("while you have no cards in hand", "as long
+        // as ..."): logged while it holds, but it may stop holding during the group (two
+        // Phials of Galadriel drawing three), which the reference's input can't say.
+        let t = text.to_lowercase();
+        if parts.iter().any(|st| st.conditional)
+            || t.contains(" while ")
+            || t.contains("as long as")
+        {
             continue;
         }
         let Some(o) = first.state.objects.iter().find(|o| o.id == *source) else {
@@ -920,6 +981,35 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             attached: o.attached_to,
         };
         next += 1;
+        // A "can't" effect our ability language says as a prevention (CR 614.17).
+        if let ([def], [st]) = (defs.as_slice(), parts.as_slice()) {
+            if let Some(pattern) = crate::ast::cant_of(def, &cx) {
+                add(
+                    vec![CardEffect {
+                        hint: "",
+                        kind: Kind::Restriction(r::Restriction {
+                            id: next,
+                            name: o.name.clone(),
+                            source: Some(o.id),
+                            controller: st.controller as u32,
+                            origin: Origin::Static {
+                                self_only: false,
+                                zones: vec![zone(&o.zone)],
+                            },
+                            pattern,
+                        }),
+                    }],
+                    format!("static:{}:{}", o.id, st.uid),
+                    "",
+                    &mut effects,
+                    &mut restrictions,
+                );
+                if !shape_cards.contains(&o.name) {
+                    shape_cards.push(o.name.clone());
+                }
+                continue;
+            }
+        }
         if let Some(mut e) = crate::ast::effect_of_parts(
             &defs,
             next,
@@ -930,6 +1020,20 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         ) {
             if let Origin::Static { zones, .. } = &mut e.origin {
                 *zones = vec![zone(&o.zone)];
+            }
+            // "If a source (a creature) would deal damage ..., prevent that damage and
+            // [do something]": the rest happens for each source's damage (Nine Lives's and
+            // Ironscale Hydra's rulings), where "If damage would be dealt to ..." happens
+            // once for all of it (Phantom Tiger's).
+            let text = parts[0].text.to_lowercase();
+            if text.contains("if a source would deal") || text.contains("if a creature would deal")
+            {
+                if let r::Action::Prevent { amount, then } = &e.action {
+                    e.action = r::Action::PreventEach {
+                        amount: *amount,
+                        then: then.clone(),
+                    };
+                }
             }
             let e = e.named(&o.name);
             for (i, st) in parts.iter().enumerate() {
@@ -1073,7 +1177,13 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 ) else {
                     continue;
                 };
-                if !matches!(eff.origin, Origin::Static { self_only: true, .. }) {
+                if !matches!(
+                    eff.origin,
+                    Origin::Static {
+                        self_only: true,
+                        ..
+                    }
+                ) {
                     continue;
                 }
                 for x in parts {
@@ -1260,9 +1370,68 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         && steps.iter().any(|e| matches!(e, Event::ZoneChange(_)))
     {
         return Err(
-            "an object two simultaneous events would move (Lich's Mirror's ruling; not in the reference)"
+            "an object two simultaneous events would move (CR 400.6, Lich's Mirror's ruling: its controller chooses; not in the reference)"
                 .into(),
         );
+    }
+    // - an "as enters" choice that changes the permanent's characteristics as it would
+    //   exist ("choose a creature type"; the permanent is then of that type, 614.12),
+    //   which other effects on its entering look at: layers aren't in the reference.
+    if effects.iter().any(|e| {
+        matches!(&e.action, Action::EnterChoose { label, .. } if label.contains("Type"))
+            || matches!(&e.action, Action::All { actions } if actions.iter().any(
+                |a| matches!(a, Action::EnterChoose { label, .. } if label.contains("Type"))))
+    }) && effects.iter().any(|e| {
+        matches!(&e.pattern, Pattern::ZoneChange { object, to, .. }
+            if to.contains(&Zone::Battlefield) && !object.subtypes.is_empty())
+    }) {
+        return Err(
+            "an \"as enters\" choice of a type other effects on the entering look at (CR 614.12; layers aren't in the reference)"
+                .into(),
+        );
+    }
+    // Objects the effects name that the snapshot doesn't have (gone, or a card a resolved
+    // effect was locked to): placeholders outside the game, so that the reference doesn't
+    // give a token it creates the same id.
+    let mut named: Vec<u32> = Vec::new();
+    let mut walk = |v: &serde_json::Value| {
+        fn go(v: &serde_json::Value, out: &mut Vec<u32>) {
+            match v {
+                serde_json::Value::Object(m) => {
+                    for (k, x) in m {
+                        if k == "is" {
+                            if let Some(n) = x.as_u64() {
+                                out.push(n as u32);
+                            }
+                        }
+                        go(x, out);
+                    }
+                }
+                serde_json::Value::Array(a) => a.iter().for_each(|x| go(x, out)),
+                _ => {}
+            }
+        }
+        go(v, &mut named);
+    };
+    for e in &effects {
+        walk(&serde_json::to_value(e).unwrap_or_default());
+    }
+    for r in &restrictions {
+        walk(&serde_json::to_value(r).unwrap_or_default());
+    }
+    for id in named {
+        if !objects.iter().any(|o| o.id == id) {
+            objects.push(r::Object {
+                id,
+                owner: first.state.players.first().map_or(0, |p| p.id as u32),
+                zone: Zone::Outside,
+                chars: Chars {
+                    name: "(not in the snapshot)".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
     }
     let _ = (Origin::Resolved,);
     let input = Input {

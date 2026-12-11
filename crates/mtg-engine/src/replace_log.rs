@@ -179,6 +179,8 @@ fn enter_amount(
 pub struct StaticSnap {
     /// See [`ReplSnap::amount`].
     pub amount: Option<i64>,
+    /// The static ability has a condition (it holds as the event is proposed).
+    pub conditional: bool,
     pub source: u32,
     pub source_name: String,
     pub controller: u8,
@@ -791,6 +793,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .iter()
             .map(|(s, c, ts, a, d)| StaticSnap {
                 amount: enter_amount(g, d, *s, *c, ev),
+                conditional: matches!(&a.kind,
+                    crate::ability::AbilityKind::Static(st) if st.condition.is_some()),
                 source: s.0,
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,
@@ -1055,6 +1059,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         crate::keywords::KeywordKind::Indestructible,
         crate::keywords::KeywordKind::Deathtouch,
         crate::keywords::KeywordKind::Toxic,
+        crate::keywords::KeywordKind::Changeling,
     ]
     .into_iter()
     .filter(|k| o.has_keyword(*k))
@@ -1294,8 +1299,7 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
                         _ => None,
                     }))
                     || (!keys.is_empty()
-                        && g
-                            .repl_context
+                        && g.repl_context
                             .last()
                             .is_some_and(|c| keys.iter().all(|k| c.contains(k))))
             },
