@@ -25,12 +25,19 @@ pub enum Target {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cause {
+    /// Destroyed by a spell or ability (CR 701.8): "as the result of an effect" (122.1c).
     Destroy,
+    /// Destroyed by a state-based action: lethal damage or deathtouch damage (CR 704.5g–h).
+    /// Still a destruction (regeneration replaces it, 701.19a), but not the result of an
+    /// effect: a shield counter doesn't stop it (CR 122.1c; Protection Magic's and Summon:
+    /// Magus Sisters' rulings, "A creature with a shield counter on it may still be
+    /// destroyed by state-based actions ...").
+    StateBasedDestroy,
     Sacrifice,
     Discard,
     Mill,
     /// A state-based action that isn't a destruction (0 toughness, legend rule ...).
-    /// Destruction by lethal damage or deathtouch (CR 704.5g–h) is `destroy`.
+    /// Destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`.
     StateBased,
     /// A spell or permanent spell resolving (to the battlefield or the graveyard).
     Resolve,
@@ -323,6 +330,15 @@ impl Event {
     }
     pub fn destroy(object: ObjectId) -> Event {
         Self::zone_change(object, Zone::Battlefield, Zone::Graveyard, Cause::Destroy)
+    }
+    /// Destroyed by lethal damage or deathtouch (CR 704.5g–h).
+    pub fn destroy_sba(object: ObjectId) -> Event {
+        Self::zone_change(
+            object,
+            Zone::Battlefield,
+            Zone::Graveyard,
+            Cause::StateBasedDestroy,
+        )
     }
     pub fn dies_sba(object: ObjectId) -> Event {
         Self::zone_change(

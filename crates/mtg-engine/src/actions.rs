@@ -97,6 +97,7 @@ impl Game {
         // CR 616.1f–g: a player's permanents entering together have their replacement
         // effects applied in the order that player chooses, where it can matter; which
         // effects apply to each is determined as the event is proposed (CR 614.12).
+        let log = crate::replace_log::batch_begin();
         let mut chosen = crate::entry_replacement_order::EntryOrder::new(self, &moves, &order);
         for slot in order {
             let i = chosen.pick(self, &moves, slot);
@@ -140,6 +141,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
@@ -233,6 +235,7 @@ impl Game {
                 _ => None,
             })
             .collect();
+        crate::replace_log::batch_performed(&log);
         for (i, e) in finals {
             match e {
                 ReplEvent::Move(m) => {
@@ -266,6 +269,7 @@ impl Game {
         self.recompute();
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
         self.entered_simultaneously(&entered);
+        crate::replace_log::followup_end(self, log);
         out
     }
 
@@ -2136,6 +2140,7 @@ impl Game {
             };
             apnap.iter().position(|x| *x == p).unwrap_or(usize::MAX)
         });
+        let log = crate::replace_log::batch_begin();
         // CR 615.7: which simultaneous damage a prevention shield prevents.
         crate::prevention::order_for_shields(self, &mut events, combat);
         let first_event = self.events.len();
@@ -2155,6 +2160,8 @@ impl Game {
             }));
         }
         self.zones.damage_batch_uses = prev_batch_uses;
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
@@ -2238,6 +2245,7 @@ impl Game {
             self.gain_life(p, n);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
     }
 
@@ -2436,15 +2444,20 @@ impl Game {
             self.recompute();
         }
         let before = self.objects.len();
-        for e in self.replace(ReplEvent::CreateTokens {
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::CreateTokens {
             controller,
             spec: Box::new(spec),
             count,
             source,
-        }) {
+        });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         (before..self.objects.len())
             .map(|i| ObjectId(i as u32))
@@ -2504,6 +2517,7 @@ impl Game {
         // events of the earlier kinds of each creation, and what they became.
         type CreationKey = (PlayerId, Option<ObjectId>, usize);
         let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
+        let log = crate::replace_log::batch_begin();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
@@ -2560,8 +2574,11 @@ impl Game {
             }
             made_by.extend(crate::for_each_events::credit(&parts, moves.len() - start));
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let entered = self.enter_tokens(moves);
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         for (i, new) in made_by.into_iter().zip(entered) {
             if let Some(id) = new {
