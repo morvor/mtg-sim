@@ -49,6 +49,9 @@ our `graveyardorexile`, `All` is `anywhere`).
 
 ## Counts
 
+(The implementer's run. The review found and fixed a fourth bug of ours in the `player` rows and
+reclassified five rows as Forge deviations: see "Review" at the end for the corrected numbers.)
+
 Cards: Forge 34,480 scripts; ours 32,159; 32,121 matched by name, 32,966 faces compared (as
 forge-compare-1). 26,726 matched cards have no difference.
 
@@ -397,3 +400,223 @@ ordering (CR 616.1), simultaneous triggers' APNAP order, and layer dependencies.
 
 `cargo build --workspace --all-targets` (no new warnings) and `cargo test --workspace` pass on the
 branch (run with `MTG_STRUCTURE_LOG` for the re-sweep).
+
+## Review (reviewer, Dec 11)
+
+### What was checked
+
+* **Every (a) finding**, against the Oracle text, the CR (this repository's 2026-09-25 text) and
+  every ruling of the cards involved, and the fix's reach over the whole card pool: every card's
+  compiled abilities (41,401 faces of the Scryfall data, not only the compared pool) were dumped
+  as JSON with the branch's engine and again with its engine changes reverted, and diffed.
+* **The tests**: each fix reverted (the cr test binary rebuilt) and its tests run; every
+  `cr!`/`ruling!` citation of the new and changed tests read against what the test asserts.
+* **(b) claims**: each pattern's Forge script lines read at run time (nothing copied), and two
+  cost-adjustment code paths of Forge read to settle the zone rows.
+* **(c) rows**: all 413 `player` rows read in the summaries, about 110 of them closely (every
+  row whose two sides name different actors, every `iterated`, `active`, `attached-*` and
+  `trigger-*` row), with the compiled AST of 30 of them read; the 82 rows `trigger-player-family` absorbs; all 39 `cost-amount` rows (11
+  ASTs); all 117 `restriction` rows (the 39 where ours has no restriction token checked in the
+  AST); all `loses`, `token`, `copy-exception` and `created-trigger` rows; all 41 `zone` and 7
+  `cda` rows. Also a scan of every compiled ability for a player written `PlayerRef::Iterated`
+  outside any construct that iterates over players.
+* **The tier file**, the tool (unit tests, odd input, warnings), the license rule, and
+  `rulings-coverage --check` / `interpretations --check` (both pass).
+
+### (a) The implementer's three bugs: confirmed, fixes correct and contained
+
+The whole-pool AST diff changes exactly three faces: Say Its Name (`zone: Battlefield` →
+`Graveyard` on its activated ability), Zenith Chronicler (`Draw.who: EachOtherPlayer` →
+`Each(Not(Ref(TriggerPlayer)))`) and Oft-Nabbed Goat (`LoseLife.who: EachOtherPlayer` →
+`Each(Not(Ref(OwnerOf(This))))`). No other card's compiled abilities change, so neither the
+"each other player" trigger rewrite nor `other_than_first` nor the "exile ~ and ... from your
+graveyard" zone rule touches another card. Every other card text with "each other player" or
+"each player other than" whose antecedent isn't "you" was read in the AST and already named the
+right players (Battle Angels of Tyr, Curse of Echoes, Damping Engine, Death by Dragons,
+Fractured Identity, Greener Pastures, Rivalry, Hive Mind's named behavior, Spikeshell Harrier,
+and the "more ... than each other player" control changers Ghazbán Ogre, Sokenzan Renegade,
+Thoughtbound Primoc, Wild Dogs, Wild Mammoth).
+
+* **Say Its Name** ("Exile this card and two other cards named Say Its Name from your graveyard:
+  Search your graveyard, hand, and/or library for a card named Altanak, the Thrice-Called and put
+  it onto the battlefield. ..."). CR 113.6m: "An ability whose cost or effect specifies that it
+  moves the object it's on out of a particular zone functions only in that zone, unless its
+  trigger condition or a previous part of its cost or effect specifies that the object is put
+  into that zone ..." The card has no Scryfall rulings (Altanak's two, 2024-09-20, are about its
+  own triggered ability). Our bug: a sorcery's battlefield ability could never be activated.
+  Without the fix: `left: [Battlefield] right: [Graveyard]`, and the activation from the
+  graveyard is refused. (`say_its_name_needs_two_other_copies_in_the_graveyard` passes without
+  the fix too, since nothing could be activated then; it stays as the cost's test.)
+* **Zenith Chronicler** ("Whenever a player casts their first multicolored spell each turn, each
+  other player draws a card."). No rulings. No CR rule defines "each other player"; CR 608.2c
+  ("... read the whole text and apply the rules of English to the text") and 109.5 (who "you"
+  is) are the rules in play: "other" contrasts with the player the sentence names, the caster.
+  Forge agrees (`Defined$ NonTriggeredCardController`). Our bug. Without the fix: `left: 0 right:
+  1` (the controller doesn't draw when an opponent casts).
+* **Oft-Nabbed Goat** ("{1}: Draw a card. Gain control of this creature and put a -1/-1 counter on
+  it. Only your opponents may activate this ability and only as a sorcery. / When this creature
+  dies, if it had one or more -1/-1 counters on it, its owner draws that many cards and each
+  other player loses that much life."). Its only ruling (2025-11-17): "Only the opponents of
+  Oft-Nabbed Goat's controller can activate its first ability. For the purposes of the first
+  ability, it doesn't matter who owns Oft-Nabbed Goat." It says nothing about the second
+  ability; CR 603.3a makes the thief the trigger's controller ("you"), and "each other player"
+  contrasts with "its owner" in the same sentence (CR 608.2c). Forge agrees (`Defined$
+  NonTriggeredCardOwner`). Our bug. Without the fix: `left: 20 right: 19` (the thief lost no
+  life).
+
+One hardening: the trigger rewrite read "each other player" as other than the trigger's player
+whenever the condition is about "a player" or "an opponent", even after the effect names "you"
+("Whenever an opponent casts a spell, you draw a card and each other player loses 1 life", where
+the contrast is with you, as in Words of Wisdom). No card has such a text, but the parser must not
+misread one: the rewrite now skips an effect that names "you" before "each other player" (no
+compiled ability in the pool changes; test
+`each_other_player_after_you_is_each_player_other_than_you` on a custom card fails without it:
+`left: 20 right: 19`).
+
+### (a) A fourth bug of ours, found in the `player` rows and fixed
+
+**Elesh Norn // The Argent Etchings**: "Whenever a source an opponent controls deals damage to
+you or a permanent you control, that source's controller loses 2 life unless they pay {1}." The
+row (`ours loselife@trigger-player, unless@iterated` / `Forge ... unless@trigger-player`) was
+classified as representation; it is a bug. The compiled ability was `PayOptional { who:
+Iterated, otherwise: LoseLife { who: ControllerOf(TriggerOtherObject) } }`: a trigger condition
+with two events has no single player, which the trigger grammar marks `PlayerRef::Iterated`, and
+the unless grammar's pronoun took that mark for "they". Outside a loop `Iterated` names no one,
+so no player was ever offered the payment and the source's controller always lost 2 life
+(the existing test, `r_p134_cards.rs::elesh_norn_triggers_per_permanent_and_per_source`, gave
+the opponent no mana: "P1 can't pay").
+
+* CR 118.12a: "Some spells, activated abilities, and triggered abilities read, “[Do something]
+  unless [a player does something else].” This means the same thing as “[A player may do
+  something else]. If [that player doesn’t], [do something].”"
+* Rulings (both 2023-04-14): "Elesh Norn’s triggered ability will trigger separately for each
+  permanent dealt damage by a source an opponent controls, plus once if you’re dealt damage by
+  that source. For example, if an opponent casts a spell that deals damage to you and two
+  creatures you control, Elesh Norn’s ability will trigger three times. Each of those abilities
+  will cause that opponent to lose 2 life unless they pay {1}." and "Similarly, the triggered
+  ability will trigger separately for each source an opponent controls that deals damage to you
+  or a permanent you control. For example, if three creatures controlled by an opponent block
+  and deal damage to an attacking creature you control, Elesh Norn’s ability will trigger three
+  times."
+* Fix: `subject_player` in `oracle/patterns/unless_grammar.rs`: "they" in "[clause] unless they
+  [act]" is the player the clause names as its subject, when that is a single player other than
+  you and no new target. Whole-pool AST diff: only Elesh Norn's ability changes (`who:
+  ControllerOf(TriggerOtherObject)`). The scan for `Iterated` outside any iterating construct
+  found no other such player.
+* Test: `tests/cr/r118_012a_unless_they_is_the_subject.rs` (damage to the player and to a
+  creature, the source's controller paying and declining). Without the fix: `left: 18 right:
+  20` (paid, still lost 2 life).
+
+### (d): none new, confirmed
+
+The 8 rows on the existing entry are exactly Angry Mob's and Gaea's Liege's (2 `zone` and 2 `cda`
+each); `conditional-pt-setting-not-cda` (decided by the user, Nov 4) names both in its Affects.
+Gaea's Liege's rulings (2004-10-04 "When being declared as an attacker, use the "not attacking"
+power and toughness. It only changes after declaration is complete.", 2006-09-25 and 2006-10-15
+about its land ability) and Angry Mob's (none) don't bear on it. Nothing else needs an entry:
+Grist (CR 113.6c: "An ability that states which zones it doesn't function in functions
+everywhere except for the specified zones ..."; 604.3a(5)), Grand Master of Flowers (604.3a(1)
+and (5)), Fallaji Wayfarer (all five criteria of 604.3a hold), Elesh Norn (118.12a) and the two
+"each other player" readings (the sentence names the other player; Forge reads them the same
+way) are settled by the CR and the text.
+
+### (b): claims confirmed; five more rows reclassified
+
+The six patterns hold in Forge's scripts: Lukka's −2 `AtEOT$ Exile`; Fallaji Wayfarer
+`CharacteristicDefining$ False` with `EffectZone$ All`; Colossal Rattlewurm and the other
+self-flash statics `CharacteristicDefining$ True`; Rampage of the Valkyries `Defined$ Opponent`;
+Questing Phelddagrif's Hippo `TokenOwner$ Opponent`; March from Velis Vel `AddKeywords$ Haste`
+on its `Clone`. Reclassified from (c):
+
+7. **Grand Master of Flowers** (`cda` and `zone` rows): "As long as Grand Master of Flowers has
+   seven or more loyalty counters on him, he's a 7/7 Dragon God creature with flying and
+   indestructible." is `CharacteristicDefining$ True` in Forge; it is conditional and sets card
+   types (CR 604.3a(1), (5)), so not characteristic-defining. Observable: with Godhead of Awe
+   ("Other creatures have base power and toughness 1/1.") on the battlefield first, both
+   effects apply in layer 7b in timestamp order (CR 613.4b, 613.7a) and Grand Master of Flowers
+   is a 7/7; Forge applies its 7/7 first as characteristic-defining and then the 1/1. Its four
+   rulings (2021-07-23) are about its +1 search, combat, the static ability not using the stack,
+   and its not being a planeswalker while a creature.
+8. **Battlefield Thaumaturge, Drought**: their cost-changing statics are `EffectZone$ All`, and
+   Forge gathers cost statics from the battlefield, the stack and the command zone, so while
+   the creature or enchantment spell is on the stack it already changes the costs of spells
+   cast in response (CR 113.6: a permanent card's abilities function on the battlefield).
+   (Thran Portal's `EffectZone$ All` is about its own mana abilities: no difference, (c).)
+9. **Cut the Tethers**: "For each Spirit, return it to its owner's hand unless that player pays
+   {3}." Forge's payer is the Spirit's controller (`UnlessPayer$ RememberedController`), the
+   text's "that player" its owner (ours). No rulings.
+
+### Tests
+
+Each fix reverted with its tests (the implementer's three together, then the review's fix and
+its hardening each alone): every test named above fails as quoted, except
+`zenith_chronicler_its_controller_casts_the_opponent_draws` (the complementary case, right
+either way) and the Say Its Name cost test (above). Citations corrected (2 test errors): the
+Goat dies-trigger test cited "it doesn't matter who owns Oft-Nabbed Goat", which it didn't
+exercise (moved to `cards/activation_restrictions.rs`, where its owner now takes it back from
+the opponent who nabbed it, ownership not mattering); the Fallaji Wayfarer pin cited "The first
+ability of Fallaji Wayfarer functions in all zones." without leaving the battlefield (it now
+checks the card in the hand too). Added citations the tests exercise: 603.7b and 603.7e
+(Lukka: "your next upkeep" is the delayed ability's controller's), 604.3 (Fallaji), 608.2c (the
+"each other player" tests).
+
+### Tier file
+
+The branch's diff of `docs/verified-cards.tsv` against origin was four rows (Zenith Chronicler
+round-trip → verified; Say Its Name and Oft-Nabbed Goat lose "structure unexercised"; Mila //
+Lukka 2 → 1 unexercised) and its header: no demotion. The header lost the 2,424-card partial
+sweep's `# Swept:` line: `verified --write --fuzz-from` replaced every earlier line naming the
+same report path, and this item's 3-card sweep reused `target/every-card-partial.tsv` (as
+CLAUDE.md's recipe does). Tool fixed (only an identical line is replaced; unit test) and the
+line restored. After the review's fix, on the branch merged with origin: `cargo test --workspace`
+with `MTG_STRUCTURE_LOG` (35,204 tests, 0 failures; 19 structure log files), Elesh Norn re-swept
+(`--every-card --threads 2 --names`: cast, all 5 of its activated and triggered abilities used,
+no failed game) and the tier file rewritten with `verified --logs target/structlog --fuzz-from
+docs/verified-cards.tsv --report target/every-card-fc2-review.tsv --write`: no row changed
+(Elesh Norn stays compiled: it fails the round trip and 4 of its 6 structures are unexercised),
+only the header. The final diff against origin is the four rows above
+and the header. `docs/CARD_COVERAGE.md` regenerated to match (verified 21,102 → 21,103: Zenith
+Chronicler; unexercised structures 8,317 → 8,314).
+
+### Tool
+
+Build warning-free; `mtg-tools` unit tests 32 (2 new: odd input to the new helpers, and the
+`# Swept:` lines). `counter_kind` used `split_at(1)`, which panics on an empty or non-ASCII part
+(`"+1/"`): fixed. Token scripts are read at run time from `<forge>/forge-gui/res/tokenscripts`
+(or a `tokenscripts` folder beside the cards folder); a missing folder loads none. License: the
+diff holds no Forge code, card, token or puzzle script: our code, our tables of Forge's
+parameter and API names, and in this report card names, our summaries and short fragments of
+single script lines.
+
+### Corrected counts
+
+After the review's fix: **24,448 raw → 7,603 remaining** (`player` 652 raw, 412 remaining: Elesh
+Norn's row is gone); the other classes unchanged. Classification of the new fields' rows and
+the zone sweep, final: **(a) 4** (Say Its Name, Zenith Chronicler, Oft-Nabbed Goat, Elesh Norn;
+all compiler misreadings of a referent or a zone, all fixed), **(b) 15 cards in 9 patterns**
+(the implementer's 11 in 6, and Grand Master of Flowers, Battlefield Thaumaturge, Drought, Cut
+the Tethers), **(d) none new** (the 8 rows of the decided entry), (c) the rest.
+
+| field | remaining | (a) | (b) | (c) | (d) existing |
+|---|---|---|---|---|---|
+| zone (41 after Say Its Name's fix; its row was the 42nd) | 41 | 1 (fixed, row gone) | 9 rows: the 6 self-flash cards, Grand Master of Flowers, Battlefield Thaumaturge, Drought | 28 | 4 |
+| player | 412 (413 before Elesh Norn's fix) | 3 (Zenith, the Goat: rows remain as representation of the fixed abilities; Elesh Norn: row gone) | 3 (Rampage of the Valkyries, Questing Phelddagrif, Cut the Tethers) | 407 | 0 |
+| cda | 7 | 0 | 2 (Fallaji Wayfarer, Grand Master of Flowers) | 1 (Grist: unobservable) | 4 |
+| cost-amount, restriction, loses, token, copy-exception, created-trigger | 39, 117, 11, 3, 15, 16 | 0 | 0, 0, 0, 0, 1, 1 | the rest | 0 |
+
+Noise rate over the 662 rows of the new fields: 4 bugs of ours (1 per ~165 rows), 15 Forge
+deviations (1 per ~45 rows). The implementer's classification missed one bug of ours in ~400
+rows it called representation, in the field it examined most closely.
+
+### Phase 2
+
+Agreed: not yet. The review's result strengthens the case for the static referent sweep the
+implementer proposes: the fourth bug was found faster by scanning our own ASTs (a player named
+by the unknown-player mark outside any loop) than by reading Forge rows, and it is a class: the
+trigger grammar's "no single player" mark and the loop variable are both `PlayerRef::Iterated`,
+so nothing downstream can tell a pronoun with no antecedent from a loop's player. Giving the
+"no single player" mark its own value (and rejecting any body that still uses it, as the
+trigger grammar's comment says it should) would close the class structurally; the sweep should
+also cover the payers and choosers of "unless" and "may" whose antecedent isn't the trigger's
+player, and every "other" referent. Phase 2, if wanted after that, only for what static
+comparison can't see (replacement ordering, simultaneous triggers, layer dependencies).
