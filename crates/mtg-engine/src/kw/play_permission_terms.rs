@@ -6,7 +6,9 @@
 //! * a generic cost increase for the spell the card becomes when it's cast with that
 //!   permission, part of its total cost (CR 601.2f), so it's also there when the card is
 //!   cast for an alternative cost (CR 118.9d);
-//! * a land played with that permission enters tapped (CR 614.1c).
+//! * a land played with that permission enters tapped: a replacement effect (CR 614.1d)
+//!   its player orders with the others that modify how it enters (CR 616.1;
+//!   [`lands_enter_tapped`]).
 //!
 //! The terms are added to the terms ([`crate::ability::PlayTerms`]) of the permissions
 //! ([`crate::casting::PlayGrant`]) that the same effect just gave for the cards a variable
@@ -76,6 +78,51 @@ pub fn cost_increase(g: &Game, spell: ObjectId) -> u32 {
     o.stack
         .as_deref()
         .map_or(0, |si| si.cast.permission_cost_increase)
+}
+
+/// "Each land played this way enters tapped": a continuous effect that reads "[Objects]
+/// enter ...", so a replacement effect (CR 614.1d) on the land `card` being played with
+/// the permission given by `source`, made for the land play (the only event it can apply
+/// to) and ended by [`end_lands_enter_tapped`]. As any replacement effect, it's ordered
+/// with the others that would modify how the land enters by the player who will control
+/// it (CR 616.1): applied before the land's own "If this land would enter, sacrifice a
+/// Forest instead. If you do, put this land onto the battlefield." (Heart of Yavimaya),
+/// the event it modified never happens (CR 614.6) and it doesn't apply again to the land
+/// the replacement puts onto the battlefield (CR 614.5), which enters untapped; applied
+/// after it, it applies to that land, played all the same (register
+/// `land-play-replaced-by-its-own-instead-is-played`), which enters tapped (register
+/// `land-played-this-way-enters-tapped-is-ordered`). Returns the effect's id.
+pub(crate) fn lands_enter_tapped(
+    g: &mut Game,
+    card: ObjectId,
+    source: Option<ObjectId>,
+    player: crate::types::PlayerId,
+) -> u32 {
+    let id = g.new_effect_id();
+    let timestamp = g.new_timestamp();
+    let controller = source.map_or(player, |s| g.obj(s).controller);
+    g.replacements.push(crate::game::ReplacementInstance {
+        id,
+        source,
+        controller,
+        timestamp,
+        duration: crate::ability::Duration::EndOfTurn,
+        def: crate::ability::ReplacementDef {
+            event: crate::ability::ReplacementEvent::EntersBattlefield(crate::ability::Filter::Any),
+            action: crate::ability::ReplacementAction::EnterTapped,
+            self_replacement: false,
+            optional: false,
+        },
+        uses: None,
+        objects: Some(vec![card]),
+        remaining: None,
+    });
+    id
+}
+
+/// Ends the effect [`lands_enter_tapped`] made once the land play is done.
+pub(crate) fn end_lands_enter_tapped(g: &mut Game, id: u32) {
+    g.replacements.retain(|r| r.id != id);
 }
 
 pub struct PlayPermissionTerms;

@@ -131,7 +131,7 @@ fn spellbinders_exiled_mdfc_may_be_played_as_its_land_face() {
 
 #[test]
 fn lightstall_inquisitors_cards_follow_timing_cost_more_and_lands_enter_tapped() {
-    cr!("305.1", "305.2", "307.1", "601.2f", "614.1c");
+    cr!("305.1", "305.2", "307.1", "601.2f", "614.1d");
     ruling!(
         "Lightstall Inquisitor",
         "Playing the exiled card follows all normal timing restrictions."
