@@ -65,14 +65,74 @@ fn zone_replacement_explains(m: &Mismatch) -> bool {
     }
 }
 
+/// Umbra armor (CR 702.89a) replaced a destruction: the reference models no replacement
+/// effect but regeneration.
+pub const UMBRA_ARMOR: &str =
+    "harness: umbra armor replaced a destruction (not modelled by the reference)";
+
+fn flag_in(rec: &J, key: &str) -> bool {
+    rec["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s["state"][key] == true)
+}
+
+/// Whether the engine moved a permanent a state-based action put into a graveyard
+/// somewhere else (a replacement effect did): the triggers the reference finds for it
+/// "dying" then don't happen in the engine.
+fn redirected(rec: &J) -> bool {
+    rec["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["at"] == "check")
+        .flat_map(|s| s["actions"].as_array().cloned().unwrap_or_default())
+        .any(|a| {
+            a["a"] == "move"
+                && a["from"] == "battlefield"
+                && a["to"] != "graveyard"
+                && ["destroy", "state_based", "sacrifice"].contains(&a["cause"].as_str().unwrap_or(""))
+        })
+}
+
+/// The engine's list is the reference's less some entries.
+fn engine_subset(m: &Mismatch) -> bool {
+    let e = m.engine.as_array().cloned().unwrap_or_default();
+    let mut r = m.reference.as_array().cloned().unwrap_or_default();
+    for x in &e {
+        match r.iter().position(|y| y == x) {
+            Some(i) => {
+                r.remove(i);
+            }
+            None => return false,
+        }
+    }
+    true
+}
+
 /// Moves the disagreements of `out` that a registered reading or a named harness
 /// limitation explains to `out.known`.
 pub fn explain(rec: &J, out: &mut Outcome) {
     let zr = zone_replacements_in(rec);
+    let redirect = zr && redirected(rec);
+    let umbra = flag_in(rec, "umbra_armor");
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
         let why: Option<&'static str> = if zr && zone_replacement_explains(&m) {
             Some(ZONE_REPLACEMENT)
+        } else if redirect
+            && matches!(m.field.as_str(), "triggered" | "stack order")
+            && engine_subset(&m)
+        {
+            Some(ZONE_REPLACEMENT)
+        } else if umbra
+            && matches!(
+                m.field.as_str(),
+                "actions" | "triggered" | "stack order" | "final zones"
+            )
+        {
+            Some(UMBRA_ARMOR)
         } else {
             None
         };

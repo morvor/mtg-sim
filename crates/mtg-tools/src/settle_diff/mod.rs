@@ -87,7 +87,9 @@ fn engine_actions(actions: &J) -> Vec<String> {
         let line = match a["a"].as_str().unwrap_or("") {
             "move" => {
                 let to = a["to"].as_str().unwrap_or("");
-                if to == "nowhere" {
+                if a["set_aside"] == true {
+                    format!("set aside {}", s(&a["object"]))
+                } else if to == "nowhere" {
                     format!("remove {}", s(&a["object"]))
                 } else {
                     format!(
@@ -120,8 +122,12 @@ fn engine_actions(actions: &J) -> Vec<String> {
     out
 }
 
+/// A zone's name; scheme and planar decks are in the command zone (CR 904.4, 901.4).
 fn zone_str(z: &mtg_settle_ref::Zone) -> String {
-    s(&serde_json::to_value(z).unwrap_or(J::Null))
+    match z {
+        mtg_settle_ref::Zone::SchemeDeck | mtg_settle_ref::Zone::PlanarDeck => "command".into(),
+        _ => s(&serde_json::to_value(z).unwrap_or(J::Null)),
+    }
 }
 
 /// The reference's performed events as comparable strings (the same forms as
@@ -140,6 +146,13 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
                 let destroy_only = rule
                     .split('+')
                     .all(|r| r == "704.5g" || r == "704.5h");
+                if matches!(
+                    to,
+                    mtg_settle_ref::Zone::SchemeDeck | mtg_settle_ref::Zone::PlanarDeck
+                ) {
+                    out.push(format!("set aside {object}"));
+                    continue;
+                }
                 let cause = if *sacrificed {
                     "sacrifice"
                 } else if destroy_only {
@@ -176,6 +189,8 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
             | Event::StackObjectCeasedToExist { .. }
             | Event::LossReplaced { .. }
             | Event::LifeBecame { .. }
+            | Event::SchemeSetAside { .. }
+            | Event::Planeswalked { .. }
             | Event::TriggerNotPut { .. } => continue,
             other => format!("{} {}", rule, serde_json::to_string(other).unwrap_or_default()),
         };
@@ -234,6 +249,10 @@ pub struct Replay {
     /// matched).
     placed: Vec<Trig>,
     used: Vec<bool>,
+    /// The owners of the commanders the engine moved (for the whole loop, where the
+    /// reference's ids for objects that changed zones aren't the engine's).
+    commander_owners: BTreeSet<u32>,
+    loose: bool,
 }
 
 impl Replay {
@@ -252,6 +271,9 @@ impl Replay {
                         self.moved.insert(o);
                         if a["cause"] == "commander" {
                             self.commanders_moved.insert(o);
+                            if let Some(p) = a["owner"].as_u64() {
+                                self.commander_owners.insert(p as u32);
+                            }
                         }
                     }
                 }
@@ -309,8 +331,9 @@ impl Policy for Replay {
                     .ok()
                     .map(|sector| Answer::Sector { sector })
             }
-            Decision::CommanderToCommandZone { object, .. } => Some(Answer::Yes {
-                yes: self.commanders_moved.contains(object),
+            Decision::CommanderToCommandZone { object, player } => Some(Answer::Yes {
+                yes: self.commanders_moved.contains(object)
+                    || (self.loose && self.commander_owners.contains(player)),
             }),
             Decision::TriggerOrder { triggers, .. } => {
                 let mut keyed: Vec<(usize, usize)> = triggers
@@ -679,7 +702,10 @@ fn whole_loop(
         return Err("reference rejected the state".into());
     };
     // The engine's whole-loop decisions.
-    let mut policy = Replay::default();
+    let mut policy = Replay {
+        loose: true,
+        ..Default::default()
+    };
     let mut engine_moves: Vec<(u32, u32, String)> = Vec::new(); // old, new, to
     let mut engine_placed: Vec<Trig> = Vec::new();
     let mut removed_all: Vec<Trig> = Vec::new();

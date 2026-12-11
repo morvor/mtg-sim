@@ -333,6 +333,7 @@ fn actions_of(g: &Game, pre: &Pre) -> Vec<J> {
             moved.insert(*old);
             out.push(json!({
                 "a": "move",
+                "owner": g.obj(*old).owner.0,
                 "object": old.0,
                 "new": new.0,
                 "from": zone_name(*from),
@@ -355,8 +356,11 @@ fn actions_of(g: &Game, pre: &Pre) -> Vec<J> {
             continue;
         }
         if o.next.is_some() {
-            // Moved without an event (shouldn't happen).
-            out.push(json!({"a": "move", "object": id.0, "from": zone_name(*zone), "to": zone_name(g.obj(g.current(*id)).zone), "cause": "silent"}));
+            // A new object without a zone change: a scheme or phenomenon put on the bottom
+            // of its deck in the command zone (CR 904.4, 901.4).
+            let cmd = *zone == Zone::Command
+                && (o.is(CardType::Scheme) || o.is(CardType::Phenomenon) || o.is(CardType::Plane));
+            out.push(json!({"a": "move", "object": id.0, "from": zone_name(*zone), "to": zone_name(g.obj(g.current(*id)).zone), "cause": "silent", "set_aside": cmd}));
             continue;
         }
         for (k, n) in counters {
@@ -787,8 +791,14 @@ pub fn export(g: &Game) -> Result<J, Skip> {
             .replacements
             .iter()
             .any(|r| moves_replaced(&r.def.event, &r.def.action));
+    // Umbra armor (CR 702.89a): a destruction replacement of an Aura's keyword.
+    let umbra_armor = g.permanent_ids().iter().any(|id| {
+        let o = g.obj(*id);
+        o.attached_to.is_some() && has_kw(o, KeywordKind::UmbraArmor)
+    });
     Ok(json!({
         "zone_replacements": zone_replacements,
+        "umbra_armor": umbra_armor,
         "players": players,
         "active_player": g.turn.active.0,
         "priority_player": g.turn.priority.map(|p| p.0),
@@ -945,7 +955,7 @@ impl Tx<'_> {
                     continue;
                 }
                 let lab = label(a);
-                let evs = translate_trigger(g, id, &t.trigger);
+                let evs = translate_trigger(g, id, &t.trigger, &a.text.to_lowercase());
                 if evs.is_empty() {
                     continue;
                 }
@@ -966,8 +976,12 @@ impl Tx<'_> {
                 if let StaticEffect::AdditionalTrigger { sources, cause } = e {
                     if dying_additional(sources, cause.as_deref()) {
                         statics.push(json!({"effect": {"kind": "dying_triggers_additional_time"}}));
-                    } else {
-                        return Err("other additional-trigger effect".into());
+                    } else if !additional_irrelevant(cause.as_deref()) {
+                        let what = cause
+                            .as_deref()
+                            .map(|c| format!("{c:?}").chars().take(40).collect::<String>())
+                            .unwrap_or_else(|| "any event".into());
+                        return Err(format!("other additional-trigger effect: {what}"));
                     }
                 }
             }
@@ -1069,10 +1083,19 @@ impl Tx<'_> {
             }
             match k.filter.as_ref().and_then(protection_quality) {
                 Some(p) => prots.push(p),
-                None if !attached_here.is_empty() => {
-                    return Err("untranslated protection on a permanent with attachments".into())
+                None => {
+                    // Only what's attached matters: an untranslated quality that none of
+                    // them has is left out.
+                    let ctx = Ctx::new(Some(id), o.controller);
+                    if attached_here
+                        .iter()
+                        .any(|x| k.filter.as_ref().is_none_or(|f| g.matches(*x, f, &ctx)))
+                    {
+                        return Err(
+                            "untranslated protection from something attached to it".into()
+                        );
+                    }
                 }
-                None => {}
             }
         }
         if !prots.is_empty() {
@@ -1133,6 +1156,20 @@ fn dying_additional(sources: &Filter, cause: Option<&TriggerCond>) -> bool {
     };
     let cause_ok = matches!(cause, Some(TriggerCond::Dies(f)) if matches!(f, Filter::Type(CardType::Creature)));
     src_ok && cause_ok
+}
+
+/// An additional-trigger effect whose cause can't happen during the settle loop (nothing
+/// enters the battlefield, is cast or attacks there).
+fn additional_irrelevant(cause: Option<&TriggerCond>) -> bool {
+    matches!(
+        cause,
+        Some(
+            TriggerCond::EntersBattlefield(_)
+                | TriggerCond::CastSpell { .. }
+                | TriggerCond::Attacks(_)
+                | TriggerCond::BeginningOf { .. }
+        )
+    )
 }
 
 fn protection_quality(f: &Filter) -> Option<J> {
@@ -1273,7 +1310,15 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> bool {
 
 /// A trigger condition in the reference's vocabulary (several for a chapter ability with
 /// several chapter numbers); empty if it has no translation.
-fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond) -> Vec<J> {
+fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond, text: &str) -> Vec<J> {
+    // The engine's `Dies` is "put into a graveyard from the battlefield" with a filter; the
+    // reference's `dies` also requires a creature (CR 700.4). Which one the card says.
+    let says_dies = text.contains(" dies") || text.contains(" die,") || text.contains(" die ");
+    let dies_kind = if says_dies || !text.contains("graveyard") {
+        "dies"
+    } else {
+        "put_into_graveyard_from_battlefield"
+    };
     let one = |kind: &str, f: &Filter| -> Vec<J> {
         // "~ or another [quality]": the source itself matches the quality now (it's a
         // creature for a dies trigger, and its controller is "you").
@@ -1302,7 +1347,7 @@ fn translate_trigger(g: &Game, src: ObjectId, t: &TriggerCond) -> Vec<J> {
         }
     };
     match t {
-        TriggerCond::Dies(f) => one("dies", f),
+        TriggerCond::Dies(f) => one(dies_kind, f),
         TriggerCond::LeavesBattlefield(f) => one("leaves_battlefield", f),
         TriggerCond::ZoneChange {
             filter: f,
