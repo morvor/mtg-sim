@@ -2270,6 +2270,10 @@ impl Game {
                 _ => true,
             };
             x = match answer {
+                // More than any game could pay (CR 601.2h): the casting is reversed (733.1).
+                Answer::Number(n) if n > crate::mana::MAX_X => {
+                    return Err(Illegal("X is more than could be paid".into()));
+                }
                 Answer::Number(n)
                     if n >= x_min && x_cap.is_none_or(|c| n <= c) && payable(n) && x_ok(n) =>
                 {
@@ -3416,6 +3420,11 @@ impl Game {
                     max,
                 },
             ) {
+                // More than any game could pay (CR 602.2b, 601.2h): the activation is
+                // reversed (733.1).
+                Answer::Number(n) if n > crate::mana::MAX_X => {
+                    return Err(Illegal("X is more than could be paid".into()));
+                }
                 Answer::Number(n) if n >= min && holds(self, n) => n,
                 // The least value at which the cost can be paid ("exile any number of
                 // cards with total mana value 8 or greater").

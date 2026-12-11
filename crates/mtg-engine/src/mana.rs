@@ -117,6 +117,12 @@ pub enum ManaSymbol {
     Infinity,
 }
 
+/// The greatest value of X a player may announce for a spell or an activated ability
+/// (CR 107.3a, 601.2b): no game has the mana or anything else to pay more (the engine
+/// counts {∞} as this much). A greater announcement can't be completed and is reversed
+/// (CR 733.1); register entry `x-announced-beyond-a-million-is-unpayable`.
+pub const MAX_X: i64 = 1_000_000;
+
 impl ManaSymbol {
     /// Contribution to mana value (CR 202.3), with X counted as `x`.
     pub fn mana_value(self, x: u32) -> u32 {
@@ -303,7 +309,9 @@ impl ManaCost {
     /// Mana value with the given value for X (CR 202.3). X is 0 everywhere except on
     /// the stack (CR 107.3f).
     pub fn mana_value_with_x(&self, x: u32) -> u32 {
-        self.symbols.iter().map(|s| s.mana_value(x)).sum()
+        self.symbols
+            .iter()
+            .fold(0u32, |m, s| m.saturating_add(s.mana_value(x)))
     }
 
     pub fn mana_value(&self) -> u32 {
