@@ -1,0 +1,134 @@
+//! `mtg-replace-compare`: compares our replacement pipeline with the reference (README).
+
+use mtg_replace_compare::compare::Status;
+use mtg_replace_compare::*;
+
+fn show(c: &compare::Comparison, verbose: bool) {
+    if let Status::Disagree(f) = &c.status {
+        let reading = c
+            .reading
+            .map(|id| format!(" (registered reading {id})"))
+            .unwrap_or_default();
+        println!("--- DISAGREE{reading} {} [{}]", c.label, c.cards.join(", "));
+        for x in f {
+            println!("    {}: {}", x.kind, x.detail);
+        }
+        println!("    ours applied: {:?}", c.our_applied);
+        println!("    ref applied:  {:?}", c.ref_applied);
+        if verbose {
+            println!("    ours:   {:?}", c.ours);
+            println!("    theirs: {:?}", c.theirs);
+            if let Some(i) = &c.input {
+                println!("    input: {}", serde_json::to_string(i).unwrap());
+            }
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let verbose = args.iter().any(|a| a == "-v");
+    match args.first().map(String::as_str) {
+        Some("dump") => {
+            let name = args.get(1).cloned().unwrap_or_default();
+            for s in scenarios::all() {
+                if s.name.contains(&name) {
+                    for r in scenarios::run(&s) {
+                        println!("{}", serde_json::to_string_pretty(&r).unwrap());
+                    }
+                }
+            }
+        }
+        Some("scenarios") => {
+            let filter = args
+                .get(1)
+                .filter(|a| !a.starts_with('-'))
+                .cloned()
+                .unwrap_or_default();
+            let mut sum = Summary::default();
+            for s in scenarios::all() {
+                if !s.name.contains(&filter) {
+                    continue;
+                }
+                let recs = scenarios::run(&s);
+                for c in compare_records(&recs) {
+                    sum.add(&c);
+                    show(&c, verbose);
+                    if verbose {
+                        if let Status::Agree = c.status {
+                            println!("--- agree {} {:?}", c.label, c.ours);
+                        }
+                    }
+                }
+            }
+            sum.print("scenarios");
+        }
+        Some("logs") => {
+            // `logs <dir> [--min-applied N] [--card NAME] [-v]`
+            let dir = args.get(1).expect("logs <dir>");
+            let min_applied: usize = args
+                .iter()
+                .position(|a| a == "--min-applied")
+                .and_then(|i| args.get(i + 1))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let card = args
+                .iter()
+                .position(|a| a == "--card")
+                .and_then(|i| args.get(i + 1))
+                .cloned();
+            let label = args
+                .iter()
+                .position(|a| a == "--label")
+                .and_then(|i| args.get(i + 1))
+                .cloned();
+            let mut sum = Summary::default();
+            let mut below = 0usize;
+            let mut files: Vec<_> = std::fs::read_dir(dir)
+                .expect("log directory")
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+                .collect();
+            files.sort();
+            for f in files {
+                let text = std::fs::read_to_string(&f).unwrap_or_default();
+                let recs: Vec<mtg_engine::replace_log::Record> = text
+                    .lines()
+                    .filter_map(|l| serde_json::from_str(l).ok())
+                    .collect();
+                // Records of one test or game are compared together (their batches).
+                let mut by_label: std::collections::BTreeMap<String, Vec<_>> = Default::default();
+                for r in recs {
+                    by_label.entry(r.label.clone()).or_default().push(r);
+                }
+                for (l, recs) in &by_label {
+                    if label.as_ref().is_some_and(|x| !l.contains(x.as_str())) {
+                        continue;
+                    }
+                    let afters = translate::afters(recs);
+                    for g in translate::groups(recs) {
+                        if g.applied_count() < min_applied {
+                            below += 1;
+                            continue;
+                        }
+                        let after = g.primary[0]
+                            .batch
+                            .and_then(|b| afters.get(&(g.label.clone(), b)).copied());
+                        let c = compare::compare(&g, after);
+                        if card.as_ref().is_some_and(|n| !c.cards.contains(n)) {
+                            continue;
+                        }
+                        sum.add(&c);
+                        show(&c, verbose);
+                    }
+                }
+            }
+            if min_applied > 0 {
+                println!("groups with fewer than {min_applied} effects applied: {below}");
+            }
+            sum.print(dir);
+        }
+        _ => eprintln!("usage: mtg-replace-compare dump <scenario> | scenarios [filter] [-v]"),
+    }
+}

@@ -1506,8 +1506,27 @@ impl Game {
         r
     }
 
+    /// The first check of the public calls that take an action (`play_land`, `cast_spell`,
+    /// `activate_ability`, as `perform_action` does for every action): the player is in the
+    /// game and the object exists and hasn't left its zone (CR 400.7: an object that moved
+    /// is a new object, named by its new id). Callers outside `Game::ask` (tests, embedders,
+    /// mtg-api) can name anything; such a call is refused rather than a panic.
+    fn check_actor_and_object(&self, p: PlayerId, id: ObjectId) -> Result<(), Illegal> {
+        if p.idx() >= self.players.len() {
+            return Err(Illegal(format!("{p:?} isn't in the game")));
+        }
+        if self.try_obj(id).is_none() {
+            return Err(Illegal(format!("{id:?} doesn't exist")));
+        }
+        if !self.is_live(id) {
+            return Err(Illegal(format!("{id:?} no longer exists (CR 400.7)")));
+        }
+        Ok(())
+    }
+
     /// Plays a land (CR 305.1): a special action that doesn't use the stack.
     pub fn play_land(&mut self, p: PlayerId, card: ObjectId) -> Result<(), Illegal> {
+        self.check_actor_and_object(p, card)?;
         if !self.land_play_available(p) || !self.land_play_timing_ok(p, card) {
             return Err(Illegal("can't play a land now".into()));
         }
@@ -1692,9 +1711,7 @@ impl Game {
     ) -> Result<ObjectId, Illegal> {
         // An object that changed zones is gone; the card is a new object (CR 400.7), which
         // must be named by its current id.
-        if !self.is_live(card) {
-            return Err(Illegal(format!("{card:?} no longer exists (CR 400.7)")));
-        }
+        self.check_actor_and_object(p, card)?;
         // The ways of casting it with this method, each with the permissions it could be
         // cast with (CR 601.2, 601.3).
         let mut ways: Vec<Vec<CastOption>> = Vec::new();
@@ -2057,7 +2074,7 @@ impl Game {
         }
         // CR 601.2b: the spell's own optional additional costs and choices between
         // additional costs ("you may behold a Dragon", "behold a Kithkin or pay {2}").
-        crate::cost_choices::announce(self, p, id, &chars, &mut extra, &mut cast_info.paid);
+        crate::cost_choices::announce(self, p, id, &chars, &mut extra, &mut cast_info.paid)?;
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
         crate::kw::announce_choices(self, p, id, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
@@ -3283,13 +3300,11 @@ impl Game {
         src: ObjectId,
         uid: u64,
     ) -> Result<Option<ObjectId>, Illegal> {
-        if self.dirty {
-            self.recompute();
-        }
         // An object that has left its zone is gone (CR 400.7): what's left of it is last
         // known information, whose abilities can't be activated.
-        if !self.is_live(src) {
-            return Err(Illegal("that object no longer exists".into()));
+        self.check_actor_and_object(p, src)?;
+        if self.dirty {
+            self.recompute();
         }
         let a = self
             .obj(src)

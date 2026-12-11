@@ -24,6 +24,7 @@ impl Filter {
             Filter::Not(f) => !f.matches(p),
             Filter::All(fs) => fs.iter().all(|f| f.matches(p)),
             Filter::AnyOf(fs) => fs.iter().any(|f| f.matches(p)),
+            Filter::Ids(ids) => ids.contains(&p.id),
         }
     }
 }

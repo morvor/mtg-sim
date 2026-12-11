@@ -16,15 +16,14 @@ fn activate_forecast(
 ) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
     t.g.recompute();
     let card = t.g.current(card);
-    let uid = t
-        .g
-        .obj(card)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with("Forecast"))
-        .map(|a| a.uid)
-        .expect("no forecast ability");
+    let uid =
+        t.g.obj(card)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.starts_with("Forecast"))
+            .map(|a| a.uid)
+            .expect("no forecast ability");
     for e in targets {
         t.answer_targets(p, &[*e]);
     }
@@ -136,4 +135,26 @@ fn a_forecast_cost_can_tap_creatures_that_just_arrived() {
     t.resolve();
     // "Draw a card."
     assert_eq!(t.hand_size(P0), 2);
+}
+
+/// The card played revealed in its owner's hand is revealed to all players, as any other
+/// revealed card (`reveal::is_revealed`, which opponents' observations and the rules that
+/// care whether a card is known read), not only by forecast's own bookkeeping.
+#[test]
+fn the_card_played_revealed_is_revealed_to_all_players() {
+    cr!("702.57b", "701.20a");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Plains", 1);
+    let stance = t.hand(P0, "Steeling Stance");
+    t.set_step(P0, Step::Upkeep);
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, stance));
+    activate_forecast(&mut t, P0, stance, &[Entity::Object(bears)]).unwrap();
+    t.resolve();
+    assert!(
+        mtg_engine::reveal::is_revealed(&t.g, stance),
+        "revealed for the rest of the upkeep"
+    );
+    t.advance_to(P0, Step::Draw);
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, stance));
 }

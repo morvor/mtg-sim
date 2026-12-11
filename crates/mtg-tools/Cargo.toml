@@ -11,6 +11,7 @@ serde.workspace = true
 serde_json.workspace = true
 mtg-engine = { path = "../mtg-engine" }
 mtg-layers-ref = { path = "../mtg-layers-ref" }
+mtg-combat-ref = { path = "../mtg-combat-ref" }
 mtg-settle-ref = { path = "../mtg-settle-ref" }
 rand.workspace = true
 rand_chacha.workspace = true

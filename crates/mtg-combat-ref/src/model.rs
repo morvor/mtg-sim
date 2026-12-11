@@ -52,7 +52,8 @@ pub enum Target {
 /// `{"has": "flying"}` (has the ability whose JSON name is given), `{"power_at_least": 3}`,
 /// `{"power_at_most": 2}`, `{"toughness_at_least": n}`, `{"toughness_at_most": n}`,
 /// `{"power_greater_than": n}`, `{"controlled_by": 1}`, `"tapped"`,
-/// `{"not": f}`, `{"all": [f, ...]}`, `{"any_of": [f, ...]}`.
+/// `{"not": f}`, `{"all": [f, ...]}`, `{"any_of": [f, ...]}`, `{"ids": [10, 11]}` (exactly
+/// these permanents: how a differential harness writes a filter it evaluated itself).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Filter {
@@ -74,6 +75,8 @@ pub enum Filter {
     Not(Box<Filter>),
     All(Vec<Filter>),
     AnyOf(Vec<Filter>),
+    /// Exactly the permanents with these ids.
+    Ids(Vec<ObjectId>),
 }
 
 /// The abilities combat reads, with their parameters. Several instances of an ability may
