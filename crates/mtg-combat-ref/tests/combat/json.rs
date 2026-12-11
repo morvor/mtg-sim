@@ -101,3 +101,32 @@ fn unknown_fields_are_rejected() {
                   "permanents": [{"id": 1, "controller": 1, "abilities": ["flyng"]}]}"#;
     assert!(State::from_json(bad).is_err());
 }
+
+#[test]
+fn readme_combat_and_answer_json_parse() {
+    cr!("506.4c", "509.1h");
+    let combat: Combat = serde_json::from_str(
+        r#"{"attackers": [{"id": 10, "target": {"player": 2}, "blocked": true},
+               {"id": 11, "target": null, "original_target": {"permanent": 40},
+                "attacked_planeswalker": true, "defending_player": 2}],
+            "blockers": [{"id": 20, "blocking": [10]}],
+            "bands": []}"#,
+    )
+    .unwrap();
+    assert!(combat.is_blocked(10));
+    assert_eq!(combat.attacker(11).unwrap().target, None);
+    let answer: Answer = serde_json::from_str(
+        r#"{"assign_combat_damage": {"sources": [
+  {"source": 10, "damage": [{"to": {"permanent": 20}, "amount": 1},
+                            {"to": {"player": 2}, "amount": 4}]},
+  {"source": 30, "as_though_unblocked": true, "damage": [{"to": {"player": 2}, "amount": 7}]}]}}"#,
+    )
+    .unwrap();
+    let Answer::AssignCombatDamage(a) = answer;
+    assert!(a.sources[1].as_though_unblocked);
+    let block: BlockDeclaration = serde_json::from_str(
+        r#"{"player": 2, "blockers": [{"creature": 20, "attackers": [10]}], "max_payable": 0}"#,
+    )
+    .unwrap();
+    assert_eq!(block.player, Some(2));
+}
