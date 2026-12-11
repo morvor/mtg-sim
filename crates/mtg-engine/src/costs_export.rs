@@ -824,6 +824,16 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     }) {
         return Err("sacrificing forbidden".into());
     }
+    // Mana spent as though it were mana of another type or color (CR 609.4b: Celestial
+    // Dawn, Sunglasses of Urza, Chromatic Orrery, Mycosynth Lattice, False Dawn).
+    let rules = crate::kw::spend_rules::with_player_rules(g, p, &Default::default());
+    if crate::as_though::spends_as_any_color(g, p)
+        || !rules.as_color.is_empty()
+        || !rules.colorless_only.is_empty()
+        || rules.snow_any_color
+    {
+        return Err("mana spent as though it were mana of another type or color".into());
+    }
     // A replacement of paying life (CR 118.11's kind: Ashiok, Wicked Manipulator).
     if g.statics.customs.iter().any(|(_, ctl, name)| {
         *ctl == p && name == crate::kw::pay_life_exile_instead::PAY_LIFE_EXILE_INSTEAD
@@ -1046,6 +1056,16 @@ pub(crate) fn cast_determined(
             .is_some_and(|c| c.parts.iter().any(crate::casting::cost_part_has_x))
         {
             note(Err("X in a non-mana part of the alternative cost".into()));
+        }
+        // Another player paying part of it (assist), or a permanent sacrificed or a creature
+        // tapped to reduce it (offering, harmonize): not modeled.
+        if chars.has_keyword(KeywordKind::Assist)
+            || matches!(
+                opt.method,
+                CastMethod::Keyword(KeywordKind::Offering | KeywordKind::Harmonize)
+            )
+        {
+            note(Err("assist, offering or harmonize".into()));
         }
         if matches!(opt.method, CastMethod::FaceDown(_)) {
             note(Err("face-down spell".into()));
