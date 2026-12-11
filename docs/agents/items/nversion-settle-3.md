@@ -25,3 +25,14 @@ Urza's-block enchantments 1,005), and ~750 steps were skipped.
 Report: loops/steps compared and skipped per reason before and after, disagreements by class, bugs fixed, entries.
 Effort high; every classification as our bug or a reading reviewed at max. Merge the branch before landing.
 `cargo test --workspace` passes; yield row; notify.
+
+STATUS (implementer, Dec 11): done, awaiting review. Step 1: a triggered ability never put on the stack because its
+controller left (800.4d) is still seen as having triggered (Aboleth Spawn copies it from last known information,
+Strict Proctor triggers; register `copy-of-a-trigger-never-put-on-the-stack`, provisional). Steps 2-3, harness: the
+export speaks the reference's new vocabulary (general state triggers, intervening "if" values, "one or more",
+damage records, graveyard abilities, static regeneration, additional triggers, loss replacements, bestow, Auras on
+cards, range of influence, Emperor) and replays its two new decisions. Corpus (a): steps skipped 591 -> 97, whole
+loops not compared 2,222 -> 920, 0 unexplained. (b, c, d): 0 unexplained. Two engine bugs found and fixed:
+state triggers ignored their intervening "if" (603.4: the Urza's-block enchantments retriggered forever) and
+bestowed Auras were unattached a check early (702.103f). No reference bug. Report:
+docs/agents/reports/nversion-settle-3.md.
