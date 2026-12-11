@@ -2,7 +2,7 @@
 
 Item: `docs/agents/items/forge-compare-1.md`. This report covers Phase 0's hand comparison and
 Phase 1 steps 1–4 (the tool, the vocabulary mapping and the triage). The Forge build (Phase 0's
-first bullet), fixes (step 5), review and landing are the coordinator's.
+first bullet, below), fixes (step 5), review and landing are the coordinator's.
 
 Forge checkout compared: Card-Forge/forge at `7218d755` (2026-12-11), read at run time from
 outside the repository. Nothing of Forge's is in this repository: the tool reads its card scripts
@@ -26,6 +26,28 @@ difference: card, tier, face, ability label, ability kind, field class, ours, Fo
 text, Forge's description. A full run (load and summarize 34,480 Forge scripts, compile and
 summarize our 32,159 cards, diff, and re-diff once per representation rule for the absorption
 counts) takes about 30 seconds in release.
+
+## Phase 0: build and runtime feasibility
+
+- Shallow clone (`git clone --depth 1`, outside the repository): 15 seconds, 34,485 card
+  scripts, 383 puzzle files.
+- Headless Maven build, `MAVEN_OPTS=-Xmx4g mvn -B -T 2 -pl forge-gui-desktop -am -DskipTests
+  package`: succeeds in about 4 minutes on a build machine (4 cores, 15 GB); Maven Central is
+  reachable through the proxy (about 130 MB of dependencies in `~/.m2`). The result is a
+  `forge-gui-desktop-*-jar-with-dependencies.jar` of 34 MB.
+- `SimulateMatch` runs headless. Forge's assets directory is the working directory (unless the
+  version string contains "git"), so run it from `forge-gui/`:
+  `java -jar ../forge-gui-desktop/target/forge-gui-desktop-<ver>-jar-with-dependencies.jar sim -D <deck dir> -d a.dck b.dck -n 2 -s 1`
+  plays AI-vs-AI games (about 1.2 s each) and prints the full game log. Forge's `Main` sets up
+  Sentry crash reporting to an external host before it dispatches on the mode, so a Phase 2
+  harness should call the game classes itself rather than go through `Main`.
+- Puzzle loader: Forge has no command-line puzzle mode. A driver of about 40 lines of our own
+  Java, kept outside this repository (it links Forge's GPL code), initialises the model, loads
+  the puzzles with Forge's puzzle reader (all 383 load) and starts a game whose start hook
+  applies a puzzle's state: each runs headless in 0.2–0.4 s. With two AI players and no goal
+  enforcement the outcome means nothing (the first AI "wins" on turn 2), and some runs log
+  index errors from game threads on exit. Puzzles are board states plus a goal, so Phase 2 needs
+  a driver that applies scripted actions to a loaded state and dumps the result, not AI play.
 
 ## Phase 0: hand comparison
 
