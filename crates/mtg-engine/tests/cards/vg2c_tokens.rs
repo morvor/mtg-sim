@@ -20,6 +20,7 @@ fn vg2c_tokens_creatures() {
         ("Usher of the Fallen", || {
             // "Boast — {1}{W}: Create a 1/1 white Human Warrior creature token. (Activate
             // only if this creature attacked this turn and only once each turn.)"
+            ruling!("Usher of the Fallen", "A boast ability can be activated at any point after the creature with that ability has been declared as an attacker.");
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Usher of the Fallen");
             pay(&mut t, P0, "1W1W");
@@ -38,6 +39,14 @@ fn vg2c_tokens_creatures() {
                 ),
             );
             assert!(refused(&mut t, P0, s, "boast", &[]), "once each turn");
+            // Any time after it attacked: here in the postcombat main phase.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Usher of the Fallen");
+            pay(&mut t, P0, "1W");
+            attacking(&mut t, &[s]);
+            go_to(&mut t, Step::PostcombatMain);
+            run(&mut t, P0, s, "boast", &[]);
+            assert_eq!(toks(&t, P0).len(), 1);
         }),
         ("Ledev Champion", || {
             // "{3}{G}{W}: Create a 1/1 white Soldier creature token with lifelink."

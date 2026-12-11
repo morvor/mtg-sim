@@ -7,6 +7,7 @@
 use super::structure_seed_common::scries;
 use super::vg2c_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::mana::{Mana, ManaType};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -127,6 +128,10 @@ fn vg2c_counters_on_itself_2() {
             // "{3}{W/B}{W/B}{W/B}: If this creature is a Spirit, put five +1/+1 counters on
             // it." (Its first two abilities make it a Human Warrior, then a Human Spirit
             // Warrior.)
+            ruling!(
+                "Warden of the First Tree",
+                "The same is true for any +1/+1 counters on Warden of the First Tree"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Warden of the First Tree");
             t.lands(P0, "Plains", 18);
@@ -164,9 +169,24 @@ fn vg2c_counters_on_itself_2() {
             // "Channel — {X}{G}{G}, Discard this card: Put X +1/+1 counters on target land
             // you control. It becomes a 0/0 green Spirit creature with haste. It's still a
             // land."
+            ruling!(
+                "Roaring Earth",
+                "Discarding the card is part of the cost to activate a channel ability."
+            );
+            ruling!("Roaring Earth", "If a channel ability requires a target, you may not activate it without a target just to discard the card.");
             let mut t = TestGame::new(2);
             let s = t.hand(P0, "Roaring Earth");
-            pay(&mut t, P0, "2GG");
+            // Mana in the pool: no land of P0's yet.
+            for ty in [ManaType::C, ManaType::C, ManaType::G, ManaType::G] {
+                t.g.player_mut(P0).mana_pool.add(Mana::new(ty));
+            }
+            t.battlefield(P1, "Forest");
+            x_is(&mut t, P0, 2);
+            assert!(
+                refused(&mut t, P0, s, "counters on target land", &[]),
+                "no land of yours to target"
+            );
+            assert!(now_in(&t, s, Zone::Hand(P0)), "not discarded");
             let land = t.battlefield(P0, "Plains");
             let theirs = t.battlefield(P1, "Plains");
             let bear = t.battlefield(P0, "Grizzly Bears");
@@ -729,6 +749,7 @@ fn vg2c_counters_with_sacrifice_and_other_costs() {
         ("Mushroom Watchdogs", || {
             // "Sacrifice a Food: Put a +1/+1 counter on this creature. It gains vigilance
             // until end of turn. Activate only as a sorcery."
+            ruling!("Mushroom Watchdogs", "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token.");
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Mushroom Watchdogs");
             let tr = predef(&mut t, P0, "Treasure");
@@ -751,6 +772,14 @@ fn vg2c_counters_with_sacrifice_and_other_costs() {
             assert!(t.obj_now(s).has_keyword(K::Vigilance));
             next_turn(&mut t);
             assert!(!t.obj_now(s).has_keyword(K::Vigilance), "until end of turn");
+            // Any Food artifact, not just a Food token.
+            p0_next_main(&mut t);
+            let cookie = t.battlefield(P0, "Tough Cookie");
+            choose(&mut t, P0, &[cookie]);
+            run(&mut t, P0, s, "vigilance", &[]);
+            chose_among(&t, cookie, &[cookie], &[tr]);
+            assert!(!t.on_battlefield(cookie));
+            has_counters(&t, s, &[("+1/+1", 2)]);
         }),
         ("Krovikan Plague", || {
             // "Tap enchanted creature: This Aura deals 1 damage to any target. Put a -0/-1

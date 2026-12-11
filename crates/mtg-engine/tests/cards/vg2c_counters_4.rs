@@ -694,6 +694,24 @@ fn vg2c_counters_4b() {
             has_counters(&t, new, &[("+1/+1", 1)]);
             no_counters(&t, &[s, gone, theirs]);
         }),
+        (
+            "Shaile, Dean of Radiance // Embrose, Dean of Shadow",
+            || {
+                // Embrose: "{T}: Put a +1/+1 counter on another target creature, then Embrose
+                // deals 2 damage to that creature."
+                let mut t = TestGame::new(2);
+                let s = back_face(&mut t, P0, "Shaile, Dean of Radiance");
+                assert_eq!(t.obj_now(s).chars.name.as_str(), "Embrose, Dean of Shadow");
+                let g = t.battlefield(P1, "Hill Giant");
+                let art = t.battlefield(P1, "Bonesplitter");
+                run(&mut t, P0, s, "another target", &[ob(g)]);
+                offers(&t, P0, &[g], &[s, art]);
+                has_counters(&t, g, &[("+1/+1", 1)]);
+                assert_eq!(t.pt(g), (4, 4));
+                assert_eq!(marked(&t, g), 2, "2 damage");
+                no_counters(&t, &[s]);
+            },
+        ),
         ("Otherworld Atlas", || {
             // "{T}: Each player draws a card for each charge counter on this artifact."
             let mut t = TestGame::new(3);

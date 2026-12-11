@@ -126,6 +126,10 @@ fn vg2c_tokens_7() {
         ("Gnottvold Slumbermound", || {
             // "{3}{R}{G}{G}, {T}, Sacrifice this land: Destroy target land. Create a 4/4
             // green Troll Warrior creature token with trample."
+            ruling!(
+                "Gnottvold Slumbermound",
+                "You won’t create a Troll Warrior creature token."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Gnottvold Slumbermound");
             pay(&mut t, P0, "3RGG");
@@ -145,6 +149,15 @@ fn vg2c_tokens_7() {
                     &[K::Trample],
                 ),
             );
+            // The target gone before it resolves: no token.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Gnottvold Slumbermound");
+            pay(&mut t, P0, "3RGG");
+            let l = t.battlefield(P1, "Forest");
+            act(&mut t, P0, s, "troll warrior", &[ob(l)]).expect("activating");
+            t.g.destroy(l, None);
+            t.resolve_all();
+            assert!(toks(&t, P0).is_empty(), "the ability doesn't resolve");
         }),
         ("Pegasus Refuge", || {
             // "{2}, Discard a card: Create a 1/1 white Pegasus creature token with flying."

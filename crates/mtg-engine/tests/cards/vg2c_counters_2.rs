@@ -366,6 +366,7 @@ fn vg2c_counters_misc() {
         ("Foggy Swamp Vinebender", || {
             // "Waterbend {5}: Put a +1/+1 counter on this creature. Activate only during
             // your turn."
+            ruling!("Foggy Swamp Vinebender", "even one you haven't controlled continuously since the beginning of your most recent turn");
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Foggy Swamp Vinebender");
             pay(&mut t, P0, "5");
@@ -378,6 +379,17 @@ fn vg2c_counters_misc() {
             run(&mut t, P0, s, "waterbend", &[]);
             has_counters(&t, s, &[("+1/+1", 1)]);
             assert_eq!(t.pt(s), (5, 4));
+            // Waterbend: an untapped artifact or creature pays {1}, even one that just came
+            // under your control.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Foggy Swamp Vinebender");
+            let lands = pay(&mut t, P0, "3");
+            let sick = t.battlefield_sick(P0, "Grizzly Bears");
+            let art = t.battlefield(P0, "Bonesplitter");
+            choose(&mut t, P0, &[sick, art]);
+            run(&mut t, P0, s, "waterbend", &[]);
+            assert!(is_tapped(&t, sick) && is_tapped(&t, art) && all_tapped(&t, &lands));
+            has_counters(&t, s, &[("+1/+1", 1)]);
         }),
     ];
     run_rows(rows);
@@ -510,6 +522,10 @@ fn vg2c_counters_on_groups_and_targets() {
             ruling!(
                 "Perilous Snare",
                 "means “As long as you have max speed, this object has [ability].”"
+            );
+            ruling!(
+                "Perilous Snare",
+                "A player “has max speed” if their speed is 4."
             );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Perilous Snare");
