@@ -142,6 +142,37 @@ fn cunning_giant() {
     assert!(only_request(&s, &c).sources[0]
         .alternative_recipients
         .is_empty());
+    // Still blocked when it assigns as though it weren't (Outmaneuver): no such option either.
+    s.permanent_mut(10)
+        .unwrap()
+        .abilities
+        .push(Ability::AssignsAsThoughUnblocked);
+    let giant = only_request(&s, &c).sources[0].clone();
+    assert_eq!(
+        (giant.recipients, giant.alternative_recipients),
+        (vec![pl(P2)], vec![])
+    );
+
+    // Unblocked and attacking a planeswalker that has left the battlefield, it attacks nothing
+    // (506.4c, 510.1b), yet may still assign all its damage to a creature defending player
+    // controls (reading 29), or assign none.
+    cr!("506.4c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 4, 4).with(Ability::MayAssignToDefendingPlayersCreature),
+            creature(20, P2, 2, 2),
+            planeswalker(40, P2, 3),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(40))]), &block(&[]));
+    s.permanents.retain(|p| p.id != 40);
+    let req = only_request(&s, &c);
+    assert!(req.sources[0].recipients.is_empty());
+    assert_eq!(req.sources[0].alternative_recipients, vec![pm(20)]);
+    let all = legal_assignments(&s, &req, 100).unwrap();
+    assert_eq!(all.len(), 2, "{all:?}");
 }
 
 /// Outmaneuver: "X target blocked creatures assign their combat damage this turn as though
@@ -201,10 +232,23 @@ fn outmaneuver() {
     )
     .is_err());
     // The blockers gone: still dealt to the planeswalker and player.
+    let both = s.clone();
     s.permanents.retain(|p| p.id != 20 && p.id != 21);
     let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
     assert_eq!(dealt(&r, 10, pm(40)), 3);
     assert_eq!(dealt(&r, 11, pl(P2)), 2);
+    // The planeswalker gone instead: 10 attacks nothing, so as an unblocked creature it
+    // assigns no combat damage (510.1b, 506.4c), and none to its blocker either.
+    cr!("506.4c");
+    let mut s = both;
+    s.permanents.retain(|p| p.id != 40);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.no_damage.contains(&NoDamage {
+        source: 10,
+        reason: NoDamageReason::NotAttackingAnything
+    }));
+    assert_eq!(dealt_to(&r, pm(20)), 0);
+    assert_eq!(dealt(&r, 20, pm(10)), 2);
 }
 
 /// Siege Behemoth: "for each creature you control, you may have that creature assign its
