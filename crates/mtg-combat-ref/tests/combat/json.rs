@@ -130,3 +130,98 @@ fn readme_combat_and_answer_json_parse() {
     .unwrap();
     assert_eq!(block.player, Some(2));
 }
+
+/// The vocabulary added in nversion-combat-3, written as a harness would write it.
+const VOCABULARY: &str = r#"{
+  "active_player": 1,
+  "players": [{"id": 1, "life": 20}, {"id": 2, "life": 20, "protection": [{"color": "black"}]},
+              {"id": 3, "life": 20}],
+  "permanents": [
+    {"id": 10, "controller": 1, "types": ["creature"], "power": 3, "toughness": 3,
+     "goaded_by": [2], "attacked_players_this_turn": [3], "sector": "alpha",
+     "abilities": [{"attacks_if_able": {"player_other_than": [2]}},
+                   "cant_attack_player_attacked_this_turn",
+                   {"attack_cost": {"generic": 1, "colored": ["red"], "life": 2}},
+                   {"must_be_blocked_by": {"filter": {"subtype": "Eldrazi"}}},
+                   "may_assign_to_defending_players_creature"]},
+    {"id": 11, "controller": 1, "types": ["creature"], "power": 2, "toughness": 2,
+     "abilities": [{"attacks_if_another_attacks": "any"},
+                   {"cant_attack_unless_others_attack": {"filter": {"color": "green"}}},
+                   {"cant_attack_targets": {"not": "any_player"}},
+                   {"attack_cost": 2}, "assigns_as_though_unblocked"]},
+    {"id": 20, "controller": 2, "types": ["creature"], "power": 1, "toughness": 4,
+     "abilities": [{"can_block_as_though_lacking": {"ability": "landwalk"}},
+                   {"can_block_as_though_had": {"ability": "reach",
+                                                "attackers": {"subtype": "Dragon"}}},
+                   "can_block_as_though_untapped",
+                   {"cant_block_unless_others_block": {"at_least": 2}},
+                   {"block_cost": {"tap": [{"filter": {"type": "creature"}, "not_declared": true}]}},
+                   {"block_cost_against": {"attackers": {"power_at_least": 3}, "cost": 1}},
+                   {"blockers_pay": {"phyrexian": ["white"]}}]},
+    {"id": 40, "controller": 3, "types": ["planeswalker"], "loyalty": 3}
+  ],
+  "effects": [
+    {"attack_requirement": {"creatures": {"controlled_by": 1}, "targets": {"permanent": 40}}},
+    {"attack_requirement_if": {"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [10]}}},
+    {"player_must_attack": {"player": 1, "targets": {"any_of": [{"player": 3},
+      {"permanents": {"all": [{"type": "planeswalker"}, {"controlled_by": 3}]}}]}}},
+    {"cant_attack_target": {"creatures": "any", "targets": {"players": [2]}}},
+    {"max_attackers_at": {"targets": {"permanent": 40}, "max": 1}},
+    {"attack_cost": {"player": 3, "planeswalkers": true, "amount": {"phyrexian": ["white"]}}},
+    {"attack_cost": {"creatures": {"color": "green"}, "amount": {"sacrifice": [{"filter": {"type": "land"}}]}}},
+    {"block_cost": {"amount": {"life": 1}, "blockers": {"not": {"color": "blue"}},
+                    "attackers": {"controlled_by": 1}}},
+    {"blockable_as_though_lacking": {"ability": {"landwalk": {"subtype": "Swamp"}}}},
+    {"assigns_attackers_damage": {"player": 2}},
+    "blocked_only_within_sector",
+    {"prevent_damage": {"sources": {"ids": [20]}}},
+    {"prevent_some_damage": {"to": {"player": 2}, "amount": 1}},
+    {"prevention_shield": {"to": {"player": 3}, "amount": 2}},
+    {"multiply_damage": {"sources": {"controlled_by": 1}, "factor": 2}},
+    {"add_damage": {"to": {"player": 3}, "amount": 2}},
+    {"damage_cant_be_prevented": {}}
+  ],
+  "options": {"attack_multiple_players": true}
+}"#;
+
+#[test]
+fn new_vocabulary_parses_and_round_trips() {
+    cr!("508.1d", "509.1c", "508.1h", "615.7", "616.1");
+    let state = State::from_json(VOCABULARY).expect("parses");
+    let again: State = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    assert_eq!(again, state);
+    let p10 = state.permanent(10).unwrap();
+    assert_eq!(
+        p10.abilities[2],
+        Ability::AttackCost(Cost {
+            generic: 1,
+            colored: vec![Color::Red],
+            life: 2,
+            ..Cost::default()
+        })
+    );
+    assert_eq!(
+        state.permanent(11).unwrap().abilities[3],
+        Ability::AttackCost(Cost::generic(2))
+    );
+    assert_eq!(
+        state.permanent(20).unwrap().abilities[0],
+        Ability::CanBlockAsThoughLacking {
+            ability: AbilityRef::Name("landwalk".into()),
+            attackers: Filter::Any
+        }
+    );
+    // The state is usable: requirements and costs are reported.
+    let d: AttackDeclaration = serde_json::from_str(
+        r#"{"attackers": [{"creature": 10, "target": {"permanent": 40}}],
+            "resources": [{"player": 1, "mana": [{"colors": ["red"]}, {"colors": []}],
+                           "hand": 0}]}"#,
+    )
+    .unwrap();
+    let chk = check_attackers(&state, &d).unwrap();
+    assert!(!chk.requirements.is_empty());
+    assert_eq!(chk.costs.len(), 2);
+    let back: DeclarationCheck =
+        serde_json::from_str(&serde_json::to_string(&chk).unwrap()).unwrap();
+    assert_eq!(back, chk);
+}

@@ -309,26 +309,26 @@ A `State`:
   {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
   requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
   one of the targets).
-- `"blocked_only_within_sector"` (Space Beleren's +1: an attacker with a sector can be
+- Effect `"blocked_only_within_sector"` (Space Beleren's +1: an attacker with a sector can be
   blocked only by creatures in the same sector, 702.158e).
-- `{"max_attackers_at": {"targets": targets, "max": n}}` ("no more than N creatures can attack
+- Effect `{"max_attackers_at": {"targets": targets, "max": n}}` ("no more than N creatures can attack
   [targets]": Tomik gives each planeswalker one, `{"permanent": id}`; Mirri, Weatherlight
   Duelist: you). "[Player or permanent] can't be attacked" is `cant_attack_target` with
   `"creatures": "any"`.
-- `{"attack_requirement_if": {"creatures": filter, "if_attacks": filter}}` (Viashino Bey:
+- Effect `{"attack_requirement_if": {"creatures": filter, "if_attacks": filter}}` (Viashino Bey:
   `{"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [bey]}}`; War's Toll): each
   matching creature of an attacking player attacks if able when another creature matching
   `if_attacks` attacks.
-- `{"assigns_attackers_damage": {"player": p}}` (Defensive Formation: `p` assigns the combat
+- Effect `{"assigns_attackers_damage": {"player": p}}` (Defensive Formation: `p` assigns the combat
   damage of each creature attacking `p`, making every choice, trample's included).
-- Damage effects: `{"prevent_damage": {"sources": filter, "to": targets}}` (Fog: `{}`),
+- Effects on damage: `{"prevent_damage": {"sources": filter, "to": targets}}` (Fog: `{}`),
   `{"prevent_some_damage": {"sources": filter, "to": targets, "amount": n}}` (615.10),
   `{"prevention_shield": {"to": target, "amount": n}}` (615.7; `target` is `{"player": p}`
   or `{"permanent": id}`), `{"multiply_damage": {"sources": filter, "to": targets, "factor":
   2}}`, `{"add_damage": {"sources": filter, "to": targets, "amount": 2}}` (Torbran),
   `{"damage_cant_be_prevented": {"sources": filter}}`. `sources` defaults to `"any"`, `to` to
   `"any"`. A player's `protection` is a list of filters (`["any"]`: from everything).
-- `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
+- Effect `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
   filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
 - Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
   other than you if able" from a non-goad effect (Kardur, Maximum Carnage) is two
@@ -391,9 +391,11 @@ tagged, e.g. `{"violation": "landwalk", "attacker": 11, "blocker": 20, "land": 3
 
 ## Readings
 
-Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5 and 7
-are debatable (a reasonable judge could take the other reading, named in each); the others
-follow the text or a ruling closely, or are implementation notes (3, 10, 11).
+Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5, 7, 24,
+29 and 34 are debatable, and 23 in one case (a reasonable judge could take the other reading,
+named in each); the others follow the text or a ruling closely, or are implementation notes
+(3, 10, 11). Readings 20-35 come from nversion-combat-3; reading 26 reverses this crate's
+earlier treatment of costs of {0}.
 
 1. **Costs and requirements (508.1d, 509.1c).** "That player is not required to pay that
    cost" is read cost by cost: the maximum number of obeyable requirements is computed over
@@ -658,11 +660,27 @@ Kronch, Mogg Flunkies, Jackal Familiar, Gilt-Leaf Winnower, Thraben Foulbloods, 
 Ahead, Guul Draz Vampire, Farbog Revenant, Wei Strike Force, Merfolk Spy, Invasion of Azgol,
 Banding Sliver.
 
+nversion-combat-3 added 79 ruling citations over 49 more cards, in the test files named
+by construct: `attack_targets.rs` (Alluring Siren, Dulcet Sirens, Territorial Hellkite,
+Jeering Homunculus, Disrupt Decorum, Kardur, Gideon Jura, Trove of Temptation, Seeker of
+Slaanesh), `attack_restrictions.rs` (Form of the Dragon, Reverence, Chronomantic Escape,
+Personal Decoy, The Aetherspark, Alexios, Crawlspace, Port Razer), `evasion_exceptions.rs`
+(Aetherflame Wall, Aether Web, Street Savvy, Lord Magnus, Staff of the Ages, Masako; Heartwood
+Dryad and Dragon Hunter have no rulings), `together.rs` (Viashino Bey, Scarred Puma; Ekundu
+Cyclops, War's Toll's combat half, Okk and Orcish Conscripts have none), `costs.rs` (Hollow
+Warrior, Exalted Dragon, Norn's Annex, Sivitri, War Tax, War Cadence, Awesome Presence),
+`block_requirements.rs` (Slayer's Cleaver, Ace's Baseball Bat, Gorm the Great, Nacatl
+War-Pride), `assigners.rs` (Defensive Formation, Outmaneuver, Predatory Focus, Indomitable
+Might, Siege Behemoth; Cunning Giant has none), `multiplayer_options.rs` (Mystic Barrier,
+Pramikon, Space Beleren) and `prevention.rs` (Fog Bank, Furnace of Rath, Dictate of the
+Twin Gods, Fiery Emancipation, Torbran, Gideon Jura).
+
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 176 tests): CR examples,
-attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
-trip. The last four tests of `damage.rs` come from the differential harness (below).
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 177 tests): CR examples,
+attackers, blockers and evasion, damage, banding, card rulings, the JSON format round
+trip (including every construct added in nversion-combat-3), and one file per
+nversion-combat-3 construct (listed under Cards). The last four tests of `damage.rs` come from the differential harness (below).
 
 ## Differential harness (nversion-combat-2)
 
