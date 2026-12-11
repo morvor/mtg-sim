@@ -209,6 +209,13 @@ impl KeywordActionRules for TheRingTemptsYou {
 
 inventory::submit! { KeywordActionRegistration(&TheRingTemptsYou) }
 
+/// Whether `attacker` is its controller's Ring-bearer with the Ring's evasion ability ("Your
+/// Ring-bearer ... can't be blocked by creatures with greater power").
+pub fn has_ring_evasion(g: &Game, attacker: ObjectId) -> bool {
+    let p = g.obj(attacker).controller;
+    is_ring_bearer(g, p, attacker) && the_ring(g, p).is_some()
+}
+
 /// Ring-bearers in rules: the filter, the number of times tempted, the evasion ability,
 /// and the end of the designation once another player gains control of the creature.
 struct RingRules;
@@ -228,10 +235,7 @@ impl crate::kw::KeywordRules for RingRules {
 
     /// "[Your Ring-bearer] can't be blocked by creatures with greater power."
     fn block_allowed(&self, g: &Game, blocker: ObjectId, attacker: ObjectId) -> bool {
-        let p = g.obj(attacker).controller;
-        !(is_ring_bearer(g, p, attacker)
-            && the_ring(g, p).is_some()
-            && g.obj(blocker).power() > g.obj(attacker).power())
+        !(has_ring_evasion(g, attacker) && g.obj(blocker).power() > g.obj(attacker).power())
     }
 
     /// The designation ends when another player gains control of the creature (or it

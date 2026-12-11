@@ -940,6 +940,14 @@ impl Game {
         }
     }
 
+    /// Whether any replacement or prevention effect could apply to the event now (for the
+    /// combat export, `combat_export`).
+    pub(crate) fn has_replacement_for(&self, ev: &ReplEvent) -> bool {
+        !self
+            .replacement_candidates(ev, &[], CandScope::All)
+            .is_empty()
+    }
+
     fn replacement_candidates(
         &self,
         ev: &ReplEvent,
