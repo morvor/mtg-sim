@@ -1,0 +1,239 @@
+# mtg-settle-ref — clean-room reference for the settle loop
+
+A small, independent model of what happens each time a player would receive priority:
+state-based actions performed simultaneously and repeated until none apply, then waiting
+triggered abilities put on the stack in APNAP order, then the check repeated (CR 117.5,
+704.3, 603.3b, 101.4); with the end of the game (CR 104) and players leaving multiplayer
+games (CR 800.4).
+
+**Clean room.** Written only from `data/comprehensive-rules.txt` (CR effective 2026-09-25),
+card rulings (`data/rulings.jsonl.gz`) and Oracle text (`data/oracle_cards.jsonl.gz`). It
+does not depend on, and was written without reading, `crates/mtg-engine` or the other
+`*-ref` crates. Its purpose is to be compared with the engine's own loop (`sba.rs`,
+`triggers.rs`), item nversion-settle-2.
+
+## Entry points
+
+- `settle::settle(&mut State, &mut dyn Policy) -> SettleResult` — the whole loop.
+- `settle::check_once(&mut State, &mut dyn Policy) -> SettleResult` — one state-based-action
+  check (704.3): everything applicable performed as one event, then what players leaving
+  the game did, and the triggered abilities those events triggered (added to the waiting
+  list, not put on the stack).
+- `sba::check` — the check itself, returning the performed events in batches with the state
+  to look back to (704.8, 603.10).
+- `settle_json(&str) -> Result<String, String>` and the binary
+  `cargo run -p mtg-settle-ref --bin settle-ref < input.json` — the same from JSON.
+
+## The model (`src/model.rs`)
+
+- **State**: players in turn order; the active player; who would receive priority; variant
+  flags (Two-Headed Giant, Commander, Archenemy, Planechase); 2HG team totals; objects; the
+  stack (bottom first); triggered abilities waiting to be put on the stack; input events not
+  yet checked for triggers; whether this is a cleanup step; the next fresh object id; the
+  outcome once the game is over.
+- **Player**: life, poison, "attempted to draw from an empty library since the last check",
+  team, left the game / lost, speed, commander damage by commander, protections (for Auras
+  on players), planar controller.
+- **Object**: name, owner, controller, *default controller* (who controls it with no
+  control-changing effect; the owner unless set — set it to the caster for a spell cast by
+  a non-owner), zone, token / card copy / spell copy, phased out, tapped, card types,
+  supertypes, subtypes, colors, power and toughness **before counters and before this
+  model's `modify_pt` statics**, counters by kind (`+1/+1`, `-1/-1`, `loyalty`, `defense`,
+  `lore`, ...), damage, deathtouch damage since the last check, indestructible, regeneration
+  shields, can't be regenerated, what it's attached to, an Aura's enchant restriction,
+  reconfigure, protections, timestamp, when it got the world supertype, "can't have more
+  than N counters", dungeon venture marker on the bottommost room, battle protector, combat
+  status (attacking, blocking, battle being attacked), space sculptor and sector, start
+  your engines!, commander identity, put into its zone since the last check, face up
+  (schemes and phenomena), static abilities, triggered abilities.
+- **Static abilities** the loop reads (function on the battlefield, or for emblems, schemes,
+  planes and phenomena in the command zone, 113.6p; optional condition "as long as you
+  control [filter]" or "if there are exactly N [filter] on the battlefield"):
+  `modify_pt` (layer 7c, so 704.5f/g see "creatures get -1/-1" sources come and go),
+  `legend_rule_doesnt_apply`, `cant_lose`, `opponents_cant_win` (never read: no
+  state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
+  (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov).
+- **Triggered abilities** the loop detects itself: `dies`,
+  `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `sacrificed`,
+  `player_loses_game`, `becomes_unattached`, `chapter` (714.2b), `final_chapter_triggers`
+  (an ability triggering on another ability triggering: 603.3b's second part), `state`
+  (603.8: "you control no [filter]", "you have no cards in hand", "you have N or less
+  life"). Each has an `intervening_if` boolean supplied by the caller (603.4).
+- **Filters**: card types (any of), subtypes (any of), supertypes (all of), name, controller
+  and owner relative to the ability's controller (`any`, `you`, `opponent`, `not_you`),
+  colors / not colors, token, "this" / "other", without a counter kind (undying, read from
+  last known information).
+- **Events** (`Event`): what the loop performed, each tagged with the rule that performed it
+  (`Performed { rule, event }`), and the input kinds `zone_change`, `left_game_with_owner`,
+  `unattached`, `player_lost`, `lore_counters_added` the caller can pass in `state.events`.
+
+## JSON input
+
+`tests/fixtures/example.json` is a complete example (and a test). The shape:
+
+```json
+{
+  "mode": "settle",                       // or "check"
+  "state": {
+    "players": [ { "id": 1, "life": 12 }, { "id": 2, "life": 0 } ],
+    "active_player": 1,
+    "objects": [
+      { "id": 10, "name": "Blood Artist", "owner": 1, "controller": 1,
+        "card_types": ["creature"], "power": 0, "toughness": 1,
+        "triggers": [ { "label": "Blood Artist",
+                        "event": { "kind": "dies", "filter": { "types": ["creature"] } } } ] }
+    ],
+    "pending_triggers": [ { "source": 10, "controller": 1, "label": "earlier trigger" } ]
+  },
+  "answers": [ { "kind": "object", "id": 11 }, { "kind": "order", "order": [1, 0, 2] } ]
+}
+```
+
+Every field not shown has a default (life 20, zone `battlefield`, empty lists, `false`).
+Enums are snake_case; tagged enums (`StaticEffect`, `TriggerEvent`, `Condition`,
+`StateCondition`, `Event`, `Decision`, `Answer`) carry a `"kind"` field. The output is
+`{ "state": <final state>, "result": { "log": [...], "decisions": [...], "priority": 1,
+"cleanup_repeats": false, "game_over": null, "checks": 3, "error": null } }`.
+
+## Decisions
+
+Every choice goes through `policy::ask`, which validates the answer, falls back to the
+first listed option, and records `{ decision, answer, fallback }`:
+
+| Decision | Rule | First listed |
+|---|---|---|
+| `legend_rule { player, name, options }` → `object` | 704.5j | first in object order |
+| `role_to_keep { player, attached_to, options }` → `object` | 704.5z (tie at the newest timestamp) | first |
+| `protector { player, battle, options }` → `player` | 704.5x, 704.5y | first in turn order |
+| `sector { player, object }` → `sector` | 704.5u | alpha |
+| `commander_to_command_zone { player, object }` → `yes` | 704.6d | yes |
+| `trigger_order { player, part, triggers }` → `order` | 603.3b | listed order (the first goes on the stack first, so the last listed ends on top) |
+
+`Scripted` answers decisions in the order they are asked, which is: each player in APNAP
+order makes their legend-rule, Role, protector and commander choices (101.4); then the
+sector choices (704.5u's order); later, at each trigger placement, each player in APNAP
+order, part 1 then part 2. The world rule involves no choice (704.5k decides ties: all go),
+so it has no decision point.
+
+## Coverage
+
+State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, u, v, w, x,
+y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 704.7 (one regeneration
+shield, or one loss replacement, for every simultaneous action with that result); 704.8
+(last known information from before the whole check). Indestructible (702.12b),
+regeneration (701.19a, b), protection and Auras/Equipment (702.16c, d, j, k), Equipment
+and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d), Roles (303.7a),
+battles (310.7–310.12), Sagas (714.2b, d, e, 714.4), dungeons (309.6), speed (702.179a),
+space sculptor (702.158c).
+
+The loop: 117.5 / 704.3 (repeat while actions are performed; then triggers; then check
+again; cleanup-step variant of 704.3 and 514.3a), 603.3b (two parts, APNAP, each player
+orders their own), 101.4 (APNAP, also for choices), 603.3a (controller), 603.2c (one trigger
+per occurrence), 603.2d (additional triggers from a creature dying), 603.4 (intervening if
+as given), 603.6c, 603.10a, c, f (look back), 603.8 (state triggers don't retrigger while
+waiting or on the stack).
+
+End of the game and leaving: 104.2a, 104.2c, 104.3a–d, g, 104.4a, 104.4d, 104.5, 810.8a,
+810.8c, 810.8d, 903.10a, 800.4a (owned objects leave, control effects end, stack objects
+not represented by cards cease, remaining controlled objects exiled), 800.4d, 800.4j.
+
+## Not covered
+
+- Layers: characteristics are the caller's, except counters and `modify_pt` (additive
+  layer 7c). Replacement effects other than regeneration and "if you would lose the game,
+  instead" (e.g. "if it would die, exile it instead", the commander replacement of 903.9b,
+  Rest in Peace). The Lich's Mirror replacement does its zone moves and life total, not its
+  "draw seven cards"; its ruling that a creature dying in the same check lets that
+  creature's controller choose between the graveyard and the library is not modeled (the
+  graveyard wins).
+- Resolving anything; damage and life changes; modes and targets as abilities are put on
+  the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
+  "becomes" triggers and every other trigger event the list above doesn't name (pass them as
+  `pending_triggers`); 603.2d beyond creatures dying.
+- 104.4b loops (the loop stops with an error after 10,000 iterations), limited range of
+  influence (801), Emperor, 800.4b, c, e–i, k, m, n (the ante zone is only spared), p.
+- 702.158b (sectors are lost when no player controls a space sculptor permanent — not a
+  state-based action); planeswalking itself (704.6f moves the phenomenon and records the
+  planeswalk); 704.6e beyond setting the scheme aside.
+- Rooms: CR 709.5 has no state-based action, so nothing to model.
+
+## Readings taken where the CR is ambiguous or silent
+
+1. **"Since the last time state-based actions were checked"** (704.5b, 704.5h, 704.6d): every
+   check starts a new period, whether or not it performed anything. A player who attempted
+   to draw from an empty library while they couldn't lose (Platinum Angel) doesn't lose for
+   it after the Angel leaves; a commander put into a graveyard *by* a check is "put into
+   that zone since the last check" at the next one.
+2. **704.5y while the battle is attacked.** 310.11 says "If a battle that isn't being
+   attacked has no player designated as its protector, or its protector is a player who
+   can't be its protector"; 704.5x has the attack condition and 704.5y doesn't. The model
+   follows 704.5: 704.5y applies even while the battle is attacked (the Invasion rulings'
+   "If a Siege's protector ever gains control of it ... This is a state-based action" has no
+   attack condition either).
+3. **Battle types other than Siege** (none exist, 205.3q): any player in the game can be the
+   protector. A battle the same check puts into the graveyard (defense 0) isn't given a
+   protector.
+4. **An Aura that is also a creature or battle** (303.4d "becomes unattached, then is put
+   into its owner's graveyard"): one check performs both 704.5p (unattach) and 704.5m
+   (graveyard); both events are logged. An Equipment that is also an Aura follows the Aura
+   rules only.
+5. **Legend rule groups** contain only the permanents the rule applies to (Cadric, Spider-
+   Verse rulings), so an exempt token isn't an option. Permanents with no name are never
+   grouped.
+6. **Order of choices** (101.4): each player in APNAP order makes all of their choices for
+   one check (legend rule, Roles, protectors, commanders); sector choices follow 704.5u's
+   own order (players without a space sculptor permanent first, then the others), each group
+   in APNAP order — the CR doesn't order players within a group; the Space Beleren ruling
+   says "in turn order", read as starting from the active player.
+7. **Roles with the same newest timestamp**: 704.5z doesn't say; the Witch's Mark ruling
+   ("that player chooses which one to keep") is followed.
+8. **Two-Headed Giant losses**: a player's "you can't lose the game" protects the whole team
+   (810.8a). "You don't lose the game for having 0 or less life" exempts only that player
+   from 704.6a; if the teammate loses, the team loses (810.8a). One "if you would lose the
+   game" replacement replaces the team's loss (Lich's Mirror's 2HG ruling, 704.7).
+9. **"Can't lose" before replacements**: a player who can't lose doesn't have a loss to
+   replace (Lich's Mirror ruling).
+10. **Leaving the game** (800.4a): all leaving players are processed together, in the rule's
+    order (owned objects leave the game; effects giving them control end — the object goes
+    back to its default controller, if that player is still in the game; abilities and
+    spell copies they control on the stack cease to exist; everything they still control is
+    exiled). A spell whose card leaves the game leaves the stack with it. Leaving happens
+    immediately after the check that made them lose; its leaves-the-battlefield triggers
+    look back to the state just before leaving.
+11. **APNAP without an active player** (800.4j): when the active player has left, APNAP
+    order starts from the next player in turn order. Priority goes to the player who would
+    have received it or, if they left, the next player in turn order still in the game
+    (800.4a).
+12. **End of the game**: when the players still in the game are all on one team, that team
+    wins (104.2a, 104.2c — including teammates who lost earlier), whatever "can't win"
+    effects say (104.2a). When every remaining player loses at once, the game is a draw
+    (104.4a).
+13. **Listing order of triggered abilities** (only the default policy and the log depend on
+    it): waiting abilities given as input first; then those triggered by input events; then,
+    per check, by event in the order performed (rule order 704.5a…704.6f, then object
+    order), by source in object order, by ability in definition order; additional
+    instances (603.2d) adjacent.
+14. **Additional triggers from a creature dying** (Teysa Karlov): counted from the look-back
+    state, so a Teysa leaving at the same time still counts (Teysa rulings); applied to dies,
+    put-into-a-graveyard and leaves-the-battlefield abilities triggered by a creature dying,
+    not to "whenever you sacrifice" abilities.
+15. **Input events** are checked for triggers against the current state plus the last known
+    information of the objects the events say left the battlefield (so objects that left
+    together see each other, 603.10a). Waiting abilities given as input are taken as
+    complete: abilities that trigger on them triggering are not derived.
+16. **State triggers** are checked after every check; one doesn't trigger again while an
+    instance of it (same source, same label) waits or is on the stack (603.8).
+17. **Regeneration** replaces a destruction only when every action of the check that moves
+    the permanent is a destruction (704.5g/h); with 704.5f, the legend rule etc. it goes.
+18. **Counters on a permanent leaving in the same check** (704.5q, r) are still removed and
+    logged; last known information is from before the check (704.8).
+19. **Object identity**: every zone change gives the object a new id (400.7); events carry the
+    old id, the new id and the last known information.
+
+## Tests
+
+`cargo test -p mtg-settle-ref`: CR 704 sub-rules and the examples of 704.4, 704.7, 704.8
+(`tests/cr704_sbas.rs`); the loop, trigger placement and detection with the examples of
+603.2c, 603.8, 603.10a, 800.4d (`tests/cr603_117_loop.rs`); the end of the game, 800.4a's
+four examples, 2HG, Commander, Archenemy and Planechase (`tests/multiplayer_and_variants.rs`);
+card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`).

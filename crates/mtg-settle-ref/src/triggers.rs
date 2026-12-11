@@ -143,7 +143,11 @@ fn left_battlefield(
             if !matched {
                 continue;
             }
-            let times = if dies {
+            // A creature dying is the trigger event of dies, put-into-a-graveyard and
+            // leaves-the-battlefield abilities; a sacrifice ability triggers on the
+            // sacrifice, not the dying (Teysa Karlov rulings).
+            let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
+            let times = if dies && on_dying {
                 dying_multiplier(lookback, src.controller)
             } else {
                 1
