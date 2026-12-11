@@ -57,7 +57,7 @@ crate's `README.md` documents the model, the JSON input format (with a complete 
 - `json.rs` (3): the README example file, a JSON round trip of a state using most of the
   vocabulary (and of the output), invalid inputs.
 
-Rulings are quoted with `ruling!` (≈95 citations over 33 cards). Key behaviours were checked
+Rulings are quoted with `ruling!` (91 citations over 34 cards); 30 CR examples with `cr_example!`. Key behaviours were checked
 by mutation: disabling dependencies, 613.6 continuation, the 613.6 locked set, CDA-first,
 305.7, 7b/7c order, copy locking, or changeling/creature-type correlation each makes tests
 fail. (Two mutations are equivalent: the 613.7a secondary key is implied by ability order, and
