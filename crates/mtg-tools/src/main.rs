@@ -39,7 +39,11 @@
 //!   [--fuzz-from TIERS] [--gain N] [--card NAME]` — every card's tier (unsupported < compiled < round-trip < verified)
 //!   and the checks it fails, into `docs/verified-cards.tsv` (see `verified.rs` for the
 //!   regeneration recipe).
+//! * `forge-compare --forge PATH [--card NAME] [--report OUT.tsv] [--summary] [--dump]` — the
+//!   static card-by-card comparison with Forge's card scripts, read at run time from a Forge
+//!   checkout outside the repository (see `forge_compare/mod.rs`).
 
+mod forge_compare;
 mod structure_coverage;
 mod verified;
 
@@ -50,7 +54,7 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-fn repo_root() -> PathBuf {
+pub fn repo_root() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
@@ -1402,8 +1406,9 @@ fn main() {
         Some("interpretations") => interpretations(&args[1..]),
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
+        Some("forge-compare") => forge_compare::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

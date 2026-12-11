@@ -1,0 +1,901 @@
+//! Reading Forge card scripts (`forge-gui/res/cardsfolder/**/*.txt`) at run time, and
+//! summarizing them in the neutral form of [`super::summary`].
+//!
+//! Nothing of Forge's is copied here: this is our own reader of its documented line
+//! format (`Name:`, `ManaCost:`, `Types:`, `PT:`, `K:`, `A:`, `T:`, `S:`, `R:`, `SVar:`,
+//! `AlternateMode:` with faces separated by a line `ALTERNATE`), whose parameters are
+//! `Key$ Value` pairs separated by `|`.
+
+use super::mapping::{self, Side};
+use super::summary::{Ability, Face, Kind};
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+/// One face of a Forge card script.
+#[derive(Clone, Debug, Default)]
+pub struct ForgeFace {
+    pub name: String,
+    pub mana_cost: String,
+    pub types: String,
+    pub keywords: Vec<String>,
+    pub abilities: Vec<String>,
+    pub triggers: Vec<String>,
+    pub statics: Vec<String>,
+    pub replacements: Vec<String>,
+    pub svars: HashMap<String, String>,
+    pub oracle: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ForgeCard {
+    pub file: PathBuf,
+    /// `AlternateMode:` (Split, Adventure, DoubleFaced, Modal, Flip, Meld, ...).
+    pub mode: Option<String>,
+    pub faces: Vec<ForgeFace>,
+}
+
+/// Every card script under `<forge>/forge-gui/res/cardsfolder` (or under `forge` itself if
+/// it is the cards folder), keyed by lowercased front-face name. A card scripted twice
+/// (an Alchemy rebalance in `rebalanced/`) keeps the first one found outside it.
+pub fn load_all(forge: &Path) -> Result<HashMap<String, ForgeCard>, String> {
+    let mut root = forge.join("forge-gui/res/cardsfolder");
+    if !root.is_dir() {
+        root = forge.to_path_buf();
+    }
+    if !root.is_dir() {
+        return Err(format!("no Forge cards folder at {}", forge.display()));
+    }
+    let mut files = Vec::new();
+    collect(&root, &mut files);
+    files.sort();
+    let mut out: HashMap<String, ForgeCard> = HashMap::new();
+    for f in files {
+        let rebalanced = f.components().any(|c| c.as_os_str() == "rebalanced");
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        let card = parse(&text, f.clone());
+        let Some(front) = card.faces.first() else {
+            continue;
+        };
+        if front.name.is_empty() {
+            continue;
+        }
+        let key = front.name.to_lowercase();
+        if rebalanced && out.contains_key(&key) {
+            continue;
+        }
+        if let Some(old) = out.get(&key) {
+            let old_rebalanced = old.file.components().any(|c| c.as_os_str() == "rebalanced");
+            if !old_rebalanced {
+                continue;
+            }
+        }
+        out.insert(key, card);
+    }
+    Ok(out)
+}
+
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            collect(&p, out);
+        } else if p.extension().is_some_and(|x| x == "txt") {
+            out.push(p);
+        }
+    }
+}
+
+pub fn parse(text: &str, file: PathBuf) -> ForgeCard {
+    let mut faces = vec![ForgeFace::default()];
+    let mut mode = None;
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if line.trim() == "ALTERNATE" {
+            faces.push(ForgeFace::default());
+            continue;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let face = faces.last_mut().unwrap();
+        let value = value.trim().to_string();
+        match key {
+            "Name" => face.name = value,
+            "ManaCost" => face.mana_cost = value,
+            "Types" => face.types = value,
+            "K" => face.keywords.push(value),
+            "A" => face.abilities.push(value),
+            "T" => face.triggers.push(value),
+            "S" => face.statics.push(value),
+            "R" => face.replacements.push(value),
+            "Oracle" => face.oracle = value,
+            "AlternateMode" => mode = Some(value),
+            "SVar" => {
+                if let Some((n, v)) = value.split_once(':') {
+                    face.svars.insert(n.to_string(), v.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    ForgeCard { file, mode, faces }
+}
+
+/// `Key$ Value | Key$ Value` → ordered pairs (keys as written).
+pub fn params(s: &str) -> Vec<(String, String)> {
+    s.split('|')
+        .filter_map(|p| {
+            let (k, v) = p.split_once('$')?;
+            Some((k.trim().to_string(), v.trim().to_string()))
+        })
+        .collect()
+}
+
+pub struct P(pub Vec<(String, String)>);
+
+impl P {
+    pub fn get(&self, k: &str) -> Option<&str> {
+        self.0.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+    }
+    pub fn has(&self, k: &str) -> bool {
+        self.get(k).is_some()
+    }
+    pub fn is_true(&self, k: &str) -> bool {
+        self.get(k).is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    }
+    /// The ability's API: the value of `SP$`, `AB$` or `DB$`.
+    pub fn api(&self) -> Option<&str> {
+        self.get("SP").or(self.get("AB")).or(self.get("DB"))
+    }
+}
+
+/// Forge's mana cost notation ("1 G", "X R", "W/U W/P 2/W") as our sorted symbols
+/// ("{1}", "{G}", ...), so the two engines' costs compare as multisets.
+pub fn mana_symbols(cost: &str) -> Vec<String> {
+    let cost = cost.trim();
+    if cost.is_empty() || cost.eq_ignore_ascii_case("no cost") || cost == "0" {
+        return vec![];
+    }
+    let mut out: Vec<String> = cost
+        .split_whitespace()
+        .map(|t| {
+            // Forge writes the halves of a hybrid symbol in WUBRG-independent order; ours
+            // too, but sort them so {W/U} and {U/W} meet.
+            format!("{{{}}}", t.to_uppercase())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// One parsed ability line with its card face (for SVars).
+struct Ctx<'a> {
+    face: &'a ForgeFace,
+    seen: BTreeSet<String>,
+}
+
+impl Ctx<'_> {
+    fn svar(&self, name: &str) -> Option<&str> {
+        self.face.svars.get(name).map(String::as_str)
+    }
+
+    /// Resolves an amount parameter to number tokens: a literal ("3", "+2", "-1"), an SVar
+    /// holding `Number$N`, or what an SVar counts (`Count$xPaid` → X, other `Count$...`).
+    fn amount(&self, v: &str, out: &mut BTreeSet<String>) {
+        let v = v.trim();
+        if let Ok(n) = v.trim_start_matches('+').parse::<i64>() {
+            push_number(n, out);
+            return;
+        }
+        let v = v.trim_start_matches(['+', '-']);
+        if v == "X" && self.svar("X").is_none() {
+            out.insert("X".into());
+            return;
+        }
+        match self.svar(v) {
+            Some(sv) => {
+                let sv = sv.trim();
+                if let Some(n) = sv.strip_prefix("Number$") {
+                    match n.trim().parse::<i64>() {
+                        // A placeholder set while the ability resolves.
+                        Ok(0) => {
+                            out.insert("ref".into());
+                        }
+                        Ok(n) => push_number(n, out),
+                        Err(_) => {
+                            out.insert("ref".into());
+                        }
+                    }
+                } else {
+                    out.insert(mapping::forge_count(sv));
+                }
+            }
+            None => {
+                // "Count$..." inline, or an unresolvable name.
+                if v.contains('$') {
+                    out.insert(mapping::forge_count(v));
+                }
+            }
+        }
+    }
+}
+
+/// Numbers below 2 are left out on both sides: one card, one counter, +1/+1 are written
+/// implicitly too often to compare.
+pub fn push_number(n: i64, out: &mut BTreeSet<String>) {
+    let n = n.abs();
+    if n >= 2 {
+        out.insert(n.to_string());
+    }
+}
+
+const AMOUNT_KEYS: &[&str] = &[
+    "NumDmg",
+    "NumCards",
+    "LifeAmount",
+    "CounterNum",
+    "NumAtt",
+    "NumDef",
+    "TokenAmount",
+    "ChangeNum",
+    "DigNum",
+    "Amount",
+    "PeekAmount",
+    "ScryNum",
+    "SurveilNum",
+    "Num",
+    "NumTurns",
+    "AddPower",
+    "AddToughness",
+    "Power",
+    "Toughness",
+    "DamageAmount",
+    "Defense",
+    "SetPower",
+    "SetToughness",
+];
+
+/// Summarizes one card face: its keywords, abilities, triggers, statics and replacements.
+pub fn summarize_face(face: &ForgeFace) -> Face {
+    let mut abilities = Vec::new();
+    for k in &face.keywords {
+        keyword(face, k, &mut abilities);
+    }
+    for a in &face.abilities {
+        let p = P(params(a));
+        let kind = if p.has("SP") {
+            Kind::Spell
+        } else if p.is_true("Planeswalker") {
+            Kind::Loyalty
+        } else {
+            Kind::Activated
+        };
+        let mut ab = Ability::new(kind, &format!("A:{}", short(a)));
+        if let Some(c) = p.get("Cost") {
+            cost(c, &mut ab.cost);
+        }
+        if kind != Kind::Spell && p.get("ActivationZone").is_some_and(|z| z != "Battlefield") {
+            ab.zone = Some(p.get("ActivationZone").unwrap().to_lowercase());
+        }
+        if kind == Kind::Spell && p.is_true("NonBasicSpell") {
+            ab.raw.insert("forge:NonBasicSpell".into());
+        }
+        let mut ctx = Ctx {
+            face,
+            seen: BTreeSet::new(),
+        };
+        chain(&mut ctx, &p, &mut ab, 0);
+        abilities.push(ab);
+    }
+    for t in &face.triggers {
+        let p = P(params(t));
+        let mut ab = Ability::new(Kind::Triggered, &format!("T:{}", short(t)));
+        ab.trigger = Some(trigger_event(&p));
+        let mode = p.get("Mode").unwrap_or("");
+        if mode != "Always"
+            && (p.has("CheckSVar") || p.has("IsPresent") || p.has("CheckDefinedPlayer"))
+        {
+            ab.intervening_if = true;
+        }
+        // Conditions Forge writes into the trigger's own parameters (qualifiers on the
+        // triggering object, "defending player is poisoned", ...).
+        let plain = [
+            "Mode",
+            "Origin",
+            "Destination",
+            "Execute",
+            "TriggerZones",
+            "TriggerDescription",
+            "Secondary",
+            "Static",
+            "ValidPlayer",
+            "Phase",
+            "OptionalDecider",
+            "ValidActivatingPlayer",
+            "ValidTarget",
+            "ValidSource",
+            "ValidCard",
+            "CombatDamage",
+            "ValidAttacker",
+            "ValidBlocker",
+        ];
+        let plain_q = [
+            "Self", "YouCtrl", "OppCtrl", "Other", "YouOwn", "OppOwn", "nonToken", "token",
+        ];
+        let qualified = |v: &str| {
+            v.split(',')
+                .any(|alt| alt.split(['.', '+']).skip(1).any(|q| !plain_q.contains(&q)))
+        };
+        if p.0.iter().any(|(k, _)| !plain.contains(&k.as_str()))
+            || ["ValidCard", "ValidSource", "ValidTarget"]
+                .iter()
+                .any(|k| p.get(k).is_some_and(qualified))
+        {
+            ab.raw.insert("trigger-qualified".into());
+        }
+        if p.has("OptionalDecider") {
+            ab.optional = true;
+        }
+        if let Some(z) = p.get("TriggerZones") {
+            if z != "Battlefield" {
+                ab.zone = Some(z.to_lowercase());
+            }
+        }
+        if ab.trigger.as_deref() == Some("forge:SpellCast:self") {
+            ab.zone = Some("stack".into());
+        }
+        let mut ctx = Ctx {
+            face,
+            seen: BTreeSet::new(),
+        };
+        if let Some(ex) = p.get("Execute") {
+            if let Some(sv) = ctx.svar(ex).map(str::to_string) {
+                ctx.seen.insert(ex.to_string());
+                let sp = P(params(&sv));
+                chain(&mut ctx, &sp, &mut ab, 1);
+            }
+        }
+        abilities.push(ab);
+    }
+    for s in &face.statics {
+        let p = P(params(s));
+        let mut ab = Ability::new(Kind::Static, &format!("S:{}", short(s)));
+        if p.is_true("CharacteristicDefining") {
+            ab.zone = Some("anywhere".into());
+        } else if let Some(z) = p.get("EffectZone") {
+            if z != "Battlefield" {
+                ab.zone = Some(if z == "All" {
+                    "anywhere".into()
+                } else {
+                    z.to_lowercase()
+                });
+            }
+        }
+        static_effects(face, &p, &mut ab);
+        abilities.push(ab);
+    }
+    for r in &face.replacements {
+        let p = P(params(r));
+        let mut ab = Ability::new(Kind::Replacement, &format!("R:{}", short(r)));
+        let ev = p.get("Event").unwrap_or("?");
+        let mut t = format!("forge:R:{ev}");
+        if ev == "Moved" {
+            t.push_str(&format!(
+                ":{}>{}",
+                p.get("Origin").unwrap_or("Any"),
+                p.get("Destination").unwrap_or("Any")
+            ));
+        }
+        if p.get("ValidCard").is_some_and(|v| v.contains("Self")) {
+            t.push_str(":self");
+        }
+        ab.trigger = Some(t);
+        if p.has("Optional") || p.has("OptionalDecider") {
+            ab.optional = true;
+        }
+        let mut ctx = Ctx {
+            face,
+            seen: BTreeSet::new(),
+        };
+        if p.is_true("Prevent") {
+            ab.effects.push("forge:Prevent".into());
+        }
+        if let Some(w) = p.get("ReplaceWith") {
+            if let Some(sv) = ctx.svar(w).map(str::to_string) {
+                ctx.seen.insert(w.to_string());
+                chain(&mut ctx, &P(params(&sv)), &mut ab, 1);
+            }
+        }
+        abilities.push(ab);
+    }
+    Face {
+        name: face.name.clone(),
+        abilities,
+    }
+}
+
+fn short(s: &str) -> String {
+    // The description, when the line has one, is the most readable part of it.
+    let p = P(params(s));
+    let d = p
+        .get("SpellDescription")
+        .or(p.get("TriggerDescription"))
+        .or(p.get("Description"));
+    match d {
+        Some(d) => d.to_string(),
+        None => s.chars().take(120).collect(),
+    }
+}
+
+fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
+    let mut parts = k.split(':');
+    let name = parts.next().unwrap_or("").trim();
+    let rest: Vec<&str> = parts.collect();
+    if name == "Chapter" {
+        // "Chapter:N:SVar1,SVar2,..": one chapter ability per SVar.
+        let svars: Vec<&str> = rest
+            .get(1)
+            .map(|s| s.split(',').collect())
+            .unwrap_or_default();
+        for (i, sv) in svars.iter().enumerate() {
+            let mut ab = Ability::new(Kind::Triggered, &format!("K:Chapter {}", i + 1));
+            ab.trigger = Some(format!("forge:Chapter:{}", i + 1));
+            let mut ctx = Ctx {
+                face,
+                seen: BTreeSet::new(),
+            };
+            if let Some(text) = ctx.svar(sv.trim()).map(str::to_string) {
+                ctx.seen.insert(sv.trim().to_string());
+                chain(&mut ctx, &P(params(&text)), &mut ab, 1);
+            }
+            out.push(ab);
+        }
+        return;
+    }
+    let mut ab = Ability::new(Kind::Keyword, &format!("K:{k}"));
+    ab.keyword = Some(mapping::keyword_name(Side::Forge, name));
+    match name {
+        // Shorthands for replacement effects: "enters with N counters", "as ~ enters, ...".
+        "etbCounter" => {
+            ab.effects.push("r:enterwithcounters".into());
+            if let Some(n) = rest.get(1) {
+                if let Ok(n) = n.trim().parse::<i64>() {
+                    push_number(n, &mut ab.numbers);
+                } else {
+                    let ctx = Ctx {
+                        face,
+                        seen: BTreeSet::new(),
+                    };
+                    ctx.amount(n, &mut ab.numbers);
+                }
+            }
+            out.push(ab);
+            return;
+        }
+        "ETBReplacement" => {
+            if rest.iter().any(|r| *r == "Optional") {
+                ab.optional = true;
+            }
+            let mut ctx = Ctx {
+                face,
+                seen: BTreeSet::new(),
+            };
+            if let Some(sv) = rest.get(1) {
+                if let Some(text) = ctx.svar(sv.trim()).map(str::to_string) {
+                    ctx.seen.insert(sv.trim().to_string());
+                    chain(&mut ctx, &P(params(&text)), &mut ab, 1);
+                }
+            }
+            out.push(ab);
+            return;
+        }
+        _ => {}
+    }
+    // The keyword's parameters: a number (Bushido:2), a cost (Equip:1, Cycling:2 U), or
+    // both (Suspend:4:1 U); a quality (Enchant:Creature, Protection from red) is kept raw.
+    if name == "AlternateAdditionalCost" {
+        for p in &rest {
+            cost(p.trim(), &mut ab.cost);
+        }
+        out.push(ab);
+        return;
+    }
+    let number_first = NUMBER_KEYWORDS.contains(&name);
+    for (i, p) in rest.iter().enumerate() {
+        let p = p.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if i == 0 && number_first {
+            if let Ok(n) = p.parse::<i64>() {
+                push_number(n, &mut ab.numbers);
+                continue;
+            }
+        }
+        if (i == 0 || number_first && i == 1) && looks_like_cost(p) {
+            cost(p, &mut ab.cost);
+        } else if i == 0 {
+            ab.raw.insert(format!("kwparam:{p}"));
+        }
+    }
+    out.push(ab);
+}
+
+/// Keywords whose first parameter is a number, not a cost.
+const NUMBER_KEYWORDS: &[&str] = &[
+    "Crew",
+    "Toxic",
+    "Bushido",
+    "Saddle",
+    "Backup",
+    "Soulshift",
+    "Modular",
+    "Devour",
+    "Firebending",
+    "Starting intensity",
+    "Bloodthirst",
+    "Renown",
+    "Vanishing",
+    "Fading",
+    "Hideaway",
+    "Fabricate",
+    "Rampage",
+    "Casualty",
+    "Mobilize",
+    "Dredge",
+    "Annihilator",
+    "Graft",
+    "Tribute",
+    "Afterlife",
+    "Afflict",
+    "Amplify",
+    "Ripple",
+    "Absorb",
+    "Frenzy",
+    "Poisonous",
+    "Suspend",
+    "Awaken",
+    "Reinforce",
+    "Class",
+    "Specialize",
+    "Station",
+    "Cumulative upkeep",
+    "Monstrosity",
+    "Adapt",
+    "Renown",
+];
+
+fn looks_like_cost(p: &str) -> bool {
+    !p.is_empty()
+        && p.split_whitespace().all(|t| {
+            t.chars()
+                .all(|c| c.is_ascii_digit() || "WUBRGCXSP/".contains(c))
+                || t.contains('<')
+                || matches!(t, "T" | "Q")
+        })
+}
+
+/// Forge cost syntax: mana symbols, `T`, `Q`, `Sac<1/Creature>`, `Discard<1/Card>`,
+/// `PayLife<2>`, `SubCounter<1/P1P1>`, `AddCounter<1/LOYALTY>`, `Exile<1/Card>`, ...
+pub fn cost(c: &str, out: &mut BTreeSet<String>) {
+    let mut mana = Vec::new();
+    // Split on spaces outside angle brackets.
+    let mut parts = Vec::new();
+    let mut depth = 0;
+    let mut cur = String::new();
+    for ch in c.chars() {
+        match ch {
+            '<' => {
+                depth += 1;
+                cur.push(ch)
+            }
+            '>' => {
+                depth -= 1;
+                cur.push(ch)
+            }
+            ' ' if depth == 0 => {
+                if !cur.is_empty() {
+                    parts.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(ch),
+        }
+    }
+    if !cur.is_empty() {
+        parts.push(cur);
+    }
+    for t in parts {
+        if t == "T" {
+            out.insert("tap".into());
+        } else if t == "Q" {
+            out.insert("untap".into());
+        } else if let Some((head, _)) = t.split_once('<') {
+            let args = t[head.len() + 1..].trim_end_matches('>');
+            let mut a = args.split('/');
+            let n = a.next().unwrap_or("");
+            let what = a.next().unwrap_or("");
+            out.insert(mapping::forge_cost_part(head, n, what));
+        } else if t
+            .chars()
+            .all(|c| c.is_ascii_digit() || "WUBRGCXSP/".contains(c))
+            && !t.is_empty()
+        {
+            if t != "0" {
+                mana.push(format!("{{{t}}}"));
+            }
+        } else {
+            out.insert(format!("forge:cost:{t}"));
+        }
+    }
+    if !mana.is_empty() {
+        mana.sort();
+        out.insert(format!("mana:{}", mana.join("")));
+    }
+}
+
+fn trigger_event(p: &P) -> String {
+    let mode = p.get("Mode").unwrap_or("?");
+    let mut t = format!("forge:{mode}");
+    match mode {
+        "ChangesZone" | "ChangesZoneAll" => {
+            t.push_str(&format!(
+                ":{}>{}",
+                p.get("Origin").unwrap_or("Any"),
+                p.get("Destination").unwrap_or("Any")
+            ));
+        }
+        "Phase" => {
+            t.push_str(&format!(":{}", p.get("Phase").unwrap_or("?")));
+        }
+        _ => {}
+    }
+    // The trigger's subject: whose event it is.
+    let key = match mode {
+        "DamageDone" | "DamageDoneOnce" | "DamageAll" => "ValidSource",
+        "BecomesTarget" | "BecomesTargetOnce" => "ValidTarget",
+        "AttackerBlockedByCreature" => "ValidCard",
+        "Blocks" => "ValidCard",
+        _ => "ValidCard",
+    };
+    let mut subject = p.get(key).unwrap_or("");
+    if mode == "DamageDone" || mode == "DamageDoneOnce" {
+        // "deals damage" names its source; "is dealt damage" only its target.
+        let src = p.get("ValidSource").unwrap_or("");
+        let src_is_self = !src.is_empty() && src.split(',').all(is_self_filter);
+        if !src_is_self && (src.is_empty() || src == "Card,Emblem" || src == "Any") {
+            t = format!("forge:{mode}Target");
+            subject = p.get("ValidTarget").unwrap_or("");
+        }
+    }
+    if !subject.is_empty() && subject.split(',').all(is_self_filter) {
+        t.push_str(":self");
+    }
+    t
+}
+
+/// "Card.Self", "Creature.Self+kicked", ...: this object.
+fn is_self_filter(s: &str) -> bool {
+    let s = s.trim();
+    s.split(['.', '+']).nth(1) == Some("Self")
+}
+
+/// The effects of an ability line and the sub-abilities it chains to.
+fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
+    if depth > 40 {
+        return;
+    }
+    let api = p.api().unwrap_or("?").to_string();
+    effect_tags(ctx, &api, p, ab);
+    // Targets.
+    if let Some(t) = p.get("ValidTgts") {
+        let min = p
+            .get("TargetMin")
+            .map(|v| count_tok(ctx, v))
+            .unwrap_or("1".into());
+        let max = p
+            .get("TargetMax")
+            .map(|v| count_tok(ctx, v))
+            .unwrap_or("1".into());
+        // A zone change targets cards in its origin zone.
+        let zone = p.get("TgtZone").or(if api.starts_with("ChangeZone") {
+            p.get("Origin").filter(|o| !o.contains(','))
+        } else {
+            None
+        });
+        let kinds = mapping::forge_target_kinds(t, zone, p.get("TargetType"));
+        ab.targets.push(format!("{kinds}[{min}..{max}]"));
+    }
+    if p.has("OptionalDecider") || p.is_true("Optional") {
+        if matches!(
+            api.as_str(),
+            "Dig" | "DigUntil" | "DigMultiple" | "PeekAndReveal"
+        ) {
+            // "You may put a card from among them ...": the dig's choice, not a "you may"
+            // around the instruction.
+            ab.raw.insert("dig-optional".into());
+        } else {
+            ab.optional = true;
+        }
+    }
+    if api == "Mana" {
+        if let Some(pr) = p.get("Produced") {
+            let n = pr.split_whitespace().count();
+            if !pr.starts_with("Combo") && !pr.starts_with("Any") && n >= 2 {
+                push_number(n as i64, &mut ab.numbers);
+            }
+        }
+    }
+    // A sub-ability with its own cost ("you may pay ... If you do, ..."), or an "unless
+    // you pay" cost: an optional payment while the ability resolves.
+    if depth > 0 && p.has("AB") {
+        if let Some(c) = p.get("Cost") {
+            ab.optional = true;
+            let mut parts = BTreeSet::new();
+            cost(c, &mut parts);
+            for x in parts {
+                ab.raw.insert(format!("paycost:{x}"));
+            }
+        }
+    }
+    if let Some(c) = p.get("UnlessCost") {
+        if p.get("UnlessPayer").is_some_and(|w| w == "You") {
+            ab.optional = true;
+            let mut parts = BTreeSet::new();
+            cost(c, &mut parts);
+            for x in parts {
+                ab.raw.insert(format!("paycost:{x}"));
+            }
+        } else {
+            ab.raw.insert("unless".into());
+        }
+    }
+    if (api == "ChangeZone" || api == "ChangeZoneAll") && p.has("ChangeType") && !p.has("Mandatory")
+    {
+        ab.raw.insert("hidden-optional".into());
+    }
+    // Numbers.
+    for k in AMOUNT_KEYS {
+        if let Some(v) = p.get(k) {
+            ctx.amount(v, &mut ab.numbers);
+        }
+    }
+    // Durations of effects that last.
+    if let Some(d) = mapping::forge_duration(&api, p.get("Duration"), p) {
+        ab.durations.insert(d);
+    }
+    // Sub-abilities: SubAbility$, a charm's Choices$, a delayed or reflexive trigger's
+    // Execute$, a branch's two sides, a repeat's body.
+    let mut subs: Vec<String> = Vec::new();
+    for key in [
+        "SubAbility",
+        "Execute",
+        "RepeatSubAbility",
+        "TrueSubAbility",
+        "FalseSubAbility",
+        "ChosenPile",
+        "UnchosenPile",
+        "WinSubAbility",
+        "LoseSubAbility",
+        "HeadsSubAbility",
+        "TailsSubAbility",
+    ] {
+        if let Some(v) = p.get(key) {
+            subs.push(v.to_string());
+        }
+    }
+    if api == "Charm" || api == "GenericChoice" {
+        if let Some(c) = p.get("Choices") {
+            subs.extend(c.split(',').map(|s| s.trim().to_string()));
+        }
+    }
+    for s in subs {
+        if !ctx.seen.insert(s.clone()) {
+            continue;
+        }
+        let Some(text) = ctx.svar(&s).map(str::to_string) else {
+            continue;
+        };
+        let sp = P(params(&text));
+        if sp.api().is_none() {
+            continue;
+        }
+        chain(ctx, &sp, ab, depth + 1);
+    }
+}
+
+fn count_tok(ctx: &Ctx, v: &str) -> String {
+    if let Ok(n) = v.parse::<i64>() {
+        return n.to_string();
+    }
+    match ctx.svar(v) {
+        Some(sv) if sv.starts_with("Number$") => sv[7..].trim().to_string(),
+        Some(sv) if sv.contains("xPaid") => "X".into(),
+        _ => "n".into(),
+    }
+}
+
+fn effect_tags(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
+    if api == "Effect" {
+        // An effect object: what it does is in the statics, triggers and replacement
+        // effects it carries.
+        let mut tags = Vec::new();
+        for st in p.get("StaticAbilities").unwrap_or("").split(',') {
+            let Some(sv) = ctx.svar(st.trim()) else {
+                continue;
+            };
+            let sp = P(params(sv));
+            let mode = sp.get("Mode").unwrap_or("");
+            if sp.has("MayPlay") || sp.has("MayLookAt") {
+                tags.push("mayplay".to_string());
+            } else if mode == "Continuous" && (sp.has("Affected") || sp.has("AffectedDefined")) {
+                tags.push("modify".to_string());
+            } else {
+                tags.extend(mapping::forge_effect_static(mode));
+            }
+        }
+        if p.has("Triggers") {
+            tags.push("delayed".into());
+        }
+        if p.has("ReplacementEffects") {
+            tags.push("effect".into());
+        }
+        if tags.is_empty() {
+            tags.push("effect".into());
+        }
+        ab.effects.extend(tags);
+    } else {
+        for t in mapping::forge_effect(api, p) {
+            ab.effects.push(t);
+        }
+    }
+    // Things an Effect / Animate / Pump grant: keywords and abilities.
+    if let Some(kws) = p
+        .get("KW")
+        .or(p.get("Keywords"))
+        .or(p.get("AddKeywords"))
+        .or(p.get("PumpKeywords"))
+    {
+        for k in kws.split('&') {
+            let n = k.split(':').next().unwrap_or("").trim();
+            if !n.is_empty() {
+                ab.grants.insert(mapping::keyword_name(Side::Forge, n));
+            }
+        }
+    }
+    let _ = ctx;
+}
+
+fn static_effects(face: &ForgeFace, p: &P, ab: &mut Ability) {
+    let modes = p.get("Mode").unwrap_or("?");
+    for m in modes.split(',') {
+        let m = m.trim();
+        for t in mapping::forge_static(m, p) {
+            ab.effects.push(t);
+        }
+    }
+    let ctx = Ctx {
+        face,
+        seen: BTreeSet::new(),
+    };
+    for k in AMOUNT_KEYS {
+        if let Some(v) = p.get(k) {
+            ctx.amount(v, &mut ab.numbers);
+        }
+    }
+    if let Some(k) = p.get("AddKeyword") {
+        for k in k.split('&') {
+            let n = k.split(':').next().unwrap_or("").trim();
+            if !n.is_empty() {
+                ab.grants.insert(mapping::keyword_name(Side::Forge, n));
+            }
+        }
+    }
+    if p.has("CheckSVar") || p.has("IsPresent") || p.has("Condition") {
+        ab.raw.insert("condition".into());
+    }
+}

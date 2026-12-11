@@ -7,4 +7,5 @@ description = "Coverage and reporting tools (CR coverage, rulings coverage, card
 [dependencies]
 mtg-data = { path = "../mtg-data" }
 regex.workspace = true
+serde.workspace = true
 mtg-engine = { path = "../mtg-engine" }
