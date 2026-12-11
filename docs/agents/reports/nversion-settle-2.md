@@ -130,12 +130,12 @@ effect on losing the game other than Lich's Mirror's 6, protection that doesn't 
 attached (702.16n, p) 2, bestowed Aura 1.
 
 Whole loops not compared, (b) and (c), 532: an ability removed for lack of targets (603.3d: a
-Saga's final chapter ability with no target, then the Saga is sacrificed) 303, characteristics
-changed between checks (a lord or a count-based P/T that the reference doesn't recompute) 76, a
-skipped state 70, an untranslated ability triggered during the loop 58 ("whenever one or more
+Saga's final chapter ability with no target, then the Saga is sacrificed) 303, a skipped state 79,
+characteristics changed between checks (a lord or a count-based P/T that the reference doesn't
+recompute) 76, an untranslated ability triggered during the loop 63 ("whenever one or more
 creatures die" batches, intervening "if" clauses, "dealt damage by ~ this turn", delayed
 triggers, graveyard abilities, ...), an ability triggered as abilities were put on the stack
-(targets: ward, heroic) 5, players changed (Lich's Mirror's life total) 0 in games, 2 in (d).
+(targets: ward, heroic) 6, players changed (Lich's Mirror's life total) 5.
 
 ## Disagreements
 
