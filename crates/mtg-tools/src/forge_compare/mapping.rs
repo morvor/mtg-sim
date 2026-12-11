@@ -392,6 +392,7 @@ pub fn forge_duration(api: &str, d: Option<&str>, p: &super::forge::P) -> Option
     if api == "GainControl" {
         return Some(match p.get("LoseControl") {
             Some(l) if l.contains("EOT") => "eot".into(),
+            Some("LeavesPlay") => "whilesource".into(),
             Some(l)
                 if l.split(',')
                     .all(|x| matches!(x.trim(), "LeavesPlay" | "LoseControl")) =>

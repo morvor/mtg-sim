@@ -364,6 +364,9 @@ fn effects(n: &Node, ab: &mut Ability) {
                 "TriggerCond" if v == "ThisTurn" => {
                     ab.durations.insert("eot".into());
                 }
+                "TriggerCond" if v == "ThisCombat" => {
+                    ab.durations.insert("combat".into());
+                }
                 "TriggerCond" if v == "UntilYourNextTurn" => {
                     ab.durations.insert("yournextturn".into());
                 }

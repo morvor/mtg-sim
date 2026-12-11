@@ -921,11 +921,21 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
             }
         }
     }
-    if p.has("PumpKeywords") {
-        ab.durations.insert(match p.get("PumpDuration") {
-            Some("Permanent") => "perm".into(),
-            _ => "eot".into(),
-        });
+    // Keywords given to created tokens last only with PumpDuration$ (TokenEffectBase).
+    match p.get("PumpDuration") {
+        Some("UntilYourNextTurn") => {
+            ab.durations.insert("yournextturn".into());
+        }
+        Some(_) => {
+            ab.durations.insert("eot".into());
+        }
+        None => {}
+    }
+    if api == "DelayedTrigger" && p.is_true("ThisTurn") {
+        ab.durations.insert("eot".into());
+    }
+    if p.is_true("ReplaceDying") || p.has("ReplaceDyingDefined") {
+        ab.durations.insert("eot".into());
     }
     if api == "Charm" || api == "GenericChoice" {
         if let Some(c) = p.get("Choices") {
