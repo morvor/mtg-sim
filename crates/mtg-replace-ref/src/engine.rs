@@ -2258,15 +2258,19 @@ impl<'a> Engine<'a> {
     fn probe_entered(&self, z: &ZoneChange, chars: &Chars, ctrl: PlayerId, probe: &Event) -> bool {
         let owner = self.state.obj(z.object).map_or(ctrl, |o| o.owner);
         let token = self.state.obj(z.object).is_some_and(|o| o.token);
+        // Which restrictions exist, and their "this" and "you", are judged on the
+        // entering event: a permanent's own "can't have counters put on it" applies to
+        // the counters it enters with (Tatterkite's ruling; CR 614.12, 122.6).
+        let entering = Event::ZoneChange(z.clone());
         for r in &self.restrictions {
             let Pattern::PutCounters { on, counter, .. } = &r.pattern else {
                 continue;
             };
-            let Some(this) = self.origin_active(&r.origin, r.source, probe) else {
+            let Some(this) = self.origin_active(&r.origin, r.source, &entering) else {
                 continue;
             };
             let cx = Ctx {
-                you: r.controller,
+                you: self.effect_you(r.controller, &r.origin, this, &entering),
                 this,
             };
             let Event::PutCounters { counter: k, .. } = probe else {

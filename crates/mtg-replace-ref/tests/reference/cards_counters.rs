@@ -587,3 +587,59 @@ fn melira_rulings() {
     assert_eq!(counters(&out, 11, "loyalty"), 3);
     assert_eq!(life(&out, P1), 26);
 }
+
+#[test]
+fn tatterkite_cant_have_counters_even_as_it_enters() {
+    cr!("614.17", "122.6", "614.12");
+    ruling!(
+        "Tatterkite",
+        "If Tatterkite would enter with counters on it, it enters but doesn't have those counters."
+    );
+    ruling!(
+        "Tatterkite",
+        "If Tatterkite is dealt damage by a creature with wither, that damage has no effect."
+    );
+    // "This creature can't have counters put on it." (a restriction of its own)
+    let tatterkite = |s: &mut S, zone: Zone| {
+        s.add(10, P0, zone, creature_chars("Tatterkite", 2, 1));
+        s.restrict(Restriction {
+            id: 1,
+            name: "Tatterkite".into(),
+            source: Some(10),
+            controller: P0,
+            origin: Origin::Static {
+                self_only: true,
+                zones: vec![Zone::Battlefield],
+            },
+            pattern: Pattern::counters(RecipientFilter::object(ObjFilter::this()), None),
+        });
+    };
+    // Persist returns it "with a -1/-1 counter on it": it returns without.
+    let mut s = S::new(2);
+    tatterkite(&mut s, Zone::Graveyard);
+    let Event::ZoneChange(mut z) = Event::enter(10, Zone::Graveyard, P0) else {
+        unreachable!()
+    };
+    z.enter.counters.insert("-1/-1".into(), 1);
+    s.step(vec![Event::ZoneChange(z)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+    assert_eq!(counters(&out, 10, "-1/-1"), 0);
+
+    // On the battlefield: no counters from an effect, none from wither damage.
+    let mut s = S::new(2);
+    tatterkite(&mut s, Zone::Battlefield);
+    s.creature(30, P1, "Wither", 2, 2);
+    s.obj(30).chars.keywords = vec!["wither".into()];
+    s.step(vec![Event::put_counters(Target::Object(10), "+1/+1", 1)]);
+    s.step(vec![Event::combat_damage(30, Target::Object(10), 2)]);
+    let out = s.run();
+    assert!(out
+        .state
+        .obj(10)
+        .unwrap()
+        .counters
+        .values()
+        .all(|n| *n == 0));
+    assert_eq!(out.state.obj(10).unwrap().damage, 0);
+}
