@@ -413,6 +413,20 @@ pub struct EventInfo {
     /// `multiplayer::range::trigger_in_range`).
     #[serde(default)]
     pub alternative: Option<u8>,
+    /// For zone changes, the objects the trigger condition saw in the zone they moved to
+    /// (`object`, and the objects of a "one or more" batch, `objects`) rather than as they
+    /// last existed (`lki`, each one's `prev`): those of an ability that doesn't look back in
+    /// time (CR 603.10), such as "Whenever a card is put into a graveyard from anywhere",
+    /// which is never a leaves-the-battlefield ability (CR 603.6c). With a limited range of
+    /// influence such an object is judged where it went, using the game state after the
+    /// event (CR 801.7a), and so is its controller (a card's owner there, CR 108.4a;
+    /// `Game::event_object_controller`). Each object of a batch is judged as its own event
+    /// was matched: a batch whose events matched alternatives of both kinds ("one or more
+    /// cards are put into exile from your hand or ... permanents from the battlefield", Hero
+    /// of Bretagard) judges a card from the hand where it went and a permanent as it last
+    /// existed, in whatever order they moved.
+    #[serde(default)]
+    pub seen_in_new_zone: Vec<ObjectId>,
 }
 
 /// The kind of object on the stack.
