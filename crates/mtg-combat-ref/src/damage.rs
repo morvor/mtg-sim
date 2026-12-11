@@ -3,8 +3,10 @@
 //! 702.2c deathtouch, 702.22j-k banding), validation of a player's total assignment
 //! (510.1e), and the results of the damage dealt (510.2, 120.3, 702.15 lifelink).
 //!
-//! Replacement and prevention effects, triggered abilities and state-based actions are
-//! out of scope: assigned damage is reported as dealt.
+//! The damage dealt is the damage assigned as modified by the prevention and replacement
+//! effects [`crate::replace`] models (protection, prevention, shields, doubling, "plus N"),
+//! with the choices of order they leave to the affected players. Triggered abilities and
+//! state-based actions are out of scope.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +16,7 @@ use crate::combat::{Combat, Removal};
 use crate::error::CombatError;
 use crate::model::{Ability, CardType, Effect, ObjectId, Permanent, PlayerId, State, Target};
 use crate::policy::{Answer, Decision, Policy};
+use crate::replace::{damage_choices, DamageEffectsRequest, DamageOutcome, Dealt};
 
 /// Which combat damage step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,7 +265,10 @@ pub enum DamageResult {
 pub struct DamageEvent {
     pub source: ObjectId,
     pub to: Target,
+    /// The damage dealt (after prevention and replacement effects).
     pub amount: u32,
+    /// The combat damage assigned (before them).
+    pub assigned: u32,
     pub deathtouch: bool,
     pub results: Vec<DamageResult>,
 }
@@ -287,6 +293,11 @@ pub struct StepResult {
     pub no_damage: Vec<NoDamage>,
     /// Each decision asked and the (validated, completed) answer.
     pub decisions: Vec<(AssignmentRequest, Assignment)>,
+    /// For each recipient some prevention or replacement effect applied to: the choice
+    /// (every legal outcome) and the outcome taken (asked of the policy only when there were
+    /// several), in the order the choices are made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_effects: Vec<(DamageEffectsRequest, DamageOutcome)>,
     /// All combat damage dealt simultaneously (510.2).
     pub events: Vec<DamageEvent>,
     pub life_gained: Vec<LifeGain>,
@@ -997,7 +1008,12 @@ pub fn damage_step(
         let answer = policy
             .decide(index, &decision)
             .map_err(CombatError::PolicyFailed)?;
-        let Answer::AssignCombatDamage(answer) = answer;
+        let Answer::AssignCombatDamage(answer) = answer else {
+            return Err(CombatError::IllegalAnswer {
+                decision: index,
+                reason: "expected a combat damage assignment".into(),
+            });
+        };
         let full =
             validate(state, &request, &answer).map_err(|reason| CombatError::IllegalAnswer {
                 decision: index,
@@ -1016,20 +1032,52 @@ pub fn damage_step(
         }
     }
     answers.sort_by_key(|a| a.source);
-    let (events, life_gained) = deal(state, &answers);
+    // 510.2, 120.4b, 616.1: the damage is dealt as modified by prevention and replacement
+    // effects, each affected player choosing how they apply, in APNAP order.
+    let mut dealt = Dealt::new();
+    let mut shields = BTreeMap::new();
+    let mut damage_effects = vec![];
+    for req in damage_choices(state, &answers)? {
+        let outcome = if req.outcomes.len() == 1 {
+            req.outcomes[0].clone()
+        } else {
+            let index = decisions.len() + damage_effects.len();
+            let decision = Decision::ApplyDamageEffects(req.clone());
+            match policy
+                .decide(index, &decision)
+                .map_err(CombatError::PolicyFailed)?
+            {
+                Answer::ApplyDamageEffects(o) if req.outcomes.contains(&o) => o,
+                other => {
+                    return Err(CombatError::IllegalAnswer {
+                        decision: index,
+                        reason: format!("not one of the legal outcomes: {other:?}"),
+                    })
+                }
+            }
+        };
+        crate::replace::record(&req, &outcome, &mut dealt, &mut shields);
+        damage_effects.push((req, outcome));
+    }
+    let (events, life_gained) = deal(state, &answers, &dealt);
     Ok(StepResult {
         step,
         removed_from_combat: removed,
         participants: parts,
         no_damage,
         decisions,
+        damage_effects,
         events,
         life_gained,
     })
 }
 
 /// 510.2, 120.3: the combat damage dealt and its results.
-fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<LifeGain>) {
+fn deal(
+    state: &State,
+    answers: &[SourceAssignment],
+    modified: &Dealt,
+) -> (Vec<DamageEvent>, Vec<LifeGain>) {
     let mut events = vec![];
     let mut gains = vec![];
     for a in answers {
@@ -1040,9 +1088,13 @@ fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<L
         let wither = src.has_ability(&Ability::Wither);
         let mut total = 0u32;
         for d in &a.damage {
-            if d.amount == 0 {
+            let assigned = d.amount;
+            let amount = modified.get(&(a.source, d.to)).copied().unwrap_or(assigned);
+            // 614.7a, 615.6: damage that's all prevented isn't dealt.
+            if amount == 0 {
                 continue;
             }
+            let d = DamageAmount { to: d.to, amount };
             total += d.amount;
             let mut results = vec![];
             match d.to {
@@ -1100,6 +1152,7 @@ fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<L
                 source: a.source,
                 to: d.to,
                 amount: d.amount,
+                assigned,
                 deathtouch: src.deathtouch(),
                 results,
             });
@@ -1172,6 +1225,14 @@ pub fn apply_step(state: &State, result: &StepResult) -> State {
     for g in &result.life_gained {
         if let Some(p) = s.player_mut(g.player) {
             p.life += g.amount as i64;
+        }
+    }
+    // What the prevention shields have left (615.7).
+    for (req, outcome) in &result.damage_effects {
+        for (sh, left) in req.shields.iter().zip(outcome.shields_left.iter()) {
+            if let Some(Effect::PreventionShield { amount, .. }) = s.effects.get_mut(sh.effect) {
+                *amount = *left;
+            }
         }
     }
     s

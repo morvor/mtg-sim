@@ -330,6 +330,10 @@ fn one() -> u32 {
     1
 }
 
+fn any_targets() -> Targets {
+    Targets::Any
+}
+
 fn any_filter() -> Filter {
     Filter::Any
 }
@@ -494,6 +498,10 @@ pub struct Player {
     /// Limited range of influence in seats (801.2); `None`: unlimited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range_of_influence: Option<u32>,
+    /// Protections the player has (702.16e: damage from sources matching a filter is
+    /// prevented; `"any"` is protection from everything, 702.16j).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protection: Vec<Filter>,
 }
 
 /// A continuous effect from some other permanent that restricts or taxes attacks and
@@ -516,6 +524,53 @@ pub enum Effect {
     /// sector." (Space Beleren's +1, 702.158e): an attacker with a sector designation can be
     /// blocked only by creatures with the same one.
     BlockedOnlyWithinSector,
+    /// "Prevent all combat damage that would be dealt [by sources matching the filter] [to
+    /// targets]" (Fog: `{}`; Fog Bank: one by it and one to it; Holy Day). Both default to
+    /// everything.
+    PreventDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+    },
+    /// "If a source [matching the filter] would deal damage to [targets], prevent N of that
+    /// damage" (615.10: Daunting Defender): N of each source's damage to each recipient.
+    PreventSomeDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        amount: u32,
+    },
+    /// "Prevent the next N damage that would be dealt to [player or permanent] this turn"
+    /// (615.7: a shield, used up as it prevents; [`crate::apply_step`] writes what's left).
+    PreventionShield { to: Target, amount: u32 },
+    /// "If a source [matching the filter] would deal damage to [targets], it deals [double /
+    /// triple] that damage instead" (Furnace of Rath, Dictate of the Twin Gods: 2; Fiery
+    /// Emancipation: 3, sources you control; Gratuitous Violence: creatures you control).
+    MultiplyDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        factor: u32,
+    },
+    /// "If a source [matching the filter] would deal damage to [targets], it deals that much
+    /// damage plus N instead" (Torbran: red sources you control, to an opponent or a
+    /// permanent an opponent controls, 2).
+    AddDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        amount: u32,
+    },
+    /// "Damage [from sources matching the filter] can't be prevented" (615.12: prevention
+    /// effects don't prevent it and shields aren't used up).
+    DamageCantBePrevented {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+    },
     /// "Creatures matching [filter] can't attack." (Ensnaring Bridge: power greater than N)
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."

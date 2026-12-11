@@ -25,6 +25,7 @@ pub mod filter;
 pub mod model;
 pub mod players;
 pub mod policy;
+pub mod replace;
 pub mod targets;
 
 pub use attack::{attack_cost, attack_costs, check_attackers};
@@ -46,4 +47,7 @@ pub use model::{
     Ability, AbilityRef, CardType, Color, Effect, Filter, GameOptions, ObjectId, Permanent, Player,
     PlayerId, State, Target, Targets,
 };
-pub use policy::{Answer, Decision, FirstLegal, Policy, Scripted};
+pub use policy::{Answer, DealtDamage, Decision, FirstLegal, Policy, Scripted};
+pub use replace::{
+    damage_choices, DamageEffectRef, DamageEffectsRequest, DamageOutcome, DamagePiece, ShieldState,
+};

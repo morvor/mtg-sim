@@ -16,6 +16,7 @@ pub fn player(id: PlayerId) -> Player {
         life: 20,
         poison: 0,
         range_of_influence: None,
+        protection: vec![],
     }
 }
 

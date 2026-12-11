@@ -120,7 +120,9 @@ fn readme_combat_and_answer_json_parse() {
   {"source": 30, "as_though_unblocked": true, "damage": [{"to": {"player": 2}, "amount": 7}]}]}}"#,
     )
     .unwrap();
-    let Answer::AssignCombatDamage(a) = answer;
+    let Answer::AssignCombatDamage(a) = answer else {
+        panic!("an assignment")
+    };
     assert!(a.sources[1].as_though_unblocked);
     let block: BlockDeclaration = serde_json::from_str(
         r#"{"player": 2, "blockers": [{"creature": 20, "attackers": [10]}], "max_payable": 0}"#,

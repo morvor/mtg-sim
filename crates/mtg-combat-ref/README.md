@@ -78,16 +78,32 @@ Covered:
   whole assignment checked at once (510.1e), and the results (120.3: life loss, poison from
   infect and toxic, loyalty and defense counters removed, damage marked, -1/-1 counters from
   wither/infect, deathtouch marks, lifelink as one life-gain event per source, 702.15e;
-  loyalty and defense never go below 0).
+  loyalty and defense never go below 0), all following the damage actually dealt.
+- **Prevention and replacement of combat damage (510.2, 120.4b, 614, 615, 616, 702.16e)**:
+  protection's prevention (of a permanent's `protection` abilities, and a player's
+  `protection`), "prevent all combat damage [by sources matching a filter] [to targets]"
+  (Fog, Fog Bank, Holy Day), "prevent N of that damage" (615.10), prevention shields
+  "prevent the next N damage that would be dealt to [player or permanent] this turn" (615.7,
+  used up across the two combat damage steps), "deals double / triple that damage instead"
+  (Furnace of Rath, Dictate of the Twin Gods, Fiery Emancipation, Gratuitous Violence, with
+  source and recipient filters), "deals that much damage plus N instead" (Torbran), and
+  "damage can't be prevented" (615.12). Damage is assigned unmodified and modified as it's
+  dealt; when several effects apply, the affected player or the affected permanent's
+  controller chooses the order (616.1) and which simultaneous damage a shield prevents
+  (615.7): every distinct result is listed and a policy picks one.
 
 Out of scope (say so in any comparison):
 
 - State-based actions (no creature dies; `run_combat_damage` takes a `between` callback
   where a harness performs them between the two damage steps), triggered abilities
   (rampage, flanking, provoke's trigger, "whenever ... attacks", Master of Cruelties's
-  trigger: model their *results* in the state instead), replacement and prevention effects
-  (protection's damage prevention, Fog Bank, Kami of False Hope, damage doubling): the
-  reference reports assigned damage as dealt.
+  trigger: model their *results* in the state instead). Replacement and prevention effects
+  other than those listed above: redirection (614.9: Soltari Guerrillas, "the next time
+  ... deals combat damage to an opponent, it deals that damage to target creature
+  instead"), "the next time [a source] would deal damage" (615.8), prevention with an
+  additional effect (615.5: only the prevention part can be modeled), effects on the
+  results of damage (120.4c: life loss or counters replaced), and excess-damage effects
+  (120.4a).
 - Effects that put creatures onto the battlefield attacking or blocking, reselect what a
   creature attacks, or make a creature blocked/unblocked are modeled only as states: write
   the resulting `Combat` (e.g. `blocked: true` with no blockers for Choking Vines, and for
@@ -164,7 +180,27 @@ creature. `Scripted` replays a list of answers (optionally falling back to the d
 it runs out) — that's how a harness replays the engine's choices: group the engine's
 per-creature assignments of a step by the player (or, under shared team turns, the team) who
 made them. Sources with exactly one
-possible assignment may be omitted from an answer. Every answer is validated; an illegal one
+possible assignment may be omitted from an answer.
+
+After all assignments of a step, for each recipient that some prevention or replacement
+effect applies to, `damage_choices(state, assigned)` builds a `DamageEffectsRequest {
+recipient, chooser, pieces, shields, outcomes }`: `pieces` lists each source's damage to it
+(`source`, `assigned`, and the `effects` that apply: `{"protection": i}` (the permanent's
+ability at index i), `{"player_protection": i}`, `{"effect": i}` (in `state.effects`)),
+`shields` each prevention shield on it with what it has left, and `outcomes` every distinct
+legal result (`DamageOutcome { dealt, shields_left }`, `dealt` in `pieces` order), sorted.
+When there are several, the policy is asked `Decision::ApplyDamageEffects(request)` (in APNAP
+order of the choosers, 616.1) and answers `Answer::ApplyDamageEffects(outcome)`, one of them;
+`FirstLegal` takes the first (the least damage to the first piece). `Scripted` answers these
+from its `dealt` list (`[{"source", "to", "amount"}]`, the damage a harness saw dealt) when
+given: the first outcome dealing exactly that, else `CombatError::PolicyFailed` (the damage
+isn't a legal result); without `dealt` it takes the next answer. A harness can also call
+`damage_choices` directly and check the engine's damage is among `outcomes`. `StepResult`
+records each request with the outcome taken (`damage_effects`); each `DamageEvent` has the
+damage dealt (`amount`) and `assigned`; damage prevented to 0 makes no event; `apply_step`
+writes the shields' remainders into the state.
+
+Every answer is validated; an illegal one
 fails the step with `CombatError::IllegalAnswer { decision, reason }`.
 
 ## JSON format
@@ -192,7 +228,7 @@ A `State`:
 ```
 
 - `players` (seat/turn order): `id`, `team` (teammates share one; omitted: no team),
-  `life`, `poison`, `range_of_influence` (seats; omitted: unlimited).
+  `life`, `poison`, `range_of_influence` (seats; omitted: unlimited), `protection`.
 - `permanents`: `id`, `controller`, `owner`, `name`, `types` (`artifact`, `battle`,
   `creature`, `enchantment`, `kindred`, `land`, `planeswalker`), `subtypes`, `supertypes`,
   `colors` (`white` `blue` `black` `red` `green`), `power`, `toughness`, `loyalty`,
@@ -285,6 +321,13 @@ A `State`:
   `if_attacks` attacks.
 - `{"assigns_attackers_damage": {"player": p}}` (Defensive Formation: `p` assigns the combat
   damage of each creature attacking `p`, making every choice, trample's included).
+- Damage effects: `{"prevent_damage": {"sources": filter, "to": targets}}` (Fog: `{}`),
+  `{"prevent_some_damage": {"sources": filter, "to": targets, "amount": n}}` (615.10),
+  `{"prevention_shield": {"to": target, "amount": n}}` (615.7; `target` is `{"player": p}`
+  or `{"permanent": id}`), `{"multiply_damage": {"sources": filter, "to": targets, "factor":
+  2}}`, `{"add_damage": {"sources": filter, "to": targets, "amount": 2}}` (Torbran),
+  `{"damage_cant_be_prevented": {"sources": filter}}`. `sources` defaults to `"any"`, `to` to
+  `"any"`. A player's `protection` is a list of filters (`["any"]`: from everything).
 - `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
   filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
 - Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
@@ -563,6 +606,24 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     no record of departed seats) and 804 (deploy creatures is an activated ability, not a
     combat rule). Follows the text.
 
+34. **Applying several damage effects (616.1, 615.7).** Each source's damage to a recipient
+    is modified separately (Torbran ruling: 2 and 3 become 4 and 5). The chooser orders the
+    effects that apply to each source's damage independently, each applies once (614.5),
+    and once a piece of damage is 0 nothing more applies to it (614.7a; Torbran ruling: "If
+    all of the damage is prevented, Torbran's effect no longer applies"). A prevention
+    shield applies to every source's damage to its recipient: the chooser picks how much of
+    each it prevents, but a shield with something left at the end must have prevented all
+    the damage it was applied to (615.7: "Each 1 damage ... is prevented"; "chooses which
+    damage the shield prevents"); so a shield can't be partly saved, but can be wasted by
+    applying it after a "prevent all" (616.1e lets any applicable effect be chosen first).
+    Protection and "prevent all" effects each count as one effect. Debatable: the split of
+    a shield among simultaneous sources (the other reading lets the shield take sources one
+    whole source at a time); the rest follows the rules and the Furnace of Rath, Dictate of
+    the Twin Gods and Fiery Emancipation rulings.
+35. **Protection from a player (702.16k)** prevents damage from permanents that player
+    controls (`{"controlled_by": p}`); damage from sources owned but not controlled is out of
+    scope (the state has no owner-only test). Follows the text where modeled.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -599,7 +660,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 166 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 176 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 
