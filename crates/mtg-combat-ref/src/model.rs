@@ -239,8 +239,9 @@ pub enum Ability {
     /// "This creature can only attack alone."
     CanOnlyAttackAlone,
     /// "If [a creature matching the filter, other than this one] attacks, this creature also
-    /// attacks if able." (Ekundu Cyclops: `"any"`). A requirement whose condition depends on
-    /// the declaration itself (reading 24).
+    /// attacks if able." (Ekundu Cyclops, "if a creature you control attacks": `{"controlled_by":
+    /// its controller}`, so that under shared team turns a teammate's creature doesn't count).
+    /// A requirement whose condition depends on the declaration itself (reading 24).
     AttacksIfAnotherAttacks(Filter),
     /// "This creature can't attack unless [at least N] other creature(s) [matching the
     /// filter] also attack" (Scarred Puma: a black or green creature; Okk: a creature with

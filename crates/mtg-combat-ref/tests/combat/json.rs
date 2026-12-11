@@ -225,3 +225,78 @@ fn new_vocabulary_parses_and_round_trips() {
         serde_json::from_str(&serde_json::to_string(&chk).unwrap()).unwrap();
     assert_eq!(back, chk);
 }
+
+/// The rest of the nversion-combat-3 vocabulary: the seating options, a tax on a set of
+/// targets, discard and "other" costs with the resources that pay them, and the JSON of a
+/// damage-effects answer and of a scripted policy that answers from the damage dealt.
+#[test]
+fn seating_options_costs_and_damage_answers_in_json() {
+    cr!("803.1a", "508.1h", "508.1j");
+    let state = State::from_json(
+        r#"{"active_player": 1,
+            "players": [{"id": 1, "life": 20}, {"id": 2}, {"id": 3}, {"id": 4}],
+            "permanents": [
+              {"id": 10, "controller": 1, "types": ["creature"], "power": 2, "toughness": 2},
+              {"id": 40, "controller": 2, "types": ["planeswalker"], "loyalty": 3}],
+            "effects": [{"attack_cost": {"targets": {"permanents": {"type": "planeswalker"}},
+                                         "amount": {"discard": 1,
+                                                    "other": ["return an enchantment"]}}}],
+            "options": {"attack_left": true, "attack_right": false,
+                        "attack_adjacent_only": true}}"#,
+    )
+    .expect("parses");
+    let again: State = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    assert_eq!(again, state);
+    assert_eq!(state.defending_players().unwrap(), vec![2]);
+    let decl = |resources: &str| -> AttackDeclaration {
+        serde_json::from_str(&format!(
+            r#"{{"attackers": [{{"creature": 10, "target": {{"permanent": 40}}}}],
+                 "resources": [{resources}]}}"#
+        ))
+        .unwrap()
+    };
+    let paid = check_attackers(
+        &state,
+        &decl(
+            r#"{"player": 1, "mana": [{"colors": ["blue"], "amount": 2, "permanent": 30}],
+                "hand": 1, "other": ["return an enchantment"]}"#,
+        ),
+    )
+    .unwrap();
+    assert!(paid.legal, "{:?}", paid.violations);
+    assert_eq!(paid.total.discard, 1);
+    let unpaid = check_attackers(&state, &decl(r#"{"player": 1, "hand": 1}"#)).unwrap();
+    assert!(unpaid
+        .violations
+        .iter()
+        .any(|v| matches!(v, Violation::CostUnpayable { player: 1, .. })));
+    // Player 3 isn't the neighbor to the left.
+    let p3: AttackDeclaration =
+        serde_json::from_str(r#"{"attackers": [{"creature": 10, "target": {"player": 3}}]}"#)
+            .unwrap();
+    assert!(!check_attackers(&state, &p3).unwrap().legal);
+
+    let answer: Answer =
+        serde_json::from_str(r#"{"apply_damage_effects": {"dealt": [2], "shields_left": [0]}}"#)
+            .unwrap();
+    assert_eq!(
+        answer,
+        Answer::ApplyDamageEffects(DamageOutcome {
+            dealt: vec![2],
+            shields_left: vec![0]
+        })
+    );
+    let policy: Scripted = serde_json::from_str(
+        r#"{"answers": [], "fallback_to_first_legal": true,
+            "dealt": [{"source": 10, "to": {"player": 2}, "amount": 6}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        policy.dealt,
+        vec![DealtDamage {
+            source: 10,
+            to: Target::Player(2),
+            amount: 6
+        }]
+    );
+}

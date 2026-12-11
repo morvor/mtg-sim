@@ -155,7 +155,8 @@ validate(&state, &request, &answer)?;                            // 510.1e
   `CombatError::InvalidState`; a search over more than `SEARCH_CAP` (2^22) alternatives is
   `CombatError::SearchTooLarge`. The requirement search runs only when some requirement is
   in effect; with one, 23 potential attackers, or seven potential blockers each able to block
-  any of eight attackers, are already too many.
+  any of eight attackers, are already too many. `damage_choices` fails the same way when one
+  recipient's orderings and shield splits pass `replace::OUTCOME_CAP` (2^20).
 
 ### Decisions and policies
 
@@ -180,7 +181,10 @@ creature. `Scripted` replays a list of answers (optionally falling back to the d
 it runs out) — that's how a harness replays the engine's choices: group the engine's
 per-creature assignments of a step by the player (or, under shared team turns, the team) who
 made them. Sources with exactly one
-possible assignment may be omitted from an answer.
+possible assignment may be omitted from an answer. `as_though_unblocked` in an answer is the
+choice "may assign as though it weren't blocked" (`as_though_unblocked` in its options); a
+creature with `assigns_as_though_unblocked` already assigns as an unblocked one (its options
+are an unblocked creature's), so its answer leaves the flag unset.
 
 After all assignments of a step, for each recipient that some prevention or replacement
 effect applies to, `damage_choices(state, assigned)` builds a `DamageEffectsRequest {
@@ -192,10 +196,16 @@ legal result (`DamageOutcome { dealt, shields_left }`, `dealt` in `pieces` order
 When there are several, the policy is asked `Decision::ApplyDamageEffects(request)` (in APNAP
 order of the choosers, 616.1) and answers `Answer::ApplyDamageEffects(outcome)`, one of them;
 `FirstLegal` takes the first (the least damage to the first piece). `Scripted` answers these
-from its `dealt` list (`[{"source", "to", "amount"}]`, the damage a harness saw dealt) when
-given: the first outcome dealing exactly that, else `CombatError::PolicyFailed` (the damage
-isn't a legal result); without `dealt` it takes the next answer. A harness can also call
-`damage_choices` directly and check the engine's damage is among `outcomes`. `StepResult`
+from its `dealt` list (`[{"source", "to", "amount"}]`, the damage a harness saw dealt in the
+step being run: use one `Scripted` per step, with `damage_step`, when both steps of a
+first-strike combat have such choices) when given: the first outcome dealing exactly that,
+else `CombatError::PolicyFailed` (the damage isn't a legal result); without `dealt` it takes
+the next answer. Outcomes dealing the same damage can differ in what the shields keep (a
+shield applied before a "prevent all" is used up for nothing); `Scripted` then takes the
+first, which keeps the least, so a harness that saw the shields keep more writes those
+remainders into the next step's state. Decisions are numbered (`Policy::decide`'s `index`)
+in the order asked within the step; a choice with one outcome isn't asked. A harness can
+also call `damage_choices` directly and check the engine's damage is among `outcomes`. `StepResult`
 records each request with the outcome taken (`damage_effects`); each `DamageEvent` has the
 damage dealt (`amount`) and `assigned`; damage prevented to 0 makes no event; `apply_step`
 writes the shields' remainders into the state.
@@ -267,7 +277,9 @@ A `State`:
   Wall, Aether Web, Street Savvy), `{"can_block_as_though_had": {"ability": ability,
   "attackers": filter}}` (Dragon Hunter: `{"ability": "reach", "attackers": {"subtype":
   "Dragon"}}`; Heartwood Dryad), `"can_block_as_though_untapped"` (Masako's grant),
-  `{"attacks_if_another_attacks": filter}` (Ekundu Cyclops: `"any"`),
+  `{"attacks_if_another_attacks": filter}` (Ekundu Cyclops, "if a creature you control
+  attacks": `{"controlled_by": its controller}`, which only matters when a teammate's creatures
+  attack too, under shared team turns),
   `{"cant_attack_unless_others_attack": {"filter": filter, "at_least": n}}` and
   `{"cant_block_unless_others_block": {"filter": filter, "at_least": n}}` (Scarred Puma, Okk:
   `{"power_greater_than": its power}`, Orcish Conscripts: `"at_least": 2`; `filter` defaults
@@ -392,10 +404,10 @@ tagged, e.g. `{"violation": "landwalk", "attacker": 11, "blocker": 20, "land": 3
 ## Readings
 
 Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5, 7, 24,
-29 and 34 are debatable, and 23 in one case (a reasonable judge could take the other reading,
-named in each); the others follow the text or a ruling closely, or are implementation notes
-(3, 10, 11). Readings 20-35 come from nversion-combat-3; reading 26 reverses this crate's
-earlier treatment of costs of {0}.
+29 and 34 are debatable (a reasonable judge could take the other reading, named in each); the
+others follow the text or a ruling closely, or are implementation notes (3, 10, 11). Readings
+20-35 come from nversion-combat-3; reading 26 reverses this crate's earlier treatment of
+costs of {0}.
 
 1. **Costs and requirements (508.1d, 509.1c).** "That player is not required to pay that
    cost" is read cost by cost: the maximum number of obeyable requirements is computed over
@@ -419,11 +431,13 @@ earlier treatment of costs of {0}.
    (Gaea's Protector, Goldenhide Ox and Satyr Piper rulings agree).
 3. **Attack-search optimization.** The search over alternative attacks keeps, per creature,
    one target from each class of targets that nothing can tell apart: two targets are in one
-   class when every requirement's target set contains both or neither, and neither is named
-   by an attack-count restriction ("no more than N creatures can attack [player]"). What a
-   creature may attack (restrictions on targets) and what it costs are applied first, per
-   creature. Swapping a creature's target for another in its class changes no requirement's
-   status and no restriction's verdict, so the maximum stays exact.
+   class when every requirement's target set and every "no more than N creatures can attack
+   [targets]" set contains both or neither, and neither is the player of a "no more than N
+   creatures can attack [player]". What a creature may attack (restrictions on targets) and
+   what it costs are applied first, per creature. Swapping a creature's target for another in
+   its class changes no requirement's status and no restriction's verdict, so the maximum
+   stays exact; `tests/combat/search_exactness.rs` checks both searches against every
+   declaration on random states.
 4. **Bands and evasion (702.22h).** Evasion and blocker-count restrictions are checked
    against the declared pairs (blocker, the attacker it was declared to block); blocks then
    spread to the rest of the band. A band member that's blocked only through its band is not
@@ -520,10 +534,10 @@ earlier treatment of costs of {0}.
     they didn't have shadow" stops a blocker that has shadow itself from blocking either kind
     of creature (Aetherflame Wall and Aether Web rulings), while "as though it had shadow"
     (Heartwood Dryad, no rulings) leaves a blocker with shadow able to block shadow creatures
-    only. Count restrictions (menace, "except by N or more") are not pair checks and aren't
-    affected (no card has such an exception). Debatable only for a Heartwood Dryad that has
-    shadow itself (the other reading: "as though it had shadow" lets it block anything); the
-    rest follows the rulings.
+    only: its ability covers only attackers with shadow, so against the others its own
+    shadow still applies (702.28b). Count restrictions (menace, "except by N or more") are
+    not pair checks and aren't affected (no card has such an exception). Follows the text
+    and the rulings.
 
 24. **Requirements whose condition depends on the declaration (508.1d: "or that it attacks if
     some condition is met").** "If [another creature] attacks, this creature attacks if
@@ -609,22 +623,24 @@ earlier treatment of costs of {0}.
     combat rule). Follows the text.
 
 34. **Applying several damage effects (616.1, 615.7).** Each source's damage to a recipient
-    is modified separately (Torbran ruling: 2 and 3 become 4 and 5). The chooser orders the
-    effects that apply to each source's damage independently, each applies once (614.5),
+    is modified separately (Torbran ruling: 2 and 3 become 4 and 5; each source's damage is a
+    damage event of its own, 615.10). The chooser orders the effects that apply to each
+    source's damage independently, each applies once (614.5),
     and once a piece of damage is 0 nothing more applies to it (614.7a; Torbran ruling: "If
     all of the damage is prevented, Torbran's effect no longer applies"). A prevention
     shield applies to every source's damage to its recipient: the chooser picks how much of
     each it prevents, but a shield with something left at the end must have prevented all
     the damage it was applied to (615.7: "Each 1 damage ... is prevented"; "chooses which
-    damage the shield prevents"); so a shield can't be partly saved, but can be wasted by
-    applying it after a "prevent all" (616.1e lets any applicable effect be chosen first).
+    damage the shield prevents"); so a shield can't be partly saved, but can be used up for
+    nothing by applying it before a "prevent all" (616.1e lets any applicable effect be chosen
+    first). A shield reduced to 0 no longer applies.
     Protection and "prevent all" effects each count as one effect. Debatable: the split of
     a shield among simultaneous sources (the other reading lets the shield take sources one
     whole source at a time); the rest follows the rules and the Furnace of Rath, Dictate of
     the Twin Gods and Fiery Emancipation rulings.
-35. **Protection from a player (702.16k)** prevents damage from permanents that player
-    controls (`{"controlled_by": p}`); damage from sources owned but not controlled is out of
-    scope (the state has no owner-only test). Follows the text where modeled.
+35. **Protection from a player (702.16k)** prevents damage from sources that player controls,
+    or owns and no other player controls. A source of combat damage is a permanent, which
+    some player controls, so that is exactly `{"controlled_by": p}`. Follows the text.
 
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
@@ -644,7 +660,7 @@ Not covered: 508.2a and 509.3f (they're about when abilities trigger, out of sco
 ## Cards
 
 `tests/combat/cards.rs` models each card from its Oracle text and cites its combat rulings
-(70 ruling citations over 44 cards, a few of them in `tests/combat/damage.rs`). From the item's list: Lure, Gaea's Protector,
+(71 ruling citations over 44 cards, a few of them in `tests/combat/damage.rs`). From the item's list: Lure, Gaea's Protector,
 Propaganda, Ghostly Prison, Master of Cruelties, Archangel of Tithes, Crashing Boars,
 Crawlspace, Odric, Master Tactician, Tromokratis, Ensnaring Bridge, Two-Headed Sliver, Goblin
 War Drums, Brave the Sands, Mirri the Cursed, Benalish Hero, Shelkin Brownie are cited.
@@ -660,8 +676,9 @@ Kronch, Mogg Flunkies, Jackal Familiar, Gilt-Leaf Winnower, Thraben Foulbloods, 
 Ahead, Guul Draz Vampire, Farbog Revenant, Wei Strike Force, Merfolk Spy, Invasion of Azgol,
 Banding Sliver.
 
-nversion-combat-3 added 79 ruling citations over 49 more cards, in the test files named
-by construct: `attack_targets.rs` (Alluring Siren, Dulcet Sirens, Territorial Hellkite,
+nversion-combat-3 added 79 ruling citations over 49 cards (47 of them not cited before;
+Crawlspace and Fog Bank are cited again where their construct is tested), in the test files
+named by construct: `attack_targets.rs` (Alluring Siren, Dulcet Sirens, Territorial Hellkite,
 Jeering Homunculus, Disrupt Decorum, Kardur, Gideon Jura, Trove of Temptation, Seeker of
 Slaanesh), `attack_restrictions.rs` (Form of the Dragon, Reverence, Chronomantic Escape,
 Personal Decoy, The Aetherspark, Alexios, Crawlspace, Port Razer), `evasion_exceptions.rs`
@@ -677,10 +694,12 @@ Twin Gods, Fiery Emancipation, Torbran, Gideon Jura).
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 177 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 182 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, the JSON format round
-trip (including every construct added in nversion-combat-3), and one file per
-nversion-combat-3 construct (listed under Cards). The last four tests of `damage.rs` come from the differential harness (below).
+trip (including every construct added in nversion-combat-3), one file per
+nversion-combat-3 construct (listed under Cards), and `search_exactness.rs`, which checks the
+two requirement searches against every declaration of random small states. The last four
+tests of `damage.rs` come from the differential harness (below).
 
 ## Differential harness (nversion-combat-2)
 

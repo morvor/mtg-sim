@@ -51,6 +51,29 @@ fn ekundu_cyclops() {
     assert!(legal_attack(&s, &attack_p2(&[])));
     assert!(legal_attack(&s, &attack_p2(&[10, 12])));
     assert!(!legal_attack(&s, &attack_p2(&[10])));
+    // Two-Headed Giant: "a creature you control" isn't the teammate's (805.10a: each team
+    // member is an attacking player with creatures of their own).
+    cr!("805.10a");
+    let mut s = game();
+    s.players = vec![player(P1), player(P2), player(P3), player(P4)];
+    for (i, t) in [1, 1, 2, 2].into_iter().enumerate() {
+        s.players[i].team = Some(t);
+    }
+    s.options.shared_team_turns = true;
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 4).with(Ability::AttacksIfAnotherAttacks(Filter::ControlledBy(P1))),
+            creature(11, P1, 2, 2),
+            creature(20, P2, 2, 2),
+        ],
+    );
+    assert!(legal_attack(&s, &attack(&[(20, pl(P3))])));
+    assert!(!legal_attack(&s, &attack(&[(11, pl(P3)), (20, pl(P3))])));
+    assert!(legal_attack(
+        &s,
+        &attack(&[(10, pl(P4)), (11, pl(P3)), (20, pl(P3))])
+    ));
 }
 
 /// A creature that "attacks each combat if able" with an Ekundu Cyclops under "no more than
