@@ -18,6 +18,7 @@ cargo run --release -p mtg-tools -- forge-compare --forge <forge checkout> --sum
 cargo run --release -p mtg-tools -- forge-compare --forge <forge checkout> --card "Heart of Yavimaya" --dump
 cargo run --release -p mtg-tools -- forge-compare --forge <forge checkout> --examples target:20 --tier verified
 cargo run --release -p mtg-tools -- forge-compare --forge <forge checkout> --raw --summary   # no representation rules
+cargo run --release -p mtg-tools -- forge-compare --forge <forge checkout> --without forge-default-duration --report target/fc-no-duration.tsv   # what one rule absorbs
 ```
 
 `--forge` takes the repository root or its `forge-gui/res/cardsfolder`. The remaining differences
@@ -117,6 +118,9 @@ differently. About 15 rounds.
 
 ## Counts
 
+(The implementer's run. The review fixed bugs in the tool and the counts changed: see
+"Review" at the end for the corrected numbers.)
+
 Cards: Forge 34,480 scripts; ours 32,159 cards (paper cards legal in some format, the pool of
 `docs/verified-cards.tsv`); 32,121 matched by name (38 of ours have no Forge script: mostly meld
 results and a few Commander Legends/Battlebond-era names Forge files differently; 2,359 Forge
@@ -178,6 +182,8 @@ values; the tool prints the largest groups with `--summary`):
 
 ### (a) candidate bugs in our engine
 
+(The review found one, Planar Nexus, in the `zone` class: see "Review".)
+
 **None confirmed.** No sampled difference showed our engine behaving against the Oracle text, the
 CR or a ruling. Places where it first looked like it did, and why it doesn't:
 
@@ -197,7 +203,8 @@ CR or a ruling. Places where it first looked like it did, and why it doesn't:
 * Goblin Cadets, Witch Engine (an opponent gains control of the creature): Forge writes an explicit
   removal from combat; CR 506.4 does this as a rule, so the missing effect on our side is
   representation only (it may be worth one test that our control change removes the creature from
-  combat, if none exists).
+  combat, if none exists). (Review: it exists, `tests/cr/r506_removal_from_combat.rs`,
+  `control_change_removes_from_combat`.)
 
 The honest reading: at this granularity (effect kinds, literal numbers, target kinds, trigger
 events) the two engines agree on every card sampled; remaining differences are representation
@@ -340,3 +347,189 @@ Roughly 4–6 agent sessions to a first useful run, plus adjudication. Given thi
 (no static difference found an engine bug of ours), Phase 2's expected yield is in behaviour the
 static summary can't see: interactions (layers, replacement ordering, triggers during resolution),
 timing, and choices.
+
+## Review (reviewer, Dec 11)
+
+### Problems in the tool, fixed
+
+The tool's structure is sound: the Forge reader follows `SubAbility$`, `Execute$`, charm
+choices, branch/repeat/pile/vote outcomes and any parameter naming a `DB$` SVar (with a
+cycle guard), splits faces at `ALTERNATE`, and pairs faces by name; `ours.rs` walks the
+serialized AST with enum type names kept. No panics on odd input (missing SVars, empty
+names, unmatched angle brackets are tolerated); the build is warning-free. Bugs found and
+fixed (each with a unit test on made-up script lines or a real card on our side):
+
+* Forge's `EndOfTurn` API was read as "end the turn"; it only carries an `AtEOT$`
+  ("sacrifice it at the beginning of the next end step") — 10 scripts, false `effect-kinds`
+  rows (Slave of Bolas, Dragon Whelp, Brackwater Elemental, ...).
+* A sub-ability cost marked `Mandatory` ("Sacrifice ~. If you do, ...", 29 lines) was read
+  as optional; `XMin1` ("X can't be 0") was read as a cost part.
+* Keyword parameters: `Casualty:X` parsed `X` as a mana cost; Teamwork and Impending weren't
+  number-first; Splice's cost is its second parameter; costs with spaces inside angle
+  brackets (`ExileFromGrave<5/Card.Other/other card>`) didn't parse.
+* Ours: `CountersFromAmong` (remove, or move with `to`) was tagged "counters+"; replacement
+  actions nested in `Then` ("exile it instead. When you do, ...") weren't tagged; the energy
+  payment check looked for an enum variant but the counter kind is a string (about 50
+  false `cost` rows); "When you sacrifice ~" lost `:self`; "whenever one or more creatures
+  attack" (`Batched` per batch) is one trigger per declaration (Forge's
+  `AttackersDeclared`); "whenever a source deals damage to ~ / to you" is the recipient's
+  event; poison/rad counters, convert, ring-tempts, vote and open-attraction names aligned.
+* Rule order: `forge-text-keywords` ran before `deck-construction` and turned "~ can be your
+  commander" / "A deck can have any number of cards named ~" into statics it no longer
+  matched (15 `missing-ours` rows). Forge statics that only add an AI hint (`AddSVar$ AE`,
+  `AITap`) are now bookkeeping (about 45 rows).
+* New option `--without RULE[,..]`, to list exactly what a rule absorbs.
+
+### What the big rules absorb (checked row by row with `--without`)
+
+* `forge-default-duration` (6,147 distinct rows): 6,108 are ours "until end of turn" vs
+  Forge's absent `Duration$`; only 2 of those abilities have no duration words in the
+  Oracle text, and both are "during that turn" of an extra turn (Alchemist's Gambit, Kang
+  the Conqueror), which ours applies at the start of that turn. The rule fires only on
+  Forge's side, so ours "-" vs Forge default stays a difference (the Forge bugs below).
+* `forge-trigger-qualifiers` (476): every absorbed row's Oracle text has an intervening
+  ", if" (CR 603.4); conversely every Oracle intervening if is an intervening if of ours
+  in the remaining `trigger-condition` rows.
+* `hidden-zone-choice` (141): every absorbed "may" is in the Oracle text.
+* `opaque-custom-effects` (802): the 103 rows where ours has concrete effects besides the
+  custom were read against the Oracle text; all are in it.
+* `forge-mana-ability`, `forge-etb-keywords`, `spell-paragraphs`, `trigger-alternatives`:
+  read the definitions; they only re-shape, and a missing or extra part still shows as
+  `effect-kinds`, `missing-*` or `kind` (the 10 `kind` rows below are such).
+
+### Rows re-examined
+
+Fresh random samples (seeds noted, `fc` helper in the review's scratchpad) plus full scans
+of the patterns most likely to hide a bug of ours, each against the Oracle text, the CR
+and every ruling of the cards involved; ASTs read where the summary couldn't tell:
+
+| class | sampled | scanned in full | result |
+|---|---|---|---|
+| number-kind | 45 | the 210 rows where ours has no variable number; 11 ASTs | all (c) |
+| effect-kinds | 45 | the ~250 rows where Forge has an effect ours lacks; 103 opaque rows; ~25 ASTs | all (c); 3 tool bugs |
+| optional | 45 | the 121 rows "ours - / Forge may" (92 with "may" in the text: another player's choice, an amount, an up-to choice, or a custom/procedure that asks) | all (c) ours; 1 (b) |
+| missing-ours | 45 | the ~100 triggered/activated/spell/mana/loyalty rows | all (c) or deferred stickers |
+| cost | 45 | all 343 for tap/untap/mana/sacrifice-self disagreements | 4 (b) |
+| trigger-event | 40 | the 46 "attacks / attackwith" and 62 rows of the suspect patterns (dies or exile, sacrifice ~, damage direction, leaves without dying, from anywhere other than) | all (c) |
+| kind | — | all 10 (unclassified before) | all (b) |
+| zone | — | all 93 | 1 (a); rest (c) |
+| grants | — | the top 25 patterns ("loses flying", player hexproof, level/station lines) | all (c) |
+
+### (a) bugs of ours: one, fixed
+
+**Planar Nexus** ("This land is every nonbasic land type."): compiled as a battlefield-only
+static. It defines its subtypes, is printed on the card, affects nothing else and isn't
+conditional, so it is a characteristic-defining ability (CR 604.3a), which "function[s] in
+all zones" (CR 604.3, 113.6a): in the library, hand or graveyard it is a Gate, Desert, Cave,
+Urza's, ... card, so Gatecreeper Vine's "search your library for a basic land card or a Gate
+card" must be able to find it. Its two rulings (2024-06-07: "Since Planar Nexus has the
+subtypes Urza's, Mine, Power-Plant, and Tower, it will satisfy all of the requirements for
+the abilities of Urza's Mine, Urza's Power Plant, and Urza's Tower to add additional mana.
+...", "The list of nonbasic land types in the reminder text is exhaustive as of the release
+of Modern Horizons 3. ...") don't touch the zones. Found through the `zone` class (Forge:
+characteristic-defining). Fix: `oracle/patterns/r604_every_nonbasic_land_type_cda.rs` (the
+only self-referential land-type text in the pool); test
+`tests/rulings/r_p057_land_types.rs::planar_nexus_is_every_nonbasic_land_type_in_every_zone`
+(fails before the fix).
+
+### (b) Forge bugs, verified
+
+The four claims hold; the durations were confirmed in Forge's own source, read at run time
+(its `addUntilCommand`: `AsLongAsInPlay` ends on leaving play or phasing out,
+`UntilHostLeavesPlay` on leaving play; only `UntilLoseControlOfHost`/`AsLongAsControl` end on
+a change of controller; Pump and Animate end at end of turn unless `Duration$ Permanent`).
+Our side of each is now pinned by a test.
+
+1. "For as long as you control ~": Tidebinder Mage, Extraction Specialist. CR 611.2a, 611.2b;
+   Tidebinder Mage (2013-07-01): "If another player gains control of Tidebinder Mage, the
+   creature will no longer be affected by the ability preventing it from untapping, even if
+   you later regain control of Tidebinder Mage." Extraction Specialist's only ruling
+   (2022-04-29) covers it leaving. Tests: `r_p086_untap_locks.rs` (existing),
+   `r_p098_returns.rs::extraction_specialist_restriction_ends_for_good_when_another_player_gains_control_of_it`.
+2. No stated duration: Balduvian Atrocity, Emperor of Bones ("It gains haste."), Depthshaker
+   Titan ("become 3/3 artifact creatures"). CR 611.2a: "If no duration is stated, it lasts
+   until the end of the game." Their rulings (Balduvian Atrocity's six of 2024-11-08 on
+   kicker, Emperor of Bones's six of 2024-06-07 on finality counters and adapt, Depthshaker
+   Titan's two of 2025-07-25 on Vehicles and station) don't address it. Tests:
+   `r_forge_compare_1.rs` (Stifle counters the delayed sacrifice; still hasty / still a 3/3
+   artifact creature on the next turn).
+3. Neyith of the Dire Hunt, "must be blocked this combat if able": a requirement with the
+   pump's end-of-turn duration. CR 509.1c, 611.2a; its eight rulings (2020-06-23) don't
+   address the duration. Test:
+   `r_residue_hate_attack_block_block.rs::neyith_requirement_lasts_only_this_combat`
+   (additional combat phase from Relentless Assault).
+4. Trigger conditions not in the Oracle text: Eiganjo Free-Riders (`IsPresent$
+   Creature.White`), Sun Droplet (`IsPresent$ Card.Self+counters_GE1_CHARGE`). CR 603.2, 603.4
+   ("this rule only applies to an 'if' that immediately follows a trigger condition"), 609.3.
+   Eiganjo Free-Riders has no rulings; Sun Droplet's one (2006-05-01, Two-Headed Giant) doesn't
+   bear on it. Tests: `r_forge_compare_1.rs`.
+
+New:
+
+5. **{T} left out of "{T}, Sacrifice this artifact" costs**: Orzhov Locket (`Cost$ WB WB WB
+   WB Sac<1/CARDNAME>`), Moratorium Stone (its second ability), Myr Incubator, Letter of
+   Acceptance: in Forge an artifact tapped for mana can still be sacrificed for its other
+   ability. CR 107.5, 118.3. Test: `r_forge_compare_1.rs::orzhov_locket_tapped_for_mana_cant_pay_its_draw_abilitys_tap_cost`.
+6. **CR 605.1a's library criterion** (all 10 `kind` rows): Chromatic Sphere, Skycloud,
+   Mossfire, Sungrass, Shadowblood and Darkwater Egg, Millikin, Deranged Assistant, Charmed
+   Pendant, Selvala, Explorer Returned are mana abilities in Forge; CR 605.1a now requires
+   that an ability's "cost and effect don't move any card to or from a library". Rulings
+   (2026-08-05) on Chromatic Sphere, Millikin and Selvala: "... is not a mana ability.
+   Players can respond to it, and it can't be activated in the middle of paying for a cost. A
+   recent update to rule 605.1a has made any abilities that move cards to or from libraries
+   no longer mana abilities." Ours: `r_p219_mill_resolution.rs` and the entries in
+   `docs/RULING_DISCREPANCIES.md`.
+7. **Garruk, the Veil-Cursed's −1** (likely; read from parameters, not run): `UnlessCost$
+   Sac<1/Creature> | UnlessSwitched$ True | UnlessPayer$ You` makes the sacrifice the
+   player's choice; ruling (2011-09-22): "... when that ability resolves, you must sacrifice
+   a creature if you control one." Ours is pinned in `r_residue_misc_2b_restatements.rs`.
+
+Not a bug: Spectral Force's description says "nontoken", its parameter doesn't.
+
+### (c) and (d)
+
+Everything else re-examined is representation or the tool's blind spots. (d): none.
+
+### Corrected counts (after the review's fixes)
+
+32,121 cards matched; 26,904 with no difference (was 26,566). Raw 23,605 (was 24,026: the
+vocabulary fixes), remaining **7,102** (was 7,599), absorbed 69.9%.
+
+| field class | raw | remaining |
+|---|---|---|
+| missing-ours | 2,680 | 323 |
+| missing-forge | 3,068 | 551 |
+| kind | 2,034 | 10 |
+| cost | 331 | 180 |
+| trigger-event | 1,012 | 391 |
+| trigger-condition | 543 | 71 |
+| zone | 78 | 92 |
+| target | 355 | 312 |
+| effect-kinds | 3,630 | 2,264 |
+| number | 659 | 587 |
+| number-kind | 1,355 | 1,393 |
+| duration | 6,519 | 166 |
+| optional | 708 | 451 |
+| grants | 633 | 311 |
+
+Final classification of everything examined (implementer's ~2,500 rows and the review's
+~1,600): (a) 1 (Planar Nexus, fixed), (b) 23 cards in 7 patterns, (c) the rest, (d) 0.
+
+More blind spots, beyond the implementer's list: cost amounts ("sacrifice two creatures"
+and "a creature" are both `sac`), keywords lost ("loses flying") vs granted, Forge splitting
+one Oracle ability into one line per zone or per choice (Eminence, Phyrexian Splicer,
+Cadaverous Bloom), and abilities granted by copy exceptions or created triggers.
+
+### Phase 2: the review's view
+
+The implementer's estimate stands (4–6 sessions to a first useful dynamic run, plus
+adjudication). The review's numbers add one point: the static comparison found one bug of
+ours in ~4,000 examined rows, and it came from a field (functioning zones) the summary
+already compares, while Forge deviates from the Oracle text about once per 200 rows. A
+dynamic comparison will be dominated by adjudicating Forge's own deviations and AI-choice
+differences. Before Phase 2, a cheap Phase 1.5 (one session) is likely the better yield:
+compare cost amounts and "which player" (Forge's `Defined$`, our `who`), and sweep the
+characteristic-defining and zone fields across the pool. Then, if Phase 2 goes ahead, keep
+it to 30–50 scripted scenarios on the classes where a rule decides (durations without a
+stated end, "for as long as", requirements' durations, mana-ability status, intervening
+ifs), each with every choice scripted on both sides.
