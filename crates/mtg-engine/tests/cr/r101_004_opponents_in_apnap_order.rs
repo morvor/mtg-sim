@@ -68,8 +68,15 @@ fn choices_at_random_take_the_players_in_apnap_order() {
 fn targets_that_must_go_together_are_replaced_without_regard_to_seats() {
     // Found by seat symmetry: when chosen targets didn't go together ("two target cards
     // from an opponent's graveyard" from two graveyards), the group chosen instead was
-    // the first among the candidates in seat order.
+    // the first among the candidates in seat order. The group is still the engine's, not
+    // completed from the player's answer as other choices are (register
+    // `together-targets-replaced-by-the-first-group`, provisional).
     cr!("101.4", "601.2c");
+    interp!("together-targets-replaced-by-the-first-group");
+    ruling!(
+        "Deadeye Tracker",
+        "You can't activate Deadeye Tracker's ability without targeting two cards in a single opponent's graveyard."
+    );
     let mut t = TestGame::new(3);
     t.set_step(P1, Step::PrecombatMain);
     // "{1}{B}, {T}: Exile two target cards from an opponent's graveyard. ..."
