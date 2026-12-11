@@ -287,6 +287,24 @@ impl Setup {
         }
     }
 
+    /// The options that give these settings (for the command that replays a game).
+    pub fn args(&self) -> String {
+        let mut a = String::new();
+        if self.two_headed_giant {
+            a.push_str(" --2hg");
+        } else if self.players != 2 {
+            a.push_str(&format!(" --players {}", self.players));
+        }
+        if self.mix == Mix::Requirements {
+            a.push_str(" --mix requirements");
+        }
+        if self.brawl {
+            a.push_str(" --brawl");
+        }
+        a.push_str(&format!(" --turns {}", self.turns));
+        a
+    }
+
     pub fn describe(&self) -> String {
         let v = if self.two_headed_giant {
             "Two-Headed Giant".to_string()
@@ -472,6 +490,10 @@ pub fn game(seed: u64, setup: &Setup, opts: &Opts, progress: &Arc<Progress>) -> 
         g.run();
     }));
     let records = mtg_engine::combat_export::finish();
+    if progress.stopped() {
+        // The guard gave up on the game: nobody waits for its result.
+        return Tally::default();
+    }
     if r.is_err() {
         // An engine bug the random-deck fuzzer would also find; the run fails on it.
         t.error(&format!("engine or export panicked (game {seed} aborted)"));
@@ -505,10 +527,11 @@ pub fn run(n: u64, seed: u64, jobs: usize, setup: &Setup, limit: Duration, opts:
     let setup = *setup;
     let rep = Reporting {
         tool: "combat-diff",
+        args: setup.args(),
         dump: opts.dump.as_deref(),
         limit,
     };
-    game_guard::run_games(
+    let not_played = game_guard::run_games(
         n,
         seed,
         jobs,
@@ -531,5 +554,9 @@ pub fn run(n: u64, seed: u64, jobs: usize, setup: &Setup, limit: Duration, opts:
             total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
         },
     );
-    total.into_inner().unwrap_or_else(|e| e.into_inner())
+    let mut t = total.into_inner().unwrap_or_else(|e| e.into_inner());
+    if not_played > 0 {
+        t.error(&rep.not_played(not_played, n));
+    }
+    t
 }

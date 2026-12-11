@@ -165,8 +165,8 @@ for t in oracle:900:10000 protocol:1200:2000 game:1500:2500 game_fast:2400:8000;
   keep=${t##*:}; t=${t%:*}; secs=${t#*:}; t=${t%:*}
   mkdir -p "corpus/$t"
   # Keep the newest $keep inputs of a corpus kept from earlier runs.
-  find "corpus/$t" -type f -printf '%T@ %p\n' | sort -rn | tail -n +"$((keep + 1))" \
-    | cut -d' ' -f2- | xargs -r rm -f
+  find "corpus/$t" -type f -printf '%T@ %p\0' | sort -z -rn | tail -z -n +"$((keep + 1))" \
+    | cut -z -d' ' -f2- | xargs -0 -r rm -f
   # In fork mode libFuzzer exits with its last job's status: go on to the next target.
   cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "../crates/mtg-fuzz/seeds/${t%_fast}" -- \
       -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \

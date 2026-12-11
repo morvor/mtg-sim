@@ -153,16 +153,22 @@ own random seed. `layers-diff`, `combat-diff` and `settle-diff` play each game o
 of its own with a wall-clock guard, `--game-timeout 300` (seconds; the default, given
 explicitly; item harness-robustness-1): a game still running then is reported on a
 `HANG: game N ...` line with its seed, where its last decision was and the command that
-replays it, dumped as `hang_seed_N.json` with the disagreements, and counted as an error
-(the summary's `errors:` count of `HANG` lines, exit 1), while the run goes on with the
-other games. A hung game's thread can't be killed: it is left behind, stopped at its next
-decision if it makes one, and ends with the process. With the first night's seed at the nightly sizes the
-slowest game took 8.3 s (`layers-diff`, 1,000 games in 271 s, 193,683 states agreeing),
-2.2 s (`settle-diff`, 300 games and the stress boards in 139 s, 2,257 loops agreeing) and
-0.4 s (`combat-diff`, 1,000 games and the scenarios in 60 s, 15,574 records agreeing), far
-under the guard; a hang now costs the job 5
-minutes, with the summary and the artifacts kept, instead of the job's 60-minute timeout
-with neither.
+replays it (with the options that shaped the game, e.g. `--turns 12`), dumped as
+`hang_seed_N.json` with the disagreements, and counted as an error (the summary's
+`errors:` count of `HANG` lines, exit 1), while the run goes on with the other games. A
+hung game's thread can't be killed: it is left behind, stopped at its next decision if it
+makes one (the part it played isn't compared), and ends with the process. Since a game
+stuck inside one engine call keeps a core busy, a run starts no more games after 3 HANGs
+(a `STOPPED:` line, and the games left are an error, "games not played"), so a bug that
+hangs many games still ends the run with its summary, at most about a quarter of an hour
+later. A game that panics outside the harness's own checks is an error too (a `PANIC:`
+line with its message and the command that replays it), and the run goes on. With the
+first night's seed at the nightly sizes the slowest game took 8.3 s (`layers-diff`, 1,000
+games in 271 s, 193,683 states agreeing), 2.2 s (`settle-diff`, 300 games and the stress
+boards in 139 s, 2,257 loops agreeing) and 0.4 s (`combat-diff`, 1,000 games and the
+scenarios in 60 s, 15,574 records agreeing), far under the guard; a hang now costs the
+job 5 minutes, with the summary and the artifacts kept, instead of the job's 60-minute
+timeout with neither.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
@@ -692,8 +698,8 @@ jobs:
             secs=${t#*:}
             t=${t%:*}
             mkdir -p "corpus/$t"
-            find "corpus/$t" -type f -printf '%T@ %p\n' | sort -rn | tail -n +"$((keep + 1))" \
-              | cut -d' ' -f2- | xargs -r rm -f
+            find "corpus/$t" -type f -printf '%T@ %p\0' | sort -z -rn | tail -z -n +"$((keep + 1))" \
+              | cut -z -d' ' -f2- | xargs -0 -r rm -f
             echo "$t: $(find "corpus/$t" -type f | wc -l) corpus inputs to start from (at most $keep)"
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
             cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "$seeds" -- \

@@ -39,9 +39,10 @@
 //! `--quiet`.
 //! `--game-timeout SECS` (`--games`, default 300): a game still running after that long is
 //! reported as a HANG with its seed (and `hang_seed_N.json` in the `--dump` directory) and
-//! left behind while the run goes on; the run then exits 1 (`crate::game_guard`). With
-//! `--snapshots`, a record whose comparison panics is counted as an error (and dumped as
-//! `panic_*.json`), and the run goes on to the other records.
+//! left behind while the run goes on (after 3 HANGs no more games start); the run then
+//! exits 1 (`crate::game_guard`). With `--snapshots`, a record whose comparison panics is
+//! counted as an error (and dumped as `panic_*.json`), and the run goes on to the other
+//! records.
 
 pub mod games;
 pub mod known;

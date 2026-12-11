@@ -285,6 +285,10 @@ pub fn game(
         g.run();
     }));
     mtg_engine::settle_export::set_sink(None);
+    if progress.stopped() {
+        // The guard gave up on the game: nobody waits for its result.
+        return Tally::default();
+    }
     let mut t = std::mem::take(&mut *tally.lock().unwrap_or_else(|e| e.into_inner()));
     let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
     for (i, rec) in recs.iter().enumerate() {
@@ -331,13 +335,17 @@ pub fn run(
     );
     let total = Mutex::new(Tally::default());
     let shared = Arc::new(opts.copy());
-    let only = only.map(String::from);
     let rep = Reporting {
         tool: "settle-diff",
+        args: match only {
+            Some(v) => format!(" --turns {turns} --variant {v}"),
+            None => format!(" --turns {turns}"),
+        },
         dump: opts.dump.as_deref(),
         limit,
     };
-    game_guard::run_games(
+    let only = only.map(String::from);
+    let not_played = game_guard::run_games(
         n,
         seed,
         jobs,
@@ -356,5 +364,9 @@ pub fn run(
             total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
         },
     );
-    total.into_inner().unwrap_or_else(|e| e.into_inner())
+    let mut t = total.into_inner().unwrap_or_else(|e| e.into_inner());
+    if not_played > 0 {
+        t.error(&rep.not_played(not_played, n));
+    }
+    t
 }

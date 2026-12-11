@@ -230,6 +230,10 @@ pub fn game(seed: u64, turns: u32, opts: &Opts, progress: &Arc<Progress>) -> Tal
         g.run();
     }));
     drop(g);
+    if progress.stopped() {
+        // The guard gave up on the game: nobody waits for its result.
+        return Tally::default();
+    }
     let mut s = match Arc::try_unwrap(shared) {
         Ok(m) => m.into_inner().unwrap_or_else(|e| e.into_inner()),
         Err(a) => {
@@ -254,10 +258,11 @@ pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, limit: Duration, opts: &O
     let shared = Arc::new(opts.clone());
     let rep = Reporting {
         tool: "layers-diff",
+        args: format!(" --turns {turns}"),
         dump: opts.dump.as_deref(),
         limit,
     };
-    game_guard::run_games(
+    let not_played = game_guard::run_games(
         n,
         seed,
         jobs,
@@ -279,5 +284,9 @@ pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, limit: Duration, opts: &O
             total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
         },
     );
-    total.into_inner().unwrap_or_else(|e| e.into_inner())
+    let mut t = total.into_inner().unwrap_or_else(|e| e.into_inner());
+    if not_played > 0 {
+        t.error(&rep.not_played(not_played, n));
+    }
+    t
 }
