@@ -22,8 +22,9 @@ main() {
   [[ "$BR" == wip/* ]] || { echo "ERROR: current branch '$BR' is not a wip/* branch"; exit 2; }
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || {
     echo "ERROR: uncommitted changes; commit first"; git status --short | head; exit 2; }
-  local LOG
+  local LOG PUSHERR
   LOG=$(mktemp)
+  PUSHERR=$(mktemp)
   for attempt in $(seq 1 12); do
     fetch "$PR" || { echo "ERROR: cannot fetch origin/$PR"; exit 6; }
     if ! git merge-base --is-ancestor "origin/$PR" HEAD; then
@@ -48,8 +49,7 @@ main() {
       exit 4
     fi
     grep -E "^test result" "$LOG" | awk '{s+=$4; f+=$6} END {print "tests passed:", s, "failed:", f}'
-    local PUSHERR
-    PUSHERR=$(mktemp)
+    local moved=0
     for i in 1 2 3 4; do
       if git push -q origin "HEAD:refs/heads/$PR" 2>"$PUSHERR"; then
         update_local "$PR"
@@ -63,7 +63,7 @@ main() {
       fi
       fetch "$PR" || true
       # origin moved: merge it and test again.
-      git merge-base --is-ancestor "origin/$PR" HEAD || break
+      git merge-base --is-ancestor "origin/$PR" HEAD || { moved=1; break; }
       # origin didn't move: retry only what looks like network trouble.
       if ! transient "$PUSHERR"; then
         echo "PUSH REFUSED by origin (not a network error; retrying won't help):"
@@ -72,7 +72,11 @@ main() {
       fi
       sleep $((2 ** i))  # network trouble: retry the push
     done
-    echo "== origin/$PR moved while testing; merging again"
+    if [[ $moved == 1 ]]; then
+      echo "== origin/$PR moved while testing; merging again"
+    else
+      echo "== the push kept failing on network errors; trying again"
+    fi
     sleep $((attempt * 3))
   done
   echo "ERROR: could not land after several attempts"
@@ -80,9 +84,21 @@ main() {
 }
 
 # Whether a failed push's stderr ($1) looks like a network or server hiccup worth retrying.
+# A refusal is never one, even when its message also has a network word in it: a rejected
+# ref (a workflow file without the `workflow` scope, a protected branch, a hook), a denied
+# permission or failed authentication, or an HTTP 4xx status other than 408 and 429 (403
+# comes as "unable to access ...: The requested URL returned error: 403" or "RPC failed;
+# HTTP 403"). An empty message counts as a hiccup, an unrecognized one as a refusal.
 transient() {
-  grep -qiE "could not resolve|timed out|timeout|connection (reset|refused|closed)|broken pipe|early EOF|unexpected disconnect|RPC failed|HTTP (5[0-9][0-9]|429)|the remote end hung up|temporarily|TLS|SSL|proxy|unable to access|Could not read from remote|fetch first|non-fast-forward" "$1" \
-    || [[ ! -s "$1" ]]
+  [[ -s "$1" ]] || return 0
+  if grep -qiE "\[remote rejected\]|refusing to allow|denied|GH[0-9]{3}|protected branch|authentication failed|invalid username or password|permission" "$1"; then
+    return 1
+  fi
+  if grep -qiE "(returned error|HTTP code|HTTP):? 4[0-9][0-9]" "$1" \
+    && ! grep -qiE "(returned error|HTTP code|HTTP):? (408|429)" "$1"; then
+    return 1
+  fi
+  grep -qiE "could not resolve|timed out|timeout|connection (reset|refused|closed)|broken pipe|early EOF|unexpected disconnect|RPC failed|HTTP (5[0-9][0-9]|408|429)|returned error: (5[0-9][0-9]|408|429)|the remote end hung up|temporarily|TLS|SSL|proxy|unable to access|Could not read from remote|fetch first|non-fast-forward" "$1"
 }
 
 fetch() {
