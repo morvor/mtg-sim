@@ -1,6 +1,6 @@
 //! `forge-compare --forge PATH [--card NAME] [--report OUT.tsv] [--summary] [--dump]
-//! [--raw] [--examples CLASS[:N]] [--tier TIER]`: the static card-by-card comparison with
-//! Forge (item forge-compare-1).
+//! [--raw] [--without RULE,..] [--examples CLASS[:N]] [--tier TIER]`: the static
+//! card-by-card comparison with Forge (item forge-compare-1).
 //!
 //! Forge (GPL-3.0) is never copied into this repository: its card scripts are read at run
 //! time from the checkout given with `--forge` (the repository root, or its
@@ -15,6 +15,8 @@
 //! * `--report PATH`: the remaining differences as TSV (default `target/forge-compare.tsv`).
 //! * `--summary`: counts per field class, ability kind and tier; matching; rule absorption.
 //! * `--raw`: no representation rules.
+//! * `--without RULE[,RULE..]`: switch off the named representation rules (repeatable), so
+//!   the report lists the differences they absorb.
 //! * `--examples CLASS[:N]`: print N (default 20) remaining differences of a class.
 //! * `--tier TIER`: only cards of that tier (unsupported, compiled, round-trip, verified).
 
@@ -38,6 +40,7 @@ struct Opts {
     summary: bool,
     dump: bool,
     raw: bool,
+    without: Vec<String>,
     examples: Vec<(String, usize)>,
     tier: Option<String>,
 }
@@ -50,6 +53,7 @@ fn parse(args: &[String]) -> Opts {
         summary: false,
         dump: false,
         raw: false,
+        without: vec![],
         examples: vec![],
         tier: None,
     };
@@ -66,6 +70,9 @@ fn parse(args: &[String]) -> Opts {
             "--summary" => o.summary = true,
             "--dump" => o.dump = true,
             "--raw" => o.raw = true,
+            "--without" => o
+                .without
+                .extend(next(&mut i).split(',').map(|r| r.trim().to_string())),
             "--tier" => o.tier = Some(next(&mut i)),
             "--examples" => {
                 let v = next(&mut i);
@@ -97,8 +104,16 @@ struct Pair {
 
 pub fn run(args: &[String]) {
     let o = parse(args);
+    if let Some(bad) = o
+        .without
+        .iter()
+        .find(|w| !mapping::RULES.iter().any(|r| r.id == w.as_str()))
+    {
+        eprintln!("forge-compare: unknown rule {bad} (see `--summary` for the rule ids)");
+        std::process::exit(2);
+    }
     let Some(forge_path) = o.forge.clone() else {
-        eprintln!("usage: mtg-tools forge-compare --forge <forge checkout> [--card NAME] [--report OUT.tsv] [--summary] [--dump] [--raw] [--examples CLASS[:N]] [--tier TIER]");
+        eprintln!("usage: mtg-tools forge-compare --forge <forge checkout> [--card NAME] [--report OUT.tsv] [--summary] [--dump] [--raw] [--without RULE,..] [--examples CLASS[:N]] [--tier TIER]");
         std::process::exit(2);
     };
     let t0 = std::time::Instant::now();
@@ -189,8 +204,8 @@ pub fn run(args: &[String]) {
             println!(" ours:\n{}", summary::dump(&p.ours));
             println!(" forge:\n{}", summary::dump(&p.forge));
             let (mut oc, mut fc) = (p.ours.clone(), p.forge.clone());
-            if !o.raw {
-                for r in mapping::RULES {
+            for (r, on) in mapping::RULES.iter().zip(rules_on(&o)) {
+                if on {
                     (r.apply)(&mut oc, &mut fc, &p.info);
                 }
             }
@@ -206,7 +221,7 @@ pub fn run(args: &[String]) {
         return;
     }
 
-    let enabled_all = vec![!o.raw; mapping::RULES.len()];
+    let enabled_all = rules_on(&o);
     let diffs = run_diffs(&pairs, &enabled_all);
     write_report(&o.report, &diffs);
     println!(
@@ -354,6 +369,14 @@ pub fn run(args: &[String]) {
     }
 }
 
+/// Which representation rules are on: all but `--without`'s, none with `--raw`.
+fn rules_on(o: &Opts) -> Vec<bool> {
+    mapping::RULES
+        .iter()
+        .map(|r| !o.raw && !o.without.iter().any(|w| w == r.id))
+        .collect()
+}
+
 const KINDS: &[&str] = &[
     "spell",
     "activated",
@@ -462,6 +485,53 @@ mod tests {
         assert_eq!(a.targets, vec!["any[1..1]".to_string()]);
         assert_eq!(a.effects, vec!["damage".to_string()]);
         assert!(a.numbers.contains("3"));
+    }
+
+    /// A made-up script (not a Forge script): a sub-ability whose cost is paid if able
+    /// (`Mandatory`), and an `EndOfTurn` line that only holds a delayed sacrifice.
+    #[test]
+    fn forge_mandatory_costs_and_end_of_turn_holders() {
+        let script = "Name:Test Two\nManaCost:2\nTypes:Artifact\n\
+            T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | Execute$ TrigA | TriggerDescription$ test\n\
+            SVar:TrigA:AB$ Draw | Cost$ Mandatory Sac<1/CARDNAME> | NumCards$ 2 | SubAbility$ DBHold\n\
+            SVar:DBHold:DB$ EndOfTurn | Defined$ Self | AtEOT$ Sacrifice\n";
+        let card = forge::parse(script, PathBuf::from("test.txt"));
+        let f = forge::summarize_face(&card.faces[0]);
+        let t = &f.abilities[0];
+        assert_eq!(t.kind, summary::Kind::Triggered);
+        assert!(!t.optional);
+        assert!(t.raw.contains("paycost:sac:self"));
+        assert!(!t.raw.iter().any(|r| r.contains("Mandatory")));
+        assert!(t.effects.iter().any(|e| e == "delayed"));
+        assert!(!t.effects.iter().any(|e| e == "endturn"));
+    }
+
+    #[test]
+    fn ours_nested_replacement_actions_batched_attacks_and_energy() {
+        let card = |n: &str| ours::summarize(&mtg_engine::card::card(n));
+        // "If a creature an opponent controls would die, exile it instead. When you do, ...":
+        // the exile is nested in the replacement's `Then`.
+        let faces = card("Head of the Hunt");
+        let r = faces[0]
+            .abilities
+            .iter()
+            .find(|a| a.kind == summary::Kind::Replacement)
+            .unwrap();
+        assert!(r.effects.iter().any(|e| e == "exile"));
+        // "Whenever one or more creatures you control attack": once per declaration.
+        let faces = card("Angelic Guardian");
+        let t = faces[0]
+            .abilities
+            .iter()
+            .find(|a| a.kind == summary::Kind::Triggered)
+            .unwrap();
+        assert_eq!(
+            mapping::canonical_trigger(t.trigger.as_deref().unwrap()),
+            "attackwith"
+        );
+        // "{T}, Pay {E}: Add one mana of any color."
+        let faces = card("Aether Hub");
+        assert!(faces[0].abilities.iter().any(|a| a.cost.contains("energy")));
     }
 
     #[test]

@@ -299,12 +299,13 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
         "Earthbend" => t("kwa:earthbend"),
         "Airbend" => t("kwa:airbend"),
         "Clash" => t("kwa:clash"),
-        "RingTemptsYou" => t("kwa:ringtemptsyou"),
+        "RingTemptsYou" => t("kwa:theringtemptsyou"),
+        "OpenAttraction" => t("kwa:openattraction"),
         "Radiation" => t("radiation"),
         "FlipCoin" => t("flipcoin"),
         "RollDice" => t("rolldice"),
         "TwoPiles" => t("piles"),
-        "Vote" => t("vote"),
+        "Vote" => t("kwa:vote"),
         "Fight " => t("fight"),
         "RemoveFromCombat" => t("removefromcombat"),
         "MustBlock" => t("modify"),
@@ -315,15 +316,18 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
         "Balance" => t("balance"),
         "AddOrRemoveCounter" => t("counters+"),
         "DayTime" => t("daynight"),
-        "EndOfTurn" | "EndTurn" => t("endturn"),
+        "EndTurn" => t("endturn"),
         "ControlPlayer" => t("controlplayer"),
         "Abandon" | "Planeswalk" | "ChaosEnsues" | "SetInMotion" => t("planechase"),
         "ReplaceEffect" | "ReplaceDamage" | "ReplaceSplitDamage" | "ReplaceCounter"
         | "ReplaceToken" | "ReplaceMana" => t("replacevalue"),
         "Encode" => t("encode"),
         "Seek" | "MakeCard" | "Draft" | "Conjure" | "Intensify" | "Perpetual" => t("digital"),
-        // Bookkeeping, choices and plumbing: no effect of their own.
-        "Cleanup"
+        // Bookkeeping, choices and plumbing: no effect of their own. (`EndOfTurn` only
+        // carries an `AtEOT$` parameter, "sacrifice it at the beginning of the next end
+        // step", read in `forge::chain`; ending the turn is `EndTurn`.)
+        "EndOfTurn"
+        | "Cleanup"
         | "StoreSVar"
         | "Bookkeeping"
         | "TargetOnly"
@@ -553,8 +557,14 @@ pub fn our_effect(variant: &str, node: &Node) -> Vec<String> {
         "Tap" => t("tap"),
         "Untap" => t("untap"),
         "Fight" => t("fight"),
-        "AddCounters" | "PutCountersOf" | "DistributeCounters" | "PutEventCounters"
-        | "CountersFromAmong" => t("counters+"),
+        "AddCounters" | "PutCountersOf" | "DistributeCounters" | "PutEventCounters" => {
+            t("counters+")
+        }
+        // Counters removed from among objects, or moved onto `to` (CR 122.5).
+        "CountersFromAmong" => match node.field("to") {
+            Some(Node::Unit) | None => t("counters-"),
+            Some(_) => t("countersmove"),
+        },
         "RemoveCounters" | "RemoveCountersUpTo" => t("counters-"),
         "MoveCounters" => t("countersmove"),
         "Modify" | "AddRestriction" => t("modify"),
@@ -582,7 +592,12 @@ pub fn our_effect(variant: &str, node: &Node) -> Vec<String> {
         "SetLife" => t("setlife"),
         "ExchangeLifeTotals" => t("exchangelife"),
         "AddMana" | "AddManaWithSpentTrigger" | "PersistentMana" | "CombatMana" => t("mana"),
-        "AddPlayerCounters" => t("playercounters"),
+        // Poison and rad counters: Forge's own effects (`Poison`, `Radiation`).
+        "AddPlayerCounters" => match node.field("kind").and_then(Node::as_str) {
+            Some("poison") => t("poison"),
+            Some("rad") => t("radiation"),
+            _ => t("playercounters"),
+        },
         "Scry" => t("scry"),
         "Surveil" => t("surveil"),
         "Search" | "SearchCards" => t("search"),
@@ -690,6 +705,8 @@ fn our_keyword_action(node: &Node) -> String {
         true
     });
     match name {
+        // Converting follows the rules of transforming (CR 701.28a): Forge's `SetState`.
+        Some("Convert") => "transform".into(),
         Some(v) => format!("kwa:{}", v.to_lowercase()),
         None => "kwa:?".into(),
     }
@@ -811,23 +828,11 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
         "TapUntapped" | "TapTotalPower" => "tapcreatures".into(),
         "UntapTapped" => "untapcreatures".into(),
         "PayEnergy" => "energy".into(),
-        // "Pay {E}{E}" and other player counters.
-        "PayPlayerCounters" => {
-            let mut energy = false;
-            node.walk(&mut |x| {
-                if let Some((_, v)) = x.variant() {
-                    if v.contains("Energy") {
-                        energy = true;
-                    }
-                }
-                true
-            });
-            if energy {
-                "energy".into()
-            } else {
-                "playercounters".into()
-            }
-        }
+        // "Pay {E}{E}" and other player counters (the kind is a string, "energy").
+        "PayPlayerCounters" => match node.field("kind").and_then(Node::as_str) {
+            Some(k) if k.eq_ignore_ascii_case("energy") => "energy".into(),
+            _ => "playercounters".into(),
+        },
         "Mill" => "mill".into(),
         "RevealFromHand" | "RevealSelf" => "reveal".into(),
         "ExertSelf" => "exert".into(),
@@ -927,7 +932,7 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:Mill" => "r:mill".into(),
         "ours:R:TurnedFaceUp" => s("r:turnfaceup"),
         "ours:R:Transforms" => s("r:transform"),
-        "ours:YouSacrifice" => "sacrificed".into(),
+        "ours:YouSacrifice" => s("sacrificed"),
         "ours:AttacksRecipient" => s("attacks"),
         "ours:PlayerAttacksWith" | "forge:AttackersDeclaredOneTarget" | "ours:PlayerAttacked" => {
             "attackwith".into()
@@ -1360,6 +1365,36 @@ pub static RULES: &[Rule] = &[
         },
     },
     Rule {
+        // Before forge-text-keywords, which turns Forge's keyword lines of rules text
+        // (these among them) into statics.
+        id: "deck-construction",
+        what: "Deck-construction and commander rules on cards (partner variants, \"Choose a Background\", \"Doctor's companion\", \"A deck can have any number of cards named ~\", \"~ can be your commander\"): Forge checks them in its deck code, ours are statics; not part of a game",
+        apply: |o, f, _c| {
+            let deck = |t: &str| {
+                let t = t.to_lowercase();
+                t.contains("choose a background")
+                    || t.contains("doctor's companion")
+                    || t.contains("a deck can have")
+                    || t.contains("can be your commander")
+                    || t.contains("deck can have up to")
+            };
+            o.abilities.retain(|a| !(a.kind == Kind::Static && deck(&a.text)));
+            f.abilities.retain(|a| {
+                !(a.kind == Kind::Keyword
+                    && matches!(
+                        a.keyword.as_deref(),
+                        Some(
+                            "chooseabackground"
+                                | "doctorscompanion"
+                                | "adeckcanhaveanynumberofcardsnamedcardname"
+                                | "cardnamecanbeyourcommander"
+                                | "decklimit"
+                        )
+                    ))
+            });
+        },
+    },
+    Rule {
         id: "forge-text-keywords",
         what: "Forge writes many static abilities as keyword lines of rules text (\"CARDNAME must be blocked if able.\", \"You may choose not to untap CARDNAME ...\", \"Prevent all damage that would be dealt to CARDNAME.\"); ours are statics or replacement effects",
         apply: |o, f, _c| {
@@ -1392,34 +1427,6 @@ pub static RULES: &[Rule] = &[
                     a.effects = vec!["untapchoice".into()];
                 }
             }
-        },
-    },
-    Rule {
-        id: "deck-construction",
-        what: "Deck-construction and commander rules on cards (partner variants, \"Choose a Background\", \"Doctor's companion\", \"A deck can have any number of cards named ~\", \"~ can be your commander\"): Forge checks them in its deck code, ours are statics; not part of a game",
-        apply: |o, f, _c| {
-            let deck = |t: &str| {
-                let t = t.to_lowercase();
-                t.contains("choose a background")
-                    || t.contains("doctor's companion")
-                    || t.contains("a deck can have")
-                    || t.contains("can be your commander")
-                    || t.contains("deck can have up to")
-            };
-            o.abilities.retain(|a| !(a.kind == Kind::Static && deck(&a.text)));
-            f.abilities.retain(|a| {
-                !(a.kind == Kind::Keyword
-                    && matches!(
-                        a.keyword.as_deref(),
-                        Some(
-                            "chooseabackground"
-                                | "doctorscompanion"
-                                | "adeckcanhaveanynumberofcardsnamedcardname"
-                                | "cardnamecanbeyourcommander"
-                                | "decklimit"
-                        )
-                    ))
-            });
         },
     },
     Rule {
@@ -1521,10 +1528,11 @@ pub static RULES: &[Rule] = &[
     },
     Rule {
         id: "forge-bookkeeping",
-        what: "Forge's internal triggers (`Static$ True` cleanups with no game effect) and deferred sticker sheets",
+        what: "Forge's internal triggers (`Static$ True` cleanups with no game effect), statics that only give its AI a hint (`AddSVar$`), and deferred sticker sheets",
         apply: |_o, f, _c| {
             f.abilities.retain(|a| {
                 !(a.kind == Kind::Triggered && a.raw.contains("static-trigger") && a.effects.is_empty())
+                    && !(a.kind == Kind::Static && a.raw.contains("ai-hint"))
                     && a.keyword.as_deref() != Some("stickersheet")
             });
         },

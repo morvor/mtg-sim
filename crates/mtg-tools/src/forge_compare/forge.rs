@@ -569,18 +569,23 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
         return;
     }
     let number_first = NUMBER_KEYWORDS.contains(&name);
+    // "Splice:Arcane:1 R": the quality first, then the cost.
+    let cost_second = name == "Splice";
     for (i, p) in rest.iter().enumerate() {
         let p = p.trim();
         if p.is_empty() {
             continue;
         }
         if i == 0 && number_first {
+            // A number ("Crew:3") or a variable ("Casualty:X"), never a cost.
             if let Ok(n) = p.parse::<i64>() {
                 push_number(n, &mut ab.numbers);
-                continue;
+            } else {
+                ab.raw.insert(format!("kwparam:{p}"));
             }
+            continue;
         }
-        if (i == 0 || number_first && i == 1) && looks_like_cost(p) {
+        if (i == 0 || (number_first || cost_second) && i == 1) && looks_like_cost(p) {
             cost(p, &mut ab.cost);
         } else if i == 0 {
             ab.raw.insert(format!("kwparam:{p}"));
@@ -629,26 +634,26 @@ const NUMBER_KEYWORDS: &[&str] = &[
     "Station",
     "Monstrosity",
     "Adapt",
-    "Renown",
+    "Teamwork",
+    "Impending",
 ];
 
 fn looks_like_cost(p: &str) -> bool {
-    !p.is_empty()
-        && p.split_whitespace().all(|t| {
+    let parts = cost_parts(p);
+    !parts.is_empty()
+        && parts.iter().all(|t| {
             t.chars()
                 .all(|c| c.is_ascii_digit() || "WUBRGCXSP/".contains(c))
                 || t.contains('<')
-                || matches!(t, "T" | "Q")
+                || matches!(t.as_str(), "T" | "Q" | "XMin1")
         })
 }
 
-/// Forge cost syntax: mana symbols, `T`, `Q`, `Sac<1/Creature>`, `Discard<1/Card>`,
-/// `PayLife<2>`, `SubCounter<1/P1P1>`, `AddCounter<1/LOYALTY>`, `Exile<1/Card>`, ...
-pub fn cost(c: &str, out: &mut BTreeSet<String>) {
-    let mut mana = Vec::new();
-    // Split on spaces outside angle brackets.
+/// A cost's parts: split on spaces outside angle brackets (`Sac<1/Creature/a creature>`
+/// is one part).
+fn cost_parts(c: &str) -> Vec<String> {
     let mut parts = Vec::new();
-    let mut depth = 0;
+    let mut depth = 0i32;
     let mut cur = String::new();
     for ch in c.chars() {
         match ch {
@@ -660,7 +665,7 @@ pub fn cost(c: &str, out: &mut BTreeSet<String>) {
                 depth -= 1;
                 cur.push(ch)
             }
-            ' ' if depth == 0 => {
+            ' ' if depth <= 0 => {
                 if !cur.is_empty() {
                     parts.push(std::mem::take(&mut cur));
                 }
@@ -671,7 +676,18 @@ pub fn cost(c: &str, out: &mut BTreeSet<String>) {
     if !cur.is_empty() {
         parts.push(cur);
     }
-    for t in parts {
+    parts
+}
+
+/// Forge cost syntax: mana symbols, `T`, `Q`, `Sac<1/Creature>`, `Discard<1/Card>`,
+/// `PayLife<2>`, `SubCounter<1/P1P1>`, `AddCounter<1/LOYALTY>`, `Exile<1/Card>`, ...
+pub fn cost(c: &str, out: &mut BTreeSet<String>) {
+    let mut mana = Vec::new();
+    for t in cost_parts(c) {
+        if t == "Mandatory" || t == "XMin1" {
+            // Flags, not cost parts: a sub-ability's cost paid if able; "X can't be 0".
+            continue;
+        }
         if t == "T" {
             out.insert("tap".into());
         } else if t == "Q" {
@@ -839,10 +855,13 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
         }
     }
     // A sub-ability with its own cost ("you may pay ... If you do, ..."), or an "unless
-    // you pay" cost: an optional payment while the ability resolves.
+    // you pay" cost: an optional payment while the ability resolves. A cost marked
+    // `Mandatory` ("Sacrifice ~. If you do, ...") is paid if able: not a choice.
     if depth > 0 && p.has("AB") {
         if let Some(c) = p.get("Cost") {
-            ab.optional = true;
+            if c.split_whitespace().next() != Some("Mandatory") {
+                ab.optional = true;
+            }
             let mut parts = BTreeSet::new();
             cost(c, &mut parts);
             for x in parts {
@@ -1042,5 +1061,10 @@ fn static_effects(face: &ForgeFace, p: &P, ab: &mut Ability) {
     }
     if p.has("CheckSVar") || p.has("IsPresent") || p.has("Condition") {
         ab.raw.insert("condition".into());
+    }
+    // A continuous static whose only change is `AddSVar$` gives the affected cards a hint
+    // for Forge's AI ("AE", "AITap"): no game effect.
+    if p.has("AddSVar") && ab.effects == ["forge:Continuous"] {
+        ab.raw.insert("ai-hint".into());
     }
 }

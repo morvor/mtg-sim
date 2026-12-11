@@ -111,27 +111,7 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                         ab.raw.insert(format!("action:{av}"));
                         // The replacement's own instructions ("instead" bodies).
                         effects(action, &mut ab);
-                        if matches!(av, "MoveInstead" | "RevealAndMoveInstead") {
-                            let mut z = None;
-                            action.walk(&mut |y| {
-                                if z.is_none() {
-                                    if let Some(("ZoneKind", zv)) = y.variant() {
-                                        z = Some(zv);
-                                        return false;
-                                    }
-                                }
-                                true
-                            });
-                            ab.effects.push(match z {
-                                Some("Exile") => "exile".into(),
-                                Some(zv) => format!("move:{}", zv.to_lowercase()),
-                                None => "move:?".into(),
-                            });
-                        } else {
-                            for t in mapping::our_replacement_action(av) {
-                                ab.effects.push(t);
-                            }
-                        }
+                        replacement_action_tags(action, &mut ab);
                         if action
                             .payload()
                             .is_some_and(|p| matches!(p.field("optional"), Some(Node::Bool(true))))
@@ -189,6 +169,37 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
         AbilityKind::Unsupported(_) => return None,
     };
     Some(ab)
+}
+
+/// The tags of a replacement action and of the actions nested in it ("exile it instead.
+/// When you do, ...": `Then(MoveInstead(..), ..)`). The effects in it ("instead" and
+/// "also" bodies) are [`effects`]'.
+fn replacement_action_tags(action: &Node, ab: &mut Ability) {
+    action.walk(&mut |x| {
+        let Some(("ReplacementAction", av)) = x.variant() else {
+            return !matches!(x.variant(), Some(("Effect", _)));
+        };
+        if matches!(av, "MoveInstead" | "RevealAndMoveInstead") {
+            let mut z = None;
+            x.walk(&mut |y| {
+                if z.is_none() {
+                    if let Some(("ZoneKind", zv)) = y.variant() {
+                        z = Some(zv);
+                        return false;
+                    }
+                }
+                true
+            });
+            ab.effects.push(match z {
+                Some("Exile") => "exile".into(),
+                Some(zv) => format!("move:{}", zv.to_lowercase()),
+                None => "move:?".into(),
+            });
+            return false;
+        }
+        ab.effects.extend(mapping::our_replacement_action(av));
+        true
+    });
 }
 
 pub fn cost(c: &Cost, out: &mut BTreeSet<String>) {
@@ -620,6 +631,33 @@ fn trigger_token(t: &Node) -> String {
     let Some((_, v)) = t.variant() else {
         return "ours:?".into();
     };
+    // "Whenever one or more creatures [you control] attack": once per attack declaration.
+    if v == "Batched"
+        && t.field("per")
+            .and_then(Node::variant)
+            .is_some_and(|(_, per)| per == "Batch")
+        && t.field("trigger")
+            .and_then(Node::variant)
+            .is_some_and(|(_, inner)| inner == "Attacks")
+    {
+        return "ours:PlayerAttacksWith".into();
+    }
+    // "Whenever a source deals damage to ~ / to you": the recipient's event.
+    if v == "DealsDamage"
+        && t.field("source")
+            .is_some_and(|f| f.is_variant("Filter", "Any"))
+    {
+        match t
+            .field("to")
+            .and_then(|to| to.variant().map(|(_, tv)| (tv, to)))
+        {
+            Some(("Object", to)) if to.payload().is_some_and(filter_is_self) => {
+                return "ours:IsDealtDamage:self".into();
+            }
+            Some(("Player", _)) => return "ours:PlayerDealtDamage".into(),
+            _ => {}
+        }
+    }
     if matches!(v, "Batched" | "Where" | "FirstTimeEachTurn" | "Noncombat") {
         if let Some(inner) = t.field("trigger").or_else(|| match t.payload() {
             Some(Node::Seq(s)) => s.first(),
