@@ -18,6 +18,8 @@ pub struct CardEffect {
 pub enum Kind {
     Effect(Effect),
     Restriction(Restriction),
+    /// Another candidate of ours for an effect already given (a part of one ability).
+    Alias(EffectId),
 }
 
 /// Where a card's effects come from.

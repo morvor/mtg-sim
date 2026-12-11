@@ -312,6 +312,20 @@ pub enum Template {
     WinGame {
         player: PlayerExpr,
     },
+    /// "Your life total becomes N": the player gains or loses the necessary amount of
+    /// life (CR 119.5); nothing if it's already N.
+    SetLife {
+        player: PlayerExpr,
+        amount: AmountExpr,
+    },
+    /// Every object the player owns in `zones` (on the battlefield: every permanent they
+    /// own, whoever controls it) is put into `to` at the same time ("shuffle your hand,
+    /// your graveyard, and all permanents you own into your library", Lich's Mirror).
+    MoveAll {
+        player: PlayerExpr,
+        zones: Vec<Zone>,
+        to: Zone,
+    },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
         players: PlayersExpr,
@@ -431,6 +445,18 @@ pub enum Action {
         #[serde(default)]
         then: Vec<Template>,
     },
+    /// `prevent`, but the additional effect happens for each damage event it prevents
+    /// rather than once for all the damage dealt to a recipient at the same time: "If a
+    /// source would deal damage to you, prevent that damage and put an incarnation counter
+    /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
+    /// prevent the damage from each of them and put that many incarnation counters on Nine
+    /// Lives"; Ironscale Hydra's: "only one +1/+1 counter ... per creature whose combat
+    /// damage is prevented").
+    PreventEach {
+        amount: PreventAmount,
+        #[serde(default)]
+        then: Vec<Template>,
+    },
     /// Redirect the damage to another recipient (CR 614.9).
     Redirect {
         to: Target,
@@ -442,13 +468,20 @@ pub enum Action {
     LifeFloor {
         floor: i64,
     },
-    /// Counters or tokens: `count * multiply + add` (never below 0).
+    /// Counters, tokens, or life gained or lost: `count * multiply + add` (never below 0).
     ModifyCount {
         multiply: u32,
         add: i64,
     },
     /// CR 614.8, 701.19.
     Regenerate,
+    /// One effect that modifies the event in several ways ("This creature enters tapped
+    /// with three stun counters on it": one replacement effect, CR 614.1c, chosen once
+    /// among the others, 616.1). Each action modifies the event in turn; only actions that
+    /// modify the event (not ones that replace it with other events) belong here.
+    All {
+        actions: Vec<Action>,
+    },
     /// CR 614.10.
     Skip,
     /// "Skip X, then do Y" (CR 614.10b): Y happens as the first thing in the next
@@ -556,16 +589,26 @@ impl Effect {
         if matches!(self.origin, Origin::SelfReplacement { .. }) {
             return Tier::SelfReplacement;
         }
-        match self.action {
-            Action::EnterUnderYourControl => Tier::ControlOnEnter,
-            Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
-            Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
-            _ => Tier::Other,
+        fn of(a: &Action) -> Tier {
+            match a {
+                Action::EnterUnderYourControl => Tier::ControlOnEnter,
+                Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+                Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
+                // One effect modifying the event in several ways falls under the first of
+                // 616.1b–d any of its modifications does ("If any of the ... effects would
+                // modify under whose control an object would enter ...").
+                Action::All { actions } => actions.iter().map(of).min().unwrap_or(Tier::Other),
+                _ => Tier::Other,
+            }
         }
+        of(&self.action)
     }
 
     pub fn is_prevention(&self) -> bool {
-        matches!(self.action, Action::Prevent { .. })
+        matches!(
+            self.action,
+            Action::Prevent { .. } | Action::PreventEach { .. }
+        )
     }
 
     // ---- builders ----

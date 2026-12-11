@@ -487,6 +487,12 @@ impl Game {
         // leaving keep their last known information from before (CR 704.3).
         let mut instead: Vec<ReplEvent> = Vec::new();
         let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
+        // (The replacement log: the destructions are a batch, the check's moves follow.)
+        let log = if to_destroy.is_empty() {
+            None
+        } else {
+            crate::replace_log::batch_begin()
+        };
         for id in &to_destroy {
             // Lethal damage destroys it: no spell or ability does (CR 701.8b, 704.5g–h).
             for e in self.replace(ReplEvent::Destroy {
@@ -511,6 +517,8 @@ impl Game {
                 }
             }
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let regenerated = std::mem::replace(&mut self.zones.sba_regenerated, outer_regenerated)
             .unwrap_or_default();
         for id in &sacrifice {
@@ -595,6 +603,7 @@ impl Game {
                 self.regenerate_now(id);
             }
         }
+        crate::replace_log::followup_end(self, log);
         start_speeds(self, &speed_starts);
         crate::variants::variant_sbas(self);
         // Unattaching and removing counters happen at the same time as the zone changes

@@ -5,10 +5,11 @@
 //!
 //! 1. Each event is offered to the replacement and prevention effects (CR 616.1): the
 //!    events are taken in APNAP order of the player who makes their choices (101.4,
-//!    616.1); for each, the applicable effects are found, narrowed by 616.1a–d, and
-//!    one is chosen (a recorded decision when there are several) and applied; this
-//!    repeats with the effects that are now applicable (616.1f, 616.2), each effect
-//!    applying at most once to an event and the events that replace it (614.5).
+//!    616.1); for each, the applicable effects are found, narrowed by 616.1g and
+//!    616.1a–d, and one is chosen (a recorded decision when there are several) and
+//!    applied; this repeats with the effects that are now applicable (616.1f, 616.2),
+//!    each effect applying at most once to an event and the events that replace it
+//!    (614.5).
 //! 2. An effect either modifies the event (it stays in the loop) or replaces it with a
 //!    *plan*: a sequence of steps of new events, which inherit the set of effects
 //!    already applied (614.5) and are processed the same way.
@@ -108,6 +109,7 @@ pub fn run(input: &Input) -> Outcome {
         chosen_for_enter: BTreeSet::new(),
         life_committed: BTreeMap::new(),
         game_over: false,
+        thens: vec![],
     };
     for step in &input.steps {
         let pend = step.iter().map(|ev| Pending::new(ev.clone())).collect();
@@ -195,6 +197,21 @@ struct Engine<'a> {
     life_committed: BTreeMap<PlayerId, i64>,
     /// A player won or lost: nothing more happens (CR 104.1).
     game_over: bool,
+    /// The additional effects of prevention effects (CR 615.5) waiting for the rest of
+    /// each step (innermost step last): one per effect and recipient, for all the damage
+    /// it prevented to that recipient in the step (Undergrowth Champion's, Oathsworn
+    /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
+    /// prevention effect will apply once to all that damage").
+    thens: Vec<Vec<PendingThen>>,
+}
+
+/// See [`Engine::thens`].
+struct PendingThen {
+    effect: Effect,
+    cx: Ctx,
+    recipient: Target,
+    at: Pending,
+    total: u32,
 }
 
 /// Evaluation context for filters: who "you" is and which object "this" is.
@@ -674,6 +691,9 @@ impl<'a> Engine<'a> {
                 Action::Prevent {
                     amount: PreventAmount::Shield,
                     ..
+                } | Action::PreventEach {
+                    amount: PreventAmount::Shield,
+                    ..
                 }
             ) && e.shield.unwrap_or(0) == 0
             {
@@ -811,6 +831,7 @@ impl<'a> Engine<'a> {
 
         let mut used = BTreeSet::new();
         let mut prevented: BTreeMap<EffectId, Prevented> = BTreeMap::new();
+        self.thens.push(vec![]);
         let mut happens: Vec<Event> = vec![];
         let mut plans: Vec<Vec<Vec<Pending>>> = vec![];
         let mut entry_moves: Vec<(Vec<Pending>, Pending, Vec<Vec<Pending>>)> = vec![];
@@ -910,6 +931,22 @@ impl<'a> Engine<'a> {
         self.out
             .prevented
             .extend(prevented.into_values().filter(|p| p.amount > 0));
+        // The prevention effects' additional effects, right after the step (CR 615.5),
+        // each once for what it prevented to each recipient.
+        for t in self.thens.pop().unwrap_or_default() {
+            let (Action::Prevent { then, .. } | Action::PreventEach { then, .. }) =
+                &t.effect.action
+            else {
+                continue;
+            };
+            let steps: Vec<Vec<Pending>> = then
+                .iter()
+                .map(|tm| self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)))
+                .collect();
+            if !steps.is_empty() {
+                plans.push(steps);
+            }
+        }
 
         // The events happen.
         // "Can't" effects are checked against the game as it is before any of these
@@ -1002,6 +1039,17 @@ impl<'a> Engine<'a> {
             if impossible {
                 // CR 614.17c: only self-replacement effects can modify it.
                 cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
+            }
+            // CR 616.1g: an effect on an event contained within another can't be chosen
+            // until one on the containing event has been. A destruction contains the zone
+            // change it is (701.8a, worded as 701.7a has creating a token put it onto the
+            // battlefield, the rule's own example): the destruction's effects
+            // (regeneration, shield counters) come first.
+            if cands
+                .iter()
+                .any(|(i, _)| on_destruction(&self.effects[*i].pattern))
+            {
+                cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
             if cands.is_empty() {
                 let after = std::mem::take(&mut p.after);
@@ -1389,7 +1437,8 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Continue
             }
-            Action::Prevent { amount: how, then } => {
+            Action::Prevent { amount: how, then } | Action::PreventEach { amount: how, then } => {
+                let each = matches!(eff.action, Action::PreventEach { .. });
                 let Event::Damage {
                     amount,
                     preventable,
@@ -1426,12 +1475,39 @@ impl<'a> Engine<'a> {
                 if let Event::Damage { amount, .. } = &mut p.ev {
                     *amount -= n;
                 }
-                // CR 615.5: the rest of the effect happens right after.
-                let steps: Vec<Vec<Pending>> = then
-                    .iter()
-                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
-                    .collect();
-                p.after.extend(steps);
+                // CR 615.5: the rest of the effect happens right after; once for all the
+                // damage it prevents to this recipient at the same time (see `thens`).
+                if !then.is_empty() && each {
+                    let steps: Vec<Vec<Pending>> = then
+                        .iter()
+                        .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                        .collect();
+                    p.after.extend(steps);
+                } else if !then.is_empty() {
+                    let waiting = self.thens.last_mut().and_then(|v| {
+                        v.iter_mut()
+                            .find(|x| x.effect.id == eff.id && x.recipient == recipient)
+                    });
+                    match waiting {
+                        Some(x) => x.total = x.total.saturating_add(n),
+                        None => match self.thens.last_mut() {
+                            Some(v) => v.push(PendingThen {
+                                effect: eff.clone(),
+                                cx,
+                                recipient,
+                                at: p.clone(),
+                                total: n,
+                            }),
+                            None => {
+                                let steps: Vec<Vec<Pending>> = then
+                                    .iter()
+                                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                                    .collect();
+                                p.after.extend(steps);
+                            }
+                        },
+                    }
+                }
                 if amount - n == 0 && n > 0 {
                     Applied::Gone
                 } else {
@@ -1484,6 +1560,10 @@ impl<'a> Engine<'a> {
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
                     Event::CreateTokens { count, .. } => *count = f(*count),
+                    // "If you would gain life, you gain twice that much life instead."
+                    Event::GainLife { amount, .. } | Event::LoseLife { amount, .. } => {
+                        *amount = f(*amount)
+                    }
                     Event::ZoneChange(z) => {
                         for (k, n) in z.enter.counters.iter_mut() {
                             if kind.as_ref().is_none_or(|c| c == k) && *n > 0 {
@@ -1509,6 +1589,19 @@ impl<'a> Engine<'a> {
                     step.push(p.child(Event::RemoveFromCombat { object: o }));
                 }
                 Applied::Plan(vec![step])
+            }
+            Action::All { actions } => {
+                for a in actions {
+                    let part = Effect {
+                        action: a.clone(),
+                        ..eff.clone()
+                    };
+                    match self.apply(&part, cx, p, rest, prevented) {
+                        Applied::Continue => {}
+                        other => return other,
+                    }
+                }
+                Applied::Continue
             }
             Action::Skip => Applied::Gone,
             Action::SkipThen { then } => {
@@ -1808,6 +1901,38 @@ impl<'a> Engine<'a> {
             Template::WinGame { player } => vec![Event::WinGame {
                 player: pl(self, *player),
             }],
+            Template::SetLife { player, amount } => {
+                // CR 119.5: the necessary amount of life is gained or lost.
+                let who = pl(self, *player);
+                let now = self.state.player(who).map_or(0, |x| x.life);
+                let to = i64::from(amt(self, *amount));
+                match to - now {
+                    0 => vec![],
+                    d if d > 0 => vec![Event::GainLife {
+                        player: who,
+                        amount: d as u32,
+                        source: eff.source,
+                    }],
+                    d => vec![Event::LoseLife {
+                        player: who,
+                        amount: (-d) as u32,
+                        from_damage: false,
+                    }],
+                }
+            }
+            Template::MoveAll { player, zones, to } => {
+                let who = pl(self, *player);
+                self.state
+                    .objects
+                    .iter()
+                    .filter(|o| o.owner == who && zones.contains(&o.zone) && o.zone != *to)
+                    .map(|o| {
+                        let mut z = ZoneChange::new(o.id, o.zone, *to, Cause::Effect);
+                        z.by = Some(who);
+                        Event::ZoneChange(z)
+                    })
+                    .collect()
+            }
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state
@@ -2501,6 +2626,17 @@ impl<'a> Engine<'a> {
 /// Adds to a count, saturating: amounts come from the input and can be anything.
 fn add_to(n: &mut u32, k: u32) {
     *n = n.saturating_add(k);
+}
+
+/// Whether a pattern watches a destruction as such ("would be destroyed", "would be
+/// destroyed as the result of an effect"), not the zone change a destruction is (CR 616.1g).
+fn on_destruction(p: &Pattern) -> bool {
+    matches!(p, Pattern::ZoneChange { causes, to, .. }
+        if to.is_empty()
+            && !causes.is_empty()
+            && causes
+                .iter()
+                .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
 }
 
 /// Events with no amount don't happen at all (CR 614.7a, 119.10).
