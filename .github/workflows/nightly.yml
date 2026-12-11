@@ -85,8 +85,9 @@ jobs:
     # docs/agents/reports/nversion-layers-2.md: the engine's characteristics (CR 613) compared
     # with the clean-room reference crates/mtg-layers-ref on the stress boards and at every
     # priority pass of random layer-heavy games, deterministic per seed. Exits 1 on a
-    # disagreement no registered reading or named harness limit explains, a reference error
-    # or a panic; the disagreeing states are uploaded as `layers-diff`.
+    # disagreement no registered reading or named harness limit explains, a reference error,
+    # a panic or a hang (a game still running after --game-timeout seconds: reported with its
+    # seed, and the run goes on); the disagreeing states are uploaded as `layers-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -102,9 +103,12 @@ jobs:
         env:
           GAMES: ${{ inputs.layers_games || 1000 }}
           SEED: ${{ github.run_number }}
-        run: >-
-          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
-          --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/layers-diff
+        run: |
+          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff || {
+            echo "::error::layers-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- layers-diff --games 1 --seed N for a game named in the summary or on a HANG line, or --stress; or --state FILE for a state of the layers-diff artifact."
+            exit 1
+          }
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -118,8 +122,8 @@ jobs:
     # with real cards, and at every declaration of attackers and blockers and every combat
     # damage step of random combat-heavy games, deterministic per seed. Exits 1 on a
     # disagreement no registered reading or named harness limit explains, or an error (a
-    # panic of the engine, the export or the reference); the disagreeing records are uploaded
-    # as `combat-diff`.
+    # panic of the engine, the export or the reference, or a game still running after
+    # --game-timeout seconds, a HANG); the disagreeing records are uploaded as `combat-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -138,8 +142,8 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           cargo run --release -p mtg-tools -- combat-diff --scenarios --games "$GAMES" \
-            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/combat-diff || {
-            echo "::error::combat-diff disagreed with the reference. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I), or --scenarios; or --state FILE for a record of the combat-diff artifact."
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/combat-diff || {
+            echo "::error::combat-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I) or on a HANG line, or --scenarios; or --state FILE for a record of the combat-diff artifact."
             exit 1
           }
       - if: failure()
@@ -157,8 +161,9 @@ jobs:
     # Two-Headed Giant, Commander, Archenemy and Planechase, rotating with the seed),
     # deterministic per seed.
     # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
-    # error (a reference error, or a panic of the engine or the comparison); the disagreeing
-    # records are uploaded as `settle-diff`.
+    # error (a reference error, a panic of the engine or the comparison, or a game still
+    # running after --game-timeout seconds, a HANG); the disagreeing records are uploaded as
+    # `settle-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -177,8 +182,8 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           cargo run --release -p mtg-tools -- settle-diff --stress --games "$GAMES" \
-            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/settle-diff || {
-            echo "::error::settle-diff disagreed with the reference, or an error. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I), or --stress; or --record FILE for a record of the settle-diff artifact."
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/settle-diff || {
+            echo "::error::settle-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I) or on a HANG line, or --stress; or --record FILE for a record of the settle-diff artifact."
             exit 1
           }
       - if: failure()
@@ -191,10 +196,10 @@ jobs:
   fuzz:
     name: coverage-guided fuzzing
     # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target from its
-    # committed seeds (game_fast reads game's): oracle 15 minutes, protocol 20, game 25,
-    # game_fast 40 (the most coverage a minute), going on after a crash; any crash, timeout
-    # or out-of-memory input fails the job and is kept as an artifact (slow-unit reports,
-    # inputs over 10 s, don't).
+    # committed seeds (game_fast reads game's) and the corpus it had at the end of the last
+    # night (cached): oracle 15 minutes, protocol 20, game 25, game_fast 40 (the most
+    # coverage a minute), going on after a crash; any crash, timeout or out-of-memory input
+    # fails the job and is kept as an artifact (slow-unit reports, inputs over 10 s, don't).
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -209,26 +214,79 @@ jobs:
       - name: build the fuzz targets
         working-directory: fuzz
         run: cargo +nightly fuzz build --sanitizer none -a
+      # Each target's corpus is kept between nights (a cache entry per target and night; the
+      # newest is restored), so the campaigns go on from where the last night left them.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/oracle
+          key: fuzz-corpus-oracle-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-oracle-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/protocol
+          key: fuzz-corpus-protocol-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-protocol-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game
+          key: fuzz-corpus-game-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-game-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game_fast
+          key: fuzz-corpus-game_fast-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-game_fast-
       - name: fuzz each target
+        id: fuzz
         working-directory: fuzz
         # In fork mode libFuzzer exits with its last job's status, so a crash just before a
         # target's time is up would stop the loop: every target runs, then the step fails
-        # if a run failed or left an input in artifacts/.
+        # if a run failed or left an input in artifacts/. libFuzzer first replays the whole
+        # corpus, within the target's minutes: a cached corpus is cut to its newest inputs
+        # (target:seconds:inputs) so the replay takes about a third of them at most.
         run: |
           failed=0
-          for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+          for t in oracle:900:10000 protocol:1200:2000 game:1500:2500 game_fast:2400:8000; do
+            keep=${t##*:}
+            t=${t%:*}
             secs=${t#*:}
             t=${t%:*}
-            mkdir -p corpus/$t
+            mkdir -p "corpus/$t"
+            find "corpus/$t" -type f -printf '%T@ %p\0' | sort -z -rn | tail -z -n +"$((keep + 1))" \
+              | cut -z -d' ' -f2- | xargs -0 -r rm -f
+            echo "$t: $(find "corpus/$t" -type f | wc -l) corpus inputs to start from (at most $keep)"
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
+            cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "$seeds" -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
+          du -sh corpus/*
           if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) 2>/dev/null | grep -q .; then
             ls -l artifacts/*; failed=1
           fi
           exit $failed
+      # Saved after a failing night too (a crash's input is in artifacts/, not the corpus);
+      # not when the fuzzing didn't run.
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/oracle
+          key: fuzz-corpus-oracle-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/protocol
+          key: fuzz-corpus-protocol-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game
+          key: fuzz-corpus-game-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game_fast
+          key: fuzz-corpus-game_fast-${{ github.run_id }}-${{ github.run_attempt }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

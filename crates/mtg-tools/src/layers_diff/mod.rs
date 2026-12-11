@@ -17,6 +17,12 @@
 //! Options: `--show N` disagreements printed in full (default 20), `--dump DIR` writes every
 //! disagreeing state there, `--show-known` prints every disagreement a registered reading or
 //! a named harness limitation explains (`known.rs`), `--quiet`.
+//! `--game-timeout SECS` (`--games`, default 300): a game still running after that long is
+//! reported as a HANG with its seed (and `hang_seed_N.json` in the `--dump` directory) and
+//! left behind while the run goes on (after 3 HANGs no more games start); the run then
+//! exits 1 (`crate::game_guard`). With `--snapshots`, a record whose comparison panics is
+//! counted as an error (and dumped as `panic_*.json`), and the run goes on to the other
+//! records.
 
 pub mod games;
 pub mod known;
@@ -531,6 +537,7 @@ fn sanitize(label: &str) -> String {
         .collect()
 }
 
+#[derive(Clone)]
 pub struct Opts {
     pub dump_all: bool,
     pub show: usize,
@@ -549,11 +556,26 @@ fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 /// Compares the snapshots `MTG_LAYERS_SNAPSHOT=DIR cargo test` wrote.
 pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
+    snapshots_with(dir, opts, &|t, label, v, opts| {
+        t.record(label, &v["state"], &v["observed"], opts)
+    })
+}
+
+/// [`snapshots`], comparing each board with `record`. A board whose comparison panics is an
+/// error of the run (dumped as `panic_<label>.json`), and the run goes on. Each board is
+/// labelled by its test, numbered from the second board of a test on (`<test> #2`, ...), so
+/// several boards of one test don't share a label or a dump file.
+pub(crate) fn snapshots_with(
+    dir: &str,
+    opts: &Opts,
+    record: &dyn Fn(&mut Tally, &str, &J, &Opts),
+) -> Tally {
     let mut t = Tally::default();
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
         .unwrap_or_default();
     files.sort();
+    let mut n_by_test: BTreeMap<String, usize> = BTreeMap::new();
     for f in files {
         let Ok(text) = std::fs::read_to_string(&f) else {
             continue;
@@ -568,11 +590,28 @@ pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
             if test.starts_with("layers_diff::") {
                 continue;
             }
+            let n = n_by_test.entry(test.clone()).or_default();
+            *n += 1;
+            let label = if *n == 1 {
+                test
+            } else {
+                format!("{test} #{n}")
+            };
             if let Some(r) = v["skip"].as_str() {
                 t.skip(r);
                 continue;
             }
-            t.record(&test, &v["state"], &v["observed"], opts);
+            if let Err(m) = crate::record_guard::catch(|| record(&mut t, &label, &v, opts)) {
+                t.error(&format!("comparison panicked ({label}): {m}"));
+                if let Some(dir) = &opts.dump {
+                    let _ = std::fs::create_dir_all(dir);
+                    let _ = std::fs::write(
+                        format!("{}/panic_{}.json", dir, sanitize(&label)),
+                        serde_json::to_string_pretty(&json!({"label": label, "state": v["state"], "observed": v["observed"]}))
+                            .unwrap_or_default(),
+                    );
+                }
+            }
         }
     }
     t
@@ -615,7 +654,11 @@ pub fn run(args: &[String]) {
         let turns = arg(args, "--turns")
             .and_then(|s| s.parse().ok())
             .unwrap_or(12);
-        report(games::run(n, seed, jobs, turns, &opts), "(b) random games");
+        let limit = crate::game_guard::limit_from_args(args);
+        report(
+            games::run(n, seed, jobs, turns, limit, &opts),
+            "(b) random games",
+        );
     }
     if let Some(f) = arg(args, "--state") {
         any = true;
@@ -646,7 +689,7 @@ pub fn run(args: &[String]) {
         std::process::exit(1);
     }
     if !any {
-        eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--dump-all] [--show-known] [--quiet]");
+        eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T] [--game-timeout SECS]] [--state FILE] [--show N] [--dump DIR] [--dump-all] [--show-known] [--quiet]");
         std::process::exit(2);
     }
 }

@@ -149,18 +149,58 @@ game seed and upload them, each replayed with `mtg-tools layers-diff --state FIL
 `properties` and `random-decks` each build `mtg-sim` in release (~8 min), `layers-diff`,
 `combat-diff` and `settle-diff` build `mtg-tools` in release; `fuzz` builds the fuzz
 targets with nightly Rust (~12 min) and uses libFuzzer's
-own random seed.
+own random seed. `layers-diff`, `combat-diff` and `settle-diff` play each game on a thread
+of its own with a wall-clock guard, `--game-timeout 300` (seconds; the default, given
+explicitly; item harness-robustness-1): a game still running then is reported on a
+`HANG: game N ...` line with its seed, where its last decision was and the command that
+replays it (with the options that shaped the game, e.g. `--turns 12`), dumped as
+`hang_seed_N.json` with the disagreements, and counted as an error (the summary's
+`errors:` count of `HANG` lines, exit 1), while the run goes on with the other games. A
+hung game's thread can't be killed: it is left behind, stopped at its next decision if it
+makes one (none of it is counted), and ends with the process. Since a game
+stuck inside one engine call keeps a core busy, a run starts no more games after 3 HANGs
+(a `STOPPED:` line, and the games left are an error, "games not played"), so a bug that
+hangs many games still ends the run with its summary, at most about a quarter of an hour
+later. A game that panics outside the harness's own checks is an error too (a `PANIC:`
+line with its message and the command that replays it), and the run goes on. With the
+first night's seed at the nightly sizes the slowest game took 8.3 s (`layers-diff`, 1,000
+games in 271 s, 193,683 states agreeing), 2.2 s (`settle-diff`, 300 games and the stress
+boards in 139 s, 2,257 loops agreeing) and 0.4 s (`combat-diff`, 1,000 games and the
+scenarios in 60 s, 15,574 records agreeing; 15,651 game records in 58 s in the review's
+run, after nversion-combat-3's export), far under the guard; a hang now costs the
+job 5 minutes, with the summary and the artifacts kept, instead of the job's 60-minute
+timeout with neither.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
-| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
-| `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff` | 60 min | ~12 min: build ~8, run 1.5 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing) |
-| `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
-| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 15, 20, 25 and 40 minutes (game_fast reaches the most coverage a minute, item coverage-fuzz-2), two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input (not on slow-unit reports), uploaded as `fuzz-artifacts` | 180 min | ~112 min: build ~12, run 100 |
+| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error, a panic or a HANG (a game past `--game-timeout`), and prints how to reproduce it; the disagreeing states (and `hang_seed_N.json` files) are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
+| `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference, or a HANG), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary or a HANG line names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff` | 60 min | ~12 min: build ~8, run 1.5 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing) |
+| `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --game-timeout 300 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison, or a HANG), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary or a HANG line names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
+| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 15, 20, 25 and 40 minutes (game_fast reaches the most coverage a minute, item coverage-fuzz-2), two processes, from the committed seeds and the corpus each target had at the end of the last night (below; `crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input (not on slow-unit reports), uploaded as `fuzz-artifacts` | 180 min | ~112 min: build ~12, run 100, cache a few seconds |
 
-Per month: ~201 minutes a night (the fuzz job ~112 of them), ~6,000. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
+Per month: ~201 minutes a night (the fuzz job ~112 of them), ~6,000.
+
+The fuzz corpus is cached between nights (item harness-robustness-1), so the campaigns go
+on where the last night stopped: `actions/cache/restore` before the fuzzing and
+`actions/cache/save` after it, one cache entry per target and night
+(`fuzz-corpus-<target>-<run id>-<attempt>`; the restore key never matches, and the prefix
+`fuzz-corpus-<target>-` restores that target's newest entry). The save runs after a failing
+night too (a crash's input is in `fuzz/artifacts/`, not the corpus), not when the fuzzing
+didn't run. libFuzzer replays the whole corpus before fuzzing, within the target's
+minutes (`-max_total_time` counts from the start; the README measured a quarter of an hour
+for a few thousand game inputs), so a growing corpus would leave less time for new inputs
+each night: before fuzzing, each target's corpus is cut to its newest inputs (by file time,
+which the cache keeps), at most `oracle` 10,000, `protocol` 2,000, `game` 2,500 and
+`game_fast` 8,000, chosen so the replay takes about a third of the target's minutes at
+most (estimates from the README's rates; the step prints each corpus's size before and its
+disk use after, so the first nights' logs can check them). The committed seeds are always
+read too. Caches count against the repository's 10 GB (least recently used evicted); a
+corpus is tens of MB. Untested on GitHub (scheduled workflows run only from the default
+branch); the step was stub-tested locally (pruning 3,000 inputs to 2,500, every
+target run after a failing one, the failure kept; the pruning is NUL-delimited, checked with
+names holding spaces, quotes and newlines).
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -207,7 +247,16 @@ engine does: each process appends to a file of its own (`settle-<pid>.jsonl`,
 recording (a state at every step, at most 1,000 iterations) and writes it as the loop ends:
 the largest record of the measured run, a test's endless loop ending in a draw
 (`r_p184_dragons::scalelord_reckoners_targeting_each_other_loop_into_a_draw`), is 143 MB
-of JSON, about 1 GB in memory while it is recorded. Then:
+of JSON, about 1 GB in memory while it is recorded. Each recorder serializes a record whole
+and writes it in one call (`crates/mtg-engine/src/record_file.rs`), so a test binary that
+crashes leaves no truncated line (the text is in memory as it is written, 143 MB for that
+record, while its steps are no longer copied into it); a settle unwound by a panic that a
+test catches closes its record. In the three `--snapshots` comparisons below a record whose comparison panics
+is an error of the run (the step fails), dumped as `panic_<label>.json` with the others,
+and the remaining records are still compared; `mtg-replace-compare logs` likewise counts a
+group whose comparison panics ("comparisons that panicked") and exits 1 after its summary.
+`layers-diff` labels a test's boards by the test's name, the second and later ones
+`<test> #2`, `#3`, ... (one dump file each). Then:
 
 1. `scripts/replace_compare.sh` with `REPLACE_COMPARE_TESTS_LOG` naming that log (the
    script then compares it instead of running `cargo test -p mtg-engine` itself; run by
@@ -305,7 +354,9 @@ records (22,736) agree, and the 35,748 tests pass (the measurements above).
 Every action is pinned to a commit, with its version in a comment (each checked against
 the tag with `git ls-remote`; Swatinem/rust-cache's tag is annotated, so the pin is the
 commit it points to): `actions/checkout` v7.0.1, `actions/upload-artifact` v7.0.2,
-`actions/download-artifact` v8.0.2, `Swatinem/rust-cache` v2.9.3. The Rust toolchain is
+`actions/download-artifact` v8.0.2, `Swatinem/rust-cache` v2.9.3, `actions/cache` v6.1.0
+(its `restore` and `save` actions, the nightly fuzz corpus; a lightweight tag, so the pin is
+the tag's own object, `55cc8345863c7cc4c66a329aec7e433d2d1c52a9`, the same commit as `v6`). The Rust toolchain is
 the runner's `rustup` with `stable` (the project has no `rust-toolchain` file).
 Validated with `actionlint` 1.7.12 (with ShellCheck 0.11.0 for the `run` scripts, and
 ShellCheck on `scripts/replace_compare.sh`); every command was run locally (the long ones
@@ -483,8 +534,9 @@ jobs:
     # docs/agents/reports/nversion-layers-2.md: the engine's characteristics (CR 613) compared
     # with the clean-room reference crates/mtg-layers-ref on the stress boards and at every
     # priority pass of random layer-heavy games, deterministic per seed. Exits 1 on a
-    # disagreement no registered reading or named harness limit explains, a reference error
-    # or a panic; the disagreeing states are uploaded as `layers-diff`.
+    # disagreement no registered reading or named harness limit explains, a reference error,
+    # a panic or a hang (a game still running after --game-timeout seconds: reported with its
+    # seed, and the run goes on); the disagreeing states are uploaded as `layers-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -500,9 +552,12 @@ jobs:
         env:
           GAMES: ${{ inputs.layers_games || 1000 }}
           SEED: ${{ github.run_number }}
-        run: >-
-          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
-          --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/layers-diff
+        run: |
+          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/layers-diff || {
+            echo "::error::layers-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- layers-diff --games 1 --seed N for a game named in the summary or on a HANG line, or --stress; or --state FILE for a state of the layers-diff artifact."
+            exit 1
+          }
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -516,8 +571,8 @@ jobs:
     # with real cards, and at every declaration of attackers and blockers and every combat
     # damage step of random combat-heavy games, deterministic per seed. Exits 1 on a
     # disagreement no registered reading or named harness limit explains, or an error (a
-    # panic of the engine, the export or the reference); the disagreeing records are uploaded
-    # as `combat-diff`.
+    # panic of the engine, the export or the reference, or a game still running after
+    # --game-timeout seconds, a HANG); the disagreeing records are uploaded as `combat-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -536,8 +591,8 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           cargo run --release -p mtg-tools -- combat-diff --scenarios --games "$GAMES" \
-            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/combat-diff || {
-            echo "::error::combat-diff disagreed with the reference. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I), or --scenarios; or --state FILE for a record of the combat-diff artifact."
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/combat-diff || {
+            echo "::error::combat-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I) or on a HANG line, or --scenarios; or --state FILE for a record of the combat-diff artifact."
             exit 1
           }
       - if: failure()
@@ -555,8 +610,9 @@ jobs:
     # Two-Headed Giant, Commander, Archenemy and Planechase, rotating with the seed),
     # deterministic per seed.
     # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
-    # error (a reference error, or a panic of the engine or the comparison); the disagreeing
-    # records are uploaded as `settle-diff`.
+    # error (a reference error, a panic of the engine or the comparison, or a game still
+    # running after --game-timeout seconds, a HANG); the disagreeing records are uploaded as
+    # `settle-diff`.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -575,8 +631,8 @@ jobs:
           SEED: ${{ github.run_number }}
         run: |
           cargo run --release -p mtg-tools -- settle-diff --stress --games "$GAMES" \
-            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/settle-diff || {
-            echo "::error::settle-diff disagreed with the reference, or an error. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I), or --stress; or --record FILE for a record of the settle-diff artifact."
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/settle-diff || {
+            echo "::error::settle-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I) or on a HANG line, or --stress; or --record FILE for a record of the settle-diff artifact."
             exit 1
           }
       - if: failure()
@@ -589,10 +645,10 @@ jobs:
   fuzz:
     name: coverage-guided fuzzing
     # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target from its
-    # committed seeds (game_fast reads game's): oracle 15 minutes, protocol 20, game 25,
-    # game_fast 40 (the most coverage a minute), going on after a crash; any crash, timeout
-    # or out-of-memory input fails the job and is kept as an artifact (slow-unit reports,
-    # inputs over 10 s, don't).
+    # committed seeds (game_fast reads game's) and the corpus it had at the end of the last
+    # night (cached): oracle 15 minutes, protocol 20, game 25, game_fast 40 (the most
+    # coverage a minute), going on after a crash; any crash, timeout or out-of-memory input
+    # fails the job and is kept as an artifact (slow-unit reports, inputs over 10 s, don't).
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -607,26 +663,79 @@ jobs:
       - name: build the fuzz targets
         working-directory: fuzz
         run: cargo +nightly fuzz build --sanitizer none -a
+      # Each target's corpus is kept between nights (a cache entry per target and night; the
+      # newest is restored), so the campaigns go on from where the last night left them.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/oracle
+          key: fuzz-corpus-oracle-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-oracle-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/protocol
+          key: fuzz-corpus-protocol-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-protocol-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game
+          key: fuzz-corpus-game-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-game-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game_fast
+          key: fuzz-corpus-game_fast-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-game_fast-
       - name: fuzz each target
+        id: fuzz
         working-directory: fuzz
         # In fork mode libFuzzer exits with its last job's status, so a crash just before a
         # target's time is up would stop the loop: every target runs, then the step fails
-        # if a run failed or left an input in artifacts/.
+        # if a run failed or left an input in artifacts/. libFuzzer first replays the whole
+        # corpus, within the target's minutes: a cached corpus is cut to its newest inputs
+        # (target:seconds:inputs) so the replay takes about a third of them at most.
         run: |
           failed=0
-          for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+          for t in oracle:900:10000 protocol:1200:2000 game:1500:2500 game_fast:2400:8000; do
+            keep=${t##*:}
+            t=${t%:*}
             secs=${t#*:}
             t=${t%:*}
-            mkdir -p corpus/$t
+            mkdir -p "corpus/$t"
+            find "corpus/$t" -type f -printf '%T@ %p\0' | sort -z -rn | tail -z -n +"$((keep + 1))" \
+              | cut -z -d' ' -f2- | xargs -0 -r rm -f
+            echo "$t: $(find "corpus/$t" -type f | wc -l) corpus inputs to start from (at most $keep)"
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
+            cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "$seeds" -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
+          du -sh corpus/*
           if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) 2>/dev/null | grep -q .; then
             ls -l artifacts/*; failed=1
           fi
           exit $failed
+      # Saved after a failing night too (a crash's input is in artifacts/, not the corpus);
+      # not when the fuzzing didn't run.
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/oracle
+          key: fuzz-corpus-oracle-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/protocol
+          key: fuzz-corpus-protocol-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game
+          key: fuzz-corpus-game-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/game_fast
+          key: fuzz-corpus-game_fast-${{ github.run_id }}-${{ github.run_attempt }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
