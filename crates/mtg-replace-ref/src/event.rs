@@ -1,0 +1,393 @@
+//! Events: the things replacement and prevention effects watch for (CR 614.1, 615.1).
+//!
+//! Most variants are single game events. A few are *instructions* that expand into
+//! events when they happen (`draw` with a count above 1, `mill`, `sacrifice`, `discard`,
+//! `move_chosen`, `exile_top`, `look_at_top_put_one_in_hand`): the reference first offers
+//! the instruction itself to replacement effects (a draw replacement sees each draw),
+//! then expands it, offering each resulting event in turn.
+
+use crate::effect::ObjFilter;
+use crate::model::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// A damage recipient or counter holder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+    Player(PlayerId),
+    Object(ObjectId),
+}
+
+/// How a zone change comes about. Replacement effects that say "destroyed", "sacrifice"
+/// or "discard" look at this, and it survives a change of destination (a card discarded
+/// into exile by Rest in Peace was still discarded).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    Destroy,
+    Sacrifice,
+    Discard,
+    Mill,
+    /// A state-based action (lethal damage, 0 toughness, legend rule ...).
+    StateBased,
+    /// A spell or permanent spell resolving (to the battlefield or the graveyard).
+    Resolve,
+    PlayLand,
+    /// A cost being paid.
+    Cost,
+    /// A token being created (enters from outside the game).
+    TokenCreation,
+    #[default]
+    Effect,
+}
+
+/// How a permanent would enter the battlefield (CR 614.1c–d, 614.12). Replacement
+/// effects that modify how a permanent enters change these fields.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EnterStatus {
+    /// Who it would enter under the control of (default: the player putting it there,
+    /// else its owner).
+    pub controller: Option<PlayerId>,
+    pub tapped: bool,
+    pub counters: BTreeMap<String, u32>,
+    /// It enters as a copy of this object (CR 707, 616.1c).
+    pub copy_of: Option<ObjectId>,
+    /// Types the copy effect adds ("except it's an artifact in addition ...").
+    pub copy_add_types: Vec<CardType>,
+    pub back_face_up: bool,
+    /// It is a spell resolving (it "was cast").
+    pub cast: bool,
+    pub attacking: bool,
+    /// The characteristics it would have on the battlefield when the caller knows they
+    /// differ from its current ones (CR 614.12: an effect that would apply once it's on
+    /// the battlefield, such as March of the Machines). `None`: its current ones.
+    pub chars: Option<Chars>,
+    /// "As this enters, choose ..." results, label → value.
+    pub choices: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZoneChange {
+    pub object: ObjectId,
+    pub from: Zone,
+    pub to: Zone,
+    #[serde(default)]
+    pub cause: Cause,
+    /// The player putting it there (Land Equilibrium: "would put a land onto the
+    /// battlefield").
+    #[serde(default)]
+    pub by: Option<PlayerId>,
+    /// Only meaningful when `to` is the battlefield.
+    #[serde(default)]
+    pub enter: EnterStatus,
+    /// "It can't be regenerated" (CR 701.19c).
+    #[serde(default)]
+    pub cant_be_regenerated: bool,
+    /// The resolving spell or ability whose instruction this is (for its
+    /// self-replacement effects, CR 614.15).
+    #[serde(default)]
+    pub produced_by: Option<ObjectId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TokenSpec {
+    pub chars: Chars,
+    /// The token is a copy of this object.
+    pub copy_of: Option<ObjectId>,
+    pub tapped: bool,
+    pub attacking: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Event {
+    ZoneChange(ZoneChange),
+    Damage {
+        source: ObjectId,
+        recipient: Target,
+        amount: u32,
+        #[serde(default)]
+        combat: bool,
+        /// False for damage that "can't be prevented" (CR 615.12).
+        #[serde(default = "yes")]
+        preventable: bool,
+        #[serde(default)]
+        produced_by: Option<ObjectId>,
+    },
+    GainLife {
+        player: PlayerId,
+        amount: u32,
+        #[serde(default)]
+        source: Option<ObjectId>,
+    },
+    LoseLife {
+        player: PlayerId,
+        amount: u32,
+        /// The life loss is the result of damage (CR 120.3a).
+        #[serde(default)]
+        from_damage: bool,
+    },
+    PayLife {
+        player: PlayerId,
+        amount: u32,
+    },
+    PutCounters {
+        target: Target,
+        counter: String,
+        amount: u32,
+        /// Put by an effect (a resolving spell or ability, or a replacement or prevention
+        /// effect), not as a cost (CR 614.16).
+        #[serde(default = "yes")]
+        by_effect: bool,
+    },
+    RemoveCounters {
+        target: Target,
+        counter: String,
+        amount: u32,
+    },
+    /// The result of damage dealt to a creature by a source without wither or infect
+    /// (CR 120.3e).
+    MarkDamage {
+        object: ObjectId,
+        amount: u32,
+    },
+    Draw {
+        player: PlayerId,
+        #[serde(default = "one")]
+        count: u32,
+        #[serde(default)]
+        produced_by: Option<ObjectId>,
+    },
+    CreateTokens {
+        controller: PlayerId,
+        count: u32,
+        #[serde(default)]
+        token: TokenSpec,
+        #[serde(default = "yes")]
+        by_effect: bool,
+    },
+    Tap {
+        object: ObjectId,
+    },
+    Untap {
+        object: ObjectId,
+    },
+    RemoveAllDamage {
+        object: ObjectId,
+    },
+    RemoveFromCombat {
+        object: ObjectId,
+    },
+    /// A step is about to begin for the active player (skip effects, CR 614.10).
+    BeginStep {
+        player: PlayerId,
+        step: Step,
+    },
+    BeginTurn {
+        player: PlayerId,
+    },
+    WinGame {
+        player: PlayerId,
+    },
+    LoseGame {
+        player: PlayerId,
+    },
+    // ---- instructions that expand into events ----
+    /// Mill: the top `count` cards go to the graveyard at once (CR 701.17a).
+    Mill {
+        player: PlayerId,
+        count: u32,
+    },
+    ExileTop {
+        player: PlayerId,
+        count: u32,
+    },
+    /// "Look at the top N cards of your library, then put one into your hand and the
+    /// rest into your graveyard."
+    LookAtTopPutOneInHand {
+        player: PlayerId,
+        count: u32,
+    },
+    /// The player sacrifices `count` permanents of their choice matching `filter`
+    /// (`None`: every matching permanent). The filter's "you" is `player`.
+    Sacrifice {
+        player: PlayerId,
+        #[serde(default)]
+        filter: ObjFilter,
+        #[serde(default)]
+        count: Option<u32>,
+    },
+    /// The player discards `count` cards of their choice matching `filter`.
+    Discard {
+        player: PlayerId,
+        #[serde(default)]
+        filter: ObjFilter,
+        #[serde(default = "one")]
+        count: u32,
+    },
+    /// The player chooses `count` objects in `zone` matching `filter` and moves them to
+    /// `to` ("returns a permanent they control to its owner's hand").
+    MoveChosen {
+        player: PlayerId,
+        zone: Zone,
+        #[serde(default)]
+        filter: ObjFilter,
+        #[serde(default = "one")]
+        count: u32,
+        to: Zone,
+    },
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl Event {
+    /// The damage/life/count amount an "that much"/"that many" refers to.
+    pub fn amount(&self) -> u32 {
+        match self {
+            Event::Damage { amount, .. }
+            | Event::GainLife { amount, .. }
+            | Event::LoseLife { amount, .. }
+            | Event::PayLife { amount, .. }
+            | Event::PutCounters { amount, .. }
+            | Event::RemoveCounters { amount, .. }
+            | Event::MarkDamage { amount, .. } => *amount,
+            Event::Draw { count, .. } | Event::CreateTokens { count, .. } => *count,
+            Event::Mill { count, .. } | Event::ExileTop { count, .. } => *count,
+            Event::ZoneChange(z) => z.enter.counters.values().sum(),
+            _ => 0,
+        }
+    }
+
+    pub fn produced_by(&self) -> Option<ObjectId> {
+        match self {
+            Event::ZoneChange(z) => z.produced_by,
+            Event::Damage { produced_by, .. } | Event::Draw { produced_by, .. } => *produced_by,
+            _ => None,
+        }
+    }
+
+    /// True for instruction variants that expand into other events.
+    pub fn is_instruction(&self) -> bool {
+        matches!(
+            self,
+            Event::Mill { .. }
+                | Event::ExileTop { .. }
+                | Event::LookAtTopPutOneInHand { .. }
+                | Event::Sacrifice { .. }
+                | Event::Discard { .. }
+                | Event::MoveChosen { .. }
+        ) || matches!(self, Event::Draw { count, .. } if *count != 1)
+            || matches!(self, Event::CreateTokens { .. })
+    }
+
+    pub fn entering(&self) -> Option<&ZoneChange> {
+        match self {
+            Event::ZoneChange(z) if z.to == Zone::Battlefield && z.from != Zone::Battlefield => {
+                Some(z)
+            }
+            _ => None,
+        }
+    }
+}
+
+// ---- convenience constructors (used by tests and callers) ----
+
+impl ZoneChange {
+    pub fn new(object: ObjectId, from: Zone, to: Zone, cause: Cause) -> Self {
+        ZoneChange {
+            object,
+            from,
+            to,
+            cause,
+            by: None,
+            enter: EnterStatus::default(),
+            cant_be_regenerated: false,
+            produced_by: None,
+        }
+    }
+}
+
+impl Event {
+    pub fn zone_change(object: ObjectId, from: Zone, to: Zone, cause: Cause) -> Event {
+        Event::ZoneChange(ZoneChange::new(object, from, to, cause))
+    }
+    pub fn destroy(object: ObjectId) -> Event {
+        Self::zone_change(object, Zone::Battlefield, Zone::Graveyard, Cause::Destroy)
+    }
+    pub fn dies_sba(object: ObjectId) -> Event {
+        Self::zone_change(
+            object,
+            Zone::Battlefield,
+            Zone::Graveyard,
+            Cause::StateBased,
+        )
+    }
+    pub fn sacrifice(object: ObjectId) -> Event {
+        Self::zone_change(object, Zone::Battlefield, Zone::Graveyard, Cause::Sacrifice)
+    }
+    pub fn discard(object: ObjectId) -> Event {
+        Self::zone_change(object, Zone::Hand, Zone::Graveyard, Cause::Discard)
+    }
+    /// A permanent entering from `from`, put there by `by`.
+    pub fn enter(object: ObjectId, from: Zone, by: PlayerId) -> Event {
+        let mut z = ZoneChange::new(object, from, Zone::Battlefield, Cause::Effect);
+        z.by = Some(by);
+        Event::ZoneChange(z)
+    }
+    /// A permanent spell resolving.
+    pub fn resolve_permanent(object: ObjectId, by: PlayerId) -> Event {
+        let mut z = ZoneChange::new(object, Zone::Stack, Zone::Battlefield, Cause::Resolve);
+        z.by = Some(by);
+        z.enter.cast = true;
+        Event::ZoneChange(z)
+    }
+    pub fn play_land(object: ObjectId, by: PlayerId) -> Event {
+        let mut z = ZoneChange::new(object, Zone::Hand, Zone::Battlefield, Cause::PlayLand);
+        z.by = Some(by);
+        Event::ZoneChange(z)
+    }
+    pub fn damage(source: ObjectId, recipient: Target, amount: u32) -> Event {
+        Event::Damage {
+            source,
+            recipient,
+            amount,
+            combat: false,
+            preventable: true,
+            produced_by: None,
+        }
+    }
+    pub fn combat_damage(source: ObjectId, recipient: Target, amount: u32) -> Event {
+        Event::Damage {
+            source,
+            recipient,
+            amount,
+            combat: true,
+            preventable: true,
+            produced_by: None,
+        }
+    }
+    pub fn draw(player: PlayerId, count: u32) -> Event {
+        Event::Draw {
+            player,
+            count,
+            produced_by: None,
+        }
+    }
+    pub fn put_counters(target: Target, counter: &str, amount: u32) -> Event {
+        Event::PutCounters {
+            target,
+            counter: counter.into(),
+            amount,
+            by_effect: true,
+        }
+    }
+}

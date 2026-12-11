@@ -1,0 +1,781 @@
+//! Replacement and prevention effects, "can't" restrictions, and the small filter
+//! language describing which events they apply to.
+
+use crate::event::{Cause, Target, TokenSpec};
+use crate::model::*;
+use serde::{Deserialize, Serialize};
+
+/// A player relative to an effect's controller ("you", "an opponent").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerRel {
+    You,
+    Opponent,
+    #[default]
+    Any,
+    Is(PlayerId),
+}
+
+/// Which objects an effect looks at. Every set field must match; list fields match when
+/// the object has any of the listed values (empty: no constraint).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObjFilter {
+    pub types: Vec<CardType>,
+    pub not_types: Vec<CardType>,
+    pub colors: Vec<Color>,
+    pub subtypes: Vec<String>,
+    pub name: Option<String>,
+    pub token: Option<bool>,
+    pub controller: Option<PlayerRel>,
+    pub owner: Option<PlayerRel>,
+    pub is: Option<ObjectId>,
+    /// Not any of these objects.
+    pub not_is: Vec<ObjectId>,
+    /// "this permanent": the object whose ability creates the effect (for a copy, the
+    /// object that has the copied ability).
+    pub this: bool,
+    /// "another": not this object.
+    pub other: bool,
+    /// It was cast (an entering permanent that is a resolving spell).
+    pub cast: Option<bool>,
+    pub tapped: Option<bool>,
+    pub zone: Option<Zone>,
+}
+
+/// A damage recipient or counter holder: a player matching `player`, or an object
+/// matching `object`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecipientFilter {
+    pub player: Option<PlayerRel>,
+    pub object: Option<ObjFilter>,
+}
+
+/// The events an effect applies to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Pattern {
+    /// A zone change. Empty lists match anything. "Enters" is `to: [battlefield]`,
+    /// "dies" is `from: [battlefield], to: [graveyard]`, "would be destroyed" is
+    /// `causes: [destroy]`. When the object is entering the battlefield, `object` is
+    /// checked against the characteristics it would have there (CR 614.12); otherwise
+    /// against its characteristics in the zone it is leaving.
+    ZoneChange {
+        #[serde(default)]
+        object: ObjFilter,
+        #[serde(default)]
+        from: Vec<Zone>,
+        #[serde(default)]
+        to: Vec<Zone>,
+        #[serde(default)]
+        causes: Vec<Cause>,
+        /// The player putting it there.
+        #[serde(default)]
+        by: Option<PlayerRel>,
+    },
+    Damage {
+        #[serde(default)]
+        source: ObjFilter,
+        #[serde(default)]
+        recipient: RecipientFilter,
+        #[serde(default)]
+        combat: Option<bool>,
+    },
+    GainLife {
+        #[serde(default)]
+        player: PlayerRel,
+    },
+    LoseLife {
+        #[serde(default)]
+        player: PlayerRel,
+        #[serde(default)]
+        from_damage: Option<bool>,
+    },
+    PayLife {
+        #[serde(default)]
+        player: PlayerRel,
+    },
+    /// Counters being put on a player or object, including counters a permanent would
+    /// enter with (CR 122.6).
+    PutCounters {
+        #[serde(default)]
+        on: RecipientFilter,
+        #[serde(default)]
+        counter: Option<String>,
+        /// "If an effect would put ..." (CR 614.16): not counters put as a cost.
+        #[serde(default)]
+        effect_only: bool,
+    },
+    /// One card draw (multiple draws are offered one at a time, CR 121.2).
+    Draw {
+        #[serde(default)]
+        player: PlayerRel,
+        /// "... except the first one they draw in each of their draw steps".
+        #[serde(default)]
+        except_first_in_own_draw_step: bool,
+    },
+    CreateTokens {
+        #[serde(default)]
+        controller: PlayerRel,
+    },
+    Tap {
+        #[serde(default)]
+        object: ObjFilter,
+    },
+    Untap {
+        #[serde(default)]
+        object: ObjFilter,
+    },
+    BeginStep {
+        #[serde(default)]
+        player: PlayerRel,
+        step: Step,
+    },
+    BeginTurn {
+        #[serde(default)]
+        player: PlayerRel,
+    },
+    WinGame {
+        #[serde(default)]
+        player: PlayerRel,
+    },
+    LoseGame {
+        #[serde(default)]
+        player: PlayerRel,
+    },
+    AnyOf {
+        patterns: Vec<Pattern>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Condition {
+    /// The effect's controller controls at least `at_least` permanents matching.
+    YouControl {
+        #[serde(default)]
+        filter: ObjFilter,
+        at_least: u32,
+    },
+    /// The effect's controller's library has no cards in it.
+    YourLibraryEmpty,
+    /// The effect's controller's library has at least as many cards as the event's
+    /// amount (Ashiok). Cards that are entering the battlefield don't count (CR 614.13c).
+    YourLibraryAtLeastEventAmount,
+    /// The player putting the object somewhere controls at least as many permanents
+    /// matching `filter` as the effect's controller (Land Equilibrium).
+    MoverControlsAtLeastAsManyAsYou {
+        #[serde(default)]
+        filter: ObjFilter,
+    },
+    Not {
+        condition: Box<Condition>,
+    },
+    All {
+        conditions: Vec<Condition>,
+    },
+}
+
+/// A player in an instruction an effect produces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerExpr {
+    /// The effect's controller.
+    You,
+    /// The player the replaced event affects (CR 616.1: the player who chooses).
+    EventPlayer,
+    /// The player bound by an enclosing `for_each`.
+    Each,
+    Is(PlayerId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjExpr {
+    /// The object the replaced event moves or affects.
+    EventObject,
+    /// The effect's source.
+    Source,
+    Is(ObjectId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AmountExpr {
+    Fixed(u32),
+    /// "that much" / "that many": the replaced event's amount.
+    EventAmount,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipientExpr {
+    /// "any target", chosen by the effect's controller as the effect applies.
+    ChooseAny,
+    /// The replaced event's damage recipient or counter holder.
+    EventRecipient,
+    Player(PlayerExpr),
+    Object(ObjExpr),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayersExpr {
+    Each,
+    EachOpponent,
+}
+
+/// An instruction an effect produces, resolved against the replaced event when the
+/// effect applies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Template {
+    /// Move the replaced event's object ("exile that card").
+    MoveEventObject {
+        to: Zone,
+    },
+    CreateTokens {
+        controller: PlayerExpr,
+        count: AmountExpr,
+        #[serde(default)]
+        token: TokenSpec,
+    },
+    Draw {
+        player: PlayerExpr,
+        count: AmountExpr,
+    },
+    GainLife {
+        player: PlayerExpr,
+        amount: AmountExpr,
+    },
+    LoseLife {
+        player: PlayerExpr,
+        amount: AmountExpr,
+    },
+    PayLife {
+        player: PlayerExpr,
+        amount: AmountExpr,
+    },
+    Damage {
+        source: ObjExpr,
+        to: RecipientExpr,
+        amount: AmountExpr,
+    },
+    PutCounters {
+        on: RecipientExpr,
+        counter: String,
+        amount: AmountExpr,
+    },
+    Sacrifice {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+        /// `None`: every matching permanent.
+        #[serde(default)]
+        count: Option<u32>,
+    },
+    Discard {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+        count: u32,
+    },
+    MoveChosen {
+        player: PlayerExpr,
+        zone: Zone,
+        #[serde(default)]
+        filter: ObjFilter,
+        count: u32,
+        to: Zone,
+    },
+    ExileTop {
+        player: PlayerExpr,
+        count: AmountExpr,
+    },
+    LookAtTopPutOneInHand {
+        player: PlayerExpr,
+        count: u32,
+    },
+    WinGame {
+        player: PlayerExpr,
+    },
+    /// The same instruction for each player (bound as `each`), at once.
+    ForEach {
+        players: PlayersExpr,
+        template: Box<Template>,
+    },
+}
+
+/// The choices an "as this enters, choose ..." effect offers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChoiceSet {
+    Color,
+    Player,
+    Opponent,
+    Labels(Vec<String>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreventAmount {
+    /// Prevent all of that damage.
+    All,
+    /// Prevent N of that damage, in each event it applies to (CR 615.10).
+    Up(u32),
+    /// Prevent half that damage, rounded up.
+    HalfRoundedUp,
+    /// Use the effect's `shield` (prevent the next N damage, CR 615.7).
+    Shield,
+}
+
+/// What an effect does to an event it applies to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Action {
+    /// "... [put it into zone] instead": the same event with another destination.
+    ChangeDestination {
+        to: Zone,
+    },
+    /// "Instead [do these]": the event is replaced by these instructions, in order.
+    ReplaceWith {
+        events: Vec<Template>,
+    },
+    /// "Instead [do these], then [the event]" (Sheltered Valley).
+    Before {
+        events: Vec<Template>,
+    },
+    /// "Instead [the event], then [do these]" (Land Equilibrium).
+    After {
+        events: Vec<Template>,
+    },
+    /// "[Do cost] instead. If you do, [the event]. If you don't, put it into
+    /// [otherwise_to]." (Mox Diamond, Lotus Vale, Heart of Yavimaya.)
+    IfYouDo {
+        #[serde(default)]
+        optional: bool,
+        cost: Vec<Template>,
+        otherwise_to: Zone,
+    },
+    EnterTapped {
+        tapped: bool,
+    },
+    EnterWithCounters {
+        counter: String,
+        amount: u32,
+    },
+    /// "... enters under your control instead" (CR 616.1b).
+    EnterUnderYourControl,
+    /// "... enters as a copy of ..." (CR 616.1c). Candidates: objects on the battlefield
+    /// matching `of`, not entering at the same time.
+    EnterAsCopy {
+        #[serde(default)]
+        of: ObjFilter,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        add_types: Vec<CardType>,
+    },
+    /// "... enters transformed" (CR 616.1d).
+    EnterBackFaceUp,
+    /// "As this enters, choose a ..." (CR 614.12a: chosen before it enters).
+    EnterChoose {
+        label: String,
+        options: ChoiceSet,
+    },
+    /// "As this enters, [sacrifice/exile] any number of ..." (devour, Sutured Ghoul,
+    /// CR 614.13). Candidates are objects in `from` matching `filter` (its "you" is the
+    /// entering permanent's controller), never objects entering at the same time, nor
+    /// objects already chosen for another such effect.
+    EnterMoveChosen {
+        #[serde(default)]
+        filter: ObjFilter,
+        from: Zone,
+        to: Zone,
+        cause: Cause,
+        #[serde(default)]
+        min: u32,
+        #[serde(default)]
+        max: Option<u32>,
+        /// "It enters with N [counter] counters for each one."
+        #[serde(default)]
+        counters_each: Option<(String, u32)>,
+    },
+    /// "As this enters, you may [cost]. If you don't, it enters tapped." (Breeding Pool)
+    EnterOptionalCost {
+        cost: Vec<Template>,
+    },
+    MultiplyDamage {
+        factor: u32,
+    },
+    AddDamage {
+        amount: u32,
+    },
+    Prevent {
+        amount: PreventAmount,
+        /// Additional effect, after the prevention (CR 615.5). `event_amount` in these
+        /// is the amount prevented.
+        #[serde(default)]
+        then: Vec<Template>,
+    },
+    /// Redirect the damage to another recipient (CR 614.9).
+    Redirect {
+        to: Target,
+    },
+    /// "Damage that would reduce your life total to less than N reduces it to N
+    /// instead" (applies to the life loss that is damage's result, CR 120.4c).
+    LifeFloor {
+        floor: i64,
+    },
+    /// Counters or tokens: `count * multiply + add` (never below 0).
+    ModifyCount {
+        multiply: u32,
+        add: i64,
+    },
+    /// CR 614.8, 701.19.
+    Regenerate,
+    /// CR 614.10.
+    Skip,
+    /// "Skip X, then do Y" (CR 614.10b): Y happens as the first thing in the next
+    /// occurrence that isn't skipped; the reference reports it as scheduled.
+    SkipThen {
+        then: Vec<Template>,
+    },
+}
+
+/// Where an effect comes from, which decides when it exists.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Origin {
+    /// A static ability of `source`; it exists while the source is in one of `zones`
+    /// (default: the battlefield) before the event. `self_only`: it affects only its
+    /// own object, so it also applies as that object enters the battlefield (CR 614.12),
+    /// and it belongs to whatever has that object's abilities (a copy of it).
+    Static {
+        #[serde(default)]
+        self_only: bool,
+        #[serde(default = "battlefield")]
+        zones: Vec<Zone>,
+    },
+    /// Created by a resolved spell or ability (a shield, "this turn" effect); exists
+    /// regardless of its source.
+    Resolved,
+    /// A self-replacement effect of the resolving spell or ability `spell`
+    /// (CR 614.15): applies only to events that spell produces, and first (616.1a).
+    SelfReplacement { spell: ObjectId },
+}
+
+fn battlefield() -> Vec<Zone> {
+    vec![Zone::Battlefield]
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Effect {
+    pub id: EffectId,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub source: Option<ObjectId>,
+    pub controller: PlayerId,
+    #[serde(default)]
+    pub timestamp: u64,
+    pub origin: Origin,
+    pub pattern: Pattern,
+    #[serde(default)]
+    pub condition: Option<Condition>,
+    pub action: Action,
+    /// How many more times it can apply (`None`: unlimited). "The next time ..." is
+    /// `Some(1)`; it is used up when it applies (to all events of one simultaneous
+    /// batch it applies to, CR 615.8).
+    #[serde(default)]
+    pub uses: Option<u32>,
+    /// Remaining damage a "prevent the next N damage" shield prevents (CR 615.7).
+    #[serde(default)]
+    pub shield: Option<u32>,
+}
+
+/// A "can't" effect (CR 614.17): events matching its pattern can't happen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Restriction {
+    pub id: EffectId,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub source: Option<ObjectId>,
+    pub controller: PlayerId,
+    pub origin: Origin,
+    pub pattern: Pattern,
+}
+
+/// The tier of CR 616.1a–e an effect belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tier {
+    /// 616.1a
+    SelfReplacement,
+    /// 616.1b
+    ControlOnEnter,
+    /// 616.1c
+    CopyOnEnter,
+    /// 616.1d
+    BackFaceOnEnter,
+    /// 616.1e
+    Other,
+}
+
+impl Tier {
+    pub fn rule(self) -> &'static str {
+        match self {
+            Tier::SelfReplacement => "616.1a",
+            Tier::ControlOnEnter => "616.1b",
+            Tier::CopyOnEnter => "616.1c",
+            Tier::BackFaceOnEnter => "616.1d",
+            Tier::Other => "616.1e",
+        }
+    }
+}
+
+impl Effect {
+    pub fn tier(&self) -> Tier {
+        if matches!(self.origin, Origin::SelfReplacement { .. }) {
+            return Tier::SelfReplacement;
+        }
+        match self.action {
+            Action::EnterUnderYourControl => Tier::ControlOnEnter,
+            Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+            Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
+            _ => Tier::Other,
+        }
+    }
+
+    pub fn is_prevention(&self) -> bool {
+        matches!(self.action, Action::Prevent { .. })
+    }
+
+    // ---- builders ----
+
+    /// A static ability of `source` on the battlefield.
+    pub fn static_ability(
+        id: EffectId,
+        source: ObjectId,
+        controller: PlayerId,
+        pattern: Pattern,
+        action: Action,
+    ) -> Effect {
+        Effect {
+            id,
+            name: String::new(),
+            source: Some(source),
+            controller,
+            timestamp: id as u64,
+            origin: Origin::Static {
+                self_only: false,
+                zones: battlefield(),
+            },
+            pattern,
+            condition: None,
+            action,
+            uses: None,
+            shield: None,
+        }
+    }
+    /// A static ability of `source` that affects only `source` ("this permanent").
+    pub fn self_ability(
+        id: EffectId,
+        source: ObjectId,
+        controller: PlayerId,
+        pattern: Pattern,
+        action: Action,
+    ) -> Effect {
+        let mut e = Self::static_ability(id, source, controller, pattern, action);
+        e.origin = Origin::Static {
+            self_only: true,
+            zones: battlefield(),
+        };
+        e
+    }
+    /// An effect created by a resolved spell or ability.
+    pub fn resolved(
+        id: EffectId,
+        source: Option<ObjectId>,
+        controller: PlayerId,
+        pattern: Pattern,
+        action: Action,
+    ) -> Effect {
+        let mut e = Self::static_ability(id, 0, controller, pattern, action);
+        e.source = source;
+        e.origin = Origin::Resolved;
+        e
+    }
+    pub fn named(mut self, name: &str) -> Self {
+        self.name = name.into();
+        self
+    }
+    pub fn once(mut self) -> Self {
+        self.uses = Some(1);
+        self
+    }
+    pub fn with_shield(mut self, n: u32) -> Self {
+        self.shield = Some(n);
+        self
+    }
+    pub fn when(mut self, c: Condition) -> Self {
+        self.condition = Some(c);
+        self
+    }
+    pub fn at(mut self, timestamp: u64) -> Self {
+        self.timestamp = timestamp;
+        self
+    }
+}
+
+// ---- filter builders ----
+
+impl ObjFilter {
+    pub fn any() -> Self {
+        Self::default()
+    }
+    pub fn this() -> Self {
+        ObjFilter {
+            this: true,
+            ..Default::default()
+        }
+    }
+    pub fn is(id: ObjectId) -> Self {
+        ObjFilter {
+            is: Some(id),
+            ..Default::default()
+        }
+    }
+    pub fn typed(t: CardType) -> Self {
+        ObjFilter {
+            types: vec![t],
+            ..Default::default()
+        }
+    }
+    pub fn types(mut self, t: &[CardType]) -> Self {
+        self.types = t.to_vec();
+        self
+    }
+    pub fn controlled_by(mut self, p: PlayerRel) -> Self {
+        self.controller = Some(p);
+        self
+    }
+    pub fn owned_by(mut self, p: PlayerRel) -> Self {
+        self.owner = Some(p);
+        self
+    }
+    pub fn token(mut self, t: bool) -> Self {
+        self.token = Some(t);
+        self
+    }
+    pub fn color(mut self, c: Color) -> Self {
+        self.colors.push(c);
+        self
+    }
+    pub fn subtype(mut self, s: &str) -> Self {
+        self.subtypes.push(s.into());
+        self
+    }
+    pub fn named(mut self, n: &str) -> Self {
+        self.name = Some(n.into());
+        self
+    }
+    pub fn cast(mut self, c: bool) -> Self {
+        self.cast = Some(c);
+        self
+    }
+    pub fn tapped(mut self, t: bool) -> Self {
+        self.tapped = Some(t);
+        self
+    }
+    pub fn other(mut self) -> Self {
+        self.other = true;
+        self
+    }
+}
+
+impl RecipientFilter {
+    pub fn player(p: PlayerRel) -> Self {
+        RecipientFilter {
+            player: Some(p),
+            object: None,
+        }
+    }
+    pub fn object(f: ObjFilter) -> Self {
+        RecipientFilter {
+            player: None,
+            object: Some(f),
+        }
+    }
+    pub fn either(p: PlayerRel, f: ObjFilter) -> Self {
+        RecipientFilter {
+            player: Some(p),
+            object: Some(f),
+        }
+    }
+    pub fn any() -> Self {
+        RecipientFilter {
+            player: Some(PlayerRel::Any),
+            object: Some(ObjFilter::any()),
+        }
+    }
+}
+
+impl Pattern {
+    pub fn enters(object: ObjFilter) -> Pattern {
+        Pattern::ZoneChange {
+            object,
+            from: vec![],
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+        }
+    }
+    pub fn dies(object: ObjFilter) -> Pattern {
+        Pattern::ZoneChange {
+            object,
+            from: vec![Zone::Battlefield],
+            to: vec![Zone::Graveyard],
+            causes: vec![],
+            by: None,
+        }
+    }
+    pub fn to_graveyard(object: ObjFilter) -> Pattern {
+        Pattern::ZoneChange {
+            object,
+            from: vec![],
+            to: vec![Zone::Graveyard],
+            causes: vec![],
+            by: None,
+        }
+    }
+    pub fn destroyed(object: ObjFilter) -> Pattern {
+        Pattern::ZoneChange {
+            object,
+            from: vec![Zone::Battlefield],
+            to: vec![],
+            causes: vec![Cause::Destroy],
+            by: None,
+        }
+    }
+    pub fn damage(source: ObjFilter, recipient: RecipientFilter) -> Pattern {
+        Pattern::Damage {
+            source,
+            recipient,
+            combat: None,
+        }
+    }
+    pub fn counters(on: RecipientFilter, counter: Option<&str>) -> Pattern {
+        Pattern::PutCounters {
+            on,
+            counter: counter.map(Into::into),
+            effect_only: false,
+        }
+    }
+}
+
+pub fn target_player(p: PlayerId) -> Target {
+    Target::Player(p)
+}
