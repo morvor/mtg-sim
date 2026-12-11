@@ -320,6 +320,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-combat-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-data"
 version = "0.1.0"
 dependencies = [
@@ -347,6 +356,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-fuzz"
+version = "0.1.0"
+dependencies = [
+ "mtg-api",
+ "mtg-data",
+ "mtg-engine",
+ "mtg-sim",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-layers-ref"
 version = "0.1.0"
 dependencies = [
@@ -357,6 +377,15 @@ dependencies = [
 
 [[package]]
 name = "mtg-replace-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mtg-settle-ref"
 version = "0.1.0"
 dependencies = [
  "mtg-data",
@@ -381,6 +410,9 @@ version = "0.1.0"
 dependencies = [
  "mtg-data",
  "mtg-engine",
+ "mtg-layers-ref",
+ "rand",
+ "rand_chacha",
  "regex",
  "serde",
  "serde_json",

@@ -1,0 +1,110 @@
+# mtg-fuzz: coverage-guided fuzzing
+
+Three harnesses (this crate, stable Rust) and a cargo-fuzz project over them (`fuzz/` at
+the repository root, nightly + libFuzzer). Each harness takes the fuzzer's bytes and panics
+on a failure.
+
+| Target | What the bytes are | What's checked |
+|---|---|---|
+| `game` (`src/game.rs`) | header (players: 2, or 3 for one header in eight; the property), seed, each deck (colors, 3–7 verified cards × 3, 12 basics), then every decision's answer: the agent of deck `i` reads every `n`th byte; out of bytes, it answers with the engine's defaults | No panic. Malformed answers (out of range, wrong kind, not an option, duplicates, `Answer::Default`) at 5% and illegal priority actions at 5%, which the engine must replace with its defaults. The simulator's rules checks (`mtg_sim::checks`) before every 4th priority decision and at every event. Then the property the header picks (`docs/PROPERTIES.md`): rollback identity (in the same game), or, in a shorter game of the same input, determinism, snapshot equivalence or seat symmetry |
+| `protocol` (`src/protocol.rs`) | header (seed), two decks, then one answer per line: raw text (a line starting with `{`, or with byte 0) or an answer shaped for the request at hand (well-formed JSON with near-miss values, sometimes several fields or the wrong `id`); a line starting with byte 1 is first offered to the wrong seat | No panic, the session's game thread included (`Session::failure`). Every request serializes to one JSON line and back, options are numbered 0, 1, …, priority offers pass first and conceding last. Every answer `docs/AGENT_PROTOCOL.md` says must be rejected (unparseable, not exactly one answer field, wrong `id`, index out of range) gets the same request again with `error` and `attempt + 1` until the retries run out; a re-ask always has an `error`; a new decision never does. The wrong seat's answer and answers after the game are refused |
+| `oracle` (`src/oracle.rs`) | header (layout, whether the name and type line are read or picked from a list), name, type line, mana cost, P/T lines, then the Oracle text (`\n//\n` separates faces) | `CardDef::from_scryfall` (the compiler, as every real card goes through it), each face's characteristics and the round-trip renderer: no panic; the fuzzer's `-timeout` catches a hang. Inputs over 4096 bytes are skipped |
+
+The game target reuses the property checks' agent (`mtg_engine::properties::PropertyAgent`,
+which chooses by seat-independent keys): `GameSetup::choice_bytes` makes its choices come
+from the bytes (`properties::choices::ByteChoices`) and `GameSetup::invalid_rate` makes it
+give malformed answers (`properties::choices::malformed`).
+
+## Seeds and the regression replay
+
+`seeds/<target>/` holds the committed corpus seeds: a few starting inputs and the
+minimized repro of every crash found and fixed (named `crash-<what>`). `cargo test -p
+mtg-fuzz` (part of `cargo test --workspace`, stable) replays them all (`tests/corpus.rs`,
+a few seconds). `known-failures/<target>/` would hold repros of crashes not fixed yet; they
+aren't replayed.
+
+The `game` and `protocol` inputs pick their decks by index among the verified cards
+(`docs/verified-cards.tsv`), so when the tiers change the same bytes play other cards: a
+`crash-*` seed reproduces its crash only with the tiers it was found with (the engine test
+named with its fix is what pins the bug), and a seed can start failing on a bug of a newly
+verified card, to be fixed like any crash the fuzzer finds.
+
+Replay inputs on stable, with timings:
+
+```sh
+cargo run --release -p mtg-fuzz --example replay -- game crates/mtg-fuzz/seeds/game
+cargo run --release -p mtg-fuzz --example replay -- protocol fuzz/artifacts/protocol/crash-...
+```
+
+## Running the fuzzers
+
+Needs a nightly toolchain and `cargo install cargo-fuzz`. From the repository root (or
+`fuzz/`), with the committed seeds as a read-only extra corpus directory (new inputs go
+to the first directory, `fuzz/corpus/<target>`, which is not committed):
+
+```sh
+export CARGO_BUILD_JOBS=2
+cd fuzz
+cargo +nightly fuzz build --sanitizer none -a     # -a: debug assertions and overflow checks
+mkdir -p corpus/game
+cargo +nightly fuzz run --sanitizer none -a game corpus/game ../crates/mtg-fuzz/seeds/game -- \
+    -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=2400 -timeout=30 \
+    -rss_limit_mb=3072 -max_len=4096
+```
+
+The same for `protocol` and `oracle`. `-fork=2 -ignore_crashes=1` keeps fuzzing after a
+crash (each crash lands in `artifacts/`); `-jobs=2 -workers=2` instead stops a worker at its
+first crash. Each fork job is a new process, which loads the card database again (about a
+second) and compiles the cards it meets anew: the game target runs at about 2–3 executions
+a second with two processes, the protocol target about 9, the oracle target about 70 each.
+Re-running a corpus of a few thousand game inputs takes a quarter of an hour before new
+fuzzing starts.
+`--sanitizer none`: the engine is safe Rust, and AddressSanitizer would multiply the
+memory of the card database for nothing. One process's resident memory, as libFuzzer
+reports it (`rss:`), reaches about 350 MB (game), 550 MB (protocol) and 250 MB (oracle,
+which doesn't load the card database: its corpus grows to thousands of inputs) in a
+40-minute run.
+Keep to two workers on a 4-core, 15 GB machine, and don't fuzz while building.
+
+A crash leaves `fuzz/artifacts/<target>/crash-<hash>` (or `timeout-`, `oom-`). Then:
+
+```sh
+cargo +nightly fuzz tmin --sanitizer none -a game artifacts/game/crash-<hash>   # minimize
+cargo run --release -p mtg-fuzz --example replay -- game fuzz/artifacts/game/minimized-from-<hash>
+```
+
+fix the cause with a regression test (an engine rules bug: a test in
+`crates/mtg-engine/tests/...` citing the rule; a protocol or parser bug: a test in its
+crate), and copy the minimized input to `seeds/<target>/crash-<what>`.
+
+Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus/game`
+(writes `coverage/game/coverage.profdata`; `llvm-cov report` with the target binary shows it).
+
+## Nightly CI
+
+The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
+each for 20 minutes from the committed seeds in fork mode (going on after a crash), failing
+on any file in `fuzz/artifacts/`, which it uploads. With a corpus cached between nights
+(not done yet: the workflows pin each action, and no cache action is pinned), it would look
+like this:
+
+```sh
+cd fuzz
+cargo +nightly fuzz build --sanitizer none -a
+failed=0
+for t in game protocol oracle; do
+  mkdir -p corpus/$t
+  # In fork mode libFuzzer exits with its last job's status: go on to the next target.
+  cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
+      -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+      -rss_limit_mb=3072 -max_len=4096 || failed=1
+done
+if ls artifacts/*/* >/dev/null 2>&1; then failed=1; fi   # a crash, timeout or OOM input
+# Keep the cached corpus small between nights (minimized in place):
+for t in game protocol oracle; do
+  cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
+done
+exit $failed
+```
+
+`cargo test --workspace` (every push) already replays the seeds on stable.

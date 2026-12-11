@@ -99,6 +99,7 @@ pub fn other_than_first(ea: &Effect, c: &str, ec: Effect) -> Effect {
             | PlayerRef::EachOtherPlayer
             | PlayerRef::Each(_)
             | PlayerRef::Iterated
+            | PlayerRef::NoSinglePlayer
     ) {
         return ec;
     }

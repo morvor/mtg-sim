@@ -714,6 +714,8 @@ impl Game {
                 .collect(),
             PlayerRef::Owner => ctx.source.map(|s| self.obj(s).owner).into_iter().collect(),
             PlayerRef::Iterated => ctx.iter_player.into_iter().collect(),
+            // The trigger grammar's working mark: never in a compiled ability, names no one.
+            PlayerRef::NoSinglePlayer => Vec::new(),
             PlayerRef::ChosenOpponent => self
                 .chosen_player_of_source(ctx)
                 .filter(|p| self.player(*p).in_game())

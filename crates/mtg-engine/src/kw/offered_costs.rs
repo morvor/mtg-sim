@@ -348,19 +348,21 @@ pub fn announce(
             CostChange::OptionalAdditionalCost { name, cost }
                 if cost.parts.is_empty() && cost.mana.as_ref().is_some_and(|m| m.has_x()) =>
             {
-                let n = match g.ask(
+                let answer = g.ask(
                     p,
                     Decision::OptionalCost {
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
                     },
-                ) {
-                    Answer::Number(n) if n > 0 => n as u32,
-                    Answer::Bool(true) => 1,
+                );
+                // (Bounded before it's cut to 32 bits: 2³² + 3 isn't 3.)
+                let most = g.max_mana_available(p);
+                let n = match answer {
+                    Answer::Number(n) if n > 0 => n.min(most as i64) as u32,
+                    Answer::Bool(true) => 1.min(most),
                     _ => 0,
-                }
-                .min(g.max_mana_available(p));
+                };
                 if n > 0 {
                     crate::casting::add_cost(extra, &Cost::mana(crate::mana::ManaCost::generic(n)));
                     for _ in 0..n {

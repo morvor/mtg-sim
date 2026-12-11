@@ -1,0 +1,1817 @@
+//! Export of a game's layer-relevant state to the input format of the clean-room reference
+//! implementation of the layer system (`crates/mtg-layers-ref`, its README documents the
+//! JSON), with what this engine computed for each exported object, for the differential
+//! harness `mtg-tools layers-diff` (work item nversion-layers-2).
+//!
+//! The engine doesn't depend on the reference: [`export`] writes plain JSON, which the
+//! harness parses into the reference's model. A state with a construct the reference's
+//! vocabulary can't express is skipped ([`export`] returns the reason), never compared.
+//!
+//! Translation, in short:
+//! - objects: every object whose characteristics the engine computes ([`Game::live_objects`])
+//!   in a zone the reference models, with its base controller, copiable base (`base`),
+//!   counters with their timestamps, attachment, face-down, phasing and choices;
+//! - static abilities: a continuous effect's affected filter, condition, zone and
+//!   modifications in the reference's vocabulary. Filter atoms that don't depend on
+//!   characteristics (tapped, attacking, counters, ...) become the fixed list of objects that
+//!   match them now; conditions the reference can't evaluate become constants this engine
+//!   evaluates; other abilities are opaque names;
+//! - resolved effects: their locked object sets and modifications; copy effects with their
+//!   locked copiable values and their (already decided) exceptions.
+//!
+//! # Test snapshots
+//!
+//! With `MTG_LAYERS_SNAPSHOT=<dir>` set, every [`crate::testing::TestGame`] that ends with a
+//! layer-relevant board writes its export, one JSON line per test, to a file of its own per
+//! process in that directory ([`snapshot_test_game`]); `mtg-tools layers-diff --snapshots
+//! <dir>` compares them.
+
+use crate::ability::*;
+use crate::eval::Ctx;
+use crate::game::*;
+use crate::keywords::{Keyword, KeywordKind};
+use crate::object::*;
+use crate::types::*;
+use serde_json::{json, Map, Value as J};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The environment variable naming the snapshot directory.
+pub const SNAPSHOT_ENV: &str = "MTG_LAYERS_SNAPSHOT";
+
+/// One exported game state.
+pub struct Export {
+    /// The reference's `GameState`, as JSON.
+    pub state: J,
+    /// What this engine computed for each exported object, by id (see [`observe`]).
+    pub observed: J,
+}
+
+/// The id of an object in the export.
+pub fn oid(id: ObjectId) -> String {
+    format!("o{}", id.0)
+}
+
+fn zone_name(z: Zone) -> Option<&'static str> {
+    Some(match z {
+        Zone::Battlefield => "battlefield",
+        Zone::Stack => "stack",
+        Zone::Graveyard(_) => "graveyard",
+        Zone::Hand(_) => "hand",
+        Zone::Library(_) => "library",
+        Zone::Exile => "exile",
+        Zone::Command => "command",
+        _ => return None,
+    })
+}
+
+fn zone_kind_name(z: ZoneKind) -> Option<&'static str> {
+    Some(match z {
+        ZoneKind::Battlefield => "battlefield",
+        ZoneKind::Stack => "stack",
+        ZoneKind::Graveyard => "graveyard",
+        ZoneKind::Hand => "hand",
+        ZoneKind::Library => "library",
+        ZoneKind::Exile => "exile",
+        ZoneKind::Command => "command",
+        _ => return None,
+    })
+}
+
+const ALL_ZONES: [&str; 7] = [
+    "battlefield",
+    "stack",
+    "graveyard",
+    "hand",
+    "library",
+    "exile",
+    "command",
+];
+
+fn card_type_name(t: CardType) -> String {
+    format!("{t:?}").to_ascii_lowercase()
+}
+
+fn supertype_name(t: Supertype) -> String {
+    format!("{t:?}").to_ascii_lowercase()
+}
+
+fn color_names(cs: ColorSet) -> Vec<&'static str> {
+    cs.iter().map(|c| c.word()).collect()
+}
+
+/// The name of a keyword ability, the same for the instance on an object and the instance an
+/// effect grants: its parameter text if it has one ("Protection from red"), else the
+/// keyword's name with its number ("Bushido 2").
+pub fn keyword_name(k: &Keyword) -> String {
+    // Protection is named by its quality (the compiled filter): its text is a rider ("This
+    // effect doesn't remove ~", bound to its source as it's granted, `kw/protection.rs`) or
+    // shared by the instances one sentence lists ("protection from white and from black"),
+    // which a text change rewrites one at a time.
+    if k.kind == KeywordKind::Protection {
+        return match &k.filter {
+            Some(f) => format!("Protection [{f:?}]"),
+            None => k.kind.name().to_string(),
+        };
+    }
+    if let Some(t) = &k.text {
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    match k.n {
+        Some(n) => format!("{} {n}", k.kind.name()),
+        None => k.kind.name().to_string(),
+    }
+}
+
+/// The name an ability has in the export (and in the observed values): the keyword's name,
+/// or its Oracle text, or, without text, its structural fingerprint.
+pub fn ability_name(a: &AbilityDef) -> String {
+    if let AbilityKind::Keyword(k) = &a.kind {
+        return keyword_name(k);
+    }
+    let t = a.text.trim();
+    if !t.is_empty() {
+        return t.to_string();
+    }
+    format!(
+        "{} ability {:x}",
+        crate::structure::kind_label(a),
+        crate::structure::ability_hash(a, &[])
+    )
+}
+
+/// Why a state isn't exported.
+pub type Skip = String;
+
+struct Tx<'a> {
+    g: &'a Game,
+    /// Exported objects.
+    ids: BTreeSet<ObjectId>,
+    /// Every keyword ability name seen anywhere in the state, by kind (for "loses [keyword]"
+    /// and "can't have [keyword]", which the reference expresses by name).
+    kw_names: BTreeMap<KeywordKind, BTreeSet<String>>,
+    /// Whether any effect could change a mana cost after layer 1 (so mana-value filters
+    /// can't be evaluated now).
+    mana_cost_changes: bool,
+    /// Whether any effect could change a name after layer 1.
+    name_changes: bool,
+    /// Whether any effect changes control (layer 2).
+    control_changes: bool,
+    /// The one object the effect being translated applies to, if it applies to just one:
+    /// the holder of the abilities it grants (their "this" and conditions).
+    holder: Option<ObjectId>,
+    /// Depth of granted abilities being translated whose holder isn't known (an effect on
+    /// several objects): a condition this engine evaluates can't be given as a constant.
+    unknown_holder: u32,
+    /// Whether a condition was given as a constant this engine evaluated.
+    const_conditions: bool,
+    /// Whether any effect changes text (layer 3).
+    text_changes: bool,
+}
+
+/// Exports the game state (see the module docs). The game's characteristics must be
+/// current (not `dirty`).
+pub fn export(g: &Game) -> Result<Export, Skip> {
+    let mut ids: BTreeSet<ObjectId> = BTreeSet::new();
+    for id in g.live_objects() {
+        let o = g.obj(id);
+        if zone_name(o.zone).is_none() {
+            continue;
+        }
+        if matches!(o.kind, ObjKind::StackAbility) {
+            continue;
+        }
+        ids.insert(id);
+    }
+    let mut tx = Tx {
+        g,
+        ids,
+        kw_names: BTreeMap::new(),
+        mana_cost_changes: false,
+        name_changes: false,
+        control_changes: false,
+        holder: None,
+        unknown_holder: 0,
+        const_conditions: false,
+        text_changes: false,
+    };
+    tx.precheck()?;
+    let mut objects = Vec::new();
+    for id in tx.ids.clone() {
+        objects.push(tx.object(id)?);
+    }
+    let mut effects = Vec::new();
+    for (i, e) in g.effects.iter().enumerate() {
+        if let Some(x) = tx.resolved_effect(i, e)? {
+            effects.push(x);
+        }
+    }
+    if tx.text_changes && tx.const_conditions {
+        // A condition evaluated now is about the ability's text as changed; the reference
+        // would rewrite the ability's words but not the constant.
+        return Err("constant condition under a text-changing effect".into());
+    }
+    let players: Vec<u32> = turn_order(g);
+    let state = json!({ "players": players, "objects": objects, "effects": effects });
+    Ok(Export {
+        state,
+        observed: observe(g, &tx.ids),
+    })
+}
+
+/// Players in turn order starting with the active player.
+fn turn_order(g: &Game) -> Vec<u32> {
+    let n = g.players.len();
+    let a = g.turn.active.0 as usize;
+    (0..n)
+        .map(|i| ((a + i) % n) as u32)
+        .filter(|p| g.players[*p as usize].in_game())
+        .collect()
+}
+
+/// Whether the board is worth comparing: some continuous effect from a resolved spell or
+/// ability other than one that only modifies power and toughness (CR 613.4c; a switch,
+/// 613.4d, counts), a static ability on the battlefield generating one (anthems and lords
+/// included; a permanent's own ability counts though the layers removed it, as Humility
+/// with two Opalescences or Volrath's Shapeshifter's full text does), or a face-down
+/// permanent.
+pub fn layer_relevant(g: &Game) -> bool {
+    if g.effects.iter().any(|e| {
+        e.layer1.is_some()
+            || e.mods
+                .iter()
+                .any(|m| !matches!(m.layer(), Layer::L7cModify))
+    }) {
+        return true;
+    }
+    g.battlefield.iter().any(|id| {
+        let o = g.obj(*id);
+        o.face_down
+            || o.chars
+                .abilities
+                .iter()
+                .chain(&o.base.abilities)
+                .any(|a| match &a.kind {
+                    AbilityKind::Static(s) => matches!(
+                        &s.effect,
+                        StaticEffect::Continuous { mods, .. } if !mods.is_empty()
+                    ),
+                    _ => false,
+                })
+    })
+}
+
+impl Tx<'_> {
+    fn precheck(&mut self) -> Result<(), Skip> {
+        let g = self.g;
+        if crate::planechase::planar_controller(g).is_some() {
+            return Err("planechase".into());
+        }
+        if g.config.deploy_creatures {
+            // The deploy ability every creature has (CR 804.2): not modelled.
+            return Err("deploy creatures option".into());
+        }
+        if crate::multiplayer::range::option_used(g) {
+            // Spells and abilities affect only what is within their controller's range of
+            // influence and see only what is within it (CR 801.10, 801.11): not modelled.
+            return Err("limited range of influence".into());
+        }
+        if !g.stickers.is_empty() {
+            return Err("stickers".into());
+        }
+        for id in self.ids.clone() {
+            let o = g.obj(id);
+            if o.flipped || o.face == FaceState::Flipped {
+                return Err("flip card".into());
+            }
+            if crate::kw::prototype::is_prototyped(o) {
+                return Err("prototype".into());
+            }
+            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+                return Err("room".into());
+            }
+            if o.phased_out_indirectly && !o.phased_out {
+                return Err("phasing".into());
+            }
+            if o.is_spell() {
+                // Text changes keywords make on their own spells (overload, bestow; applied
+                // after layer 3, `kw::spell_text_changes`): not modelled.
+                let paid = o
+                    .stack
+                    .as_deref()
+                    .map(|si| si.cast.paid.clone())
+                    .unwrap_or_default();
+                let mut c = o.base.clone();
+                crate::kw::apply_spell_text_changes(g, id, &paid, &mut c);
+                if serde_json::to_string(&c).ok() != serde_json::to_string(&o.base).ok() {
+                    return Err("keyword text change on a spell (overload, bestow)".into());
+                }
+            }
+            if matches!(o.kind, ObjKind::Emblem) {
+                return Err("emblem".into());
+            }
+            if o.zone == Zone::Command
+                && o.chars.card_types.iter().any(|t| {
+                    matches!(
+                        t,
+                        CardType::Plane
+                            | CardType::Phenomenon
+                            | CardType::Scheme
+                            | CardType::Vanguard
+                            | CardType::Dungeon
+                            | CardType::Conspiracy
+                    )
+                })
+            {
+                return Err("command-zone card".into());
+            }
+            let mut chars = vec![&o.base, &o.chars];
+            if o.face_down {
+                chars.push(&o.copiable);
+            }
+            for c in chars {
+                for a in &c.abilities {
+                    self.note_keywords(a);
+                }
+            }
+        }
+        for e in &g.effects {
+            for m in &e.mods {
+                self.note_mod_keywords(m);
+            }
+            if let Some(Layer1::Copy { values, exceptions }) = &e.layer1 {
+                for a in &values.abilities {
+                    self.note_keywords(a);
+                }
+                for m in exceptions {
+                    self.note_mod_keywords(m);
+                }
+            }
+        }
+        let mana_change = |m: &Modification| {
+            matches!(
+                m,
+                Modification::FullTextOf(_)
+                    | Modification::NoManaCost
+                    | Modification::SetText { .. }
+            )
+        };
+        self.mana_cost_changes = g.effects.iter().any(|e| e.mods.iter().any(mana_change))
+            || self.ids.iter().any(|id| {
+                g.obj(*id).chars.abilities.iter().any(|a| {
+                    matches!(&a.kind, AbilityKind::Static(s)
+                        if matches!(&s.effect, StaticEffect::Continuous { mods, .. } if mods.iter().any(mana_change)))
+                })
+            });
+        let name_change = |m: &Modification| {
+            matches!(
+                m,
+                Modification::FullTextOf(_)
+                    | Modification::SetName(_)
+                    | Modification::SetText { .. }
+                    | Modification::NameSticker { .. }
+                    | Modification::AllCreatureNames
+            )
+        };
+        let control_change = |m: &Modification| matches!(m, Modification::SetController(_));
+        let any_mod = |pred: &dyn Fn(&Modification) -> bool| {
+            g.effects.iter().any(|e| e.mods.iter().any(pred))
+                || self.ids.iter().any(|id| {
+                    let o = g.obj(*id);
+                    o.chars.abilities.iter().chain(o.base.abilities.iter()).any(|a| {
+                        matches!(&a.kind, AbilityKind::Static(s)
+                            if matches!(&s.effect, StaticEffect::Continuous { mods, .. } if mods.iter().any(pred)))
+                    })
+                })
+        };
+        self.name_changes = any_mod(&name_change);
+        self.control_changes = any_mod(&control_change);
+        self.text_changes = any_mod(&|m: &Modification| {
+            matches!(
+                m,
+                Modification::ChangeText { .. } | Modification::ColorWordsToChosen
+            )
+        });
+        Ok(())
+    }
+
+    fn note_keywords(&mut self, a: &AbilityDef) {
+        match &a.kind {
+            AbilityKind::Keyword(k) => {
+                self.kw_names
+                    .entry(k.kind)
+                    .or_default()
+                    .insert(keyword_name(k));
+            }
+            AbilityKind::Static(s) => {
+                if let StaticEffect::Continuous { mods, .. } = &s.effect {
+                    for m in mods {
+                        self.note_mod_keywords(m);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn note_mod_keywords(&mut self, m: &Modification) {
+        match m {
+            Modification::AddAbility(a) => self.note_keywords(a),
+            Modification::AddKeyword(k) => {
+                self.kw_names
+                    .entry(k.kind)
+                    .or_default()
+                    .insert(keyword_name(k));
+            }
+            _ => {}
+        }
+    }
+
+    // ----- objects -----
+
+    fn object(&mut self, id: ObjectId) -> Result<J, Skip> {
+        let g = self.g;
+        let o = g.obj(id);
+        let zone = zone_name(o.zone).ok_or("zone")?;
+        let mut m = Map::new();
+        m.insert("id".into(), json!(oid(id)));
+        m.insert("owner".into(), json!(o.owner.0));
+        if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+            m.insert("controller".into(), json!(o.base_controller.0));
+        }
+        m.insert("zone".into(), json!(zone));
+        m.insert("timestamp".into(), json!(o.timestamp));
+        if o.kind == ObjKind::Token {
+            m.insert("token".into(), json!(true));
+        }
+        // A face-down card outside the battlefield and the stack (exiled face down, a card
+        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
+        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
+        let mut base = if exiled_face_down {
+            Characteristics::default()
+        } else {
+            o.base.clone()
+        };
+        // "As [this] enters" P/T (CR 613.2a): part of the copiable values. Baked into the
+        // printed values when no copy effect applied before it.
+        for (i, e) in g.effects.iter().enumerate() {
+            let Some(Layer1::Copiable(mods)) = &e.layer1 else {
+                continue;
+            };
+            let Affected::Objects(v) = &e.affected else {
+                continue;
+            };
+            if !v.contains(&id) {
+                continue;
+            }
+            let earlier_copy = g.effects.iter().enumerate().any(|(j, f)| {
+                j != i
+                    && matches!(f.layer1, Some(Layer1::Copy { .. }))
+                    && matches!(&f.affected, Affected::Objects(w) if w.contains(&id))
+                    && (f.timestamp, j) < (e.timestamp, i)
+            });
+            if earlier_copy {
+                return Err("as-enters P/T after a copy effect".into());
+            }
+            for md in mods {
+                match md {
+                    Modification::SetPT(p, t) => {
+                        let ctx = Ctx::new(e.source, e.controller);
+                        if let Some(p) = p {
+                            base.power = Some(self.const_value(p, &ctx)? as i32);
+                        }
+                        if let Some(t) = t {
+                            base.toughness = Some(self.const_value(t, &ctx)? as i32);
+                        }
+                    }
+                    other => return Err(format!("as-enters copiable {}", variant(other))),
+                }
+            }
+        }
+        m.insert("printed".into(), self.chars(&base, id)?);
+        let mut counters = Vec::new();
+        for (k, n) in &o.counters {
+            if *n == 0 {
+                continue;
+            }
+            let mut c = Map::new();
+            c.insert("kind".into(), json!(k.as_str()));
+            c.insert("count".into(), json!(n));
+            if let Some(ts) = o.counter_timestamps.get(k) {
+                c.insert("timestamp".into(), json!(ts));
+            }
+            counters.push(J::Object(c));
+        }
+        if !counters.is_empty() {
+            m.insert("counters".into(), J::Array(counters));
+        }
+        if let Some(Entity::Object(a)) = o.attached_to {
+            if self.ids.contains(&a) {
+                m.insert("attached_to".into(), json!(oid(a)));
+            }
+        }
+        if o.face_down && !exiled_face_down {
+            m.insert("face_down".into(), json!(true));
+            // The face-down characteristics, with those the effects turning it face down
+            // list (CR 708.2): this engine's copiable values of a face-down object.
+            m.insert(
+                "face_down_characteristics".into(),
+                self.chars(&o.copiable, id)?,
+            );
+        }
+        if o.phased_out {
+            m.insert("phased_out".into(), json!(true));
+        }
+        let mut choices = Map::new();
+        export_choices(&mut choices, &o.choices, "");
+        for (link, ch) in &o.linked_choices {
+            export_choices(&mut choices, ch, &format!("#{link}"));
+        }
+        if !choices.is_empty() {
+            m.insert("choices".into(), J::Object(choices));
+        }
+        Ok(J::Object(m))
+    }
+
+    /// Characteristics (`printed`, copy values, face-down values) of object `of`.
+    fn chars(&mut self, c: &Characteristics, of: ObjectId) -> Result<J, Skip> {
+        if c.all_creature_names || !c.interchangeable_names.is_empty() {
+            return Err("several names".into());
+        }
+        let mut m = Map::new();
+        if !c.name.is_empty() {
+            m.insert("name".into(), json!(c.name.as_str()));
+        }
+        if let Some(mc) = &c.mana_cost {
+            m.insert("mana_cost".into(), json!(mc.to_string()));
+        }
+        if let Some(ci) = c.color_indicator {
+            m.insert("color_indicator".into(), json!(color_names(ci)));
+        }
+        m.insert("colors".into(), json!(color_names(c.colors)));
+        let types: Vec<String> = c.card_types.iter().map(card_type_name).collect();
+        m.insert("card_types".into(), json!(types));
+        let mut subtypes: Vec<String> = c.subtypes.iter().map(|s| s.to_string()).collect();
+        if c.all_creature_types {
+            // Every creature type outside a changeling ability (a copy of a changeling's
+            // characteristics keeps the ability, which is enough): not modelled.
+            if !c.abilities.iter().any(
+                |a| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == KeywordKind::Changeling),
+            ) {
+                return Err("every creature type without changeling".into());
+            }
+            subtypes.retain(|_| true);
+        }
+        m.insert("subtypes".into(), json!(subtypes));
+        let sup: Vec<String> = c.supertypes.iter().map(supertype_name).collect();
+        m.insert("supertypes".into(), json!(sup));
+        let mut abilities = Vec::new();
+        let derived = derived_ability_uids(c);
+        for a in c.abilities.iter().filter(|a| !derived.contains(&a.uid)) {
+            abilities.push(self.ability(a, of, false)?);
+        }
+        m.insert("abilities".into(), J::Array(abilities));
+        if let Some(p) = c.power {
+            m.insert("power".into(), json!(p));
+        }
+        if let Some(t) = c.toughness {
+            m.insert("toughness".into(), json!(t));
+        }
+        if let Some(l) = c.loyalty {
+            m.insert("loyalty".into(), json!(l));
+        }
+        if let Some(d) = c.defense {
+            m.insert("defense".into(), json!(d));
+        }
+        Ok(J::Object(m))
+    }
+
+    /// An ability, with the continuous effects it generates if it's a static ability.
+    /// `granted`: an ability an effect gives an object.
+    fn ability(&mut self, a: &AbilityDef, of: ObjectId, granted: bool) -> Result<J, Skip> {
+        if granted {
+            // A granted ability is its holder's: its "this" and its conditions are about
+            // the object that has it.
+            let holder = self.holder;
+            if holder.is_none() {
+                self.unknown_holder += 1;
+            }
+            let saved = self.holder.take();
+            let r = self.ability(a, holder.unwrap_or(of), false);
+            self.holder = saved;
+            if holder.is_none() {
+                self.unknown_holder -= 1;
+            }
+            return r;
+        }
+        let name = ability_name(a);
+        let mut effects = Vec::new();
+        match &a.kind {
+            AbilityKind::Static(s) => {
+                if let Some(e) = self.static_effect(s, a, of)? {
+                    effects.push(e);
+                }
+            }
+            AbilityKind::Keyword(_) => {
+                // The static abilities a keyword stands for (changeling, devoid, CR 702.1).
+                let c = Characteristics {
+                    abilities: vec![std::sync::Arc::new(a.clone())],
+                    ..Default::default()
+                };
+                for (_, d) in crate::keyword_impls::derived_by_keyword(&c) {
+                    if let AbilityKind::Static(s) = &d.kind {
+                        if let Some(e) = self.static_effect(s, &d, of)? {
+                            effects.push(e);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let _ = granted;
+        let mut m = Map::new();
+        m.insert("name".into(), json!(name));
+        if !effects.is_empty() {
+            m.insert("effects".into(), J::Array(effects));
+        }
+        Ok(J::Object(m))
+    }
+
+    fn static_effect(
+        &mut self,
+        s: &StaticAbility,
+        a: &AbilityDef,
+        of: ObjectId,
+    ) -> Result<Option<J>, Skip> {
+        let StaticEffect::Continuous { affected, mods } = &s.effect else {
+            return Ok(None);
+        };
+        if crate::next_spell::is_cast_grant(s) || s.as_cast {
+            return Ok(None);
+        }
+        let g = self.g;
+        let mut ctx = Ctx::for_object(g, of);
+        ctx.link = a.link;
+        let (affects, zones) = self.affects(affected, &ctx, of)?;
+        let holder = match affected {
+            Filter::Source => Some(of),
+            Filter::AttachedToSource => match g.obj(of).attached_to {
+                Some(Entity::Object(h)) => Some(h),
+                _ => None,
+            },
+            _ => None,
+        };
+        let saved = std::mem::replace(&mut self.holder, holder);
+        let r = self.static_effect_rest(s, affects, zones, mods, &ctx);
+        self.holder = saved;
+        r
+    }
+
+    fn static_effect_rest(
+        &mut self,
+        s: &StaticAbility,
+        affects: J,
+        zones: Vec<&'static str>,
+        mods: &[Modification],
+        ctx: &Ctx,
+    ) -> Result<Option<J>, Skip> {
+        let ctx = ctx.clone();
+        let mut m = Map::new();
+        if s.is_cda {
+            m.insert("cda".into(), json!(true));
+        }
+        m.insert("affects".into(), affects);
+        if let Some(c) = &s.condition {
+            m.insert("condition".into(), self.condition(c, &ctx)?);
+        }
+        let functions_in: Vec<&str> = match s.zone {
+            _ if s.is_cda => ALL_ZONES.to_vec(),
+            FunctionZone::Battlefield => vec!["battlefield"],
+            FunctionZone::Hand => vec!["hand"],
+            FunctionZone::Graveyard => vec!["graveyard"],
+            FunctionZone::Exile => vec!["exile"],
+            FunctionZone::Library => vec!["library"],
+            FunctionZone::Stack => vec!["stack"],
+            FunctionZone::Command => vec!["command"],
+            FunctionZone::Anywhere => ALL_ZONES.to_vec(),
+            FunctionZone::GraveyardOrExile => vec!["graveyard", "exile"],
+            FunctionZone::AnywhereExcept(z) => {
+                let z = zone_kind_name(z);
+                ALL_ZONES
+                    .iter()
+                    .copied()
+                    .filter(|x| Some(*x) != z)
+                    .collect()
+            }
+        };
+        m.insert("functions_in".into(), json!(functions_in));
+        let _ = zones;
+        m.insert("mods".into(), J::Array(self.mods(mods, &ctx, true)?));
+        Ok(Some(J::Object(m)))
+    }
+
+    /// A static ability's affected filter: (`affects`, zones).
+    fn affects(
+        &mut self,
+        f: &Filter,
+        ctx: &Ctx,
+        src: ObjectId,
+    ) -> Result<(J, Vec<&'static str>), Skip> {
+        if matches!(f, Filter::Source) {
+            return Ok((json!("source"), vec![]));
+        }
+        let (filter, zones) = self.zoned(f, ctx, src)?;
+        Ok((
+            json!({ "matching": { "filter": filter, "zones": zones } }),
+            zones,
+        ))
+    }
+
+    /// A filter with the zones it looks in: the zone it names (the battlefield if none), or,
+    /// for alternatives in several zones ("all cards that aren't on the battlefield, spells,
+    /// and permanents"), each alternative in its own zone (`Game::static_affected`).
+    fn zoned(
+        &mut self,
+        f: &Filter,
+        ctx: &Ctx,
+        src: ObjectId,
+    ) -> Result<(J, Vec<&'static str>), Skip> {
+        if crate::eval::alternative_zones_or_battlefield(f).is_some() {
+            let mut zones = Vec::new();
+            let j = self.alternatives(f, ctx, src, &mut zones)?;
+            return Ok((j, zones));
+        }
+        let zones: Vec<&'static str> = match f.zone() {
+            Some(z) => vec![zone_kind_name(z).ok_or("zone")?],
+            None => vec!["battlefield"],
+        };
+        let off_bf = zones.iter().any(|z| *z != "battlefield" && *z != "stack");
+        Ok((self.filter(f, ctx, off_bf, src)?, zones))
+    }
+
+    fn alternatives(
+        &mut self,
+        f: &Filter,
+        ctx: &Ctx,
+        src: ObjectId,
+        zones: &mut Vec<&'static str>,
+    ) -> Result<J, Skip> {
+        match f {
+            Filter::Or(v) if v.iter().any(|x| x.zone().is_some()) => {
+                let mut out = Vec::new();
+                for x in v {
+                    let z =
+                        zone_kind_name(x.zone().unwrap_or(ZoneKind::Battlefield)).ok_or("zone")?;
+                    if !zones.contains(&z) {
+                        zones.push(z);
+                    }
+                    let off_bf = z != "battlefield" && z != "stack";
+                    out.push(
+                        json!({ "and": [{ "zone": [z] }, self.filter(x, ctx, off_bf, src)?] }),
+                    );
+                }
+                Ok(json!({ "or": out }))
+            }
+            Filter::And(v) => {
+                let mut out = Vec::new();
+                let mut found = false;
+                for x in v {
+                    if !found && crate::eval::alternative_zones_or_battlefield(x).is_some() {
+                        found = true;
+                        out.push(self.alternatives(x, ctx, src, zones)?);
+                    } else {
+                        out.push(self.filter(x, ctx, true, src)?);
+                    }
+                }
+                Ok(json!({ "and": out }))
+            }
+            _ => Err("affected objects in several zones".into()),
+        }
+    }
+
+    // ----- filters -----
+
+    /// The objects among the exported ones matching `atom` now: for an atom that doesn't
+    /// depend on characteristics.
+    fn ids_matching(&self, atom: &Filter, ctx: &Ctx) -> Result<J, Skip> {
+        // An atom about the object an effect is applied to ("each other creature with the
+        // same name as that creature") differs per affected object: not a fixed list.
+        let text = serde_json::to_string(atom).unwrap_or_default();
+        if text.contains(&format!("{{\"Var\":{}}}", vars::AFFECTED)) {
+            return Err(format!(
+                "filter {} about the affected object",
+                variant(atom)
+            ));
+        }
+        let v: Vec<String> = self
+            .ids
+            .iter()
+            .filter(|o| self.g.matches(**o, atom, ctx))
+            .map(|o| oid(*o))
+            .collect();
+        Ok(json!({ "ids": v }))
+    }
+
+    fn player_rel(&self, r: PlayerRel, ctx: &Ctx) -> Result<J, Skip> {
+        Ok(match r {
+            PlayerRel::You => json!("you"),
+            PlayerRel::Opponent if self.g.players.len() == 2 || self.g.config.teams.is_none() => {
+                json!("opponent")
+            }
+            PlayerRel::Player(p) => json!({ "player": p.0 }),
+            PlayerRel::NotYou => json!("opponent"),
+            _ => {
+                let _ = ctx;
+                return Err(format!("player relation {r:?}"));
+            }
+        })
+    }
+
+    /// The players a relation picks now, for one that doesn't follow the source's
+    /// controller ("the chosen player"), or follows it while no control changes.
+    fn concrete_players(&self, r: PlayerRel, ctx: &Ctx) -> Result<Vec<u32>, Skip> {
+        if self.control_changes && !matches!(r, PlayerRel::Chosen | PlayerRel::Player(_)) {
+            return Err(format!("player relation {r:?} under a control change"));
+        }
+        Ok(self
+            .g
+            .players
+            .iter()
+            .filter(|p| p.in_game() && self.g.player_rel_matches(r, p.id, ctx))
+            .map(|p| p.id.0 as u32)
+            .collect())
+    }
+
+    /// "Controlled by" / "owned by" players given as a list.
+    fn players_filter(&self, key: &str, players: &[u32], off_bf: bool) -> J {
+        let alts: Vec<J> = players
+            .iter()
+            .map(|p| {
+                if key == "controller" && off_bf {
+                    json!({ "or": [
+                        { "and": [{ "zone": ["battlefield", "stack"] }, { "controller": { "player": p } }] },
+                        { "and": [{ "not": { "zone": ["battlefield", "stack"] } }, { "owner": { "player": p } }] }
+                    ] })
+                } else {
+                    json!({ key: { "player": p } })
+                }
+            })
+            .collect();
+        json!({ "or": alts })
+    }
+
+    fn filter(&mut self, f: &Filter, ctx: &Ctx, off_bf: bool, src: ObjectId) -> Result<J, Skip> {
+        let g = self.g;
+        Ok(match f {
+            Filter::Any => json!("any"),
+            Filter::And(v) => {
+                let mut out = Vec::new();
+                for x in v {
+                    out.push(self.filter(x, ctx, off_bf, src)?);
+                }
+                json!({ "and": out })
+            }
+            Filter::Or(v) => {
+                let mut out = Vec::new();
+                for x in v {
+                    out.push(self.filter(x, ctx, off_bf, src)?);
+                }
+                json!({ "or": out })
+            }
+            Filter::Not(x) => json!({ "not": self.filter(x, ctx, off_bf, src)? }),
+            Filter::Type(t) => json!({ "card_type": card_type_name(*t) }),
+            Filter::Supertype(t) => json!({ "supertype": supertype_name(*t) }),
+            Filter::Subtype(s) => json!({ "subtype": s.as_str() }),
+            Filter::Color(c) => json!({ "color": c.word() }),
+            Filter::Colorless => json!("colorless"),
+            Filter::Multicolored => json!("multicolored"),
+            Filter::Monocolored => {
+                json!({ "and": [{ "not": "colorless" }, { "not": "multicolored" }] })
+            }
+            Filter::ExactColors(cs) => {
+                let mut parts = Vec::new();
+                for c in Color::ALL {
+                    if cs.contains(c) {
+                        parts.push(json!({ "color": c.word() }));
+                    } else {
+                        parts.push(json!({ "not": { "color": c.word() } }));
+                    }
+                }
+                json!({ "and": parts })
+            }
+            Filter::Permanent => json!({ "zone": ["battlefield"] }),
+            Filter::PermanentCard => json!({ "or": [
+                { "card_type": "artifact" }, { "card_type": "battle" }, { "card_type": "creature" },
+                { "card_type": "enchantment" }, { "card_type": "land" }, { "card_type": "planeswalker" }
+            ] }),
+            Filter::Token => json!("token"),
+            Filter::Source => json!("source"),
+            Filter::Other => json!({ "not": "source" }),
+            Filter::AttachedToSource => json!("attached_to_source"),
+            Filter::InZone(z) => json!({ "zone": [zone_kind_name(*z).ok_or("zone")?] }),
+            Filter::ChosenColor => match self.choice_ref(ctx, "color") {
+                Some(j) => json!({ "color": j }),
+                None => return Err("chosen color".into()),
+            },
+            Filter::ChosenType
+                if self
+                    .g
+                    .source_choices(ctx)
+                    .is_some_and(|c| chosen_type(c).is_none() && c.card_type.is_some()) =>
+            {
+                return Err("chosen card type".into())
+            }
+            Filter::ChosenType => match self.choice_ref(ctx, "type") {
+                Some(j) => json!({ "subtype": j }),
+                None => return Err("chosen type".into()),
+            },
+            Filter::ControlledBy(rel) if self.player_rel(*rel, ctx).is_err() => {
+                let ps = self.concrete_players(*rel, ctx)?;
+                self.players_filter("controller", &ps, off_bf)
+            }
+            Filter::OwnedBy(rel) if self.player_rel(*rel, ctx).is_err() => {
+                let ps = self.concrete_players(*rel, ctx)?;
+                self.players_filter("owner", &ps, off_bf)
+            }
+            Filter::ControlledByPlayer(r) | Filter::OwnedByPlayer(r)
+                if !self.control_changes || matches!(**r, PlayerRef::Player(_)) =>
+            {
+                let ps: Vec<u32> = g
+                    .eval_players(r, ctx)
+                    .iter()
+                    .filter(|p| g.player(**p).in_game())
+                    .map(|p| p.0 as u32)
+                    .collect();
+                let key = if matches!(f, Filter::ControlledByPlayer(_)) {
+                    "controller"
+                } else {
+                    "owner"
+                };
+                self.players_filter(key, &ps, off_bf)
+            }
+            Filter::ControlledBy(rel) => {
+                let p = self.player_rel(*rel, ctx)?;
+                if off_bf {
+                    // Off the battlefield and stack, this engine reads "you control" as "you
+                    // own" (`Game::filter_controller`).
+                    json!({ "or": [
+                        { "and": [{ "zone": ["battlefield", "stack"] }, { "controller": p }] },
+                        { "and": [{ "not": { "zone": ["battlefield", "stack"] } }, { "owner": p }] }
+                    ] })
+                } else {
+                    json!({ "controller": p })
+                }
+            }
+            Filter::OwnedBy(rel) => json!({ "owner": self.player_rel(*rel, ctx)? }),
+            Filter::HasKeyword(k) => {
+                let names: Vec<J> = self
+                    .kw_names
+                    .get(k)
+                    .map(|s| s.iter().map(|n| json!({ "has_ability": n })).collect())
+                    .unwrap_or_default();
+                json!({ "or": names })
+            }
+            Filter::ManaValue(..) | Filter::ManaValueOfChosenQuality | Filter::HasX
+                if !self.mana_cost_changes =>
+            {
+                self.ids_matching(f, ctx)?
+            }
+            Filter::Named(_) | Filter::SameNameAs(_) | Filter::DifferentNameFrom(_)
+                if !self.name_changes =>
+            {
+                self.ids_matching(f, ctx)?
+            }
+            Filter::Historic => json!({ "or": [
+                { "card_type": "artifact" }, { "supertype": "legendary" }, { "subtype": "Saga" }
+            ] }),
+            // Whether an Equipment is attached: the attachment, not characteristics (an
+            // object that stops being an Equipment in layer 4 is a limitation).
+            Filter::Equipped | Filter::Enchanted => self.ids_matching(f, ctx)?,
+            // Atoms that don't depend on characteristics: the objects matching them now.
+            Filter::Card
+            | Filter::Copy
+            | Filter::Spell
+            | Filter::SpellOnStack
+            | Filter::Tapped
+            | Filter::Untapped
+            | Filter::Attacking
+            | Filter::Blocking
+            | Filter::Blocked
+            | Filter::Unblocked
+            | Filter::AttackingAlone
+            | Filter::AttackingPlayer(_)
+            | Filter::BlockingAlone
+            | Filter::EnteredThisTurn
+            | Filter::DealtDamageThisTurn
+            | Filter::HasCounter(_)
+            | Filter::CounterCount(..)
+            | Filter::Objects(_)
+            | Filter::FaceDown
+            | Filter::Commander
+            | Filter::TargetOf(_)
+            | Filter::AttachedTo(_)
+            | Filter::AttachedToAnyOf(_)
+            | Filter::Attached
+            | Filter::In(_)
+            | Filter::ControlledSinceTurnBegan
+            | Filter::AttackedThisTurn
+            | Filter::AttackedThisCombat
+            | Filter::DiedThisTurn
+            | Filter::Prepared => {
+                let _ = g;
+                self.ids_matching(f, ctx)?
+            }
+            other => return Err(format!("filter {}", variant(other))),
+        })
+    }
+
+    /// A chosen value of the ability's source: `{"chosen": key}` when it's the object's own
+    /// choice (exported with it), the value itself for a linked choice.
+    fn choice_ref(&self, ctx: &Ctx, key: &str) -> Option<J> {
+        if self.g.linked_choice(ctx).is_some() {
+            // A choice linked to the ability (CR 607.2d): exported with the object under
+            // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling).
+            return Some(json!({ "chosen": format!("{key}#{}", ctx.link) }));
+        }
+        // Nothing chosen: a key the object lacks, which matches nothing (CR 607.5a).
+        Some(json!({ "chosen": key }))
+    }
+
+    // ----- values and conditions -----
+
+    /// A number that doesn't depend on characteristics, evaluated now.
+    fn const_value(&self, v: &Value, ctx: &Ctx) -> Result<i64, Skip> {
+        Ok(self.g.eval_value(v, ctx))
+    }
+
+    fn value(&mut self, v: &Value, ctx: &Ctx, src: ObjectId) -> Result<J, Skip> {
+        if char_free_value(v) {
+            return Ok(json!(self.const_value(v, ctx)?));
+        }
+        Ok(match v {
+            Value::Const(n) => json!(n),
+            Value::Count(f) => {
+                let zones: Vec<&str> = match f.zone() {
+                    Some(z) => vec![zone_kind_name(z).ok_or("zone")?],
+                    None => vec!["battlefield"],
+                };
+                if crate::eval::alternative_zones_or_battlefield(f).is_some() {
+                    return Err("count in several zones".into());
+                }
+                let off_bf = zones.iter().any(|z| *z != "battlefield" && *z != "stack");
+                json!({ "count": { "filter": self.filter(f, ctx, off_bf, src)?, "zones": zones } })
+            }
+            Value::CardsInGraveyard(PlayerRef::You, f) => {
+                let f = Filter::and(vec![f.clone(), Filter::OwnedBy(PlayerRel::You)]);
+                json!({ "count": { "filter": self.filter(&f, ctx, true, src)?, "zones": ["graveyard"] } })
+            }
+            Value::CardTypesAmong(f) => {
+                let zones: Vec<&str> = match f.zone() {
+                    Some(z) => vec![zone_kind_name(z).ok_or("zone")?],
+                    None => vec!["battlefield"],
+                };
+                let off_bf = zones.iter().any(|z| *z != "battlefield" && *z != "stack");
+                json!({ "card_types_among": { "filter": self.filter(f, ctx, off_bf, src)?, "zones": zones } })
+            }
+            Value::Sum(vs) => {
+                let mut out = Vec::new();
+                for x in vs {
+                    out.push(self.value(x, ctx, src)?);
+                }
+                json!({ "sum": out })
+            }
+            Value::Devotion(_) if !self.mana_cost_changes && !self.control_changes => {
+                json!(self.const_value(v, ctx)?)
+            }
+            Value::CardsInGraveyard(r, f) => {
+                let ps = self.g.eval_players(r, ctx);
+                let all = self.g.players.iter().filter(|p| p.in_game()).count();
+                let f = if ps.len() == 1 {
+                    Filter::and(vec![f.clone(), Filter::OwnedBy(PlayerRel::Player(ps[0]))])
+                } else if ps.len() == all {
+                    f.clone()
+                } else {
+                    return Err("cards in some graveyards".into());
+                };
+                json!({ "count": { "filter": self.filter(&f, ctx, true, src)?, "zones": ["graveyard"] } })
+            }
+            // "for each": a sum of copies.
+            Value::Mul(a, b)
+                if matches!(
+                    (&**a, &**b),
+                    (Value::Const(1..=10), _) | (_, Value::Const(1..=10))
+                ) =>
+            {
+                let (k, x) = match (&**a, &**b) {
+                    (Value::Const(k), x) if (1..=10).contains(k) => (*k, x),
+                    (x, Value::Const(k)) => (*k, x),
+                    _ => return Err("value Mul".into()),
+                };
+                let x = self.value(x, ctx, src)?;
+                if k == 1 {
+                    x
+                } else {
+                    json!({ "sum": vec![x; k as usize] })
+                }
+            }
+            Value::ManaValueOf(sel) if matches!(**sel, Sel::Var(vars::AFFECTED)) => {
+                json!("mana_value")
+            }
+            // Numbers that don't depend on characteristics.
+            Value::X
+            | Value::LifeTotal(_)
+            | Value::StartingLife
+            | Value::HandSize(_)
+            | Value::LibrarySize(_)
+            | Value::GraveyardSize(_)
+            | Value::PlayerCounters(..)
+            | Value::CardsDrawnThisTurn(_)
+            | Value::LifeGainedThisTurn(_)
+            | Value::LifeLostThisTurn(_)
+            | Value::CreaturesDiedThisTurn
+            | Value::StormCount
+            | Value::TurnsTaken(_)
+            | Value::Speed(_)
+            | Value::ClassLevel
+            | Value::Chosen
+            | Value::TimesKicked
+            | Value::ManaSpent
+            | Value::ColorsSpent
+            | Value::CountPlayers(_) => json!(self.const_value(v, ctx)?),
+            Value::CountersOn(sel, _) if matches!(**sel, Sel::This) => {
+                json!(self.const_value(v, ctx)?)
+            }
+            other => return Err(format!("value {}", variant(other))),
+        })
+    }
+
+    fn condition(&mut self, c: &Condition, ctx: &Ctx) -> Result<J, Skip> {
+        let src = ctx.source.unwrap_or(ObjectId(0));
+        // Conditions on what exists: translated, so the reference evaluates them as layers
+        // stand. Others: a constant evaluated by this engine.
+        let translated = match c {
+            Condition::Exists(f) if f.zone().is_none() => self
+                .filter(f, ctx, false, src)
+                .ok()
+                .map(|f| json!({ "count_at_least": { "filter": f, "n": 1 } })),
+            Condition::Compare(Value::Count(f), Cmp::Ge, Value::Const(n)) if f.zone().is_none() => {
+                self.filter(f, ctx, false, src)
+                    .ok()
+                    .map(|f| json!({ "count_at_least": { "filter": f, "n": n } }))
+            }
+            // "As long as enchanted artifact isn't a creature" (Animate Artifact): about one
+            // object, evaluated by the reference as layers stand.
+            Condition::SelMatches(sel, f) => {
+                let objs = self.g.eval_sel_objects(sel, ctx);
+                match objs.as_slice() {
+                    [o] if self.ids.contains(o) => match self.filter(f, ctx, false, src) {
+                        Ok(f) => {
+                            Some(json!({ "object_matches": { "object": oid(*o), "filter": f } }))
+                        }
+                        Err(_) => None,
+                    },
+                    _ => None,
+                }
+            }
+            Condition::Not(x) => Some(json!({ "not": self.condition(x, ctx)? })),
+            Condition::And(v) => {
+                let mut out = Vec::new();
+                for x in v {
+                    out.push(self.condition(x, ctx)?);
+                }
+                Some(json!({ "and": out }))
+            }
+            Condition::Or(v) => {
+                let mut out = Vec::new();
+                for x in v {
+                    out.push(self.condition(x, ctx)?);
+                }
+                Some(json!({ "or": out }))
+            }
+            _ => None,
+        };
+        match translated {
+            Some(j) => Ok(j),
+            None if self.unknown_holder > 0 => {
+                Err("condition of an ability granted to several objects".into())
+            }
+            None => {
+                self.const_conditions = true;
+                Ok(json!({ "const": self.g.eval_cond(c, ctx) }))
+            }
+        }
+    }
+
+    // ----- modifications -----
+
+    fn mods(&mut self, mods: &[Modification], ctx: &Ctx, is_static: bool) -> Result<Vec<J>, Skip> {
+        let src = ctx.source.unwrap_or(ObjectId(0));
+        let mut out: Vec<J> = Vec::new();
+        for m in mods {
+            // "Has the full text of [card] and has the text \"...\"" (Volrath's Shapeshifter):
+            // the added text is the reference's `plus_abilities` of the full text.
+            if let Modification::AddText { abilities, .. } = m {
+                let mut plus = Vec::new();
+                for a in abilities {
+                    plus.push(self.ability(a, src, false)?);
+                }
+                match out.iter_mut().find_map(|j| j.get_mut("full_text")) {
+                    Some(ft) => ft["plus_abilities"] = J::Array(plus),
+                    // No card to take the full text of: the ability's condition (the top
+                    // card is a creature card) doesn't hold either.
+                    None if mods
+                        .iter()
+                        .any(|x| matches!(x, Modification::FullTextOf(_))) => {}
+                    None => return Err("modification AddText".into()),
+                }
+                continue;
+            }
+            match self.modification(m, ctx, is_static, src)? {
+                Some(J::Array(v)) => out.extend(v),
+                Some(j) => out.push(j),
+                None => {}
+            }
+        }
+        Ok(out)
+    }
+
+    fn subtype_list(v: &[Subtype]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn modification(
+        &mut self,
+        m: &Modification,
+        ctx: &Ctx,
+        is_static: bool,
+        src: ObjectId,
+    ) -> Result<Option<J>, Skip> {
+        let g = self.g;
+        let pt = |tx: &mut Self, v: &Option<Value>| -> Result<Option<J>, Skip> {
+            match v {
+                None => Ok(None),
+                Some(v) => tx.value(v, ctx, src).map(Some),
+            }
+        };
+        Ok(Some(match m {
+            // Control isn't given to a player who has left the game (CR 800.4a).
+            Modification::SetController(PlayerRef::Player(p)) if !g.players[p.idx()].in_game() => {
+                return Ok(None)
+            }
+            Modification::SetController(r) => match r {
+                PlayerRef::You => json!({ "control": "you" }),
+                PlayerRef::Player(p) => json!({ "control": { "player": p.0 } }),
+                _ => match g.eval_player(r, ctx) {
+                    Some(p) if !is_static && !g.players[p.idx()].in_game() => return Ok(None),
+                    Some(p) if !is_static => json!({ "control": { "player": p.0 } }),
+                    _ => return Err(format!("control {r:?}")),
+                },
+            },
+            Modification::ChangeText { from, to } => {
+                let word = |w: &str| -> J {
+                    match Color::from_word(w) {
+                        Some(c) => json!({ "color": c.word() }),
+                        None => json!({ "subtype": w }),
+                    }
+                };
+                json!({ "text_swap": { "from": word(from), "to": word(to) } })
+            }
+            Modification::SetName(n) => json!({ "set_name": n.as_str() }),
+            Modification::FullTextOf(sel) => match g.eval_sel_objects(sel, ctx).first() {
+                Some(t) if self.ids.contains(t) => json!({ "full_text": { "of": oid(*t) } }),
+                Some(_) => return Err("full text of an object not exported".into()),
+                None => return Ok(None),
+            },
+            Modification::AddTypes(ts) => {
+                json!({ "add_types": { "card_types": ts.iter().map(|t| card_type_name(*t)).collect::<Vec<_>>() } })
+            }
+            Modification::RemoveTypes(ts) => {
+                json!({ "remove_card_types": ts.iter().map(|t| card_type_name(*t)).collect::<Vec<_>>() })
+            }
+            Modification::AddSupertypes(ts) => {
+                json!({ "add_supertypes": ts.iter().map(|t| supertype_name(*t)).collect::<Vec<_>>() })
+            }
+            Modification::RemoveSupertypes(ts) => {
+                json!({ "remove_supertypes": ts.iter().map(|t| supertype_name(*t)).collect::<Vec<_>>() })
+            }
+            Modification::AddSubtypes(ss) => {
+                json!({ "add_types": { "subtypes": Self::subtype_list(ss) } })
+            }
+            Modification::RemoveSubtypes(ss) => {
+                json!({ "remove_subtypes": Self::subtype_list(ss) })
+            }
+            Modification::SetTypes { types, subtypes } => {
+                let types: Vec<String> = types.iter().map(|t| card_type_name(*t)).collect();
+                if subtypes.is_empty() {
+                    json!({ "set_card_types": types })
+                } else {
+                    // Two modifications: the reference's `mods` hold one per entry.
+                    return Ok(Some(json!([
+                        { "set_card_types": types },
+                        { "set_subtypes": Self::subtype_list(subtypes) }
+                    ])));
+                }
+            }
+            Modification::AllCreatureTypes => json!("all_creature_types"),
+            Modification::RemoveAllCreatureTypes => json!("lose_all_creature_types"),
+            Modification::SetBasicLandType(ts) => json!({ "set_subtypes": Self::subtype_list(ts) }),
+            Modification::AddChosenType => {
+                if !g
+                    .source_choices(ctx)
+                    .is_some_and(|c| c.creature_type.is_some() || c.basic_land_type.is_some())
+                {
+                    return Ok(None);
+                }
+                json!({ "add_types": { "subtypes": [self.choice_ref(ctx, "type")] } })
+            }
+            Modification::SetChosenBasicLandType => match self.choice_ref(ctx, "basic_land_type") {
+                Some(j)
+                    if g.source_choices(ctx)
+                        .is_some_and(|c| c.basic_land_type.is_some()) =>
+                {
+                    json!({ "set_subtypes": [j] })
+                }
+                _ => return Ok(None),
+            },
+            Modification::SetColors(cs) => json!({ "set_colors": color_names(*cs) }),
+            Modification::AddColors(cs) => json!({ "add_colors": color_names(*cs) }),
+            Modification::SetChosenColor | Modification::SetLinkedChosenColor => {
+                let has = if matches!(m, Modification::SetLinkedChosenColor) {
+                    g.linked_choice(ctx).and_then(|c| c.color).is_some()
+                } else {
+                    g.source_choices(ctx).and_then(|c| c.color).is_some()
+                };
+                if !has {
+                    return Ok(None);
+                }
+                json!({ "set_colors": [self.choice_ref(ctx, "color")] })
+            }
+            Modification::SetChosenColors => match g.source_choices(ctx).and_then(|c| c.colors) {
+                Some(cs) => json!({ "set_colors": color_names(cs) }),
+                None => return Ok(None),
+            },
+            Modification::AddChosenColor => {
+                if g.source_choices(ctx).and_then(|c| c.color).is_none() {
+                    return Ok(None);
+                }
+                json!({ "add_colors": [self.choice_ref(ctx, "color")] })
+            }
+            Modification::AddAbility(a) => {
+                json!({ "add_abilities": [self.ability(a, src, true)?] })
+            }
+            // What this engine grants (the chosen quality bound, nothing for an undefined
+            // choice, CR 607.5a), as `apply_mod` gives it.
+            Modification::AddKeyword(_) => return self.granted_keywords(m, ctx, src),
+            Modification::RemoveKeyword(k) | Modification::CantHaveKeyword(k) => {
+                let names: Vec<String> = self
+                    .kw_names
+                    .get(k)
+                    .map(|s| s.iter().cloned().collect())
+                    .unwrap_or_else(|| vec![k.name().to_string()]);
+                if matches!(m, Modification::CantHaveKeyword(_)) {
+                    json!({ "cant_have": names })
+                } else {
+                    json!({ "remove_abilities": names })
+                }
+            }
+            Modification::AddKeywordX(_, x) if char_free_value(x) => {
+                return self.granted_keywords(m, ctx, src)
+            }
+            Modification::LoseKeyword(k) => json!({ "remove_abilities": [keyword_name(k)] }),
+            Modification::RemoveAllAbilities => json!("remove_all_abilities"),
+            Modification::CdaPT(p, t) | Modification::SetPT(p, t) => {
+                let mut x = Map::new();
+                if let Some(p) = pt(self, p)? {
+                    x.insert("power".into(), p);
+                }
+                if let Some(t) = pt(self, t)? {
+                    x.insert("toughness".into(), t);
+                }
+                json!({ "set_pt": x })
+            }
+            Modification::ModifyPT(p, t) => {
+                json!({ "modify_pt": { "power": self.value(p, ctx, src)?, "toughness": self.value(t, ctx, src)? } })
+            }
+            Modification::SwitchPT => json!("switch_pt"),
+            other => return Err(format!("modification {}", variant(other))),
+        }))
+    }
+
+    /// The keyword abilities a keyword-granting modification gives, as this engine gives
+    /// them (`layers::apply_mod`).
+    fn granted_keywords(
+        &mut self,
+        m: &Modification,
+        ctx: &Ctx,
+        src: ObjectId,
+    ) -> Result<Option<J>, Skip> {
+        let mut c = Characteristics::default();
+        crate::layers::apply_mod(&mut c, m, self.g, ctx, src);
+        if c.abilities.is_empty() {
+            return Ok(None);
+        }
+        let mut out = Vec::new();
+        for a in &c.abilities {
+            out.push(self.ability(a, src, true)?);
+        }
+        Ok(Some(json!({ "add_abilities": out })))
+    }
+
+    // ----- resolved effects -----
+
+    fn resolved_effect(&mut self, i: usize, e: &ContinuousEffect) -> Result<Option<J>, Skip> {
+        let g = self.g;
+        if matches!(e.duration, Duration::WhileFaceDown) {
+            // Listed characteristics of a face-down permanent: in its face-down values.
+            return Ok(None);
+        }
+        let ctx = Ctx::new(e.source, e.controller);
+        let mut m = Map::new();
+        m.insert("id".into(), json!(format!("e{}-{}", e.id, i)));
+        if let Some(s) = e.source.filter(|s| self.ids.contains(s)) {
+            m.insert("source".into(), json!(oid(s)));
+        }
+        m.insert("controller".into(), json!(e.controller.0));
+        let (ts, secondary) = crate::stickers::effect_timestamp(g, e);
+        if secondary != 0 {
+            return Err("sticker timestamp".into());
+        }
+        m.insert("timestamp".into(), json!(ts));
+        let src = e.source.unwrap_or(ObjectId(0));
+        match &e.affected {
+            Affected::Objects(v) => {
+                let v: Vec<String> = v
+                    .iter()
+                    .filter(|o| self.ids.contains(o))
+                    .map(|o| oid(*o))
+                    .collect();
+                if v.is_empty() {
+                    return Ok(None);
+                }
+                m.insert("affects".into(), json!({ "objects": v }));
+            }
+            Affected::Filter(f) => {
+                if contains_source(f) {
+                    return Err("dynamic resolved effect about its source".into());
+                }
+                let (filter, zones) = self.zoned(f, &ctx, src)?;
+                // Re-evaluated continuously (this engine), with a fixed "you": a listed
+                // static effect without a source.
+                m.remove("source");
+                m.insert("kind".into(), json!("static"));
+                m.insert(
+                    "affects".into(),
+                    json!({ "matching": { "filter": filter, "zones": zones } }),
+                );
+            }
+        }
+        let single = match &e.affected {
+            Affected::Objects(v) => {
+                let live: Vec<ObjectId> =
+                    v.iter().copied().filter(|o| self.ids.contains(o)).collect();
+                (live.len() == 1).then(|| live[0])
+            }
+            _ => None,
+        };
+        match &e.layer1 {
+            None => {
+                if e.mods.is_empty() {
+                    return Ok(None);
+                }
+                let saved = std::mem::replace(&mut self.holder, single);
+                let mods = self.mods(&e.mods, &ctx, false);
+                self.holder = saved;
+                let mods = mods?;
+                if mods.is_empty() {
+                    return Ok(None);
+                }
+                m.insert("mods".into(), J::Array(mods));
+            }
+            Some(Layer1::Copiable(_)) => return Ok(None), // baked into `printed`
+            Some(Layer1::Copy { values, exceptions }) => {
+                let Some(target) = (match &e.affected {
+                    Affected::Objects(v) => v.iter().find(|o| self.ids.contains(o)).copied(),
+                    _ => None,
+                }) else {
+                    return Ok(None);
+                };
+                let mut copy = Map::new();
+                // The copy's abilities as the engine gives them (linked to this effect,
+                // CR 607.5a, so a linked choice is the copy's own).
+                let mut v = (**values).clone();
+                v.abilities = v
+                    .abilities
+                    .iter()
+                    .map(|a| crate::layers::copied_ability(a, e.id))
+                    .collect();
+                copy.insert("values".into(), self.chars(&v, target)?);
+                let ex = self.copy_exceptions(values, exceptions, &ctx, src)?;
+                if !ex.is_empty() {
+                    copy.insert("except".into(), J::Object(ex));
+                }
+                m.insert("mods".into(), json!([{ "copy": copy }]));
+            }
+        }
+        Ok(Some(J::Object(m)))
+    }
+
+    fn copy_exceptions(
+        &mut self,
+        values: &Characteristics,
+        exceptions: &[Modification],
+        ctx: &Ctx,
+        src: ObjectId,
+    ) -> Result<Map<String, J>, Skip> {
+        let mut set = Map::new();
+        let mut add_types: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut add_abilities = Vec::new();
+        let mut retain = Vec::new();
+        for m in exceptions {
+            match m {
+                Modification::SetPT(p, t) => {
+                    if let Some(p) = p {
+                        set.insert("power".into(), json!(self.const_value(p, ctx)?));
+                    }
+                    if let Some(t) = t {
+                        set.insert("toughness".into(), json!(self.const_value(t, ctx)?));
+                    }
+                }
+                Modification::SetName(n) => {
+                    set.insert("name".into(), json!(n.as_str()));
+                }
+                Modification::SetColors(cs) => {
+                    set.insert("colors".into(), json!(color_names(*cs)));
+                }
+                Modification::AddTypes(ts) => add_types
+                    .entry("card_types")
+                    .or_default()
+                    .extend(ts.iter().map(|t| card_type_name(*t))),
+                Modification::AddSubtypes(ss) => add_types
+                    .entry("subtypes")
+                    .or_default()
+                    .extend(ss.iter().map(|s| s.to_string())),
+                Modification::AddSupertypes(ss) => add_types
+                    .entry("supertypes")
+                    .or_default()
+                    .extend(ss.iter().map(|s| supertype_name(*s))),
+                Modification::RemoveSupertypes(ss) => {
+                    let left: Vec<String> = values
+                        .supertypes
+                        .iter()
+                        .filter(|s| !ss.contains(s))
+                        .map(supertype_name)
+                        .collect();
+                    set.insert("supertypes".into(), json!(left));
+                }
+                Modification::AddAbility(a) => add_abilities.push(self.ability(a, src, false)?),
+                Modification::AddKeyword(k) => {
+                    let a = AbilityDef {
+                        uid: 0,
+                        kind: AbilityKind::Keyword(k.clone()),
+                        text: String::new(),
+                        link: 0,
+                    };
+                    add_abilities.push(self.ability(&a, src, false)?);
+                }
+                Modification::KeepsOwnColor => retain.push(json!("colors")),
+                other => return Err(format!("copy exception {}", variant(other))),
+            }
+        }
+        let mut ex = Map::new();
+        if !set.is_empty() {
+            ex.insert("set".into(), J::Object(set));
+        }
+        if !add_types.is_empty() {
+            ex.insert("add_types".into(), json!(add_types));
+        }
+        if !add_abilities.is_empty() {
+            ex.insert("add_abilities".into(), J::Array(add_abilities));
+        }
+        if !retain.is_empty() {
+            ex.insert("retain".into(), J::Array(retain));
+        }
+        Ok(ex)
+    }
+}
+
+/// Exports a set of choices under `key<suffix>`: "color", "creature_type",
+/// "basic_land_type", and "type", the subtype a "chosen type" refers to
+/// (`Filter::ChosenType`: a creature or land type, or a planeswalker type kept as a word).
+fn export_choices(out: &mut Map<String, J>, ch: &Choices, suffix: &str) {
+    if let Some(c) = ch.color {
+        out.insert(format!("color{suffix}"), json!(c.word()));
+    }
+    if let Some(t) = &ch.creature_type {
+        out.insert(format!("creature_type{suffix}"), json!(t.as_str()));
+    }
+    if let Some(t) = &ch.basic_land_type {
+        out.insert(format!("basic_land_type{suffix}"), json!(t.as_str()));
+    }
+    if let Some(t) = chosen_type(ch) {
+        out.insert(format!("type{suffix}"), json!(t.as_str()));
+    }
+}
+
+/// The subtype a "chosen type" means, as `Filter::ChosenType` reads the choices.
+fn chosen_type(ch: &Choices) -> Option<Subtype> {
+    ch.creature_type
+        .clone()
+        .or(ch.basic_land_type.clone())
+        .or(ch
+            .text
+            .clone()
+            .filter(|w| crate::types::is_planeswalker_type(w)))
+}
+
+/// Whether a number doesn't depend on any object's characteristics (so this engine's value
+/// now is the value at every point of the layer computation).
+fn char_free_value(v: &Value) -> bool {
+    match v {
+        Value::Const(_)
+        | Value::X
+        | Value::LifeTotal(_)
+        | Value::StartingLife
+        | Value::HandSize(_)
+        | Value::LibrarySize(_)
+        | Value::GraveyardSize(_)
+        | Value::PlayerCounters(..)
+        | Value::CardsDrawnThisTurn(_)
+        | Value::LifeGainedThisTurn(_)
+        | Value::LifeLostThisTurn(_)
+        | Value::CreaturesDiedThisTurn
+        | Value::StormCount
+        | Value::TurnsTaken(_)
+        | Value::Speed(_)
+        | Value::ClassLevel
+        | Value::Chosen
+        | Value::TimesKicked
+        | Value::ManaSpent
+        | Value::ColorsSpent
+        | Value::CountPlayers(_) => true,
+        Value::CountersOn(sel, _) => matches!(**sel, Sel::This),
+        Value::Sum(v) => v.iter().all(char_free_value),
+        Value::Diff(a, b)
+        | Value::Mul(a, b)
+        | Value::Min(a, b)
+        | Value::Max(a, b)
+        | Value::DivBy(a, b)
+        | Value::Pow(a, b) => char_free_value(a) && char_free_value(b),
+        Value::Div(a, ..) => char_free_value(a),
+        _ => false,
+    }
+}
+
+fn contains_source(f: &Filter) -> bool {
+    match f {
+        Filter::Source | Filter::Other | Filter::AttachedToSource => true,
+        Filter::And(v) | Filter::Or(v) => v.iter().any(contains_source),
+        Filter::Not(x) => contains_source(x),
+        _ => false,
+    }
+}
+
+/// The variant name of an enum value (for skip reasons).
+fn variant<T: std::fmt::Debug>(x: &T) -> String {
+    let s = format!("{x:?}");
+    let end = s
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(s.len());
+    s[..end].to_string()
+}
+
+// ----- what the engine computed -----
+
+/// What this engine computed for the objects `ids`: characteristics after all layers,
+/// base P/T, controller and copiable values, with abilities named as in the export
+/// (without the abilities keywords stand for, which the reference doesn't model).
+pub fn observe(g: &Game, ids: &BTreeSet<ObjectId>) -> J {
+    let mut out = Map::new();
+    for id in ids {
+        let o = g.obj(*id);
+        let mut m = chars_observed(&o.chars);
+        m.insert("controller".into(), json!(o.controller.0));
+        m.insert("zone".into(), json!(zone_name(o.zone)));
+        m.insert("base_power".into(), json!(o.base_pt.0));
+        m.insert("base_toughness".into(), json!(o.base_pt.1));
+        m.insert("copiable".into(), J::Object(chars_observed(&o.copiable)));
+        out.insert(oid(*id), J::Object(m));
+    }
+    J::Object(out)
+}
+
+/// The abilities of `c` the reference doesn't model as abilities of their own: those
+/// keywords stand for (exported with their keyword, [`Tx::ability`]), and a Siege's intrinsic
+/// ability (CR 310.12b). Characteristics computed by the engine have them alongside the
+/// keyword; values built from such characteristics (a token made with them) too.
+fn derived_ability_uids(c: &Characteristics) -> BTreeSet<u64> {
+    crate::keyword_impls::derived_by_keyword(c)
+        .into_iter()
+        .map(|(_, a)| a.uid)
+        .chain(crate::battle::intrinsic_abilities(c).iter().map(|a| a.uid))
+        .collect()
+}
+
+fn chars_observed(c: &Characteristics) -> Map<String, J> {
+    let derived = derived_ability_uids(c);
+    let mut abilities: Vec<String> = c
+        .abilities
+        .iter()
+        .filter(|a| !derived.contains(&a.uid))
+        .map(|a| ability_name(a))
+        .collect();
+    abilities.sort();
+    let mut m = Map::new();
+    m.insert(
+        "name".into(),
+        if c.name.is_empty() {
+            J::Null
+        } else {
+            json!(c.name.as_str())
+        },
+    );
+    m.insert("colors".into(), json!(color_names(c.colors)));
+    m.insert(
+        "card_types".into(),
+        json!(c.card_types.iter().map(card_type_name).collect::<Vec<_>>()),
+    );
+    let mut subtypes: Vec<String> = c.subtypes.iter().map(|s| s.to_string()).collect();
+    subtypes.sort();
+    m.insert("subtypes".into(), json!(subtypes));
+    m.insert("all_creature_types".into(), json!(c.all_creature_types));
+    m.insert(
+        "supertypes".into(),
+        json!(c.supertypes.iter().map(supertype_name).collect::<Vec<_>>()),
+    );
+    m.insert("abilities".into(), json!(abilities));
+    m.insert("power".into(), json!(c.power));
+    m.insert("toughness".into(), json!(c.toughness));
+    m
+}
+
+// ----- test snapshots -----
+
+/// The snapshot directory, if `MTG_LAYERS_SNAPSHOT` is set.
+pub fn snapshot_dir() -> Option<&'static std::path::Path> {
+    use std::sync::OnceLock;
+    static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| {
+        std::env::var_os(SNAPSHOT_ENV)
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+    })
+    .as_deref()
+}
+
+/// Writes the export of a test's final board (see the module docs), if the snapshot
+/// directory is set and the board is layer-relevant. Called as a `TestGame` is dropped;
+/// never panics.
+pub fn snapshot_test_game(g: &mut Game) {
+    let Some(dir) = snapshot_dir() else {
+        return;
+    };
+    if std::thread::panicking() {
+        return;
+    }
+    let test = std::thread::current()
+        .name()
+        .unwrap_or("unnamed")
+        .to_string();
+    let line = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if g.dirty {
+            g.recompute();
+        }
+        if !layer_relevant(g) {
+            return None;
+        }
+        Some(match export(g) {
+            Ok(x) => json!({ "test": test, "state": x.state, "observed": x.observed }),
+            Err(reason) => json!({ "test": test, "skip": reason }),
+        })
+    }));
+    let Ok(Some(line)) = line else {
+        return;
+    };
+    write_line(dir, &line);
+}
+
+fn write_line(dir: &std::path::Path, line: &J) {
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+    static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+    let f = FILE.get_or_init(|| {
+        std::fs::create_dir_all(dir).ok()?;
+        let path = dir.join(format!("layers-{}.jsonl", std::process::id()));
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()
+            .map(Mutex::new)
+    });
+    if let Some(f) = f {
+        if let Ok(mut f) = f.lock() {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+}
