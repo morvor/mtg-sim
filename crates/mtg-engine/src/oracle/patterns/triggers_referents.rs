@@ -299,7 +299,7 @@ fn trigger_with_event_body(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     {
         return None;
     }
-    if matches!(it_player, PlayerRef::Iterated) && el.contains("that player") {
+    if matches!(it_player, PlayerRef::NoSinglePlayer) && el.contains("that player") {
         return None;
     }
     let delayed = if first_that_many {

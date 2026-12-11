@@ -136,7 +136,7 @@ fn event_list(r: &str) -> Option<Parsed> {
         let player = if parsed.iter().all(|p| same(&p.2, &parsed[0].2)) {
             parsed[0].2.clone()
         } else {
-            PlayerRef::Iterated
+            PlayerRef::NoSinglePlayer
         };
         // An item that is itself several events ("a creature card is put into a graveyard
         // from anywhere other than the battlefield") contributes each of them.

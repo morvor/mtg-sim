@@ -764,9 +764,23 @@ fn activated_zone(cost: &str, effect: &str) -> FunctionZone {
     if let Some(z) = patterns::zone_move_grammar::self_move_zone(&e) {
         return z;
     }
+    // "Exile ~ and two other cards named ~ from your graveyard" (Say Its Name): ~ heads a
+    // list of objects the cost part moves out of that zone.
+    let moves_self_among_from = |s: &str, zone: &str| {
+        s.split(", ").any(|part| {
+            let part = part.trim();
+            ["exile ~ and ", "exile this card and "]
+                .iter()
+                .any(|p| part.starts_with(p))
+                && part.ends_with(&format!("from your {zone}"))
+        })
+    };
     if moves_self_from(&c, "hand") || c.contains("discard ~") || c.contains("discard this card") {
         FunctionZone::Hand
-    } else if moves_self_from(&c, "graveyard") || moves_self_from(&e, "graveyard") {
+    } else if moves_self_from(&c, "graveyard")
+        || moves_self_from(&e, "graveyard")
+        || moves_self_among_from(&c, "graveyard")
+    {
         FunctionZone::Graveyard
     } else {
         FunctionZone::Battlefield

@@ -1488,6 +1488,8 @@ impl Renderer<'_> {
                     Case::Poss => "{alt:that player's|their}".into(),
                 }
             }
+            // (Never in a compiled ability: see `PlayerRef::NoSinglePlayer`.)
+            PlayerRef::NoSinglePlayer => "no single player".to_string(),
             PlayerRef::Var(v) if self.target_vars.iter().any(|(x, _, used)| x == v && !used) => {
                 let i = self
                     .target_vars
@@ -1520,6 +1522,14 @@ impl Renderer<'_> {
                     "cards in hand" => "the player who has the most cards in hand".into(),
                     noun => format!("the player who controls the most {noun}"),
                 }
+            }
+            // "each other player": other than the player just named (Zenith Chronicler's
+            // caster, Oft-Nabbed Goat's owner).
+            PlayerRef::Each(pf @ PlayerFilter::Not(x))
+                if matches!(x.as_ref(), PlayerFilter::Ref(_)) =>
+            {
+                let n = self.player_filter_noun(pf, Num::One);
+                format!("{{alt:each other player|each {n}}}")
             }
             PlayerRef::Each(pf) => {
                 let n = self.player_filter_noun(pf, Num::One);

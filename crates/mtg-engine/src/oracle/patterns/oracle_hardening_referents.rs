@@ -143,6 +143,23 @@ pub fn note_object_last(prev: Option<&str>, sentence: &str, b: &mut Builder) {
     }
 }
 
+/// "Reveal the top card of your library. If it's a land card, untap ~ and it gets +1/+1
+/// until end of turn." (Harsh Deceiver), "Exile an artifact card from your graveyard: Put
+/// a +1/+1 counter on ~, then it deals damage equal to its power to any target" (Rust
+/// Harvester): when the first half of a clause ends by naming ~ and the second half's
+/// subject is "it", that "it" is ~, the nearest antecedent, whatever an earlier sentence
+/// or a cost made "it" refer to (a card revealed or exiled).
+pub fn note_self_then_it(first: &str, second: &str, b: &mut Builder) {
+    let first = first.trim().trim_end_matches('.').trim_end();
+    if first.ends_with(" ~")
+        && !first.contains(" or ~")
+        && !first.to_lowercase().ends_with(" other than ~")
+        && second.trim_start().starts_with("it ")
+    {
+        b.it = Sel::This;
+    }
+}
+
 /// "Whenever you cast a spell, put a verse counter on ~, then it deals damage equal to
 /// the number of verse counters on it ...", "... put a collection counter on ~. Then if
 /// there are three or more collection counters on it, sacrifice it.": once an instruction
@@ -423,8 +440,12 @@ fn count_creates(e: &Effect, n: &mut usize) {
 }
 
 /// Whether a compiled ability refers to an object or player through a pronoun that had
-/// no antecedent (so the compiler didn't understand what it refers to).
+/// no antecedent (so the compiler didn't understand what it refers to): the spell's
+/// [`NO_REFERENT`], or the trigger grammar's [`PlayerRef::NoSinglePlayer`] ("that player"
+/// or "they" after a trigger condition naming several players, or none; CR 608.2c: the
+/// text names no player for it to be).
 pub fn has_no_referent(a: &AbilityDef) -> bool {
     let needle = format!("\"Var\":{NO_REFERENT}");
-    serde_json::to_string(&a.kind).is_ok_and(|s| s.contains(&needle))
+    serde_json::to_string(&a.kind)
+        .is_ok_and(|s| s.contains(&needle) || s.contains("\"NoSinglePlayer\""))
 }

@@ -117,7 +117,7 @@ fn parse_triggered_at(
             // "Whenever a player attacks one of your opponents, if that opponent has ...":
             // the trigger has no single "that player", but "that opponent" can only be the
             // attacked one, the trigger's player (CR 508.3b).
-            let cond_player = if matches!(it_player, PlayerRef::Iterated)
+            let cond_player = if matches!(it_player, PlayerRef::NoSinglePlayer)
                 && c.starts_with("that opponent ")
                 && matches!(
                     &trigger,
@@ -252,7 +252,7 @@ fn parse_triggered_at(
     } else {
         it
     };
-    if matches!(it_player, PlayerRef::Iterated) && that_player_is_the_triggers(eff) {
+    if matches!(it_player, PlayerRef::NoSinglePlayer) && that_player_is_the_triggers(eff) {
         return None;
     }
     // "Whenever ~ becomes blocked by a creature, the blocking creature gets -1/-1 until
@@ -285,6 +285,7 @@ fn parse_triggered_at(
     let named = super::patterns::trigger_grammar_combat_cast::name_referents(&trigger);
     let mut body = parse_trigger_body(eff, ctx, it, it_player)?;
     drop(named);
+    super::patterns::each_other_player_of_trigger::rewrite(&mut body, &lower, eff);
     super::patterns::that_much_of_condition::that_much_of_condition(
         &mut body,
         &trigger,

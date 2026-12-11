@@ -104,7 +104,7 @@ fn any_of(parts: Vec<Parsed>) -> Parsed {
     let player = if same_player {
         parts[0].2.clone()
     } else {
-        PlayerRef::Iterated
+        PlayerRef::NoSinglePlayer
     };
     let mut conds = Vec::new();
     for (c, _, _) in parts {
@@ -999,7 +999,7 @@ fn tapped_or_activates(r: &str) -> Option<Parsed> {
     Some((
         TriggerCond::AnyOf(vec![tapped.0, act]),
         Sel::TriggerObject,
-        PlayerRef::Iterated,
+        PlayerRef::NoSinglePlayer,
     ))
 }
 
@@ -1411,7 +1411,7 @@ fn creatures_attack(r: &str) -> Option<Parsed> {
                 cond: attacked_player_is(PlayerFilter::Any),
             }),
             objs,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         )),
         "one of your opponents or a planeswalker they control" if n == 1 => Some((
             batch(TriggerCond::AttacksRecipient {
@@ -1419,7 +1419,7 @@ fn creatures_attack(r: &str) -> Option<Parsed> {
                 recipient: DamageRecipient::PlayerOrPlaneswalker(PlayerRel::Opponent),
             }),
             objs,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         )),
         "you and aren't blocked" if n == 1 => Some((
             // Declared unblocked while attacking you (CR 509.1h): "that player" is the
@@ -1607,7 +1607,7 @@ fn block_events(r: &str) -> Option<Parsed> {
                 cond: lesser_power(Sel::TriggerObject, Sel::TriggerOtherObject),
             },
             Sel::None,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         ));
     }
     if let Some(s) = r.strip_suffix(" becomes blocked by a creature with lesser power") {
@@ -1624,7 +1624,7 @@ fn block_events(r: &str) -> Option<Parsed> {
                 cond: lesser_power(Sel::TriggerObject, Sel::TriggerOtherObject),
             },
             Sel::None,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         ));
     }
     // "a creature attacking one of your opponents becomes blocked by two or more
@@ -1691,7 +1691,7 @@ fn block_events(r: &str) -> Option<Parsed> {
                 attacker: Filter::and(vec![g, Filter::creature()]),
             },
             Sel::None,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         ));
     }
     // "one or more creatures block": once per declaration of blockers.
@@ -1709,7 +1709,7 @@ fn block_events(r: &str) -> Option<Parsed> {
                 per: BatchPer::Batch,
             },
             Sel::None,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         ));
     }
     None
@@ -1971,7 +1971,7 @@ fn deals_damage(r: &str) -> Option<Parsed> {
             },
             Sel::TriggerObjects,
             if many {
-                PlayerRef::Iterated
+                PlayerRef::NoSinglePlayer
             } else {
                 PlayerRef::TriggerPlayer
             },
@@ -1984,11 +1984,11 @@ fn deals_damage(r: &str) -> Option<Parsed> {
                 per: BatchPer::Other,
             },
             source_it,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         )
     } else if n > 1 {
         // Either recipient: only the source is common to both events.
-        (cond, source_it, PlayerRef::Iterated)
+        (cond, source_it, PlayerRef::NoSinglePlayer)
     } else if to_object {
         if subj.self_only {
             (
@@ -1997,7 +1997,7 @@ fn deals_damage(r: &str) -> Option<Parsed> {
                 PlayerRef::ControllerOf(Box::new(Sel::TriggerObject)),
             )
         } else {
-            (cond, Sel::None, PlayerRef::Iterated)
+            (cond, Sel::None, PlayerRef::NoSinglePlayer)
         }
     } else {
         (cond, source_it, PlayerRef::TriggerPlayer)
@@ -2112,7 +2112,7 @@ fn dealt_damage(r: &str) -> Option<Parsed> {
             // "the attacking player": the active player.
             PlayerRef::ActivePlayer
         } else {
-            PlayerRef::Iterated
+            PlayerRef::NoSinglePlayer
         };
         if x.is_empty() {
             // (Plain "you're dealt damage" is the compositional parser's.)
@@ -2170,7 +2170,7 @@ fn dealt_damage(r: &str) -> Option<Parsed> {
                 per: BatchPer::Batch,
             },
             Sel::None,
-            PlayerRef::Iterated,
+            PlayerRef::NoSinglePlayer,
         ));
     }
     None

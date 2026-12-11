@@ -26,3 +26,12 @@ as forge-compare-1: Forge is GPL-3.0, read at run time from outside the tree; co
 Effort high; every (a) and (d) classification reviewed at max. Check EVERY ruling of the cards involved before calling
 anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before landing.
 `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11, landed): done. Report `docs/agents/reports/forge-compare-2.md` (Review section). Eight new
+compared fields (cost amounts, players, lost keywords, restrictions, created tokens, copy exceptions, created triggers,
+CDAs) and the extended zone class; 24,448 raw differences, 7,603 remaining. (a) 4 bugs of ours, all compiler
+misreadings, fixed with regression tests: Say Its Name (CR 113.6m), Zenith Chronicler and Oft-Nabbed Goat ("each
+other player" of a named player), and, found by the review in rows called representation, Elesh Norn ("unless they
+pay {1}" offered no one the payment, CR 118.12a); each fix changes only its own card's compiled abilities in the whole
+pool. (b) 15 cards in 9 Forge patterns. (d) none new. Phase 2: not yet; a static referent sweep first, including a
+distinct mark for a trigger with no single player (now `PlayerRef::Iterated`, which is also the loop variable).
