@@ -119,8 +119,9 @@ For each step:
    whose source is on the battlefield before the event — except "this permanent ..."
    abilities, which also apply as their own permanent (or a copy of it) enters,
    614.12). An event that can't happen (a restriction) is open only to self-replacement
-   effects (614.17c). The candidates are narrowed by 616.1a–d (self-replacement; control
-   of an entering object; copy as it enters; back face up), and one is chosen — a
+   effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
+   before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
+   control of an entering object; copy as it enters; back face up), and one is chosen — a
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
    applicable (616.1f, 616.2). Zero damage, zero life gain and the like aren't events
@@ -131,7 +132,10 @@ For each step:
    instruction or a replacement produces keep the effects already applied (614.5:
    Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
-   or replaces it with a sequence of new events, processed the same way.
+   or replaces it with a sequence of new events, processed the same way. One effect may
+   modify the event in several ways at once (`all`: "This creature enters tapped with
+   three stun counters on it" is one replacement effect, CR 614.1c, chosen once among the
+   others, 616.1; added by nversion-replacement-3).
 4. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
    -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
    part of the same event: they go through steps 1–3 after the step's other events, so
@@ -217,9 +221,18 @@ cards that are entering aren't milled or exiled (614.13c).
    exiled; Kalitas dying with other creatures exiles them) but not to a permanent
    entering at the same time as it (Containment Priest, Vizier of Remedies, Spelunking,
    Solemnity, Orb of Dreams), following the rulings.
-9. **Regeneration after a destination change.** A destruction whose destination another
-   effect changed (Rest in Peace) is still a destruction a regeneration shield can
-   replace; the player orders them under 616.1e.
+9. **A destruction and the zone change it is.** Destroying a permanent is moving it to
+   its owner's graveyard (701.8a), worded as creating a token is putting it onto the
+   battlefield (701.7a), which 616.1g's example calls "an event contained within the event
+   of creating a token": the effects on the destruction (regeneration shields, shield
+   counters, "if ~ would be destroyed") are chosen first, and those on the zone change
+   ("would die", "would be put into a graveyard") only after one of them has been (616.1g;
+   `on_destruction`). A destruction whose destination another effect changed is still a
+   destruction (Bane of Progress's, Hellfire's and Saw in Half's rulings), so either order
+   would regenerate. (Until nversion-replacement-3's review the player ordered both kinds
+   under 616.1e, and an effect replacing the death with a sequence of events, Kalitas's
+   exile and Zombie, chosen first ended the destruction: the shield went unused, against
+   616.1g and those rulings. Found by the comparison with our engine.)
 10. **The game ending.** Once a player wins (or all but one lose), nothing more is
     processed (104.1; Laboratory Maniac's ruling).
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
@@ -255,6 +268,27 @@ and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands, Thought
 Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitchen
 Finks modeled without rulings).
 
+Added by nversion-replacement-3 (each with a test): one effect doing several
+modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
+`modify_count` on life gained or lost ("If you would gain life, you gain twice that much
+life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
+`cards_damage::life_gain_doublers_are_cumulative_and_only_for_their_controller`);
+`Template::SetLife` ("your life total becomes N", CR 119.5) and `Template::MoveAll`
+(everything a player owns in some zones, permanents whoever controls them: Lich's
+Mirror's rulings; `cards_zones::lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life`);
+`Action::PreventEach` (a prevention whose additional effect happens for each damage event
+it prevents: "If a source would deal damage to you, prevent that damage. Put an
+incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
+`cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
+nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
+damage it prevents to one recipient at the same time, not once per damage event
+(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings;
+`cr615::r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources`).
+Fixed by nversion-replacement-3's review: 616.1g for a destruction and the zone change it
+is (reading 9; `cr616::r616_1g_a_destruction_contains_the_zone_change_it_is`), and an
+`all` effect's 616.1b–d step, which is that of any of its parts, not of its first alone
+(`cr616::r616_1b_one_effect_with_a_control_part_is_chosen_first`).
+
 ## What it doesn't cover
 
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
@@ -272,6 +306,11 @@ Finks modeled without rulings).
   a shield counter doesn't stop it (Protection Magic's ruling). (Until
   nversion-replacement-2 the two weren't distinguished.)
 - A card put into a library goes on top (no shuffling or positions).
+- (Found by nversion-replacement-3, left out:) an object two simultaneous events would
+  move to different zones (CR 400.6: its controller chooses; Lich's Mirror's ruling with a
+  creature dying at the same time); which objects can enter transformed and what a
+  permanent entering transformed has (712.13a, 712.14a; the caller gives `enter.chars`
+  only for the face as proposed); "can't enter the battlefield" effects (614.17d).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you
 do)"; the CR effective 2026-09-25 has only 616.1–616.2, and 614.16 is about tokens and

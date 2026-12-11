@@ -677,3 +677,49 @@ fn counters_that_cant_be_put_as_it_enters_arent_modified() {
     );
     assert_eq!(counters(&out, 11, "+1/+1"), 0);
 }
+
+#[test]
+fn one_ability_entering_tapped_with_counters_is_one_effect() {
+    cr!("614.1c", "616.1", "616.1e");
+    // "This creature enters tapped with two +1/+1 counters on it." (Steel Dromedary) is one
+    // replacement effect (CR 614.1c: "Effects that read '[This permanent] enters with . . .'
+    // ... are replacement effects"): with another effect on its entering ("Creatures your
+    // opponents control enter tapped."), its controller chooses between two effects, not
+    // three, and both its parts apply together.
+    for first in [5, 6] {
+        let mut s = S::new(2);
+        s.bf(20, P1, chars("Sunwing", &[Creature]));
+        s.eff(Effect::static_ability(
+            6,
+            20,
+            P1,
+            Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+            Action::EnterTapped { tapped: true },
+        ));
+        s.add(11, P0, Zone::Stack, creature_chars("Dromedary", 2, 2));
+        s.eff(Effect::self_ability(
+            5,
+            11,
+            P0,
+            Pattern::enters(ObjFilter::this()),
+            Action::All {
+                actions: vec![
+                    Action::EnterTapped { tapped: true },
+                    Action::EnterWithCounters {
+                        counter: "+1/+1".into(),
+                        amount: 2,
+                    },
+                ],
+            },
+        ));
+        s.step(vec![Event::resolve_permanent(11, P0)]);
+        s.script(vec![pick_effect(first)]);
+        let out = s.run();
+        assert_eq!(out.decisions.len(), 1);
+        assert_eq!(out.decisions[0].chooser, P0);
+        assert_eq!(out.decisions[0].options.len(), 2);
+        assert_eq!(out.applications.len(), 2);
+        assert!(out.state.obj(11).unwrap().tapped);
+        assert_eq!(counters(&out, 11, "+1/+1"), 2);
+    }
+}

@@ -157,6 +157,48 @@ fn r616_1b_control_change_on_entering_first() {
 }
 
 #[test]
+fn r616_1b_one_effect_with_a_control_part_is_chosen_first() {
+    cr!("616.1b", "614.1c");
+    // As r616_1b_control_change_on_entering_first, but the control change is one part of
+    // an effect that also has the creature enter tapped (`all`, its control part last):
+    // the effect "would modify under whose control an object would enter", so it's chosen
+    // first, with no choice, and Urabrask's effect then no longer applies.
+    let mut s = S::new(2);
+    s.add(10, P1, Zone::Stack, creature_chars("Bear", 2, 2));
+    s.bf(20, P0, creature_chars("Urabrask", 4, 4));
+    s.eff(Effect::static_ability(
+        1,
+        20,
+        P0,
+        Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+        Action::EnterTapped { tapped: true },
+    ));
+    s.eff(
+        Effect::resolved(
+            2,
+            None,
+            P0,
+            Pattern::enters(ObjFilter::typed(Creature).controlled_by(PlayerRel::Opponent)),
+            Action::All {
+                actions: vec![
+                    Action::EnterTapped { tapped: false },
+                    Action::EnterUnderYourControl,
+                ],
+            },
+        )
+        .at(5),
+    );
+    s.step(vec![Event::resolve_permanent(10, P1)]);
+    let out = s.run();
+    assert!(out.decisions.is_empty(), "{:?}", out.decisions);
+    assert_eq!(out.applications[0].effect, 2);
+    assert_eq!(out.applications[0].rule, "616.1b");
+    let bear = out.state.obj(10).unwrap();
+    assert_eq!(bear.controller, Some(P0));
+    assert!(!bear.tapped);
+}
+
+#[test]
 fn r616_1c_copy_effects_first_essence_of_the_wild() {
     cr!("616.1c", "616.1f");
     cr_example!("616.1f", "Essence of the Wild reads");
@@ -295,6 +337,106 @@ fn r616_1g_contained_event_doubling_season_and_voice_of_all() {
     let colors: Vec<&str> = toks.iter().map(|t| t.choices["color"].as_str()).collect();
     assert_eq!(colors, vec!["blue", "black"]);
     assert_eq!(out.decisions.len(), 2);
+}
+
+#[test]
+fn r616_1g_a_destruction_contains_the_zone_change_it_is() {
+    cr!("616.1g", "701.8a", "614.8", "701.19a", "701.19c");
+    ruling!("Annihilating Fire", "The creature can still regenerate.");
+    // A destruction is a zone change (701.8a: "To destroy a permanent, move it from the
+    // battlefield to its owner's graveyard"), worded as creating a token is its entering
+    // (701.7a), 616.1g's own example: the effects on the destruction (a regeneration
+    // shield) are chosen before those on the zone change (Rest in Peace; Annihilating
+    // Fire's "If a creature dealt damage this way would die this turn, exile it instead.";
+    // Kalitas's "If a nontoken creature an opponent controls would die, instead exile that
+    // card and create a 2/2 black Zombie creature token."), with no choice; the shield
+    // replaces the destruction and the others have nothing left to apply to. (Until
+    // nversion-replacement-3's review the reference offered all of them under 616.1e, and
+    // Kalitas chosen first ended the destruction: exiled, a Zombie, the shield unused.)
+    for cant_be_regenerated in [false, true] {
+        let mut s = S::new(2);
+        s.creature(10, P1, "Grizzly Bears", 2, 2);
+        s.eff(
+            Effect::resolved(
+                1,
+                None,
+                P1,
+                Pattern::destroyed(ObjFilter::is(10)),
+                Action::Regenerate,
+            )
+            .once()
+            .at(30)
+            .named("Regenerate"),
+        );
+        rest_in_peace(&mut s, 2, 20, P0);
+        s.creature(21, P0, "Kalitas, Traitor of Ghet", 3, 4);
+        s.eff(
+            Effect::static_ability(
+                3,
+                21,
+                P0,
+                Pattern::dies(
+                    ObjFilter::typed(Creature)
+                        .token(false)
+                        .controlled_by(PlayerRel::Opponent),
+                ),
+                Action::ReplaceWith {
+                    events: vec![
+                        Template::MoveEventObject { to: Zone::Exile },
+                        Template::CreateTokens {
+                            controller: PlayerExpr::You,
+                            count: AmountExpr::Fixed(1),
+                            token: TokenSpec {
+                                chars: creature_chars("Zombie", 2, 2),
+                                ..Default::default()
+                            },
+                        },
+                    ],
+                },
+            )
+            .named("Kalitas, Traitor of Ghet"),
+        );
+        s.eff(
+            Effect::resolved(
+                4,
+                None,
+                P0,
+                Pattern::dies(ObjFilter::is(10)),
+                Action::ChangeDestination { to: Zone::Exile },
+            )
+            .at(20)
+            .named("Annihilating Fire"),
+        );
+        let Event::ZoneChange(mut z) = Event::destroy(10) else {
+            unreachable!()
+        };
+        z.cant_be_regenerated = cant_be_regenerated;
+        s.step(vec![Event::ZoneChange(z)]);
+        // (The first listed option, if P1 were asked, would be Rest in Peace or Kalitas,
+        // the oldest effects.)
+        let out = s.run();
+        let zombies = out
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.token && o.zone == Zone::Battlefield)
+            .count();
+        if cant_be_regenerated {
+            // "Can't be regenerated": the shield isn't applied (701.19c), and P1 chooses
+            // among the effects on the zone change.
+            assert_eq!(out.decisions.len(), 1);
+            assert_eq!(out.decisions[0].chooser, P1);
+            assert_eq!(out.decisions[0].options.len(), 3);
+            assert_ne!(zone_of(&out, 10), Zone::Battlefield);
+            assert!(!out.applied().contains(&1));
+        } else {
+            assert!(out.decisions.is_empty(), "{:?}", out.decisions);
+            assert_eq!(out.applied(), vec![1]);
+            assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+            assert!(out.state.obj(10).unwrap().tapped);
+            assert_eq!(zombies, 0);
+        }
+    }
 }
 
 #[test]
