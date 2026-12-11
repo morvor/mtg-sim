@@ -69,6 +69,9 @@ fn score(o: &Ability, f: &Ability) -> f64 {
     if cost_bases(&o.cost) == cost_bases(&f.cost) {
         s += 2.0;
     }
+    if o.cost == f.cost {
+        s += 0.5;
+    }
     let ot: BTreeSet<&str> = o.targets.iter().map(String::as_str).collect();
     let ft: BTreeSet<&str> = f.targets.iter().map(String::as_str).collect();
     s += jaccard(&ot, &ft);
@@ -347,15 +350,16 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
             fmt_set(&f.copy_except),
         );
     }
-    if !o.created_triggers.is_empty()
-        && !f.created_triggers.is_empty()
-        && o.created_triggers != f.created_triggers
-    {
-        push(
-            "created-trigger",
-            fmt_set(&o.created_triggers),
-            fmt_set(&f.created_triggers),
-        );
+    // A delayed trigger's "when it ..." subject is the object the effect names, which
+    // neither side marks the same way: compared without `:self`.
+    let unself = |s: &BTreeSet<String>| -> BTreeSet<String> {
+        s.iter()
+            .map(|x| x.trim_end_matches(":self").to_string())
+            .collect()
+    };
+    let (oc, fc) = (unself(&o.created_triggers), unself(&f.created_triggers));
+    if !oc.is_empty() && !fc.is_empty() && oc != fc {
+        push("created-trigger", fmt_set(&oc), fmt_set(&fc));
     }
     if o.kind == Kind::Static && f.kind == Kind::Static && o.cda != f.cda {
         push(

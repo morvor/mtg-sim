@@ -58,9 +58,22 @@ pub fn forge_count(sv: &str) -> String {
 /// A counter kind in canonical form: `+1/+1` and Forge's `P1P1` are `p1p1`, `-1/-1` and
 /// `M1M1` are `m1m1`, others lowercase letters and digits.
 pub fn counter_kind(k: &str) -> String {
-    match k.trim() {
-        "+1/+1" => "p1p1".into(),
-        "-1/-1" => "m1m1".into(),
+    let k = k.trim();
+    // "+1/+0", "-0/-1": Forge's P1P0, M0M1.
+    if let Some((p, t)) = k.split_once('/') {
+        let sign = |x: &str| {
+            let (s, n) = x.split_at(1);
+            match s {
+                "+" => Some(format!("p{n}")),
+                "-" => Some(format!("m{n}")),
+                _ => None,
+            }
+        };
+        if let (Some(a), Some(b)) = (sign(p), sign(t)) {
+            return format!("{a}{b}");
+        }
+    }
+    match k {
         k => k
             .chars()
             .filter(|c| c.is_alphanumeric())
@@ -87,12 +100,37 @@ pub fn forge_amount(n: &str) -> String {
 
 /// The card types a Forge `Valid` list names (`Creature.Other,Artifact` -> `artifact/creature`).
 pub fn forge_kinds(what: &str) -> String {
+    const TYPES: &[&str] = &[
+        "Creature",
+        "Artifact",
+        "Land",
+        "Enchantment",
+        "Planeswalker",
+        "Instant",
+        "Sorcery",
+        "Battle",
+        "Kindred",
+    ];
     let mut v: Vec<String> = what
         .split([',', ';'])
+        // A comma inside a card name ("Card.namedLinessa, Zephyr Mage").
+        .filter(|alt| !alt.starts_with(' '))
         .map(|alt| {
-            let b = alt.split(['.', '+']).next().unwrap_or("").trim();
+            // "Artifact.Creature": an artifact creature, the most specific type first (as
+            // ours keeps it).
+            if alt.split(['.', '+']).skip(1).any(|q| q == "Creature") {
+                return "creature".to_string();
+            }
+            let mut segs = alt.split(['.', '+']);
+            let b = segs.next().unwrap_or("").trim();
             match b {
-                "" | "Card" | "Any" => "card".to_string(),
+                // "Card.Creature": a creature card.
+                "Card" | "Permanent" => match segs.next() {
+                    Some(t) if TYPES.contains(&t) => t.to_lowercase(),
+                    _ if b == "Permanent" => "permanent".to_string(),
+                    _ => "card".to_string(),
+                },
+                "" | "Any" => "card".to_string(),
                 b => b.to_lowercase(),
             }
         })
@@ -107,7 +145,14 @@ pub fn forge_kinds(what: &str) -> String {
 pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
     let is_self = what == "CARDNAME" || what.starts_with("Card.Self") || what == "NICKNAME";
     let amt = forge_amount(n);
-    let of = |base: &str| format!("{base}#{amt} {}", forge_kinds(what));
+    let of = |base: &str| {
+        let mut k = forge_kinds(what);
+        // `Sac<1/Card.token>`: a permanent.
+        if k == "card" && matches!(base, "sac" | "return" | "tapcreatures" | "untapcreatures") {
+            k = "permanent".into();
+        }
+        format!("{base}#{amt} {k}")
+    };
     match head {
         "Sac" => {
             if is_self {
@@ -160,6 +205,8 @@ pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
         "Mill" => format!("mill#{amt}"),
         "Exert" => "exert".into(),
         "PutCardToLib" => of("putonlibrary"),
+        // `RemoveAnyCounter<N/Type/Valid/desc>`: a counter type, or `Any`.
+        "RemoveAnyCounter" if what != "Any" => format!("counters-#{amt} {}", counter_kind(what)),
         "RemoveAnyCounter" => format!("counters-#{amt} any"),
         "CollectEvidence" => format!("collectevidence#{amt}"),
         "Forage" => "forage".into(),
@@ -880,7 +927,14 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
             .map(|f| super::ours::filter_kinds(f).join("/"))
             .unwrap_or("card".into())
     };
-    let of = |base: &str| format!("{base}#{} {}", count(), kinds());
+    let of = |base: &str| {
+        let mut k = kinds();
+        // A permanent with no type named ("Sacrifice a token"): Forge's `Permanent`.
+        if k == "card" && matches!(base, "sac" | "return" | "tapcreatures" | "untapcreatures") {
+            k = "permanent".into();
+        }
+        format!("{base}#{} {k}", count())
+    };
     let newtype_amount = || our_amount(node.payload());
     match variant {
         "Tap" => "tap".into(),
@@ -897,6 +951,9 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
         "SacrificeSelf" => "sac:self".into(),
         "Sacrifice" => of("sac"),
         "DiscardSelf" => "discard:self".into(),
+        "Discard" if matches!(node.field("random"), Some(Node::Bool(true))) => {
+            format!("discard#{} random", count())
+        }
         "Discard" => of("discard"),
         "DiscardHand" => "discard:hand".into(),
         "ExileSelf" => "exile:self".into(),
@@ -906,7 +963,11 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
                 .and_then(Node::variant)
                 .map(|(_, z)| z.to_lowercase())
                 .unwrap_or("?".into());
-            format!("{}@{zone}", of("exile"))
+            let mut e = of("exile");
+            if zone == "battlefield" && e.ends_with(" card") {
+                e = format!("{} permanent", e.trim_end_matches(" card"));
+            }
+            format!("{e}@{zone}")
         }
         "ReturnToHand" => of("return"),
         "ReturnSelfToHand" => "return:self".into(),
@@ -952,6 +1013,23 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
         "CollectEvidenceOf" => "collectevidence#var".into(),
         "Forage" => "forage".into(),
         "PutFromHandOnLibrary" => of("putonlibrary"),
+        // "Sacrifice any number of creatures": as many as the player chooses, an X.
+        "AnyNumberOf" => match node.field("part") {
+            Some(part) => match part.variant() {
+                Some((_, pv)) => {
+                    let inner = our_cost_part(pv, part);
+                    match inner.split_once('#') {
+                        Some((b, rest)) => {
+                            let k = rest.split_once(' ').map(|(_, k)| k).unwrap_or("");
+                            format!("{b}#X {k}").trim_end().to_string()
+                        }
+                        None => inner,
+                    }
+                }
+                None => "ours:cost:AnyNumberOf".into(),
+            },
+            None => "ours:cost:AnyNumberOf".into(),
+        },
         other => format!("ours:cost:{other}"),
     }
 }
@@ -978,7 +1056,14 @@ pub fn canonical_trigger(raw: &str) -> String {
         "forge:ChangesZone:Battlefield>Any" | "forge:ChangesZoneAll:Battlefield>Any" => s("ltb"),
         "forge:Phase:Upkeep" => "upkeep".into(),
         "forge:Phase:Draw" => "drawstep".into(),
-        "forge:Phase:End of Turn" => "endstep".into(),
+        "forge:Phase:End of Turn" | "forge:Phase:End Of Turn" => "endstep".into(),
+        "forge:Phase:Cleanup" | "ours:BeginningOf:Cleanup" => "cleanup".into(),
+        "forge:Phase:Main1,Main2" => "main".into(),
+        "forge:Phase:Declare Attackers" | "ours:BeginningOf:DeclareAttackers" => {
+            "declareattackers".into()
+        }
+        "ours:LoseControl" | "forge:ChangesController" => s("losecontrol"),
+        "forge:TurnBegin" | "ours:TurnBegins" => "turnbegin".into(),
         "forge:Phase:BeginCombat" => "begincombat".into(),
         "forge:Phase:Main1" | "forge:Phase:Main2" => "main".into(),
         "forge:Phase:EndCombat" => "endcombat".into(),
@@ -1959,7 +2044,28 @@ fn forge_player_one(d: &str, iter: Option<&str>) -> String {
 }
 
 /// A created token: `token:P/T keywords [ability kinds]`.
-pub fn token_token(pt: &str, kws: &BTreeSet<String>, kinds: BTreeSet<String>) -> String {
+pub fn token_token(pt: &str, kws: &BTreeSet<String>, mut kinds: BTreeSet<String>) -> String {
+    // A power or toughness that isn't a number (X, a count, Forge's `*` defined by a
+    // static or the effect) is `v`; no power and toughness at all likewise.
+    let v = |x: &str| {
+        if x.parse::<i64>().is_ok() {
+            x.to_string()
+        } else {
+            "v".to_string()
+        }
+    };
+    let pt = match pt.split_once('/') {
+        Some((p, t)) => format!("{}/{}", v(p), v(t)),
+        None => "v/v".into(),
+    };
+    // Keywords some engine expands into abilities of their own: changeling's
+    // characteristic-defining static (CR 702.73a), vanishing's and fading's counters.
+    if kws.contains("changeling") {
+        kinds.remove("static");
+    }
+    if kws.contains("vanishing") || kws.contains("fading") {
+        kinds.remove("replacement");
+    }
     let mut s = format!("token:{pt}");
     if !kws.is_empty() {
         s.push(' ');
@@ -1988,21 +2094,33 @@ pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
         }
         "CantBlockAlone" | "CantBlockUnlessOthersBlock" => t(&["cant:blockalone"]),
         "CantBeBlocked" => t(&["cant:beblocked"]),
-        "CantBeBlockedBy" | "MinBlockers" | "MaxBlockedBy" | "CanBlockOnly" => {
-            t(&["cant:beblockedby"])
+        // "~ can't block creatures with power greater than ~'s": the blocker is this.
+        "CantBeBlockedBy"
+            if _node
+                .payload()
+                .and_then(|p| p.field("blocker"))
+                .is_some_and(super::ours::filter_is_self) =>
+        {
+            t(&["cant:block"])
         }
+        "CanBlockOnly" => t(&["cant:block"]),
+        "CantBeBlockedBy" | "MinBlockers" | "MaxBlockedBy" => t(&["cant:beblockedby"]),
         "MustAttack" | "MustAttackPlayer" | "MustAttackObject" | "PlayerMustAttack" => {
             t(&["must:attack"])
         }
         "MustBlock" | "MustBlockAttacker" => t(&["must:block"]),
         "MustBeBlocked" | "MustBeBlockedByAll" | "MustBeBlockedBy" => t(&["must:beblocked"]),
-        "Goaded" => t(&["goad"]),
+        // Goad is a keyword action (CR 701.15), compared as an effect.
+        "Goaded" => vec![],
         "CantBeTargeted" | "PlayerCantBeTargeted" => t(&["cant:betargeted"]),
-        "CantCast" | "MaxSpellsPerTurn" | "MaxSpellsOfKindPerTurn" => t(&["cant:cast"]),
+        "CantCast" | "MaxSpellsPerTurn" | "MaxSpellsOfKindPerTurn" | "SorcerySpeedOnly" => {
+            t(&["cant:cast"])
+        }
         "CantActivate" => t(&["cant:activate"]),
         "CantBeCountered" => t(&["cant:becountered"]),
         "CantBeCopied" => t(&["cant:becopied"]),
-        "DoesntUntap" | "DoesntUntapDuringUntapStepOf" | "MaxUntaps" => t(&["cant:untap"]),
+        "DoesntUntap" | "DoesntUntapDuringUntapStepOf" => t(&["cant:untap"]),
+        "MaxUntaps" => t(&["untaplimit"]),
         "CantGainLife" => t(&["cant:gainlife"]),
         "CantLoseLife" => t(&["cant:loselife"]),
         "CantLoseGame" => t(&["cant:losegame"]),
@@ -2125,6 +2243,7 @@ pub fn text_restrictions(text: &str) -> Vec<String> {
         ("attack each combat if able", "must:attack"),
         ("blocks each combat if able", "must:block"),
         ("must be blocked", "must:beblocked"),
+        ("able to block", "must:beblocked"),
         ("can't cast", "cant:cast"),
         ("can't play lands", "cant:playland"),
         ("can't have counters", "cant:counters"),

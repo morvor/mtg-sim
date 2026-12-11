@@ -312,8 +312,21 @@ const AMOUNT_KEYS: &[&str] = &[
     "DividedAsYouChoose",
 ];
 
+thread_local! {
+    /// The SVars of the face being summarized, for amounts in costs (`Sac<X/...>` with
+    /// `SVar:X:Count$...`).
+    static FACE_SVARS: std::cell::RefCell<HashMap<String, String>> = Default::default();
+}
+
 /// Summarizes one card face: its keywords, abilities, triggers, statics and replacements.
 pub fn summarize_face(face: &ForgeFace) -> Face {
+    let outer = FACE_SVARS.with(|s| s.replace(face.svars.clone()));
+    let f = summarize_face_inner(face);
+    FACE_SVARS.with(|s| s.replace(outer));
+    f
+}
+
+fn summarize_face_inner(face: &ForgeFace) -> Face {
     let mut abilities = Vec::new();
     for k in &face.keywords {
         keyword(face, k, &mut abilities);
@@ -762,7 +775,16 @@ pub fn cost(c: &str, out: &mut BTreeSet<String>) {
             let mut a = args.split('/');
             let n = a.next().unwrap_or("");
             let what = a.next().unwrap_or("");
-            out.insert(mapping::forge_cost_part(head, n, what));
+            // An amount named by an SVar: X paid as the cost is, or a count.
+            let n = match FACE_SVARS.with(|s| s.borrow().get(n).cloned()) {
+                Some(sv) if sv.contains("xPaid") => "X".to_string(),
+                Some(sv) => match sv.trim().strip_prefix("Number$") {
+                    Some(k) if k.trim().parse::<i64>().is_ok() => k.trim().to_string(),
+                    _ => "var".to_string(),
+                },
+                None => n.to_string(),
+            };
+            out.insert(mapping::forge_cost_part(head, &n, what));
         } else if t
             .chars()
             .all(|c| c.is_ascii_digit() || "WUBRGCXSP/".contains(c))
@@ -900,6 +922,12 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
     // "Sacrifice it at the beginning of the next end step" as a parameter of the effect
     // that put the permanent onto the battlefield or animated it.
     if let Some(at) = p.get("AtEOT") {
+        // "SacrificeCombat" (at end of combat), "YourExileUpkeep" (at the beginning of
+        // your next upkeep), "SacrificeCtrl": the action is the word in the middle.
+        let at = at.strip_prefix("Your").unwrap_or(at);
+        let at = ["Combat", "Upkeep", "Ctrl"]
+            .iter()
+            .fold(at, |a, suf| a.strip_suffix(suf).unwrap_or(a));
         ab.effects.push("delayed".into());
         ab.effects.push(match at {
             "Sacrifice" => "sacrifice".into(),
@@ -1298,8 +1326,43 @@ fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
     if api == "ImmediateTrigger" {
         ab.created_triggers.insert("reflexive".into());
     }
-    if p.has("AtEOT") || p.has("AtEOTTrig") {
+    if let Some(at) = p.get("AtEOT") {
+        ab.created_triggers.insert(
+            if at.ends_with("Combat") {
+                "delayed:endcombat"
+            } else if at.ends_with("Upkeep") {
+                "delayed:upkeep"
+            } else {
+                "delayed:endstep"
+            }
+            .into(),
+        );
+    } else if p.has("AtEOTTrig") {
         ab.created_triggers.insert("delayed:endstep".into());
+    }
+    if api == "Effect" {
+        for r in p.get("ReplacementEffects").unwrap_or("").split(',') {
+            if let Some(sv) = ctx.svar(r.trim()) {
+                match P(params(sv)).get("Event") {
+                    Some("Untap") => {
+                        ab.restrictions.insert("cant:untap".into());
+                    }
+                    Some("Counter") => {
+                        ab.restrictions.insert("cant:becountered".into());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    match api {
+        "MustBlock" => {
+            ab.restrictions.insert("must:block".into());
+        }
+        _ => {}
+    }
+    if p.is_true("NoPrevention") {
+        ab.restrictions.insert("cant:prevent".into());
     }
     // Tokens.
     if api == "Token" {

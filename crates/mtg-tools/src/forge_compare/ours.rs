@@ -136,6 +136,10 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                 for t in static_tags(variant, payload) {
                     ab.effects.push(t);
                 }
+                // "Cast ~ only ...": a restriction on casting it.
+                if variant == "CastOnlyIf" {
+                    ab.restrictions.insert("cant:cast".into());
+                }
                 // "As an additional cost to cast ~, ...": the cost's parts.
                 payload.walk(&mut |x| {
                     if x.is_variant("CostChange", "AdditionalCost")
@@ -429,6 +433,11 @@ fn keyword_of(m: &Node) -> Option<String> {
             if let Some((_, k)) = x.field("kind").and_then(Node::variant) {
                 out = Some(mapping::keyword_name(Side::Ours, k));
             }
+            return false;
+        }
+        // "Loses flying" (`RemoveKeyword(KeywordKind)`, `LoseKeywordWithQuality`).
+        if let Some(("KeywordKind", k)) = x.variant() {
+            out = Some(mapping::keyword_name(Side::Ours, k));
             return false;
         }
         if let Node::Struct {
@@ -947,8 +956,32 @@ fn flat_cost(c: &Node, out: &mut BTreeSet<String>) {
             }
             return true;
         }
+        if let Some(("CostPart", "Repeated")) = x.variant() {
+            // "[cost] for each ...", "you may sacrifice any number of creatures": the
+            // inner parts repeated a number of times determined as the cost is paid.
+            let times = mapping::our_amount(x.field("times"));
+            let times = if times.parse::<i64>().is_ok() {
+                times
+            } else {
+                "X".into()
+            };
+            let mut inner = BTreeSet::new();
+            if let Some(c) = x.field("cost") {
+                flat_cost(c, &mut inner);
+            }
+            for p in inner {
+                out.insert(match p.split_once('#') {
+                    Some((b, rest)) => {
+                        let k = rest.split_once(' ').map(|(_, k)| k).unwrap_or("");
+                        format!("{b}#{times} {k}").trim_end().to_string()
+                    }
+                    None => p,
+                });
+            }
+            return false;
+        }
         if let Some(("CostPart", cv)) = x.variant() {
-            if !matches!(cv, "OneOf" | "AnyNumberOf" | "Repeated") {
+            if !matches!(cv, "OneOf") {
                 out.insert(mapping::our_cost_part(cv, x));
                 return false;
             }
@@ -1064,10 +1097,19 @@ fn extras(n: &Node, ab: &mut Ability) {
                     "EnterCopyExtra" => copy_mods(p.field("mods"), ab),
                     "DelayedTrigger" => {
                         if let Some(t) = p.field("trigger") {
-                            ab.created_triggers.insert(format!(
-                                "delayed:{}",
-                                mapping::canonical_trigger(&trigger_token(t))
-                            ));
+                            // Each alternative event of "when X or Y" on its own.
+                            let tok = trigger_token(t);
+                            let alts: Vec<String> = match tok
+                                .strip_prefix("ours:AnyOf[")
+                                .and_then(|x| x.strip_suffix(']'))
+                            {
+                                Some(x) => x.split('|').map(str::to_string).collect(),
+                                None => vec![tok],
+                            };
+                            for a in alts {
+                                ab.created_triggers
+                                    .insert(format!("delayed:{}", mapping::canonical_trigger(&a)));
+                            }
                         }
                     }
                     "AtNext" => {
