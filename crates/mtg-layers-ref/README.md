@@ -380,7 +380,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    count), otherwise as they were. This gives the Humility/Opalescence rulings (2006 and
    2009). (Magus of the Moon's ruling follows from layer order alone: its effect is all in
    layer 4.) "Even if its condition stops holding" goes beyond 613.6's words ("even if the
-   ability generating the effect is removed"): debatable, rarely reachable.
+   ability generating the effect is removed"): debatable, rarely reachable. The engine takes
+   the same reading (register `started-effect-continues-after-its-condition-stops`,
+   provisional; nversion-layers-2).
 3. **Abilities granted in layer 6** generate effects in layer 6 itself (they appear as soon as
    the granting effect has applied, 613.8c) and in layer 7, but not in layers 1–5, which are
    finished. Layers are applied once, in order; 613.8 dependencies are only within a layer.
@@ -404,7 +406,10 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    on, ahead of independent effects with earlier timestamps (C, A, B), which matters when A
    and B are independent but order-sensitive (613.9). (b) A loop member's dependency on an
    effect outside the loop isn't "ignored" by 613.8b's last sentence here (test
-   `effects_in_a_loop_wait_for_an_effect_outside_it`).
+   `effects_in_a_loop_wait_for_an_effect_outside_it`). The engine takes both readings, (b)
+   since nversion-layers-2 found it applying a loop member ahead of the outside effect
+   another member waited for (registers `dependent-effect-waits-without-jumping-ahead` and
+   `dependency-loop-waits-as-a-whole`, provisional).
 6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
    timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
    object's own abilities' effects precede granted ones when the first part ties; then rank;
@@ -442,7 +447,13 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     type is removed", which can also be read as restoring them when the card type is back by
     the end of layer 4 (a God that isn't a creature, then made one by Opalescence, would be a
     God again). A consequence of this reading: changeling (a CDA, applied first in layer 4)
-    gives nothing to an object that only a later layer-4 effect makes a creature.
+    gives nothing to an object that only a later layer-4 effect makes a creature. The engine
+    agrees that removed subtypes stay removed (register
+    `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`, decided by the user) but
+    checks a static ability's subtypes against the card types at the end of layer 4, so a
+    static "is every creature type" given to a noncreature that a later layer-4 effect makes a
+    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`);
+    the harness counts that difference under that id (nversion-layers-2).
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
@@ -520,7 +531,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   choosing the type, which this crate doesn't model; its test checks its Oracle text's reach.
 - Starfield of Nyx has no ruling about the layer system; its test cites CR 613.8 only.
 - The work item names "Mirrorweb": no such card exists; Mirrorweave's rulings are used.
-- No ruling was found to contradict the CR or Oracle text.
+- Apart from the two above, no ruling was found to contradict the CR or Oracle text.
 
 ## Differential harness (how to run)
 
@@ -539,7 +550,10 @@ MTG_LAYERS_SNAPSHOT=$PWD/target/snap cargo test -p mtg-engine            # the e
 cargo run --release -p mtg-tools -- layers-diff --snapshots target/snap  # ... compared
 ```
 Options: `--show N` (disagreements printed), `--dump DIR` (disagreeing states as JSON;
-`--dump-all` also the agreeing ones), `--state FILE` (re-run one dumped state), `--quiet`.
+`--dump-all` also the agreeing ones), `--state FILE` (re-run one dumped state), `--show-known`
+(print every disagreement a registered reading or a named harness limitation explains),
+`--quiet`. The run exits with status 1 on an unexplained disagreement or an error (the
+reference rejecting a state, or a panic in the engine or the export).
 
 ## Tests
 
