@@ -57,8 +57,10 @@ cargo +nightly fuzz run --sanitizer none -a game corpus/game ../crates/mtg-fuzz/
 The same for `protocol` and `oracle`. `-fork=2 -ignore_crashes=1` keeps fuzzing after a
 crash (each crash lands in `artifacts/`); `-jobs=2 -workers=2` instead stops a worker at its
 first crash. Each fork job is a new process, which loads the card database again (about a
-second) and compiles the cards it meets anew: the game target runs at about 2–3 executions
-a second with two processes, the protocol target about 9, the oracle target about 70 each.
+second) and compiles the cards it meets anew: the game target runs at about 2–4 executions
+a second with two processes, `game_fast` about 8 (measured in item ci-2, 10 minutes each
+from the seeds: `game_fast` 4,573 executions, cov 109,026, ft 378,353; `game` 2,354,
+cov 100,121, ft 361,289; no crash), the protocol target about 9, the oracle target about 70 each.
 Re-running a corpus of a few thousand game inputs takes a quarter of an hour before new
 fuzzing starts.
 `--sanitizer none`: the engine is safe Rust, and AddressSanitizer would multiply the
@@ -85,8 +87,8 @@ Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus
 ## Nightly CI
 
 The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
-each for 20 minutes from the committed seeds in fork mode (going on after a crash), failing
-on any file in `fuzz/artifacts/`, which it uploads. With a corpus cached between nights
+each for 20 minutes from the committed seeds (`game_fast` from `seeds/game`) in fork mode
+(going on after a crash), failing on any file in `fuzz/artifacts/`, which it uploads. With a corpus cached between nights
 (not done yet: the workflows pin each action, and no cache action is pinned), it would look
 like this:
 
@@ -94,16 +96,16 @@ like this:
 cd fuzz
 cargo +nightly fuzz build --sanitizer none -a
 failed=0
-for t in game protocol oracle; do
+for t in game game_fast protocol oracle; do
   mkdir -p corpus/$t
   # In fork mode libFuzzer exits with its last job's status: go on to the next target.
-  cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
+  cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/${t%_fast} -- \
       -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
       -rss_limit_mb=3072 -max_len=4096 || failed=1
 done
 if ls artifacts/*/* >/dev/null 2>&1; then failed=1; fi   # a crash, timeout or OOM input
 # Keep the cached corpus small between nights (minimized in place):
-for t in game protocol oracle; do
+for t in game game_fast protocol oracle; do
   cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
 done
 exit $failed

@@ -5,10 +5,10 @@ Three GitHub Actions workflows, in `.github/workflows/`:
 | Workflow | When | Jobs | Runner minutes per run | Per month |
 |---|---|---|---:|---:|
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
-| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `fuzz` | ~140 | ~4,200 |
+| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `fuzz` | ~160 | ~4,800 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
 
-About **9,200 runner minutes a month** in all, once all three run. The repository is
+About **9,800 runner minutes a month** in all, once all three run. The repository is
 public, and GitHub-hosted runners are free for public repositories, so this costs
 nothing. (A private repository on the Free plan has 2,000 minutes a month: CI alone would
 use them up. It would then need `ci.yml` limited to pull requests that are ready for
@@ -113,9 +113,9 @@ libFuzzer's own random seed.
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
 | `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s, 111,425 game states and the 45 boards, all agreeing) |
-| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol` and `game` for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 150 min | ~75 min: build ~12, run 60 |
+| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 180 min | ~95 min: build ~12, run 80 |
 
-Per month: ~140 minutes a night (the fuzz job ~75 of them), ~4,200. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
+Per month: ~160 minutes a night (the fuzz job ~95 of them), ~4,800. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -352,10 +352,10 @@ jobs:
   fuzz:
     name: coverage-guided fuzzing
     # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target for 20
-    # minutes from its committed seeds, going on after a crash; any crash, timeout or
-    # out-of-memory input fails the job and is kept as an artifact.
+    # minutes from its committed seeds (game_fast reads game's), going on after a crash; any
+    # crash, timeout or out-of-memory input fails the job and is kept as an artifact.
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install nightly --profile minimal
@@ -375,9 +375,10 @@ jobs:
         # if a run failed or left an input in artifacts/.
         run: |
           failed=0
-          for t in oracle protocol game; do
+          for t in oracle protocol game game_fast; do
             mkdir -p corpus/$t
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
+            seeds=../crates/mtg-fuzz/seeds/${t%_fast}
+            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t $seeds -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done

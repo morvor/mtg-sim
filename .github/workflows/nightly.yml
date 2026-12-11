@@ -104,10 +104,10 @@ jobs:
   fuzz:
     name: coverage-guided fuzzing
     # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target for 20
-    # minutes from its committed seeds, going on after a crash; any crash, timeout or
-    # out-of-memory input fails the job and is kept as an artifact.
+    # minutes from its committed seeds (game_fast reads game's), going on after a crash; any
+    # crash, timeout or out-of-memory input fails the job and is kept as an artifact.
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install nightly --profile minimal
@@ -127,9 +127,10 @@ jobs:
         # if a run failed or left an input in artifacts/.
         run: |
           failed=0
-          for t in oracle protocol game; do
+          for t in oracle protocol game game_fast; do
             mkdir -p corpus/$t
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
+            seeds=../crates/mtg-fuzz/seeds/${t%_fast}
+            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t $seeds -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
