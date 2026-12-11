@@ -153,8 +153,9 @@ jobs:
     # docs/agents/reports/nversion-settle-2.md: the engine's settle loop (state-based actions,
     # CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) compared with the
     # clean-room reference crates/mtg-settle-ref on its stress boards built with real cards,
-    # and at every settle loop of random games (two-player, Free-for-All, Two-Headed Giant,
-    # Commander, Archenemy and Planechase, rotating with the seed), deterministic per seed.
+    # and at every settle loop that did something in random games (two-player, Free-for-All,
+    # Two-Headed Giant, Commander, Archenemy and Planechase, rotating with the seed),
+    # deterministic per seed.
     # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
     # error (a reference error, or a panic of the engine or the comparison); the disagreeing
     # records are uploaded as `settle-diff`.

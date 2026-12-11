@@ -5,7 +5,7 @@ Four GitHub Actions workflows, in `.github/workflows/`:
 | Workflow | When | Jobs | Runner minutes per run | Per month |
 |---|---|---|---:|---:|
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
-| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`, `fuzz` | ~183 | ~5,500 |
+| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`, `fuzz` | ~184 | ~5,500 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
 | `weekly.yml` (Weekly comparisons) | Saturdays 05:41 UTC, by hand: **only once the file is on the default branch** | `references` | ~50 | ~220 |
 
@@ -38,7 +38,8 @@ which has an open pull request into `main` (#1). GitHub's rules for that layout:
   test each night's development branch, and `ci.yml` keeps testing landings through #1).
   Once a file is on the default branch, a run by hand can pick any branch. Which of the
   two (or neither, for now) is the user's decision, pending: until it is made, none of the
-  nightly jobs (`properties`, `random-decks`, `layers-diff`, `combat-diff`, `fuzz`) runs,
+  nightly jobs (`properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`,
+  `fuzz`) runs,
   and neither do the weekly sweep and the weekly comparisons.
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
@@ -91,11 +92,11 @@ The rows of `settle-diff` and of `weekly.yml` with all four recorders, at commit
 |---|---:|
 | `cargo build --release -p mtg-replace-compare -p mtg-sim -p mtg-tools`, from scratch | 507 s; `target/` 1.3 GB |
 | `mtg-tools settle-diff --stress --games 300 --seed 1000000 --jobs 2 --quiet --dump target/settle-diff` (the first night's seed) | 162 s (about 2 minutes of it building the settle-heavy card pool): 37 stress-board loops and 2,263 game loops, all agreeing (12 at a named harness limit) |
-| `cargo test --workspace --no-run`, from scratch | 375 s; `target/debug` 6.8 GB |
-| `MTG_REPLACE_LOG=… MTG_COMBAT_SNAPSHOT=… MTG_SETTLE_SNAPSHOT=… MTG_LAYERS_SNAPSHOT=… cargo test --workspace --no-fail-fast`, built | 488 s, 35,736 tests passing; replacement log 1.6 GB, combat 41 MB, settle 484 MB (16 files), layers 105 MB (11 files); `target/` peak 10.4 GB; memory in use on the machine at most 7.3 GB |
+| `cargo test --workspace --no-run`, from scratch | 375 s; `target/debug` 6.8 GB; memory in use on the machine at most 7.3 GB (while linking; 10 s samples) |
+| `MTG_REPLACE_LOG=… MTG_COMBAT_SNAPSHOT=… MTG_SETTLE_SNAPSHOT=… MTG_LAYERS_SNAPSHOT=… cargo test --workspace --no-fail-fast`, built | 488 s, 35,736 tests passing; replacement log 1.6 GB, combat 41 MB, settle 484 MB (16 files), layers 105 MB (11 files); `target/` peak 10.4 GB; memory in use on the machine at most 2.1 GB (10 s samples), though one record is large (below) |
 | `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh 300` | 309 s, exit 1: the same 8 corpus-deck disagreements as the first run (below) |
 | `mtg-tools combat-diff --snapshots … --quiet` | 13 s: 22,733 records, all agreeing (411 skipped) |
-| `mtg-tools settle-diff --snapshots … --quiet` | 10 s: 46,878 settle loops (266,428 steps, 44,656 whole loops), all agreeing |
+| `mtg-tools settle-diff --snapshots … --quiet` | 10 s: 46,878 settle loops (266,428 steps, 44,656 whole loops), all agreeing (133 loops at registered readings or named harness limits; 591 steps skipped, 2,222 whole loops not compared); peak memory 0.9 GB (it reads each file whole, the largest 319 MB) |
 | `mtg-tools layers-diff --snapshots … --quiet` | 5 s: 18,546 boards, all agreeing (264 skipped) |
 
 GitHub's `ubuntu-latest` runner for a public repository has 4 vCPUs and 16 GB; its cores
@@ -136,7 +137,8 @@ it (`layers-diff`, `combat-diff` and `settle-diff` name each disagreeing state's
 game seed and upload them, each replayed with `mtg-tools layers-diff --state FILE`,
 `combat-diff --state FILE` or `settle-diff --record FILE`). The jobs run in parallel:
 `properties` and `random-decks` each build `mtg-sim` in release (~8 min), `layers-diff`,
-`combat-diff` and `settle-diff` build `mtg-tools` in release; `fuzz` builds the fuzz targets with nightly Rust (~12 min) and uses libFuzzer's
+`combat-diff` and `settle-diff` build `mtg-tools` in release; `fuzz` builds the fuzz
+targets with nightly Rust (~12 min) and uses libFuzzer's
 own random seed.
 
 | Job | Runs | Timeout | Estimate |
@@ -145,10 +147,10 @@ own random seed.
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
 | `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
 | `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff` | 60 min | ~12 min: build ~8, run 1.5 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing) |
-| `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop of 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~11 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
+| `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
 | `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 180 min | ~95 min: build ~12, run 80 |
 
-Per month: ~183 minutes a night (the fuzz job ~95 of them), ~5,500. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
+Per month: ~184 minutes a night (the fuzz job ~95 of them), ~5,500. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -190,9 +192,12 @@ directory): `MTG_REPLACE_LOG` (the replacement pipeline's log,
 `settle_export.rs`) and `MTG_LAYERS_SNAPSHOT` (each `TestGame`'s final board when it is
 layer-relevant, `layers_export.rs`). The recorders are independent and change nothing the
 engine does: each process appends to a file of its own (`settle-<pid>.jsonl`,
-`layers-<pid>.jsonl`, ...) in each directory; the settle and layers recorders write each
-record as it is made (the settle one as a loop ends, the layers one as a `TestGame` is
-dropped), so they hold nothing in memory. Then:
+`layers-<pid>.jsonl`, ...) in each directory. The layers recorder writes each board as its
+`TestGame` is dropped and holds nothing in memory; the settle recorder holds the loop it is
+recording (a state at every step, at most 1,000 iterations) and writes it as the loop ends:
+the largest record of the measured run, a test's endless loop ending in a draw
+(`r_p184_dragons::scalelord_reckoners_targeting_each_other_loop_into_a_draw`), is 143 MB
+of JSON, about 1 GB in memory while it is recorded. Then:
 
 1. `scripts/replace_compare.sh` with `REPLACE_COMPARE_TESTS_LOG` naming that log (the
    script then compares it instead of running `cargo test -p mtg-engine` itself; run by
@@ -215,8 +220,8 @@ dropped), so they hold nothing in memory. Then:
    boards as `layers-diff-snapshots` (each replayed with `layers-diff --state FILE`). The
    step fails first if the suite wrote no boards.
 
-All four comparisons run even if an earlier one fails; a failing test doesn't stop them (its log is
-still compared) but fails the job at the end. Each failure prints how to reproduce it
+All four comparisons run even if an earlier one fails; a failing test doesn't stop them
+(its log is still compared) but fails the job at the end. Each failure prints how to reproduce it
 locally as the job does: the suite with the variable naming an emptied directory (each test
 process adds a file of its own there, so an earlier run's records would be compared too),
 then `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh`, or `mtg-tools combat-diff
@@ -232,7 +237,7 @@ games), so the variables are set on the test step only.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
-| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the four variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots` | 180 min | ~50 min: release build ~8–11, test build ~6–10, the suite with the logs ~9, the script ~5–7, the three snapshot comparisons ~0.5, setup ~1 (measured here, see above: 507 + 375 + 488 + 309 + 13 + 10 + 5 s ≈ 28.5 min from an empty `target/` with all four recorders; ci-3's run with two, 37 min) |
+| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the four variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots` | 180 min | ~50 min: release build ~8–11, test build ~6–10, the suite with the logs ~9, the script ~5–7, the three snapshot comparisons ~0.5, setup ~1 (measured here, see above: 507 + 375 + 488 + 309 + 13 + 10 + 5 s ≈ 28.5 min from an empty `target/` with all four recorders; ci-3's run with two took 37 min, the difference being the builds: release 666 s, and its test build with incremental compilation on, 577 s; its suite took 553 s) |
 
 Disk: at most ~10.4 GB under `target/` (measured with all four recorders: the release build
 1.3 GB, the test build 6.8 GB without incremental compilation, the replacement log 1.6 GB,
@@ -520,8 +525,9 @@ jobs:
     # docs/agents/reports/nversion-settle-2.md: the engine's settle loop (state-based actions,
     # CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) compared with the
     # clean-room reference crates/mtg-settle-ref on its stress boards built with real cards,
-    # and at every settle loop of random games (two-player, Free-for-All, Two-Headed Giant,
-    # Commander, Archenemy and Planechase, rotating with the seed), deterministic per seed.
+    # and at every settle loop that did something in random games (two-player, Free-for-All,
+    # Two-Headed Giant, Commander, Archenemy and Planechase, rotating with the seed),
+    # deterministic per seed.
     # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
     # error (a reference error, or a panic of the engine or the comparison); the disagreeing
     # records are uploaded as `settle-diff`.
@@ -740,7 +746,7 @@ jobs:
 
 ### `.github/workflows/weekly.yml`
 
-The weekly comparisons with the replacement and combat references.
+The weekly comparisons with the replacement, combat, settle and layers references.
 
 ```yaml
 # The clean-room references' comparisons that need the whole test suite run with a log on
