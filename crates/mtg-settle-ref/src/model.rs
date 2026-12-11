@@ -279,6 +279,22 @@ pub struct Filter {
     pub attacking: Option<bool>,
     /// `Some(true)`: a blocking creature.
     pub blocking: Option<bool>,
+    /// "A creature dealt damage by [this creature / equipped creature] this turn": the
+    /// object's `damaged_by_this_turn` lists that object (CR 400.7: the same object).
+    pub dealt_damage_by: Option<DamagedBy>,
+}
+
+/// Whose damage this turn a filter asks about (`Filter::dealt_damage_by`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DamagedBy {
+    /// The ability's source ("dealt damage by this creature this turn", Sengir Vampire).
+    This,
+    /// The object the ability's source is attached to ("dealt damage by equipped creature
+    /// / enchanted creature this turn", Scythe of the Wretched, Vampiric Embrace), as it is
+    /// when the ability triggers: only the currently equipped creature counts (Unscythe
+    /// ruling).
+    Attached,
 }
 
 /// An inclusive range of numbers; a missing bound is open. `{}` matches everything.
@@ -366,6 +382,10 @@ pub struct Object {
     pub counters: BTreeMap<String, u32>,
     /// Damage marked (CR 120.6).
     pub damage: u32,
+    /// The objects that dealt damage to this object this turn, by id (any damage, combat or
+    /// not). A source that has changed zones since is a different object (CR 400.7); an
+    /// object that changes zones starts with an empty list.
+    pub damaged_by_this_turn: Vec<ObjId>,
     /// Dealt damage by a source with deathtouch since state-based actions were last checked
     /// (CR 704.5h).
     pub deathtouch_damage: bool,

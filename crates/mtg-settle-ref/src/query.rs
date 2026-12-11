@@ -238,6 +238,19 @@ fn filter_matches_pt(
             return false;
         }
     }
+    if let Some(by) = filter.dealt_damage_by {
+        let dealer = match by {
+            DamagedBy::This => Some(source),
+            DamagedBy::Attached => obj(state, source).and_then(|s| match s.attached_to {
+                Some(Attachment::Object(t)) => Some(t),
+                _ => None,
+            }),
+        };
+        match dealer {
+            Some(d) if o.damaged_by_this_turn.contains(&d) => {}
+            _ => return false,
+        }
+    }
     if let Some(by_owner) = filter.controlled_by_owner {
         if (o.controller == o.owner) != by_owner {
             return false;
@@ -416,7 +429,7 @@ pub fn fresh_id(state: &mut State) -> ObjId {
     let max = state
         .objects
         .iter()
-        .map(|o| o.id)
+        .flat_map(|o| std::iter::once(o.id).chain(o.damaged_by_this_turn.iter().copied()))
         .chain(state.stack.iter().map(|s| s.source))
         .chain(
             state

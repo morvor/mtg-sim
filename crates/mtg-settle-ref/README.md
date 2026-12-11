@@ -40,7 +40,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   a non-owner), zone, token / card copy / spell copy, phased out, tapped, card types,
   supertypes, subtypes, colors, power and toughness **before counters and before this
   model's `modify_pt` statics**, counters by kind (`+1/+1`, `-1/-1`, `loyalty`, `defense`,
-  `lore`, ...), damage, deathtouch damage since the last check, indestructible, regeneration
+  `lore`, ...), damage, the objects that dealt it damage this turn, deathtouch damage since
+  the last check, keywords (caller-given), indestructible, regeneration
   shields, can't be regenerated, what it's attached to, an Aura's enchant restriction,
   reconfigure, protections, timestamp, when it got the world supertype, "can't have more
   than N counters", dungeon venture marker on the bottommost room, battle protector, combat
@@ -90,7 +91,10 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `modify_pt`), `keywords` (all of, compared without case with the object's caller-given
   `keywords`), `controlled_by_owner` (`false`: a player other than its owner controls it),
   `attacking` / `blocking` (combat status; from last known information for leaves-the-
-  battlefield abilities, 603.10a).
+  battlefield abilities, 603.10a), `dealt_damage_by` (`"this"`: the ability's source;
+  `"attached"`: the object the source is attached to now — "a creature dealt damage by
+  this creature / equipped creature this turn"), read from the object's
+  `damaged_by_this_turn` (the ids of the objects that dealt it damage this turn).
 - **Events** (`Event`): what the loop performed, each tagged with the rule that performed it
   (`Performed { rule, event }`), and the input kinds `zone_change`, `left_game_with_owner`,
   `unattached`, `player_lost`, `lore_counters_added` the caller can pass in `state.events`.
@@ -171,7 +175,8 @@ in the state the loop starts from; they don't retrigger while waiting or on the 
 player quantifiers, permanent counts, power, toughness, counters, keywords and control of
 the source), 810.9a (life in state triggers); "one or more" abilities once per event
 (603.2c with 704.3: one check is one event; 800.4a's two steps are two more), with 603.2d
-(one additional instance per event in which a creature died).
+(one additional instance per event in which a creature died); "dealt damage by this /
+equipped creature this turn" (400.7: by object identity).
 
 End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
 (including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
@@ -189,7 +194,8 @@ have controllers), 201.2a (objects with no name share no name).
   source left the game with its owner (an Aura that a third player controls) isn't
   recomputed. Replacement effects other than regeneration and "if you would lose the game,
   instead" (e.g. "if it would die, exile it instead", the commander replacement of 903.9b,
-  Rest in Peace). The Lich's Mirror replacement does its zone moves and life total, not its
+  Rest in Peace, Kumano's "If a creature dealt damage by this creature this turn would
+  die, exile it instead"). The Lich's Mirror replacement does its zone moves and life total, not its
   "draw seven cards"; its ruling that a creature dying in the same check lets that
   creature's controller choose between the graveyard and the library is not a decision
   point: the graveyard is always taken (pinned by a test).
@@ -339,6 +345,14 @@ have controllers), 201.2a (objects with no name share no name).
     if the source is still the same object (400.7); a source that left the battlefield is a
     new object with a new ability.
 
+27. **"Dealt damage by this creature this turn"** is by object (400.7): damage dealt by an
+    earlier object that became the source (it left the battlefield and returned) doesn't
+    count, and a creature that changed zones hasn't been dealt damage as the new object
+    (its record starts empty). The source itself counts (Dread Slaver ruling). For
+    "equipped creature", the creature the source is attached to in the look-back state is
+    checked (Unscythe, Scythe of the Wretched rulings). Fresh ids stay above every id named
+    in a damage record. Regeneration removes damage but not the record.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -401,4 +415,5 @@ four examples, 810.8a's Transcendence example, 2HG and shared team turns, Comman
 Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_loop.rs`);
 card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state triggers with
 general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities, once each
-turn and events (`tests/cr603_2c_one_or_more.rs`).
+turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
+(`tests/r400_7_dealt_damage_by.rs`).

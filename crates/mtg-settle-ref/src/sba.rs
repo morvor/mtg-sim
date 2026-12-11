@@ -791,6 +791,7 @@ pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> 
     o.controller = o.owner;
     o.default_controller = None;
     o.damage = 0;
+    o.damaged_by_this_turn.clear();
     o.deathtouch_damage = false;
     o.regeneration_shields = 0;
     o.counters.clear();
