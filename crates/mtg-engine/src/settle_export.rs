@@ -20,8 +20,10 @@
 //!   triggers; `"skip": reason` instead of `state` when the state can't be expressed in the
 //!   reference's vocabulary); `{"at": "check", "performed": bool, "actions": [...]}` after
 //!   each check (what it did, read from its events and from the state before it);
-//!   `{"at": "state_triggers", "new": [...]}`; `{"at": "place", "placed": [...]}` after the
-//!   waiting triggered abilities were put on the stack (in the order they went on it);
+//!   `{"at": "state_triggers", "new": [...]}`; `{"at": "place", "placed": [...], "second":
+//!   [...]}` after the waiting triggered abilities were put on the stack (`placed`: in the
+//!   order they went on it; `second`: those that triggered on one of them triggering and
+//!   went on the stack in the second part of CR 603.3b's process, as waiting abilities);
 //! - `did`, `result` (the game's end), `priority` and `cleanup` at the end.
 //!
 //! # Translation
@@ -155,7 +157,9 @@ pub fn loop_top(g: &mut Game) {
     if !recording() {
         return;
     }
-    if g.dirty {
+    // The check about to run recomputes them first anyway; once the game is over, the loop
+    // stops without a check, so nothing is recomputed (the recording changes nothing).
+    if g.dirty && g.result.is_none() {
         g.recompute();
     }
     let g: &Game = g;
@@ -246,20 +250,37 @@ pub fn after_placement(g: &Game) {
     }
     let from = ACTIVE.with(|a| a.borrow().last().map(|r| r.stack_before).unwrap_or(0));
     let mut placed = Vec::new();
+    // The abilities that triggered on one of these triggering and went on the stack in the
+    // second part of the process (CR 603.3b), as waiting abilities in the reference's terms.
+    let mut second = Vec::new();
     for &id in g.stack.iter().skip(from) {
-        if let Some(StackKind::Triggered { source, ability }) =
-            g.obj(id).stack.as_deref().map(|s| &s.kind)
-        {
+        let si = g.obj(id).stack.as_deref();
+        if let Some(StackKind::Triggered { source, ability }) = si.map(|s| &s.kind) {
             placed.push(json!({
                 "source": source.0,
                 "controller": g.obj(id).controller.0,
                 "label": label(ability),
             }));
+            if crate::triggers::triggers_on_an_ability_triggering(ability) {
+                let ev = si.and_then(|s| s.event.clone()).unwrap_or_default();
+                second.push(json!({
+                    "source": source.0,
+                    "controller": g.obj(id).controller.0,
+                    "label": label(ability),
+                    "kind": ability_kind_json(g, *source, ability, &ev),
+                    "on_ability_triggering": true,
+                    "state_trigger": false,
+                    "from_scheme": g.try_obj(*source).is_some_and(|o| o.is(CardType::Scheme)),
+                    "about_object": ev.object.map(|o| o.0),
+                    "about_player": ev.player.map(|p| p.0),
+                }));
+            }
         }
     }
     with_rec(|r| {
         r.eventful = true;
-        r.steps.push(json!({"at": "place", "placed": placed}));
+        r.steps
+            .push(json!({"at": "place", "placed": placed, "second": second}));
         r.pending_before = BTreeSet::new();
     });
 }
@@ -646,7 +667,7 @@ fn bottommost_room(o: &GameObject, room: usize) -> bool {
 fn trigger_flags(a: &AbilityDef) -> (bool, bool) {
     match &a.kind {
         AbilityKind::Triggered(t) => (
-            matches!(t.trigger, TriggerCond::AbilityTriggered { .. }),
+            crate::triggers::triggers_on_an_ability_triggering(a),
             matches!(t.trigger, TriggerCond::State(_) | TriggerCond::StateOf(_)),
         ),
         _ => (false, false),

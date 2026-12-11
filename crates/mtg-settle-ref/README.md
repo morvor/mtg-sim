@@ -298,6 +298,13 @@ compares
   the abilities added to the stack and the outcome are compared, under the id mapping the
   two sides' zone changes give (both mint new ids, 400.7).
 
+Abilities that trigger on another ability triggering (603.3b's second part: Historian's
+Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension) are seen by the engine as that
+ability is put on the stack, or removed from it for want of a legal target, and go on the
+stack in the same placement: they are given to this crate as waiting abilities flagged
+`on_ability_triggering`, and a whole loop with one isn't compared (reading 15: this crate
+doesn't derive them from the abilities it's given as waiting).
+
 The engine's decisions (the legendary permanent it kept, protectors, sectors, commanders,
 each player's trigger order) are replayed by a policy that answers this crate's decisions in
 its own order; the answers it used are written as `answers` in the dumped inputs, so

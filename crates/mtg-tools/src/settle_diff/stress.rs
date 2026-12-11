@@ -304,6 +304,32 @@ pub fn boards() -> Vec<Board> {
                 t.g.add_counters(Entity::Object(s), "lore", 1, None);
             },
         ),
+        (
+            "Historian's Boon and a final chapter with no legal target (603.3d)",
+            2,
+            std2,
+            |t| {
+                // The Eldest Reborn's III targets a creature or planeswalker card in a
+                // graveyard: none, so it's removed; it triggered all the same, and so did
+                // the Boon (603.3b's second part), before the Saga is sacrificed.
+                t.battlefield(P0, "Historian's Boon");
+                let s = t.battlefield(P0, "The Eldest Reborn");
+                counters(t, s, "lore", 2);
+                t.g.recompute();
+                t.g.add_counters(Entity::Object(s), "lore", 1, None);
+            },
+        ),
+        (
+            "Strict Proctor's ability goes on the stack before ward's (603.3b)",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P1, "Strict Proctor");
+                let guard = t.battlefield(P1, "Tomakul Honor Guard");
+                t.answer_targets(P0, &[Entity::Object(guard)]);
+                t.enter(P0, "Man-o'-War");
+            },
+        ),
         ("Free-for-All: the active player loses", 4, ffa, |t| {
             t.battlefield(P0, "Blood Artist");
             t.battlefield(P1, "Zulaport Cutthroat");

@@ -12,7 +12,9 @@
 //!   abilities on the stack) and the two results are compared: the actions performed (rule
 //!   class and object, destination zone, counters, unattachments, players losing and
 //!   leaving), the triggered abilities those actions triggered (source, controller, label;
-//!   only abilities the export translated), and the order abilities went on the stack;
+//!   only abilities the export translated), and the order abilities went on the stack
+//!   (abilities that triggered on one of them triggering, 603.3b's second part, given to the
+//!   reference as waiting abilities flagged for that part);
 //! - **whole loop**: when the loop stays within the reference's vocabulary (every state
 //!   exported, no untranslated ability triggered during the loop, and no characteristic the
 //!   reference doesn't recompute changed between checks), the reference runs the whole loop
@@ -565,6 +567,10 @@ pub fn compare_record(rec: &J) -> Outcome {
             let mut sj = sj.clone();
             let mut pending = top["pending"].as_array().cloned().unwrap_or_default();
             pending.extend(state_new.iter().cloned());
+            // The abilities that triggered on one of these triggering (CR 603.3b's second
+            // part): the engine sees them as the first is put on the stack; the reference
+            // takes them as waiting, flagged for the second part.
+            pending.extend(pl["second"].as_array().cloned().unwrap_or_default());
             sj["pending_triggers"] = J::Array(pending.clone());
             let Ok(mut st) = parse_state(&sj) else {
                 out.errors
@@ -806,6 +812,13 @@ fn whole_loop(
                 );
             }
             "place" => {
+                if st_["second"].as_array().is_some_and(|v| !v.is_empty()) {
+                    // The reference doesn't derive these from the abilities given to it as
+                    // waiting (its reading 15).
+                    return Err(
+                        "an ability triggered on another ability triggering (603.3b)".into(),
+                    );
+                }
                 policy.add_placed(&st_["placed"]);
                 let placed: Vec<Trig> = st_["placed"]
                     .as_array()
