@@ -106,6 +106,9 @@ fn engine_actions(actions: &J) -> Vec<String> {
             ),
             "unattach" => format!("unattach {}", s(&a["object"])),
             "regenerated" => format!("regenerated {}", s(&a["object"])),
+            "unbestow" => format!("unbestow {}", s(&a["object"])),
+            // Recorded for the decision's replay only.
+            "loss_effect_used" => continue,
             "lost" => format!("lost {}", s(&a["player"])),
             "left" => format!("left {}", s(&a["player"])),
             "speed" => format!("speed {}", s(&a["player"])),
@@ -178,6 +181,7 @@ fn reference_actions(performed: &[mtg_settle_ref::Performed]) -> Vec<String> {
             }
             Event::Regenerated { object, .. } => format!("regenerated {object}"),
             Event::CeasedToExist { object } => format!("cease {}", id(object)),
+            Event::CeasedToBeBestowed { object } => format!("unbestow {object}"),
             Event::LeftGameWithOwner { object, .. } => format!("remove {}", id(object)),
             Event::DungeonRemoved { object } => format!("remove {object}"),
             Event::Unattached { object, .. } => format!("unattach {object}"),
@@ -247,6 +251,37 @@ fn translated_set(state: &J) -> BTreeSet<(u32, String)> {
         .collect()
 }
 
+/// Why the export left each triggered ability of a state untranslated, by (source, label).
+fn untranslated_map(state: &J) -> BTreeMap<(u32, String), String> {
+    state["untranslated"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            Some((
+                (
+                    x.get(0)?.as_u64()? as u32,
+                    x.get(1)?.as_str()?.to_lowercase(),
+                ),
+                x.get(2)?.as_str()?.to_string(),
+            ))
+        })
+        .collect()
+}
+
+/// Why an untranslated ability that triggered has no translation (the export's reason, or
+/// "not in the state" with its label: a delayed trigger, an ability of an object the
+/// state doesn't list).
+fn why_untranslated(why: &BTreeMap<(u32, String), String>, t: &Trig) -> String {
+    match why.get(&(t.0, t.2.clone())) {
+        Some(w) => w.clone(),
+        None => format!(
+            "not in the state: {}",
+            t.2.chars().take(50).collect::<String>()
+        ),
+    }
+}
+
 fn sorted<T: Ord + Clone>(v: &[T]) -> Vec<T> {
     let mut v = v.to_vec();
     v.sort();
@@ -271,6 +306,12 @@ pub struct Replay {
     /// reference's ids for objects that changed zones aren't the engine's).
     commander_owners: BTreeSet<u32>,
     loose: bool,
+    /// Permanents the engine regenerated: true by a static ability, false by a shield.
+    regenerated: BTreeMap<u32, bool>,
+    /// One-shot loss replacements the engine used, by (player, label).
+    loss_used: BTreeSet<(u32, String)>,
+    /// Each player's one-shot loss replacements in the state, by (player, index).
+    loss_labels: BTreeMap<(u32, usize), String>,
 }
 
 impl Replay {
@@ -305,7 +346,33 @@ impl Replay {
                         self.sectors.insert(o, x.to_lowercase());
                     }
                 }
+                "regenerated" => {
+                    if let Some(o) = obj {
+                        self.regenerated.insert(o, a["by_static"] == true);
+                    }
+                }
+                "loss_effect_used" => {
+                    if let (Some(p), Some(l)) = (a["player"].as_u64(), a["label"].as_str()) {
+                        self.loss_used.insert((p as u32, l.to_string()));
+                    }
+                }
                 _ => {}
+            }
+        }
+    }
+
+    /// The labels of the players' one-shot loss replacements in `state`.
+    fn add_state(&mut self, state: &J) {
+        for p in state["players"].as_array().into_iter().flatten() {
+            let id = p["id"].as_u64().unwrap_or(0) as u32;
+            for (i, e) in p["loss_replacements"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                self.loss_labels
+                    .insert((id, i), e["label"].as_str().unwrap_or("").to_string());
             }
         }
     }
@@ -352,8 +419,25 @@ impl Policy for Replay {
                 yes: self.commanders_moved.contains(object)
                     || (self.loose && self.commander_owners.contains(player)),
             }),
-            // Not replayed yet: the first listed option.
-            Decision::RegenerationReplacement { .. } | Decision::LossReplacement { .. } => None,
+            // CR 616.1: a static "regenerate it" or a shield; what the engine used.
+            Decision::RegenerationReplacement { object, .. } => self
+                .regenerated
+                .get(object)
+                .map(|by_static| Answer::Yes { yes: *by_static }),
+            // CR 616.1: the loss replacement the engine applied: a static one whose source
+            // the check moved (exiled, shuffled away), or a one-shot effect it used up.
+            Decision::LossReplacement { options, .. } => options
+                .iter()
+                .position(|o| match o {
+                    mtg_settle_ref::LossReplacementRef::Static { source } => {
+                        self.moved.contains(source)
+                    }
+                    mtg_settle_ref::LossReplacementRef::Effect { player, index } => self
+                        .loss_labels
+                        .get(&(*player, *index))
+                        .is_some_and(|l| self.loss_used.contains(&(*player, l.clone()))),
+                })
+                .map(|index| Answer::Index { index }),
             Decision::TriggerOrder { triggers, .. } => {
                 let mut keyed: Vec<(usize, usize)> = triggers
                     .iter()
@@ -419,6 +503,7 @@ pub fn compare_record(rec: &J) -> Outcome {
             .filter_map(|t| t["order"].as_u64())
             .collect();
         let translated = state_j.map(translated_set).unwrap_or_default();
+        let why = state_j.map(untranslated_map).unwrap_or_default();
         let mut engine_new: Vec<Trig> = Vec::new();
         if performed {
             for t in next_top
@@ -433,7 +518,7 @@ pub fn compare_record(rec: &J) -> Outcome {
                 if translated.contains(&(tr.0, tr.2.clone())) {
                     engine_new.push(tr);
                 } else if untranslated_fired.is_none() {
-                    untranslated_fired = Some(tr.2.clone());
+                    untranslated_fired = Some(why_untranslated(&why, &tr));
                 }
             }
         }
@@ -445,6 +530,7 @@ pub fn compare_record(rec: &J) -> Outcome {
                 Ok(mut st) => {
                     out.steps_compared += 1;
                     let mut policy = Replay::from_actions(&check["actions"]);
+                    policy.add_state(sj);
                     let res = mtg_settle_ref::check_once(&mut st, &mut policy);
                     let mut performed_ref = Vec::new();
                     let mut trig_ref: Vec<Trig> = Vec::new();
@@ -542,7 +628,7 @@ pub fn compare_record(rec: &J) -> Outcome {
                         if translated.contains(&(tr.0, tr.2.clone())) {
                             et.push(tr);
                         } else if untranslated_fired.is_none() {
-                            untranslated_fired = Some(tr.2.clone());
+                            untranslated_fired = Some(why_untranslated(&why, &tr));
                         }
                     }
                     let et = sorted(&et);
@@ -630,7 +716,7 @@ pub fn compare_record(rec: &J) -> Outcome {
 
 /// Fields of a permanent the reference doesn't recompute between checks: if one changes
 /// during the engine's loop, the whole loop isn't compared.
-const FIXED: [&str; 17] = [
+const FIXED: [&str; 18] = [
     "name",
     "controller",
     "default_controller",
@@ -648,12 +734,22 @@ const FIXED: [&str; 17] = [
     "max_counters",
     "cant_be_regenerated",
     "phased_out",
+    "keywords",
 ];
 
 fn fixed_of(o: &J) -> J {
     let mut m = serde_json::Map::new();
     for k in FIXED {
-        m.insert(k.into(), o.get(k).cloned().unwrap_or(J::Null));
+        let mut v = o.get(k).cloned().unwrap_or(J::Null);
+        // The reference records "triggered this turn" itself as an ability triggers.
+        if k == "triggers" {
+            for t in v.as_array_mut().into_iter().flatten() {
+                if let Some(t) = t.as_object_mut() {
+                    t.remove("triggered_this_turn");
+                }
+            }
+        }
+        m.insert(k.into(), v);
     }
     J::Object(m)
 }
@@ -693,9 +789,8 @@ fn whole_loop(
         return Err(format!("a state was skipped: {r}"));
     }
     if let Some(l) = untranslated_fired {
-        let short: String = l.chars().take(60).collect();
         return Err(format!(
-            "an untranslated ability triggered during the loop: {short}"
+            "an untranslated ability triggered during the loop: {l}"
         ));
     }
     let s0 = &first["state"];
@@ -750,6 +845,7 @@ fn whole_loop(
         loose: true,
         ..Default::default()
     };
+    policy.add_state(s0);
     let mut engine_moves: Vec<(u32, u32, String)> = Vec::new(); // old, new, to
     let mut engine_placed: Vec<Trig> = Vec::new();
     let mut removed_all: Vec<Trig> = Vec::new();
