@@ -52,7 +52,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::casting::{CastOption, Illegal};
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
@@ -312,6 +312,10 @@ pub fn paid_name(name: &str, src: ObjectId) -> SmolStr {
 /// (CR 601.2b, 118.8): "As an additional cost to cast green permanent spells, you may pay 2
 /// life." Each object's cost is offered once; what's chosen is added to `extra` and
 /// recorded in `paid` under [`paid_name`]. A cost that can't be paid can't be chosen.
+/// "Any amount of mana" is announced as a number and paid with the total cost (CR 601.2f–h):
+/// an amount the player can't pay reverses the casting (733.1) like an X they can't pay,
+/// and one greater than any game could pay (`mana::MAX_X`) is reversed at once (register
+/// entry `x-announced-beyond-a-million-is-unpayable`).
 pub fn announce(
     g: &mut Game,
     p: PlayerId,
@@ -319,7 +323,7 @@ pub fn announce(
     chars: &Characteristics,
     extra: &mut Cost,
     paid: &mut Vec<SmolStr>,
-) {
+) -> Result<(), Illegal> {
     let offers: Vec<(ObjectId, CostChange)> = g
         .statics
         .cost_modifiers
@@ -356,18 +360,22 @@ pub fn announce(
                         repeatable: true,
                     },
                 );
-                // (Bounded before it's cut to 32 bits: 2³² + 3 isn't 3.)
-                let most = g.max_mana_available(p);
+                // Not stopped at the mana the player has: what they can pay is decided as
+                // the total cost is paid (convoke, cost reductions and mana abilities
+                // included; Chorus of the Conclave's ruling: "combines well with the convoke
+                // mechanic"). (Bounded before it's cut to 32 bits: 2³² + 3 isn't 3.)
                 let n = match answer {
-                    Answer::Number(n) if n > 0 => n.min(most as i64) as u32,
-                    Answer::Bool(true) => 1.min(most),
+                    Answer::Number(n) if n > crate::mana::MAX_X => {
+                        return Err(Illegal("more mana than could be paid".into()));
+                    }
+                    Answer::Number(n) if n > 0 => n as u32,
+                    Answer::Bool(true) => 1,
                     _ => 0,
                 };
                 if n > 0 {
                     crate::casting::add_cost(extra, &Cost::mana(crate::mana::ManaCost::generic(n)));
-                    for _ in 0..n {
-                        paid.push(paid_name(&name, src));
-                    }
+                    let paid_as = paid_name(&name, src);
+                    paid.extend(std::iter::repeat_n(paid_as, n as usize));
                 }
             }
             CostChange::OptionalAdditionalCost { name, cost } => {
@@ -409,6 +417,7 @@ pub fn announce(
             _ => {}
         }
     }
+    Ok(())
 }
 
 struct OfferedCosts;
