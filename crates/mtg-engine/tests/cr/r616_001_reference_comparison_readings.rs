@@ -229,3 +229,31 @@ fn life_floors_that_wouldnt_change_a_life_loss_arent_offered_to_order() {
     assert_eq!(t.life(P0), 1);
     assert_eq!(orders(&t, from), 1);
 }
+
+#[test]
+fn combat_damage_from_two_creatures_is_two_life_loss_events() {
+    cr!("120.3a", "510.2");
+    interp!("damage-life-loss-per-source");
+    ruling!(
+        "Exquisite Blood",
+        "Damage dealt to an opponent usually causes that opponent to lose life."
+    );
+    // Exquisite Blood ("Whenever an opponent loses life, you gain that much life.")
+    // triggers once for each of the two creatures' combat damage.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Exquisite Blood");
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P0, "Hill Giant");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(a, Entity::Player(P1)), (b, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 15);
+    assert_eq!(t.life(P0), 25);
+    let lost = t
+        .g
+        .turn_events
+        .iter()
+        .filter(|e| matches!(e, mtg_engine::events::Event::LifeLost { .. }))
+        .count();
+    assert_eq!(lost, 2);
+}

@@ -648,3 +648,32 @@ fn tatterkite_cant_have_counters_even_as_it_enters() {
         .all(|n| *n == 0));
     assert_eq!(out.state.obj(10).unwrap().damage, 0);
 }
+
+#[test]
+fn counters_that_cant_be_put_as_it_enters_arent_modified() {
+    cr!("614.17", "614.17c", "122.6");
+    ruling!(
+        "Solemnity",
+        "Solemnity stops counters from being put on an artifact, creature, enchantment, or land as it enters the battlefield"
+    );
+    // Found by nversion-replacement-2: the reference offered Hardened Scales and Doubling
+    // Season to be ordered for counters a creature would enter with under Solemnity, then
+    // removed them. Those counters can't be put (an event that can't happen isn't
+    // modified, 614.17c): no effect applies, nothing is asked.
+    let mut s = S::new(2);
+    solemnity(&mut s, 30, 20, P0);
+    hardened_scales(&mut s, 1, 21, P0);
+    doubling_season(&mut s, 2, 22, P0);
+    s.add(11, P0, Zone::Stack, creature_chars("Hydra", 0, 0));
+    s.eff(enters_with(5, 11, P0, "+1/+1", 3));
+    s.step(vec![Event::resolve_permanent(11, P0)]);
+    let out = s.run();
+    assert!(
+        out.decisions
+            .iter()
+            .all(|d| d.kind != DecisionKind::ApplyEffect),
+        "{:?}",
+        out.decisions
+    );
+    assert_eq!(counters(&out, 11, "+1/+1"), 0);
+}

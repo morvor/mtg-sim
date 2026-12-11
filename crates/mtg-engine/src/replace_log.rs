@@ -969,7 +969,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
         }
     };
     for p in &g.players {
-        for c in p.library.iter().rev().take(3) {
+        for c in p.library.iter().rev().take(10) {
             add(*c);
         }
         for c in &p.hand {

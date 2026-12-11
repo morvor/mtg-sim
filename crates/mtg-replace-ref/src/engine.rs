@@ -555,12 +555,28 @@ impl<'a> Engine<'a> {
             (Pattern::PutCounters { on, counter, .. }, Event::ZoneChange(z))
                 if ev.entering().is_some() =>
             {
-                // Counters it would enter with (CR 122.6; put on by a replacement effect).
-                z.enter
-                    .counters
-                    .iter()
-                    .any(|(k, n)| *n > 0 && counter.as_ref().is_none_or(|c| c == k))
-                    && self.recipient_matches(on, Target::Object(z.object), ev, cx)
+                // Counters it would enter with (CR 122.6; put on by a replacement effect),
+                // except those that can't be put on it: an event that can't happen isn't
+                // modified by replacement effects (CR 614.17c; Solemnity's ruling,
+                // "Solemnity stops counters from being put on an artifact, creature,
+                // enchantment, or land as it enters the battlefield").
+                let chars = self.entering_chars(z);
+                let ctrl = self.would_be_controller(z);
+                z.enter.counters.iter().any(|(k, n)| {
+                    *n > 0
+                        && counter.as_ref().is_none_or(|c| c == k)
+                        && !self.probe_entered(
+                            z,
+                            &chars,
+                            ctrl,
+                            &Event::PutCounters {
+                                target: Target::Object(z.object),
+                                counter: k.clone(),
+                                amount: *n,
+                                by_effect: true,
+                            },
+                        )
+                }) && self.recipient_matches(on, Target::Object(z.object), ev, cx)
             }
             (
                 Pattern::Draw {
