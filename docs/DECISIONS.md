@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (10): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (69): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (70): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (82): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-291 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 69 provisional, 0 needing a source line.
+292 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 70 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -647,6 +647,9 @@ Awaiting the user.
 - **`player-cant-be-attacked-at-declaration`**: "You can't be attacked [except by ...]" restricts the declaration of attackers, not a creature put onto the battlefield attacking (interpretation, [combat](interpretations/combat.md#player-cant-be-attacked-at-declaration-you-cant-be-attacked-except-by--restricts-the-declaration-of-attackers-not-a-creature-put-onto-the-battlefield-attacking))
   - Question: "You can't be attacked" (Personal Decoy), "you can't be attacked except by creatures with flying and/or islandwalk" (Island Sanctuary) speak of a player, not of creatures. 508.1c defines restrictions as "effects that say a creature can't attack". …
   - Reading proposed: Yes (gaps-fixes-4, Dec 3; `GameRule::PlayersCantBeAttacked`): it makes declaring a creature as attacking that player illegal unless the creature matches the exception (508.1c), and planeswalkers and battles that player controls or protects can still be attacked (Personal Decoy's ruling). …
+- **`protector-replaced-while-the-battle-is-attacked`**: A battle whose protector can't be its protector gets a new one even while it's being attacked (interpretation, [combat](interpretations/combat.md#protector-replaced-while-the-battle-is-attacked-a-battle-whose-protector-cant-be-its-protector-gets-a-new-one-even-while-its-being-attacked))
+  - Question: 310.11 puts the battle's state ("that isn't being attacked") before both of its conditions, no protector and a protector who can't be its protector; 704.5x has the attack condition and 704.5y doesn't. …
+  - Reading proposed: Registered by the worker of nversion-settle-2 (Dec 11), provisional: the engine's existing behavior, which the clean-room reference `mtg-settle-ref` reached independently (its README, reading 2), so the differential harness can't tell them apart. …
 - **`exiled-cards-copied-only-while-in-exile`**: "Copy those exiled cards" copies only the cards still in exile (interpretation, [copy](interpretations/copy.md#exiled-cards-copied-only-while-in-exile-copy-those-exiled-cards-copies-only-the-cards-still-in-exile))
   - Question: Baron Helmut Zemo's boast: "Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards. You may cast up to three of the copies without paying their mana costs." …
   - Reading proposed: No: "those exiled cards" are the cards the cost exiled that are still in exile as the ability resolves (the cost's exiled cards, live objects only); a card that has left exile is a new object elsewhere (400.7) and isn't copied, as Isochron Scepter's ruling has it for its imprinted card ("if the imprinted card leaves the exile zone while the activated ability is on the stack, the copy can't be made"). …
