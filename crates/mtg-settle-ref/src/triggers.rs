@@ -43,6 +43,20 @@ fn pending(src: &Object, ab: &TriggeredAbility) -> PendingTrigger {
 /// the abilities they trigger on.
 pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<PendingTrigger> {
     let mut out = Vec::new();
+    // Objects whose unattachment is its own event (704.5p for an Aura that is also a
+    // creature, then 704.5m): they don't become unattached a second time by leaving.
+    let unattached: Vec<ObjId> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Unattached { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let leaving_unattaches = |object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>| {
+        if !unattached.contains(&object) {
+            left_attached(lookback, object, lki, out);
+        }
+    };
     for e in events {
         match e {
             Event::ZoneChange {
@@ -52,9 +66,13 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                 lki,
                 sacrificed,
                 ..
-            } => left_battlefield(lookback, *object, lki, Some(*to), *sacrificed, &mut out),
+            } => {
+                left_battlefield(lookback, *object, lki, Some(*to), *sacrificed, &mut out);
+                leaving_unattaches(*object, lki, &mut out);
+            }
             Event::LeftGameWithOwner { object, lki } if on_battlefield(lki) => {
-                left_battlefield(lookback, *object, lki, None, false, &mut out)
+                left_battlefield(lookback, *object, lki, None, false, &mut out);
+                leaving_unattaches(*object, lki, &mut out);
             }
             Event::PlayerLost { player, .. } => {
                 for src in lookback.objects.iter().filter(|o| functioning(o)) {
@@ -145,9 +163,11 @@ fn left_battlefield(
             }
             // A creature dying is the trigger event of dies, put-into-a-graveyard and
             // leaves-the-battlefield abilities; a sacrifice ability triggers on the
-            // sacrifice, not the dying (Teysa Karlov rulings).
+            // sacrifice, not the dying (Teysa Karlov rulings). Only abilities of permanents
+            // trigger additional times ("a triggered ability of a permanent you control"),
+            // not those of emblems or other command-zone objects.
             let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
-            let times = if dies && on_dying {
+            let times = if dies && on_dying && on_battlefield(src) {
                 dying_multiplier(lookback, src.controller)
             } else {
                 1
@@ -157,6 +177,25 @@ fn left_battlefield(
                 t.about_object = Some(object);
                 out.push(t);
             }
+        }
+    }
+}
+
+/// A permanent that leaves the battlefield while attached to a permanent becomes unattached
+/// from it (Grafted Wargear ruling: "if Grafted Wargear leaves the battlefield"); its own
+/// "becomes unattached" abilities look back in time (CR 603.10c).
+fn left_attached(lookback: &State, object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>) {
+    let Some(Attachment::Object(from)) = lki.attached_to else {
+        return;
+    };
+    let Some(src) = obj(lookback, object).filter(|o| functioning(o)) else {
+        return;
+    };
+    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+        if matches!(ab.event, TriggerEvent::BecomesUnattached) {
+            let mut t = pending(src, ab);
+            t.about_object = Some(from);
+            out.push(t);
         }
     }
 }
@@ -246,6 +285,8 @@ pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
 /// One step of putting triggered abilities on the stack, for the log.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Placement {
+    /// The player (with shared team turns, the first player in APNAP order of the team) who
+    /// put these on the stack.
     pub player: PlayerId,
     pub part: u8,
     /// In the order put on the stack (the last one is on top).
@@ -254,8 +295,10 @@ pub struct Placement {
 
 /// Put every waiting triggered ability on the stack (CR 603.3b): first, each player in APNAP
 /// order puts the ones they control whose trigger condition isn't another ability
-/// triggering, in any order they choose; second, the same for the rest. Abilities controlled
-/// by players who left the game aren't put on the stack (CR 800.4d).
+/// triggering, in any order they choose; second, the same for the rest. With shared team
+/// turns each team does this for all its players' abilities at once, the active team first
+/// (CR 805.7); the decision is asked of the team's first player in APNAP order. Abilities
+/// controlled by players who left the game aren't put on the stack (CR 800.4d).
 pub fn put_on_stack(
     state: &mut State,
     policy: &mut dyn Policy,
@@ -265,6 +308,11 @@ pub fn put_on_stack(
     let mut placements = Vec::new();
     let mut dropped = Vec::new();
     let order = apnap_order(state);
+    let units: Vec<Vec<PlayerId>> = if shared_team_turns(state) {
+        team_units(state, &order)
+    } else {
+        order.iter().map(|p| vec![*p]).collect()
+    };
     for t in waiting.iter().filter(|t| !in_game(state, t.controller)) {
         dropped.push(Performed {
             rule: "800.4d".into(),
@@ -272,10 +320,11 @@ pub fn put_on_stack(
         });
     }
     for part in [1u8, 2] {
-        for &p in &order {
+        for unit in &units {
+            let p = unit[0];
             let mine: Vec<PendingTrigger> = waiting
                 .iter()
-                .filter(|t| t.controller == p && t.on_ability_triggering == (part == 2))
+                .filter(|t| unit.contains(&t.controller) && t.on_ability_triggering == (part == 2))
                 .cloned()
                 .collect();
             if mine.is_empty() {

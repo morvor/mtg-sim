@@ -80,6 +80,38 @@ fn r603_3b_abilities_triggering_on_an_ability_triggering_go_on_top() {
     assert!(t[1].on_ability_triggering);
     // The Saga stays: its chapter ability hasn't left the stack (704.5s).
     assert_eq!(zone(&s, "Saga"), Zone::Battlefield);
+    // Historian's Boon — "Whenever the final chapter ability of a Saga you control
+    // triggers": an opponent's Saga doesn't trigger it.
+    let mut s = game(2);
+    let mut saga = with_counters(
+        permanent(1, "Saga", P2, &[CardType::Enchantment]),
+        "lore",
+        3,
+    );
+    saga.subtypes.push("Saga".into());
+    for n in 1..=3 {
+        saga = trigger(
+            saga,
+            &format!("chapter {n}"),
+            TriggerEvent::Chapter { chapter: n },
+        );
+    }
+    s.objects.push(saga);
+    s.objects.push(trigger(
+        permanent(2, "Historian's Boon", P1, &[CardType::Enchantment]),
+        "boon",
+        TriggerEvent::FinalChapterTriggers {
+            controller: Rel::You,
+        },
+    ));
+    s.events.push(Event::LoreCountersAdded {
+        object: 1,
+        before: 1,
+        after: 3,
+    });
+    run(&mut s);
+    // A lore count going from 1 to 3 triggers chapters II and III (714.2b).
+    assert_eq!(stack_labels(&s), vec!["chapter 2", "chapter 3"]);
 }
 
 #[test]
@@ -312,4 +344,114 @@ fn r101_4_apnap_starts_after_an_active_player_who_left() {
     let r = run(&mut s);
     assert_eq!(stack_labels(&s), vec!["p3", "p4", "p1"]);
     assert_eq!(r.priority, Some(P3));
+}
+
+#[test]
+fn r603_8_state_trigger_holds_in_the_state_the_loop_starts_from() {
+    cr!("603.8", "800.4a");
+    // Dandân — "When you control no Islands, sacrifice this creature." P2 has gained control
+    // of P1's only Island and is at 0 life: P1 controls no Islands, so the ability has
+    // triggered, even though the Island returns to P1 when P2 leaves the game in the
+    // first check.
+    let mut s = game(3);
+    s.objects.push(trigger(
+        creature(1, "Dandân", P1, 4, 1),
+        "Dandân",
+        TriggerEvent::State {
+            condition: StateCondition::YouControlNo {
+                filter: Filter {
+                    subtypes: vec!["Island".into()],
+                    ..Filter::default()
+                },
+            },
+        },
+    ));
+    let mut island = permanent(2, "Island", P1, &[CardType::Land]);
+    island.subtypes.push("Island".into());
+    island.supertypes.push(Supertype::Basic);
+    island.controller = P2;
+    s.objects.push(island);
+    s.players[1].life = 0;
+    let r = run(&mut s);
+    assert_eq!(named(&s, "Island").controller, P1);
+    assert_eq!(stack_labels(&s), vec!["Dandân"]);
+    assert_eq!(triggered(&r).len(), 1);
+}
+
+#[test]
+fn r805_7_shared_team_turns_each_team_orders_all_its_abilities() {
+    cr!("805.7", "805.6", "603.3b");
+    // Two-Headed Giant (shared team turns): team 1 = P1, P2, team 2 = P3, P4; P2 is the
+    // active player named, P1 is on the active team too.
+    let mut s = two_headed_giant();
+    s.active_player = P2;
+    s.pending_triggers = vec![
+        waiting(1, P1, "p1-a"),
+        waiting(3, P3, "p3-a"),
+        waiting(2, P2, "p2-a"),
+        waiting(4, P1, "p1-b"),
+        waiting(5, P4, "p4-a"),
+    ];
+    // Team 1 puts its three abilities in one order, P2's between P1's; then team 2.
+    let r = settle_with(
+        &mut s,
+        vec![
+            Answer::Order {
+                order: vec![2, 1, 0],
+            },
+            Answer::Order { order: vec![1, 0] },
+        ],
+    );
+    assert_eq!(
+        stack_labels(&s),
+        vec!["p1-b", "p2-a", "p1-a", "p4-a", "p3-a"]
+    );
+    let asked: Vec<(PlayerId, usize)> = r
+        .decisions
+        .iter()
+        .map(|d| match &d.decision {
+            Decision::TriggerOrder {
+                player, triggers, ..
+            } => (*player, triggers.len()),
+            _ => panic!(),
+        })
+        .collect();
+    assert_eq!(asked, vec![(P2, 3), (P3, 2)]);
+    assert!(r.decisions.iter().all(|d| !d.fallback));
+}
+
+#[test]
+fn r805_6_shared_team_turns_choices_go_team_by_team() {
+    cr!("805.6", "101.4", "704.5j");
+    let twins = |s: &mut State| {
+        for (id, p) in [
+            (1, P1),
+            (2, P1),
+            (3, P2),
+            (4, P2),
+            (5, P3),
+            (6, P3),
+            (7, P4),
+            (8, P4),
+        ] {
+            s.objects.push(legendary(creature(id, "Twin", p, 1, 1)));
+        }
+    };
+    // Two-Headed Giant, P2 active: the active team (P2, then P1), then team 2.
+    let mut s = two_headed_giant();
+    s.active_player = P2;
+    twins(&mut s);
+    let r = run(&mut s);
+    let order: Vec<PlayerId> = r.decisions.iter().map(|d| d.decision.player()).collect();
+    assert_eq!(order, vec![P2, P1, P3, P4]);
+    // The same teams without shared team turns: plain APNAP order.
+    let mut s = game(4);
+    for p in &mut s.players {
+        p.team = Some(if p.id <= 2 { 1 } else { 2 });
+    }
+    s.active_player = P2;
+    twins(&mut s);
+    let r = run(&mut s);
+    let order: Vec<PlayerId> = r.decisions.iter().map(|d| d.decision.player()).collect();
+    assert_eq!(order, vec![P2, P3, P4, P1]);
 }

@@ -212,6 +212,18 @@ fn gideon_emblem_and_gideon_dying_in_the_same_check() {
     let r = run(&mut s);
     assert!(lost(&r).is_empty());
     assert_eq!(zone(&s, "Gideon of the Trials"), Zone::Graveyard);
+    // You keep the emblem after Gideon is gone; it applies again once another Gideon comes
+    // under your control.
+    let mut s = game(2);
+    s.objects.push(gideon_emblem(1, P1));
+    s.objects.push(gideon(2, "Gideon of the Trials", P1, 0));
+    run(&mut s);
+    assert_eq!(zone(&s, "Gideon of the Trials"), Zone::Graveyard);
+    assert_eq!(zone(&s, "Gideon of the Trials emblem"), Zone::Command);
+    s.players[0].life = 0;
+    s.objects.push(gideon(20, "Gideon Jura", P1, 6));
+    let r = run(&mut s);
+    assert!(lost(&r).is_empty());
 }
 
 #[test]
@@ -404,6 +416,70 @@ fn lichs_mirror_replaces_all_simultaneous_losses_once() {
 }
 
 #[test]
+fn lichs_mirror_what_it_shuffles_away() {
+    cr!("704.5a", "704.5d");
+    ruling!("Lich's Mirror", "regardless of who controls them");
+    ruling!("Lich's Mirror", "permanents you control but don't own");
+    ruling!(
+        "Lich's Mirror",
+        "shuffles tokens you own into your library, too"
+    );
+    ruling!(
+        "Lich's Mirror",
+        "If it's in your graveyard, it will be shuffled into your library"
+    );
+    let mut s = game(2);
+    s.players[0].life = -2;
+    s.objects.push(lichs_mirror(1, P1));
+    // P1's creature that P2 controls; P2's creature that P1 controls.
+    let mut lent = creature(2, "Lent Bear", P1, 2, 2);
+    lent.controller = P2;
+    s.objects.push(lent);
+    let mut borrowed = creature(3, "Borrowed Bear", P2, 2, 2);
+    borrowed.controller = P1;
+    s.objects.push(borrowed);
+    let mut tok = creature(4, "Soldier Token", P1, 1, 1);
+    tok.token = true;
+    s.objects.push(tok);
+    // The spell that dealt the damage, already in P1's graveyard; an exiled card stays.
+    let mut spell = permanent(5, "Bolt", P1, &[CardType::Instant]);
+    spell.zone = Zone::Graveyard;
+    s.objects.push(spell);
+    let mut exiled = permanent(6, "Exiled Card", P1, &[CardType::Sorcery]);
+    exiled.zone = Zone::Exile;
+    s.objects.push(exiled);
+    let r = run(&mut s);
+    assert!(lost(&r).is_empty());
+    assert_eq!(zone(&s, "Lent Bear"), Zone::Library);
+    assert_eq!(zone(&s, "Bolt"), Zone::Library);
+    assert_eq!(zone(&s, "Borrowed Bear"), Zone::Battlefield);
+    assert_eq!(zone(&s, "Exiled Card"), Zone::Exile);
+    // The token went to the library and ceased to exist in the next check.
+    assert!(!exists(&s, "Soldier Token"));
+    assert_eq!(rules(&checks(&r)[1]), vec!["704.5d"]);
+}
+
+#[test]
+fn lichs_mirror_cant_help_a_second_time() {
+    cr!("704.5c", "704.3");
+    ruling!("Lich's Mirror", "it can't help you a second time");
+    // Ten poison counters: Lich's Mirror replaces the loss and shuffles itself away; the
+    // poison counters stay, and the next check loses the game.
+    let mut s = game(2);
+    s.players[0].poison = 10;
+    s.objects.push(lichs_mirror(1, P1));
+    let r = run(&mut s);
+    let c = checks(&r);
+    assert!(c[0]
+        .iter()
+        .any(|p| matches!(p.event, Event::LossReplaced { player: 1, .. })));
+    assert!(c[1]
+        .iter()
+        .any(|p| matches!(p.event, Event::PlayerLost { player: 1, .. })));
+    assert_eq!(r.game_over.unwrap().winners, vec![P2]);
+}
+
+#[test]
 fn lichs_mirror_does_nothing_if_you_cant_lose() {
     cr!("704.5a");
     ruling!("Lich's Mirror", "you control a Platinum Angel");
@@ -434,6 +510,55 @@ fn lichs_mirror_two_headed_giant_teammate_does_nothing() {
     assert_eq!(s.teams[0].life, 20);
     assert_eq!(zone(&s, "P2 Bear"), Zone::Library);
     assert_eq!(zone(&s, "P1 Bear"), Zone::Battlefield);
+    // The same when the reason is that the teammate attempted to draw from an empty library;
+    // the team's life total becomes 20 from above, too.
+    let mut s = two_headed_giant();
+    s.players[0].drew_from_empty_library = true;
+    s.objects.push(lichs_mirror(1, P2));
+    s.objects.push(creature(2, "P1 Bear", P1, 2, 2));
+    s.objects.push(creature(3, "P2 Bear", P2, 2, 2));
+    let r = run(&mut s);
+    assert!(lost(&r).is_empty());
+    assert_eq!(s.teams[0].life, 20);
+    assert_eq!(zone(&s, "P2 Bear"), Zone::Library);
+    assert_eq!(zone(&s, "P1 Bear"), Zone::Battlefield);
+}
+
+#[test]
+fn lichs_mirror_everyone_else_loses_and_its_controller_wins() {
+    cr!("704.5a", "104.2a");
+    ruling!("Lich's Mirror", "and everyone else loses");
+    let mut s = game(3);
+    for p in &mut s.players {
+        p.life = 0;
+    }
+    s.objects.push(lichs_mirror(1, P2));
+    let r = run(&mut s);
+    let mut l = lost(&r);
+    l.sort();
+    assert_eq!(l, vec![P1, P3]);
+    assert_eq!(
+        r.game_over,
+        Some(GameOutcome {
+            winners: vec![P2],
+            draw: false
+        })
+    );
+}
+
+#[test]
+fn lichs_mirror_leaves_phased_out_permanents_alone() {
+    cr!("702.26b", "704.5a");
+    let mut s = game(2);
+    s.players[0].life = 0;
+    s.objects.push(lichs_mirror(1, P1));
+    let mut phased = creature(2, "Phased Bear", P1, 2, 2);
+    phased.phased_out = true;
+    s.objects.push(phased);
+    run(&mut s);
+    assert_eq!(zone(&s, "Lich's Mirror"), Zone::Library);
+    let b = named(&s, "Phased Bear");
+    assert_eq!((b.id, b.zone, b.phased_out), (2, Zone::Battlefield, true));
 }
 
 #[test]
@@ -504,7 +629,7 @@ fn sengir(id: ObjId, c: PlayerId) -> Object {
 
 #[test]
 fn sengir_losing_at_the_same_time_as_another_player() {
-    cr!("603.10f", "800.4d", "104.3a");
+    cr!("603.10f", "800.4d", "104.5");
     ruling!(
         "Sengir, the Dark Baron",
         "If you and another player lose the game at the same time"
@@ -613,7 +738,7 @@ fn grave_pact_triggers_once_per_creature_dying_together() {
 
 #[test]
 fn grave_pact_two_headed_giant_teammates_creature() {
-    cr!("603.10a", "810.8a");
+    cr!("603.10a", "810.5");
     ruling!(
         "Grave Pact",
         "trigger when a creature your teammate controls dies"
@@ -627,7 +752,7 @@ fn grave_pact_two_headed_giant_teammates_creature() {
 
 #[test]
 fn grave_pact_chain_reaction() {
-    cr!("603.2", "603.10a", "603.3b");
+    cr!("603.2", "603.10a");
     ruling!("Grave Pact", "a chain reaction happens");
     // P1's Grave Pact resolved and P2 sacrificed a creature: P2's Grave Pact triggers.
     let mut s = game(2);
@@ -805,6 +930,85 @@ fn teysa_sacrifice_trigger_only_once() {
     run(&mut s);
     assert_eq!(labels_on_stack(&s, "sacrificed"), 1);
     assert_eq!(labels_on_stack(&s, "watch"), 2);
+}
+
+#[test]
+fn teysa_doesnt_affect_an_emblems_ability() {
+    cr!("603.2d", "114.4", "603.10a");
+    // Sephiroth, One-Winged Angel's emblem — "Whenever a creature dies, target opponent loses
+    // 1 life and you gain 1 life." Teysa's "a triggered ability of a permanent you control":
+    // an emblem isn't a permanent, so its ability triggers once; a permanent's twice.
+    let mut s = game(2);
+    s.objects.push(teysa(1, P1));
+    let mut emblem = trigger(
+        permanent(2, "Sephiroth emblem", P1, &[CardType::Emblem]),
+        "emblem",
+        TriggerEvent::Dies {
+            filter: creatures(),
+        },
+    );
+    emblem.zone = Zone::Command;
+    s.objects.push(emblem);
+    s.objects.push(death_watcher(3, P1));
+    s.objects.push(creature(4, "Bear", P2, 2, 0));
+    run(&mut s);
+    assert_eq!(labels_on_stack(&s, "emblem"), 1);
+    assert_eq!(labels_on_stack(&s, "watch"), 2);
+}
+
+#[test]
+fn teysa_a_creatures_own_dies_ability() {
+    cr!("603.2d", "603.10a");
+    ruling!("Teysa Karlov", "a creature's own");
+    let mut s = game(2);
+    s.objects.push(teysa(1, P1));
+    s.objects.push(trigger(
+        creature(2, "Doomed Sage", P1, 1, 0),
+        "own dies",
+        TriggerEvent::Dies { filter: this() },
+    ));
+    // An opponent's creature: an ability of a permanent P1 doesn't control triggers once.
+    s.objects.push(trigger(
+        creature(3, "Their Sage", P2, 1, 0),
+        "their dies",
+        TriggerEvent::Dies { filter: this() },
+    ));
+    run(&mut s);
+    assert_eq!(labels_on_stack(&s, "own dies"), 2);
+    assert_eq!(labels_on_stack(&s, "their dies"), 1);
+}
+
+#[test]
+fn sephiroth_dies_with_other_creatures() {
+    cr!("603.10a", "704.5f");
+    ruling!(
+        "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
+        "its last ability will trigger for each of those other creatures"
+    );
+    // Sephiroth, Fabled SOLDIER — "Whenever another creature dies, target opponent loses 1
+    // life and you gain 1 life. ..."
+    let mut s = game(2);
+    s.objects.push(trigger(
+        legendary(creature(1, "Sephiroth, Fabled SOLDIER", P1, 3, 0)),
+        "Sephiroth",
+        TriggerEvent::Dies {
+            filter: Filter {
+                types: vec![CardType::Creature],
+                this: Some(false),
+                ..Filter::default()
+            },
+        },
+    ));
+    s.objects.push(creature(2, "Bear", P1, 2, 0));
+    s.objects.push(creature(3, "Wolf", P2, 2, 0));
+    let r = run(&mut s);
+    assert_eq!(labels_on_stack(&s, "Sephiroth"), 2);
+    let mut about: Vec<ObjId> = triggered(&r)
+        .iter()
+        .filter_map(|t| t.about_object)
+        .collect();
+    about.sort();
+    assert_eq!(about, vec![2, 3]);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1187,7 +1391,7 @@ fn kaervek_second_copy() {
 
 #[test]
 fn in_bolass_clutches_two_legend_rule_choices_at_once() {
-    cr!("704.5j", "704.5m", "101.4c");
+    cr!("704.5j", "704.5m");
     ruling!(
         "In Bolas's Clutches",
         "applies to the enchanted permanents and to In Bolas"
@@ -1225,6 +1429,32 @@ fn in_bolass_clutches_two_legend_rule_choices_at_once() {
         .map(|o| o.id)
         .collect();
     assert_eq!(kept, vec![2, 4]);
+    // Keeping the Clutches that enchants the other Bear Cub: it is then attached to nothing
+    // and goes in the next check (704.5m).
+    let mut s = game(2);
+    for (id, aura_id) in [(1, 3), (2, 4)] {
+        let mut cub = legendary(creature(id, "Bear Cub", P2, 2, 2));
+        cub.controller = P1;
+        s.objects.push(cub);
+        s.objects.push(legendary(aura(
+            aura_id,
+            "In Bolas's Clutches",
+            P1,
+            Enchant::Permanent(filter()),
+            Attachment::Object(id),
+        )));
+    }
+    let r = settle_with(
+        &mut s,
+        vec![Answer::Object { id: 2 }, Answer::Object { id: 3 }],
+    );
+    let c = checks(&r);
+    assert_eq!(rules(&c[0]), vec!["704.5j", "704.5j"]);
+    assert_eq!(rules(&c[1]), vec!["704.5m"]);
+    assert_eq!(
+        zones_of(&s, "In Bolas's Clutches"),
+        vec![Zone::Graveyard; 2]
+    );
 }
 
 #[test]
@@ -1525,9 +1755,20 @@ fn teferis_protection_auras_and_curses() {
     );
     unattached.attached_to = None;
     s.objects.push(unattached);
+    // "The same is true with Auras attached to players": a Curse that phased in unattached.
+    let mut unattached_curse = curse(3, P2, P1);
+    unattached_curse.name = "Curse of the Pierced Heart".into();
+    unattached_curse.attached_to = None;
+    s.objects.push(unattached_curse);
+    // A Curse on a player without protection stays.
+    let mut kept = curse(4, P2, P1);
+    kept.name = "Curse of Shallow Graves".into();
+    s.objects.push(kept);
     run(&mut s);
     assert_eq!(zone(&s, "Curse of Opulence"), Zone::Graveyard);
     assert_eq!(zone(&s, "Pacifism"), Zone::Graveyard);
+    assert_eq!(zone(&s, "Curse of the Pierced Heart"), Zone::Graveyard);
+    assert_eq!(zone(&s, "Curse of Shallow Graves"), Zone::Battlefield);
 }
 
 #[test]
@@ -1582,6 +1823,42 @@ fn grafted_wargear_unattached_after_the_creature_left() {
     assert_eq!(named(&s, "Grafted Wargear").attached_to, None);
     assert_eq!(stack_labels(&s), vec!["Grafted Wargear"]);
     assert_eq!(s.stack.len(), 1);
+    // "if Grafted Wargear leaves the battlefield": destroyed while attached, it becomes
+    // unattached and its ability triggers, looking back to the Bear it equipped.
+    let mut s = game(2);
+    s.objects.push(creature(1, "Bear", P1, 2, 2));
+    s.objects.push(trigger(
+        equipment(2, "Grafted Wargear", P1, Some(Attachment::Object(1))),
+        "Grafted Wargear",
+        TriggerEvent::BecomesUnattached,
+    ));
+    let e = left_battlefield(&mut s, "Grafted Wargear", Zone::Graveyard, false);
+    s.events.push(e);
+    let r = run(&mut s);
+    assert_eq!(stack_labels(&s), vec!["Grafted Wargear"]);
+    assert_eq!(triggered(&r)[0].about_object, Some(1));
+    // "if the equipped creature ceases to be a creature": 704.5n unattaches it.
+    let mut s = game(2);
+    s.objects
+        .push(permanent(1, "Former Creature", P1, &[CardType::Artifact]));
+    s.objects.push(trigger(
+        equipment(2, "Grafted Wargear", P1, Some(Attachment::Object(1))),
+        "Grafted Wargear",
+        TriggerEvent::BecomesUnattached,
+    ));
+    let r = run(&mut s);
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5n"]);
+    assert_eq!(stack_labels(&s), vec!["Grafted Wargear"]);
+    // An Equipment staying attached: nothing.
+    let mut s = game(2);
+    s.objects.push(creature(1, "Bear", P1, 2, 2));
+    s.objects.push(trigger(
+        equipment(2, "Grafted Wargear", P1, Some(Attachment::Object(1))),
+        "Grafted Wargear",
+        TriggerEvent::BecomesUnattached,
+    ));
+    let r = run(&mut s);
+    assert!(checks(&r).is_empty() && s.stack.is_empty());
 }
 
 #[test]

@@ -313,9 +313,124 @@ fn r704_6f_phenomenon_planeswalks() {
     ph.zone = Zone::Command;
     ph.face_up = true;
     s.objects.push(ph);
+    // Not while it is the source of a triggered ability that hasn't left the stack.
+    s.pending_triggers.push(PendingTrigger {
+        source: 1,
+        controller: P2,
+        label: "encounter".into(),
+        ..PendingTrigger::default()
+    });
+    let r = run(&mut s);
+    assert!(checks(&r).is_empty());
+    assert_eq!(stack_labels(&s), vec!["encounter"]);
+    assert_eq!(zone(&s, "Chaotic Aether"), Zone::Command);
+    s.stack.clear();
     let r = run(&mut s);
     assert!(checks(&r)[0]
         .iter()
         .any(|p| matches!(p.event, Event::Planeswalked { player: 2, .. })));
     assert_eq!(zone(&s, "Chaotic Aether"), Zone::PlanarDeck);
+}
+
+/// Transcendence — "You don't lose the game for having 0 or less life." (the part 810.8a's
+/// example quotes).
+fn transcendence(id: ObjId, c: PlayerId) -> Object {
+    statics(
+        permanent(id, "Transcendence", c, &[CardType::Enchantment]),
+        vec![StaticEffect::DontLoseForZeroLife],
+    )
+}
+
+#[test]
+fn r810_8a_example_transcendence_keeps_the_whole_team_in() {
+    cr_example!("810.8a", "that team doesn’t lose the game");
+    cr!("704.6a");
+    // Both teams at 0 or less life; a player of team 1 controls Transcendence: only team 2
+    // loses, and team 1 wins.
+    let mut s = two_headed_giant();
+    s.teams[0].life = -3;
+    s.teams[1].life = 0;
+    s.objects.push(transcendence(1, P2));
+    let r = run(&mut s);
+    let mut l = lost(&r);
+    l.sort();
+    assert_eq!(l, vec![P3, P4]);
+    assert_eq!(r.game_over.unwrap().winners, vec![P1, P2]);
+    // It doesn't stop the other ways to lose: the teammate's attempted draw loses the game
+    // for the team (810.8a's second example).
+    let mut s = two_headed_giant();
+    s.teams[0].life = -3;
+    s.players[0].drew_from_empty_library = true;
+    s.objects.push(transcendence(1, P2));
+    let r = run(&mut s);
+    let mut l = lost(&r);
+    l.sort();
+    assert_eq!(l, vec![P1, P2]);
+    assert_eq!(r.game_over.unwrap().winners, vec![P3, P4]);
+}
+
+#[test]
+fn r810_11_larger_teams_need_more_poison_counters() {
+    cr!("810.11", "704.6b");
+    // Three-Headed Giant: team 1 = players 1-3, team 2 = players 4-6; 20 poison counters.
+    let mut s = game(6);
+    for p in &mut s.players {
+        p.team = Some(if p.id <= 3 { 1 } else { 2 });
+    }
+    s.variant.two_headed_giant = true;
+    s.teams = vec![
+        TeamTotals {
+            team: 1,
+            life: 45,
+            poison: 19,
+        },
+        TeamTotals {
+            team: 2,
+            life: 45,
+            poison: 0,
+        },
+    ];
+    let r = run(&mut s);
+    assert!(lost(&r).is_empty());
+    s.teams[0].poison = 20;
+    let r = run(&mut s);
+    let mut l = lost(&r);
+    l.sort();
+    assert_eq!(l, vec![P1, P2, P3]);
+}
+
+#[test]
+fn r104_4d_all_remaining_teams_lose_simultaneously_draw() {
+    cr!("104.4d", "704.6a", "704.6b");
+    let mut s = two_headed_giant();
+    s.teams[0].life = 0;
+    s.teams[1].poison = 15;
+    let r = run(&mut s);
+    assert_eq!(
+        r.game_over,
+        Some(GameOutcome {
+            winners: vec![],
+            draw: true
+        })
+    );
+}
+
+#[test]
+fn r800_4n_cards_in_the_ante_zone_stay() {
+    cr!("800.4n", "800.4a", "108.4");
+    let mut s = game(3);
+    let mut ante = permanent(1, "Ante Card", P2, &[CardType::Creature]);
+    ante.zone = Zone::Ante;
+    s.objects.push(ante);
+    s.objects.push(creature(2, "P2 Bear", P2, 2, 2));
+    s.players[1].life = 0;
+    let r = run(&mut s);
+    assert!(player(&s, P2).left_game);
+    assert!(!exists(&s, "P2 Bear"));
+    let a = named(&s, "Ante Card");
+    assert_eq!((a.id, a.zone), (1, Zone::Ante));
+    assert!(!checks(&r)
+        .iter()
+        .flatten()
+        .any(|p| matches!(&p.event, Event::ZoneChange { object: 1, .. })));
 }

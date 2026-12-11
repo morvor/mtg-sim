@@ -67,6 +67,16 @@ pub fn settle(state: &mut State, policy: &mut dyn Policy) -> SettleResult {
             res.log.push(LogEntry::Triggered { triggers: t });
         }
     }
+    // The state the loop starts from is a game state too: state triggers whose condition
+    // holds in it have triggered (CR 603.8), even if the first check changes that state
+    // (a loss replaced by Lich's Mirror setting the life total, control reverting when a
+    // player leaves the game).
+    let st = triggers::detect_state(state);
+    if !st.is_empty() {
+        anything = true;
+        state.pending_triggers.extend(st.iter().cloned());
+        res.log.push(LogEntry::Triggered { triggers: st });
+    }
 
     for _ in 0..MAX_ITERATIONS {
         let batches = sba::check(state, policy, &mut res.decisions);

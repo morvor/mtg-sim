@@ -34,8 +34,15 @@ pub fn is_opponent(state: &State, a: PlayerId, b: PlayerId) -> bool {
     !same_team(state, a, b)
 }
 
+/// The shared team turns option is used (CR 805.1: always in Two-Headed Giant).
+pub fn shared_team_turns(state: &State) -> bool {
+    state.variant.shared_team_turns || state.variant.two_headed_giant
+}
+
 /// The players still in the game, in turn order starting from the active player, or, if the
 /// active player has left the game, from the next player in turn order (CR 101.4, 800.4j).
+/// With shared team turns, team by team: the active team's players first, then each other
+/// team's in turn order (CR 805.6).
 pub fn apnap_order(state: &State) -> Vec<PlayerId> {
     let n = state.players.len();
     let start = state
@@ -43,11 +50,30 @@ pub fn apnap_order(state: &State) -> Vec<PlayerId> {
         .iter()
         .position(|p| p.id == state.active_player)
         .unwrap_or(0);
-    (0..n)
+    let mut order: Vec<PlayerId> = (0..n)
         .map(|i| &state.players[(start + i) % n.max(1)])
         .filter(|p| !p.left_game)
         .map(|p| p.id)
-        .collect()
+        .collect();
+    if shared_team_turns(state) {
+        let teams = team_units(state, &order);
+        order = teams.into_iter().flatten().collect();
+    }
+    order
+}
+
+/// `order` grouped by team, each team at the place of its first player (stable within a
+/// team).
+pub fn team_units(state: &State, order: &[PlayerId]) -> Vec<Vec<PlayerId>> {
+    let mut units: Vec<((bool, u32), Vec<PlayerId>)> = Vec::new();
+    for &p in order {
+        let k = team_key(state, p);
+        match units.iter_mut().find(|(t, _)| *t == k) {
+            Some((_, v)) => v.push(p),
+            None => units.push((k, vec![p])),
+        }
+    }
+    units.into_iter().map(|(_, v)| v).collect()
 }
 
 /// The next player in turn order after `from` (inclusive) who is still in the game.
@@ -287,9 +313,23 @@ pub fn source_of_pending_trigger(
         })
 }
 
-/// One more than the largest object id in use, or `state.next_id` if larger.
+/// One more than the largest object id in use (by an object, or as the source or subject of
+/// an ability on the stack or waiting, which may name an object that no longer exists), or
+/// `state.next_id` if larger.
 pub fn fresh_id(state: &mut State) -> ObjId {
-    let max = state.objects.iter().map(|o| o.id).max().unwrap_or(0);
+    let max = state
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .chain(state.stack.iter().map(|s| s.source))
+        .chain(
+            state
+                .pending_triggers
+                .iter()
+                .flat_map(|t| std::iter::once(t.source).chain(t.about_object)),
+        )
+        .max()
+        .unwrap_or(0);
     let id = state.next_id.max(max + 1);
     state.next_id = id + 1;
     id

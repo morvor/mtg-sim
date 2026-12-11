@@ -158,10 +158,23 @@ fn find_losses(state: &State, plan: &mut Plan) {
                 .team
                 .and_then(|t| state.teams.iter().find(|x| x.team == t))
             {
-                if t.life <= 0 && !dont_lose_for_zero_life(state, p.id) {
+                // 810.8a's Transcendence example: one player's "you don't lose the game for
+                // having 0 or less life" keeps the whole team from losing for its life total.
+                let team_exempt = state
+                    .players
+                    .iter()
+                    .filter(|m| !m.left_game && m.team == Some(t.team))
+                    .any(|m| dont_lose_for_zero_life(state, m.id));
+                if t.life <= 0 && !team_exempt {
                     reasons.push(LossReason::TeamZeroLife);
                 }
-                if t.poison >= 15 {
+                // 704.6b: fifteen, plus five for each player beyond the second (810.11).
+                let size = state
+                    .players
+                    .iter()
+                    .filter(|m| m.team == Some(t.team))
+                    .count() as u32;
+                if t.poison >= 15 + 5 * size.saturating_sub(2) {
                     reasons.push(LossReason::TeamPoison);
                 }
             }
@@ -1005,8 +1018,9 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
                 .objects
                 .iter()
                 .filter(|o| {
+                    // Phased-out permanents are treated as though they don't exist (702.26b).
                     o.owner == p
-                        && matches!(o.zone, Zone::Battlefield | Zone::Hand | Zone::Graveyard)
+                        && (on_battlefield(o) || matches!(o.zone, Zone::Hand | Zone::Graveyard))
                         && !o.entered_zone_since_last_check
                 })
                 .map(|o| o.id)

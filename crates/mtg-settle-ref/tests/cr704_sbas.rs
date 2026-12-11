@@ -232,7 +232,7 @@ fn r704_5i_planeswalker_with_zero_loyalty() {
 
 #[test]
 fn r704_5j_legend_rule_controller_chooses_which_to_keep() {
-    cr!("704.5j", "101.4");
+    cr!("704.5j");
     let mut s = game(2);
     s.objects.push(legendary(creature(1, "Isamaru", P1, 2, 2)));
     s.objects.push(legendary(creature(2, "Isamaru", P1, 2, 2)));
@@ -475,16 +475,20 @@ fn r704_5n_equipment_and_fortifications_become_unattached() {
 }
 
 #[test]
-fn r704_5n_equipment_creature_needs_reconfigure() {
-    cr!("704.5n", "704.5p", "301.5c");
+fn r704_5p_equipment_that_is_a_creature_becomes_unattached() {
+    cr!("704.5p", "301.5c");
+    // An Equipment that's also a creature can't equip a creature (an attached Equipment with
+    // reconfigure stops being a creature, 702.151b, so it isn't passed as one).
     let mut s = game(2);
     s.objects.push(creature(1, "Bear", P1, 2, 2));
     let mut eq = equipment(2, "Living Gear", P1, Some(Attachment::Object(1)));
     eq.card_types.push(CardType::Creature);
     eq.toughness = 1;
     s.objects.push(eq);
-    run(&mut s);
-    assert_eq!(named(&s, "Living Gear").attached_to, None);
+    let r = run(&mut s);
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5p"]);
+    let g = named(&s, "Living Gear");
+    assert_eq!((g.attached_to, g.zone), (None, Zone::Battlefield));
 }
 
 #[test]
@@ -521,6 +525,26 @@ fn r704_5q_plus_and_minus_counters_annihilate() {
     s.objects.push(c);
     run(&mut s);
     let h = named(&s, "Hydra");
+    assert_eq!(h.counters.get("+1/+1"), Some(&1));
+    assert_eq!(h.counters.get("-1/-1"), None);
+}
+
+#[test]
+fn r704_5q_and_704_5r_together_leave_the_maximum() {
+    cr!("704.5q", "704.5r");
+    // Reading 20: performed together, 704.5r counts the +1/+1 counters 704.5q leaves, so the
+    // permanent ends with N of them (here 1), not fewer.
+    let mut s = game(2);
+    let mut c = with_counters(
+        with_counters(creature(1, "Capped Hydra", P1, 1, 1), "+1/+1", 3),
+        "-1/-1",
+        1,
+    );
+    c.max_counters.insert("+1/+1".into(), 1);
+    s.objects.push(c);
+    let r = run(&mut s);
+    assert_eq!(checks(&r).len(), 1);
+    let h = named(&s, "Capped Hydra");
     assert_eq!(h.counters.get("+1/+1"), Some(&1));
     assert_eq!(h.counters.get("-1/-1"), None);
 }
@@ -885,4 +909,40 @@ fn r704_8_example_young_wolf_last_known_information() {
     let r = run(&mut s);
     assert_eq!(triggered(&r).len(), 1);
     assert_eq!(stack_labels(&s), vec!["undying"]);
+}
+
+#[test]
+fn r400_7_new_objects_get_ids_nothing_else_names() {
+    cr!("400.7", "704.5f");
+    // An ability on the stack whose source (50) has already left, and a waiting ability
+    // about object 60: the creature put into the graveyard becomes a new object with an id
+    // above both, so the harness can't confuse them.
+    let mut s = game(2);
+    s.objects.push(creature(1, "Bear", P1, 2, 0));
+    s.stack.push(StackItem {
+        kind: StackKind::TriggeredAbility,
+        source: 50,
+        controller: P2,
+        label: "old".into(),
+        ..StackItem::default()
+    });
+    s.pending_triggers.push(PendingTrigger {
+        source: 7,
+        controller: P2,
+        label: "waiting".into(),
+        about_object: Some(60),
+        ..PendingTrigger::default()
+    });
+    let r = run(&mut s);
+    let new_id = checks(&r)[0]
+        .iter()
+        .find_map(|p| match p.event {
+            Event::ZoneChange {
+                object: 1, new_id, ..
+            } => Some(new_id),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(new_id, 61);
+    assert_eq!(named(&s, "Bear").id, 61);
 }

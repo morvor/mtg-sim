@@ -104,7 +104,7 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Perfor
     let reverted: Vec<(ObjId, PlayerId, PlayerId)> = state
         .objects
         .iter()
-        .filter(|o| leavers.contains(&o.controller))
+        .filter(|o| has_controller(o) && leavers.contains(&o.controller))
         .filter_map(|o| {
             let default = o.default_controller.unwrap_or(o.owner);
             (default != o.controller && !leavers.contains(&default)).then_some((
@@ -146,11 +146,12 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Perfor
             i += 1;
         }
     }
-    // 3. Objects they still control are exiled.
+    // 3. Objects they still control are exiled. Only permanents and spells have controllers
+    // (108.4): cards they own in the ante zone stay there (800.4n).
     let still: Vec<ObjId> = state
         .objects
         .iter()
-        .filter(|o| leavers.contains(&o.controller))
+        .filter(|o| has_controller(o) && leavers.contains(&o.controller))
         .map(|o| o.id)
         .collect();
     for id in still {
@@ -162,6 +163,12 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Perfor
         }
     }
     out
+}
+
+/// The object has a controller: it is a permanent or a spell (CR 108.4). Cards in other
+/// zones (hand, library, graveyard, exile, ante) have none, whatever `controller` says.
+fn has_controller(o: &Object) -> bool {
+    matches!(o.zone, Zone::Battlefield | Zone::Stack)
 }
 
 /// Who receives priority when the loop ends: the player who would have, or, if they have

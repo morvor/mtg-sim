@@ -37,7 +37,9 @@ pub enum Decision {
     /// CR 704.6d: `player` may put commander `object` into the command zone.
     CommanderToCommandZone { player: PlayerId, object: ObjId },
     /// CR 603.3b: `player` puts `triggers` on the stack in an order of their choice.
-    /// `part` is 1 or 2 (abilities that trigger on another ability triggering).
+    /// `part` is 1 or 2 (abilities that trigger on another ability triggering). With shared
+    /// team turns (CR 805.7) `player` is the first player in APNAP order of a team, and
+    /// `triggers` are all the abilities that team's players control.
     TriggerOrder {
         player: PlayerId,
         part: u8,

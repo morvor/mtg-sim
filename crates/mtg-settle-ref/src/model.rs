@@ -40,7 +40,8 @@ pub struct State {
     /// The loop runs in a cleanup step (CR 514.3a and the last sentence of 704.3).
     pub cleanup_step: bool,
     /// The next fresh object id (CR 400.7: an object that changes zones becomes a new
-    /// object). 0 means "one more than the largest id in use".
+    /// object). Fresh ids are always above every id in use: those of objects and the sources
+    /// and subjects of abilities on the stack or waiting (0: no lower bound beyond that).
     pub next_id: ObjId,
     /// Set once the game has ended.
     pub game_over: Option<GameOutcome>,
@@ -50,8 +51,13 @@ pub struct State {
 #[serde(default)]
 pub struct Variant {
     /// CR 810: shared team life and poison (704.6a, 704.6b; 704.5c is ignored), players win
-    /// and lose as a team (810.8a).
+    /// and lose as a team (810.8a). Uses the shared team turns option (810.2).
     pub two_headed_giant: bool,
+    /// CR 805, the shared team turns option (always on in Two-Headed Giant; the default
+    /// Archenemy setup uses it too, 904.2): APNAP order goes team by team (805.6), and each
+    /// team puts all the triggered abilities its players control on the stack in one order
+    /// of its choice (805.7).
+    pub shared_team_turns: bool,
     /// CR 903: commander damage (704.6c) and commanders returning to the command zone (704.6d).
     pub commander: bool,
     /// CR 904: 704.6e.
@@ -307,7 +313,9 @@ pub struct Object {
     pub attached_to: Option<Attachment>,
     /// For Auras: what they can enchant. An Aura without one can't legally enchant anything.
     pub enchant: Option<Enchant>,
-    /// Reconfigure (CR 702.151, 301.5c).
+    /// Reconfigure (CR 702.151, 301.5c). An attached Equipment with reconfigure isn't a
+    /// creature (702.151b): pass it without the creature type. One that is a creature while
+    /// attached becomes unattached (704.5p) whether or not it has reconfigure.
     pub reconfigure: bool,
     pub protections: Vec<Protection>,
     /// The object's timestamp (CR 613.7), read by the Role rule (704.5z).
