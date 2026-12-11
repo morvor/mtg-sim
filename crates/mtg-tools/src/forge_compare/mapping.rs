@@ -1161,18 +1161,6 @@ pub static RULES: &[Rule] = &[
         },
     },
     Rule {
-        id: "aura-spell-attach",
-        what: "A Forge Aura's `SP$ Attach` spell ability is the targeting the Enchant keyword gives the Aura spell (CR 303.4a, 702.5a); we have the keyword only",
-        apply: |_o, f, c| {
-            if !c.type_line.contains("Aura") {
-                return;
-            }
-            f.abilities.retain(|a| {
-                !(a.kind == Kind::Spell && a.effect_set().iter().all(|e| *e == "attach"))
-            });
-        },
-    },
-    Rule {
         id: "spell-paragraphs",
         what: "An instant or sorcery's paragraphs are one spell ability (CR 113.3a): we compile one per paragraph, Forge chains them",
         apply: |o, f, _c| {

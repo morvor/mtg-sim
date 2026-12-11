@@ -232,6 +232,10 @@ pub fn run(args: &[String]) {
     if !o.summary {
         return;
     }
+    if !only_ours.is_empty() {
+        only_ours.sort();
+        println!("\nOur cards with no Forge script: {}", only_ours.join("; "));
+    }
     let raw = run_diffs(&pairs, &vec![false; mapping::RULES.len()]);
     println!("\n# Summary\n");
     println!("Forge card scripts: {}", forge_cards.len());
