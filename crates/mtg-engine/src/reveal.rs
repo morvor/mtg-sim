@@ -165,13 +165,14 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
 /// `p`'s library was shuffled or otherwise reordered: the revealed cards in it stop being
 /// revealed and become new objects (CR 701.20d).
 pub fn library_reordered(g: &mut Game, p: PlayerId) {
-    let in_library: Vec<ObjectId> = g
-        .reveals
-        .revealed
-        .iter()
-        .map(|r| r.card)
-        .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(p))
-        .collect();
+    // A card revealed more than once (CR 701.20c: by two reveal-until loops of one
+    // effect, Indomitable Creativity) has a record per reveal; it becomes one new object.
+    let mut in_library: Vec<ObjectId> = Vec::new();
+    for c in g.reveals.revealed.iter().map(|r| r.card) {
+        if g.is_live(c) && g.obj(c).zone == Zone::Library(p) && !in_library.contains(&c) {
+            in_library.push(c);
+        }
+    }
     if in_library.is_empty() {
         return;
     }

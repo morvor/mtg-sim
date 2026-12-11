@@ -783,8 +783,12 @@ impl Game {
     /// Cards in zones other than hand that the player may be able to play because of
     /// static permissions or grants. Whether a particular way of playing the card is
     /// permitted is decided by [`Game::permission_allows`] (CR 601.3e: the permission
-    /// looks at the characteristics the card would have as it's played).
+    /// looks at the characteristics the card would have as it's played). None for a player
+    /// id the game doesn't have.
     pub fn permitted_cards(&self, p: PlayerId) -> Vec<ObjectId> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         let mut out = crate::permissions::effect_permitted_cards(self, p);
         // CR 722.3c: a prepared permanent's controller may cast its prepare-spell copy.
         // CR 903.8: a player may cast a commander they own from the command zone.
@@ -829,8 +833,12 @@ impl Game {
 
     /// Ways a card can be cast by this player from where it is, each with the permission
     /// it uses if an effect's permission is needed or chosen for it (CR 601.2, 601.3; see
-    /// `permissions.rs`).
+    /// `permissions.rs`). None for a player or object that doesn't exist (the check of
+    /// [`Game::cast_spell`]).
     pub fn cast_options(&self, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+        if self.check_actor_and_object(p, card).is_err() {
+            return vec![];
+        }
         let all = self.permitted_cast_options(p, card);
         let mut out = if crate::permissions::own_only()
             || !crate::permissions::may_be_permitted(self, p, card)
@@ -1079,8 +1087,12 @@ impl Game {
     }
 
     /// Whether the player could begin casting the card this way right now (timing,
-    /// permissions, targets, and an optimistic cost check).
+    /// permissions, targets, and an optimistic cost check). False for a player or object
+    /// that doesn't exist (the check of [`Game::cast_spell`]).
     pub fn can_begin_cast(&self, p: PlayerId, card: ObjectId, opt: &CastOption) -> bool {
+        if self.check_actor_and_object(p, card).is_err() {
+            return false;
+        }
         self.can_begin_cast_checking(p, card, opt, true)
     }
 
