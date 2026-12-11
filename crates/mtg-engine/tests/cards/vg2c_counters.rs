@@ -14,7 +14,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2c_counters_on_itself() {
-    cr!("602.2", "122.1", "122.1a", "122.6");
+    cr!("602.2", "122.1", "122.1a");
     let rows: &[Row] = &[
         ("Intrepid Tenderfoot", || {
             // "{3}: Put a +1/+1 counter on this creature. Activate only as a sorcery."
@@ -411,7 +411,7 @@ fn vg2c_counters_on_itself_2() {
 
 #[test]
 fn vg2c_remove_counter_costs() {
-    cr!("602.2", "118.3", "122.1", "122.8");
+    cr!("602.2", "118.3", "122.1");
     let rows: &[Row] = &[
         ("Power Conduit", || {
             // "{T}, Remove a counter from a permanent you control: Choose one — • Put a
