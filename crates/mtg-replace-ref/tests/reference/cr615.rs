@@ -417,6 +417,10 @@ fn r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_se
         "If Undergrowth Champion is dealt damage from multiple sources at the same time (for example, if it's blocked by multiple creatures), its prevention effect will apply once to all that damage. You'll remove only one +1/+1 counter."
     );
     ruling!(
+        "Undergrowth Champion",
+        "If damage that can't be prevented is dealt to Undergrowth Champion while it has a +1/+1 counter on it, you'll still remove a +1/+1 counter on it."
+    );
+    ruling!(
         "Oathsworn Knight",
         "If multiple sources would deal damage to Oathsworn Knight simultaneously (for example, multiple creatures blocking it), its last ability applies once. All of that damage is prevented, and only one counter is removed."
     );
@@ -429,58 +433,79 @@ fn r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_se
         "If damage that would be dealt to this creature can't be prevented, the damage is dealt and a +1/+1 counter is removed from this creature."
     );
     // Phantom Tiger: "If damage would be dealt to this creature, prevent that damage.
-    // Remove a +1/+1 counter from this creature."
-    let tiger = |s: &mut S| {
-        s.creature(10, P0, "Phantom Tiger", 1, 0);
-        s.obj(10).counters.insert("+1/+1".into(), 2);
-        s.eff(Effect::self_ability(
-            1,
-            10,
-            P0,
-            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
-            Action::Prevent {
-                amount: PreventAmount::All,
-                then: vec![Template::RemoveCounters {
-                    on: RecipientExpr::Object(ObjExpr::Source),
-                    counter: "+1/+1".into(),
-                    amount: AmountExpr::Fixed(1),
-                }],
-            },
-        ));
-        s.creature(20, P1, "Blocker A", 2, 2);
-        s.creature(21, P1, "Blocker B", 3, 3);
-    };
-    // Two blockers' damage at once: all prevented, one counter removed.
-    let mut s = S::new(2);
-    tiger(&mut s);
-    s.step(vec![
-        Event::combat_damage(20, Target::Object(10), 2),
-        Event::combat_damage(21, Target::Object(10), 3),
-    ]);
-    let out = s.run();
-    assert!(damage_dealt(&out).is_empty());
-    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1);
-    // One at a time: a counter each time.
-    let mut s = S::new(2);
-    tiger(&mut s);
-    s.step(vec![Event::combat_damage(20, Target::Object(10), 2)]);
-    s.step(vec![Event::combat_damage(21, Target::Object(10), 3)]);
-    let out = s.run();
-    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 0);
-    // Unpreventable damage: dealt, and a counter is still removed.
-    let mut s = S::new(2);
-    tiger(&mut s);
-    s.step(vec![Event::Damage {
-        source: 20,
-        recipient: Target::Object(10),
-        amount: 2,
-        combat: false,
-        preventable: false,
-        produced_by: None,
-    }]);
-    let out = s.run();
-    assert_eq!(damage_dealt(&out), vec![(20, Target::Object(10), 2)]);
-    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1);
+    // Remove a +1/+1 counter from this creature." Undergrowth Champion: "If damage would be
+    // dealt to this creature while it has a +1/+1 counter on it, prevent that damage and
+    // remove a +1/+1 counter from this creature." (Oathsworn Knight's the same, "from
+    // it".) The second wording only while it has a counter.
+    for (name, while_countered) in [
+        ("Phantom Tiger", false),
+        ("Undergrowth Champion", true),
+        ("Oathsworn Knight", true),
+    ] {
+        let setup = |s: &mut S| {
+            s.creature(10, P0, name, 1, 0);
+            s.obj(10).counters.insert("+1/+1".into(), 2);
+            let this = if while_countered {
+                ObjFilter {
+                    has_counter: Some("+1/+1".into()),
+                    ..ObjFilter::this()
+                }
+            } else {
+                ObjFilter::this()
+            };
+            s.eff(Effect::self_ability(
+                1,
+                10,
+                P0,
+                Pattern::damage(ObjFilter::any(), RecipientFilter::object(this)),
+                Action::Prevent {
+                    amount: PreventAmount::All,
+                    then: vec![Template::RemoveCounters {
+                        on: RecipientExpr::Object(ObjExpr::Source),
+                        counter: "+1/+1".into(),
+                        amount: AmountExpr::Fixed(1),
+                    }],
+                },
+            ));
+            s.creature(20, P1, "Blocker A", 2, 2);
+            s.creature(21, P1, "Blocker B", 3, 3);
+        };
+        // Two blockers' damage at once: all prevented, one counter removed.
+        let mut s = S::new(2);
+        setup(&mut s);
+        s.step(vec![
+            Event::combat_damage(20, Target::Object(10), 2),
+            Event::combat_damage(21, Target::Object(10), 3),
+        ]);
+        let out = s.run();
+        assert!(damage_dealt(&out).is_empty(), "{name}");
+        assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1, "{name}");
+        // One at a time: a counter each time.
+        let mut s = S::new(2);
+        setup(&mut s);
+        s.step(vec![Event::combat_damage(20, Target::Object(10), 2)]);
+        s.step(vec![Event::combat_damage(21, Target::Object(10), 3)]);
+        let out = s.run();
+        assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 0, "{name}");
+        // Unpreventable damage: dealt, and a counter is still removed.
+        let mut s = S::new(2);
+        setup(&mut s);
+        s.step(vec![Event::Damage {
+            source: 20,
+            recipient: Target::Object(10),
+            amount: 2,
+            combat: false,
+            preventable: false,
+            produced_by: None,
+        }]);
+        let out = s.run();
+        assert_eq!(
+            damage_dealt(&out),
+            vec![(20, Target::Object(10), 2)],
+            "{name}"
+        );
+        assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 1, "{name}");
+    }
 }
 
 #[test]
@@ -533,4 +558,37 @@ fn r615_5_a_source_wording_prevention_puts_a_counter_for_each_source() {
     let out = s.run();
     assert_eq!(life(&out, P0), 19);
     assert_eq!(out.state.obj(10).unwrap().counters["incarnation"], 3);
+
+    // Ironscale Hydra: "If a creature would deal combat damage to this creature, prevent
+    // that damage and put a +1/+1 counter on this creature." Blocked by two creatures: a
+    // counter for each.
+    let mut s = S::new(2);
+    s.creature(10, P0, "Ironscale Hydra", 5, 5);
+    s.eff(Effect::self_ability(
+        1,
+        10,
+        P0,
+        Pattern::Damage {
+            source: ObjFilter::typed(Creature),
+            recipient: RecipientFilter::object(ObjFilter::this()),
+            combat: Some(true),
+        },
+        Action::PreventEach {
+            amount: PreventAmount::All,
+            then: vec![Template::PutCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: "+1/+1".into(),
+                amount: AmountExpr::Fixed(1),
+            }],
+        },
+    ));
+    s.creature(20, P1, "Blocker A", 2, 2);
+    s.creature(21, P1, "Blocker B", 6, 6);
+    s.step(vec![
+        Event::combat_damage(20, Target::Object(10), 2),
+        Event::combat_damage(21, Target::Object(10), 6),
+    ]);
+    let out = s.run();
+    assert!(damage_dealt(&out).is_empty());
+    assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 2);
 }

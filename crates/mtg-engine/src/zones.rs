@@ -74,6 +74,14 @@ pub struct ZoneState {
     /// (see [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_batch_uses: Option<Vec<u32>>,
+    /// While the events of a simultaneous batch of zone changes are offered to the
+    /// replacement effects (see [`Game::move_objects`]): the static replacement abilities
+    /// that existed as the batch was proposed. One whose source an earlier event's
+    /// replacement moved meanwhile still applies to the batch's other events (CR 614.4:
+    /// Kalitas, Traitor of Ghet exiling another Kalitas instead of its dying, the other's
+    /// effect still applies to the creatures dying at the same time).
+    #[serde(skip)]
+    pub batch_statics: Option<Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at

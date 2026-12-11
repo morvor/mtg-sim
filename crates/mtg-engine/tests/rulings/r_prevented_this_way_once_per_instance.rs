@@ -15,10 +15,6 @@ fn awe_strike_on_a_trampler_gains_life_once_for_all_the_damage_prevented() {
     cr!("615.5", "615.8", "119.9");
     interp!("prevented-this-way-once-per-instance");
     interp!("next-time-damage-batch");
-    ruling!(
-        "Ajani's Pridemate",
-        "However, if a single creature you control with lifelink deals combat damage to multiple creatures, players, planeswalkers, and/or battles at the same time (perhaps because it has trample or was blocked by more than one creature), the ability will trigger only once."
-    );
     // Awe Strike ("The next time target creature would deal damage this turn, prevent that
     // damage. You gain life equal to the damage prevented this way.") on a trampling
     // Colossal Dreadmaw (6/6) blocked by Grizzly Bears: 2 to the Bears and 4 to P0, all

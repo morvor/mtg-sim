@@ -1,9 +1,14 @@
-//! A destruction's replacement effects (regeneration, CR 614.8, 701.19) are applied before
-//! the effects on the zone change it becomes ("would die", "would be put into a graveyard"):
-//! register `destruction-replacements-before-zone-change-replacements` (provisional). Found
-//! by the comparison with the clean-room reference (nversion-replacement-3,
-//! docs/agents/reports/nversion-replacement-3.md), whose reading 9 offers both to the
-//! player (CR 616.1).
+//! A destruction's replacement effects (regeneration, CR 614.8, 701.19) are chosen before
+//! the effects on the zone change it is ("would die", "would be put into a graveyard"):
+//! the zone change is an event contained within the destruction (701.8a, worded as 701.7a
+//! has creating a token put it onto the battlefield, 616.1g's example), so under 616.1g
+//! the latter can't be chosen first; register
+//! `destruction-replacements-before-zone-change-replacements` (decided by the rules). The
+//! permanent regenerates whichever order a player could choose: an effect on the zone
+//! change leaves it a destruction (Bane of Progress's ruling), which the shield still
+//! replaces. Found by the comparison with the clean-room reference (nversion-replacement-3,
+//! docs/agents/reports/nversion-replacement-3.md), whose reading 9 offered both kinds to
+//! the player under 616.1e until its review.
 
 use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
@@ -31,14 +36,15 @@ fn regenerate_then_murder(t: &mut TestGame, bears: ObjectId) {
 
 #[test]
 fn a_regeneration_shield_is_applied_before_rest_in_peace_without_a_choice() {
-    cr!("614.8", "701.19a", "616.1");
+    cr!("614.8", "701.19a", "616.1g", "701.8a");
     interp!("destruction-replacements-before-zone-change-replacements");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Rest in Peace");
     let bears = t.battlefield(P1, "Grizzly Bears");
     regenerate_then_murder(&mut t, bears);
-    // Regenerated (as either order gives: Rest in Peace's exile is still a destruction,
-    // Bane of Progress's ruling), and P1 wasn't asked to order the two.
+    // Regenerated, the shield chosen first (616.1g), and P1 wasn't asked to order the two
+    // (as either order would give: Rest in Peace's exile is still a destruction, Bane of
+    // Progress's ruling, which the shield replaces).
     assert!(t.on_battlefield(bears));
     assert!(t.g.obj(bears).tapped);
     assert_eq!(replacement_choices(&t, P1), 0);
@@ -46,15 +52,15 @@ fn a_regeneration_shield_is_applied_before_rest_in_peace_without_a_choice() {
 
 #[test]
 fn a_regeneration_shield_is_applied_before_kalitas_without_a_choice() {
-    cr!("614.8", "701.19a", "614.6", "616.1");
+    cr!("614.8", "701.19a", "614.6", "616.1g", "701.8a");
     interp!("destruction-replacements-before-zone-change-replacements");
     let mut t = TestGame::new(2);
     let kalitas = t.battlefield(P0, "Kalitas, Traitor of Ghet");
     let bears = t.battlefield(P1, "Grizzly Bears");
     regenerate_then_murder(&mut t, bears);
-    // The shield replaces the destruction; Kalitas's effect (which, applied first, would
-    // have replaced the dying with an exile, CR 614.6) never gets to apply, and P1 isn't
-    // offered the order (CR 616.1 would let them choose).
+    // The shield, on the destruction, is chosen before Kalitas's effect, on the zone
+    // change contained in it (616.1g), and replaces the destruction (614.6): Kalitas's
+    // effect has nothing left to apply to, no Zombie, and P1 isn't asked to order them.
     assert!(t.on_battlefield(bears));
     assert_eq!(t.zone(bears), Zone::Battlefield);
     assert!(

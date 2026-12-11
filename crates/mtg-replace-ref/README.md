@@ -119,8 +119,9 @@ For each step:
    whose source is on the battlefield before the event — except "this permanent ..."
    abilities, which also apply as their own permanent (or a copy of it) enters,
    614.12). An event that can't happen (a restriction) is open only to self-replacement
-   effects (614.17c). The candidates are narrowed by 616.1a–d (self-replacement; control
-   of an entering object; copy as it enters; back face up), and one is chosen — a
+   effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
+   before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
+   control of an entering object; copy as it enters; back face up), and one is chosen — a
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
    applicable (616.1f, 616.2). Zero damage, zero life gain and the like aren't events
@@ -220,9 +221,18 @@ cards that are entering aren't milled or exiled (614.13c).
    exiled; Kalitas dying with other creatures exiles them) but not to a permanent
    entering at the same time as it (Containment Priest, Vizier of Remedies, Spelunking,
    Solemnity, Orb of Dreams), following the rulings.
-9. **Regeneration after a destination change.** A destruction whose destination another
-   effect changed (Rest in Peace) is still a destruction a regeneration shield can
-   replace; the player orders them under 616.1e.
+9. **A destruction and the zone change it is.** Destroying a permanent is moving it to
+   its owner's graveyard (701.8a), worded as creating a token is putting it onto the
+   battlefield (701.7a), which 616.1g's example calls "an event contained within the event
+   of creating a token": the effects on the destruction (regeneration shields, shield
+   counters, "if ~ would be destroyed") are chosen first, and those on the zone change
+   ("would die", "would be put into a graveyard") only after one of them has been (616.1g;
+   `on_destruction`). A destruction whose destination another effect changed is still a
+   destruction (Bane of Progress's, Hellfire's and Saw in Half's rulings), so either order
+   would regenerate. (Until nversion-replacement-3's review the player ordered both kinds
+   under 616.1e, and an effect replacing the death with a sequence of events, Kalitas's
+   exile and Zombie, chosen first ended the destruction: the shield went unused, against
+   616.1g and those rulings. Found by the comparison with our engine.)
 10. **The game ending.** Once a player wins (or all but one lose), nothing more is
     processed (104.1; Laboratory Maniac's ruling).
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
@@ -274,6 +284,10 @@ nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once fo
 damage it prevents to one recipient at the same time, not once per damage event
 (Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings;
 `cr615::r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources`).
+Fixed by nversion-replacement-3's review: 616.1g for a destruction and the zone change it
+is (reading 9; `cr616::r616_1g_a_destruction_contains_the_zone_change_it_is`), and an
+`all` effect's 616.1b–d step, which is that of any of its parts, not of its first alone
+(`cr616::r616_1b_one_effect_with_a_control_part_is_chosen_first`).
 
 ## What it doesn't cover
 

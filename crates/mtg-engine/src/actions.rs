@@ -84,6 +84,19 @@ impl Game {
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
+        // CR 614.4: the static replacement effects that exist as these events are proposed
+        // apply to all of them (`ZoneState::batch_statics`), with those of an enclosing
+        // batch whose events these are part of.
+        let prev_batch_statics = self.zones.batch_statics.take();
+        if moves.len() > 1 || prev_batch_statics.is_some() {
+            let mut now = self.statics.replacements.clone();
+            for e in prev_batch_statics.iter().flatten() {
+                if !now.iter().any(|x| x.0 == e.0 && x.3.uid == e.3.uid) {
+                    now.push(e.clone());
+                }
+            }
+            self.zones.batch_statics = Some(now);
+        }
         // CR 616.1: when several players choose among replacement effects for
         // simultaneous events, they do so in APNAP order.
         let apnap = self.apnap();
@@ -141,6 +154,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        self.zones.batch_statics = prev_batch_statics;
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.

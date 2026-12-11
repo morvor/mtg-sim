@@ -5,10 +5,11 @@
 //!
 //! 1. Each event is offered to the replacement and prevention effects (CR 616.1): the
 //!    events are taken in APNAP order of the player who makes their choices (101.4,
-//!    616.1); for each, the applicable effects are found, narrowed by 616.1a–d, and
-//!    one is chosen (a recorded decision when there are several) and applied; this
-//!    repeats with the effects that are now applicable (616.1f, 616.2), each effect
-//!    applying at most once to an event and the events that replace it (614.5).
+//!    616.1); for each, the applicable effects are found, narrowed by 616.1g and
+//!    616.1a–d, and one is chosen (a recorded decision when there are several) and
+//!    applied; this repeats with the effects that are now applicable (616.1f, 616.2),
+//!    each effect applying at most once to an event and the events that replace it
+//!    (614.5).
 //! 2. An effect either modifies the event (it stays in the loop) or replaces it with a
 //!    *plan*: a sequence of steps of new events, which inherit the set of effects
 //!    already applied (614.5) and are processed the same way.
@@ -1038,6 +1039,17 @@ impl<'a> Engine<'a> {
             if impossible {
                 // CR 614.17c: only self-replacement effects can modify it.
                 cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
+            }
+            // CR 616.1g: an effect on an event contained within another can't be chosen
+            // until one on the containing event has been. A destruction contains the zone
+            // change it is (701.8a, worded as 701.7a has creating a token put it onto the
+            // battlefield, the rule's own example): the destruction's effects
+            // (regeneration, shield counters) come first.
+            if cands
+                .iter()
+                .any(|(i, _)| on_destruction(&self.effects[*i].pattern))
+            {
+                cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
             if cands.is_empty() {
                 let after = std::mem::take(&mut p.after);
@@ -2614,6 +2626,17 @@ impl<'a> Engine<'a> {
 /// Adds to a count, saturating: amounts come from the input and can be anything.
 fn add_to(n: &mut u32, k: u32) {
     *n = n.saturating_add(k);
+}
+
+/// Whether a pattern watches a destruction as such ("would be destroyed", "would be
+/// destroyed as the result of an effect"), not the zone change a destruction is (CR 616.1g).
+fn on_destruction(p: &Pattern) -> bool {
+    matches!(p, Pattern::ZoneChange { causes, to, .. }
+        if to.is_empty()
+            && !causes.is_empty()
+            && causes
+                .iter()
+                .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
 }
 
 /// Events with no amount don't happen at all (CR 614.7a, 119.10).

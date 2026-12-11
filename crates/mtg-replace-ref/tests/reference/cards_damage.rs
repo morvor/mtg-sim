@@ -623,10 +623,14 @@ fn mirrorwood_treefolk_redirects_all_simultaneous_damage() {
     assert_eq!(out.effects[0].uses, Some(0));
 }
 
-/// "If you would gain life, you gain twice that much life instead." (Boon Reflection,
-/// Rhox Faithmender.)
-fn life_doubler(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
-    s.bf(id, controller, chars("Boon Reflection", &[Enchantment]));
+/// "If you would gain life, you gain twice that much life instead." (Boon Reflection, an
+/// enchantment; Rhox Faithmender, a creature.)
+fn life_doubler(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, name: &str) {
+    if name == "Rhox Faithmender" {
+        s.creature(id, controller, name, 3, 5);
+    } else {
+        s.bf(id, controller, chars(name, &[Enchantment]));
+    }
     s.eff(Effect::static_ability(
         eff,
         id,
@@ -652,21 +656,23 @@ fn life_gain_doublers_are_cumulative_and_only_for_their_controller() {
         "Rhox Faithmender",
         "If you control two Rhox Faithmenders, life you gain will be multiplied by four."
     );
-    let mut s = S::new(2);
-    life_doubler(&mut s, 1, 20, P0);
-    life_doubler(&mut s, 2, 21, P0);
-    s.step(vec![Event::GainLife {
-        player: P0,
-        amount: 3,
-        source: None,
-    }]);
-    // The opponent's life gain isn't doubled.
-    s.step(vec![Event::GainLife {
-        player: P1,
-        amount: 3,
-        source: None,
-    }]);
-    let out = s.run();
-    assert_eq!(life(&out, P0), 20 + 12);
-    assert_eq!(life(&out, P1), 20 + 3);
+    for name in ["Boon Reflection", "Rhox Faithmender"] {
+        let mut s = S::new(2);
+        life_doubler(&mut s, 1, 20, P0, name);
+        life_doubler(&mut s, 2, 21, P0, name);
+        s.step(vec![Event::GainLife {
+            player: P0,
+            amount: 3,
+            source: None,
+        }]);
+        // The opponent's life gain isn't doubled.
+        s.step(vec![Event::GainLife {
+            player: P1,
+            amount: 3,
+            source: None,
+        }]);
+        let out = s.run();
+        assert_eq!(life(&out, P0), 20 + 12, "{name}");
+        assert_eq!(life(&out, P1), 20 + 3, "{name}");
+    }
 }

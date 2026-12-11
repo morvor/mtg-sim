@@ -6,6 +6,11 @@
 # With REPLACE_COMPARE_TESTS_LOG=DIR, the engine tests aren't run: the log a test run already
 # wrote to DIR (with MTG_REPLACE_LOG=DIR) is compared instead. The weekly CI job does this, so
 # one run of the test suite records both this log and the combat snapshots (docs/CI.md).
+# Each game source's mtg-sim report is kept in target/replace-compare/NAME-games.txt. A game
+# in which no decision is made for 60 s (mtg-sim's --timeout; the payment solver's search
+# on some X costs, docs/agents/items/mana-solver-x-color-hang.md) ends that mtg-sim run with
+# status 2: the games played before it are still compared, and its HANG line is printed.
+# REPLACE_COMPARE_SIM_TIMEOUT (seconds, default 3600) bounds each mtg-sim run besides.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
@@ -14,6 +19,18 @@ OUT=target/replace-compare
 rm -rf "$OUT" && mkdir -p "$OUT"
 cargo build --release -q -p mtg-replace-compare -p mtg-sim
 BIN=target/release/mtg-replace-compare
+# `sim NAME ARGS...`: mtg-sim ARGS with the replacement log on, in $OUT/log-NAME.
+sim() {
+    local name="$1"
+    shift
+    local status=0
+    MTG_REPLACE_LOG="$PWD/$OUT/log-$name" timeout "${REPLACE_COMPARE_SIM_TIMEOUT:-3600}" \
+        target/release/mtg-sim "$@" >"$OUT/$name-games.txt" 2>&1 || status=$?
+    if [ "$status" != 0 ]; then
+        echo "(mtg-sim exited with status $status: see $OUT/$name-games.txt)"
+        grep -E "^(HANG|PANIC|SLOW|RULES):" "$OUT/$name-games.txt" | head -5 || true
+    fi
+}
 echo "== scenarios"
 "$BIN" scenarios | tee "$OUT/scenarios.txt" | tail -20
 echo "== engine tests"
@@ -25,18 +42,18 @@ fi
 "$BIN" logs "$TESTS_LOG" | tee "$OUT/tests.txt" | tail -40
 if [ -z "${REPLACE_COMPARE_TESTS_LOG:-}" ]; then rm -rf "$TESTS_LOG"; fi
 echo "== random decks"
-MTG_REPLACE_LOG="$PWD/$OUT/log-sim" target/release/mtg-sim --random-decks --games "$GAMES" >/dev/null 2>&1 || echo "(mtg-sim reported failures)"
+sim sim --random-decks --games "$GAMES"
 "$BIN" logs "$OUT/log-sim" --min-applied 2 | tee "$OUT/sim.txt" | tail -40
 rm -rf "$OUT/log-sim"
 echo "== corpus-biased random decks"
 # Random decks whose spells are all cards with a replacement or prevention effect.
 "$BIN" pool "$OUT/pool.txt"
-MTG_REPLACE_LOG="$PWD/$OUT/log-pool" target/release/mtg-sim --random-decks --random-pool "$OUT/pool.txt" --games "$GAMES" >/dev/null 2>&1 || echo "(mtg-sim reported failures)"
+sim pool --random-decks --random-pool "$OUT/pool.txt" --games "$GAMES"
 "$BIN" logs "$OUT/log-pool" | tee "$OUT/pool-decks.txt" | tail -40
 rm -rf "$OUT/log-pool"
 echo "== corpus decks"
 DECK=crates/mtg-replace-compare/decks/corpus.txt
-MTG_REPLACE_LOG="$PWD/$OUT/log-corpus" target/release/mtg-sim --deck "$DECK" --deck "$DECK" --cards compiled --games "$GAMES" >/dev/null 2>&1 || echo "(mtg-sim reported failures)"
+sim corpus --deck "$DECK" --deck "$DECK" --cards compiled --games "$GAMES"
 "$BIN" logs "$OUT/log-corpus" | tee "$OUT/corpus.txt" | tail -40
 rm -rf "$OUT/log-corpus"
 # Exit 1 when a source has a disagreement no registered reading explains (to triage).

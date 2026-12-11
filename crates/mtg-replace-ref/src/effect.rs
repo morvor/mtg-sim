@@ -589,16 +589,19 @@ impl Effect {
         if matches!(self.origin, Origin::SelfReplacement { .. }) {
             return Tier::SelfReplacement;
         }
-        let action = match &self.action {
-            Action::All { actions } => actions.first().unwrap_or(&self.action),
-            a => a,
-        };
-        match action {
-            Action::EnterUnderYourControl => Tier::ControlOnEnter,
-            Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
-            Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
-            _ => Tier::Other,
+        fn of(a: &Action) -> Tier {
+            match a {
+                Action::EnterUnderYourControl => Tier::ControlOnEnter,
+                Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+                Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
+                // One effect modifying the event in several ways falls under the first of
+                // 616.1b–d any of its modifications does ("If any of the ... effects would
+                // modify under whose control an object would enter ...").
+                Action::All { actions } => actions.iter().map(of).min().unwrap_or(Tier::Other),
+                _ => Tier::Other,
+            }
         }
+        of(&self.action)
     }
 
     pub fn is_prevention(&self) -> bool {

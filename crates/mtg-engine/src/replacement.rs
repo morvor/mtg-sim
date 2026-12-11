@@ -1097,6 +1097,23 @@ impl Game {
                 }
             }
         }
+        // CR 614.4: the static replacement abilities that existed as a simultaneous batch of
+        // zone changes was proposed apply to all its events, also once an earlier event's
+        // replacement has moved their source ("instead exile that card and create a 2/2
+        // black Zombie creature token" carried out for a Kalitas, Traitor of Ghet dying with
+        // another: the other's effect still applies to the creatures dying at the same
+        // time, as Kalitas's ruling has it for a Kalitas dying with them).
+        if let Some(batch) = &self.zones.batch_statics {
+            for (s, c, _, a, d) in batch {
+                if !self.is_live(*s)
+                    && !sources
+                        .iter()
+                        .any(|(src, _, ab, _)| src == s && ab.uid == a.uid)
+                {
+                    sources.push((*s, *c, a.clone(), d.clone()));
+                }
+            }
+        }
         // CR 614.12: the counters a permanent enters with are modified only by replacement
         // effects that already exist, or that come from that permanent itself and affect
         // only it — not by the effects of the permanents entering at the same time.
@@ -1989,8 +2006,6 @@ impl Game {
         self.matches_view(&view, m.obj, f, ctx)
     }
 
-    /// The player who will control a permanent entering the battlefield (the one
-    /// `perform_move` puts it under the control of).
     /// The number of counters an "enters with N counters" effect gives the permanent `m`
     /// moves onto the battlefield: N computed for the effect's source (`source`, or the
     /// entering permanent itself) and the spell it was.
@@ -2021,6 +2036,8 @@ impl Game {
         self.eval_value(v, &c).max(0) as u32
     }
 
+    /// The player who will control a permanent entering the battlefield (the one
+    /// `perform_move` puts it under the control of).
     pub fn entering_controller(&self, m: &MoveEv) -> PlayerId {
         self.entry_controller(m)
     }

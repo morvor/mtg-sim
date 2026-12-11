@@ -595,7 +595,7 @@ fn registered_reading(
     ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
-    destruction: &DestructionEffects,
+    kinds: &EffectKinds,
 ) -> Option<&'static str> {
     // The effects that modify how many counters are put applied to a permanent's entry
     // after all its "enters with" effects, without a choice between the two kinds (decided
@@ -607,12 +607,12 @@ fn registered_reading(
         let mut expect: Vec<(u32, Vec<r::EffectId>)> = ref_offered
             .iter()
             .map(|(c, opts)| {
-                let both = opts.iter().any(|e| destruction.enters_with.contains(e))
-                    && opts.iter().any(|e| destruction.count.contains(e));
+                let both = opts.iter().any(|e| kinds.enters_with.contains(e))
+                    && opts.iter().any(|e| kinds.count.contains(e));
                 let kept: Vec<r::EffectId> = opts
                     .iter()
                     .copied()
-                    .filter(|e| !both || !destruction.count.contains(e))
+                    .filter(|e| !both || !kinds.count.contains(e))
                     .collect();
                 (*c, kept)
             })
@@ -674,32 +674,6 @@ fn registered_reading(
             return Some("land-played-this-way-enters-tapped-is-ordered");
         }
     }
-    // A destruction's effects (regeneration, a shield counter) applied before the effects
-    // on the zone change it becomes, without a choice: the reference offered both kinds
-    // together; ours offered the destruction's alone (or nothing, with one of them).
-    if findings
-        .iter()
-        .all(|f| f.kind == "decision" && f.detail.starts_with("choices among effects"))
-    {
-        let mut expect: Vec<(u32, Vec<r::EffectId>)> = ref_offered
-            .iter()
-            .map(|(c, opts)| {
-                let both = opts.iter().any(|e| destruction.destroy.contains(e))
-                    && opts.iter().any(|e| destruction.zone.contains(e));
-                let kept: Vec<r::EffectId> = opts
-                    .iter()
-                    .copied()
-                    .filter(|e| !both || !destruction.zone.contains(e))
-                    .collect();
-                (*c, kept)
-            })
-            .filter(|(_, v)| v.len() >= 2)
-            .collect();
-        expect.sort();
-        if expect.as_slice() == our_offered && expect.as_slice() != ref_offered {
-            return Some("destruction-replacements-before-zone-change-replacements");
-        }
-    }
     let others = |n: &&N| !matches!(n, N::LoseLife { .. });
     let (a, b) = multiset_diff(
         &ours.iter().filter(others).cloned().collect::<Vec<_>>(),
@@ -730,6 +704,7 @@ fn registered_reading(
     }
     // A life floor that looked at the life the same damage event gains: only the life
     // lost (and so the life total afterwards) differs, for a player who gains life in it.
+    // (The reference's floor may have reduced the loss to nothing: no event, 119.10.)
     let kinds_in = |ks: &[&str]| findings.iter().all(|f| ks.contains(&f.kind.as_str()));
     let (oa, ob) = multiset_diff(ours, theirs);
     let only = |v: &[N], f: fn(&N) -> bool| !v.is_empty() && v.iter().all(f);
@@ -739,10 +714,16 @@ fn registered_reading(
     };
     if kinds_in(&["events", "end state"])
         && only(&oa, |n| matches!(n, N::LoseLife { .. }))
-        && only(&ob, |n| matches!(n, N::LoseLife { .. }))
+        && ob.iter().all(|n| matches!(n, N::LoseLife { .. }))
         && oa
             .iter()
             .all(|n| matches!(n, N::LoseLife { player, .. } if gains(*player)))
+        && {
+            // (Ours lost more: the reference's floor applied to the loss alone.)
+            let (lo, lt) = (life_lost(ours), life_lost(theirs));
+            lo.iter()
+                .all(|(p, (n, _))| *n >= lt.get(p).map_or(0, |(m, _)| *m))
+        }
         && LIFE_FLOORS
             .iter()
             .any(|c| ref_applied.iter().any(|a| a.starts_with(c)))
@@ -780,30 +761,19 @@ fn registered_reading(
     None
 }
 
-/// The reference effects a destruction's choice can involve: those on the destruction
-/// itself (regeneration, shield counters, "if ~ would be destroyed") and those on any zone
-/// change (a destruction's destination, "would die").
+/// The reference effects a permanent's entry can involve: "enters with N counters"
+/// effects, and those modifying how many counters are put
+/// (`entering-counter-modifiers-after-enters-with`).
 #[derive(Default)]
-struct DestructionEffects {
-    destroy: Vec<r::EffectId>,
-    zone: Vec<r::EffectId>,
-    /// "Enters with N counters" effects, and those modifying how many counters are put.
+struct EffectKinds {
     enters_with: Vec<r::EffectId>,
     count: Vec<r::EffectId>,
 }
 
-impl DestructionEffects {
+impl EffectKinds {
     fn of(input: &r::Input) -> Self {
-        let mut d = DestructionEffects::default();
+        let mut d = EffectKinds::default();
         for e in &input.effects {
-            let on_destroy = matches!(e.action, r::Action::Regenerate)
-                || matches!(&e.pattern, r::Pattern::ZoneChange { causes, .. }
-                    if causes.contains(&r::Cause::Destroy) || causes.contains(&r::Cause::StateBasedDestroy));
-            if on_destroy {
-                d.destroy.push(e.id);
-            } else if matches!(e.pattern, r::Pattern::ZoneChange { .. }) {
-                d.zone.push(e.id);
-            }
             let with_counters = |a: &r::Action| matches!(a, r::Action::EnterWithCounters { .. });
             if with_counters(&e.action)
                 || matches!(&e.action, r::Action::All { actions } if actions.iter().any(with_counters))
@@ -1117,28 +1087,33 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
 /// Runs the reference with our choices, matching each of its decisions to one of ours.
 fn replay(input: &mut r::Input, pool: &[Pick]) -> r::Outcome {
     let mut answers: Vec<Answer> = Vec::new();
-    for _ in 0..12 {
+    // Each run fixes at least one more of the reference's decisions in order (the answers
+    // are positional; a run on the defaults may ask in another order), so a group with
+    // many decisions (a Clone entering with 35 Essence of the Wild copy effects to order)
+    // needs as many runs.
+    let mut runs = 0;
+    let mut limit = 12;
+    while runs < limit {
+        runs += 1;
         input.policy = r::Policy::Scripted(answers.clone());
         let out = r::run(input);
+        limit = limit.max((out.decisions.len() + 4).min(512));
         let mut used = vec![false; pool.len()];
         let mut next: Vec<Answer> = Vec::new();
         for d in &out.decisions {
             match answer_for(d, pool, &mut used) {
                 Some(a) => next.push(a),
                 // A choice among effects ours didn't offer: the order our pipeline applies
-                // them in (registered: a destruction's effects before the zone change's,
-                // `destruction-replacements-before-zone-change-replacements`; "enters
-                // with" effects before those modifying the number of counters,
-                // `entering-counter-modifiers-after-enters-with`).
+                // them in (registered: "enters with" effects before those modifying the
+                // number of counters, `entering-counter-modifiers-after-enters-with`).
                 None if d.kind == DecisionKind::ApplyEffect => {
-                    let kinds = DestructionEffects::of(input);
+                    let kinds = EffectKinds::of(input);
                     let first = |set: &[r::EffectId]| {
                         d.options
                             .iter()
                             .position(|o| matches!(o, OptionValue::Effect(e) if set.contains(e)))
                     };
-                    let i = first(&kinds.destroy)
-                        .or_else(|| first(&kinds.enters_with))
+                    let i = first(&kinds.enters_with)
                         .or_else(|| d.chosen.first().copied())
                         .unwrap_or(0);
                     next.push(Answer::Index(i))
@@ -1783,7 +1758,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &ref_offered,
             &c.ref_applied,
             grouping.as_ref(),
-            &DestructionEffects::of(&t.input),
+            &EffectKinds::of(&t.input),
         );
     }
     c.status = if findings.is_empty() {
