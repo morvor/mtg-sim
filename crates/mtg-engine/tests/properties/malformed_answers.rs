@@ -568,6 +568,9 @@ fn casting_queries_refuse_what_doesnt_exist() {
     t.lands(P0, "Mountain", 2);
     let bolt = t.hand(P0, "Lightning Bolt");
     let shock = t.hand(P0, "Shock");
+    // A permission to play the top card of one's library (CR 601.3).
+    t.battlefield(P0, "Future Sight");
+    let top = t.library_top(P0, "Grizzly Bears");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert!(!t.g.is_live(bolt));
@@ -595,10 +598,21 @@ fn casting_queries_refuse_what_doesnt_exist() {
             );
         }
     }
+    assert_eq!(g.permitted_cards(P0), vec![top]);
+    assert!(g.permitted_cards(P1).is_empty());
+    // The permission as though it were for any player, or for opponents: the queries
+    // about a player the game doesn't have still get nothing.
+    let mut any = t.g.clone();
+    any.statics.play_permissions[0].2.who = mtg_engine::ability::PlayerRel::Any;
+    let mut opponents = t.g.clone();
+    opponents.statics.play_permissions[0].2.who = mtg_engine::ability::PlayerRel::Opponent;
+    assert_eq!(any.permitted_cards(P1), opponents.permitted_cards(P1));
+    assert_eq!(any.permitted_cards(P1).len(), 1);
     for p in [PlayerId(2), PlayerId(255)] {
         assert_eq!(ask(&|| g.cast_options(p, shock).is_empty()), Ok(true));
         assert_eq!(ask(&|| !g.can_begin_cast(p, shock, &way)), Ok(true));
-        assert_eq!(ask(&|| g.permitted_cards(p).is_empty()), Ok(true));
+        for g in [g, &any, &opponents] {
+            assert_eq!(ask(&|| g.permitted_cards(p).is_empty()), Ok(true), "{p:?}");
+        }
     }
-    assert_eq!(ask(&|| g.permitted_cards(P0).is_empty()), Ok(true));
 }
