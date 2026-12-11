@@ -11,8 +11,59 @@ use crate::game::*;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::types::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
+
+/// A fast hasher for the layer system's bookkeeping maps, whose keys are small integers
+/// (effect keys, object ids, ability uids): the default SipHash took a fifth of the time
+/// of a characteristics computation. The maps' iteration order is never relied on (each
+/// is sorted or looked up by key).
+#[derive(Default, Clone, Copy)]
+struct FastHasher(u64);
+
+impl FastHasher {
+    #[inline]
+    fn add(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.add(*b as u64);
+        }
+    }
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.add(i);
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn write_isize(&mut self, i: isize) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
 
 /// Identifies a continuous effect for ordering and "already started" tracking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -42,18 +93,60 @@ struct LayerEff {
 struct LayerState {
     /// Objects each effect applied to when it started to apply (CR 613.6); static
     /// abilities keep applying to them in later layers even if the ability is removed.
-    started: HashMap<EffKey, Vec<ObjectId>>,
+    started: FastMap<EffKey, Vec<ObjectId>>,
     /// The ability each static-ability effect comes from.
-    abilities: HashMap<EffKey, Ability>,
+    abilities: FastMap<EffKey, Ability>,
     /// Timestamp of the effect that granted an ability to an object (CR 613.7a). Also
     /// kept for keyword abilities granted by effects or keyword counters, and for the
     /// abilities derived from them, which share their timestamp.
-    grants: HashMap<(ObjectId, u64), Timestamp>,
+    grants: FastMap<(ObjectId, u64), Timestamp>,
     /// The abilities keywords stand for (see [`crate::keyword_impls::derived_by_keyword`]),
     /// memoized by the uids of an object's keyword abilities, and the latest ones of each
     /// object.
-    derived: HashMap<Vec<u64>, Derived>,
-    derived_of: HashMap<ObjectId, (Vec<u64>, Derived)>,
+    derived: FastMap<Vec<u64>, Derived>,
+    derived_of: FastMap<ObjectId, (Vec<u64>, Derived)>,
+}
+
+/// The candidate effects of one layer, kept between the iterations of
+/// [`Game::apply_layer`] (see [`Game::layer_candidates`]).
+struct LayerCandidates {
+    /// The effects of resolved spells and abilities with modifications in the layer, in
+    /// timestamp order ([`eff_order`]).
+    resolved: Vec<LayerEff>,
+    /// The first of `resolved` that may not have been applied yet.
+    next_resolved: usize,
+    /// The effects of each object of `live` (by position), gathered when the layer began
+    /// or since the last effect applied to it; `None` to gather them again.
+    objects: Vec<Option<Vec<LayerEff>>>,
+    /// The position of each object in `live` (its first, if it were there twice).
+    position: FastMap<ObjectId, usize>,
+    /// The static-ability effects that started in an earlier layer, by source.
+    started_by_src: FastMap<ObjectId, Vec<EffKey>>,
+    /// Those whose source isn't in `live`.
+    orphans: Vec<EffKey>,
+}
+
+/// What an effect's dependencies are judged by (see [`Game::effect_footprint`]): whether
+/// it exists, the objects it applies to, and the values it applies.
+type Footprint = (bool, Vec<ObjectId>, Vec<i64>);
+
+/// The dependency analysis of one choice of the next effect to apply (see
+/// [`Game::pick_next_effect`]): each effect's footprint as things stand, and whether
+/// effect `i` depends on effect `j` (at `i * n + j`), once worked out.
+struct DependencyMemo {
+    n: usize,
+    footprint: Vec<Option<Footprint>>,
+    dep: Vec<Option<bool>>,
+}
+
+impl DependencyMemo {
+    fn new(n: usize) -> Self {
+        DependencyMemo {
+            n,
+            footprint: vec![None; n],
+            dep: vec![None; n * n],
+        }
+    }
 }
 
 /// Abilities keywords stand for, each with the uid of its keyword ability.
@@ -922,123 +1015,218 @@ impl Game {
     /// earlier effect in the layer no longer generates an effect, and one granted by an
     /// earlier effect does, CR 613.8a), effects that started to apply in an earlier layer
     /// (CR 613.6), and keyword counters (CR 613.1f, 613.7c).
+    ///
+    /// The effects of each object (its static abilities', those that started in an earlier
+    /// layer with it as their source, its keyword counters') depend only on that object's
+    /// interim characteristics and on the bookkeeping kept for it (the timestamps of the
+    /// abilities it was granted), which change only when an effect is applied to it: they
+    /// are gathered again only then (`cands.objects`), the others kept from the iteration
+    /// before. The effects of resolved spells and abilities aren't in the list: they're
+    /// in `cands.resolved`, in timestamp order (see `apply_layer`). The list is in no
+    /// particular order: `apply_layer` orders it by timestamp, and no two effects have the
+    /// same key.
     fn layer_candidates(
         &self,
         layer: Layer,
         live: &[ObjectId],
         st: &mut LayerState,
-        done: &std::collections::HashSet<EffKey>,
+        done: &FastSet<EffKey>,
+        cands: &mut LayerCandidates,
     ) -> Vec<LayerEff> {
         let mut effs: Vec<LayerEff> = Vec::new();
-        for (i, e) in self.effects.iter().enumerate() {
-            let key = EffKey::Resolved(i);
-            // Characteristics listed for a face-down permanent apply in layer 1b.
-            if e.layer1.is_none()
-                && !matches!(e.duration, Duration::WhileFaceDown)
-                && has_layer_mod(&e.mods, layer)
-                && !done.contains(&key)
-            {
-                effs.push(LayerEff {
-                    key,
-                    ts: crate::stickers::effect_timestamp(self, e),
-                    cda: false,
-                });
+        for (pos, id) in live.iter().enumerate() {
+            if cands.position.get(id) != Some(&pos) {
+                // The same object twice: its effects are already gathered.
+                continue;
+            }
+            if cands.objects[pos].is_none() {
+                let started = cands.started_by_src.get(id).map_or(&[][..], |v| &v[..]);
+                cands.objects[pos] = Some(self.object_candidates(layer, *id, st, done, started));
+            }
+            if let Some(v) = &cands.objects[pos] {
+                effs.extend(v.iter().filter(|e| !done.contains(&e.key)).cloned());
             }
         }
-        for id in live {
-            // Static abilities keywords stand for apply in their own layers as soon as the
-            // object has the keyword (CR 613.1, 702.1); from layer 7 on they're among its
-            // abilities.
-            let derived = if layer < Layer::L7aCda {
-                derived_statics(self, *id, st)
-            } else {
-                vec![]
+        // Effects that started in an earlier layer whose source isn't among the objects
+        // (none, as their sources are among them as they start).
+        for key in &cands.orphans {
+            if done.contains(key) {
+                continue;
+            }
+            let EffKey::Static(src, uid) = *key else {
+                continue;
             };
-            let o = self.obj(*id);
-            for a in o.chars.abilities.iter().chain(derived.iter()) {
-                let AbilityKind::Static(s) = &a.kind else {
-                    continue;
-                };
-                let StaticEffect::Continuous { mods, .. } = &s.effect else {
-                    continue;
-                };
-                if !has_layer_mod(mods, layer)
-                    || !self.ability_functions(o, s.zone, s.is_cda)
-                    || crate::next_spell::is_cast_grant(s)
-                {
-                    continue;
-                }
-                let key = EffKey::Static(*id, a.uid);
-                if done.contains(&key) || effs.iter().any(|e| e.key == key) {
-                    continue;
-                }
-                st.abilities.insert(key, a.clone());
-                effs.push(LayerEff {
-                    key,
-                    ts: self.static_timestamp(*id, a.uid, st),
-                    cda: s.is_cda,
-                });
+            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
+                effs.push(e);
             }
         }
-        // Effects that started in an earlier layer continue even if the ability generating
-        // them was removed (CR 613.6).
-        let started: Vec<EffKey> = st.started.keys().copied().collect();
-        for key in started {
-            let EffKey::Static(src, uid) = key else {
-                continue;
-            };
-            if done.contains(&key) || effs.iter().any(|e| e.key == key) {
-                continue;
-            }
-            let Some(a) = st.abilities.get(&key) else {
-                continue;
-            };
+        effs
+    }
+
+    /// The effects of object `id` that apply in `layer` and haven't been applied yet in it
+    /// (see [`Game::layer_candidates`]): those of its static abilities, those of the
+    /// effects `started` (with it as their source) that started in an earlier layer and
+    /// continue even if the ability generating them was removed (CR 613.6), and those of
+    /// its keyword counters in layer 6.
+    fn object_candidates(
+        &self,
+        layer: Layer,
+        id: ObjectId,
+        st: &mut LayerState,
+        done: &FastSet<EffKey>,
+        started: &[EffKey],
+    ) -> Vec<LayerEff> {
+        let mut effs: Vec<LayerEff> = Vec::new();
+        // Static abilities keywords stand for apply in their own layers as soon as the
+        // object has the keyword (CR 613.1, 702.1); from layer 7 on they're among its
+        // abilities.
+        let derived = if layer < Layer::L7aCda {
+            derived_statics(self, id, st)
+        } else {
+            vec![]
+        };
+        let o = self.obj(id);
+        for a in o.chars.abilities.iter().chain(derived.iter()) {
             let AbilityKind::Static(s) = &a.kind else {
                 continue;
             };
             let StaticEffect::Continuous { mods, .. } = &s.effect else {
                 continue;
             };
-            if has_layer_mod(mods, layer) {
-                effs.push(LayerEff {
-                    key,
-                    ts: self.static_timestamp(src, uid, st),
-                    cda: s.is_cda,
-                });
+            if !has_layer_mod(mods, layer)
+                || !self.ability_functions(o, s.zone, s.is_cda)
+                || crate::next_spell::is_cast_grant(s)
+            {
+                continue;
+            }
+            let key = EffKey::Static(id, a.uid);
+            if done.contains(&key) || effs.iter().any(|e| e.key == key) {
+                continue;
+            }
+            st.abilities.insert(key, a.clone());
+            effs.push(LayerEff {
+                key,
+                ts: self.static_timestamp(id, a.uid, st),
+                cda: s.is_cda,
+            });
+        }
+        // Effects that started in an earlier layer continue even if the ability generating
+        // them was removed (CR 613.6).
+        for key in started {
+            let EffKey::Static(src, uid) = *key else {
+                continue;
+            };
+            if done.contains(key) || effs.iter().any(|e| e.key == *key) {
+                continue;
+            }
+            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
+                effs.push(e);
             }
         }
         if layer == Layer::L6Ability {
             // CR 122.1b: keyword counters on a permanent, or on a card in a zone other
             // than the battlefield.
-            for id in live {
-                let o = self.obj(*id);
-                for (pos, (k, n)) in o.counters.iter().enumerate() {
-                    if *n == 0 {
-                        continue;
-                    }
-                    // A variant of one of those keywords ("hexproof from white", CR 122.1b).
-                    let idx = match KEYWORD_COUNTERS.iter().position(|c| *c == k.as_str()) {
-                        Some(i) => i,
-                        None if keyword_counter(k).is_some() => KEYWORD_COUNTERS.len() + pos,
-                        None => continue,
-                    };
-                    let Ok(idx) = u8::try_from(idx) else {
-                        continue;
-                    };
-                    let key = EffKey::KwCounter(*id, idx);
-                    if done.contains(&key) {
-                        continue;
-                    }
-                    let ts = o.counter_timestamps.get(k).copied().unwrap_or(o.timestamp);
-                    effs.push(LayerEff {
-                        key,
-                        ts: (ts, 0),
-                        cda: false,
-                    });
+            for (pos, (k, n)) in o.counters.iter().enumerate() {
+                if *n == 0 {
+                    continue;
                 }
+                // A variant of one of those keywords ("hexproof from white", CR 122.1b).
+                let idx = match KEYWORD_COUNTERS.iter().position(|c| *c == k.as_str()) {
+                    Some(i) => i,
+                    None if keyword_counter(k).is_some() => KEYWORD_COUNTERS.len() + pos,
+                    None => continue,
+                };
+                let Ok(idx) = u8::try_from(idx) else {
+                    continue;
+                };
+                let key = EffKey::KwCounter(id, idx);
+                if done.contains(&key) {
+                    continue;
+                }
+                let ts = o.counter_timestamps.get(k).copied().unwrap_or(o.timestamp);
+                effs.push(LayerEff {
+                    key,
+                    ts: (ts, 0),
+                    cda: false,
+                });
             }
         }
         effs
+    }
+
+    /// The effect of a static ability that started to apply in an earlier layer, if it
+    /// applies in `layer` (CR 613.6).
+    fn started_candidate(
+        &self,
+        layer: Layer,
+        key: EffKey,
+        src: ObjectId,
+        uid: u64,
+        st: &LayerState,
+    ) -> Option<LayerEff> {
+        let a = st.abilities.get(&key)?;
+        let AbilityKind::Static(s) = &a.kind else {
+            return None;
+        };
+        let StaticEffect::Continuous { mods, .. } = &s.effect else {
+            return None;
+        };
+        has_layer_mod(mods, layer).then(|| LayerEff {
+            key,
+            ts: self.static_timestamp(src, uid, st),
+            cda: s.is_cda,
+        })
+    }
+
+    /// The bookkeeping of [`Game::layer_candidates`] for one layer.
+    fn layer_candidate_cache(
+        &self,
+        layer: Layer,
+        live: &[ObjectId],
+        st: &LayerState,
+    ) -> LayerCandidates {
+        let mut resolved: Vec<LayerEff> = self
+            .effects
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| {
+                // Characteristics listed for a face-down permanent apply in layer 1b.
+                e.layer1.is_none()
+                    && !matches!(e.duration, Duration::WhileFaceDown)
+                    && has_layer_mod(&e.mods, layer)
+            })
+            .map(|(i, e)| LayerEff {
+                key: EffKey::Resolved(i),
+                ts: crate::stickers::effect_timestamp(self, e),
+                cda: false,
+            })
+            .collect();
+        resolved.sort_by_key(eff_order);
+        let mut position: FastMap<ObjectId, usize> = FastMap::default();
+        for (pos, id) in live.iter().enumerate() {
+            position.entry(*id).or_insert(pos);
+        }
+        // The effects started in earlier layers (those that start in this one are applied
+        // in it as they start), by source.
+        let mut started_by_src: FastMap<ObjectId, Vec<EffKey>> = FastMap::default();
+        let mut orphans = Vec::new();
+        for key in st.started.keys() {
+            if let EffKey::Static(src, _) = key {
+                if position.contains_key(src) {
+                    started_by_src.entry(*src).or_default().push(*key);
+                } else {
+                    orphans.push(*key);
+                }
+            }
+        }
+        LayerCandidates {
+            resolved,
+            next_resolved: 0,
+            objects: vec![None; live.len()],
+            position,
+            started_by_src,
+            orphans,
+        }
     }
 
     /// Timestamp order of a static ability's effect (CR 613.7a): the later of the
@@ -1058,28 +1246,71 @@ impl Game {
     }
 
     fn apply_layer(&mut self, layer: Layer, live: &[ObjectId], st: &mut LayerState) {
-        let mut done: std::collections::HashSet<EffKey> = std::collections::HashSet::new();
+        let mut done: FastSet<EffKey> = FastSet::default();
+        let mut cands = self.layer_candidate_cache(layer, live, st);
         // Each iteration re-gathers the effects and re-evaluates dependencies, since
         // applying an effect can change which effects exist and how they depend on each
         // other (CR 613.8c).
         for _ in 0..10_000 {
-            let mut effs = self.layer_candidates(layer, live, st, &done);
-            if effs.is_empty() {
+            let mut effs = self.layer_candidates(layer, live, st, &done, &mut cands);
+            while cands
+                .resolved
+                .get(cands.next_resolved)
+                .is_some_and(|e| done.contains(&e.key))
+            {
+                cands.next_resolved += 1;
+            }
+            let first_resolved = cands.resolved.get(cands.next_resolved);
+            if effs.is_empty() && first_resolved.is_none() {
                 break;
             }
-            // CR 613.3, 613.4a: characteristic-defining abilities apply first.
-            if effs.iter().any(|e| e.cda) {
+            let e = if effs.iter().any(|e| e.cda) {
+                // CR 613.3, 613.4a: characteristic-defining abilities apply first.
                 effs.retain(|e| e.cda);
-            }
-            effs.sort_by_key(|e| (e.ts, key_order(&e.key)));
-            let pick = if effs.len() == 1 {
-                0
+                effs.sort_by_key(eff_order);
+                let pick = if effs.len() == 1 {
+                    0
+                } else {
+                    self.pick_next_effect(&effs, layer, live, st)
+                };
+                effs.swap_remove(pick)
             } else {
-                self.pick_next_effect(&effs, layer, live, st)
+                // The earliest effect applies first unless it's a static ability's that
+                // depends on another (`pick_next_effect`): only then are all the effects
+                // listed, those of resolved spells and abilities too, and analyzed.
+                let earliest = effs.iter().min_by_key(|e| eff_order(e));
+                match (earliest, first_resolved) {
+                    (Some(o), r)
+                        if matches!(o.key, EffKey::Static(..))
+                            && r.is_none_or(|r| eff_order(o) < eff_order(r)) =>
+                    {
+                        effs.extend(
+                            cands.resolved[cands.next_resolved..]
+                                .iter()
+                                .filter(|e| !done.contains(&e.key))
+                                .cloned(),
+                        );
+                        effs.sort_by_key(eff_order);
+                        let pick = if effs.len() == 1 {
+                            0
+                        } else {
+                            self.pick_next_effect(&effs, layer, live, st)
+                        };
+                        effs.swap_remove(pick)
+                    }
+                    (Some(o), Some(r)) if eff_order(r) < eff_order(o) => r.clone(),
+                    (Some(o), _) => o.clone(),
+                    (None, Some(r)) => r.clone(),
+                    (None, None) => break,
+                }
             };
-            let e = effs.swap_remove(pick);
             done.insert(e.key);
-            self.apply_effect_in_layer(&e, layer, live, st, false);
+            // The objects it was applied to have their effects gathered again.
+            for t in self.apply_effect_in_layer(&e, layer, live, st, false) {
+                if let Some(pos) = cands.position.get(&t) {
+                    cands.objects[*pos] = None;
+                }
+            }
         }
     }
 
@@ -1107,17 +1338,21 @@ impl Game {
         if layer == Layer::L4Type && effs[0].cda && fixed_self_type_cda(&effs[0], st) {
             return 0;
         }
+        // Each effect's footprint as things stand, and each dependency, is worked out once
+        // (every trial application is undone, so they don't change during the analysis).
+        let mut memo = DependencyMemo::new(n);
         // The earliest effect applies first if it depends on nothing — the usual case, and
         // the answer of the full analysis below too — found with one row of it.
-        let depends_on_any = |g: &mut Game, i: usize, st: &mut LayerState| {
-            matches!(effs[i].key, EffKey::Static(..))
-                && (0..n).any(|j| {
-                    i != j
-                        && effs[i].cda == effs[j].cda
-                        && g.depends_on(&effs[i], &effs[j], layer, live, st)
-                })
-        };
-        if !depends_on_any(self, 0, st) {
+        let depends_on_any =
+            |g: &mut Game, i: usize, st: &mut LayerState, memo: &mut DependencyMemo| {
+                matches!(effs[i].key, EffKey::Static(..))
+                    && (0..n).any(|j| {
+                        i != j
+                            && effs[i].cda == effs[j].cda
+                            && g.depends_on(effs, i, j, layer, live, st, memo)
+                    })
+            };
+        if !depends_on_any(self, 0, st, &mut memo) {
             return 0;
         }
         let mut dep = vec![vec![false; n]; n];
@@ -1130,7 +1365,7 @@ impl Game {
                 // that isn't are independent of each other.
                 if i != j
                     && effs[i].cda == effs[j].cda
-                    && self.depends_on(&effs[i], &effs[j], layer, live, st)
+                    && self.depends_on(effs, i, j, layer, live, st, &mut memo)
                 {
                     dep[i][j] = true;
                 }
@@ -1166,29 +1401,51 @@ impl Game {
     /// Whether effect `a` depends on effect `b` in this layer (CR 613.8a): applying `b`
     /// would change `a`'s text or existence, what it applies to, or what it does to any of
     /// the things it applies to.
+    ///
+    /// `a` and `b` are `effs[i]` and `effs[j]`; `memo` keeps the answers, and the
+    /// footprints of the effects as things stand, for the rest of the analysis of `effs`.
+    #[allow(clippy::too_many_arguments)]
     fn depends_on(
         &mut self,
-        a: &LayerEff,
-        b: &LayerEff,
+        effs: &[LayerEff],
+        i: usize,
+        j: usize,
         layer: Layer,
         live: &[ObjectId],
         st: &mut LayerState,
+        memo: &mut DependencyMemo,
     ) -> bool {
-        let before = self.effect_footprint(a, layer, live, st);
-        // Applying `b` only changes the objects it affects.
-        let touched: Vec<ObjectId> = self.effect_footprint(b, layer, live, st).1;
-        let snapshot: Vec<(ObjectId, Characteristics, PlayerId)> = touched
-            .iter()
-            .map(|id| (*id, self.obj(*id).chars.clone(), self.obj(*id).controller))
-            .collect();
-        self.apply_effect_in_layer(b, layer, live, st, true);
-        let after = self.effect_footprint(a, layer, live, st);
-        for (id, c, ctl) in snapshot {
-            let o = &mut self.objects[id.0 as usize];
-            o.chars = c;
-            o.controller = ctl;
+        if let Some(d) = memo.dep[i * memo.n + j] {
+            return d;
         }
-        before != after
+        let (a, b) = (&effs[i], &effs[j]);
+        if memo.footprint[i].is_none() {
+            memo.footprint[i] = Some(self.effect_footprint(a, layer, live, st));
+        }
+        if memo.footprint[j].is_none() {
+            memo.footprint[j] = Some(self.effect_footprint(b, layer, live, st));
+        }
+        // Applying `b` only changes the objects it affects: when there are none, nothing
+        // changes.
+        let touched = memo.footprint[j].as_ref().map_or(&[][..], |f| &f.1[..]);
+        let d = if touched.is_empty() {
+            false
+        } else {
+            let snapshot: Vec<(ObjectId, Characteristics, PlayerId)> = touched
+                .iter()
+                .map(|id| (*id, self.obj(*id).chars.clone(), self.obj(*id).controller))
+                .collect();
+            self.apply_effect_in_layer(b, layer, live, st, true);
+            let after = self.effect_footprint(a, layer, live, st);
+            for (id, c, ctl) in snapshot {
+                let o = &mut self.objects[id.0 as usize];
+                o.chars = c;
+                o.controller = ctl;
+            }
+            memo.footprint[i].as_ref() != Some(&after)
+        };
+        memo.dep[i * memo.n + j] = Some(d);
+        d
     }
 
     /// (exists, affected objects, evaluated numeric values) for dependency comparison.
@@ -1198,7 +1455,7 @@ impl Game {
         layer: Layer,
         live: &[ObjectId],
         st: &mut LayerState,
-    ) -> (bool, Vec<ObjectId>, Vec<i64>) {
+    ) -> Footprint {
         match &e.key {
             EffKey::Resolved(i) => {
                 let eff = &self.effects[*i];
@@ -1284,8 +1541,9 @@ impl Game {
             .collect()
     }
 
-    /// Applies one effect's modifications for this layer. A trial application (for
-    /// dependency checks) doesn't record anything.
+    /// Applies one effect's modifications for this layer, and returns the objects it
+    /// applied to (the only ones whose characteristics it can have changed). A trial
+    /// application (for dependency checks) doesn't record anything.
     fn apply_effect_in_layer(
         &mut self,
         e: &LayerEff,
@@ -1293,7 +1551,8 @@ impl Game {
         live: &[ObjectId],
         st: &mut LayerState,
         trial: bool,
-    ) {
+    ) -> Vec<ObjectId> {
+        let mut touched = Vec::new();
         match &e.key {
             EffKey::Resolved(i) => {
                 let eff = self.effects[*i].clone();
@@ -1318,17 +1577,18 @@ impl Game {
                         continue;
                     }
                     self.apply_mods_to(t, &eff.mods, layer, &ctx, e.ts.0, st, trial);
+                    touched.push(t);
                 }
             }
             EffKey::Static(src, _uid) => {
                 let Some(a) = st.abilities.get(&e.key).cloned() else {
-                    return;
+                    return touched;
                 };
                 let AbilityKind::Static(s) = &a.kind else {
-                    return;
+                    return touched;
                 };
                 let StaticEffect::Continuous { affected, mods } = &s.effect else {
-                    return;
+                    return touched;
                 };
                 let mut ctx = Ctx::for_object(self, *src);
                 ctx.link = a.link;
@@ -1337,7 +1597,7 @@ impl Game {
                     None => {
                         if let Some(c) = &s.condition {
                             if !self.eval_cond(c, &ctx) {
-                                return;
+                                return touched;
                             }
                         }
                         let v = self.static_affected(*src, affected, live, &ctx);
@@ -1352,6 +1612,7 @@ impl Game {
                 }
                 for t in affected_now {
                     self.apply_mods_to(t, mods, layer, &ctx, e.ts.0, st, trial);
+                    touched.push(t);
                 }
             }
             EffKey::KwCounter(obj, idx) => {
@@ -1375,9 +1636,11 @@ impl Game {
                         }
                         self.objects[obj.0 as usize].chars.abilities.push(a);
                     }
+                    touched.push(*obj);
                 }
             }
         }
+        touched
     }
 
     /// Applies an effect's modifications for `layer` to one object, recording the
@@ -1840,6 +2103,12 @@ fn filter_is_self(f: &Filter) -> bool {
         Filter::And(v) => v.iter().any(filter_is_self),
         _ => false,
     }
+}
+
+/// The order effects are applied in a layer, unless dependencies change it: timestamp
+/// order (CR 613.7), then by key (no two effects have the same).
+fn eff_order(e: &LayerEff) -> ((Timestamp, Timestamp), (u8, u64)) {
+    (e.ts, key_order(&e.key))
 }
 
 fn key_order(k: &EffKey) -> (u8, u64) {
