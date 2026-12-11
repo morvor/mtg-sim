@@ -9,4 +9,5 @@ mod blockers;
 mod cards;
 mod cr_examples;
 mod damage;
+mod evasion_exceptions;
 mod json;

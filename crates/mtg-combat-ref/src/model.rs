@@ -169,6 +169,28 @@ pub enum Ability {
     CantBlock,
     /// "This creature can't block alone." (CR 506.5)
     CantBlockAlone,
+    /// "This creature can block [attackers] as though they didn't have [ability]" (Aetherflame
+    /// Wall, Aether Web: shadow; Street Savvy: `"landwalk"`, every landwalk): when this
+    /// creature blocks a matching attacker, the attacker's instances of the ability are
+    /// ignored by the blocking restrictions (509.1b). So if this creature has shadow itself it
+    /// can't block a shadow creature (Aetherflame Wall ruling).
+    CanBlockAsThoughLacking {
+        ability: AbilityRef,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
+    /// "This creature can block [attackers] as though it had [ability]" (Dragon Hunter: reach
+    /// against Dragons; Heartwood Dryad, Wall of Diffusion: shadow against creatures with
+    /// shadow): when this creature blocks a matching attacker, the blocking restrictions treat
+    /// it as having the ability.
+    CanBlockAsThoughHad {
+        ability: Box<Ability>,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
+    /// "This creature can block as though it were untapped." (Masako the Humorless gives it
+    /// to tapped creatures its controller controls.)
+    CanBlockAsThoughUntapped,
     /// "This creature blocks each combat if able." (one requirement per instance)
     BlocksEachCombatIfAble,
     /// "This creature blocks [that creature] this combat if able." (Crashing Boars,
@@ -239,6 +261,29 @@ pub enum Ability {
     AssignsNoCombatDamage,
     /// "You may have this creature assign its combat damage as though it weren't blocked."
     MayAssignAsThoughUnblocked,
+}
+
+fn any_filter() -> Filter {
+    Filter::Any
+}
+
+/// An ability, or every ability with a name: `"flying"`, `{"landwalk": {"subtype":
+/// "Swamp"}}` (exactly that ability), or `"landwalk"` (every landwalk ability).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AbilityRef {
+    Exact(Box<Ability>),
+    Name(String),
+}
+
+impl AbilityRef {
+    /// Whether the ability is (one of) the ability(ies) referred to.
+    pub fn matches(&self, a: &Ability) -> bool {
+        match self {
+            AbilityRef::Exact(x) => **x == *a,
+            AbilityRef::Name(n) => a.name() == *n,
+        }
+    }
 }
 
 impl Ability {
@@ -393,6 +438,16 @@ pub enum Effect {
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."
     CantBlock(Filter),
+    /// "Creatures with [ability] can be blocked as though they didn't have [ability]"
+    /// (Quagmire: `{"landwalk": {"subtype": "Swamp"}}`; Staff of the Ages: `"landwalk"`),
+    /// for every blocker matching `blockers` (Lord Magnus ruling: all blockers).
+    BlockableAsThoughLacking {
+        ability: AbilityRef,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+        #[serde(default = "any_filter")]
+        blockers: Filter,
+    },
     /// "Creatures [matching filter] can't attack [targets]" (Form of the Dragon: creatures
     /// without flying can't attack you; Reverence; Chronomantic Escape: creatures can't
     /// attack you; Mystic Barrier: each player may attack only the nearest opponent in a

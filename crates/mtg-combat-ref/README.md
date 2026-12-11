@@ -32,8 +32,11 @@ Covered:
 - **Declare blockers (509.1)**: who can block what (509.1a, 310.9c, 802.4, 805.10d), how
   many creatures a creature can block ("an additional N", cumulative; "any number"),
   evasion (flying/reach, shadow, horsemanship, fear, intimidate, skulk, landwalk with a land
-  filter, protection incl. from everything and from a player), "can't be blocked (except)
-  by [filter]", "can't be blocked", menace and "except by N or more", "by more than N",
+  filter, protection incl. from everything and from a player), exceptions to evasion for a
+  blocker or for all blockers ("can block [attackers] as though they didn't have [ability]",
+  "can block [attackers] as though it had [ability]", Quagmire's "creatures with swampwalk can
+  be blocked as though they didn't have swampwalk", 609.4), "can block as though it were
+  untapped", "can't be blocked (except) by [filter]", "can't be blocked", menace and "except by N or more", "by more than N",
   Tromokratis's "unless all creatures defending player controls block it", "can block only
   creatures with [filter]", "can't block", "can't block alone", "no more than N can block",
   requirements ("blocks each combat if able", "blocks [creature] if able", Lure's "all
@@ -177,8 +180,14 @@ A `State`:
   attacker_id}`, `{"block_cost": n}`, `{"attack_cost": n}`, `{"bands_with_other": filter}`,
   `{"toxic": n}`, `{"attacks_if_able": targets}` ("attacks [targets] if able": one
   requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
-  ("can't attack [targets]"; "can attack only X" is `{"not": X}`). Repeat an ability for
-  several instances.
+  ("can't attack [targets]"; "can attack only X" is `{"not": X}`),
+  `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
+  Wall, Aether Web, Street Savvy), `{"can_block_as_though_had": {"ability": ability,
+  "attackers": filter}}` (Dragon Hunter: `{"ability": "reach", "attackers": {"subtype":
+  "Dragon"}}`; Heartwood Dryad), `"can_block_as_though_untapped"` (Masako's grant). Repeat an
+  ability for several instances.
+- An `ability_ref` is an ability (`"shadow"`, `{"landwalk": {"subtype": "Swamp"}}`: exactly
+  that one) or a bare name (`"landwalk"`: every ability with that name).
 - Targets (sets of players and permanents, absolute: write "you", "its owner", "the chosen
   player" as ids): `"any"`, `"any_player"`, `{"player": p}`, `{"players": [p, ...]}`,
   `{"player_other_than": [p, ...]}`, `{"permanent": id}`, `{"permanents": filter}`,
@@ -202,6 +211,8 @@ A `State`:
   {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
   requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
   one of the targets).
+- `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
+  filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
 - Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
   other than you if able" from a non-goad effect (Kardur, Maximum Carnage) is two
   `attack_requirement` effects (`"any"`, `{"player_other_than": [you]}`) or the abilities
@@ -370,6 +381,18 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     including Two-Headed Giant: each teammate separately), obeyed when any one creature
     that player controls attacks one of the targets. Follows the rulings.
 
+23. **Blocking "as though" an attacker lacked an ability, or the blocker had one (509.1b,
+    609.4).** For that blocker and a matching attacker, every blocking restriction of the
+    pair (evasion, protection, "can't be blocked except by", "can block only") sees the
+    attacker without the ability's instances, or the blocker with the ability. So "as though
+    they didn't have shadow" stops a blocker that has shadow itself from blocking either kind
+    of creature (Aetherflame Wall and Aether Web rulings), while "as though it had shadow"
+    (Heartwood Dryad, no rulings) leaves a blocker with shadow able to block shadow creatures
+    only. Count restrictions (menace, "except by N or more") are not pair checks and aren't
+    affected (no card has such an exception). Debatable only for a Heartwood Dryad that has
+    shadow itself (the other reading: "as though it had shadow" lets it block anything); the
+    rest follows the rulings.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -406,7 +429,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 124 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 131 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 

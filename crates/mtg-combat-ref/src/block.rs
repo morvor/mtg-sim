@@ -77,7 +77,7 @@ fn blocker_problems(c: &Ctx, id: ObjectId) -> Result<Vec<Violation>, CombatError
     if p.is(CardType::Battle) {
         v.push(Violation::IsBattle { creature: id });
     }
-    if p.tapped {
+    if p.tapped && !p.has_ability(&Ability::CanBlockAsThoughUntapped) {
         v.push(Violation::Tapped { creature: id });
     }
     if p.has_ability(&Ability::CantBlock) {
@@ -132,6 +132,8 @@ fn pair_problems(
             reason: "it isn't attacking the blocker's controller, a planeswalker they control or a battle they protect".into(),
         });
     }
+    let (a, b) = as_though(c.state, a, b);
+    let (a, b) = (&a, &b);
     let has = |p: &Permanent, x: Ability| p.has_ability(&x);
     if has(a, Ability::Flying) && !has(b, Ability::Flying) && !has(b, Ability::Reach) {
         v.push(Violation::Flying { attacker, blocker });
@@ -190,6 +192,45 @@ fn pair_problems(
         }
     }
     Ok(v)
+}
+
+/// The attacker and blocker as the blocking restrictions see them for this pair: the
+/// attacker without the abilities the blocker may block "as though they didn't have" (its
+/// own abilities, and effects such as Quagmire), and the blocker with the abilities it may
+/// block the attacker "as though it had" (Dragon Hunter, Heartwood Dryad). Filters are
+/// evaluated on the real permanents.
+fn as_though(state: &State, a: &Permanent, b: &Permanent) -> (Permanent, Permanent) {
+    let mut lacking = vec![];
+    let mut had = vec![];
+    for ab in &b.abilities {
+        match ab {
+            Ability::CanBlockAsThoughLacking { ability, attackers } if attackers.matches(a) => {
+                lacking.push(ability.clone())
+            }
+            Ability::CanBlockAsThoughHad { ability, attackers } if attackers.matches(a) => {
+                had.push((**ability).clone())
+            }
+            _ => {}
+        }
+    }
+    for e in &state.effects {
+        if let Effect::BlockableAsThoughLacking {
+            ability,
+            attackers,
+            blockers,
+        } = e
+        {
+            if attackers.matches(a) && blockers.matches(b) {
+                lacking.push(ability.clone());
+            }
+        }
+    }
+    let mut a2 = a.clone();
+    a2.abilities
+        .retain(|x| !lacking.iter().any(|r| r.matches(x)));
+    let mut b2 = b.clone();
+    b2.abilities.extend(had);
+    (a2, b2)
 }
 
 /// How many creatures a creature can block (509.1a: one; "can block an additional N" is

@@ -41,7 +41,7 @@ pub use declare::{
 };
 pub use error::CombatError;
 pub use model::{
-    Ability, CardType, Color, Effect, Filter, GameOptions, ObjectId, Permanent, Player, PlayerId,
-    State, Target, Targets,
+    Ability, AbilityRef, CardType, Color, Effect, Filter, GameOptions, ObjectId, Permanent, Player,
+    PlayerId, State, Target, Targets,
 };
 pub use policy::{Answer, Decision, FirstLegal, Policy, Scripted};
