@@ -621,6 +621,46 @@ mod tests {
             .all(|a| a.restrictions.contains("cant:becountered")));
     }
 
+    /// Odd input to the new helpers: no panics, and the usual spellings agree.
+    #[test]
+    fn forge_compare_2_helpers_take_odd_input() {
+        assert_eq!(mapping::counter_kind("+1/+1"), "p1p1");
+        assert_eq!(mapping::counter_kind("P1P1"), "p1p1");
+        assert_eq!(mapping::counter_kind("-0/-1"), "m0m1");
+        for odd in ["", "/", "+/", "/-", "é/ü", "+1/", " ", "LOYALTY"] {
+            let _ = mapping::counter_kind(odd);
+        }
+        assert_eq!(mapping::forge_amount(""), "1");
+        assert_eq!(mapping::forge_amount("XChoice"), "X");
+        assert_eq!(mapping::forge_amount("SVarName"), "var");
+        assert_eq!(forge::forge_zone("Graveyard,Exile"), "graveyardorexile");
+        assert_eq!(forge::forge_zone("All"), "anywhere");
+        assert_eq!(forge::forge_zone(""), "");
+        assert_eq!(mapping::forge_player("", None), vec!["forge:".to_string()]);
+        assert_eq!(
+            mapping::forge_player("TargetedAndYou", None),
+            vec!["target".to_string(), "you".to_string()]
+        );
+        assert_eq!(
+            mapping::forge_player("Remembered", Some("each-opp")),
+            vec!["each-opp".to_string()]
+        );
+        let none = std::collections::BTreeSet::new;
+        assert_eq!(mapping::token_token("", &none(), none()), "token:v/v");
+        assert_eq!(mapping::token_token("*/3", &none(), none()), "token:v/3");
+        // Cost parts with odd arguments (`Sac<>`, `PayLife<>`, an unknown head).
+        for (head, n, what) in [
+            ("Sac", "", ""),
+            ("PayLife", "", ""),
+            ("SubCounter", "1", ""),
+            ("Nope", "", ""),
+        ] {
+            let _ = mapping::forge_cost_part(head, n, what);
+        }
+        // Token scripts from a folder that doesn't exist: none loaded.
+        assert_eq!(forge::load_tokens(&PathBuf::from("/nonexistent/forge")), 0);
+    }
+
     #[test]
     fn ours_forge_compare_2_fields_of_real_cards() {
         let card = |n: &str| ours::summarize(&mtg_engine::card::card(n));

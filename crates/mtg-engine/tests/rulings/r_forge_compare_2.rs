@@ -20,7 +20,7 @@ use mtg_engine::*;
 
 #[test]
 fn lukka_exiles_the_returned_creature_at_the_beginning_of_your_next_upkeep() {
-    cr!("603.7a", "603.7c");
+    cr!("603.7a", "603.7b", "603.7c", "603.7e");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 6);
     let bears = t.graveyard(P0, "Grizzly Bears");
@@ -35,7 +35,8 @@ fn lukka_exiles_the_returned_creature_at_the_beginning_of_your_next_upkeep() {
     let bears_now = t.named_on_battlefield("Grizzly Bears");
     assert_eq!(bears_now.len(), 1);
     let bears = bears_now[0];
-    // Still there after this turn's end step and the opponent's whole turn.
+    // Still there after this turn's end step and the opponent's whole turn (the delayed
+    // ability is Lukka's controller's, so "your next upkeep" is P0's: CR 603.7e).
     t.advance_to(P1, Step::End);
     t.resolve_all();
     assert!(t.on_battlefield(bears), "not exiled at an end step");
@@ -49,7 +50,7 @@ fn lukka_exiles_the_returned_creature_at_the_beginning_of_your_next_upkeep() {
 
 #[test]
 fn fallaji_wayfarers_all_colors_applies_before_an_earlier_color_setting_effect() {
-    cr!("604.3a", "613.3");
+    cr!("604.3", "604.3a", "613.3");
     ruling!(
         "Fallaji Wayfarer",
         "The first ability of Fallaji Wayfarer functions in all zones."
@@ -67,4 +68,8 @@ fn fallaji_wayfarers_all_colors_applies_before_an_earlier_color_setting_effect()
             "the CDA applies first, then Darkest Hour"
         );
     }
+    // Outside the battlefield (Darkest Hour affects only creatures there), all colors.
+    let in_hand = t.hand(P0, "Fallaji Wayfarer");
+    t.g.recompute();
+    assert_eq!(t.obj_now(in_hand).chars.colors, ColorSet::ALL);
 }

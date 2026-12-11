@@ -61,25 +61,22 @@ pub fn counter_kind(k: &str) -> String {
     let k = k.trim();
     // "+1/+0", "-0/-1": Forge's P1P0, M0M1.
     if let Some((p, t)) = k.split_once('/') {
+        // (No `split_at`: an empty or non-ASCII part mustn't panic.)
         let sign = |x: &str| {
-            let (s, n) = x.split_at(1);
-            match s {
-                "+" => Some(format!("p{n}")),
-                "-" => Some(format!("m{n}")),
-                _ => None,
+            if let Some(n) = x.strip_prefix('+') {
+                Some(format!("p{n}"))
+            } else {
+                x.strip_prefix('-').map(|n| format!("m{n}"))
             }
         };
         if let (Some(a), Some(b)) = (sign(p), sign(t)) {
             return format!("{a}{b}");
         }
     }
-    match k {
-        k => k
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .collect::<String>()
-            .to_lowercase(),
-    }
+    k.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
 }
 
 /// A Forge cost amount: a literal, `X` (or an X chosen as the cost is paid), or `var`.

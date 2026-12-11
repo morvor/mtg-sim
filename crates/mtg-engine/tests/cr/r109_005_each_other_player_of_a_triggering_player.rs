@@ -1,8 +1,9 @@
 //! "Whenever a player casts their first multicolored spell each turn, each other player
 //! draws a card." (Zenith Chronicler): "each other player" is each player other than the
-//! player who cast the spell, not other than the ability's controller ("you", CR 109.5). When
-//! an opponent casts the spell, Zenith Chronicler's controller draws and the caster doesn't.
-//! (Found by forge-compare-2: compiled as "each player other than you".)
+//! player who cast the spell, not other than the ability's controller ("you", CR 109.5): the
+//! text is read by the rules of English (CR 608.2c), and "other" contrasts with the player the
+//! sentence names. When an opponent casts the spell, Zenith Chronicler's controller draws and
+//! the caster doesn't. (Found by forge-compare-2: compiled as "each player other than you".)
 
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -19,7 +20,7 @@ fn cast_helix(t: &mut TestGame, caster: PlayerId, at: PlayerId) {
 
 #[test]
 fn zenith_chronicler_an_opponent_casts_the_others_draw() {
-    cr!("109.5", "603.2");
+    cr!("109.5", "603.2", "608.2c");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Zenith Chronicler");
     t.set_step(P1, Step::PrecombatMain);
@@ -35,7 +36,7 @@ fn zenith_chronicler_an_opponent_casts_the_others_draw() {
 
 #[test]
 fn zenith_chronicler_its_controller_casts_the_opponent_draws() {
-    cr!("109.5", "603.2");
+    cr!("109.5", "603.2", "608.2c");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Zenith Chronicler");
     t.set_step(P0, Step::PrecombatMain);
@@ -47,7 +48,7 @@ fn zenith_chronicler_its_controller_casts_the_opponent_draws() {
 
 #[test]
 fn zenith_chronicler_in_multiplayer_everyone_but_the_caster_draws() {
-    cr!("109.5", "603.2");
+    cr!("109.5", "603.2", "608.2c");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Zenith Chronicler");
     t.set_step(P1, Step::PrecombatMain);
@@ -64,11 +65,7 @@ fn zenith_chronicler_in_multiplayer_everyone_but_the_caster_draws() {
 /// ability, CR 603.3a) when it dies.
 #[test]
 fn oft_nabbed_goat_each_player_other_than_its_owner_loses_life() {
-    cr!("109.5", "603.3a");
-    ruling!(
-        "Oft-Nabbed Goat",
-        "it doesn't matter who owns Oft-Nabbed Goat"
-    );
+    cr!("109.5", "603.3a", "608.2c");
     let mut t = TestGame::new(2);
     let goat = t.battlefield(P1, "Oft-Nabbed Goat");
     t.set_step(P0, Step::PrecombatMain);

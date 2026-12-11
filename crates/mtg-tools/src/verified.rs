@@ -282,6 +282,28 @@ pub fn render(rows: &[Row], inputs: &str, swept: &[String]) -> String {
     s
 }
 
+/// The `# Swept:` lines of a tier file written with `--fuzz-from`: those of the earlier
+/// file `old` (whose results for `carried` cards are carried over), then `new` (the line of
+/// the report merged now, if any). Only a line identical to `new` (the same report merged
+/// again) is dropped: an earlier partial sweep written to the same path (CLAUDE.md's recipe
+/// reuses `target/every-card-partial.tsv`) keeps its line, since the cards it swept and the
+/// new one didn't still carry its results.
+fn merged_swept_lines(old: &str, carried: usize, new: Option<String>) -> Vec<String> {
+    let mut swept: Vec<String> = old
+        .lines()
+        .filter_map(|l| l.strip_prefix(SWEPT))
+        .filter(|l| new.as_deref() != Some(*l))
+        .map(str::to_string)
+        .collect();
+    if swept.is_empty() {
+        swept.push(format!(
+            "{carried} cards carried over from an earlier tier file that doesn't record when they were swept"
+        ));
+    }
+    swept.extend(new);
+    swept
+}
+
 pub fn run(args: &[String], repo_root: PathBuf) {
     let root = repo_root.canonicalize().unwrap_or(repo_root);
     let mut logs = root.join("target/structlog");
@@ -522,36 +544,19 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                 modified_date(&report)
             )
         };
-        let mut swept: Vec<String> = Vec::new();
-        match &fuzz_from {
-            Some(old) => {
-                let text = std::fs::read_to_string(old).unwrap_or_default();
-                // Merging the same report again replaces its earlier line.
-                let same_report = format!(
-                    "every-card report {} ",
-                    report.strip_prefix(&root).unwrap_or(&report).display()
-                );
-                swept.extend(
-                    text.lines()
-                        .filter_map(|l| l.strip_prefix(SWEPT))
-                        .filter(|l| merged == 0 || !l.contains(&same_report))
-                        .map(str::to_string),
-                );
-                if swept.is_empty() {
-                    swept.push(format!(
-                        "{} cards carried over from an earlier tier file that doesn't record when they were swept",
-                        fuzz.len() - merged
-                    ));
-                }
-                if merged > 0 {
-                    swept.push(report_line(
+        let swept = match &fuzz_from {
+            Some(old) => merged_swept_lines(
+                &std::fs::read_to_string(old).unwrap_or_default(),
+                fuzz.len() - merged,
+                (merged > 0).then(|| {
+                    report_line(
                         merged,
                         " (a partial sweep, merged over the carried-over results)",
-                    ));
-                }
-            }
-            None => swept.push(report_line(fuzz.len(), "")),
-        }
+                    )
+                }),
+            ),
+            None => vec![report_line(fuzz.len(), "")],
+        };
         std::fs::write(&path, render(&rows, &inputs, &swept)).expect("write the tier file");
         println!("wrote {}", path.display());
     }
@@ -682,6 +687,32 @@ fn check_name(c: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_sweep_to_the_same_report_path_keeps_the_earlier_sweeps_line() {
+        let part = |n: usize, date: &str| {
+            format!("{n} cards, every-card report target/every-card-partial.tsv written {date} (a partial sweep, merged over the carried-over results)")
+        };
+        let old = format!(
+            "# Inputs: x\n{SWEPT}32675 cards, every-card report target/every-card.tsv written 2026-12-10\n{SWEPT}{}\nname\ttier\tfailed\tnotes\n",
+            part(2424, "2026-12-11")
+        );
+        // Another partial sweep written to the same path: both sweeps' lines stay.
+        let lines = merged_swept_lines(&old, 32073, Some(part(3, "2026-12-11")));
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1], part(2424, "2026-12-11"));
+        assert_eq!(lines[2], part(3, "2026-12-11"));
+        // The same report merged again: its line isn't repeated.
+        let again = old.replace(&part(2424, "2026-12-11"), &part(3, "2026-12-11"));
+        let lines = merged_swept_lines(&again, 32073, Some(part(3, "2026-12-11")));
+        assert_eq!(lines.len(), 2);
+        // No line to carry over: say so.
+        let lines = merged_swept_lines("name\ttier\tfailed\tnotes\n", 10, None);
+        assert_eq!(
+            lines,
+            vec!["10 cards carried over from an earlier tier file that doesn't record when they were swept".to_string()]
+        );
+    }
 
     #[test]
     fn the_report_outcome_lines_parse() {
