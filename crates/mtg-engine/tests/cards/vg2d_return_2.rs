@@ -26,7 +26,10 @@ fn vg2d_return_self_from_graveyard() {
             pay(&mut t, P0, "RRR");
             let mine = t.battlefield(P0, "Prodigal Sorcerer");
             let theirs = t.battlefield(P1, "Prodigal Sorcerer");
-            assert!(refused(&mut t, P0, s, "return ~ from your graveyard", &[]), "no damage");
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "no damage"
+            );
             hit(&mut t, mine, pl(P0), 1);
             assert!(
                 refused(&mut t, P0, s, "return ~ from your graveyard", &[]),

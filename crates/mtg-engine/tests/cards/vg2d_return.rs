@@ -51,15 +51,7 @@ fn vg2d_return_target_card_to_hand() {
             );
             let fodder = t.battlefield(P0, "Grizzly Bears");
             choose(&mut t, P0, &[fodder]);
-            returns(
-                &mut t,
-                P0,
-                s,
-                "creature card",
-                card,
-                &[],
-                &[bolt, theirs],
-            );
+            returns(&mut t, P0, s, "creature card", card, &[], &[bolt, theirs]);
             chose_among(&t, fodder, &[fodder], &[stone]);
             in_yard(&t, fodder, P0);
         }),
@@ -239,15 +231,7 @@ fn vg2d_return_target_card_to_hand() {
             let card = t.graveyard(P0, "Hill Giant");
             let bolt = t.graveyard(P0, "Lightning Bolt");
             let theirs = t.graveyard(P1, "Hill Giant");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "creature card",
-                card,
-                &[],
-                &[bolt, theirs],
-            );
+            returns(&mut t, P0, s, "creature card", card, &[], &[bolt, theirs]);
             assert!(is_tapped(&t, s));
         }),
         ("Corpse Hauler", || {
@@ -259,15 +243,7 @@ fn vg2d_return_target_card_to_hand() {
             let card = t.graveyard(P0, "Hill Giant");
             let stone = t.graveyard(P0, "Mind Stone");
             let theirs = t.graveyard(P1, "Hill Giant");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "creature card",
-                card,
-                &[],
-                &[stone, theirs],
-            );
+            returns(&mut t, P0, s, "creature card", card, &[], &[stone, theirs]);
             in_yard(&t, s, P0);
         }),
         ("Undertaker", || {
@@ -284,15 +260,7 @@ fn vg2d_return_target_card_to_hand() {
                 "no card to discard"
             );
             let c = t.hand(P0, "Lightning Bolt");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "creature card",
-                card,
-                &[],
-                &[stone, theirs],
-            );
+            returns(&mut t, P0, s, "creature card", card, &[], &[stone, theirs]);
             in_yard(&t, c, P0);
             hands(&t, &[1, 0]);
         }),
@@ -305,15 +273,7 @@ fn vg2d_return_target_card_to_hand() {
             let card = t.graveyard(P0, "Hill Giant");
             let stone = t.graveyard(P0, "Mind Stone");
             let theirs = t.graveyard(P1, "Hill Giant");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "creature card",
-                card,
-                &[],
-                &[stone, theirs],
-            );
+            returns(&mut t, P0, s, "creature card", card, &[], &[stone, theirs]);
             lives(&t, &[18, 20]);
         }),
         ("Groundskeeper", || {
@@ -343,15 +303,7 @@ fn vg2d_return_target_card_to_hand() {
             let arcane = t.graveyard(P0, "Glacial Ray");
             let bolt = t.graveyard(P0, "Lightning Bolt");
             let theirs = t.graveyard(P1, "Glacial Ray");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "arcane card",
-                arcane,
-                &[],
-                &[bolt, theirs],
-            );
+            returns(&mut t, P0, s, "arcane card", arcane, &[], &[bolt, theirs]);
         }),
         ("Petrified Field", || {
             // "{T}, Sacrifice this land: Return target land card from your graveyard to
@@ -465,15 +417,7 @@ fn vg2d_return_target_card_to_hand() {
             let elf = t.graveyard(P0, "Llanowar Elves");
             let bear = t.graveyard(P0, "Grizzly Bears");
             let theirs = t.graveyard(P1, "Mons's Goblin Raiders");
-            returns(
-                &mut t,
-                P0,
-                s,
-                "chosen type",
-                gob,
-                &[],
-                &[elf, bear, theirs],
-            );
+            returns(&mut t, P0, s, "chosen type", gob, &[], &[elf, bear, theirs]);
         }),
         ("Mudflat Village", || {
             // "{1}{B}, {T}, Sacrifice this land: Return target Bat, Lizard, Rat, or
@@ -546,16 +490,14 @@ fn vg2d_return_target_card_to_hand() {
                 "{{3}} with one Swamp"
             );
             t.clear_answers();
-            act_nth(&mut t, P0, s, "artifact creature card", 1, &[ob(memnite)])
-                .expect("{B}, {T}");
+            act_nth(&mut t, P0, s, "artifact creature card", 1, &[ob(memnite)]).expect("{B}, {T}");
             offers(&t, P0, &[memnite, other], &[stone, bear, theirs]);
             t.resolve_all();
             in_hand_of(&t, memnite, P0);
             assert_eq!(untapped_lands(&t, P0), 0);
             p0_next_main(&mut t);
             pay(&mut t, P0, "3");
-            act_nth(&mut t, P0, s, "artifact creature card", 0, &[ob(other)])
-                .expect("{3}, {T}");
+            act_nth(&mut t, P0, s, "artifact creature card", 0, &[ob(other)]).expect("{3}, {T}");
             t.resolve_all();
             in_hand_of(&t, other, P0);
             in_yard(&t, stone, P0);
@@ -649,8 +591,14 @@ fn vg2d_return_target_cards_with_riders() {
             let anthem = t.graveyard(P0, "Glorious Anthem");
             let bear = t.graveyard(P0, "Grizzly Bears");
             let theirs = t.graveyard(P1, "Mind Stone");
-            act(&mut t, P0, s, "up to one target artifact", &[ob(stone), ob(anthem)])
-                .expect("activating");
+            act(
+                &mut t,
+                P0,
+                s,
+                "up to one target artifact",
+                &[ob(stone), ob(anthem)],
+            )
+            .expect("activating");
             let asks = target_asks(&t, P0);
             let (art, amin, amax) = asks[asks.len() - 2].clone();
             let (ench, emin, emax) = asks[asks.len() - 1].clone();
@@ -687,12 +635,24 @@ fn vg2d_return_target_cards_with_riders() {
             t.graveyard(P0, "Lightning Bolt");
             t.graveyard(P1, "Mind Stone");
             assert!(
-                refused(&mut t, P0, s, "up to one target creature", &[ob(bear), ob(land)]),
+                refused(
+                    &mut t,
+                    P0,
+                    s,
+                    "up to one target creature",
+                    &[ob(bear), ob(land)]
+                ),
                 "three card types in P0's graveyard"
             );
             let stone = t.graveyard(P0, "Mind Stone");
-            act(&mut t, P0, s, "up to one target creature", &[ob(bear), ob(land)])
-                .expect("four card types");
+            act(
+                &mut t,
+                P0,
+                s,
+                "up to one target creature",
+                &[ob(bear), ob(land)],
+            )
+            .expect("four card types");
             let asks = target_asks(&t, P0);
             let (c, ..) = asks[asks.len() - 2].clone();
             let (l, ..) = asks[asks.len() - 1].clone();
@@ -712,8 +672,7 @@ fn vg2d_return_target_cards_with_riders() {
             let mine = t.graveyard(P0, "Lightning Bolt");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
-            act(&mut t, P0, s, "opponent's graveyard", &[ob(card), ob(bear)])
-                .expect("activating");
+            act(&mut t, P0, s, "opponent's graveyard", &[ob(card), ob(bear)]).expect("activating");
             let asks = target_asks(&t, P0);
             let (cards, ..) = asks[asks.len() - 2].clone();
             let (creatures, ..) = asks[asks.len() - 1].clone();
@@ -769,15 +728,7 @@ fn vg2d_return_target_cards_with_riders() {
             );
             let b = t.battlefield(P0, "Grizzly Bears");
             choose(&mut t, P0, &[s, a, b]);
-            returns(
-                &mut t,
-                P0,
-                s,
-                "target land card",
-                land,
-                &[],
-                &[bear_card],
-            );
+            returns(&mut t, P0, s, "target land card", land, &[], &[bear_card]);
             chose_among(&t, a, &[s, a, b], &[stone, theirs]);
             in_yard(&t, a, P0);
             in_yard(&t, b, P0);

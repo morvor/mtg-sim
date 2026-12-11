@@ -24,7 +24,15 @@ fn vg2d_bounce_target() {
             let stone = t.battlefield(P1, "Mind Stone");
             pay(&mut t, P1, "1");
             t.answer_yes(P1, false);
-            bounces(&mut t, P0, s, "unless its controller pays", bear, &[], &[stone]);
+            bounces(
+                &mut t,
+                P0,
+                s,
+                "unless its controller pays",
+                bear,
+                &[],
+                &[stone],
+            );
             hands(&t, &[1, 0]);
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Erratic Portal");
@@ -55,7 +63,15 @@ fn vg2d_bounce_target() {
                 &[black],
                 &[green, theirs],
             );
-            bounces(&mut t, P0, s, "white or black", black, &[], &[green, theirs]);
+            bounces(
+                &mut t,
+                P0,
+                s,
+                "white or black",
+                black,
+                &[],
+                &[green, theirs],
+            );
         }),
         ("Quillmane Baku", || {
             // "{1}, {T}, Remove X ki counters from this creature: Return target creature
@@ -165,15 +181,7 @@ fn vg2d_bounce_target() {
             let bear = t.battlefield(P1, "Grizzly Bears");
             let their_stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[fodder]);
-            bounces(
-                &mut t,
-                P0,
-                s,
-                "target creature",
-                bear,
-                &[s],
-                &[their_stone],
-            );
+            bounces(&mut t, P0, s, "target creature", bear, &[s], &[their_stone]);
             chose_among(&t, fodder, &[fodder, stone, s], &[their_stone]);
             in_yard(&t, fodder, P0);
         }),
@@ -390,10 +398,7 @@ fn vg2d_bounce_target() {
         ("Surgical Skullbomb", || {
             // "{2}{U}, Sacrifice this artifact: Return target creature to its owner's
             // hand. Draw a card. Activate only as a sorcery."
-            ruling!(
-                "Surgical Skullbomb",
-                "you won't draw a card"
-            );
+            ruling!("Surgical Skullbomb", "you won't draw a card");
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Surgical Skullbomb");
             pay(&mut t, P0, "2U");
@@ -752,7 +757,10 @@ fn vg2d_bounce_timing_restrictions() {
             // turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Ghost Town");
-            assert!(refused(&mut t, P0, s, "return ~ to its owner", &[]), "P0's turn");
+            assert!(
+                refused(&mut t, P0, s, "return ~ to its owner", &[]),
+                "P0's turn"
+            );
             p1_turn(&mut t);
             run(&mut t, P0, s, "return ~ to its owner", &[]);
             in_hand_of(&t, s, P0);
