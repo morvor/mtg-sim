@@ -463,7 +463,7 @@ impl Player {
 pub struct Game {
     pub players: Vec<Player>,
     pub battlefield: Vec<Permanent>,
-    /// Whose turn it is: one player, or a whole team in Two-Headed Giant (CR 810.4).
+    /// Whose turn it is: one player, or a whole team in Two-Headed Giant (CR 805.4a).
     pub active_players: Vec<PlayerId>,
     pub main_phase: bool,
     pub stack_empty: bool,

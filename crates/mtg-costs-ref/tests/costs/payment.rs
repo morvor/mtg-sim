@@ -81,7 +81,7 @@ fn policy_first_and_scripted() {
 
 #[test]
 fn tapped_permanents_and_insufficient_resources() {
-    cr!("118.3", "106.4");
+    cr!("118.3", "107.5");
     let mut g = Game::two_player();
     lands(&mut g, P0, 10, &[ManaType::R, ManaType::R]);
     g.permanent_mut(ObjId(11)).unwrap().tapped = true;

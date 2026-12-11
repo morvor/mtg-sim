@@ -8,4 +8,5 @@ mod alternative;
 mod mana_symbols;
 mod overflow;
 mod payment;
+mod reductions;
 mod total_cost;

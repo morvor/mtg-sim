@@ -521,6 +521,8 @@ pub enum CostError {
     UnsupportedIncrease(Symbol),
     /// An amount doesn't fit in 64 bits (an unpayable cost, reported as an error).
     Overflow,
+    /// [`all_spell_total_costs`] found more than 100,000 orders to try.
+    TooManyOrders,
     Illegal(IllegalChoice),
 }
 
@@ -870,7 +872,13 @@ fn apply_reduction(
         } => {
             for s in &cost.symbols {
                 // CR 118.7e: the player chooses the half as the reduction is applied.
+                // A hybrid Phyrexian symbol is "one mana of that symbol's color" (118.7f) for
+                // either of its colors: chosen like a hybrid half.
                 let s = match *s {
+                    Symbol::HybridPhyrexian(a, b) => Symbol::Hybrid(HybridHalf::Color(a), HybridHalf::Color(b)),
+                    other => other,
+                };
+                let s = match s {
                     Symbol::Hybrid(a, b) => {
                         let d = Decision {
                             kind: DecisionKind::ReductionHalf { reduction: idx },
@@ -890,7 +898,7 @@ fn apply_reduction(
                         }
                     }
                     // CR 118.7f.
-                    Symbol::Phyrexian(c) | Symbol::HybridPhyrexian(c, _) => Symbol::Color(c),
+                    Symbol::Phyrexian(c) => Symbol::Color(c),
                     other => other,
                 };
                 let n = *times;
@@ -1345,7 +1353,7 @@ pub(crate) fn explore<T: PartialEq>(
     loop {
         runs += 1;
         if runs > 100_000 {
-            return Err(CostError::Overflow);
+            return Err(CostError::TooManyOrders);
         }
         let mut seen: Vec<(usize, usize)> = Vec::new();
         let r = {

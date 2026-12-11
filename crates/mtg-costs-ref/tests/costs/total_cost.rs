@@ -182,7 +182,7 @@ fn defense_grid_and_sapphire_medallion() {
 #[test]
 fn defense_grid_in_two_headed_giant() {
     ruling!("Defense Grid", "In Two-Headed Giant, spells don't cost extra on your own turn.");
-    cr!("810.4");
+    cr!("805.4", "805.4a");
     let mut g = Game::two_player();
     g.players.push(Player::new(2, 30));
     g.players.push(Player::new(3, 30));
@@ -297,7 +297,7 @@ fn animar(counters: u64) -> Permanent {
 fn animar_counts_its_counters_as_the_cost_is_determined() {
     ruling!("Animar, Soul of Elements", "The counter put on Animar for a creature spell won't affect the cost of that creature spell, only future ones.");
     ruling!("Animar, Soul of Elements", "The mana value of the creature remains unchanged");
-    cr!("601.2f", "601.2i");
+    cr!("601.2f");
     let mut g = Game::two_player();
     g.add_permanent(animar(2));
     lands(&mut g, P0, 10, &[ManaType::G, ManaType::G, ManaType::G]);
