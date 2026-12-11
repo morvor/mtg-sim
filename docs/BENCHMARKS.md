@@ -19,8 +19,8 @@ stays quick (about a minute).
 ## Baseline
 
 Machine: a 4-core cloud VM (`nproc` 4, Intel Xeon @ 2.10 GHz, 15 GB), rustc 1.97.0
-(2026-07-07), commit `4855ad9` (branch `wip/ci-1`), the bench profile (release), other
-builds idle. Median of the samples, the 95% confidence interval of the median, and the
+(2026-07-07), commit `9c57242` (branch `wip/ci-1`; the engine as of `4855ad9`), the
+bench profile (release), other builds idle. Median of the samples, the 95% confidence interval of the median, and the
 median absolute deviation of the samples, as criterion reports them
 (`target/criterion/<group>/<bench>/ci1/estimates.json`).
 
