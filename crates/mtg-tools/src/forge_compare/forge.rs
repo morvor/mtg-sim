@@ -212,7 +212,25 @@ impl Ctx<'_> {
                         }
                     }
                 } else {
-                    out.insert(mapping::forge_count(sv));
+                    // "Count$Kicked.5.3", "Count$Compare Y GE3.4.2": the two literal
+                    // amounts of a conditional number.
+                    if let Some((a, b)) = conditional_pair(sv) {
+                        push_number(a, out);
+                        push_number(b, out);
+                    } else {
+                        out.insert(mapping::forge_count(sv));
+                        // Arithmetic on the count: "/Plus.2", "/Times.3", "/Minus.1".
+                        for op in ["/Plus.", "/Minus.", "/Times.", "/Twice", "/Div."] {
+                            if let Some(i) = sv.find(op) {
+                                let rest = &sv[i + op.len()..];
+                                let n: String =
+                                    rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                                if let Ok(n) = n.parse::<i64>() {
+                                    push_number(n, out);
+                                }
+                            }
+                        }
+                    }
                 }
             }
             None => {
@@ -225,11 +243,24 @@ impl Ctx<'_> {
     }
 }
 
+/// The two literal results of a conditional SVar ("...<cond>.N.M").
+fn conditional_pair(sv: &str) -> Option<(i64, i64)> {
+    let mut it = sv.rsplitn(3, '.');
+    let b = it.next()?.trim().parse::<i64>().ok()?;
+    let a = it.next()?.trim().parse::<i64>().ok()?;
+    let head = it.next()?;
+    if !head.starts_with("Count$") {
+        return None;
+    }
+    Some((a, b))
+}
+
 /// Numbers below 2 are left out on both sides: one card, one counter, +1/+1 are written
 /// implicitly too often to compare.
 pub fn push_number(n: i64, out: &mut BTreeSet<String>) {
     let n = n.abs();
-    if n >= 2 {
+    // 99 and more: "any number" written as a large bound.
+    if (2..99).contains(&n) {
         out.insert(n.to_string());
     }
 }
@@ -258,6 +289,11 @@ const AMOUNT_KEYS: &[&str] = &[
     "Defense",
     "SetPower",
     "SetToughness",
+    "Monstrosity",
+    "Adapt",
+    "Bolster",
+    "Support",
+    "DividedAsYouChoose",
 ];
 
 /// Summarizes one card face: its keywords, abilities, triggers, statics and replacements.
@@ -600,7 +636,6 @@ const NUMBER_KEYWORDS: &[&str] = &[
     "Class",
     "Specialize",
     "Station",
-    "Cumulative upkeep",
     "Monstrosity",
     "Adapt",
     "Renown",

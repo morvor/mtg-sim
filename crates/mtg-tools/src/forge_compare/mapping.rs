@@ -1487,6 +1487,43 @@ pub static RULES: &[Rule] = &[
                 .retain(|a| !(a.kind == Kind::Static && a.text.starts_with("Changeling")));
         },
     },
+    Rule {
+        id: "one-paragraph-abilities",
+        what: "One Oracle paragraph we compile into several abilities of the same kind (\"gets -2/-0. It gets -6/-0 instead as long as ...\", \"enters with six counters. It escapes with twelve ... instead\"): Forge writes one",
+        apply: |o, f, _c| {
+            let count = |face: &Face, k: Kind| face.abilities.iter().filter(|a| a.kind == k).count();
+            let excess: Vec<Kind> = [Kind::Static, Kind::Replacement]
+                .into_iter()
+                .filter(|k| count(o, *k) > count(f, *k))
+                .collect();
+            let mut out: Vec<Ability> = Vec::new();
+            for a in o.abilities.drain(..) {
+                match out.iter_mut().find(|b| {
+                    excess.contains(&a.kind)
+                        && b.kind == a.kind
+                        && b.text == a.text
+                        && b.keyword.is_none()
+                        && matches!(a.kind, Kind::Static | Kind::Replacement)
+                }) {
+                    Some(b) => {
+                        for e in a.effects {
+                            if !b.effects.contains(&e) {
+                                b.effects.push(e);
+                            }
+                        }
+                        b.numbers.extend(a.numbers);
+                        b.durations.extend(a.durations);
+                        b.grants.extend(a.grants);
+                        b.raw.extend(a.raw);
+                        b.optional |= a.optional;
+                        b.cost.extend(a.cost);
+                    }
+                    None => out.push(a),
+                }
+            }
+            o.abilities = out;
+        },
+    },
 ];
 
 /// Our `Restriction` variants → static tags.

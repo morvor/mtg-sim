@@ -206,14 +206,14 @@ pub fn cost(c: &Cost, out: &mut BTreeSet<String>) {
 
 fn body(b: &Body, ab: &mut Ability) {
     for t in &b.targets {
-        ab.targets.push(target_token(&to_node(t)));
+        push_target(&to_node(t), ab);
     }
     let en = to_node(&b.effect);
     effects(&en, ab);
     if let Some(m) = &b.modal {
         for mode in &m.modes {
             for t in &mode.targets {
-                ab.targets.push(target_token(&to_node(t)));
+                push_target(&to_node(t), ab);
             }
             effects(&to_node(&mode.effect), ab);
         }
@@ -233,7 +233,7 @@ fn effects(n: &Node, ab: &mut Ability) {
             Node::Struct {
                 ty: "TargetSpec", ..
             } => {
-                ab.targets.push(target_token(x));
+                push_target(x, ab);
                 return false;
             }
             Node::Struct {
@@ -413,7 +413,13 @@ fn value(v: &Node, out: &mut BTreeSet<String>) {
                     classes.insert("X");
                     false
                 }
-                Some(("Value", "Const")) => false,
+                Some(("Value", "Const")) => {
+                    // The literal branches of a conditional or a sum.
+                    if let Some(i) = y.payload().and_then(Node::as_int) {
+                        push_number(i, out);
+                    }
+                    false
+                }
                 Some((
                     "Value",
                     "Sum" | "Diff" | "Mul" | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "If",
@@ -870,4 +876,12 @@ fn mana_symbols(m: &Node) -> Vec<String> {
     });
     out.sort();
     out
+}
+
+/// A target spec's token, and the amount it divides ("N damage divided as you choose").
+fn push_target(t: &Node, ab: &mut Ability) {
+    ab.targets.push(target_token(t));
+    if let Some(d) = t.field("divide") {
+        value(d, &mut ab.numbers);
+    }
 }
