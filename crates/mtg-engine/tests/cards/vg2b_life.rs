@@ -67,6 +67,28 @@ fn vg2b_life_each_opponent() {
             t.resolve_all();
             lives(&t, &[19, 19, 19]);
         }),
+        ("Stern Judge", || {
+            // "{T}: Each player loses 1 life for each Swamp they control."
+            let mut t = TestGame::new(3);
+            let s = t.battlefield(P0, "Stern Judge");
+            t.battlefield(P0, "Swamp");
+            t.battlefield(P0, "Island");
+            t.lands(P1, "Swamp", 2);
+            t.battlefield(P2, "Bayou");
+            act(&mut t, P0, s, "each player", &[]).expect("activating");
+            t.resolve_all();
+            lives(&t, &[19, 18, 19]);
+        }),
+        ("Shepherd of Rot", || {
+            // "{T}: Each player loses 1 life for each Zombie on the battlefield."
+            let mut t = TestGame::new(3);
+            let s = t.battlefield(P0, "Shepherd of Rot");
+            t.battlefield(P1, "Gnawing Zombie");
+            t.battlefield(P0, "Grizzly Bears");
+            act(&mut t, P0, s, "zombie", &[]).expect("activating");
+            t.resolve_all();
+            lives(&t, &[18, 18, 18]);
+        }),
         ("Leechridden Swamp", || {
             // "{B}, {T}: Each opponent loses 1 life. Activate only if you control two or
             // more black permanents."
