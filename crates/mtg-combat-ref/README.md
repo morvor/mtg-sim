@@ -113,7 +113,9 @@ Out of scope (say so in any comparison):
   Special actions that make an effect stop applying (Lost in Thought's "exile three cards
   from their graveyard ... to ignore this effect") aren't costs to attack: write the state
   after the choice.
-- Two-Headed Giant shared life (810.9): damage and life are per player.
+- Two-Headed Giant shared life (810.9): damage and life are per player. For life payments
+  write the team's life total as each member's `life` (810.9a); two members' payments in one
+  declaration aren't checked against it together (810.9b).
 
 ## API
 
@@ -404,10 +406,10 @@ tagged, e.g. `{"violation": "landwalk", "attacker": 11, "blocker": 20, "land": 3
 ## Readings
 
 Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5, 7, 24,
-29 and 34 are debatable (a reasonable judge could take the other reading, named in each); the
-others follow the text or a ruling closely, or are implementation notes (3, 10, 11). Readings
-20-35 come from nversion-combat-3; reading 26 reverses this crate's earlier treatment of
-costs of {0}.
+29 and 34 are debatable, and 27 in one case (a reasonable judge could take the other reading,
+named in each); the others follow the text or a ruling closely, or are implementation notes
+(3, 10, 11). Readings 20-35 come from nversion-combat-3; reading 26 reverses this crate's
+earlier treatment of costs of {0}.
 
 1. **Costs and requirements (508.1d, 509.1c).** "That player is not required to pay that
    cost" is read cost by cost: the maximum number of obeyable requirements is computed over
@@ -577,7 +579,9 @@ costs of {0}.
     but one permanent pays only one tap cost and a permanent tapped for a tap cost makes no
     mana; each Phyrexian symbol is paid separately with mana or life (Norn's Annex rulings).
     Follows the text; the payability model is simple by design (no mana abilities with
-    costs, no hybrid or snow mana).
+    costs, no hybrid or snow mana). Debatable only for a Hipparion able to block several
+    creatures with power 3 or greater (no rulings; its text has no "for each"): the other
+    reading lets one {1} cover all of them.
 
 28. **"Must be blocked by [N / a quality] if able"** is one requirement per instance, obeyed
     when the number of declared blockers of that attacker matching the filter is at least N
