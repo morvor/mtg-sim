@@ -28,7 +28,10 @@ loops, 2,263 game loops, all agreeing); ~12 runner minutes a night. Weekly (`wee
 run adds MTG_SETTLE_SNAPSHOT and MTG_LAYERS_SNAPSHOT (directories of their own), then `settle-diff --snapshots` and
 `layers-diff --snapshots`, each failing first if no record was written, disagreeing records uploaded; measured from an
 empty target/ ≈28.5 min (release 507 s, test build 375 s, suite 488 s, replace script 309 s, combat/settle/layers 13/10/5
-s), peak 10.4 GB under target/ (settle records 484 MB, layers 105 MB). Settle 46,878 loops and layers 18,546 boards agree;
-the replacement comparison still fails on ci-3's 8 corpus-deck disagreements (replace-triage-1), left as is. Validation:
+s), peak 10.4 GB under target/ (settle records 484 MB, layers 105 MB); after merging nversion-replacement-3 (1ec6e0b:
+its third game source) again: suite 546 s, script 587 s, comparisons 27 s, ≈34 min with the builds, peak 10.7 GB. At
+05bfe35 the replacement comparison still failed on ci-3's 8 corpus-deck disagreements; nversion-replacement-3 triaged and
+fixed them, and at 1ec6e0b the whole job passes (0 to triage; settle 46,879 loops, layers 18,546 boards, combat 22,736
+records agree; 35,748 tests pass). Validation:
 actionlint 1.7.12 + ShellCheck 0.11.0, stub runs of every edited step (implementer and review). Left: harness robustness
 follow-ups in docs/agents/yield.tsv's ci-4 note; the scheduled workflows wait for the default-branch decision.

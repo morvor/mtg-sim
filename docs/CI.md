@@ -99,6 +99,16 @@ The rows of `settle-diff` and of `weekly.yml` with all four recorders, at commit
 | `mtg-tools settle-diff --snapshots … --quiet` | 10 s: 46,878 settle loops (266,428 steps, 44,656 whole loops), all agreeing (133 loops at registered readings or named harness limits; 591 steps skipped, 2,222 whole loops not compared); peak memory 0.9 GB (it reads each file whole, the largest 319 MB) |
 | `mtg-tools layers-diff --snapshots … --quiet` | 5 s: 18,546 boards, all agreeing (264 skipped) |
 
+The same steps again after nversion-replacement-3 landed (its third game source, the
+corpus-biased random decks, and its fixes), at commit `1ec6e0b` (builds incremental, so
+their times above stand):
+
+| Step | Measured |
+|---|---:|
+| the suite with the four variables, built | 546 s, 35,748 tests passing; replacement log 1.7 GB, combat 41 MB, settle 484 MB, layers 105 MB; `target/` 10.7 GB at its end (the release build 1.6 GB here, the test build 6.8 GB) |
+| `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh 300` | 587 s, exit 0: scenarios 82 compared, the tests' log 7,192, random-deck games 21, corpus-biased games 3,299, corpus-deck games 7,075, every disagreement at a registered reading (0 to triage); `target/replace-compare` at most 1.3 GB (the script deletes each game source's log once compared) |
+| `combat-diff --snapshots` / `settle-diff --snapshots` / `layers-diff --snapshots` | 12 / 11 / 4 s: 22,736 records, 46,879 settle loops, 18,546 boards, all agreeing |
+
 GitHub's `ubuntu-latest` runner for a public repository has 4 vCPUs and 16 GB; its cores
 are assumed as fast as this machine's, give or take 30%. `Swatinem/rust-cache` restores
 the dependencies' build (keyed by `Cargo.lock`, the toolchain and the `CARGO_*` and
@@ -245,12 +255,13 @@ games), so the variables are set on the test step only.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
-| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the four variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots` | 180 min | ~50 min: release build ~8–11, test build ~6–10, the suite with the logs ~9, the script ~5–7, the three snapshot comparisons ~0.5, setup ~1 (measured here, see above: 507 + 375 + 488 + 309 + 13 + 10 + 5 s ≈ 28.5 min from an empty `target/` with all four recorders; ci-3's run with two took 37 min, the difference being the builds: release 666 s, and its test build with incremental compilation on, 577 s; its suite took 553 s) |
+| `references` | release build of `mtg-replace-compare`, `mtg-sim`, `mtg-tools`; `cargo test --workspace --no-run`; the suite with the four variables; `rm -rf target/debug` (~7 GB, before the games' logs); `scripts/replace_compare.sh 300`; `combat-diff --snapshots`, `settle-diff --snapshots`, `layers-diff --snapshots` | 180 min | ~50 min: release build ~8–11, test build ~6–10, the suite with the logs ~9–10, the script ~10 (three game sources since nversion-replacement-3), the three snapshot comparisons ~0.5, setup ~1 (measured here, see above: 507 + 375 s of builds from an empty `target/`, then 546 + 587 + 12 + 11 + 4 s at commit `1ec6e0b` ≈ 34 min; at `05bfe35`, before the third game source, 28.5 min; ci-3's run with two recorders took 37 min, the difference being the builds: release 666 s, and its test build with incremental compilation on, 577 s) |
 
-Disk: at most ~10.4 GB under `target/` (measured with all four recorders: the release build
-1.3 GB, the test build 6.8 GB without incremental compilation, the replacement log 1.6 GB,
-the settle records 484 MB, the layers boards 105 MB, the combat records 41 MB; the test
-build is deleted before the games write their 2 GB of logs), within the 14 GB of SSD
+Disk: at most ~10.7 GB under `target/`, at the end of the suite (measured with all four
+recorders: the release build 1.3–1.6 GB, the test build 6.8 GB without incremental
+compilation, the replacement log 1.7 GB, the settle records 484 MB, the layers boards 105
+MB, the combat records 41 MB); the test build is deleted before the script's games write
+their logs (at most 1.3 GB at a time), within the 14 GB of SSD
 storage GitHub lists for the runner. Per month: ~50 minutes a week, ~220.
 
 **First run here (commit `c13d39a`): the job fails.** The combat snapshots agree (22,624
@@ -274,12 +285,11 @@ instructions moved during a batch of zone changes still applies to the batch's o
 events, CR 614.4).
 
 **Second run here (commit `05bfe35`, ci-4, with the settle and layers snapshots): the job
-still fails on the same 8.** The settle loops (46,878) and the final boards (18,546) agree,
-and so do the combat records (22,733); the replacement sources give the same counts as the
-first run (scenarios 82, the tests' log 2,024 with 0 to triage, random-deck games 2) and
-the corpus-deck games the same 8 disagreements to triage (ThreadId 110, 123 twice, 263,
-300, 34 twice, 98), not yet triaged (replace-triage-1 owns them); the job is left as it is
-until then.
+still failed on the same 8,** before nversion-replacement-3's fixes landed; the settle loops
+(46,878), the final boards (18,546) and the combat records (22,733) agreed. **Third run
+(commit `1ec6e0b`, after nversion-replacement-3): the job passes.** Every replacement source
+has 0 disagreements to triage, the settle loops (46,879), final boards (18,546) and combat
+records (22,736) agree, and the 35,748 tests pass (the measurements above).
 
 ## Not in CI
 
