@@ -110,13 +110,24 @@ fn r800_4a_example_genesis_chamber_tokens() {
 fn r800_4a_stack_objects_of_a_player_who_left() {
     cr!("800.4a");
     let mut s = game(3);
-    // P1's spell (P2's card, cast by P1) and P1's ability; P3's ability stays.
+    // P1's spell (P2's card, cast by P1), P1's own spell and P1's ability; P3's ability
+    // stays.
     let mut card = permanent(1, "Borrowed Spell", P2, &[CardType::Sorcery]);
     card.controller = P1;
     card.default_controller = Some(P1); // P1 cast it: no control-changing effect
     card.zone = Zone::Stack;
     s.objects.push(card);
+    let mut own = permanent(2, "Own Spell", P1, &[CardType::Instant]);
+    own.zone = Zone::Stack;
+    s.objects.push(own);
     s.stack = vec![
+        StackItem {
+            kind: StackKind::Spell,
+            source: 2,
+            controller: P1,
+            label: "own spell".into(),
+            ..StackItem::default()
+        },
         StackItem {
             kind: StackKind::Spell,
             source: 1,
@@ -144,6 +155,8 @@ fn r800_4a_stack_objects_of_a_player_who_left() {
     let r = run(&mut s);
     assert_eq!(stack_labels(&s), vec!["p3 ability"]);
     assert_eq!(zone(&s, "Borrowed Spell"), Zone::Exile);
+    // The card P1 owns left the game, and the spell with it.
+    assert!(!exists(&s, "Own Spell"));
     // Priority passes to the next player in turn order (800.4a).
     assert_eq!(r.priority, Some(P2));
 }
@@ -433,4 +446,54 @@ fn r800_4n_cards_in_the_ante_zone_stay() {
         .iter()
         .flatten()
         .any(|p| matches!(&p.event, Event::ZoneChange { object: 1, .. })));
+}
+
+#[test]
+fn r810_9a_state_trigger_reads_the_team_life_total() {
+    cr!("810.9a", "603.8");
+    // "When you have 5 or less life": in Two-Headed Giant, the team's life total.
+    let mut s = two_headed_giant();
+    s.teams[0].life = 4;
+    s.objects.push(trigger(
+        permanent(1, "Watcher", P2, &[CardType::Enchantment]),
+        "low life",
+        TriggerEvent::State {
+            condition: StateCondition::LifeAtMost { life: 5 },
+        },
+    ));
+    s.objects.push(trigger(
+        permanent(2, "Other Watcher", P3, &[CardType::Enchantment]),
+        "their low life",
+        TriggerEvent::State {
+            condition: StateCondition::LifeAtMost { life: 5 },
+        },
+    ));
+    s.players[2].life = 3; // individual totals aren't read
+    run(&mut s);
+    assert_eq!(stack_labels(&s), vec!["low life"]);
+}
+
+#[test]
+fn r102_3_teammates_arent_opponents() {
+    cr!("102.3", "704.5f");
+    // Elesh Norn, Grand Cenobite — "Creatures your opponents control get -2/-2." In a team
+    // game the teammate's creature isn't affected.
+    let mut s = two_headed_giant();
+    s.objects.push(statics(
+        legendary(creature(1, "Elesh Norn, Grand Cenobite", P1, 4, 7)),
+        vec![StaticEffect::ModifyPt {
+            power: -2,
+            toughness: -2,
+            affects: Filter {
+                types: vec![CardType::Creature],
+                controller: Rel::Opponent,
+                ..Filter::default()
+            },
+        }],
+    ));
+    s.objects.push(creature(2, "Teammate's Bear", P2, 2, 2));
+    s.objects.push(creature(3, "Opponent's Bear", P3, 2, 2));
+    run(&mut s);
+    assert_eq!(zone(&s, "Teammate's Bear"), Zone::Battlefield);
+    assert_eq!(zone(&s, "Opponent's Bear"), Zone::Graveyard);
 }

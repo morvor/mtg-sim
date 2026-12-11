@@ -360,6 +360,34 @@ fn lich_leaving_you_lose_before_its_ability_goes_on_the_stack() {
 }
 
 #[test]
+fn lich_put_into_a_graveyard_not_exiled() {
+    cr!("603.6c", "603.10a");
+    ruling!("Lich", "at the time the Lich is put into the graveyard");
+    // With 5 life, Lich put into the graveyard: its last ability triggers all the same.
+    let mut s = game(2);
+    s.players[0].life = 5;
+    s.objects.push(lich(1, P1));
+    let e = left_battlefield(&mut s, "Lich", Zone::Graveyard, false);
+    s.events.push(e);
+    run(&mut s);
+    assert_eq!(stack_labels(&s), vec!["you lose the game"]);
+    // Exiled, it isn't put into a graveyard; Nefarious Lich's "leaves the battlefield" is.
+    let mut s = game(2);
+    s.players[0].life = 5;
+    s.objects.push(lich(1, P1));
+    s.objects.push(trigger(
+        permanent(2, "Nefarious Lich", P1, &[CardType::Enchantment]),
+        "Nefarious Lich",
+        TriggerEvent::LeavesBattlefield { filter: this() },
+    ));
+    let e1 = left_battlefield(&mut s, "Lich", Zone::Exile, false);
+    let e2 = left_battlefield(&mut s, "Nefarious Lich", Zone::Exile, false);
+    s.events = vec![e1, e2];
+    run(&mut s);
+    assert_eq!(stack_labels(&s), vec!["Nefarious Lich"]);
+}
+
+#[test]
 fn nefarious_lich_doesnt_stop_losing_for_zero_life() {
     cr!("704.5a");
     ruling!(
@@ -477,6 +505,31 @@ fn lichs_mirror_cant_help_a_second_time() {
         .iter()
         .any(|p| matches!(p.event, Event::PlayerLost { player: 1, .. })));
     assert_eq!(r.game_over.unwrap().winners, vec![P2]);
+}
+
+#[test]
+fn lichs_mirror_and_a_creature_dying_in_the_same_check() {
+    cr!("704.5a", "704.5g", "603.10a");
+    ruling!(
+        "Lich's Mirror",
+        "If the creature is put into your graveyard, it isn't shuffled into your library"
+    );
+    // The ruling lets the creature's controller choose between your graveyard and your
+    // library; the model always takes the graveyard (README, "Not covered"), and the
+    // creature's dies abilities trigger.
+    let mut s = game(2);
+    s.players[0].life = 0;
+    s.objects.push(lichs_mirror(1, P1));
+    s.objects.push(dying(trigger(
+        creature(2, "Doomed Bear", P1, 2, 2),
+        "dies",
+        TriggerEvent::Dies { filter: this() },
+    )));
+    let r = run(&mut s);
+    assert!(lost(&r).is_empty());
+    assert_eq!(zone(&s, "Lich's Mirror"), Zone::Library);
+    assert_eq!(zone(&s, "Doomed Bear"), Zone::Graveyard);
+    assert_eq!(stack_labels(&s), vec!["dies"]);
 }
 
 #[test]
@@ -1769,6 +1822,110 @@ fn teferis_protection_auras_and_curses() {
     assert_eq!(zone(&s, "Pacifism"), Zone::Graveyard);
     assert_eq!(zone(&s, "Curse of the Pierced Heart"), Zone::Graveyard);
     assert_eq!(zone(&s, "Curse of Shallow Graves"), Zone::Battlefield);
+}
+
+/// Psychic Possession — "Enchant opponent".
+fn psychic_possession(id: ObjId, owner: PlayerId, on: Attachment) -> Object {
+    aura(
+        id,
+        "Psychic Possession",
+        owner,
+        Enchant::Player(Rel::Opponent),
+        on,
+    )
+}
+
+#[test]
+fn psychic_possession_enchant_opponent() {
+    cr!("704.5m", "303.4c", "800.4a");
+    ruling!(
+        "Psychic Possession",
+        "controller ever happens to be the player it's enchanting"
+    );
+    ruling!(
+        "Psychic Possession",
+        "if the enchanted opponent leaves the game, Psychic Possession will be put into its owner's graveyard"
+    );
+    ruling!(
+        "Psychic Possession",
+        "If Psychic Possession's owner leaves the game, Psychic Possession immediately leaves the game"
+    );
+    ruling!("Psychic Possession", "can't be attached to a permanent");
+    // On an opponent: stays. Its controller becomes the enchanted player: graveyard.
+    let mut s = game(3);
+    s.objects
+        .push(psychic_possession(1, P1, Attachment::Player(P2)));
+    let mut taken = psychic_possession(2, P1, Attachment::Player(P2));
+    taken.name = "Taken Possession".into();
+    taken.controller = P2;
+    s.objects.push(taken);
+    s.objects.push(creature(3, "Bear", P2, 2, 2));
+    let mut on_permanent = psychic_possession(4, P1, Attachment::Object(3));
+    on_permanent.name = "Possession On A Bear".into();
+    s.objects.push(on_permanent);
+    let r = run(&mut s);
+    assert_eq!(zone(&s, "Psychic Possession"), Zone::Battlefield);
+    assert_eq!(zone(&s, "Taken Possession"), Zone::Graveyard);
+    assert_eq!(zone(&s, "Possession On A Bear"), Zone::Graveyard);
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5m", "704.5m"]);
+    // The enchanted opponent leaves: graveyard in the next check (a state-based action).
+    let mut s = game(3);
+    s.objects
+        .push(psychic_possession(1, P1, Attachment::Player(P2)));
+    s.players[1].life = 0;
+    let r = run(&mut s);
+    assert_eq!(rules(&checks(&r)[1]), vec!["704.5m"]);
+    assert_eq!(zone(&s, "Psychic Possession"), Zone::Graveyard);
+    // Its owner leaves: it leaves the game at once, not by a state-based action.
+    let mut s = game(3);
+    s.objects
+        .push(psychic_possession(1, P1, Attachment::Player(P2)));
+    s.players[0].life = 0;
+    let r = run(&mut s);
+    assert!(!exists(&s, "Psychic Possession"));
+    assert!(checks(&r)[0]
+        .iter()
+        .any(|p| matches!(&p.event, Event::LeftGameWithOwner { object: 1, .. })));
+    assert_eq!(checks(&r).len(), 1);
+}
+
+#[test]
+fn dying_wish_enchant_creature_you_control() {
+    cr!("704.5m", "303.4c");
+    ruling!(
+        "Dying Wish",
+        "If another player gains control of either Dying Wish or the enchanted creature"
+    );
+    // Dying Wish — "Enchant creature you control".
+    let you_control = Enchant::Permanent(Filter {
+        types: vec![CardType::Creature],
+        controller: Rel::You,
+        ..Filter::default()
+    });
+    // (Aura controller, creature controller) -> stays?
+    for (aura_c, creature_c, stays) in [
+        (P1, P1, true),
+        (P1, P2, false),
+        (P2, P1, false),
+        (P2, P2, true),
+    ] {
+        let mut s = game(2);
+        let mut bear = creature(1, "Bear", P1, 2, 2);
+        bear.controller = creature_c;
+        s.objects.push(bear);
+        let mut wish = aura(
+            2,
+            "Dying Wish",
+            P1,
+            you_control.clone(),
+            Attachment::Object(1),
+        );
+        wish.controller = aura_c;
+        s.objects.push(wish);
+        run(&mut s);
+        let z = zone(&s, "Dying Wish");
+        assert_eq!(z == Zone::Battlefield, stays, "{aura_c} {creature_c}");
+    }
 }
 
 #[test]

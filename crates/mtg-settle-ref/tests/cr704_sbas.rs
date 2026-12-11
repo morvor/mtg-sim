@@ -132,7 +132,16 @@ fn r704_5f_zero_toughness_isnt_regenerated_or_stopped_by_indestructible() {
     c.indestructible = true;
     s.objects.push(c);
     let r = run(&mut s);
+    // Put into the graveyard by the first check: the shield isn't used.
+    assert_eq!(checks(&r).len(), 1);
     assert_eq!(rules(&checks(&r)[0]), vec!["704.5f"]);
+    assert!(matches!(
+        checks(&r)[0][0].event,
+        Event::ZoneChange {
+            to: Zone::Graveyard,
+            ..
+        }
+    ));
     assert_eq!(zone(&s, "Shade"), Zone::Graveyard);
     // Counters count toward toughness (122.1a).
     let mut s = game(2);
@@ -144,7 +153,7 @@ fn r704_5f_zero_toughness_isnt_regenerated_or_stopped_by_indestructible() {
 
 #[test]
 fn r704_5g_lethal_damage_destroys() {
-    cr!("704.5g", "120.6", "702.12b", "701.19a");
+    cr!("704.5g", "120.6", "702.12b", "701.19a", "701.19c");
     let mut s = game(2);
     let mut a = creature(1, "Hurt", P1, 2, 3);
     a.damage = 3;
@@ -157,9 +166,15 @@ fn r704_5g_lethal_damage_destroys() {
     d.damage = 4;
     d.regeneration_shields = 1;
     d.combat.attacking = true;
-    s.objects.extend([a, b, c, d]);
+    // A shield doesn't apply to a permanent that can't be regenerated (701.19c).
+    let mut e = creature(5, "Cursed Regenerator", P1, 2, 3);
+    e.damage = 3;
+    e.regeneration_shields = 1;
+    e.cant_be_regenerated = true;
+    s.objects.extend([a, b, c, d, e]);
     let r = run(&mut s);
     assert_eq!(zone(&s, "Hurt"), Zone::Graveyard);
+    assert_eq!(zone(&s, "Cursed Regenerator"), Zone::Graveyard);
     assert_eq!(zone(&s, "Scratched"), Zone::Battlefield);
     assert_eq!(zone(&s, "Darksteel"), Zone::Battlefield);
     // Regeneration: damage removed, tapped, removed from combat, shield used.
@@ -288,6 +303,18 @@ fn r704_5j_choices_are_made_in_apnap_order() {
     let r = run(&mut s);
     let order: Vec<PlayerId> = r.decisions.iter().map(|d| d.decision.player()).collect();
     assert_eq!(order, vec![P2, P3, P1]);
+}
+
+#[test]
+fn r704_5j_permanents_with_no_name_have_no_name_in_common() {
+    cr!("704.5j", "201.2a");
+    // Two face-down creatures made legendary (say, by In Bolas's Clutches): they have no
+    // name, so they don't have the same name, and the legend rule doesn't apply.
+    let mut s = game(2);
+    s.objects.push(legendary(creature(1, "", P1, 2, 2)));
+    s.objects.push(legendary(creature(2, "", P1, 2, 2)));
+    let r = run(&mut s);
+    assert!(checks(&r).is_empty() && r.decisions.is_empty());
 }
 
 #[test]
@@ -744,6 +771,12 @@ fn r704_5w_non_siege_battle_with_no_defense() {
     });
     run(&mut s);
     assert_eq!(zone(&s, "Plain Battle"), Zone::Graveyard);
+    // One with no protector either: no protector is chosen for it on its way out (reading 3).
+    let mut s = game(2);
+    s.objects.push(battle(1, "Plain Battle", P1, false, 0));
+    let r = run(&mut s);
+    assert!(r.decisions.is_empty());
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5w"]);
 }
 
 #[test]
@@ -829,7 +862,7 @@ fn r704_5z_roles_all_but_the_newest_of_one_controller() {
 #[test]
 fn r704_5aa_start_your_engines_gives_speed_one() {
     cr!("704.5aa", "702.179a");
-    let mut s = game(2);
+    let mut s = game(3);
     let mut car = creature(1, "Racer", P1, 2, 2);
     car.start_your_engines = true;
     s.objects.push(car);
@@ -840,6 +873,8 @@ fn r704_5aa_start_your_engines_gives_speed_one() {
     run(&mut s);
     assert_eq!(player(&s, P1).speed, Some(1));
     assert_eq!(player(&s, P2).speed, Some(3));
+    // A player who controls no such permanent gets no speed.
+    assert_eq!(player(&s, P3).speed, None);
 }
 
 #[test]
