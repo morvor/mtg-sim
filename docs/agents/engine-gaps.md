@@ -2365,7 +2365,11 @@ Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, 
      P2 (out of range) controlled dying, nor The Gitrog Monster for P0's own Forest that P2 controlled. The event's
      information now records that the trigger condition saw the object in its new zone
      (`EventInfo::seen_in_new_zone`, set by the `TriggerCond::ZoneChange` arm), and `range::event_in_range` judges it
-     and a batch's objects there.
+     and a batch's objects there. Completed by the review: each object of a "one or more" batch is judged as its own
+     event was matched (the field lists the objects seen in their new zones), not as the batch's first event was, so
+     Ranar the Ever-Watchful with Lich's Mastery exiling a card from P0's hand and then a permanent P0 controlled and
+     an out-of-range player owned no longer failed to trigger (as first written, the card first made the batch judge
+     the permanent in its owner's exile); `a_batch_judges_each_object_as_its_own_event_was_matched_ranar`.
   2. Found with 1., a plain bug in every game: a "leaves your graveyard" trigger matched a card that left the
      graveyard for the battlefield as the permanent it became, as an enters ability does, where CR 603.10a lists
      "abilities that trigger when a card leaves a graveyard" among those that look back in time. Desecrated Tomb and
@@ -2388,8 +2392,10 @@ Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, 
   `targets_that_must_go_together_are_replaced_without_regard_to_seats`. Completed (every ruling of the cards they
   name, quoted): `range-player-damage-events` (Vengeful Pharaoh's other four), `land-play-replaced-by-its-own-instead-is-played`
   (six lands' and Containment Priest's), `together-choice-completed-by-the-player` (Jötun Grunt's, Night Soil's,
-  Atraxa's, The Capitoline Triad's). `default-numbers` (decided) says the review of register-sweep-6's change is a
-  plain consequence of CR 107.3a with 602.2b and 601.2h.
+  Atraxa's, The Capitoline Triad's); and, by the review, `range-damage-received-events` (Pain for All's first ruling in
+  full), `range-combat-conditions-combined` (Bilbo's Ring's ruling, Luminous Wake's second in full) and
+  `lookback-intervening-if-sees-the-board-before` (Austere Command's second in full). `default-numbers` (decided) says
+  the review of register-sweep-6's change is a plain consequence of CR 107.3a with 602.2b and 601.2h.
 - **Gaps, confirmed listed** (plain bugs, not small; none is a reading):
   1. verified-refresh-final's "Together choices": the search for objects that go together gives up after 10,000
      steps (`target_groups::search`, used by `find_together`, `fit_together` and `any_number_payable`), and a set

@@ -1024,7 +1024,10 @@ Overall, the five full runs and eleven fresh samples (seventeen rows, triggers.r
 the survivors re-runs or the reviews' tests caught; with the engine problems among the
 survivors counted as killed, as the rows above note, a few more). Every survivor left is
 classified equivalent, except the triggers.rs half-2 survivor `1706:25`, which shows the latent
-M4 (Cryoshatter), and the survivors gone with code fixes removed. Files under 90% after:
+M4 (the conservative limits listed in docs/agents/engine-gaps.md, "Handed over by
+register-sweep-5", 1., which no pool card shows; Cryoshatter's case, which `1706:25` first
+showed, was fixed by item triggers-fixes on Dec 4: corrected by the review of register-sweep-7),
+and the survivors gone with code fixes removed. Files under 90% after:
 permissions.rs (81.9%), triggers.rs (88.3%, 86.4%), replacement.rs (88.2%), mana.rs (79.2%),
 actions.rs (86.4%) and casting.rs (87.0%), every remaining survivor of which is equivalent but
 triggers.rs half 2's `1706:25` (as `finish-line-plan.md`'s C5 notes, a file with that many
