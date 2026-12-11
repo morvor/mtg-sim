@@ -268,6 +268,9 @@ pub fn spell_put_on_stack(g: &mut Game, spell: ObjectId, p: PlayerId) {
                 continue;
             }
             if g.matches(spell, affected, &ctx) {
+                // The layers skip these statics (`is_cast_grant`), so this is where they're
+                // exercised (structure log).
+                crate::structure::record(a, &o.chars.name, "static");
                 apply.push((Some(id), o.controller, mods.clone(), true));
             }
         }
@@ -327,6 +330,7 @@ pub fn grant_after_payment(g: &mut Game, spell: ObjectId) {
                 continue;
             }
             if g.matches(spell, affected, &ctx) {
+                crate::structure::record(a, &o.chars.name, "static");
                 apply.push((id, o.controller, mods.clone()));
             }
         }
