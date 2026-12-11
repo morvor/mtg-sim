@@ -1040,7 +1040,7 @@ fn sidequest_catch_a_fish_transforms_if_it_put_a_card_into_your_hand() {
 
 #[test]
 fn vault_101_attaches_an_equipment_put_onto_the_battlefield_this_way() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     compiles("Vault 101: Birthday Party");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "Vault 101: Birthday Party");
@@ -2237,7 +2237,7 @@ fn bringer_of_the_last_gift_returns_only_cards_that_were_already_there() {
 
 #[test]
 fn heart_shaped_herb_returns_the_sacrificed_creature_card() {
-    cr!("701.21a", "725.1");
+    cr!("701.21a", "726.1");
     compiles("Heart-Shaped Herb");
     let mut t = TestGame::new(2);
     let herb = t.battlefield(P0, "Heart-Shaped Herb");

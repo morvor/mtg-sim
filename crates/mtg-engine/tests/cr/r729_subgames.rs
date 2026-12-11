@@ -1,4 +1,4 @@
-//! CR 729: subgames (and restarting a subgame, CR 727.6).
+//! CR 730: subgames (and restarting a subgame, CR 728.6).
 
 use crate::r107_planechase::{add_planar_deck, planechase_game};
 use mtg_engine::decision::Decision;
@@ -60,7 +60,7 @@ fn end_subgame(t: &mut TestGame, s: TestGame, outside: Vec<(ObjectId, ObjectId)>
 
 #[test]
 fn shahrazad_plays_a_subgame_and_the_main_game_resumes() {
-    cr!("729.1", "729.1a", "729.3", "729.5");
+    cr!("730.1", "730.1a", "730.3", "730.5");
     ruling!(
         "Shahrazad",
         "At the start of the sub-game both players draw their initial hand (usually 7 cards). If one player has fewer cards than required, that player loses."
@@ -102,7 +102,7 @@ fn shahrazad_plays_a_subgame_and_the_main_game_resumes() {
 
 #[test]
 fn nothing_of_the_main_game_has_meaning_in_the_subgame() {
-    cr!("729.1b", "729.4b");
+    cr!("730.1b", "730.4b");
     ruling!(
         "Shahrazad",
         "Events in a Shahrazad sub-game do not normally trigger abilities in the main game. And continuous effects in the main game do not carry over into the sub-game."
@@ -159,7 +159,7 @@ fn nothing_of_the_main_game_has_meaning_in_the_subgame() {
 
 #[test]
 fn a_subgame_has_its_own_zones_made_from_the_main_game_libraries() {
-    cr!("729.2", "729.4");
+    cr!("730.2", "730.4");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -249,7 +249,7 @@ fn seeded(players: usize, seed: u64) -> TestGame {
 
 #[test]
 fn a_randomly_selected_player_chooses_who_goes_first_in_the_subgame() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     interp!("subgame-random-player-chooses-first");
     let mut choosers = std::collections::BTreeSet::new();
     for seed in 0..12u64 {
@@ -285,7 +285,7 @@ fn a_randomly_selected_player_chooses_who_goes_first_in_the_subgame() {
 
 #[test]
 fn an_invalid_or_default_answer_lets_the_subgame_chooser_go_first() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     interp!("subgame-random-player-chooses-first");
     let invalid = [
         Answer::Default,
@@ -313,7 +313,7 @@ fn an_invalid_or_default_answer_lets_the_subgame_chooser_go_first() {
 
 #[test]
 fn only_players_in_the_subgame_choose_or_are_offered_the_first_turn() {
-    cr!("729.2", "729.4", "103.1");
+    cr!("730.2", "730.4", "103.1");
     interp!("subgame-random-player-chooses-first");
     for seed in 0..8u64 {
         let mut t = seeded(3, seed);
@@ -337,7 +337,7 @@ fn only_players_in_the_subgame_choose_or_are_offered_the_first_turn() {
 
 #[test]
 fn the_subgame_chooser_is_offered_every_player_in_turn_order_from_them() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     interp!("subgame-random-player-chooses-first");
     let mut choosers = std::collections::BTreeSet::new();
     for seed in 0..12u64 {
@@ -364,7 +364,7 @@ fn the_subgame_chooser_is_offered_every_player_in_turn_order_from_them() {
 
 #[test]
 fn with_shared_team_turns_the_subgame_chooser_chooses_the_starting_team() {
-    cr!("729.2", "103.1", "103.1a");
+    cr!("730.2", "103.1", "103.1a");
     interp!("subgame-random-player-chooses-first");
     let mut choosers = std::collections::BTreeSet::new();
     for seed in 0..12u64 {
@@ -409,7 +409,7 @@ fn with_shared_team_turns_the_subgame_chooser_chooses_the_starting_team() {
 
 #[test]
 fn an_archenemy_subgame_starts_with_the_player_the_chooser_chose() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     interp!("subgame-random-player-chooses-first");
     interp!("subgame-variants-dont-decide-who-goes-first");
     let mut choosers = std::collections::BTreeSet::new();
@@ -441,7 +441,7 @@ fn an_archenemy_subgame_starts_with_the_player_the_chooser_chose() {
 
 #[test]
 fn a_team_vs_team_subgame_starts_with_the_player_the_chooser_chose() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     interp!("subgame-random-player-chooses-first");
     interp!("subgame-variants-dont-decide-who-goes-first");
     for seed in 0..8u64 {
@@ -468,7 +468,7 @@ fn a_team_vs_team_subgame_starts_with_the_player_the_chooser_chose() {
 
 #[test]
 fn shahrazads_subgame_starts_with_the_chosen_player() {
-    cr!("729.2", "103.1");
+    cr!("730.2", "103.1");
     ruling!(
         "Shahrazad",
         "You randomly chose which player chooses to go first or draw first."
@@ -505,7 +505,7 @@ fn shahrazads_subgame_starts_with_the_chosen_player() {
 
 #[test]
 fn cards_brought_in_from_the_main_game_trigger_main_game_abilities_later() {
-    cr!("729.4", "729.4a");
+    cr!("730.4", "730.4a");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -543,7 +543,7 @@ fn cards_brought_in_from_the_main_game_trigger_main_game_abilities_later() {
 
 #[test]
 fn every_traditional_card_in_the_subgame_goes_to_the_main_game_library() {
-    cr!("729.5");
+    cr!("730.5");
     ruling!("Shahrazad", "This includes cards in the subgame’s Exile zone.");
     let mut t = TestGame::with_config(
         2,
@@ -572,7 +572,7 @@ fn every_traditional_card_in_the_subgame_goes_to_the_main_game_library() {
 
 #[test]
 fn supplementary_decks_move_into_the_subgame_and_back() {
-    cr!("729.2a", "729.5a");
+    cr!("730.2a", "730.5a");
     let mut t = planechase_game(2, false);
     add_planar_deck(&mut t, P0, &["Goldmeadow", "The Fourth Sphere", "Panopticon"]);
     add_planar_deck(&mut t, P1, &["Tazeem", "Akoum"]);
@@ -596,7 +596,7 @@ fn supplementary_decks_move_into_the_subgame_and_back() {
 
 #[test]
 fn a_vanguard_moves_into_the_subgame_and_back() {
-    cr!("729.2b", "729.5b");
+    cr!("730.2b", "730.5b");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -620,7 +620,7 @@ fn a_vanguard_moves_into_the_subgame_and_back() {
 
 #[test]
 fn a_commander_in_the_command_zone_moves_into_the_subgame_and_back() {
-    cr!("729.2c", "729.5c");
+    cr!("730.2c", "730.5c");
     ruling!(
         "Tug of War",
         "If a commander was in the command zone of the subgame, it automatically moves to the command zone of the main game."
@@ -658,7 +658,7 @@ fn a_commander_in_the_command_zone_moves_into_the_subgame_and_back() {
 /// went into the subgame's library and came back an ordinary card).
 #[test]
 fn a_two_faced_commander_moves_into_the_subgame_and_back_still_a_commander() {
-    cr!("729.2c", "729.5c");
+    cr!("730.2c", "730.5c");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -683,7 +683,7 @@ fn a_two_faced_commander_moves_into_the_subgame_and_back_still_a_commander() {
 
 #[test]
 fn a_subgame_within_a_subgame() {
-    cr!("729.6");
+    cr!("730.6");
     ruling!(
         "Enter the Dungeon",
         "If Enter the Dungeon is cast during a subgame, a sub-subgame begins"
@@ -712,7 +712,7 @@ fn a_subgame_within_a_subgame() {
 
 #[test]
 fn restarting_a_subgame_doesnt_affect_the_main_game() {
-    cr!("727.6");
+    cr!("728.6");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -743,7 +743,7 @@ fn restarting_a_subgame_doesnt_affect_the_main_game() {
 
 #[test]
 fn a_restarted_subgame_still_returns_the_right_cards_to_the_main_game() {
-    cr!("727.6", "729.4a", "729.5");
+    cr!("728.6", "730.4a", "730.5");
     let mut t = TestGame::with_config(
         2,
         GameConfig {

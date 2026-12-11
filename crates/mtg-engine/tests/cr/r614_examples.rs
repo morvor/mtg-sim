@@ -185,7 +185,7 @@ fn sutured_ghoul_cant_exile_a_card_entering_the_battlefield_with_it() {
 #[test]
 fn thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once() {
     cr!("614.13", "702.82a", "616.1");
-    cr_example!("614.13b", "Thunder-Thrash Elder");
+    cr_example!("614.13a", "Thunder-Thrash Elder");
     supported("Jund");
     supported("Thunder-Thrash Elder");
     // (which devour applies first: 0 = devour 3, 1 = devour 5; sacrifice the bear for
@@ -229,7 +229,7 @@ fn thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once() {
 #[test]
 fn ashioks_replacement_ignores_a_breeding_pool_entering_from_the_library() {
     cr!("614.13", "119.4", "614.1a");
-    cr_example!("614.13c", "Ashiok, Wicked Manipulator");
+    cr_example!("614.13b", "Ashiok, Wicked Manipulator");
     supported("Ashiok, Wicked Manipulator");
     supported("Breeding Pool");
     let mut t = TestGame::new(2);

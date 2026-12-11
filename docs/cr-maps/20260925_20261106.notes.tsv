@@ -1,0 +1,79 @@
+# Hand classification of the CR 2026-09-25 -> 2026-11-06 changes: rule<TAB>class<TAB>note (scripts/cr_renumber.py changes --notes)
+109.4b	wording	reference corrected: delayed triggers' controller is 603.7d–g (603.7g existed already)
+109.5	wording	reference corrected: 603.7d–f -> 603.7d–g
+113.7	wording	reference corrected: 603.7d–f -> 603.7d–g
+113.8	wording	reference corrected: 603.7d–f -> 603.7d–g
+405.4	wording	reference corrected: 603.7d–f -> 603.7d–g
+603.3a	wording	reference corrected: 603.7d–f -> 603.7d–g
+122.1g	wording	now restates the split SBA that 704.5v/704.5w already had (Siege: unless the source of a trigger on the stack; non-Siege: always)
+201.4f	behavior	TODO
+202.3b	wording	adds a reference to 712
+202.3c	wording	adds a reference to 713
+205.3g	behavior	TODO new artifact type Communicator
+205.3j	behavior	TODO new planeswalker types Arzakon, Dyfed, Feroz, Greensleeves, Sifa, Thomil, Worzel
+205.3m	behavior	TODO new creature types
+207.2c	behavior	TODO new ability words battlefront, federation, rulebreaker, seek out, strange new worlds
+208.3	behavior	TODO a noncreature object outside the battlefield has no P/T when its printed P/T is part of an ability (station cards; 722.2c said so already)
+508.4e	behavior	TODO new: several effects putting a creature onto the battlefield attacking each keep their specification of what it attacks
+608.2g	behavior	TODO new sentence: a player casting several spells during resolution casts them in the order of their choice
+614.13a	behavior	TODO now also excludes objects leaving any zone at the same time; absorbs 614.13b (the same object can't be chosen twice) and its Jund example
+614.13b	wording	old 614.13b merged into 614.13a; old 614.13c is now 614.13b (same text)
+700.17	behavior	TODO new term "faces a dilemma" (choosing one or more modes); Seven of Nine (not legal in any format yet: DEFERRED)
+701.27c	wording	new 701.27c = old 712.18 (transforming doesn't make a new object); old 701.27c is now 701.27d
+701.27d	wording	new 701.27d = old 701.27c with old 712.9's examples; old 701.27d is now 701.27e
+701.27e	wording	new 701.27e = old 701.27d (a comma added) = old 712.10's transform half; old 701.27e is now 701.27f
+701.27i	wording	= old 712.20 ("As ... transforms" abilities), moved from 712
+701.27j	wording	= old 712.13a, moved from 712 ("on the stack" dropped; "an exception to 712.10" added)
+701.28a	wording	references updated
+701.28c	wording	new: converting doesn't make a new object (old 712.18 said it for transform and convert); old 701.28c is now 701.28d
+701.28h	behavior	TODO new: the convert counterpart of 701.27j (a double-faced spell entering converted with an instant or sorcery back face goes to the graveyard)
+701.42a	wording	reference 712 "Double-Faced Cards" -> 713 "Meld Cards"
+701.72	behavior	TODO new keyword action assimilate
+701.72a	behavior	TODO assimilate a permanent
+701.72b	behavior	TODO assimilate a card in another zone
+701.72c	behavior	TODO "assimilated with" linked abilities
+702.196	behavior	TODO new keyword beam me up
+702.196a	behavior	TODO beam me up
+702.196b	behavior	TODO beam me up: a creature that can't be beamed up can't pay the cost
+707.2	behavior	TODO "when copying a spell" (was "an object on the stack": abilities' choices are 707.10's); defense added to the copiable values
+707.8	wording	meld cards named separately (713)
+712.1	behavior	TODO meld cards are no longer double-faced cards (713.1)
+712.2	wording	adds references to 701.27, 701.28
+712.2b	wording	typo fix ("back-face symbols")
+712.4	wording	new 712.4 = old 712.6 (looking at both faces); old 712.4 (meld) is now 713.1
+712.4c	wording	old 712.4c is now 713.1c ("Unlike other double-faced cards" dropped)
+712.6	wording	new 712.6 = old 712.8's double-faced half; old 712.6 is now 712.4
+712.6b	wording	= old 712.8c, a reference to 202.3b added
+712.7	wording	new 712.7 = old 712.9 without "that are not meld cards" (713.1c) and its examples (701.27d); old 712.7 is now 712.5
+712.8	wording	new 712.8 = old 712.11; old 712.8 is split into 712.6 and 713.5
+712.8b	wording	new 712.8b = old 712.11b; old 712.8b (a meld card on the stack) is now 713.5a
+712.8c	wording	new 712.8c = old 712.11c; old 712.8c is now 712.6b
+712.9	wording	new 712.9 = old 712.12; old 712.9 is now 712.7 (and 701.27d)
+712.10	wording	new 712.10 = old 712.13 (a reference to 701.27j added); old 712.10 is now 701.27e / 701.28e
+712.11b	behavior	TODO new 712.11b (was old 712.14b): any double-faced card (not only modal) put onto the battlefield with an instant or sorcery face up stays in its zone, and goes to the graveyard if that zone is the stack
+712.13	wording	new 712.13 = old 712.16 without meld (713.7); old 712.13 is now 712.10
+712.13a	wording	old 712.13a is now 701.27j / 701.28h
+712.14b	wording	old 712.14b is now 712.11b (see there)
+712.15	wording	new 712.15 = old 712.18 without its example (701.27c); old 712.15 is now 712.12
+712.16	wording	new 712.16 = old 712.19 without meld (713.9); old 712.16 is now 712.13
+712.18	wording	old 712.18 is now 712.15 / 701.27c / 701.28c
+712.19	wording	old 712.19 is now 712.16 / 713.9
+712.20	wording	old 712.20 is now 701.27i
+712.21b	wording	old 712.21b is now 713.8b (the Duplicant example's self-references updated)
+713	wording	new section 713 Meld Cards (old 712.4–712.5, 712.8b/g, 712.14c, 712.21); old 713 Substitute Cards is now 714
+713.1	wording	new 713.1 = old 712.4 plus "not considered double-faced cards" (see 712.1); old 713.1 is now 714.1
+713.1c	wording	= old 712.4c
+713.2a	wording	new 713.2a = old 712.5a; old 713.2a is now 714.2a (substitute card history: "from 2011–2018")
+713.2c	wording	new 713.2c = old 712.5c; old 713.2c is now 714.2c (substitute card presentation)
+713.3	wording	new: players may look at both sides of a meld card (old 712.6 said it of double-faced cards, meld included)
+713.4	wording	new: meld cards in hidden zones are indistinguishable (old 712.7, meld included); old 713.4 is now 714.4
+713.5	wording	= old 712.8's meld half; old 713.5 is now 714.5
+713.5a	wording	new: a meld card outside the battlefield has its front face's characteristics (old 712.8a/712.8b, meld included)
+713.5b	wording	new: a meld card on the battlefield front face up has its front face's characteristics (old 712.8d, meld included)
+713.7	wording	new: meld cards on the battlefield can't be turned face down; face-down meld cards (old 712.15–712.17, meld included)
+713.8b	wording	= old 712.21b
+713.9	wording	new: naming the combined back face of a meld pair (old 712.19)
+714.2a	wording	= old 713.2a (substitute card history)
+714.2c	wording	= old 713.2c (substitute card presentation)
+714.4	wording	= old 713.4
+903.5e	behavior	TODO new: deck-construction abilities that apply only when the card is the commander (rulebreaker); old 903.5e is now 903.5f

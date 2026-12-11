@@ -50,7 +50,7 @@ fn a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all() {
 /// is illegal instead of going ahead with it.
 #[test]
 fn x_defined_by_an_opponents_graveyard_cant_be_another_value_even_one_you_can_pay_for() {
-    cr!("107.3c", "601.2b", "601.2f", "601.2h", "733.1");
+    cr!("107.3c", "601.2b", "601.2f", "601.2h", "734.1");
     ruling!(
         "Spoils of War",
         "You can’t choose a higher or lower value for X."

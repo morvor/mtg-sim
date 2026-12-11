@@ -425,7 +425,7 @@ fn zimone_and_dina_check_the_land_count_after_the_first_pass_and_repeat_at_most_
 
 #[test]
 fn gaining_control_of_a_creature_doesnt_give_control_of_its_auras() {
-    cr!("301.5", "303.4", "714.2"); // CR 303.4: an Aura's controller is separate.
+    cr!("301.5", "303.4", "715.2"); // CR 303.4: an Aura's controller is separate.
     ruling!(
         "The Trickster-God's Heist",
         "Gaining control of a creature doesn't cause a player to gain control of any Auras or Equipment attached to it."
@@ -571,7 +571,7 @@ fn a_food_is_any_food_artifact_and_pays_one_cost() {
 
 #[test]
 fn chainers_torment_doubled_makes_two_tokens_that_each_deal_x_damage() {
-    cr!("714.2b", "614.1c", "608.2c");
+    cr!("715.2b", "614.1c", "608.2c");
     ruling!(
         "Chainer's Torment",
         "If an effect such as that of Anointed Procession causes the final chapter ability of Chainer's Torment to create two Nightmare Horror tokens, each will deal X damage to you."

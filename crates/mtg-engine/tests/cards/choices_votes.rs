@@ -185,7 +185,7 @@ fn vault(votes: [Option<bool>; 2]) -> (bool, usize) {
 
 #[test]
 fn vault_11_secret_votes_for_up_to_one_creature() {
-    cr!("701.38a", "714.2b");
+    cr!("701.38a", "715.2b");
     compiles("Vault 11: Voter's Dilemma");
     assert_eq!(
         vault([None, None]),

@@ -1,4 +1,4 @@
-//! CR 733.2, 117.3d: a player whose action was illegal retains priority, but an agent that
+//! CR 734.2, 117.3d: a player whose action was illegal retains priority, but an agent that
 //! keeps proposing illegal actions is treated as passing, so the game can't stall on it.
 
 use mtg_engine::decision::Answer;
@@ -8,7 +8,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_player_who_keeps_attempting_illegal_actions_passes_priority() {
-    cr!("733.2", "117.3d");
+    cr!("734.2", "117.3d");
     interp!("default-priority-pass");
     let mut t = TestGame::new(2);
     let giant = t.hand(P0, "Hill Giant");

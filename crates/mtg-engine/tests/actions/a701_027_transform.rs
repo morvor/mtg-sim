@@ -83,7 +83,7 @@ fn transforming_isnt_turning_face_up() {
 
 #[test]
 fn a_permanent_that_isnt_a_double_faced_card_doesnt_transform() {
-    cr!("701.27c", "712.4c", "712.9", "712.15a");
+    cr!("701.27d", "713.1c", "712.7", "712.12a");
     supported("Clone");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P1, "Kessig Prowler");
@@ -104,11 +104,11 @@ fn a_permanent_that_isnt_a_double_faced_card_doesnt_transform() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     transform(&mut t, bears);
     assert_eq!(t.obj(bears).chars.name, "Grizzly Bears");
-    // ... a meld card (CR 712.4c), ...
+    // ... a meld card (CR 713.1c), ...
     let bruna = t.battlefield(P0, "Bruna, the Fading Light");
     transform(&mut t, bruna);
     assert_eq!(t.obj(bruna).face, FaceState::Front);
-    // ... or a face-down double-faced permanent (CR 712.15, 712.15a): a Kessig Prowler that
+    // ... or a face-down double-faced permanent (CR 712.12, 712.12a): a Kessig Prowler that
     // entered the battlefield face down.
     let card = t
         .g
@@ -146,7 +146,7 @@ fn a_permanent_that_isnt_a_double_faced_card_doesnt_transform() {
 
 #[test]
 fn a_modal_double_faced_permanent_can_transform() {
-    cr!("701.27a", "712.9");
+    cr!("701.27a", "712.7");
     supported("Monica Rambeau // Photon, Living Light");
     let mut t = TestGame::new(2);
     // "{2}{R}{W}{W}: Transform Monica Rambeau. Activate only as a sorcery."
@@ -172,7 +172,7 @@ fn a_modal_double_faced_permanent_can_transform() {
 
 #[test]
 fn a_permanent_doesnt_transform_into_an_instant_or_sorcery_face() {
-    cr!("701.27d");
+    cr!("701.27e");
     let mut t = TestGame::new(2);
     // Invasion of Alara's back face is Awaken the Maelstrom, a sorcery.
     let siege = t.battlefield(P0, "Invasion of Alara");
@@ -199,7 +199,7 @@ fn a_permanent_doesnt_transform_into_an_instant_or_sorcery_face() {
 
 #[test]
 fn transforms_into_triggers_on_the_quality_after_transforming() {
-    cr!("701.27e");
+    cr!("701.27f");
     ruling!("Cult of the Waxing Moon", "Westvale Abbey and Thraben Gargoyle will both cause");
     ruling!(
         "Cult of the Waxing Moon",
@@ -245,7 +245,7 @@ fn transforms_into_triggers_on_the_quality_after_transforming() {
 #[test]
 fn an_ability_of_a_permanent_doesnt_transform_it_if_it_transformed_since_it_was_put_on_the_stack(
 ) {
-    cr!("701.27f");
+    cr!("701.27g");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, "Kessig Prowler");
     t.lands(P0, "Forest", 10);
@@ -265,7 +265,7 @@ fn an_ability_of_a_permanent_doesnt_transform_it_if_it_transformed_since_it_was_
 
 #[test]
 fn a_delayed_ability_doesnt_transform_it_if_it_transformed_since_it_was_created() {
-    cr!("701.27f");
+    cr!("701.27g");
     ruling!(
         "Archangel Avacyn",
         "won't cause it to transform back into Archangel Avacyn if it has already transformed"
@@ -294,7 +294,7 @@ fn a_delayed_ability_doesnt_transform_it_if_it_transformed_since_it_was_created(
 
 #[test]
 fn a_delayed_ability_counts_transformations_since_it_was_created_not_since_it_triggered() {
-    cr!("701.27f");
+    cr!("701.27g");
     supported("Archangel Avacyn");
     let mut t = TestGame::new(2);
     let avacyn = t.battlefield(P0, "Archangel Avacyn");
@@ -321,7 +321,7 @@ fn a_delayed_ability_counts_transformations_since_it_was_created_not_since_it_tr
 
 #[test]
 fn a_transformed_permanent_is_a_double_faced_permanent_with_its_back_face_up() {
-    cr!("701.27g", "712.3");
+    cr!("701.27h", "712.3");
     // (Mutagen Connoisseur's 2023-04-14 ruling "Notably, modal double-faced permanents and
     // melded permanents are never transformed permanents" isn't cited: its modal
     // double-faced half predates the Marvel's Spider-Man CR update effective 2025-09-19,
@@ -365,7 +365,7 @@ fn a_transformed_permanent_is_a_double_faced_permanent_with_its_back_face_up() {
 
 #[test]
 fn a_dies_ability_granted_while_you_control_a_transformed_permanent_looks_back() {
-    cr!("701.27g", "603.10a");
+    cr!("701.27h", "603.10a");
     ruling!(
         "Oculus Whelp",
         "If Oculus Whelp dies at the same time as your transformed permanents"

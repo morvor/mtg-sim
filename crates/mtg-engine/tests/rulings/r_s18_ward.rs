@@ -76,7 +76,7 @@ fn aberration(t: &mut TestGame, p: PlayerId) -> ObjectId {
 
 #[test]
 fn an_exiled_double_faced_card_returns_front_face_up() {
-    cr!("712.14", "610.3", "400.7");
+    cr!("712.11", "610.3", "400.7");
     ruling!(
         "Dusk Rose Reliquary",
         "If a double-faced card is exiled this way, it will return with its front face up, no matter which face was up when it left the battlefield."

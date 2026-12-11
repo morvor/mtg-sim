@@ -276,7 +276,7 @@ fn the_neutrinos_return_attacking() {
 
 #[test]
 fn roll_roll_roll_roll_flickers_until_the_end_step() {
-    cr!("400.7", "111.8", "714.2b");
+    cr!("400.7", "111.8", "715.2b");
     ruling!(
         "Roll-Roll-Roll-Roll",
         "After each permanent returns to the battlefield, it will be a new object with no connection to the permanent that was exiled."

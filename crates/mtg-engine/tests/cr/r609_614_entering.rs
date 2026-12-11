@@ -311,9 +311,9 @@ fn objects_entering_at_the_same_time_cant_be_chosen() {
 
 #[test]
 fn the_same_object_cant_be_chosen_twice() {
-    // CR 614.13b: when applying two effects that each have a player sacrifice creatures as
+    // CR 614.13a: when applying two effects that each have a player sacrifice creatures as
     // a permanent enters (devour-like), the same creature can't be chosen for both.
-    cr!("614.13b");
+    cr!("614.13a");
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Runeclaw Bear");
     let devour = |n: i32| {
@@ -354,10 +354,10 @@ fn the_same_object_cant_be_chosen_twice() {
 
 #[test]
 fn cards_entering_from_a_library_arent_milled_by_their_own_entry() {
-    // CR 614.13c: while applying an effect that modifies how a permanent enters, another
+    // CR 614.13b: while applying an effect that modifies how a permanent enters, another
     // effect mills cards; cards entering the battlefield from that library at the same
     // time aren't milled.
-    cr!("614.13c");
+    cr!("614.13b");
     let mut t = TestGame::new(2);
     let miller = creature_with(
         "Mill Beast",

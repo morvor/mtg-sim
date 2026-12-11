@@ -190,7 +190,7 @@ fn entry(s: &str, ctx: &CompileContext) -> Option<Effect> {
     if s == "tapped" {
         return Some(Effect::EnterTapped);
     }
-    // CR 722.3a: "enters prepared".
+    // CR 723.3a: "enters prepared".
     if s == "prepared" {
         return Some(Effect::EnterPrepared);
     }
@@ -1571,7 +1571,7 @@ fn chosen_color_mana(l: &str, _b: &mut Builder) -> Option<Effect> {
 }
 
 /// "~ becomes prepared", "target creature becomes unprepared", "each creature you
-/// control becomes prepared" (CR 722.3a–b).
+/// control becomes prepared" (CR 723.3a–b).
 fn prepared_effect(l: &str, b: &mut Builder) -> Option<Effect> {
     let (subj, prepared) = if let Some(x) = l
         .strip_suffix(" becomes prepared")

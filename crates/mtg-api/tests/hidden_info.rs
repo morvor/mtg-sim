@@ -163,7 +163,7 @@ fn requests_and_events_dont_leak_hidden_cards() {
 
 #[test]
 fn a_controlled_players_view_is_shared_with_its_controller() {
-    cr!("723.4");
+    cr!("724.4");
     let (mut t, _, _) = secrets();
     // P0 controls P1's turn (Mindslaver).
     let ts = t.g.new_timestamp();

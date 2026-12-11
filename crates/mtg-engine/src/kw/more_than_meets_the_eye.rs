@@ -5,9 +5,9 @@
 //! cost, but additional costs, cost increases and reductions apply to it.
 //!
 //! A spell cast converted is put onto the stack with its back face up and has only that
-//! face's characteristics (CR 712.8c, 712.11a); its mana value is still that of its front
+//! face's characteristics (CR 712.6b, 712.8a); its mana value is still that of its front
 //! face (CR 202.3b). A copy of it has the back face's characteristics too (CR 707.2). A
-//! resolving permanent spell enters with the same face up (CR 712.13).
+//! resolving permanent spell enters with the same face up (CR 712.10).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::casting::CastOption;
@@ -29,7 +29,7 @@ impl KeywordRules for MoreThanMeetsTheEye {
 
     fn cast_options(&self, g: &Game, p: PlayerId, card: ObjectId, kw: &Keyword) -> Vec<CastOption> {
         let o = g.obj(card);
-        // Only a double-faced card can be cast converted (CR 712.11a).
+        // Only a double-faced card can be cast converted (CR 712.8a).
         if !o.card.as_ref().is_some_and(|d| d.back().is_some()) {
             return vec![];
         }

@@ -83,7 +83,7 @@ fn coerced_confession_draws_nothing_for_cards_exiled_instead() {
 
 #[test]
 fn king_narfis_betrayal_exiles_a_card_from_each_graveyard() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     // "I — Each player mills four cards. Then you may exile a creature or planeswalker card
     // from each graveyard."
     let mut t = TestGame::new(2);
@@ -271,7 +271,7 @@ fn treasure_keeper_puts_the_card_not_cast_on_the_bottom_too() {
 
 #[test]
 fn king_narfis_betrayal_exiles_from_the_graveyards_that_have_such_a_card() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     // "Exile a creature or planeswalker card from each graveyard": a graveyard with no
     // such card gives none, the others still give one each.
     let mut t = TestGame::new(3);

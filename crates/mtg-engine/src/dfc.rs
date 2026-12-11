@@ -7,7 +7,7 @@ use crate::object::*;
 use crate::types::*;
 
 /// Transforms a double-faced permanent (CR 701.27a). Returns true if it transformed.
-/// It stays the same object, so effects that applied to it keep applying (CR 712.18).
+/// It stays the same object, so effects that applied to it keep applying (CR 712.15).
 pub fn transform(g: &mut Game, id: ObjectId) -> bool {
     transform_by(g, id, false)
 }
@@ -19,11 +19,11 @@ pub fn transform_by_day_night(g: &mut Game, id: ObjectId) -> bool {
 }
 
 fn transform_by(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
-    // CR 730.2i: a merged permanent's double-faced components transform.
+    // CR 731.2i: a merged permanent's double-faced components transform.
     if crate::merge::is_merged(g, id) {
         return crate::merge::transform_merged(g, id);
     }
-    // CR 701.27c, 701.27d, 712.4c, 712.15a: otherwise nothing happens.
+    // CR 701.27d, 701.27e, 713.1c, 712.12a: otherwise nothing happens.
     if !crate::transform_rules::can_transform_by(g, id, day_night) {
         return false;
     }
@@ -49,7 +49,7 @@ fn transform_by(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
     true
 }
 
-/// CR 712.20: an "As [this permanent] transforms into [this face] ..." ability of the face
+/// CR 701.27i: an "As [this permanent] transforms into [this face] ..." ability of the face
 /// it transformed into is applied while it's transforming, not afterward: before anything
 /// can see it transformed.
 fn as_transforms(g: &mut Game, id: ObjectId) {

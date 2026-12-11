@@ -32,7 +32,7 @@ const VETERAN: &str = "Lunarch Veteran // Luminous Phantom";
 
 #[test]
 fn a_nonmodal_double_faced_cards_mana_value_is_its_front_faces() {
-    cr!("202.3b", "712.8e");
+    cr!("202.3b", "712.6d");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "The mana value of a nonmodal double-faced card is the mana value of its front face, no matter which face is up."
@@ -72,7 +72,7 @@ fn a_nonmodal_double_faced_cards_mana_value_is_its_front_faces() {
 
 #[test]
 fn a_back_faces_color_indicator_defines_its_color() {
-    cr!("202.2e", "204.1", "105.2", "712.8e");
+    cr!("202.2e", "204.1", "105.2", "712.6d");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "The back face of a nonmodal double-faced card usually has a color indicator that defines its color."
@@ -99,7 +99,7 @@ fn a_back_faces_color_indicator_defines_its_color() {
 
 #[test]
 fn a_token_copy_of_a_double_faced_permanent_or_card_is_a_double_faced_token() {
-    cr!("707.8", "707.8a", "712.9");
+    cr!("707.8", "707.8a", "712.7");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "A token that is created as a copy of a double-faced permanent or a double-faced card in another zone is a double-faced token."
@@ -139,7 +139,7 @@ fn a_token_copy_of_a_double_faced_permanent_or_card_is_a_double_faced_token() {
 
 #[test]
 fn a_double_faced_card_enters_front_face_up_unless_it_enters_or_is_cast_transformed() {
-    cr!("712.13", "712.14", "712.14a", "712.11a");
+    cr!("712.10", "712.11", "712.11a", "712.8a");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "A nonmodal double-faced card enters with its front face up by default, unless a spell or ability instructs you to put it onto the battlefield transformed or allows you to cast it transformed"
@@ -203,7 +203,7 @@ fn a_double_faced_card_enters_front_face_up_unless_it_enters_or_is_cast_transfor
 
 #[test]
 fn off_the_battlefield_only_the_front_face_counts_and_on_it_only_the_face_thats_up() {
-    cr!("712.8a", "712.8c", "712.8d", "712.8e", "712.11");
+    cr!("712.6a", "712.6b", "712.6c", "712.6d", "712.8");
     ruling!(
         "Ashling, Rekindled // Ashling, Rimebound",
         "Each nonmodal double-faced card in this release is cast face up. In every zone other than the battlefield, consider only the characteristics of its front face."
@@ -254,7 +254,7 @@ fn off_the_battlefield_only_the_front_face_counts_and_on_it_only_the_face_thats_
 
 #[test]
 fn each_face_has_its_own_characteristics_and_only_the_face_up_counts() {
-    cr!("712.8", "712.8d", "712.8e", "712.18");
+    cr!("712.6", "712.6c", "712.6d", "712.15");
     ruling!(
         "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
         "Each face of a nonmodal double-faced card has its own set of characteristics: name, types, subtypes, abilities, and so on. While a nonmodal double-faced permanent is on the battlefield"
@@ -324,7 +324,7 @@ fn each_face_has_its_own_characteristics_and_only_the_face_up_counts() {
 
 #[test]
 fn a_card_that_isnt_double_faced_isnt_put_onto_the_battlefield_transformed() {
-    cr!("712.14a", "701.27c");
+    cr!("712.11a", "701.27d");
     ruling!(
         "Clive, Ifrit's Dominant // Ifrit, Warden of Inferno",
         "For example, if a single-faced card is a copy of Crystal Fragments, it will be exiled during the resolution of its second ability and remain in exile."

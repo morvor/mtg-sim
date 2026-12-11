@@ -126,7 +126,7 @@ fn abilities_with_no_target_chosen_create_no_role() {
 
 #[test]
 fn gadwicks_first_duel_chapter_one_without_a_target() {
-    cr!("714.2b", "603.3d");
+    cr!("715.2b", "603.3d");
     ruling!("Gadwick's First Duel", "If you don't choose a target for the first chapter ability, the Cursed Role token won't be created.");
     supported("Gadwick's First Duel");
     for chosen in [false, true] {
@@ -263,7 +263,7 @@ fn not_dead_after_all_needs_a_returned_creature() {
 
 #[test]
 fn not_dead_after_all_on_a_melded_permanent_creates_a_role_for_each_card() {
-    cr!("712.4", "603.10a", "111.10m");
+    cr!("713.1", "603.10a", "111.10m");
     ruling!("Not Dead After All", "If multiple creatures return to the battlefield (possibly because Not Dead After All targeted a melded permanent), a Wicked Role token will be created attached to each of them.");
     supported("Not Dead After All");
     let mut t = TestGame::new(2);

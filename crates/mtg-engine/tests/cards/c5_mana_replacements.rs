@@ -519,7 +519,7 @@ fn land_equilibrium_makes_an_opponent_with_as_many_lands_sacrifice_one() {
 /// 614.12, 712.8a, 712.12).
 #[test]
 fn land_equilibrium_sees_a_modal_double_faced_card_played_as_its_land_face() {
-    cr!("614.12", "712.8a", "712.12");
+    cr!("614.12", "712.6a", "712.9");
     interp!("zone-change-to-battlefield-as-it-would-exist");
     ruling!("Land Equilibrium", "This effect applies no matter how the land would enter");
     assert_supported("Land Equilibrium");

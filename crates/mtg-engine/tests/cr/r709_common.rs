@@ -1,4 +1,4 @@
-//! Shared helpers for the CR 709–722 tests (special cards: split, flip, leveler,
+//! Shared helpers for the CR 709–723 tests (special cards: split, flip, leveler,
 //! double-faced, saga, adventurer, class, attraction, prototype, case, omen, station and
 //! preparation cards).
 

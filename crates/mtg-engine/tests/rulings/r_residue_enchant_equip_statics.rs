@@ -852,7 +852,7 @@ fn captured_by_the_consulate_target_stays_if_it_cant_change() {
 
 #[test]
 fn ghastly_haunting_counters_stay_and_dont_affect_the_creature() {
-    cr!("712.18", "122.1a");
+    cr!("712.15", "122.1a");
     ruling!(
         "Soul Seizer // Ghastly Haunting",
         "If Soul Seizer has any +1/+1 counters on it when it transforms, they remain on Ghastly Haunting. They won't affect the power or toughness of the enchanted creature, however."

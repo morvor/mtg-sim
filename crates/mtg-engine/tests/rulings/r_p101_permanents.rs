@@ -1,5 +1,5 @@
 //! Rulings batch P101 — permanents and cards whose abilities compare mana values: last
-//! known information of a sacrificed or destroyed permanent (CR 608.2h, 712.8e, 202.3e),
+//! known information of a sacrificed or destroyed permanent (CR 608.2h, 712.6d, 202.3e),
 //! split cards' combined mana value (202.3d), tokens and copies (202.3a, 707.2), exactly one
 //! sacrifice as a cost (601.2b), abilities that may be activated and do nothing (602.2,
 //! 608.2c), effects locked in as they resolve (611.2c), study counters on cards exiled
@@ -17,7 +17,7 @@ use mtg_engine::*;
 
 #[test]
 fn pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value() {
-    cr!("608.2h", "712.8e", "712.8f", "202.3b", "205.3m");
+    cr!("608.2h", "712.6d", "712.6e", "202.3b", "205.3m");
     ruling!(
         "Pyre of Heroes",
         "Use the creature types and mana value of the creature you sacrificed as it existed on the battlefield to determine what creature card you can find. Notably, if you sacrifice a creature that's a double-faced permanent with its back face up, you'll use the characteristics of the back face, not the front face."
@@ -27,7 +27,7 @@ fn pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value() {
     // CR: a permanent with its back face up has only its back face's characteristics (CR
     // 712.8e, 712.8f), and its mana value "as it existed on the battlefield" is a modal
     // back face's own, while a transforming back face's is calculated from its front face's
-    // mana cost (CR 712.8e, 202.3b; Liliana, Heretical Healer's ruling of 2016-04-08 says
+    // mana cost (CR 712.6d, 202.3b; Liliana, Heretical Healer's ruling of 2016-04-08 says
     // the same).
     //
     // Alrund, God of the Cosmos ({3}{U}{U}, God) with its back face, Hakka, Whispering
@@ -68,7 +68,7 @@ fn pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value() {
     }
     assert_eq!(count_named(&t, "Eagle of the Watch"), 1);
     // Delver of Secrets ({U}, Human Wizard) transformed into Insectile Aberration (Human
-    // Insect; mana value 1 from the front face's cost, CR 712.8e): an Insect with mana
+    // Insect; mana value 1 from the front face's cost, CR 712.6d): an Insect with mana
     // value 2 (Kraul Harpooner) can be found; a Faerie Wizard (Spellstutter Sprite) can't.
     let mut t = TestGame::new(2);
     let pyre = t.battlefield(P0, "Pyre of Heroes");

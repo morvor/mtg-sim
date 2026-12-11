@@ -446,7 +446,7 @@ fn synthesis_at_chapter_three(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn great_synthesis_casts_during_resolution_then_returns_before_they_resolve() {
-    cr!("714.2b", "608.2g", "601.2");
+    cr!("715.2b", "608.2g", "601.2");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "All the spells you cast due to chapter III are cast during the resolution of that ability. You can cast them in any order, and timing restrictions based on the cards’ types are ignored. Once you’re done casting spells, before any of them resolve, The Great Synthesis will be exiled and return as Jin-Gitaxias."
@@ -474,7 +474,7 @@ fn great_synthesis_casts_during_resolution_then_returns_before_they_resolve() {
 
 #[test]
 fn great_synthesis_spells_can_target_earlier_spells_but_not_their_permanents() {
-    cr!("714.2b", "115.1", "303.4a");
+    cr!("715.2b", "115.1", "303.4a");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "A spell you cast this way can be the target of a later spell you cast this way. However, permanent spells cast this way won’t resolve until you’re done casting spells, so the permanents they become can’t be the target of spells cast this way."

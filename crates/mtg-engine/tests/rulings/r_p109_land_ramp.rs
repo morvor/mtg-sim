@@ -1,6 +1,6 @@
 //! Rulings batch P109 — putting several lands onto the battlefield: values fixed as the
 //! ability resolves (CR 608.2h), "up to" and "any number" choices (CR 107.1c, 701.23b),
-//! names of double-faced cards in the library (CR 712.8a, 201.2), and additional land
+//! names of double-faced cards in the library (CR 712.6a, 201.2), and additional land
 //! plays (CR 305.2).
 
 use crate::r_p009_common::obj;
@@ -137,7 +137,7 @@ fn patron_of_the_moon_puts_zero_one_or_two_lands() {
 
 #[test]
 fn omenpath_journey_lands_with_different_names() {
-    cr!("701.23b", "201.2", "712.8a");
+    cr!("701.23b", "201.2", "712.6a");
     ruling!(
         "Omenpath Journey",
         "You may search your library for only one land card and exile it, if you like."

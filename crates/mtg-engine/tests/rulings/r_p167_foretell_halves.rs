@@ -1,7 +1,7 @@
 //! Foretold split cards and adventurer cards with a foretell cost "equal to its mana cost
 //! reduced by {2}" (Dream Devourer's grant in the hand, Ethereal Valkyrie's "It becomes
 //! foretold"): the cost is that of the half or Adventure cast, not the split card's
-//! combined mana cost (CR 709.4b) or the adventurer card's normal one (CR 715.4) it has in
+//! combined mana cost (CR 709.4b) or the adventurer card's normal one (CR 716.4) it has in
 //! the hand and in exile. Interpretation `foretell-reduced-cost-of-the-half-cast`
 //! (rulings-P167), by analogy with the two cards' ruling on modal double-faced cards.
 
@@ -99,13 +99,13 @@ fn a_foretold_split_card_costs_its_cast_halfs_mana_cost_reduced_by_2() {
 
 #[test]
 fn a_foretold_adventurer_card_costs_its_adventures_mana_cost_reduced_by_2() {
-    cr!("702.143a", "702.143d", "715.3", "715.3b", "715.3d", "601.2f");
+    cr!("702.143a", "702.143d", "716.3", "716.3b", "716.3d", "601.2f");
     interp!("foretell-reduced-cost-of-the-half-cast");
     supported("Dream Devourer");
     supported("Ethereal Valkyrie");
     supported("Beanstalk Giant // Fertile Footsteps");
     // Fertile Footsteps ({2}{G}) for {G}; Beanstalk Giant ({6}{G}) for {4}{G}. The card's
-    // own mana cost in exile, {6}{G} (CR 715.4), reduced by {2} would be {4}{G} for the
+    // own mana cost in exile, {6}{G} (CR 716.4), reduced by {2} would be {4}{G} for the
     // Adventure too.
     for grant in [Grant::DreamDevourer, Grant::EtherealValkyrie] {
         let mut t = TestGame::new(2);
@@ -118,7 +118,7 @@ fn a_foretold_adventurer_card_costs_its_adventures_mana_cost_reduced_by_2() {
         assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{grant:?}: paid all of it");
         t.resolve_all();
         // An Adventure that resolves is exiled, and the creature may be cast from there
-        // (CR 715.3d).
+        // (CR 716.3d).
         let card = t.g.current(card);
         assert_eq!(t.obj(card).zone, Zone::Exile, "{grant:?}");
         assert!(!t.obj(card).face_down, "{grant:?}");

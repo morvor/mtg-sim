@@ -79,7 +79,7 @@ fn abstruse_archaic_creates_another_instance_without_granting_abilities() {
 
 #[test]
 fn abstruse_archaic_can_copy_emblem_abilities_but_not_the_monarchs() {
-    cr!("707.10", "114.4", "724.2");
+    cr!("707.10", "114.4", "725.2");
     ruling!(
         "Abstruse Archaic",
         "Abstruse Archaic's ability can copy activated and triggered abilities of dungeons, emblems, planes, and phenomenons. It can't copy the Planechase-specific \"planeswalking ability\" or the triggered abilities associated with the monarch or initiative designations, as those abilities have no source."

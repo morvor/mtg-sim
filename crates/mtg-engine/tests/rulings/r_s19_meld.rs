@@ -1,4 +1,4 @@
-//! Rulings on meld cards (CR 712.4, 701.42): which cards meld, choosing among several
+//! Rulings on meld cards (CR 713.1, 701.42): which cards meld, choosing among several
 //! objects with a meld card's name, the melded permanent as a new object, its colors and
 //! mana value, naming it, its color identity, and the Hanweir and Chittering Host meld
 //! pairs' abilities.
@@ -225,7 +225,7 @@ fn a_meld_cards_commander_color_identity_is_its_front_faces() {
 
 #[test]
 fn a_player_may_name_the_combined_back_face() {
-    cr!("201.4e", "712.19");
+    cr!("201.4e", "712.16");
     ruling!(
         "The Mightstone and Weakstone",
         "A player prompted to name a card may name the combined back face"
@@ -252,7 +252,7 @@ fn a_player_may_name_the_combined_back_face() {
 
 #[test]
 fn the_combined_back_face_has_a_color_indicator() {
-    cr!("712.8g", "202.2e", "105.2");
+    cr!("713.5c", "202.2e", "105.2");
     ruling!(
         "The Mightstone and Weakstone",
         "Note that the permanent represented by the combined back faces has a color indicator."
@@ -267,7 +267,7 @@ fn the_combined_back_face_has_a_color_indicator() {
 
 #[test]
 fn the_combined_back_face_is_colorless_unless_it_has_a_color_indicator() {
-    cr!("712.8g", "202.2e", "202.2b", "105.2c");
+    cr!("713.5c", "202.2e", "202.2b", "105.2c");
     ruling!(
         "Fang, Fearless l'Cie",
         "Note that the permanent represented by the combined back faces is colorless unless it has a color indicator."
@@ -349,7 +349,7 @@ fn a_melded_permanent_is_a_new_untapped_object() {
 
 #[test]
 fn a_melded_permanent_is_two_cards_when_it_leaves() {
-    cr!("712.21", "712.21a", "701.42a");
+    cr!("713.8", "713.8a", "701.42a");
     ruling!(
         "Fang, Fearless l'Cie",
         "If the melded permanent goes to your graveyard from the battlefield, both cards are put into your graveyard."
@@ -385,7 +385,7 @@ fn a_melded_permanent_is_two_cards_when_it_leaves() {
 
 #[test]
 fn a_melded_permanents_mana_value_is_the_sum_and_a_copys_is_zero() {
-    cr!("202.3a", "712.8g", "707.2");
+    cr!("202.3a", "713.5c", "707.2");
     ruling!(
         "Fang, Fearless l'Cie",
         "A permanent that becomes a copy of a melded permanent has only the characteristics of that combined back face, and its mana value is 0."

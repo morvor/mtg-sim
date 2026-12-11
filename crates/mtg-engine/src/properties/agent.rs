@@ -28,7 +28,7 @@ pub struct Recorder {
     /// where two games differ).
     pub full_text_turn: Option<u32>,
     last_turn: u32,
-    /// Check that an action the engine reversed left the game as it was (CR 733.1).
+    /// Check that an action the engine reversed left the game as it was (CR 734.1).
     pub check_rollbacks: bool,
     /// The game as a player started an action at priority: the player, the game, and its
     /// count of reversed attempts.
@@ -39,7 +39,7 @@ pub struct Recorder {
     /// The number of objects the game had at the latest decision (to notice a restart).
     objects_seen: usize,
     pub rollbacks_checked: u64,
-    /// Of those, the reversals that kept library actions (CR 733.1), which are checked
+    /// Of those, the reversals that kept library actions (CR 734.1), which are checked
     /// for what they must undo only (see [`undone_difference`]).
     pub rollbacks_keeping_library_actions: u64,
     pub violations: Vec<String>,
@@ -93,7 +93,7 @@ impl Recorder {
                 } else if g.turn.illegal_attempts == attempts + 1 {
                     self.rollbacks_checked += 1;
                     if g.reversals.kept > before.reversals.kept {
-                        // CR 733.1: the library actions stay, and what they cause (a
+                        // CR 734.1: the library actions stay, and what they cause (a
                         // triggered ability, a token ceasing to exist) follows.
                         self.rollbacks_keeping_library_actions += 1;
                         if let Some(d) = undone_difference(&before, g) {
@@ -282,7 +282,7 @@ pub fn rename_uids(s: &str) -> String {
 /// debug output without the simulation's bookkeeping (decision and check counters, the
 /// count of reversed attempts, the log, the events recorded for observers, whose positions
 /// don't go back) and without the loop watch, which records the choices players made at
-/// priority, including attempts (CR 732.3, 104.4b).
+/// priority, including attempts (CR 733.3, 104.4b).
 pub fn rollback_view(g: &Game) -> String {
     let mut c = g.clone();
     c.event_feed = Default::default();
@@ -300,7 +300,7 @@ pub fn rollback_view(g: &Game) -> String {
     format!("{c:?}")
 }
 
-/// For a reversal that kept library actions (CR 733.1), which change libraries, hands,
+/// For a reversal that kept library actions (CR 734.1), which change libraries, hands,
 /// graveyards, exile and the permanents put into a library, and may trigger abilities:
 /// what differs among what the reversal must still undo. Each player's life total,
 /// counters and mana pool; each permanent that's still on the battlefield, as it was
@@ -426,14 +426,14 @@ impl Agent for PropertyAgent {
 
     fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
         let mut rec = self.recorder.lock().unwrap_or_else(|e| e.into_inner());
-        // A restarted game (CR 727) has objects of its own: fewer than the game had.
+        // A restarted game (CR 728) has objects of its own: fewer than the game had.
         if g.subgames.depth == 0 {
             if g.objects.len() < rec.objects_seen {
                 rec.canon = rec.canon.for_new_game(g);
             }
             rec.objects_seen = g.objects.len();
         }
-        // A subgame has objects of its own (CR 729).
+        // A subgame has objects of its own (CR 730).
         let main = rec
             .canon
             .for_subgame(g)

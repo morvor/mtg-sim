@@ -494,7 +494,7 @@ fn soundwave_copy_not_cast_ceases_to_exist_and_the_card_stays_exiled() {
 
 #[test]
 fn superior_captain_uses_the_chosen_x_for_mana_value() {
-    cr!("107.3", "202.3e", "712.8");
+    cr!("107.3", "202.3e", "712.6");
     ruling!(
         "Soundwave, Sonic Spy // Soundwave, Superior Captain",
         "For Soundwave, Superior Captain's abilities, if a spell you are casting has an {X} in its mana cost, use the value chosen for X to determine its total mana value."

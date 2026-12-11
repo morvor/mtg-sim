@@ -544,7 +544,7 @@ fn extinguisher_battleship_without_its_target_deals_no_damage() {
 
 #[test]
 fn bahamut_chapter_three_fizzles_and_the_saga_is_sacrificed() {
-    cr!("608.2b", "714.4");
+    cr!("608.2b", "715.4");
     ruling!(
         "Dion, Bahamut's Dominant // Bahamut, Warden of Light",
         "If the target permanent is an illegal target when Bahamut's third chapter ability tries to resolve"

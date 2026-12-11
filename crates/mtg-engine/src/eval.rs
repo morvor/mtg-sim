@@ -137,7 +137,7 @@ pub struct EntryMods {
     /// (CR 122.6a: tribute's chosen opponent, CR 702.104a).
     #[serde(default)]
     pub counters_by: Vec<(CounterKind, u32, PlayerId)>,
-    /// Enters prepared (CR 722.3a).
+    /// Enters prepared (CR 723.3a).
     pub prepared: bool,
     /// Exceptions to a copy effect it enters with (CR 707.9b).
     pub copy_exceptions: Vec<Modification>,
@@ -1186,8 +1186,8 @@ impl Game {
                 .source_choices(ctx)
                 .and_then(|ch| ch.card_name.as_ref())
                 .is_some_and(|n| c.has_name(n)),
-            // A prepared permanent (CR 722.3a), or a spell cast as a prepare spell or a
-            // copy of one (CR 722.3d).
+            // A prepared permanent (CR 723.3a), or a spell cast as a prepare spell or a
+            // copy of one (CR 723.3d).
             Filter::Prepared => {
                 (o.zone == Zone::Battlefield && o.prepared.is_some())
                     || crate::designations::is_prepare_spell(self, id)
@@ -1459,7 +1459,7 @@ impl Game {
             Sel::This => ctx.source.map(Entity::Object).into_iter().collect(),
             Sel::Target(slot) => ctx.targets.get(*slot as usize).cloned().unwrap_or_default(),
             Sel::AllTargets => ctx.targets.iter().flatten().copied().collect(),
-            // CR 730.3c: an effect that finds the new object a merged permanent became
+            // CR 731.3c: an effect that finds the new object a merged permanent became
             // finds all of them.
             Sel::Var(v) => {
                 crate::merge::with_components_of(self, ctx.vars.get(v).cloned().unwrap_or_default())
@@ -1515,7 +1515,7 @@ impl Game {
                     true => o,
                     false => crate::kw::madness::found_after_madness(self, o).unwrap_or(o),
                 })
-                // CR 712.21c, 730.3c: the new object a melded or merged permanent became
+                // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
                 .map(|o| crate::merge::found_objects(self, o))
                 .into_iter()

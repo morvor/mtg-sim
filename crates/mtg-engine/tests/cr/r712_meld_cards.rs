@@ -1,4 +1,4 @@
-//! CR 712: meld cards and melded permanents (CR 712.4, 712.5, 712.8b, 712.8g, 712.14c,
+//! CR 712: meld cards and melded permanents (CR 713.1, 713.2, 713.5a, 713.5c, 713.6,
 //! 712.21).
 
 use super::r709_common::*;
@@ -28,7 +28,7 @@ fn cards_named(t: &TestGame, zone: Zone, name: &str) -> usize {
 
 #[test]
 fn a_meld_cards_back_face_is_half_of_the_melded_permanent() {
-    cr!("712.4", "712.4b");
+    cr!("713.1", "713.1b");
     ruling!(
         "Fang, Fearless l'Cie",
         "While a meld card is in any zone other than the battlefield, it has only the characteristics of its front face"
@@ -59,7 +59,7 @@ fn a_meld_cards_back_face_is_half_of_the_melded_permanent() {
 
 #[test]
 fn the_seven_meld_pairs() {
-    cr!("712.5", "712.5a", "712.5b", "712.5c", "712.5d", "712.5e", "712.5f", "712.5g");
+    cr!("713.2", "713.2a", "713.2b", "713.2c", "713.2d", "713.2e", "713.2f", "713.2g");
     let pairs = [
         ("Midnight Scavengers", "Graf Rats", "Chittering Host"),
         (
@@ -120,7 +120,7 @@ fn the_seven_meld_pairs() {
 
 #[test]
 fn a_meld_card_on_the_stack_has_its_front_face() {
-    cr!("712.8b");
+    cr!("713.5a");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.lands(P0, "Swamp", 2);
@@ -134,7 +134,7 @@ fn a_meld_card_on_the_stack_has_its_front_face() {
 
 #[test]
 fn a_melded_permanent_has_the_combined_back_face_and_its_front_faces_mana_value() {
-    cr!("712.8", "712.8g", "712.14c");
+    cr!("712.6", "713.5c", "713.6");
     ruling!(
         "Mishra, Claimed by Gix",
         "While a melded permanent is on the battlefield, it has only the characteristics of its combined back face"
@@ -175,8 +175,8 @@ fn a_melded_permanent_has_the_combined_back_face_and_its_front_faces_mana_value(
 
 #[test]
 fn a_melded_permanent_leaving_is_one_permanent_and_two_cards() {
-    cr!("712.21", "712.21e");
-    cr_example!("712.21", "Chittering Host, a melded permanent, dies");
+    cr!("713.8", "713.8e");
+    cr_example!("713.8", "Chittering Host, a melded permanent, dies");
     let mut t = TestGame::new(2);
     // Blood Artist: "Whenever Blood Artist or another creature dies, target player loses 1
     // life and you gain 1 life." Planar Void: "Whenever another card is put into a
@@ -209,7 +209,7 @@ fn order_answer(t: &mut TestGame, p: PlayerId, v: Vec<usize>) {
 
 #[test]
 fn the_owner_arranges_the_two_cards_in_a_graveyard_or_library() {
-    cr!("712.21a");
+    cr!("713.8a");
     ruling!(
         "Mishra, Claimed by Gix",
         "If the cards are put on the top or bottom of your library, you choose their relative order"
@@ -265,7 +265,7 @@ fn the_owner_arranges_the_two_cards_in_a_graveyard_or_library() {
 
 #[test]
 fn the_player_exiling_it_determines_the_cards_timestamp_order() {
-    cr!("712.21b");
+    cr!("713.8b");
     for (order, later) in [
         (vec![0, 1], "Midnight Scavengers"),
         (vec![1, 0], "Graf Rats"),
@@ -298,7 +298,7 @@ fn the_player_exiling_it_determines_the_cards_timestamp_order() {
 
 #[test]
 fn an_effect_that_finds_the_new_object_finds_both_cards() {
-    cr!("712.21c");
+    cr!("713.8c");
     ruling!(
         "Fang, Fearless l'Cie",
         "If an effect moves a melded permanent to a new zone and then affects \"that card,\" it affects both cards"
@@ -317,7 +317,7 @@ fn an_effect_that_finds_the_new_object_finds_both_cards() {
     assert_eq!(t.named_on_battlefield("Graf Rats").len(), 1);
     assert_eq!(t.named_on_battlefield("Midnight Scavengers").len(), 1);
     assert!(t.g.exile.is_empty());
-    cr_example!("712.21c", "False Demise");
+    cr_example!("713.8c", "False Demise");
     // False Demise: "When enchanted creature dies, return that card to the battlefield
     // under your control." Both cards return.
     supported("False Demise");
@@ -336,7 +336,7 @@ fn an_effect_that_finds_the_new_object_finds_both_cards() {
 
 #[test]
 fn a_replacement_effect_applied_to_one_card_applies_to_both() {
-    cr!("712.21d");
+    cr!("713.8d");
     // Leyline of the Void: "If a card would be put into an opponent's graveyard from
     // anywhere, exile it instead."
     let mut t = TestGame::new(2);
@@ -390,7 +390,7 @@ fn a_replacement_effect_applied_to_one_card_applies_to_both() {
 
 #[test]
 fn its_last_known_information_is_the_melded_permanents_not_its_cards() {
-    cr!("712.21", "712.21c");
+    cr!("713.8", "713.8c");
     // "Whenever a creature you control dies, you gain life equal to its power." "Its
     // power" is the melded permanent's last known power (Chittering Host, 5), not that of
     // the two cards it became (Graf Rats 2 and Midnight Scavengers 3).

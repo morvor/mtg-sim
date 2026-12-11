@@ -302,7 +302,7 @@ fn kicked_molten_disaster_has_split_second() {
 
 #[test]
 fn summon_ixion_gone_before_chapter_one_resolves_exiles_nothing() {
-    cr!("610.3c", "714.2b");
+    cr!("610.3c", "715.2b");
     ruling!(
         "Summon: Ixion",
         "If Summon: Ixion leaves the battlefield before its first chapter ability resolves, the target permanent won't be exiled."

@@ -529,7 +529,7 @@ fn rigo_draws_for_each_player_or_planeswalker_attacked_by_a_small_creature() {
 
 #[test]
 fn loot_dispute_rewards_attacking_the_player_with_the_initiative() {
-    cr!("726.1", "508.3e");
+    cr!("727.1", "508.3e");
     assert_compiled("Loot Dispute", "the player who has the initiative");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Loot Dispute");

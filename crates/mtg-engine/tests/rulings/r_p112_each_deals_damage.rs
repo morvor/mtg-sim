@@ -246,7 +246,7 @@ fn signature_slam_with_one_illegal_target() {
 
 #[test]
 fn the_bears_of_littjara_each_big_creature_deals_its_power() {
-    cr!("120.2", "608.2h", "714.2b");
+    cr!("120.2", "608.2h", "715.2b");
     supported("The Bears of Littjara");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "The Bears of Littjara");

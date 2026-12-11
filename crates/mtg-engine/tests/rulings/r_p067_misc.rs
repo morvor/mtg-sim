@@ -1,7 +1,7 @@
 //! Rulings batch P067 — the rest: statics that apply only on the battlefield (CR 112.6),
 //! mana abilities (CR 605), exiling a spell isn't countering it (CR 701.6), Auras put onto
 //! the battlefield without being cast (CR 303.4f), copy effects as a permanent enters (CR
-//! 707.5), searches (CR 701.23), controlled searches (CR 723), and others.
+//! 707.5), searches (CR 701.23), controlled searches (CR 724), and others.
 
 use crate::r_p067_common::*;
 use crate::r_s01_common::{attack_with, block_and_finish, stack_library, supported, triggers_on_stack};
@@ -768,7 +768,7 @@ fn knowledge_pools_each_track_their_own_cards() {
 
 #[test]
 fn opposition_agent_decides_what_is_found_in_every_zone_and_it_is_all_exiled() {
-    cr!("723.2", "723.5", "701.23a");
+    cr!("724.2", "724.5", "701.23a");
     ruling!(
         "Opposition Agent",
         "If a spell or ability instructs an opponent you control to search multiple zones including the library, you decide what cards they find in all zones. They'll exile all cards they find in any of the zones."
@@ -794,7 +794,7 @@ fn opposition_agent_decides_what_is_found_in_every_zone_and_it_is_all_exiled() {
 
 #[test]
 fn with_two_opposition_agents_the_latest_ones_controller_chooses_whose_effect_applies() {
-    cr!("723.2", "723.5", "616.1");
+    cr!("724.2", "724.5", "616.1");
     ruling!(
         "Opposition Agent",
         "If more than one player controls an Opposition Agent, and another player searches their library, the controller of the Opposition Agent that most recently entered the battlefield controls that player during the search."

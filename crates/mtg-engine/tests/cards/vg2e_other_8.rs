@@ -439,7 +439,7 @@ fn vg2e_attach_move_and_venture() {
 
 #[test]
 fn vg2e_prepared_and_face_up() {
-    cr!("602.2", "722.3a", "708.8");
+    cr!("602.2", "723.3a", "708.8");
     let rows: &[Row] = &[
         ("Hexhaven Dueling Arena", || {
             // "{2}, {T}: Target creature that attacked this turn becomes prepared. Activate

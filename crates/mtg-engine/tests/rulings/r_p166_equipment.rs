@@ -321,7 +321,7 @@ fn militant_inquisitor_counts_all_your_equipment_on_top_of_their_bonuses() {
 
 #[test]
 fn blacksmiths_talent_equipped_doesnt_need_your_equipment() {
-    cr!("301.5a", "716.2a");
+    cr!("301.5a", "717.2a");
     ruling!(
         "Blacksmith's Talent",
         "A creature you control is equipped if there's an Equipment attached to it. You don't have to control that Equipment."
@@ -444,7 +444,7 @@ fn fervent_champion_makes_generic_equip_costs_free() {
 
 #[test]
 fn fighter_class_target_that_cant_block_doesnt() {
-    cr!("509.1c", "716.2a");
+    cr!("509.1c", "717.2a");
     ruling!(
         "Fighter Class",
         "For the last triggered ability, if the target creature is tapped or is affected by a spell or ability that says it can't block, then it doesn't block."

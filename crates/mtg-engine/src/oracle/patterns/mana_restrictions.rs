@@ -70,7 +70,7 @@ pub fn parse_purposes(r: &str) -> Option<ManaRestriction> {
         let text = joined.trim_end_matches(',');
         out.push(match verb {
             "cast" => cast_purpose(text)?,
-            // "to gain a Class level" (CR 716.2c).
+            // "to gain a Class level" (CR 717.2c).
             "gain" if text == "a class level" => ManaRestriction::ClassLevel,
             "gain" => return None,
             "pay" => pay_purpose(text)?,

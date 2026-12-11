@@ -712,7 +712,7 @@ fn for_as_long_as_effects_end_when_their_object_phases_out() {
 
 #[test]
 fn the_magic_mirror_doesnt_count_adventurer_cards() {
-    cr!("715.4", "601.2f");
+    cr!("716.4", "601.2f");
     ruling!(
         "The Magic Mirror",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard."

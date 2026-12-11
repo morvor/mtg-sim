@@ -38,7 +38,7 @@ fn index_of(options: &[String], t: &str) -> usize {
 
 #[test]
 fn long_list_of_the_ents_notes_a_new_creature_type_each_chapter() {
-    cr!("607.2e", "714.2b", "603.7b");
+    cr!("607.2e", "715.2b", "603.7b");
     supported("Long List of the Ents");
     let all: Vec<String> = subtype_lists().creature.clone();
     let mut t = TestGame::new(2);

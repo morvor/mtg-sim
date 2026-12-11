@@ -338,7 +338,7 @@ fn sakashimas_will_second_mode_chooses_on_resolution() {
 
 #[test]
 fn the_myriad_pools_target_copies_the_spells_casting_choices() {
-    cr!("707.2", "718.2a", "718.3b", "613.1a");
+    cr!("707.2", "719.2a", "719.3b", "613.1a");
     ruling!(
         "The Everflowing Well // The Myriad Pools",
         "The target permanent copies what is printed on the original card, plus any choices that were made when casting the spell."

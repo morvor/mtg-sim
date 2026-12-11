@@ -741,8 +741,8 @@ impl Renderer<'_> {
 }
 
 impl Renderer<'_> {
-    /// A station symbol: "8+ | Flying, trample" (CR 721.2a: as long as it has 8 or more
-    /// charge counters, it has those abilities; CR 721.2b: with a power/toughness box, it's
+    /// A station symbol: "8+ | Flying, trample" (CR 722.2a: as long as it has 8 or more
+    /// charge counters, it has those abilities; CR 722.2b: with a power/toughness box, it's
     /// also a creature with that base power and toughness, which the box shows).
     pub(crate) fn station_symbol(&mut self, s: &StaticAbility) -> Option<String> {
         if !self

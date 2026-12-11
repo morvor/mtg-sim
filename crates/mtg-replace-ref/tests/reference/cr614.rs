@@ -720,8 +720,8 @@ fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
 
 #[test]
 fn r614_13b_same_object_cant_be_chosen_twice() {
-    cr!("614.13b");
-    cr_example!("614.13b", "Jund (a plane card)");
+    cr!("614.13a");
+    cr_example!("614.13a", "Jund (a plane card)");
     for (answers, counters) in [
         (vec![pick_effect(1), Answer::Indices(vec![0])], 3), // devour 3 first, sacrifice the Bear
         (vec![pick_effect(2), Answer::Indices(vec![0])], 5), // devour 5 first, sacrifice the Bear
@@ -759,7 +759,7 @@ fn r614_13b_same_object_cant_be_chosen_twice() {
 
 #[test]
 fn r614_13b_creatures_entering_together_cant_share_a_devoured_creature() {
-    cr!("614.13a", "614.13b", "702.82a");
+    cr!("614.13a", "614.13a", "702.82a");
     ruling!(
         "Thunder-Thrash Elder",
         "the creature with devour can't devour that other creature"
@@ -855,8 +855,8 @@ fn creatures_devoured_by_permanents_entering_together_are_sacrificed_at_the_same
 
 #[test]
 fn r614_13c_library_cards_entering_are_not_exiled() {
-    cr!("614.13c", "614.12a");
-    cr_example!("614.13c", "Ashiok, Wicked Manipulator has");
+    cr!("614.13b", "614.12a");
+    cr_example!("614.13b", "Ashiok, Wicked Manipulator has");
     let mut s = S::new(2);
     breeding_pool(&mut s, 1, 10, P0, Zone::Library);
     s.library(P0, 100, 3);

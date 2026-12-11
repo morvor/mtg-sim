@@ -607,7 +607,7 @@ fn pia_nalaars_cant_block_doesnt_undo_a_block() {
 
 #[test]
 fn the_first_iroan_games_gold_token() {
-    cr!("111.10c", "714.2b");
+    cr!("111.10c", "715.2b");
     ruling!(
         "The First Iroan Games",
         "A Gold token is a colorless Gold artifact token with \"Sacrifice this artifact: Add one mana of any color.\""

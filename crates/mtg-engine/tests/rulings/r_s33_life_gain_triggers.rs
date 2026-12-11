@@ -186,7 +186,7 @@ fn light_of_promise_life_gained_for_each_triggers_once_with_that_many_counters()
 
 #[test]
 fn cleric_class_the_level_2_ability_triggers_once_for_life_gained_for_each() {
-    cr!("119.9", "119.10", "603.2c", "716.2a");
+    cr!("119.9", "119.10", "603.2c", "717.2a");
     ruling!(
         "Cleric Class",
         "If you gain an amount of life “for each” of something, that life is gained as one event and the ability will trigger only once."

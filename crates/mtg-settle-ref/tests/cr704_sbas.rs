@@ -626,7 +626,7 @@ fn saga(id: ObjId, controller: PlayerId, lore: u32) -> Object {
 
 #[test]
 fn r704_5s_saga_is_sacrificed_once_its_chapter_ability_left_the_stack() {
-    cr!("704.5s", "714.4", "714.2d");
+    cr!("704.5s", "715.4", "715.2d");
     // A chapter ability of it on the stack: not yet.
     let mut s = game(2);
     s.objects.push(saga(1, P1, 3));

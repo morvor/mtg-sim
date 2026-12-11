@@ -296,7 +296,7 @@ fn shadowspear_can_be_activated_while_unattached() {
 
 #[test]
 fn toralfs_hammer_the_creature_targets_but_the_hammer_deals_the_damage() {
-    cr!("113.7", "115.4", "702.16b", "702.16e", "712.11");
+    cr!("113.7", "115.4", "702.16b", "702.16e", "712.8");
     ruling!(
         "Toralf, God of Fury // Toralf's Hammer",
         "The creature equipped by Toralf's Hammer is the source of the activated ability, but Toralf's Hammer is the source of the damage."
@@ -331,7 +331,7 @@ fn toralfs_hammer_the_creature_targets_but_the_hammer_deals_the_damage() {
 
 #[test]
 fn the_dominion_bracelet_cost_is_locked_in_before_costs_are_paid() {
-    cr!("601.2f", "602.2b", "723.1");
+    cr!("601.2f", "602.2b", "724.1");
     ruling!(
         "The Dominion Bracelet",
         "The cost of the activated ability granted by The Dominion Bracelet is locked in before costs are paid. For example, if the power of the equipped creature is 3 (including the +1/+1 granted by The Dominion Bracelet’s ability), the granted ability will cost {12} to activate."

@@ -1,5 +1,5 @@
 //! Rulings batch P168, legendary synergies (part 2): We Ride at Dawn and "your commander"
-//! (CR 903.3d) and convoke (CR 702.51), Bard Class (CR 716), Éomer's extra combat (CR
+//! (CR 903.3d) and convoke (CR 702.51), Bard Class (CR 717), Éomer's extra combat (CR
 //! 500.8), Spider-Verse and the legend rule (CR 704.5j), legendary spells (CR 205.4e),
 //! the Ring-bearer (CR 701.54), Serah Farron's cost reduction (CR 601.2f), cast triggers
 //! resolving first (CR 603.3), last known information (CR 608.2h) and target uniqueness
@@ -171,7 +171,7 @@ fn two_bard_classes_give_two_counters() {
 
 #[test]
 fn bard_class_level_two_reduces_only_colored_mana() {
-    cr!("601.2f", "716.2a");
+    cr!("601.2f", "717.2a");
     ruling!(
         "Bard Class",
         "Unlike most abilities that reduce the costs of spells, Bard Class's Level 2 ability cannot be applied to generic mana costs. For example, a spell that costs {2}{G} to cast would instead cost {2} to cast."
@@ -187,7 +187,7 @@ fn bard_class_level_two_reduces_only_colored_mana() {
 
 #[test]
 fn bard_class_level_three_cards_must_be_played_this_turn() {
-    cr!("716.2a", "611.2a");
+    cr!("717.2a", "611.2a");
     ruling!(
         "Bard Class",
         "If you do not play the cards exiled with Bard Classes Level 3 ability on the turn they are exiled, they will remain exiled indefinitely and cannot be played on a later turn."
@@ -220,7 +220,7 @@ fn bard_class_level_three_cards_must_be_played_this_turn() {
 
 #[test]
 fn bard_class_lets_either_face_of_an_exiled_mdfc_be_cast() {
-    cr!("712.11b", "716.2a");
+    cr!("712.8b", "717.2a");
     ruling!(
         "Bard Class",
         "If you exile a modal double-faced card this way, you may cast either face of that card."

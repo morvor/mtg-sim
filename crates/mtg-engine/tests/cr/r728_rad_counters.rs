@@ -1,4 +1,4 @@
-//! CR 728: rad counters.
+//! CR 729: rad counters.
 
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::testing::*;
@@ -19,7 +19,7 @@ fn rad(t: &TestGame, p: PlayerId) -> u32 {
 
 #[test]
 fn the_rad_ability_mills_and_drains_the_player_whose_main_phase_it_is() {
-    cr!("728.1");
+    cr!("729.1");
     ruling!(
         "Strong, the Brutish Thespian",
         "There is an inherent triggered ability associated with having rad counters. This triggered ability has no source and is controlled by the active player."
@@ -63,7 +63,7 @@ fn the_rad_ability_mills_and_drains_the_player_whose_main_phase_it_is() {
 
 #[test]
 fn with_shared_team_turns_each_active_player_with_rad_counters_is_affected() {
-    cr!("728.1");
+    cr!("729.1");
     ruling!(
         "Strong, the Brutish Thespian",
         "In a game using the shared team turns option, such as an Archenemy or Two-Headed Giant game, the inherent triggered ability associated with rad counters triggers once for each player on the active team that has rad counters. Each instance of that ability is controlled by one of those players."
@@ -99,7 +99,7 @@ fn with_shared_team_turns_each_active_player_with_rad_counters_is_affected() {
 
 #[test]
 fn gaining_life_rather_than_losing_life_from_radiation() {
-    cr!("728.1a");
+    cr!("729.1a");
     ruling!(
         "Strong, the Brutish Thespian",
         "You’ll still mill cards equal to the number of rad counters you have, and you’ll still remove a rad counter from yourself for each nonland card you milled, but instead of losing life, you’ll gain 1 life for each nonland card you milled."

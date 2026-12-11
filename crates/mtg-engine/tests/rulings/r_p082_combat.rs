@@ -1063,7 +1063,7 @@ fn knight_of_the_mists_alone_destroys_itself_unless_paid() {
 
 #[test]
 fn in_the_darkness_bind_them_wraith_can_be_the_ring_bearer() {
-    cr!("701.54a", "714.2b");
+    cr!("701.54a", "715.2b");
     ruling!(
         "In the Darkness Bind Them",
         "While resolving In the Darkness Bind Them's first three chapter abilities, you can choose the Wraith token you just created to be your Ring-bearer as the Ring tempts you."

@@ -74,7 +74,7 @@ fn ochran_assassin_destroys_only_as_many_blockers_as_it_deals_damage_to() {
 
 #[test]
 fn a_daybound_spell_cast_at_night_enters_nightbound_face_up_without_transforming() {
-    cr!("702.145b", "712.14a");
+    cr!("702.145b", "712.11a");
     ruling!(
         "Tavern Ruffian // Tavern Smasher",
         "If you cast a spell with daybound during night, that spell will be front face up (that is, daybound face up) on the stack. However, it will enter the battlefield with its back face up (that is, with its nightbound face up). It won't enter with its daybound face up and then transform."

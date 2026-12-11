@@ -350,7 +350,7 @@ fn sweet_gum_recluse_can_target_a_permanent_that_entered_as_a_noncreature() {
 
 #[test]
 fn abigale_becomes_prepared_even_if_the_creature_spell_is_countered() {
-    cr!("603.3", "608.1", "722.3a");
+    cr!("603.3", "608.1", "723.3a");
     ruling!(
         "Abigale, Poet Laureate // Heroic Stanza",
         "Abigale's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
@@ -543,7 +543,7 @@ fn exile_by(t: &mut TestGame, card: ObjectId, by: PlayerId, kind: &str, n: u32) 
 
 #[test]
 fn haldan_casts_an_exiled_creature_card_only_as_a_noncreature_spell() {
-    cr!("715.3", "601.3e");
+    cr!("716.3", "601.3e");
     ruling!(
         "Haldan, Avid Arcanist",
         "A creature card that you exiled with a fetch counter on it may be cast as a noncreature spell if a rule or effect (such as that of adventurer cards) allows you to do so."
@@ -698,7 +698,7 @@ fn crab_emerges(t: &mut TestGame, artifact: ObjectId, swamps: usize) -> bool {
 
 #[test]
 fn crabomination_emerge_uses_the_artifacts_mana_value() {
-    cr!("202.3", "202.3a", "702.119a", "707.2", "712.8g");
+    cr!("202.3", "202.3a", "702.119a", "707.2", "713.5c");
     ruling!(
         "Crabomination",
         "An artifact's mana value is determined solely by the mana symbols printed in its upper right corner (unless that artifact is the back face of a double-faced card, is a melded permanent, or is copying something else; see below). If the mana cost includes {X}, X is 0. If it's a single-faced card with no mana symbols in its upper right corner (because it's an animated land, for example), its mana value is 0. Ignore any alternative costs or additional costs (such as kicker) that were paid as the artifact was cast."
@@ -988,7 +988,7 @@ fn arcane_savant_chooses_one_of_several_exiled_cards_to_copy() {
 
 #[test]
 fn striking_palette_copies_the_next_spell_with_or_without_targets() {
-    cr!("707.10", "603.7a", "722.3a");
+    cr!("707.10", "603.7a", "723.3a");
     ruling!(
         "Pigment Wrangler // Striking Palette",
         "After Striking Palette resolves, the next instant or sorcery spell you cast that turn will be copied whether or not it has targets."

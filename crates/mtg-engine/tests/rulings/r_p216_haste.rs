@@ -85,7 +85,7 @@ fn satyrs_lose_haste_when_gallia_leaves() {
 
 #[test]
 fn a_creature_that_transforms_into_a_face_without_haste_cant_attack() {
-    cr!("302.6", "712.8a");
+    cr!("302.6", "712.6a");
     ruling!(
         "Geier Reach Bandit // Vildin-Pack Alpha",
         "If a creature with haste transforms and no longer has haste on the same turn that it comes under your control, such as if you cast a Geier Reach Bandit when you already control a Vildin-Pack Alpha and choose to transform it, it won’t be able to attack that turn."

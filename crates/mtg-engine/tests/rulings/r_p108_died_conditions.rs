@@ -190,7 +190,7 @@ fn chirography_level_two_triggers_once_for_the_first_life_loss() {
 
 #[test]
 fn chirography_level_two_doesnt_trigger_after_an_earlier_loss_this_turn() {
-    cr!("603.2", "716.2a");
+    cr!("603.2", "717.2a");
     ruling!(
         "Intermediate Chirography",
         "If you lose life during a turn before Intermediate Chirography has its level 2 ability, that ability won't trigger that turn even if you lose life again later in the turn."

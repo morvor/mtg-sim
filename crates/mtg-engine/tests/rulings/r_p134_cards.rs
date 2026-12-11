@@ -144,7 +144,7 @@ fn soltari_visionary_destroys_an_enchantment_of_the_damaged_player() {
 
 #[test]
 fn divine_gambit_double_faced_cards_enter_front_face_up_if_a_permanent() {
-    cr!("712.14", "712.13", "110.1");
+    cr!("712.11", "712.10", "110.1");
     ruling!("Divine Gambit", "If the player chooses to put a double-faced card onto the battlefield, it enters with its front face up. They may do this only if the front face of the card is a permanent card.");
     supported("Divine Gambit");
     let mut t = TestGame::new(2);
@@ -300,7 +300,7 @@ fn impostor_iii(t: &mut TestGame) {
 
 #[test]
 fn fall_of_the_impostor_chapter_three() {
-    cr!("714.2b", "115.1", "702.16b");
+    cr!("715.2b", "115.1", "702.16b");
     ruling!("Fall of the Impostor", "The chapter III ability doesn’t target any creatures. For example, a creature with protection from white could be exiled this way.");
     ruling!("Fall of the Impostor", "The greatest power among creatures target opponent controls is determined solely by evaluating the creatures that player controls at that time.");
     ruling!("Fall of the Impostor", "If the target player controls more than one creature tied for the greatest power among creatures that player controls, you choose which one of them is exiled.");

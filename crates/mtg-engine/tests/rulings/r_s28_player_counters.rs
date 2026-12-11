@@ -1,5 +1,5 @@
 //! Rulings batch S28 — counters players have (CR 122.1): rad counters and their inherent
-//! triggered ability (CR 728.1), experience counters, and poison counters ("poisoned",
+//! triggered ability (CR 729.1), experience counters, and poison counters ("poisoned",
 //! CR 122.1f). They're not on any permanent, and proliferate interacts with them.
 
 use crate::r_s01_common::{stack_library, supported};
@@ -25,7 +25,7 @@ fn proliferate(t: &mut TestGame, chosen: &[Entity]) {
 
 #[test]
 fn proliferate_gives_a_player_another_rad_counter() {
-    cr!("122.1", "701.34a", "728.1");
+    cr!("122.1", "701.34a", "729.1");
     ruling!(
         "Megaton's Fate",
         "Any effects (such as proliferate) that interact with counters a player gets, has, or loses can interact with rad counters."
@@ -46,7 +46,7 @@ fn proliferate_gives_a_player_another_rad_counter() {
 
 #[test]
 fn rad_counters_stay_with_the_player_not_a_permanent() {
-    cr!("122.1", "728.1");
+    cr!("122.1", "729.1");
     ruling!(
         "Acquired Mutation",
         "Rad counters are a kind of counter that a player may have. They’re not associated with any specific permanents."
@@ -73,7 +73,7 @@ fn rad_counters_stay_with_the_player_not_a_permanent() {
 
 #[test]
 fn the_rad_trigger_mills_as_many_cards_as_it_can() {
-    cr!("728.1", "701.17b");
+    cr!("729.1", "701.17b");
     ruling!(
         "Strong, the Brutish Thespian",
         "If a player has fewer cards remaining in their library than the number of rad counters they have when the triggered ability resolves, they’ll mill as many cards as they can."

@@ -399,7 +399,7 @@ fn happily_ever_after_checks_before_anyone_can_act() {
 
 #[test]
 fn happily_ever_after_ignores_an_adventurers_alternative_card_type() {
-    cr!("715.4", "603.4");
+    cr!("716.4", "603.4");
     ruling!(
         "Happily Ever After",
         "Ignore the alternative characteristics of an adventurer card in your graveyard. Its alternative card type won't be counted among the card types of cards in your graveyard."

@@ -436,7 +436,7 @@ fn goblin_wizardry_tokens_are_named_goblin_wizard_token() {
 #[test]
 fn rediscover_the_ways_chapter_three_trigger_works_all_turn() {
     // 603.7b: "this turn" is a stated duration, so it triggers more than once.
-    cr!("603.7a", "603.7b", "714.4");
+    cr!("603.7a", "603.7b", "715.4");
     ruling!(
         "Rediscover the Way",
         "The triggered ability created by the chapter III ability may trigger multiple times during the turn, even though Rediscover the Way will likely no longer be on the battlefield."
@@ -513,7 +513,7 @@ fn power_as_it_last_existed_on_the_battlefield() {
 
 #[test]
 fn esper_ramuh_counts_the_graveyard_as_chapter_one_resolves() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Summon: Esper Ramuh",
         "Use the number of noncreature, nonland cards in your graveyard as Summon: Esper Ramuh's first chapter ability resolves to determine how much damage is dealt."

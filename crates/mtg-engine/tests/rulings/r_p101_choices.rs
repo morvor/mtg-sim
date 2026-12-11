@@ -467,7 +467,7 @@ fn polygraph_orbs_opponent_may_always_lose_3_life() {
 
 #[test]
 fn valefors_opponents_choose_in_turn_order_and_the_creatures_return_together() {
-    cr!("101.4", "608.2e", "714.2b");
+    cr!("101.4", "608.2e", "715.2b");
     ruling!(
         "Summon: Valefor",
         "While resolving Valefor's first chapter ability, the next opponent in turn order chooses a creature with the greatest mana value among creatures they control, then each other opponent in turn order does the same. Then the chosen creatures are returned to their owners' hands simultaneously."

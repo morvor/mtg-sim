@@ -1,4 +1,4 @@
-//! Rulings batch P051 — Sorin cards: controlling a player (CR 723), control-changing
+//! Rulings batch P051 — Sorin cards: controlling a player (CR 724), control-changing
 //! effects with no duration (CR 611.2a, 800.4a), and a planeswalker's loyalty abilities
 //! the turn it enters (CR 606.3).
 
@@ -31,7 +31,7 @@ fn sorin_markov(t: &mut TestGame, who: PlayerId, target: PlayerId) {
 
 #[test]
 fn sorin_markov_controls_only_the_player_who_stays_the_active_player() {
-    cr!("723.3", "723.5");
+    cr!("724.3", "724.5");
     ruling!(
         "Sorin Markov",
         "The player who is being controlled is still the active player."
@@ -73,7 +73,7 @@ fn sorin_markov_controls_only_the_player_who_stays_the_active_player() {
 
 #[test]
 fn sorin_markov_cant_make_the_player_concede() {
-    cr!("723.6", "104.3a");
+    cr!("724.6", "104.3a");
     ruling!(
         "Sorin Markov",
         "You can’t make the affected player concede. That player may choose to concede at any time, even while you’re controlling their turn."
@@ -97,7 +97,7 @@ fn sorin_markov_cant_make_the_player_concede() {
 /// Bears attack.
 #[test]
 fn sorin_markov_controller_cant_make_illegal_decisions_and_yields_to_master_warcraft() {
-    cr!("723.5", "723.5a", "508.1");
+    cr!("724.5", "724.5a", "508.1");
     ruling!(
         "Sorin Markov",
         "You can’t make any illegal decisions or illegal choices — you can’t do anything that player couldn’t do."
@@ -154,7 +154,7 @@ fn sorin_markov_controller_cant_make_illegal_decisions_and_yields_to_master_warc
 
 #[test]
 fn sorin_markov_on_yourself_only_overwrites_another_control_effect() {
-    cr!("723.1a", "723.9");
+    cr!("724.1a", "724.9");
     ruling!(
         "Sorin Markov",
         "You could gain control of yourself using Sorin’s third ability, but unless you do so to overwrite someone else’s player-controlling effect, this doesn’t do anything."

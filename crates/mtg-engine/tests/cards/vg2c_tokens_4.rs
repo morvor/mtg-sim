@@ -15,7 +15,7 @@ use Color::{Black, Blue, Green, Red, White};
 
 #[test]
 fn vg2c_tokens_5() {
-    cr!("602.2", "111.1", "111.4", "111.10a", "115.6", "726.2");
+    cr!("602.2", "111.1", "111.4", "111.10a", "115.6", "727.2");
     let rows: &[Row] = &[
         ("Homarid Spawning Bed", || {
             // "{1}{U}{U}, Sacrifice a blue creature: Create X 1/1 blue Camarid creature
@@ -202,7 +202,7 @@ fn vg2c_tokens_5() {
             choose(&mut t, P0, &[top[1]]);
             run(&mut t, P0, s, "initiative", &[]);
             assert_eq!(t.g.initiative, Some(P0));
-            // Taking the initiative ventures into Undercity (CR 726.2): its first room,
+            // Taking the initiative ventures into Undercity (CR 727.2): its first room,
             // Secret Entrance, puts a basic land card from the library into the hand.
             let at = mtg_engine::dungeons::marker(&t.g, P0)
                 .map(|(d, r)| (t.obj_now(d).chars.name.to_string(), r));

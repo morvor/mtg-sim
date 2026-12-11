@@ -1292,7 +1292,7 @@ impl Game {
     /// known (CR 601.2d, 601.2h; interpretation `division-after-cost-amount`). Each target
     /// must receive at least one (CR 601.2d): with an amount smaller than the number of
     /// targets, the division can't be announced, so casting or activating the spell or
-    /// ability this way is illegal, and it's reversed (CR 601.2, 733).
+    /// ability this way is illegal, and it's reversed (CR 601.2, 734).
     pub(crate) fn divide_after_costs(
         &mut self,
         id: ObjectId,
@@ -1387,7 +1387,7 @@ impl Game {
         self.turn.priority = priority;
         self.flush_events();
         self.resolving = outer;
-        // CR 104.6, 727: the resolved effect restarted the game.
+        // CR 104.6, 728: the resolved effect restarted the game.
         crate::restart::restart_if_requested(self);
     }
 

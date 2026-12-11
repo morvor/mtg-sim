@@ -253,7 +253,7 @@ fn a_clone_of_skyshroud_behemoth_enters_tapped_with_two_fade_counters() {
 
 #[test]
 fn a_token_copy_of_a_transformed_afflicted_deserter_has_both_faces() {
-    cr!("707.8a", "712.8");
+    cr!("707.8a", "712.6");
     cr_example!("707.8a", "Afflicted Deserter is the front face");
     supported("Afflicted Deserter // Werewolf Ransacker");
     let mut t = TestGame::new(2);

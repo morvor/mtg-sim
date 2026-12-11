@@ -1,7 +1,7 @@
 //! Rulings batch P163 — sweepers and zone changes: sacrificing isn't destroying and
 //! happens simultaneously (CR 701.21a, 603.10a); colors of lands and tokens (CR 105.2c,
 //! 202.2, 111.4); "destroyed this way" (CR 701.8a, 614.6); Sagas and control-changing
-//! chapters (CR 714.4, 611.2b, 603.10a); delayed triggers that reveal until (CR 603.7);
+//! chapters (CR 715.4, 611.2b, 603.10a); delayed triggers that reveal until (CR 603.7);
 //! "if you cast it" triggers (CR 603.4, 707.9); Auras on animated permanents (CR
 //! 303.4a, 704.5m); spells with two targets (CR 601.2c, 608.2b).
 
@@ -143,7 +143,7 @@ fn next_chapter(t: &mut TestGame, saga: ObjectId) {
 
 #[test]
 fn akroan_war_you_control_the_creature_while_the_last_chapter_resolves() {
-    cr!("714.4", "611.2b", "608.2h");
+    cr!("715.4", "611.2b", "608.2h");
     ruling!(
         "The Akroan War",
         "Because a Saga isn't sacrificed until after its last ability has resolved, you still control the creature you took with The Akroan War's first ability while the last ability is resolving."
@@ -187,7 +187,7 @@ fn akroan_war_leaving_before_chapter_one_resolves_takes_nothing() {
 
 #[test]
 fn akroan_war_sacrifice_triggers_of_the_stolen_creature() {
-    cr!("603.10a", "603.3a", "714.4");
+    cr!("603.10a", "603.3a", "715.4");
     ruling!(
         "The Akroan War",
         "If the creature you took with The Akroan War's first ability has an ability that triggers when you sacrifice The Akroan War, you control the resulting trigger. If it has an ability that triggers when The Akroan War is put into a graveyard \"from anywhere,\" check whether that ability should trigger only after the creature's former controller has regained control of it."

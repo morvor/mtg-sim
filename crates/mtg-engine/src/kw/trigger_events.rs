@@ -43,7 +43,7 @@ pub const NOTED_AS_IT_LAST_EXISTED: &str = "linked:noted, as it last existed";
 /// the source (CR 607.2a): "Whenever a player plays a card exiled with ~".
 pub const WAS_EXILED_WITH_SOURCE: &str = "linked:was a card exiled with ~";
 /// `TriggerCond::Custom`: "Whenever the final chapter ability of a Saga you control
-/// triggers" (Historian's Boon; CR 714.2e: the chapter ability with the greatest chapter
+/// triggers" (Historian's Boon; CR 715.2e: the chapter ability with the greatest chapter
 /// number among the Saga's; CR 603.3b: it's seen as that ability is put on the stack, or
 /// removed from it for want of a legal target, 603.3d, and goes on the stack after it).
 pub const FINAL_CHAPTER_TRIGGERS: &str = "saga:final chapter ability of a saga you control triggers";

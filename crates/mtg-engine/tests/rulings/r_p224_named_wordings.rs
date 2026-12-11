@@ -237,7 +237,7 @@ fn teval_may_return_a_land_card_tapped() {
 
 #[test]
 fn scavengers_talent_level_3_returns_a_creature_with_a_finality_counter() {
-    cr!("716.2a", "122.1h", "608.2c");
+    cr!("717.2a", "122.1h", "608.2c");
     supported("Scavenger's Talent");
     // Level 3: "At the beginning of your end step, you may sacrifice three other nonland
     // permanents. If you do, return a creature card from your graveyard to the

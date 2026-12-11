@@ -1,4 +1,4 @@
-//! CR 714: Saga cards.
+//! CR 715: Saga cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -34,7 +34,7 @@ fn saga_card(name: &str, text: &str) -> CardDef {
 
 #[test]
 fn a_saga_has_chapter_abilities() {
-    cr!("714.1", "714.2", "714.2a");
+    cr!("715.1", "715.2", "715.2a");
     supported(BENALIA);
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, BENALIA);
@@ -73,7 +73,7 @@ fn a_saga_has_chapter_abilities() {
 
 #[test]
 fn a_saga_creatures_other_abilities_are_independent_of_its_chapters() {
-    cr!("714.1a");
+    cr!("715.1a");
     supported("Summon: Titan");
     // Summon: Titan, an Enchantment Creature — Saga Giant 7/7 with "Reach, trample" in
     // the text box below its type line.
@@ -91,7 +91,7 @@ fn a_saga_creatures_other_abilities_are_independent_of_its_chapters() {
 
 #[test]
 fn a_chapter_triggers_as_the_lore_count_reaches_its_number() {
-    cr!("714.2b");
+    cr!("715.2b");
     ruling!(
         "History of Benalia",
         "the third lore counter put on a Saga causes the III chapter ability to trigger"
@@ -125,7 +125,7 @@ fn a_chapter_triggers_as_the_lore_count_reaches_its_number() {
 
 #[test]
 fn two_numerals_are_two_chapter_abilities() {
-    cr!("714.2c");
+    cr!("715.2c");
     let mut t = TestGame::new(2);
     // "I, II — Create a Knight": it triggers at 1 and again at 2.
     let s = t.enter(P0, BENALIA);
@@ -139,7 +139,7 @@ fn two_numerals_are_two_chapter_abilities() {
 
 #[test]
 fn the_final_chapter_number_is_the_greatest_chapter_number() {
-    cr!("714.2d", "714.4");
+    cr!("715.2d", "715.4");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, BENALIA);
     assert_eq!(saga::final_chapter(t.obj(s)), Some(3));
@@ -167,7 +167,7 @@ fn the_final_chapter_number_is_the_greatest_chapter_number() {
 
 #[test]
 fn the_final_chapter_ability() {
-    cr!("714.2e");
+    cr!("715.2e");
     // "Whenever the final chapter ability of a Saga you control resolves, you gain 5
     // life."
     let watcher = CB::new("Chronicler")
@@ -198,7 +198,7 @@ fn the_final_chapter_ability() {
 
 #[test]
 fn a_saga_enters_with_a_lore_counter() {
-    cr!("714.3", "714.3a");
+    cr!("715.3", "715.3a");
     ruling!(
         "History of Benalia",
         "As a Saga enters the battlefield, its controller puts a lore counter on it"
@@ -230,7 +230,7 @@ fn a_saga_enters_with_a_lore_counter() {
 
 #[test]
 fn a_saga_with_read_ahead_enters_with_the_chosen_number_of_lore_counters() {
-    cr!("714.3b");
+    cr!("715.3b");
     ruling!(
         "The Cruelty of Gix",
         "its controller chooses a number from one to that Saga’s greatest chapter number"
@@ -263,7 +263,7 @@ fn a_saga_with_read_ahead_enters_with_the_chosen_number_of_lore_counters() {
 
 #[test]
 fn a_lore_counter_is_added_as_the_precombat_main_phase_begins() {
-    cr!("714.3c");
+    cr!("715.3c");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, BENALIA);
     let theirs = t.battlefield(P1, BENALIA);
@@ -280,7 +280,7 @@ fn a_lore_counter_is_added_as_the_precombat_main_phase_begins() {
 
 #[test]
 fn a_saga_is_sacrificed_after_its_final_chapter_ability_leaves_the_stack() {
-    cr!("714.4");
+    cr!("715.4");
     ruling!(
         "History of Benalia",
         "the Saga’s controller sacrifices it as soon as its chapter ability has left the stack"

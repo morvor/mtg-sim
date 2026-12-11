@@ -144,7 +144,7 @@ fn felidar_retreat_second_mode_affects_creatures_as_it_resolves() {
 
 #[test]
 fn keeper_of_keys_checks_the_monarch_at_upkeep_and_on_resolution() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     ruling!(
         "Keeper of Keys",
         "The last ability of Keeper of Keys checks to see if you're the monarch as your upkeep begins. If you're not, the ability won't trigger at all. You won't be able to do anything that would make you the monarch during your upkeep in time to have that ability trigger. The ability will also check to see if you're the monarch as it tries to resolve. If you're not the monarch at that time, the ability will have no effect."

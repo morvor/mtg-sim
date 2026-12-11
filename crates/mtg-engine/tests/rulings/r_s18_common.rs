@@ -56,7 +56,7 @@ pub fn unearthed(t: &mut TestGame, p: PlayerId, name: &str, cost: &str) -> Objec
 /// Casting an adventurer card as its Adventure.
 pub const ADVENTURE: mtg_engine::object::CastMethod = mtg_engine::object::CastMethod::Half(1);
 
-/// Whether the object (followed across zone changes) "has an Adventure" (CR 715.2a).
+/// Whether the object (followed across zone changes) "has an Adventure" (CR 716.2a).
 pub fn has_adventure(t: &mut TestGame, id: ObjectId) -> bool {
     t.g.recompute();
     let id = t.g.current(id);

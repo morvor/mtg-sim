@@ -559,7 +559,7 @@ pub fn render_card(def: &CardDef) -> Vec<RenderedFace> {
         .collect()
 }
 
-/// The meld partner and result of half of a meld pair (CR 701.42, 712.4).
+/// The meld partner and result of half of a meld pair (CR 701.42, 713.1).
 fn meld_info(def: &CardDef) -> Option<(String, String)> {
     let db = crate::card::CardDb::global();
     let result = def
@@ -689,7 +689,7 @@ fn gift_given(a: &Ability) -> Option<String> {
     None
 }
 
-/// Whether a condition is "this Case is solved" (CR 719.3).
+/// Whether a condition is "this Case is solved" (CR 720.3).
 pub(crate) fn is_solved(c: &Condition) -> bool {
     matches!(c, Condition::Custom(n) if n == "case: is solved")
 }
@@ -768,7 +768,7 @@ fn join_as_though(a: &str, b: &str) -> Option<String> {
 }
 
 /// Saga chapters with the same effect are printed on one line ("II, III — ...",
-/// CR 714.2b).
+/// CR 715.2b).
 fn merge_chapters(lines: &mut Vec<String>) {
     let mut out: Vec<String> = Vec::new();
     for l in lines.drain(..) {

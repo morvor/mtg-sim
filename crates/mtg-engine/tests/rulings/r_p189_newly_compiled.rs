@@ -274,7 +274,7 @@ fn potioners_trove_activates_only_after_an_instant() {
 
 #[test]
 fn fortune_tellers_talent_plays_from_the_top_after_a_spell() {
-    cr!("716.2a", "305.1");
+    cr!("717.2a", "305.1");
     supported("Fortune Teller's Talent");
     let mut t = TestGame::new(2);
     let talent = t.battlefield(P0, "Fortune Teller's Talent");

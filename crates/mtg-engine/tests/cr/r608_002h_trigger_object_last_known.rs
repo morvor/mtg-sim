@@ -53,7 +53,7 @@ fn narci_with_saga_moved(owner: PlayerId, to: Zone) -> TestGame {
 
 #[test]
 fn narci_reads_the_mana_value_of_a_saga_put_into_a_library() {
-    cr!("608.2h", "113.7a", "714.2d");
+    cr!("608.2h", "113.7a", "715.2d");
     ruling!(
         "History of Benalia",
         "if the Saga gains or loses counters, or if it leaves the battlefield"
@@ -67,7 +67,7 @@ fn narci_reads_the_mana_value_of_a_saga_put_into_a_library() {
 
 #[test]
 fn narci_reads_the_mana_value_of_a_stolen_saga_returned_to_its_owners_hand() {
-    cr!("608.2h", "113.7a", "714.2d");
+    cr!("608.2h", "113.7a", "715.2d");
     // A Saga P0 controls and P1 owns is returned to P1's hand, hidden from P0.
     let t = narci_with_saga_moved(P1, Zone::Hand(P1));
     assert_eq!((t.life(P0), t.life(P1)), (23, 17), "{}", t.dump_log());

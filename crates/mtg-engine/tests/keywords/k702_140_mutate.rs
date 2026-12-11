@@ -1,4 +1,4 @@
-//! CR 702.140: mutate, and merged permanents (CR 730).
+//! CR 702.140: mutate, and merged permanents (CR 731).
 
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
@@ -36,7 +36,7 @@ fn mutate_gemrazer(t: &mut TestGame, target: ObjectId, on_top: bool) -> ObjectId
 
 #[test]
 fn a_mutating_spell_merges_with_its_target() {
-    cr!("702.140a", "702.140c", "702.140d", "702.140e", "730.2", "730.2a", "730.2b", "730.2c");
+    cr!("702.140a", "702.140c", "702.140d", "702.140e", "731.2", "731.2a", "731.2b", "731.2c");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -58,7 +58,7 @@ fn a_mutating_spell_merges_with_its_target() {
     assert!(!t.obj(bears).summoning_sick);
     assert_eq!(merge::physical_components(&t.g, bears).len(), 2);
     // On top: Gemrazer's characteristics, and every component's abilities. The effect
-    // that affected the Bears still applies to the merged permanent (CR 730.2c).
+    // that affected the Bears still applies to the merged permanent (CR 731.2c).
     assert_eq!(t.obj(bears).chars.name, "Gemrazer");
     assert_eq!(t.pt(bears), (7, 7));
     assert!(t.obj(bears).has_keyword(KeywordKind::Reach));
@@ -75,7 +75,7 @@ fn a_mutating_spell_merges_with_its_target() {
 
 #[test]
 fn a_mutating_spell_put_under_keeps_the_top_creatures_characteristics() {
-    cr!("702.140c", "702.140e", "730.2a");
+    cr!("702.140c", "702.140e", "731.2a");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -140,7 +140,7 @@ fn with_an_illegal_target_it_resolves_as_a_creature_spell() {
 
 #[test]
 fn a_merged_permanent_leaving_the_battlefield_puts_each_card_there() {
-    cr!("730.3");
+    cr!("731.3");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.battlefield(P0, "Grizzly Bears");

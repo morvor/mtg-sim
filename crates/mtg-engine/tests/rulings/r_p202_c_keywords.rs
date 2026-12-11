@@ -180,7 +180,7 @@ fn mothdust_changeling_can_tap_a_summoning_sick_creature_for_its_cost() {
 
 #[test]
 fn touch_the_spirit_realm_returns_a_double_faced_card_front_face_up() {
-    cr!("712.8a", "400.7", "610.3");
+    cr!("712.6a", "400.7", "610.3");
     ruling!(
         "Touch the Spirit Realm",
         "If a double-faced card is exiled and returned to the battlefield with Touch the Spirit Realm or its channel ability, that card will return to the battlefield front-face up."

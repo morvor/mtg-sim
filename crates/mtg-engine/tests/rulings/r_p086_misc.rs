@@ -309,7 +309,7 @@ fn break_the_spell_draws_by_destruction_not_by_graveyard() {
 
 #[test]
 fn a_copy_of_an_attraction_goes_to_the_graveyard() {
-    cr!("717.6", "707.2");
+    cr!("718.6", "707.2");
     ruling!(
         "Draconian Gate-Bot",
         "If an Attraction that is not normally an Attraction (probably because it's a copy of an Attraction) is destroyed, it will go to its owner's graveyard as normal, not their junkyard."

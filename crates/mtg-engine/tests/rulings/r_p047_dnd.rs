@@ -365,7 +365,7 @@ fn nalia_doesnt_change_when_spells_can_be_cast() {
 
 #[test]
 fn gorion_triggers_only_on_adventure_spells() {
-    cr!("715.3", "715.4", "707.10");
+    cr!("716.3", "716.4", "707.10");
     ruling!(
         "Gorion, Wise Mentor",
         "An Adventure spell means an instant or sorcery with the Adventure spell type. Permanent spells that you cast which have an Adventure you aren't casting will not cause this ability to trigger."
@@ -784,7 +784,7 @@ fn asmodeus_face_down_exile_and_empty_library() {
 
 #[test]
 fn commander_liara_portyr_reduction_and_players_attacked() {
-    cr!("508.1", "601.2f", "715.3d");
+    cr!("508.1", "601.2f", "716.3d");
     ruling!(
         "Commander Liara Portyr",
         "Commander Liara Portyr doesn't have to be among the attacking creatures."

@@ -631,7 +631,7 @@ fn has_kw(o: &GameObject, k: KeywordKind) -> bool {
         .any(|kw| kw.kind == k)
 }
 
-/// The chapter numbers of a chapter ability (CR 714.2), if it is one.
+/// The chapter numbers of a chapter ability (CR 715.2), if it is one.
 fn chapters_of(a: &AbilityDef) -> Vec<u32> {
     match &a.kind {
         AbilityKind::Triggered(t) => match &t.trigger {
@@ -871,7 +871,7 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         if zone_name(o.zone) == "nowhere" {
             continue;
         }
-        // A prepared permanent's copy in exile (CR 722.3c, an exception to 704.5e the
+        // A prepared permanent's copy in exile (CR 723.3c, an exception to 704.5e the
         // reference doesn't have): left out.
         if o.zone == Zone::Exile && crate::designations::is_prepared_copy(g, id) {
             continue;

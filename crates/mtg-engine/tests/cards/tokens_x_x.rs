@@ -117,7 +117,7 @@ fn primordial_ooze_pays_x_or_takes_x_damage() {
 
 #[test]
 fn chainers_torment_the_token_deals_its_x_to_you() {
-    cr!("107.3c", "714.2b");
+    cr!("107.3c", "715.2b");
     compiles("Chainer's Torment");
     // "III — Create an X/X black Nightmare Horror creature token, where X is half your
     // life total, rounded up. It deals X damage to you."

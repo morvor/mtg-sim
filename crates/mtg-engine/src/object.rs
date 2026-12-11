@@ -52,7 +52,7 @@ pub struct Characteristics {
     /// The card these characteristics come from, with all its halves, faces and
     /// alternative characteristics. It's part of the copiable values: a copy of a Room has
     /// both doors (CR 709.5b), a copy of an adventurer, omen or preparation card has its
-    /// Adventure, Omen or prepare spell (CR 715.2b, 720.2b, 722.2b).
+    /// Adventure, Omen or prepare spell (CR 716.2b, 721.2b, 723.2b).
     #[serde(skip)]
     pub printed: Option<crate::card::PrintedCard>,
 }
@@ -238,7 +238,7 @@ pub enum FaceState {
     Fused,
     /// Flip card flipped (CR 710).
     Flipped,
-    /// A melded permanent (CR 712.4).
+    /// A melded permanent (CR 713.1).
     Melded,
 }
 
@@ -637,7 +637,7 @@ pub struct GameObject {
     pub saddled: bool,
     pub solved: bool,
     pub exerted: bool,
-    /// Class level (CR 716).
+    /// Class level (CR 717).
     pub class_level: u32,
     /// Goaded by these players until their next turns (CR 701.15).
     pub goaded_by: Vec<PlayerId>,
@@ -647,8 +647,8 @@ pub struct GameObject {
     pub sector: Option<SmolStr>,
     /// Paired with (soulbond).
     pub paired_with: Option<ObjectId>,
-    /// The "prepared" designation (CR 722.3a): the copy of its prepare spell in exile
-    /// that its controller may cast (CR 722.3c).
+    /// The "prepared" designation (CR 723.3a): the copy of its prepare spell in exile
+    /// that its controller may cast (CR 723.3c).
     pub prepared: Option<ObjectId>,
     /// Base power and toughness (CR 208.4b): its power and toughness after
     /// characteristic-defining abilities and effects that set power and toughness

@@ -354,7 +354,7 @@ fn deranged_assistant_mana_survives_a_reversed_cast() {
     // What remains of Deranged Assistant's (exempt, outdated) ruling under the current
     // rules: activated with priority before a cast (CR 605.1a, 2026-08-07: not a mana
     // ability), its mana and the milled card stay when that cast is reversed (733.1).
-    cr!("733.1", "605.1a");
+    cr!("734.1", "605.1a");
     supported("Deranged Assistant");
     let mut t = TestGame::new(2);
     let assistant = t.battlefield(P0, "Deranged Assistant");
@@ -414,7 +414,7 @@ fn fateful_tempest_counts_x_as_zero_in_milled_cards() {
 
 #[test]
 fn glowing_one_triggers_for_each_nonland_card_milled() {
-    cr!("701.17a", "603.2c", "728.1");
+    cr!("701.17a", "603.2c", "729.1");
     ruling!(
         "Glowing One",
         "If a player is instructed to mill more than one card, Glowing One’s last ability will trigger once for each nonland card they mill during that instruction. For example, a player with four rad counters will mill four cards at the beginning of their precombat main phase. If all four of those cards are nonland cards, Glowing One’s ability triggers four times."

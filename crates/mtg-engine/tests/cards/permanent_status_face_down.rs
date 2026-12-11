@@ -364,7 +364,7 @@ fn clone_shell_leaves_a_noncreature_card_face_up_in_exile() {
 
 #[test]
 fn creation_of_avacyn_turns_the_exiled_card_face_up_and_you_lose_life() {
-    cr!("406.3", "714.2b", "607.2a");
+    cr!("406.3", "715.2b", "607.2a");
     let mut t = TestGame::new(2);
     let angel = t.library_top(P0, "Serra Angel");
     t.answer_choose(P0, &[Entity::Object(angel)]);
@@ -393,7 +393,7 @@ fn creation_of_avacyn_turns_the_exiled_card_face_up_and_you_lose_life() {
 
 #[test]
 fn creation_of_avacyn_puts_the_card_into_hand_if_its_not_put_onto_the_battlefield() {
-    cr!("714.2b", "607.2a");
+    cr!("715.2b", "607.2a");
     // A noncreature card can't be put onto the battlefield; a creature card P0 declines
     // to put there. Either way it's put into its owner's hand.
     for (name, creature) in [("Lightning Bolt", false), ("Serra Angel", true)] {

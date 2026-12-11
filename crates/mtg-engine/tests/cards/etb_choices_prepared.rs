@@ -1,4 +1,4 @@
-//! Preparation cards: "enters prepared", "becomes prepared" (CR 722).
+//! Preparation cards: "enters prepared", "becomes prepared" (CR 723).
 
 use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::testing::*;
@@ -31,7 +31,7 @@ fn prepare_cards_compile() {
 
 #[test]
 fn enters_prepared_creates_castable_copy_in_exile() {
-    cr!("722.3a", "722.3c");
+    cr!("723.3a", "723.3c");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "this does not apply to copies of prepare spells in exile"
@@ -44,7 +44,7 @@ fn enters_prepared_creates_castable_copy_in_exile() {
     assert!(t.on_battlefield(eater));
     let copy = prepared_copy(&t, eater).expect("prepared");
     // The copy is in exile with only the prepare spell's characteristics, and it
-    // survives state-based actions (CR 722.3c exception to 704.5e).
+    // survives state-based actions (CR 723.3c exception to 704.5e).
     t.settle();
     assert_eq!(t.g.obj(copy).zone, Zone::Exile);
     assert_eq!(t.g.obj(copy).kind, ObjKind::CardCopy);
@@ -55,7 +55,7 @@ fn enters_prepared_creates_castable_copy_in_exile() {
     // Cast the copy: "Put a +1/+1 counter on target creature. You gain 1 life."
     let now = t.g.current(eater);
     let spell = t.cast(P0, copy).target(now).go();
-    // The permanent loses the designation as the spell becomes cast (CR 722.3c).
+    // The permanent loses the designation as the spell becomes cast (CR 723.3c).
     assert!(prepared_copy(&t, eater).is_none());
     t.resolve();
     assert_eq!(t.counters(eater, "+1/+1"), 1);
@@ -68,7 +68,7 @@ fn enters_prepared_creates_castable_copy_in_exile() {
 
 #[test]
 fn prepare_spell_cant_be_cast_from_hand() {
-    cr!("722.3");
+    cr!("723.3");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "Preparation cards can only be cast with their base characteristics"
@@ -82,7 +82,7 @@ fn prepare_spell_cant_be_cast_from_hand() {
 
 #[test]
 fn copy_ceases_to_exist_when_permanent_leaves() {
-    cr!("722.3c", "704.5e");
+    cr!("723.3c", "704.5e");
     let mut t = TestGame::new(2);
     let eater = t.enter(P0, "Adventurous Eater // Have a Bite");
     let copy = prepared_copy(&t, eater).expect("prepared");
@@ -98,7 +98,7 @@ fn copy_ceases_to_exist_when_permanent_leaves() {
 
 #[test]
 fn only_current_controller_may_cast_the_copy() {
-    cr!("722.3c");
+    cr!("723.3c");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "Only the current controller of a prepared creature can cast the copy"
@@ -115,7 +115,7 @@ fn only_current_controller_may_cast_the_copy() {
 
 #[test]
 fn becomes_prepared_trigger_and_unprepared() {
-    cr!("722.3a", "722.3b");
+    cr!("723.3a", "723.3b");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "If it wasn't prepared at that time, nothing happens"
@@ -128,7 +128,7 @@ fn becomes_prepared_trigger_and_unprepared() {
     t.set_step(P0, turn::Step::BeginningOfCombat);
     t.attack(&[(a, Entity::Player(P1))], &[]);
     let copy = prepared_copy(&t, a).expect("became prepared");
-    // Becoming prepared again while prepared does nothing (CR 722.3a).
+    // Becoming prepared again while prepared does nothing (CR 723.3a).
     let now = t.g.current(a);
     designations::become_prepared(&mut t.g, now);
     assert_eq!(prepared_copy(&t, a), Some(copy));
@@ -141,7 +141,7 @@ fn becomes_prepared_trigger_and_unprepared() {
 
 #[test]
 fn creature_without_prepare_spell_cant_become_prepared() {
-    cr!("722.3a");
+    cr!("723.3a");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "A creature without a prepare spell can't become prepared"

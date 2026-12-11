@@ -255,7 +255,7 @@ fn enduring_innocence_checks_power_as_creatures_enter() {
 
 #[test]
 fn a_copy_of_loyal_cathar_returns_transformed_only_if_double_faced() {
-    cr!("712.14a", "707.2", "603.7");
+    cr!("712.11a", "707.2", "603.7");
     ruling!(
         "Loyal Cathar // Unhallowed Cathar",
         "Another double-faced card that becomes a copy of Loyal Cathar and then dies will return to the battlefield with its back face up."

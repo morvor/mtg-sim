@@ -117,7 +117,7 @@ fn tokens_and_copies_in_a_graveyard_arent_cards() {
 
 #[test]
 fn only_a_double_faced_cards_front_face_counts_in_the_graveyard() {
-    cr!("712.8a", "207.2c");
+    cr!("712.6a", "207.2c");
     ruling!(
         "Deathcap Cultivator",
         "Because you consider only the characteristics of a double-faced card's front face while it's not on the battlefield, the types of its back face won't be counted for delirium."

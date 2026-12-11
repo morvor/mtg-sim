@@ -156,7 +156,7 @@ fn garruks_horde_allows_casting_a_noncreature_morph_card_face_down_from_the_libr
 
 #[test]
 fn melek_allows_chop_down_and_garruks_horde_allows_giant_killer() {
-    cr!("601.3e", "715.3a");
+    cr!("601.3e", "716.3a");
     cr_example!("601.3e", "Melek, Izzet Paragon");
     supported("Melek, Izzet Paragon");
     supported("Garruk's Horde");

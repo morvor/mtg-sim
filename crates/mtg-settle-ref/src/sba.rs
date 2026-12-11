@@ -528,7 +528,7 @@ fn chapters(o: &Object) -> Vec<u32> {
         .collect()
 }
 
-/// A Saga's final chapter number (CR 714.2d), if it has chapter abilities.
+/// A Saga's final chapter number (CR 715.2d), if it has chapter abilities.
 pub fn final_chapter(o: &Object) -> Option<u32> {
     chapters(o).into_iter().max()
 }

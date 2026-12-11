@@ -73,7 +73,7 @@ fn there_are_three_kinds_of_double_faced_cards() {
 
 #[test]
 fn a_nonmodal_double_faced_card_transforms_with_its_own_abilities() {
-    cr!("712.2", "712.8", "712.18");
+    cr!("712.2", "712.6", "712.15");
     supported(PROWLER);
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -154,7 +154,7 @@ fn a_modal_double_faced_cards_faces_are_independent() {
 
 #[test]
 fn outside_the_battlefield_and_stack_a_double_faced_card_has_only_its_front_face() {
-    cr!("712.8a");
+    cr!("712.6a");
     ruling!(
         "Azusa's Many Journeys // Likeness of the Seeker",
         "In every zone other than the battlefield, consider only the characteristics of its front face"
@@ -189,7 +189,7 @@ fn outside_the_battlefield_and_stack_a_double_faced_card_has_only_its_front_face
 
 #[test]
 fn a_modal_double_faced_spell_or_permanent_has_the_face_that_is_up() {
-    cr!("712.8f", "712.11b", "712.13");
+    cr!("712.6e", "712.8b", "712.10");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "On the stack and battlefield, consider whichever face is up"
@@ -221,7 +221,7 @@ fn a_modal_double_faced_spell_or_permanent_has_the_face_that_is_up() {
 
 #[test]
 fn a_permanent_doesnt_transform_or_convert_into_an_instant_or_sorcery_face() {
-    cr!("712.10");
+    cr!("701.27e");
     let mut t = TestGame::new(2);
     // Invasion of Kylem's back face, Valor's Reach Tag Team, is a sorcery.
     let kylem = t.battlefield(P0, "Invasion of Kylem // Valor's Reach Tag Team");
@@ -250,7 +250,7 @@ fn a_permanent_doesnt_transform_or_convert_into_an_instant_or_sorcery_face() {
 
 #[test]
 fn a_double_faced_spell_is_cast_with_its_front_face_up_by_default() {
-    cr!("712.11", "712.13");
+    cr!("712.8", "712.10");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.lands(P0, "Forest", 1);
@@ -266,7 +266,7 @@ fn a_double_faced_spell_is_cast_with_its_front_face_up_by_default() {
 
 #[test]
 fn a_spell_cast_transformed_has_its_back_face_up() {
-    cr!("712.11a", "712.11d", "712.13", "712.8c");
+    cr!("712.8a", "712.8d", "712.10", "712.6b");
     ruling!(
         "Lunarch Veteran // Luminous Phantom",
         "the card is put onto the stack with its back face up"
@@ -319,7 +319,7 @@ fn enters_transformed() -> CardDef {
 
 #[test]
 fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard() {
-    cr!("712.13a");
+    cr!("701.27j");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.custom(P0, enters_transformed(), Zone::Battlefield);
@@ -366,7 +366,7 @@ fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the
 
 #[test]
 fn a_double_faced_card_put_onto_the_battlefield_enters_front_face_up() {
-    cr!("712.14");
+    cr!("712.11");
     let mut t = TestGame::new(2);
     let prowler = t.graveyard(P0, PROWLER);
     run_effect(
@@ -387,7 +387,7 @@ fn a_double_faced_card_put_onto_the_battlefield_enters_front_face_up() {
 
 #[test]
 fn a_card_put_onto_the_battlefield_transformed() {
-    cr!("712.14a");
+    cr!("712.11a");
     ruling!(
         "Azusa's Many Journeys // Likeness of the Seeker",
         "if a single-faced card is a copy of Azusa's Many Journeys, the chapter III ability will cause it to be exiled and then remain in exile"
@@ -421,7 +421,7 @@ fn a_card_put_onto_the_battlefield_transformed() {
 
 #[test]
 fn a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is() {
-    cr!("712.14b");
+    cr!("712.11b");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "If that front face can't be put onto the battlefield, it doesn't enter the battlefield"
@@ -445,7 +445,7 @@ fn a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is
 
 #[test]
 fn a_face_down_double_faced_card_has_the_face_down_characteristics() {
-    cr!("712.15", "712.15a");
+    cr!("712.12", "712.12a");
     supported("Soul Summons");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -474,7 +474,7 @@ fn a_face_down_double_faced_card_has_the_face_down_characteristics() {
 
 #[test]
 fn double_faced_permanents_cant_be_turned_face_down() {
-    cr!("712.16");
+    cr!("712.13");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, PROWLER);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -511,7 +511,7 @@ fn double_faced_permanents_cant_be_turned_face_down() {
 
 #[test]
 fn a_double_faced_card_exiled_face_down_stays_hidden() {
-    cr!("712.17");
+    cr!("712.14");
     let mut t = TestGame::new(2);
     let prowler = t.hand(P0, PROWLER);
     run_effect(
@@ -535,7 +535,7 @@ fn a_double_faced_card_exiled_face_down_stays_hidden() {
 
 #[test]
 fn either_face_name_may_be_chosen_but_not_both() {
-    cr!("712.19");
+    cr!("712.16");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "If an effect instructs a player to choose a card name, the name of either face may be chosen"
@@ -577,7 +577,7 @@ fn either_face_name_may_be_chosen_but_not_both() {
 
 #[test]
 fn an_as_this_transforms_ability_applies_while_it_transforms() {
-    cr!("712.20");
+    cr!("701.27i");
     // Sephiroth, One-Winged Angel: "Super Nova — As this creature transforms into
     // Sephiroth, One-Winged Angel, you get an emblem with 'Whenever a creature dies,
     // target opponent loses 1 life and you gain 1 life.'"

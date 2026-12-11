@@ -404,7 +404,7 @@ fn grothama_players_draw_the_damage_their_sources_dealt() {
 
 #[test]
 fn aesir_escape_valhalla_uses_the_exiled_cards_mana_value() {
-    cr!("714.2b", "607.2a");
+    cr!("715.2b", "607.2a");
     assert_supported("The Aesir Escape Valhalla");
     let mut t = TestGame::new(2);
     let giant = t.graveyard(P0, "Hill Giant");

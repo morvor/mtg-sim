@@ -95,7 +95,7 @@ game.
 ## 2. Snapshot equivalence
 
 **The property.** The engine reverses illegal actions by restoring a clone of the whole
-`Game` (`Game::roll_back`, which then keeps CR 733.1's library actions). At a random point
+`Game` (`Game::roll_back`, which then keeps CR 734.1's library actions). At a random point
 of a random game (after `seed mod 1200` units of play), the game and its agents are cloned; the original and the copy are played
 to the end with identical agents, and their transcripts after the copy, a hash of the
 whole game's debug output at the beginning of every turn, and the final game must be
@@ -105,9 +105,9 @@ trackers).
 
 ## 3. Rollback identity
 
-**Rules basis.** CR 733.1: if a player starts an action that can't legally be completed,
+**Rules basis.** CR 734.1: if a player starts an action that can't legally be completed,
 the entire action is reversed and payments are canceled; no abilities trigger and no
-effects apply as a result. CR 733.2: the player who had priority retains it.
+effects apply as a result. CR 734.2: the player who had priority retains it.
 
 **The property.** Whenever the engine reverses an action a player began at priority
 (casting a spell, activating an ability, playing a land, a special action), the game when
@@ -116,7 +116,7 @@ actions that aren't legal (at least one priority decision in five): casting any 
 hand, activating any activated ability of any permanent, playing any land card in their
 hand.
 
-**What may differ.** CR 733.1 lets these stay: moving cards to a library, moving cards from
+**What may differ.** CR 734.1 lets these stay: moving cards to a library, moving cards from
 a library to a zone other than the stack, shuffling a library, revealing cards from a
 library. The engine keeps them: it restores the game from before the action, then performs
 those library actions again (`reversal::keep_library_actions`, register entry
@@ -131,7 +131,7 @@ command line reports how many reversals kept library actions. Besides, the compa
 ignores the simulation's bookkeeping, which isn't game state: the decision counter, the
 count of reversed attempts at this priority, the log, the count of state-based-action
 checks, the events recorded for observers (whose positions don't go back on a reversal,
-`EventFeed::skip_to`), the count of kept library actions, and the loop watch (CR 732.3,
+`EventFeed::skip_to`), the count of kept library actions, and the loop watch (CR 733.3,
 104.4b), which records the choices players made at priority, attempts included.
 
 ## 4. Determinism and replay
@@ -191,7 +191,7 @@ double-faced card, a flip card flipped):
 
 Copiable values are compared field by field: name, mana cost, color indicator, colors,
 supertypes, card types, subtypes, "every creature type", power, toughness, loyalty, defense,
-the card the values come from (its other faces and halves, CR 709.5b, 715.2b), and the
+the card the values come from (its other faces and halves, CR 709.5b, 716.2b), and the
 abilities by their structural fingerprints (`structure::fingerprint`), in order — with
 which abilities share a link compared as a partition, since a copy's links are its own.
 
@@ -208,7 +208,7 @@ with nothing they could enchant).
 **The dynamic check** (`properties::copies::check_dynamic`): the same script with the
 card and with a copy of it must give the same outcome. The copy is a card entering as a
 copy of the card (a custom Clone for any permanent), or for a double-faced card a token
-copy (only double-faced permanents transform, CR 701.27c). The script: it enters (its
+copy (only double-faced permanents transform, CR 701.27d). The script: it enters (its
 triggered abilities resolve with the default choices), each of its first four activated
 abilities is activated with plenty of mana and resolves, it attacks if it's a creature,
 and the game goes on to its controller's next turn. After each step the two games'
@@ -351,7 +351,7 @@ Each was fixed, with a regression test citing the rules:
 | hidden | Conspiracies put into the command zone stayed the same objects (no new object on a zone change), with ids in the order of the cards outside the game: a face-down one's id told which card it was | 400.7, 702.106a | new objects, in random order | `tests/cr/r400_007_conspiracies_into_the_command_zone.rs` |
 | hidden | A request's `id` was the number of decisions the game had asked of every player, so a seat could tell that another player had been asked something private (whether to begin the game with a Leyline from their opening hand) | 400.2, 402.3, 103.6 | the id numbers the seat's own decisions (`ProtocolAgent`; `docs/AGENT_PROTOCOL.md`) | `crates/mtg-api/tests/hidden_information.rs` (`request_ids_dont_count_other_players_hidden_decisions`) |
 | hidden | Cards looked at and then exiled face down by a separate instruction ("Look at the top two cards of target opponent's library and exile those cards face down", Petty Larceny) couldn't be looked at, though they could be cast: the offer to cast one depended on what it was | 406.3, 406.3b | the player who looked at them may go on looking at them | `tests/cr/r406_003_look_then_exile_face_down.rs` |
-| determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 732.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 732.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
+| determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 733.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 732.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -367,7 +367,7 @@ Not bugs in the rules, but found and handled by the properties:
 * Properties 5–8 found these to be the rules, not bugs: a copy of a card with an "as this
   enters" choice that sets characteristics makes its own choice on top of the copied
   values (Corrupted Shapeshifter's rulings); a copy of a double-faced card that isn't
-  double-faced can't transform (CR 701.27c); a copy of a Clone-like creature applies the
+  double-faced can't transform (CR 701.27d); a copy of a Clone-like creature applies the
   copied "enter as a copy" ability too (Corrupted Shapeshifter's rulings); a copy of an
   Aura that can't enchant anything can't enter.
 * Before the decks are shuffled, objects have ids in the order the decks were given (the
@@ -377,7 +377,7 @@ Not bugs in the rules, but found and handled by the properties:
 
 ## Remaining gaps
 
-* **CR 733.1's exceptions, in games.** The engine keeps the library actions of a reversed
+* **CR 734.1's exceptions, in games.** The engine keeps the library actions of a reversed
   action (register entry `illegal-action-reversal-restores-libraries`, since Oct 28; it
   restored the whole game before). The 22 fully supported cards that can reach them
   (`KNOWN_REACHABLE` in `tests/cr/r733_001_reversal_reachability.rs`, which scans every

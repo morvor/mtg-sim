@@ -6,7 +6,7 @@ use crate::model::{Game, ObjId, PlayerId};
 use crate::pay::{pay, PayError, Payment};
 use crate::policy::{Policy, TraceEntry};
 
-/// Why a cast failed (the game returns to before the proposal, CR 601.2, 733).
+/// Why a cast failed (the game returns to before the proposal, CR 601.2, 734).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastError {
     NoSuchCard,

@@ -101,7 +101,7 @@ fn exquisite_archangel_replaces_losing_the_game() {
 
 #[test]
 fn court_of_cunning_mills_ten_for_the_monarch() {
-    cr!("725.1", "608.2c");
+    cr!("726.1", "608.2c");
     assert_supported(&["Court of Cunning"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Court of Cunning");
@@ -122,7 +122,7 @@ fn court_of_cunning_mills_ten_for_the_monarch() {
 
 #[test]
 fn court_of_ardenvale_returns_to_the_battlefield_for_the_monarch() {
-    cr!("725.1", "608.2c");
+    cr!("726.1", "608.2c");
     assert_supported(&["Court of Ardenvale"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Court of Ardenvale");
@@ -146,7 +146,7 @@ fn court_of_ardenvale_returns_to_the_battlefield_for_the_monarch() {
 
 #[test]
 fn imoen_draws_another_card_after_completing_a_dungeon() {
-    cr!("726.1");
+    cr!("727.1");
     assert_supported(&["Imoen, Mystic Trickster"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Imoen, Mystic Trickster");

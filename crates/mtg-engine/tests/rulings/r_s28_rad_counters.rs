@@ -1,4 +1,4 @@
-//! Rulings batch S28 — rad counters (CR 728) with Nightkin Ambusher ("When this creature
+//! Rulings batch S28 — rad counters (CR 729) with Nightkin Ambusher ("When this creature
 //! enters, target player gets four rad counters. This creature can't be blocked as long
 //! as defending player has a rad counter."): counters a player has, the inherent
 //! triggered ability at the beginning of that player's precombat main phase.
@@ -26,7 +26,7 @@ fn ambush(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn rad_counters_stay_until_an_effect_removes_them() {
-    cr!("122.1", "728.1");
+    cr!("122.1", "729.1");
     ruling!(
         "Nightkin Ambusher",
         "Rad counters don't go away as steps, phases, or turns end. They only go away when an effect instructs a player to remove rad counters from themselves."
@@ -53,7 +53,7 @@ fn rad_counters_stay_until_an_effect_removes_them() {
 
 #[test]
 fn rad_counters_are_a_players_not_a_permanents() {
-    cr!("122.1", "728.1");
+    cr!("122.1", "729.1");
     ruling!(
         "Nightkin Ambusher",
         "Rad counters are a kind of counter that a player may have. They're not associated with any specific permanents."
@@ -68,7 +68,7 @@ fn rad_counters_are_a_players_not_a_permanents() {
 
 #[test]
 fn the_rad_ability_has_no_source_and_is_the_active_players() {
-    cr!("728.1");
+    cr!("729.1");
     ruling!(
         "Nightkin Ambusher",
         "There is an inherent triggered ability associated with having rad counters. This triggered ability has no source and is controlled by the active player. The full text of this ability is \"At the beginning of the precombat main phase of a player with rad counters, that player mills cards equal to the number of rad counters they have. For each nonland card milled this way, that player loses 1 life and removes one rad counter from themselves.\""
@@ -107,7 +107,7 @@ fn the_rad_ability_has_no_source_and_is_the_active_players() {
 
 #[test]
 fn the_rad_ability_mills_as_many_as_it_can() {
-    cr!("728.1", "701.17b");
+    cr!("729.1", "701.17b");
     ruling!(
         "Nightkin Ambusher",
         "If a player has fewer cards remaining in their library than the number of rad counters they have when the triggered ability resolves, they'll mill as many cards as they can."
@@ -129,7 +129,7 @@ fn the_rad_ability_mills_as_many_as_it_can() {
 
 #[test]
 fn nightkin_ambusher_cant_be_blocked_while_the_defender_has_a_rad_counter() {
-    cr!("509.1b", "728.1");
+    cr!("509.1b", "729.1");
     let mut t = TestGame::new(2);
     let ambusher = ambush(&mut t);
     t.g.objects[ambusher.0 as usize].summoning_sick = false;

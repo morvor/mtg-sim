@@ -136,7 +136,7 @@ fn generic_colored_and_excess_colored_reductions() {
 
 #[test]
 fn generic_mana_reduces_only_generic_mana_and_not_below_zero() {
-    cr!("702.48c", "733.1");
+    cr!("702.48c", "734.1");
     interp!("illegal-action-reversal-restores-libraries");
     ruling!(
         "Blast-Furnace Hellkite",
@@ -150,7 +150,7 @@ fn generic_mana_reduces_only_generic_mana_and_not_below_zero() {
     offer(&mut t, P0, colossus);
     assert!(t.cast(P0, hk).method(OFFERING).try_go().is_err());
     // The cast is reversed, but the Colossus, sacrificed for offering and shuffled into
-    // its owner's library by its own ability, stays there (CR 733.1).
+    // its owner's library by its own ability, stays there (CR 734.1).
     assert_eq!(t.zone(t.g.current(colossus)), object::Zone::Library(P0));
     t.clear_answers();
     let colossus = t.battlefield(P0, "Blightsteel Colossus");

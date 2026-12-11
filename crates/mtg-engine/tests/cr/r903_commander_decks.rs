@@ -366,7 +366,7 @@ fn a_card_with_basic_land_types_must_make_only_the_commanders_colors() {
 
 #[test]
 fn commander_games_do_not_use_sideboards() {
-    cr!("903.5e");
+    cr!("903.5f");
     let isamaru = card("Isamaru, Hound of Konda");
     let d = deck(&isamaru, vec![], "Plains");
     assert!(check_commander(&d, &isamaru, &[], false).is_empty());

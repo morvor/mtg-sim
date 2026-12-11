@@ -6,7 +6,7 @@
 //! It isn't optional, and it doesn't let a player pay more life than their life total
 //! (that's checked before it applies). Cards entering the battlefield from that library
 //! (a land played from the top of it, paying life as it enters) aren't counted or exiled
-//! (CR 614.13c).
+//! (CR 614.13b).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::events::MoveCause;

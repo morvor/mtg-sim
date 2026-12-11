@@ -241,7 +241,7 @@ fn blood_aspirant_illegal_target_or_damage_prevented() {
 
 #[test]
 fn beat_a_path_with_one_or_both_targets_illegal() {
-    cr!("608.2b", "715.3d");
+    cr!("608.2b", "716.3d");
     ruling!(
         "Bellowing Bruiser // Beat a Path",
         "If two targets are chosen for Beat a Path and one of them becomes an illegal target but not the other, the legal target will be unable to block and Beat a Path will be exiled. If both targets are illegal, Beat a Path will be put into its owner's graveyard."

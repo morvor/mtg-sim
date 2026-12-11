@@ -286,7 +286,7 @@ fn emberwilde_captain_triggers_once_per_attacking_player_attacking_you() {
 
 #[test]
 fn emberwilde_captain_resolves_after_the_monarch_changes() {
-    cr!("603.2", "725.3");
+    cr!("603.2", "726.3");
     ruling!(
         "Emberwilde Captain",
         "If another player becomes the monarch after Emberwilde Captain's last ability triggers but before it resolves, the ability will resolve as normal."

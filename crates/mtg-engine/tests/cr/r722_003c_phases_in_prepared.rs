@@ -1,4 +1,4 @@
-//! CR 722.3c: a prepared permanent's prepare-spell copy "remains in exile for as long as
+//! CR 723.3c: a prepared permanent's prepare-spell copy "remains in exile for as long as
 //! the prepared permanent remains on the battlefield and has the prepared designation"
 //! (an exception to 704.5e), and its controller creates a copy "as a permanent with a
 //! prepare spell gains the prepared designation or phases in prepared". A phased-out
@@ -20,7 +20,7 @@ const EMERITUS: &str = "Emeritus of Conflict // Lightning Bolt";
 
 #[test]
 fn a_prepared_permanent_that_phases_out_loses_its_copy_and_gets_a_new_one_as_it_phases_in() {
-    cr!("722.3c", "702.26a", "702.26b", "704.5e");
+    cr!("723.3c", "702.26a", "702.26b", "704.5e");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let emeritus = t.battlefield(P0, EMERITUS);

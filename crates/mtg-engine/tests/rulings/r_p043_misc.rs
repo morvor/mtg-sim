@@ -1,5 +1,5 @@
-//! Rulings batch P043 — Summon: Magus Sisters's random modes (CR 700.2, 714), Invert //
-//! Invent, "whenever day becomes night or night becomes day" (CR 731.1a), and Colfenor's
+//! Rulings batch P043 — Summon: Magus Sisters's random modes (CR 700.2, 715), Invert //
+//! Invent, "whenever day becomes night or night becomes day" (CR 732.1a), and Colfenor's
 //! Plans (cards exiled face down that may be played, CR 406.3, 601.3).
 
 use crate::r_p007_common::*;
@@ -31,7 +31,7 @@ fn triggers_from(t: &TestGame, source: ObjectId) -> usize {
 
 #[test]
 fn magus_sisters_random_mode_needs_a_legal_target_and_comes_before_targets() {
-    cr!("700.2b", "700.2c", "714.2b");
+    cr!("700.2b", "700.2c", "715.2b");
     ruling!(
         "Summon: Magus Sisters",
         "In the incredibly rare case where there is no legal target for the first or second mode, those modes can't be chosen at random. Since the third mode doesn't require a target, it is always eligible to be chosen."
@@ -154,7 +154,7 @@ fn invent_finds_an_instant_and_or_a_sorcery() {
 
 #[test]
 fn day_night_triggers_dont_trigger_when_it_first_becomes_day() {
-    cr!("731.1", "731.1a", "603.2");
+    cr!("732.1", "732.1a", "603.2");
     ruling!(
         "Brimstone Vandal",
         "It does not trigger when the game becomes day or night for the first time."

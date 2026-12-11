@@ -1,4 +1,4 @@
-//! Rulings batch S30 — the monarch (CR 725): its two inherent triggered abilities, a
+//! Rulings batch S30 — the monarch (CR 726): its two inherent triggered abilities, a
 //! draw that still happens after the monarch changes, and a monarch who loses to combat
 //! damage.
 
@@ -12,7 +12,7 @@ use mtg_engine::*;
 
 #[test]
 fn being_the_monarch_draws_at_end_step_and_combat_damage_steals_it() {
-    cr!("725.2", "725.3");
+    cr!("726.2", "726.3");
     ruling!(
         "Skyline Despot",
         "Being the monarch carries two inherent triggered abilities. “At the beginning of the monarch's end step, that player draws a card” and “Whenever a creature deals combat damage to the monarch, its controller becomes the monarch.”"
@@ -45,7 +45,7 @@ fn being_the_monarch_draws_at_end_step_and_combat_damage_steals_it() {
 
 #[test]
 fn the_monarch_who_triggered_the_draw_still_draws_after_losing_the_title() {
-    cr!("725.2", "603.3");
+    cr!("726.2", "603.3");
     ruling!(
         "Throne of the High City",
         "If the triggered ability that causes the monarch to draw a card goes on the stack, and a different player becomes the monarch before that ability resolves, the first player will still draw the card."
@@ -71,7 +71,7 @@ fn the_monarch_who_triggered_the_draw_still_draws_after_losing_the_title() {
 
 #[test]
 fn a_monarch_killed_by_combat_damage_doesnt_pass_it_through_the_trigger() {
-    cr!("725.2", "725.4", "800.4a");
+    cr!("726.2", "726.4", "800.4a");
     ruling!(
         "Court of Grace",
         "If combat damage dealt to the monarch causes that player to lose the game, the triggered ability that causes the controller of the attacking creature to become the monarch doesn't resolve. In most cases, the controller of the attacking creature will still become the monarch as it is likely their turn."

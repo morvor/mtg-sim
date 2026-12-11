@@ -223,7 +223,7 @@ impl Renderer<'_> {
             };
             return format!("Cast {m} only {when}.");
         }
-        // CR 716.2a: the abilities printed with a class level bar: "As long as this Class
+        // CR 717.2a: the abilities printed with a class level bar: "As long as this Class
         // is level N or greater, it has [abilities]" (the bar is the activated ability).
         if let (
             Some(Condition::Compare(Value::ClassLevel, Cmp::Ge, Value::Const(_))),
@@ -251,7 +251,7 @@ impl Renderer<'_> {
         if let Some(t) = self.level_symbol(s).or_else(|| self.station_symbol(s)) {
             return t;
         }
-        // "Solved — [ability]" (CR 719.3b), compiled as the ability granted while solved.
+        // "Solved — [ability]" (CR 720.3b), compiled as the ability granted while solved.
         if s.condition.as_ref().is_some_and(super::is_solved) {
             if let StaticEffect::Continuous {
                 affected: Filter::Source,

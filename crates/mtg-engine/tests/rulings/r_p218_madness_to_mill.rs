@@ -399,7 +399,7 @@ fn molten_psyche_counts_every_card_drawn_this_turn() {
 
 #[test]
 fn free_the_fae_adventurer_cards_are_creature_cards_in_the_graveyard() {
-    cr!("715.4", "701.17a");
+    cr!("716.4", "701.17a");
     ruling!(
         "Picklock Prankster // Free the Fae",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard. You can't use Free the Fae to put an adventurer card milled with it into your hand unless that card is a Faerie."

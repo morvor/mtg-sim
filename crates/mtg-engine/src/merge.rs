@@ -1,15 +1,15 @@
-//! Permanents represented by more than one card or token: merged permanents (CR 730,
-//! from mutate, CR 702.140) and melded permanents (CR 701.42, 712.4).
+//! Permanents represented by more than one card or token: merged permanents (CR 731,
+//! from mutate, CR 702.140) and melded permanents (CR 701.42, 713.1).
 //!
 //! Such a permanent keeps its components in `merged_with`, topmost first: objects outside
 //! every zone that carry each card or token. A merged permanent has the characteristics
-//! of its topmost component and the abilities of all of them (CR 730.2a, 702.140e); a
+//! of its topmost component and the abilities of all of them (CR 731.2a, 702.140e); a
 //! melded permanent (face `Melded`) has those of the meld result's combined back face
-//! (CR 712.4a). When it leaves the battlefield, one permanent leaves and each component
-//! is put into the new zone (CR 712.21, 730.3): its owner arranges them in a graveyard or
-//! library, the player exiling it orders their timestamps (CR 712.21a-b, 730.3a-b), a
-//! replacement effect applied to the move applies to each (CR 712.21d, 730.3d), and an
-//! effect that finds the new object finds all of them (CR 712.21c, 730.3c,
+//! (CR 713.1a). When it leaves the battlefield, one permanent leaves and each component
+//! is put into the new zone (CR 713.8, 731.3): its owner arranges them in a graveyard or
+//! library, the player exiling it orders their timestamps (CR 713.8a-b, 730.3a-b), a
+//! replacement effect applied to the move applies to each (CR 713.8d, 731.3d), and an
+//! effect that finds the new object finds all of them (CR 713.8c, 731.3c,
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
@@ -28,7 +28,7 @@ use std::sync::Arc;
 /// Bookkeeping for merged permanents, in `Game::merges`.
 #[derive(Clone, Debug, Default)]
 pub struct MergeState {
-    /// The objects a merged permanent became as it left the battlefield (CR 730.3), by the
+    /// The objects a merged permanent became as it left the battlefield (CR 731.3), by the
     /// first of them (the one `Game::current` follows).
     pub left_together: BTreeMap<ObjectId, Vec<ObjectId>>,
     /// A merged or melded commander is being put into the command zone instead of into
@@ -103,8 +103,8 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     id
 }
 
-/// The characteristics a component contributes (its printed ones, CR 730.2a): those of
-/// the face it has up — a double-faced component turned to its other face (CR 730.2i).
+/// The characteristics a component contributes (its printed ones, CR 731.2a): those of
+/// the face it has up — a double-faced component turned to its other face (CR 731.2i).
 fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
     let o = g.obj(c);
     match &o.card {
@@ -119,9 +119,9 @@ fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
     }
 }
 
-/// CR 730.2a, 702.140e: a merged permanent has only the characteristics of its topmost
+/// CR 731.2a, 702.140e: a merged permanent has only the characteristics of its topmost
 /// component, and the abilities of each of its components. It's a token only if the
-/// topmost component is (CR 730.2d).
+/// topmost component is (CR 731.2d).
 fn refresh(g: &mut Game, id: ObjectId) {
     let comps = g.obj(id).merged_with.clone();
     let Some(top) = comps.first().copied() else {
@@ -138,22 +138,22 @@ fn refresh(g: &mut Game, id: ObjectId) {
     o.base = base;
     o.card = card;
     o.kind = kind;
-    // A merged permanent isn't a double-faced permanent (CR 730.2i): its components'
+    // A merged permanent isn't a double-faced permanent (CR 731.2i): its components'
     // faces are kept on the components.
     o.face = match (face, o.face) {
         (FaceState::Melded, _) => face,
-        // A flipped merged permanent stays flipped (CR 730.2h).
+        // A flipped merged permanent stays flipped (CR 731.2h).
         (_, FaceState::Flipped) => FaceState::Flipped,
         _ => FaceState::Front,
     };
-    // CR 730.2e: face up or face down as its topmost component is. A face-down permanent
+    // CR 731.2e: face up or face down as its topmost component is. A face-down permanent
     // that becomes face up this way isn't "turned face up".
     o.face_down = face_down;
     g.dirty = true;
 }
 
 /// Whether `id` contains a component represented by a double-faced card that can
-/// transform (CR 730.2i, 730.2j).
+/// transform (CR 731.2i, 731.2j).
 fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id).iter().any(|c| {
         let o = g.obj(*c);
@@ -180,7 +180,7 @@ fn is_flip_card(g: &Game, c: ObjectId) -> bool {
 
 /// Flips a permanent (CR 710.2): its alternative characteristics apply from now on;
 /// flipping is a one-way process (CR 710.4). A merged permanent that's flipped uses the
-/// alternative characteristics of each of its flip-card components (CR 730.2h). Returns
+/// alternative characteristics of each of its flip-card components (CR 731.2h). Returns
 /// true if it flipped.
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     let o = g.obj(id);
@@ -212,13 +212,13 @@ pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     true
 }
 
-/// CR 730.2j: a face-up merged permanent that contains a double-faced component can't be
+/// CR 731.2j: a face-up merged permanent that contains a double-faced component can't be
 /// turned face down.
 pub fn cant_turn_face_down(g: &Game, id: ObjectId) -> bool {
     is_merged(g, id) && !g.obj(id).face_down && has_double_faced_component(g, id)
 }
 
-/// CR 730.2g: a face-down merged permanent that contains an instant or sorcery card can't
+/// CR 731.2g: a face-down merged permanent that contains an instant or sorcery card can't
 /// be turned face up.
 pub fn cant_turn_face_up(g: &Game, id: ObjectId) -> bool {
     is_merged(g, id)
@@ -232,7 +232,7 @@ pub fn cant_turn_face_up(g: &Game, id: ObjectId) -> bool {
         })
 }
 
-/// CR 730.2f: a merged permanent turned face down has each of its face-up components
+/// CR 731.2f: a merged permanent turned face down has each of its face-up components
 /// turned face down; turned face up, each face-down component turned face up.
 pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     if !is_merged(g, id) {
@@ -244,7 +244,7 @@ pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     refresh(g, id);
 }
 
-/// CR 730.2i: transforming (or converting) a merged permanent turns each of its
+/// CR 731.2i: transforming (or converting) a merged permanent turns each of its
 /// double-faced components that can transform to its other face. Returns true if any
 /// did.
 pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
@@ -269,7 +269,7 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
             FaceState::Back => (FaceState::Front, 0),
             _ => (FaceState::Back, 1),
         };
-        // CR 701.27d: not into an instant or sorcery face.
+        // CR 701.27e: not into an instant or sorcery face.
         let types = &card.faces[idx].chars.card_types;
         if types.contains(crate::types::CardType::Instant)
             || types.contains(crate::types::CardType::Sorcery)
@@ -317,7 +317,7 @@ pub fn with_components_of(g: &Game, sel: Vec<Entity>) -> Vec<Entity> {
 
 /// The objects in `objs`, each followed by the other objects the merged permanent it came
 /// from became as it left the battlefield, if they're still in that zone: an effect that
-/// can find the new object a merged permanent became finds all of them (CR 730.3c).
+/// can find the new object a merged permanent became finds all of them (CR 731.3c).
 pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(objs.len());
     for o in objs {
@@ -336,9 +336,9 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     out
 }
 
-/// CR 730.2: merges `obj` with the permanent `target`, putting it on top of or under it.
-/// The permanent stays the same object (CR 730.2c) and isn't considered to have entered
-/// the battlefield (CR 730.2b). Stickers on `obj` are on the merged permanent (CR 123.5b).
+/// CR 731.2: merges `obj` with the permanent `target`, putting it on top of or under it.
+/// The permanent stays the same object (CR 731.2c) and isn't considered to have entered
+/// the battlefield (CR 731.2b). Stickers on `obj` are on the merged permanent (CR 123.5b).
 pub fn merge(g: &mut Game, obj: ObjectId, target: ObjectId, on_top: bool) {
     let comp = new_component(g, obj);
     let t = g.obj(target);
@@ -346,7 +346,7 @@ pub fn merge(g: &mut Game, obj: ObjectId, target: ObjectId, on_top: bool) {
         let own = new_component(g, target);
         g.objects[target.0 as usize].merged_with = vec![own];
     }
-    // CR 730.2h: a flip card merged into a flipped permanent uses its alternative
+    // CR 731.2h: a flip card merged into a flipped permanent uses its alternative
     // characteristics.
     if g.obj(target).face == FaceState::Flipped && is_flip_card(g, comp) {
         g.objects[comp.0 as usize].face = FaceState::Flipped;
@@ -410,12 +410,12 @@ pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
     }
 }
 
-/// CR 730.3: after the merged or melded permanent `old` left the battlefield as `new`,
+/// CR 731.3: after the merged or melded permanent `old` left the battlefield as `new`,
 /// each of its other components is put into the same zone: a replacement effect applied
-/// to the permanent applied to all of them (CR 730.3d). If the merged permanent is a
+/// to the permanent applied to all of them (CR 731.3d). If the merged permanent is a
 /// token, a replacement effect that applies only to cards moves its components that are
-/// cards (CR 730.3e). Their owner arranges cards put into a graveyard or library
-/// (CR 730.3a); the player who exiles it orders their timestamps (CR 730.3b). If the zone
+/// cards (CR 731.3e). Their owner arranges cards put into a graveyard or library
+/// (CR 731.3a); the player who exiles it orders their timestamps (CR 731.3b). If the zone
 /// is public and it had stickers, its owner chooses which of the objects it became keeps
 /// them (CR 123.5c).
 pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
@@ -460,7 +460,7 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
         };
         let card = g.obj(*c).kind == ObjKind::Card;
         let moved = if token_permanent && card {
-            // CR 730.3e: replacement effects that apply to cards (but not tokens) didn't
+            // CR 731.3e: replacement effects that apply to cards (but not tokens) didn't
             // apply to the token permanent; they apply to its card components.
             g.move_object_ev(ev)
         } else {
@@ -487,7 +487,7 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
 /// The objects an effect that finds `id` finds: if `id` is the new object a melded or
 /// merged permanent became as it left the battlefield (or that permanent itself, found
 /// through its last known information), each of the objects its cards and tokens became
-/// that are still in that zone (CR 712.21c, 730.3c, [`with_components`]); otherwise just
+/// that are still in that zone (CR 713.8c, 731.3c, [`with_components`]); otherwise just
 /// `id`.
 pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     if g.merges.left_together.contains_key(&id) {
@@ -521,7 +521,7 @@ pub fn found_all(g: &Game, ids: Vec<ObjectId>) -> Vec<ObjectId> {
     out
 }
 
-/// CR 730.3a, 730.3b: the owner of a merged permanent put into their graveyard or library
+/// CR 731.3a, 731.3b: the owner of a merged permanent put into their graveyard or library
 /// arranges its cards in any order there; the player who exiles one determines the
 /// relative timestamp order of its cards.
 fn order_components(g: &mut Game, old: ObjectId, news: &[ObjectId], m: &MoveEv) {
@@ -891,7 +891,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
 pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
     if name == FLIP {
         if let Some(src) = ctx.source {
-            // CR 710, 730.2h.
+            // CR 710, 731.2h.
             crate::flip::flip(g, src);
         }
         return true;

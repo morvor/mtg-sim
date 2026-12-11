@@ -307,7 +307,7 @@ fn primordial_mist_plays_the_card_its_cost_exiled_this_turn() {
 
 #[test]
 fn dragon_kami_reborn_exiles_one_face_down_with_a_hatching_counter() {
-    cr!("714.2b", "122.6", "406.3");
+    cr!("715.2b", "122.6", "406.3");
     assert_supported("The Dragon-Kami Reborn // Dragon-Kami's Egg");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);

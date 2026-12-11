@@ -287,7 +287,7 @@ fn blech_one_counter_for_a_creature_with_several_listed_types() {
 
 #[test]
 fn gourmands_talent_artifact_is_a_food_on_your_turn() {
-    cr!("205.1b", "613.1d", "716.2");
+    cr!("205.1b", "613.1d", "717.2");
     ruling!(
         "Gourmand's Talent",
         "If Gourmand's Talent somehow becomes an artifact, it will also be a Food during your turn."
@@ -346,7 +346,7 @@ fn food_and_clue_granting_keeps_the_artifacts_types_and_abilities() {
 
 #[test]
 fn gourmands_talent_levels_dont_trigger_after_an_earlier_gain() {
-    cr!("716.2a", "603.2");
+    cr!("717.2a", "603.2");
     ruling!(
         "Gourmand's Talent",
         "The level 2 and level 3 class abilities of Gourmand's Talent won't trigger if you already gained life earlier in the turn"

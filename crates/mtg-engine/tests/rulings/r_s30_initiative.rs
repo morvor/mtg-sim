@@ -1,4 +1,4 @@
-//! Rulings batch S30 — the initiative (CR 726): its inherent rules, and two teammates in a
+//! Rulings batch S30 — the initiative (CR 727): its inherent rules, and two teammates in a
 //! Two-Headed Giant game dealing combat damage to the player who has it.
 
 use crate::r_s01_common::{supported, with_subtype};
@@ -42,7 +42,7 @@ fn steal_triggers(t: &TestGame) -> Vec<PlayerId> {
 
 #[test]
 fn the_initiative_ventures_on_taking_and_upkeep_and_moves_with_combat_damage() {
-    cr!("726.1", "726.2", "726.3");
+    cr!("727.1", "727.2", "727.3");
     ruling!(
         "Feywild Caretaker",
         "The initiative is a designation a player can have. A player with the initiative designation is said to “have the initiative.” The initiative carries two inherent rules."
@@ -91,7 +91,7 @@ fn the_initiative_ventures_on_taking_and_upkeep_and_moves_with_combat_damage() {
 
 #[test]
 fn two_teammates_dealing_combat_damage_both_take_the_initiative_in_turn() {
-    cr!("726.2", "726.3", "810.7", "603.3b");
+    cr!("727.2", "727.3", "810.7", "603.3b");
     ruling!(
         "Explore the Underdark",
         "In a Two-Headed Giant game, if both players on a team deal combat damage to the player that has the initiative at the same time, the player with the initiative will choose the order of the triggered abilities."

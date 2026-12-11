@@ -208,7 +208,7 @@ fn prismatic_bridge(top: &[&str]) -> (TestGame, Vec<String>, usize) {
 
 #[test]
 fn prismatic_bridge_finds_front_faces_and_otherwise_puts_the_library_back() {
-    cr!("701.20a", "712.14", "711.2");
+    cr!("701.20a", "712.11", "711.2");
     ruling!(
         "Esika, God of the Tree // The Prismatic Bridge",
         "If you reveal a double-faced card whose front face is a creature or planeswalker, you'll put it onto the battlefield with its front face up."

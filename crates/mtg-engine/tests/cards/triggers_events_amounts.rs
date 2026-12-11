@@ -1,7 +1,7 @@
 //! Trigger events with amounts and counters: "deals N or more damage to ...", "is dealt N
 //! or more damage by a single source" (one damage event, CR 120.3), counters put on one or
 //! more objects (CR 122.6, once per batch, CR 603.2c), counters removed, the Nth counter
-//! (CR 122.7), and a Saga's final chapter ability resolving (CR 714.2e).
+//! (CR 122.7), and a Saga's final chapter ability resolving (CR 715.2e).
 
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -211,7 +211,7 @@ fn the_twelfth_hour_counter() {
 
 #[test]
 fn the_final_chapter_ability_of_a_saga_resolves() {
-    cr!("714.2d", "714.2e", "608.2p");
+    cr!("715.2d", "715.2e", "608.2p");
     supported("Narci, Fable Singer");
     ruling!(
         "Narci, Fable Singer",

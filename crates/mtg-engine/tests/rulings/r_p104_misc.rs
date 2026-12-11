@@ -400,7 +400,7 @@ fn valakut_exploration_card_played_in_response_isnt_counted() {
 
 #[test]
 fn tymaret_scry_more_than_the_library_still_gains_full_life() {
-    cr!("701.22a", "714.2b");
+    cr!("701.22a", "715.2b");
     ruling!(
         "Tymaret Calls the Dead",
         "If X is greater than the number of cards in your library while resolving the third chapter ability, you look at your entire library and put it back in any order. You still gain life equal to the full value of X."
@@ -422,7 +422,7 @@ fn tymaret_scry_more_than_the_library_still_gains_full_life() {
 
 #[test]
 fn three_seasons_doesnt_shuffle_a_library_with_no_graveyard_cards_chosen() {
-    cr!("701.24a", "714.2b");
+    cr!("701.24a", "715.2b");
     ruling!(
         "The Three Seasons",
         "For the chapter III ability, if a player has no cards in their graveyard, they don’t shuffle their library."
@@ -692,7 +692,7 @@ fn wondrous_crucible_copy_not_cast_ceases_to_exist() {
 
 #[test]
 fn does_machines_level_three_keeps_the_artifacts_abilities() {
-    cr!("613.1d", "613.1f", "716.2a");
+    cr!("613.1d", "613.1f", "717.2a");
     ruling!(
         "Does Machines",
         "Does Machines's level 3 ability doesn't remove any abilities the target artifact has."

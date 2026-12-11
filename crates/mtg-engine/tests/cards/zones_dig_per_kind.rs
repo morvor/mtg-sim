@@ -230,7 +230,7 @@ fn crabomination_exiles_from_library_graveyard_and_hand() {
 
 #[test]
 fn trial_of_a_time_lord_guilty_puts_the_exiled_cards_on_the_bottom() {
-    cr!("714.2b", "701.38a");
+    cr!("715.2b", "701.38a");
     assert_supported("Trial of a Time Lord");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");

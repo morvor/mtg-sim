@@ -1,4 +1,4 @@
-//! CR 702.184 Station (`kw/station.rs`; station cards are CR 721, `tests/cr/r721_*`).
+//! CR 702.184 Station (`kw/station.rs`; station cards are CR 722, `tests/cr/r721_*`).
 
 use crate::common_k702_178_195::*;
 use mtg_engine::ability::*;

@@ -1655,7 +1655,7 @@ fn legend_copy_etb_case(card: &str) {
 
 #[test]
 fn the_eldest_reborn_sacrificed_after_its_chapter_ability_left_the_stack() {
-    cr!("704.5s", "714.2b", "714.4");
+    cr!("704.5s", "715.2b", "715.4");
     ruling!(
         "The Eldest Reborn",
         "sacrifices it as soon as its chapter ability has left the stack"

@@ -563,10 +563,10 @@ fn counters_events(r: &str) -> Option<Parsed> {
 inventory::submit! { TriggerPattern { name: "counters put on / removed (batches, any kind)", priority: 115, parse: counters_events } }
 
 // ---------------------------------------------------------------------------
-// Sagas (CR 714)
+// Sagas (CR 715)
 // ---------------------------------------------------------------------------
 
-/// "the final chapter ability of a Saga you control resolves" (CR 608.2p, 714.2e):
+/// "the final chapter ability of a Saga you control resolves" (CR 608.2p, 715.2e):
 /// "that Saga" is the Saga.
 fn final_chapter_resolves(r: &str) -> Option<Parsed> {
     let x = end(r)

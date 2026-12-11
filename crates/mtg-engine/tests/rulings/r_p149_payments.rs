@@ -384,7 +384,7 @@ fn archangel_of_tithes_creatures_that_must_attack_or_block_need_not_pay() {
 
 #[test]
 fn summon_yojimbo_must_attack_creatures_attack_a_player_without_a_cost_if_there_is_one() {
-    cr!("508.1d", "508.1h", "714.2b");
+    cr!("508.1d", "508.1h", "715.2b");
     ruling!(
         "Summon: Yojimbo",
         "On turns where the effect of Summon: Yojimbo's second or third chapter ability is applying, your opponents can choose not to attack with a creature that must attack if able as long as there is no other player, planeswalker, or battle for that creature to attack that wouldn't require a cost."

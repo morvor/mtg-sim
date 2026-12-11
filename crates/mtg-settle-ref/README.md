@@ -60,7 +60,7 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   harness found it with a Rat Aura and Hungry Lynx's "Whenever a Rat dies"),
   `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `sacrificed`,
   `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
-  battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
+  battlefield while attached, 603.10c), `chapter` (715.2b), `final_chapter_triggers`
   (an ability triggering on another ability triggering: 603.3b's second part), `state`
   (603.8: "you control no [filter]", "you have no cards in hand", "you have N or less
   life"; in Two-Headed Giant "your life" is the team's, 810.9a). Each has an
@@ -136,7 +136,7 @@ shield, or one loss replacement, for every simultaneous action with that result)
 (last known information from before the whole check). Indestructible (702.12b),
 regeneration (701.19a, b, c), protection and Auras/Equipment (702.16c, d, j, k), Equipment
 and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d), Roles (303.7a),
-battles (310.7–310.12), Sagas (714.2b, d, e, 714.4), dungeons (309.6), speed (702.179a),
+battles (310.7–310.12), Sagas (715.2b, d, e, 715.4), dungeons (309.6), speed (702.179a),
 space sculptor (702.158c).
 
 The loop: 117.5 / 704.3 (repeat while actions are performed; then triggers; then check

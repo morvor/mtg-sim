@@ -253,7 +253,7 @@ fn darksteel_juggernaut_attacks_if_able_but_not_when_unable_or_for_a_cost() {
 
 #[test]
 fn westvale_cult_leader_counts_itself() {
-    cr!("604.3", "712.8e");
+    cr!("604.3", "712.6d");
     ruling!(
         "Hanweir Militia Captain // Westvale Cult Leader",
         "Westvale Cult Leader's first ability counts itself, so it will normally be at least 1/1."

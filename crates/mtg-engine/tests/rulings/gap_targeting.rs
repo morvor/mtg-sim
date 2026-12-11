@@ -999,7 +999,7 @@ fn ormos_discards_cards_with_different_names() {
 
 #[test]
 fn battle_for_bretagard_copies_tokens_with_different_names() {
-    cr!("714.2b", "201.2b", "111.4");
+    cr!("715.2b", "201.2b", "111.4");
     ruling!(
         "Battle for Bretagard",
         "The chapter III ability doesn't target any of the tokens. You choose which ones you're copying as the ability resolves."

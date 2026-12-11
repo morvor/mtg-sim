@@ -246,7 +246,7 @@ impl KeywordRules for Foretell {
         }
         // Any foretell cost it has: its printed one, and one the effect that made it
         // foretold gave it (CR 702.143d). It's cast as any face or half it could be cast
-        // as (a modal double-faced card as either face, CR 712.11b), turned face up: a
+        // as (a modal double-faced card as either face, CR 712.8b), turned face up: a
         // foretell cost "equal to its mana cost reduced by {2}" is that of the face cast
         // (Ethereal Valkyrie ruling). A land face can't be cast (CR 305.9).
         let mut out = Vec::new();

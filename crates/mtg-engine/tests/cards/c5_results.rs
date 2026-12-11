@@ -35,7 +35,7 @@ fn supported(name: &str) {
 
 #[test]
 fn genesis_of_the_daleks_counts_the_power_of_every_dalek_that_died_this_turn() {
-    cr!("714.2b", "608.2h", "700.4");
+    cr!("715.2b", "608.2h", "700.4");
     supported("Genesis of the Daleks");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);

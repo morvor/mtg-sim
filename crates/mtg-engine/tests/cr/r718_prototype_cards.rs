@@ -1,4 +1,4 @@
-//! CR 718: prototype cards.
+//! CR 719: prototype cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -34,7 +34,7 @@ fn cast_prototyped(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn a_prototype_card_has_a_second_set_of_mana_cost_power_and_toughness() {
-    cr!("718.1", "718.2");
+    cr!("719.1", "719.2");
     supported(BLITZ);
     let def = card(BLITZ);
     assert_eq!(def.layout, Layout::Prototype);
@@ -56,7 +56,7 @@ fn a_prototype_card_has_a_second_set_of_mana_cost_power_and_toughness() {
 
 #[test]
 fn a_player_chooses_to_cast_it_normally_or_prototyped() {
-    cr!("718.3", "718.3a");
+    cr!("719.3", "719.3a");
     ruling!(
         "Goring Warplow",
         "When casting a prototyped spell, use only its prototype characteristics to determine whether it's legal to cast it"
@@ -99,7 +99,7 @@ fn a_player_chooses_to_cast_it_normally_or_prototyped() {
 
 #[test]
 fn a_prototyped_spell_and_its_permanent_have_the_prototype_characteristics() {
-    cr!("718.3b", "718.5");
+    cr!("719.3b", "719.5");
     ruling!(
         "Goring Warplow",
         "Its color and mana value are determined by that mana cost"
@@ -131,7 +131,7 @@ fn a_prototyped_spell_and_its_permanent_have_the_prototype_characteristics() {
 
 #[test]
 fn a_copy_of_a_prototyped_spell_is_prototyped() {
-    cr!("718.3c");
+    cr!("719.3c");
     ruling!(
         "Goring Warplow",
         "If an effect copies a prototyped spell, that copy (as well as the token it becomes on the battlefield) will have the same characteristics"
@@ -169,7 +169,7 @@ fn a_copy_of_a_prototyped_spell_is_prototyped() {
 
 #[test]
 fn a_copy_of_a_prototyped_permanent_has_the_prototype_characteristics() {
-    cr!("718.2a", "718.3d");
+    cr!("719.2a", "719.3d");
     ruling!(
         "Goring Warplow",
         "if an effect creates a token that's a copy of a prototyped permanent or causes another permanent to become a copy of it, the copy would have the same characteristics"
@@ -190,7 +190,7 @@ fn a_copy_of_a_prototyped_permanent_has_the_prototype_characteristics() {
 
 #[test]
 fn otherwise_a_prototype_card_has_its_normal_characteristics() {
-    cr!("718.4");
+    cr!("719.4");
     ruling!(
         "Goring Warplow",
         "A prototype card is a colorless card in every zone except the stack or the battlefield"

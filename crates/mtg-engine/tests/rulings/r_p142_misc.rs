@@ -139,7 +139,7 @@ fn hans_eriksson_creature_attacks_the_defending_player_or_their_planeswalker() {
 
 #[test]
 fn journey_on_counts_opponents_with_artifacts() {
-    cr!("715.3", "102.2");
+    cr!("716.3", "102.2");
     ruling!(
         "Kellan, Daring Traveler // Journey On",
         "Journey On counts the number of opponents who control at least one artifact, not the number of artifacts opponents control."
@@ -156,7 +156,7 @@ fn journey_on_counts_opponents_with_artifacts() {
 
 #[test]
 fn kellan_has_an_adventure_when_cast_as_a_creature() {
-    cr!("715.5");
+    cr!("716.5");
     ruling!(
         "Kellan, Daring Traveler // Journey On",
         "Some cards in other sets refer to a card, spell, or permanent that \"has an Adventure.\" This refers to a card, spell, or permanent that has an adventurer card's set of alternative characteristics, even if they're not being used and even if that card was never cast as an Adventure."

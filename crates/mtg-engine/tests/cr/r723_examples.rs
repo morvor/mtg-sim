@@ -1,4 +1,4 @@
-//! The worked examples of CR 723 (controlling another player), played out as tests.
+//! The worked examples of CR 724 (controlling another player), played out as tests.
 
 use mtg_engine::decision::Decision;
 use mtg_engine::facedown;
@@ -85,8 +85,8 @@ fn cast_for_p1(t: &mut TestGame, card: ObjectId) {
 
 #[test]
 fn the_controller_sees_the_players_hand_and_face_down_creatures() {
-    cr!("723.4", "708.5");
-    cr_example!("723.4", "face-down creatures they control");
+    cr!("724.4", "708.5");
+    cr_example!("724.4", "face-down creatures they control");
     let mut t = TestGame::new(2);
     let in_hand = t.hand(P1, "Grizzly Bears");
     let creature = t.battlefield(P1, "Hill Giant");
@@ -106,8 +106,8 @@ fn the_controller_sees_the_players_hand_and_face_down_creatures() {
 
 #[test]
 fn the_controller_casts_the_players_spells_chooses_targets_and_resolution_choices() {
-    cr!("723.5", "723.3");
-    cr_example!("723.5", "decides which spells that player casts");
+    cr!("724.5", "724.3");
+    cr_example!("724.5", "decides which spells that player casts");
     let (mut t, log) = recorded(2);
     // P1 holds Careful Study ("Draw two cards, then discard two cards."), a Lightning
     // Bolt, a Hill Giant and an Elite Vanguard.
@@ -158,8 +158,8 @@ fn the_controller_casts_the_players_spells_chooses_targets_and_resolution_choice
 
 #[test]
 fn the_controller_declares_the_players_attacks_and_assigns_their_damage() {
-    cr!("723.5", "508.1", "510.1c");
-    cr_example!("723.5", "which of that player’s creatures attack");
+    cr!("724.5", "508.1", "510.1c");
+    cr_example!("724.5", "which of that player’s creatures attack");
     let (mut t, log) = recorded(2);
     let giant = t.battlefield(P1, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -211,8 +211,8 @@ fn the_controller_declares_the_players_attacks_and_assigns_their_damage() {
 
 #[test]
 fn a_discard_cost_paid_for_the_controlled_player_comes_from_their_hand() {
-    cr!("723.5a", "601.2h");
-    cr_example!("723.5a", "additional cost of discarding cards");
+    cr!("724.5a", "601.2h");
+    cr_example!("724.5a", "additional cost of discarding cards");
     let (mut t, log) = recorded(2);
     // Thrill of Possibility: "As an additional cost to cast this spell, discard a card.
     // Draw two cards."
@@ -253,8 +253,8 @@ fn a_discard_cost_paid_for_the_controlled_player_comes_from_their_hand() {
 
 #[test]
 fn tournament_style_decisions_stay_with_the_controlled_player() {
-    cr!("723.5b");
-    cr_example!("723.5b", "agree to an intentional draw");
+    cr!("724.5b");
+    cr_example!("724.5b", "agree to an intentional draw");
     let (mut t, log) = recorded(2);
     control_p1_next_turn(&mut t, Step::Upkeep);
     // P0 would agree to an intentional draw for P1; P1, asked themselves, doesn't.

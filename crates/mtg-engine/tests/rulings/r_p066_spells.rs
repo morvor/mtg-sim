@@ -111,7 +111,7 @@ fn untap_spells_can_target_an_untapped_creature() {
 
 #[test]
 fn adventure_untap_spells_can_target_an_untapped_creature() {
-    cr!("115.1a", "715.3a");
+    cr!("115.1a", "716.3a");
     ruling!(
         "Dread Linnorm // Scale Deflection",
         "Scale Deflection can target an untapped creature. If the target creature is untapped as Scale Deflection resolves, you will still put two +1/+1 counters on it and it will still gain hexproof."

@@ -226,7 +226,7 @@ fn reducing_maximum_hand_size_while_you_have_none() {
 
 #[test]
 fn two_druid_classes_at_level_two_give_two_additional_land_plays() {
-    cr!("305.2", "305.2a", "716.2a");
+    cr!("305.2", "305.2a", "717.2a");
     ruling!(
         "Druid Class",
         "If you have more than one Druid Class at level 2 or higher, you can play that many additional lands per turn. For example, with two Druid Classes at level 2, you can play three lands during your turn."
@@ -284,7 +284,7 @@ fn liliana_plus_one_with_an_empty_hand() {
 
 #[test]
 fn chance_for_glory_skipped_extra_turn_never_triggers() {
-    cr!("614.10", "603.7", "500.7", "724.1d", "724.1e");
+    cr!("614.10", "603.7", "500.7", "725.1d", "725.1e");
     ruling!(
         "Chance for Glory",
         "If you somehow skip the extra turn Chance for Glory gives you or skip that turn’s end step, the delayed triggered ability never triggers."
@@ -343,7 +343,7 @@ fn chance_for_glory_skipped_extra_turn_never_triggers() {
 /// triggers, and nothing is destroyed at a later end step.
 #[test]
 fn oracle_en_vec_end_step_of_a_turn_ended_early_never_comes() {
-    cr!("603.7a", "724.1d", "724.1e");
+    cr!("603.7a", "725.1d", "725.1e");
     supported("Oracle en-Vec");
     supported("Sundial of the Infinite");
     for end_early in [true, false] {
@@ -404,7 +404,7 @@ fn grave_betrayals_of_two_players_the_first_to_resolve_returns_it() {
 
 #[test]
 fn kiora_chapter_two_already_tapped_permanents_dont_untap() {
-    cr!("714.2b", "502.3", "701.26a");
+    cr!("715.2b", "502.3", "701.26a");
     ruling!(
         "Kiora Bests the Sea God",
         "Nonland permanents target opponent controls that are already tapped when the second chapter ability resolves won’t be tapped again, but they won’t untap during their controller’s next untap step."

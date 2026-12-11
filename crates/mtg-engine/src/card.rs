@@ -11,7 +11,7 @@ use smol_str::SmolStr;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Card layouts (Scryfall `layout`, CR 709–722).
+/// Card layouts (Scryfall `layout`, CR 709–723).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Layout {
     Normal,
@@ -139,7 +139,7 @@ pub struct CardDef {
     pub legal_formats: Vec<String>,
     /// Formats in which the card is restricted to one copy (tournament rules, CR 100.6).
     pub restricted_formats: Vec<String>,
-    /// Attraction lights, for attraction cards (CR 717).
+    /// Attraction lights, for attraction cards (CR 718).
     pub attraction_lights: Vec<u32>,
     /// An alternate name printed in the upper left corner of this printing, with the
     /// card's Oracle name in a secondary title bar (CR 201.6). The card has only its
@@ -245,7 +245,7 @@ impl CardDef {
                 .map(|ci| ColorSet::from_letters(ci));
             let (mut power, star_power) = parse_pt(f.power.as_deref());
             let (mut toughness, star_toughness) = parse_pt(f.toughness.as_deref());
-            // CR 721.2b, 721.2c: a station card's power/toughness box belongs to its
+            // CR 722.2b, 722.2c: a station card's power/toughness box belongs to its
             // highest station symbol; elsewhere than the battlefield it has no power or
             // toughness.
             if c.keywords.iter().any(|k| k.eq_ignore_ascii_case("station")) {

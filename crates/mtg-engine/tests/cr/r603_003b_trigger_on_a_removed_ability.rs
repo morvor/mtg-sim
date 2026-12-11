@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 #[test]
 fn historians_boon_triggers_on_a_final_chapter_ability_removed_for_lack_of_a_target() {
-    cr!("603.2", "603.3b", "603.3d", "714.2e", "714.4");
+    cr!("603.2", "603.3b", "603.3d", "715.2e", "715.4");
     // The chapter ability triggers as the lore counter is put on, before it's put on the
     // stack (and found to have no legal target).
     ruling!(

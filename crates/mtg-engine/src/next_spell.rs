@@ -455,7 +455,7 @@ pub fn cast_grant_keywords(g: &Game, p: PlayerId, card: ObjectId) -> Vec<crate::
 }
 
 /// [`cast_grant_keywords`] for `card` cast with the characteristics `chars` (a face other
-/// than its front, CR 601.3e, 712.11b: the back face of a modal double-faced card).
+/// than its front, CR 601.3e, 712.8b: the back face of a modal double-faced card).
 pub fn cast_grant_keywords_as(
     g: &Game,
     p: PlayerId,

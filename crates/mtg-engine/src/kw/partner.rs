@@ -256,7 +256,7 @@ pub fn characteristics_outside_the_game(card: &CardDef) -> Characteristics {
 }
 
 /// Whether a card has a power/toughness box. A station card's box belongs to a station
-/// symbol (CR 721.2b): the card has no power or toughness of its own, but a static
+/// symbol (CR 722.2b): the card has no power or toughness of its own, but a static
 /// ability making it a creature with that base power and toughness.
 fn has_pt_box(c: &Characteristics) -> bool {
     (c.power.is_some() && c.toughness.is_some())

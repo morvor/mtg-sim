@@ -1,6 +1,6 @@
 //! Rulings batch P226 — Corruption of Towashi: "Whenever a permanent you control
 //! transforms or a permanent you control enters transformed, you may draw a card. Do
-//! this only once each turn." (CR 701.27, 712.14a), and incubate (CR 701.53).
+//! this only once each turn." (CR 701.27, 712.11a), and incubate (CR 701.53).
 
 use crate::r_s01_common::*;
 use crate::r_s06_common::activate_containing;
@@ -14,7 +14,7 @@ const CAPTIVE: &str = "Wolfbitten Captive // Krallenhorde Killer";
 
 #[test]
 fn corruption_of_towashi_draws_when_a_permanent_transforms_either_way_once_a_turn() {
-    cr!("701.27a", "712.14a", "701.53a", "603.2");
+    cr!("701.27a", "712.11a", "701.53a", "603.2");
     ruling!(
         "Corruption of Towashi",
         "The last ability of Corruption of Towashi will trigger if a permanent you control transforms in either direction, going from front face up to back face up or vice versa."
@@ -56,7 +56,7 @@ fn corruption_of_towashi_draws_when_a_permanent_transforms_either_way_once_a_tur
 
 #[test]
 fn corruption_of_towashi_draws_when_a_permanent_enters_transformed() {
-    cr!("712.14a", "701.27g", "603.6a");
+    cr!("712.11a", "701.27h", "603.6a");
     // A double-faced card entering back face up triggers it; declining to draw doesn't
     // use up the turn's draw.
     let mut t = TestGame::new(2);
@@ -98,7 +98,7 @@ fn towashi_draws(t: &mut TestGame) -> usize {
 #[test]
 fn corruption_of_towashi_draws_when_a_modal_double_faced_card_transforms_or_is_put_onto_the_battlefield_transformed(
 ) {
-    cr!("701.27a", "712.3", "712.14a", "701.27g");
+    cr!("701.27a", "712.3", "712.11a", "701.27h");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "A modal double-faced card can be transformed or be put onto the battlefield transformed. This is a change from previous rules."
@@ -126,9 +126,9 @@ fn corruption_of_towashi_draws_when_a_modal_double_faced_card_is_cast_or_played_
     // if they enter with their back faces up" predates the Marvel's Spider-Man CR update
     // effective 2025-09-19 (docs/rulings-exemptions/rulings-P225.tsv); a modal
     // double-faced permanent that enters back face up is now a transformed permanent as
-    // it enters (CR 701.27g), and so enters transformed (register
+    // it enters (CR 701.27h), and so enters transformed (register
     // mdfc-back-face-up-enters-transformed, decided by the user Nov 5).
-    cr!("701.27g", "712.11b", "712.13", "712.12");
+    cr!("701.27h", "712.8b", "712.10", "712.9");
     interp!("mdfc-back-face-up-enters-transformed");
     // Eddie Brock cast as Venom, Lethal Protector.
     let mut t = towashi();
@@ -164,7 +164,7 @@ fn corruption_of_towashi_draws_when_a_modal_double_faced_card_is_cast_or_played_
 fn corruption_of_towashi_doesnt_draw_for_a_melded_permanent() {
     // The still-current half of the 2023-04-14 ruling ("melded permanents can't enter
     // transformed"); the ruling text stays exempt for its outdated modal double-faced half.
-    cr!("701.27g", "712.14c");
+    cr!("701.27h", "713.6");
     let mut t = towashi();
     t.battlefield(P0, "Graf Rats");
     t.battlefield(P0, "Midnight Scavengers");

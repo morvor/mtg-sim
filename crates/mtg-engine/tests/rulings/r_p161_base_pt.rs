@@ -201,7 +201,7 @@ fn equipment_and_auras_setting_base_pt_overwrite_earlier_effects() {
 
 #[test]
 fn the_antiquities_war_overwrites_and_affects_only_artifacts_controlled_as_it_resolves() {
-    cr!("613.4b", "613.7b", "611.2c", "714.2b");
+    cr!("613.4b", "613.7b", "611.2c", "715.2b");
     ruling!(
         "The Antiquities War",
         "The final chapter ability of The Antiquities War overwrites an artifact creature’s normal base power and toughness and all previous effects that set an artifact creature’s base power and toughness to specific values. Any power- or toughness-setting effects that start to apply after the ability resolves will overwrite this effect."

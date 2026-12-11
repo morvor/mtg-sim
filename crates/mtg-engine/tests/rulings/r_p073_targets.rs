@@ -238,7 +238,7 @@ fn oath_chapter_three(t: &mut TestGame, target: Option<ObjectId>) -> ObjectId {
 
 #[test]
 fn oath_of_eorl_monarch_needs_its_target_only_if_one_was_chosen() {
-    cr!("608.2b", "115.1d", "725.1");
+    cr!("608.2b", "115.1d", "726.1");
     ruling!(
         "Oath of Eorl",
         "When Oath of Eorl's final chapter ability triggers, you can choose not to target a Human just to become the monarch. However, if you do choose a target, and that target is illegal at the time the ability tries to resolve, the ability won't resolve and none of its effects will happen. You won't become the monarch."

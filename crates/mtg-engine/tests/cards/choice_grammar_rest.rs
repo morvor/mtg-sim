@@ -206,7 +206,7 @@ fn turn_the_earth_owners_shuffle_the_chosen_cards_into_their_libraries() {
 
 #[test]
 fn the_three_seasons_three_cards_from_each_graveyard() {
-    cr!("714.2b", "701.24a");
+    cr!("715.2b", "701.24a");
     compiles("The Three Seasons");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

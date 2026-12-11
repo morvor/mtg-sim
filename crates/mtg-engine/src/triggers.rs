@@ -517,7 +517,7 @@ impl Game {
             return;
         }
         // The initiative's "whenever one or more creatures a player controls deal combat
-        // damage to the player who has the initiative" (CR 726.2). (It reads only combat
+        // damage to the player who has the initiative" (CR 727.2). (It reads only combat
         // damage, which a permanent's entering triggering nothing doesn't affect.)
         crate::monarch_initiative::detect_batch(self, batch);
         let mut sources = self.current_trigger_sources();
@@ -1097,7 +1097,7 @@ impl Game {
                 }
             }
         }
-        // The monarch's and the initiative's inherent triggered abilities (CR 725.2,
+        // The monarch's and the initiative's inherent triggered abilities (CR 726.2,
         // 726.2).
         if !entering_off {
             crate::monarch_initiative::detect(self, ev);
@@ -2310,7 +2310,7 @@ impl Game {
                 }
             }
             // Player actions reported by their own events: "whenever you become the
-            // monarch" (CR 725.1), "take the initiative" (CR 726.1), "shuffle".
+            // monarch" (CR 726.1), "take the initiative" (CR 727.1), "shuffle".
             (
                 TriggerCond::PlayerAction { name, who },
                 Event::BecameMonarch { player }

@@ -74,8 +74,8 @@ pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
     if o.face_down || o.zone != Zone::Battlefield || !g.is_live(id) || o.phased_out {
         return false;
     }
-    // CR 712.16: melded permanents and other double-faced permanents can't be turned face
-    // down; nothing happens. CR 730.2j: nor can a face-up merged permanent with a
+    // CR 712.13: melded permanents and other double-faced permanents can't be turned face
+    // down; nothing happens. CR 731.2j: nor can a face-up merged permanent with a
     // double-faced component.
     if crate::transform_rules::is_double_faced_permanent(g, id)
         || crate::merge::cant_turn_face_down(g, id)
@@ -97,7 +97,7 @@ pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
         ob.choices.text = None;
     }
     g.dirty = true;
-    // CR 730.2f: each face-up component of a merged permanent is turned face down.
+    // CR 731.2f: each face-up component of a merged permanent is turned face down.
     crate::merge::turned_face(g, id, true);
     g.emit(Event::TurnedFaceDown { obj: id });
     true
@@ -328,7 +328,7 @@ pub fn turn_face_up_by(g: &mut Game, id: ObjectId, by: PlayerId) -> bool {
     // face-down permanent (CR 110.4; interpretation
     // `face-down-instant-or-sorcery-stays-face-down`).
     let front = revealed_characteristics(g, id);
-    // CR 730.2g: so is a merged permanent that contains an instant or sorcery card.
+    // CR 731.2g: so is a merged permanent that contains an instant or sorcery card.
     if front.is(CardType::Instant)
         || front.is(CardType::Sorcery)
         || crate::merge::cant_turn_face_up(g, id)
@@ -341,7 +341,7 @@ pub fn turn_face_up_by(g: &mut Game, id: ObjectId, by: PlayerId) -> bool {
     ob.face_down = false;
     ob.timestamp = ts; // CR 613.7f
     g.dirty = true;
-    // CR 730.2f: each face-down component of a merged permanent is turned face up.
+    // CR 731.2f: each face-down component of a merged permanent is turned face up.
     crate::merge::turned_face(g, id, false);
     g.recompute();
     // CR 614.1e: "As [this] is turned face up, ..." replacement effects apply as it turns

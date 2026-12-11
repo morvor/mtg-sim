@@ -209,7 +209,7 @@ fn apple_of_eden_cards_drawn_later_go_to_hand() {
 
 #[test]
 fn primeval_spawn_uses_the_mana_values_of_the_spells_cast() {
-    cr!("601.3e", "712.8f", "712.11c", "202.3");
+    cr!("601.3e", "712.6e", "712.8c", "202.3");
     interp!("total-mana-value-choice-fitted");
     ruling!(
         "Primeval Spawn",
@@ -238,7 +238,7 @@ fn primeval_spawn_uses_the_mana_values_of_the_spells_cast() {
 
 #[test]
 fn primeval_spawn_fits_an_answer_over_the_total_in_the_order_listed() {
-    cr!("601.3e", "712.11c", "608.2g");
+    cr!("601.3e", "712.8c", "608.2g");
     interp!("total-mana-value-choice-fitted");
     // Each case: the cards exiled (and chosen, in this order), and which of them are cast
     // (as which spell). Serra Angel (5), Craw Wurm (6), Grizzly Bears (2): the Wurm doesn't

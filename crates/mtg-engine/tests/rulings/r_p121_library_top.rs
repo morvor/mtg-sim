@@ -214,7 +214,7 @@ fn a_new_one_with_the_multiverse_grants_a_new_free_cast() {
 
 #[test]
 fn one_with_the_multiverse_free_prototype_either_way() {
-    cr!("718.3", "118.9");
+    cr!("719.3", "118.9");
     ruling!(
         "One with the Multiverse",
         "While casting a card with the prototype ability using the last ability of One with the Multiverse, you can either choose to cast it normally or choose to cast it as a prototyped spell. In either case, you won't pay its mana cost."

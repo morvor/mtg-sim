@@ -1,5 +1,5 @@
 //! CR 608.3d: a resolving mutating creature spell doesn't become a new permanent: the
-//! object representing it merges with the permanent it's targeting (CR 730).
+//! object representing it merges with the permanent it's targeting (CR 731).
 
 use crate::r703_common::supported;
 use mtg_engine::decision::{Answer, Decision};

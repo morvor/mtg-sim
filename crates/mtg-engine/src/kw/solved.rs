@@ -3,7 +3,7 @@
 //! "Solved — [ability text]" is a static, triggered, or activated ability that functions
 //! only while its Case is solved (CR 702.169a–d; see `cases.rs` and
 //! `oracle/patterns/r719_cases.rs`). A Case becomes solved at the beginning of its
-//! controller's end step if its "To solve" condition holds (CR 719.3a). Several of those
+//! controller's end step if its "To solve" condition holds (CR 720.3a). Several of those
 //! conditions look back over the turn; this module keeps the facts they need, which any
 //! other ability may count as well:
 //!

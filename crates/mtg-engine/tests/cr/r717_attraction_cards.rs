@@ -1,4 +1,4 @@
-//! CR 717: Attraction cards.
+//! CR 718: Attraction cards.
 
 use super::r100_common::{fillers, pregame};
 use super::r709_common::*;
@@ -63,7 +63,7 @@ fn rolls(t: &TestGame) -> usize {
 
 #[test]
 fn an_attraction_is_a_nontraditional_artifact_with_lit_up_numbers() {
-    cr!("717.1");
+    cr!("718.1");
     supported(BOOTH);
     let def = card(BOOTH);
     let c = &def.front().chars;
@@ -79,7 +79,7 @@ fn an_attraction_is_a_nontraditional_artifact_with_lit_up_numbers() {
 
 #[test]
 fn attractions_start_the_game_in_a_shuffled_attraction_deck() {
-    cr!("717.2");
+    cr!("718.2");
     let deck: Vec<Arc<CardDef>> = fillers(60)
         .into_iter()
         .chain(cards(&ATTRACTIONS[..10]))
@@ -126,7 +126,7 @@ fn attractions_start_the_game_in_a_shuffled_attraction_deck() {
 
 #[test]
 fn a_constructed_attraction_deck_has_ten_differently_named_attractions() {
-    cr!("717.2a");
+    cr!("718.2a");
     assert!(check_constructed_deck(&cards(&ATTRACTIONS[..10])).is_empty());
     assert_eq!(
         check_constructed_deck(&cards(&ATTRACTIONS[..9])),
@@ -153,7 +153,7 @@ fn a_constructed_attraction_deck_has_ten_differently_named_attractions() {
 
 #[test]
 fn a_limited_attraction_deck_has_three_attractions_from_the_pool() {
-    cr!("717.2b");
+    cr!("718.2b");
     let pool = cards(&[BOOTH, BOOTH, "Log Flume", "Costume Shop"]);
     // Duplicates are fine if the pool has them.
     assert!(check_limited_deck(&cards(&[BOOTH, BOOTH, "Log Flume"]), &pool).is_empty());
@@ -173,7 +173,7 @@ fn a_limited_attraction_deck_has_three_attractions_from_the_pool() {
 
 #[test]
 fn an_attraction_enters_the_battlefield_from_the_command_zone_when_opened() {
-    cr!("717.3");
+    cr!("718.3");
     supported("Seasoned Buttoneer");
     let mut t = TestGame::new(2);
     let deck = attraction_deck_of(&mut t, P0, &[BOOTH]);
@@ -188,7 +188,7 @@ fn an_attraction_enters_the_battlefield_from_the_command_zone_when_opened() {
 
 #[test]
 fn a_player_with_attractions_rolls_to_visit_them_as_their_precombat_main_phase_begins() {
-    cr!("717.4", "717.5");
+    cr!("718.4", "718.5");
     let mut t = TestGame::new(2);
     t.battlefield(P0, BOOTH);
     let hand = t.hand_size(P0);
@@ -221,7 +221,7 @@ fn a_player_with_attractions_rolls_to_visit_them_as_their_precombat_main_phase_b
 
 #[test]
 fn an_attraction_card_would_go_elsewhere_than_battlefield_exile_or_command_goes_to_the_junkyard() {
-    cr!("717.6", "717.6a");
+    cr!("718.6", "718.6a");
     let mut t = TestGame::new(2);
     let deck = attraction_deck_of(&mut t, P0, &["Log Flume"]);
     // Destroyed: it goes to the command zone instead of the graveyard, face up, apart

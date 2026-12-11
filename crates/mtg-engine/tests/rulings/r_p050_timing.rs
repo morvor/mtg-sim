@@ -356,7 +356,7 @@ fn mishra_lost_to_phyrexia_enters_attacking_without_attacking_triggers() {
 
 #[test]
 fn hostile_hostel_phasing_doesnt_change_the_face() {
-    cr!("702.26d", "702.26c", "712.8e");
+    cr!("702.26d", "702.26c", "712.6d");
     ruling!(
         "Hostile Hostel // Creeping Inn",
         "Phasing out or phasing in doesn't affect which face of a double-faced card is face up."

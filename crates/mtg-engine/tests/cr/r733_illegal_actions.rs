@@ -1,4 +1,4 @@
-//! CR 733: handling illegal actions.
+//! CR 734: handling illegal actions.
 
 use crate::r506_common::custom_card;
 use mtg_engine::object::{CastMethod, Zone};
@@ -9,7 +9,7 @@ use mtg_engine::*;
 
 #[test]
 fn an_illegal_cast_is_reversed_with_the_mana_abilities_activated_for_it() {
-    cr!("733.1");
+    cr!("734.1");
     let mut t = TestGame::new(2);
     // "Whenever an opponent casts a spell, you gain 1 life."
     let watcher = custom_card(
@@ -67,7 +67,7 @@ fn an_illegal_cast_is_reversed_with_the_mana_abilities_activated_for_it() {
 
 #[test]
 fn the_player_who_attempted_an_illegal_action_retains_priority() {
-    cr!("733.2");
+    cr!("734.2");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);
     let giant = t.hand(P0, "Hill Giant");

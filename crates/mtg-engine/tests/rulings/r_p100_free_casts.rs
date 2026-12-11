@@ -487,7 +487,7 @@ fn fires_of_invention_cant_cast_a_flashback_card_free_from_the_graveyard() {
 
 #[test]
 fn fires_of_invention_counts_countered_spells_and_both_casts_of_an_adventurer_card() {
-    cr!("601.3", "715.3", "715.4");
+    cr!("601.3", "716.3", "716.4");
     ruling!(
         "Fires of Invention",
         "If you cast a spell that was countered, it still counts as one of your two spells."

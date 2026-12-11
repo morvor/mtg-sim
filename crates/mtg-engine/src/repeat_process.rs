@@ -16,7 +16,7 @@
 //! A loop the rules leave to the players ("any number of times") ends when its player
 //! stops. As a safeguard against agents that never stop and processes that change
 //! nothing, the process ends after [`MAX_PASSES`] passes (a stand-in for the shortcut
-//! the players would agree on, CR 732.2a).
+//! the players would agree on, CR 733.2a).
 
 use crate::ability::*;
 use crate::eval::Ctx;

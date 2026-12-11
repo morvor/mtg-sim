@@ -58,7 +58,7 @@ fn is_creature(t: &mut TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn converting_turns_the_permanent_over_to_its_other_face() {
-    cr!("701.28a", "712.18");
+    cr!("701.28a", "712.15");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "The convert keyword action functions the same way as the transform keyword action found on some other cards; to convert a permanent on the battlefield, turn it over so that its other face is up."
@@ -100,7 +100,7 @@ fn converting_turns_the_permanent_over_to_its_other_face() {
 
 #[test]
 fn more_than_meets_the_eye_casts_the_card_converted_from_any_zone_it_can_be_cast_from() {
-    cr!("702.162a", "712.11a", "601.3");
+    cr!("702.162a", "712.8a", "601.3");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "\"More Than Meets the Eye [cost]\" means \"You may cast this card converted by paying [cost] rather than its mana cost.\" It functions in any zone from which the spell can be cast."
@@ -146,7 +146,7 @@ fn more_than_meets_the_eye_casts_the_card_converted_from_any_zone_it_can_be_cast
 
 #[test]
 fn a_spell_cast_converted_has_only_the_characteristics_of_its_back_face() {
-    cr!("712.8c", "712.11a", "202.3b", "115.1");
+    cr!("712.6b", "712.8a", "202.3b", "115.1");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "When you cast a spell using its More Than Meets the Eye ability, the card is put onto the stack with its back face up. The resulting spell has all characteristics of that face."
@@ -179,7 +179,7 @@ fn a_spell_cast_converted_has_only_the_characteristics_of_its_back_face() {
 
 #[test]
 fn the_total_cost_starts_from_the_more_than_meets_the_eye_cost() {
-    cr!("601.2f", "118.9", "202.3b", "712.8c");
+    cr!("601.2f", "118.9", "202.3b", "712.6b");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a More Than Meets the Eye cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of a spell cast using More Than Meets the Eye is determined by the mana cost on the front face of the card, no matter what the total cost to cast the spell was."

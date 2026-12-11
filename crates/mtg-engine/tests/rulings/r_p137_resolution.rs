@@ -129,7 +129,7 @@ fn lilianas_triumph_two_lilianas_still_mean_one_discard() {
 
 #[test]
 fn braskas_final_aeon_discards_are_chosen_hidden_in_turn_order() {
-    cr!("101.4", "101.4a", "714.2b");
+    cr!("101.4", "101.4a", "715.2b");
     ruling!(
         "Jecht, Reluctant Guardian // Braska's Final Aeon",
         "As Braska's Final Aeon's first or second chapter ability resolves, the next opponent in turn order (or, if it's an opponent's turn, that opponent) chooses a card in hand without revealing it, then each other opponent in turn order does the same. Then the chosen cards are discarded at the same time. Finally, you draw a card."

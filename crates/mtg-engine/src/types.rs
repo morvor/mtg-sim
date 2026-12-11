@@ -498,7 +498,7 @@ pub struct SubtypeLists {
 }
 
 fn parse_type_list(rule_text: &str) -> Vec<String> {
-    // "... The artifact types are Attraction (see rule 717), Blood, ..., and Vehicle."
+    // "... The artifact types are Attraction (see rule 718), Blood, ..., and Vehicle."
     let Some(pos) = rule_text.find(" are ").or_else(|| rule_text.find(" is ")) else {
         return vec![];
     };

@@ -384,7 +384,7 @@ fn norin_exiles_a_blocked_creature_before_combat_damage() {
 
 #[test]
 fn eiganjo_dynastorian_becomes_prepared_whatever_happens_to_the_attackers() {
-    cr!("603.2", "722.3a");
+    cr!("603.2", "723.3a");
     ruling!(
         "Eiganjo Dynastorian // Replenish",
         "Once Eiganjo Dynastorian's last ability triggers, it doesn't matter what happens to the attacking creatures in response."
@@ -692,7 +692,7 @@ fn spirits(t: &TestGame) -> usize {
 
 #[test]
 fn the_legend_of_yangchen_exiles_the_chosen_permanents_simultaneously() {
-    cr!("714.2b", "101.4");
+    cr!("715.2b", "101.4");
     ruling!(
         "The Legend of Yangchen // Avatar Yangchen",
         "Permanents chosen by players using The Legend of Yangchen's first ability will be exiled simultaneously once all players have chosen permanents."

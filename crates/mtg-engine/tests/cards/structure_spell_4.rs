@@ -123,7 +123,7 @@ fn inspirit_untaps_and_pumps() {
 
 #[test]
 fn entropic_decay_mills_four() {
-    cr!("608.2", "701.17a", "715.3d");
+    cr!("608.2", "701.17a", "716.3d");
     // Gray Slaad // Entropic Decay: "Mill four cards." (an Adventure)
     let name = "Gray Slaad // Entropic Decay";
     supported(name);

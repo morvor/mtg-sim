@@ -639,7 +639,7 @@ fn chaotic_transformation_handles_each_exiled_permanent_of_a_player_in_turn() {
 
 #[test]
 fn fall_of_the_thran_returns_a_lone_land_card() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     ruling!("Fall of the Thran", "If a player somehow has only one land card in their graveyard when either of Fall of the Thran’s last two chapter abilities resolves, that player returns that one card to the battlefield.");
     supported("Fall of the Thran");
     let mut t = TestGame::new(2);
@@ -755,7 +755,7 @@ fn tectonic_rift_affects_creatures_by_flying_as_blockers_are_declared() {
 
 #[test]
 fn clash_of_the_eikons_lore_counter_triggers_the_next_chapter_only() {
-    cr!("714.2b", "714.4", "702.8a");
+    cr!("715.2b", "715.4", "702.8a");
     ruling!("Clash of the Eikons", "Putting a lore counter on a Saga will usually cause its next chapter ability to trigger. If it already has a number of lore counters on it that's greater than or equal to its final chapter number, however, no chapter abilities trigger.");
     supported("Clash of the Eikons");
     supported("Leyline of Anticipation");

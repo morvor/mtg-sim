@@ -383,13 +383,13 @@ fn bonecrusher_giant_that_spells_controller_is_read_as_the_ability_resolves() {
     assert_eq!((t.life(P0), t.life(P1)), (18, 20));
 }
 
-// --- The monarch (CR 725.2) -------------------------------------------------------------
+// --- The monarch (CR 726.2) -------------------------------------------------------------
 
 #[test]
 fn monarch_its_controller_is_the_creatures_controller_as_the_ability_resolves() {
-    cr!("725.2", "608.2h");
+    cr!("726.2", "608.2h");
     interp!("that-opponent-fixed-as-it-triggers");
-    // CR 725.2: "Whenever a creature deals combat damage to the monarch, its controller
+    // CR 726.2: "Whenever a creature deals combat damage to the monarch, its controller
     // becomes the monarch." P1's Bears deal combat damage to P0, the monarch, and P0 gains
     // control of them before the ability resolves: their controller as it resolves, P0,
     // stays the monarch (CR 608.2h). If they leave the battlefield instead, their
@@ -418,10 +418,10 @@ fn monarch_its_controller_is_the_creatures_controller_as_the_ability_resolves() 
 
 #[test]
 fn initiative_the_player_whose_creatures_dealt_the_damage_takes_it_after_a_control_change() {
-    cr!("726.2");
+    cr!("727.2");
     interp!("that-opponent-fixed-as-it-triggers");
     // "Whenever one or more creatures a player controls deal combat damage to you, that
-    // player takes the initiative" (The Initiative; CR 726.2: "... the controller of those
+    // player takes the initiative" (The Initiative; CR 727.2: "... the controller of those
     // creatures takes the initiative"; the release notes and rulings: "the first player
     // takes the initiative"). P1's Bears deal combat damage to P0, who has the initiative;
     // P0 gains control of them before the ability resolves. P1, the player the ability was

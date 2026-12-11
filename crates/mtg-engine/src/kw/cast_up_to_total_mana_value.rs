@@ -4,7 +4,7 @@
 //! each for the alternative cost of nothing (CR 118.9; X is 0, CR 107.3b), ignoring
 //! timing permissions. The types and mana values are those of the spells as they're cast
 //! (CR 601.3e): one half of a split card, the back face of a modal double-faced card
-//! (CR 709.3a, 712.11c). The one cast second is on top of the stack and resolves first
+//! (CR 709.3a, 712.8c). The one cast second is on top of the stack and resolves first
 //! (CR 405.2). "Those spells" are the spells cast (`vars::IT`).
 //!
 //! "You may cast any number of spells from among cards exiled with this artifact with
@@ -21,7 +21,7 @@
 //!
 //! A spell whose casting can't be completed (it has no legal target) is reversed (CR
 //! 733.1): it isn't one of the spells the count allows, and it may be tried again once
-//! another spell has been cast (CR 733.2).
+//! another spell has been cast (CR 734.2).
 //!
 //! The effect is an `Effect::Custom` named by [`effect_name`]; the oracle phrase is parsed
 //! in `oracle/patterns/r601_cast_up_to_total_mana_value.rs` (and, from among copies, in
@@ -145,9 +145,9 @@ impl KeywordRules for CastUpToTotalManaValue {
         let mut cast: Vec<Entity> = Vec::new();
         let mut used: Vec<ObjectId> = Vec::new();
         // The ways to cast a card tried since the last spell was cast whose casting couldn't
-        // be completed (no legal target, say): reversed (CR 733.1), not one of the `n`, and
+        // be completed (no legal target, say): reversed (CR 734.1), not one of the `n`, and
         // not offered again until another spell is cast, which may give them a target
-        // (CR 733.2).
+        // (CR 734.2).
         let mut tried: Vec<(ObjectId, smol_str::SmolStr)> = Vec::new();
         while (cast.len() as u64) < u64::from(n) {
             // CR 702.61a: no spell can be cast while a spell with split second is on the

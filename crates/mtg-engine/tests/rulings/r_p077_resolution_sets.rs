@@ -88,7 +88,7 @@ fn kamahl_combat_pump_locks_in_creatures_as_it_resolves() {
 
 #[test]
 fn three_blind_mice_chapter_four_locks_in_creatures() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "Three Blind Mice",
         "Only creatures you control at the time the fourth chapter ability resolves will get +1/+1 and gain vigilance. Creatures you begin to control later in the turn won't be affected."

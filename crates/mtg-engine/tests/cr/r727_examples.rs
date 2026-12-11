@@ -1,4 +1,4 @@
-//! The worked examples of CR 727 (restarting the game), played out as tests.
+//! The worked examples of CR 728 (restarting the game), played out as tests.
 
 use mtg_engine::card::card;
 use mtg_engine::game::GameConfig;
@@ -10,8 +10,8 @@ use mtg_engine::*;
 
 #[test]
 fn a_card_brought_in_with_living_wish_is_in_the_restarted_games_library() {
-    cr!("727.1", "104.6");
-    cr_example!("727.2", "Living Wish");
+    cr!("728.1", "104.6");
+    cr_example!("728.2", "Living Wish");
     let d = card("Living Wish");
     assert!(d.is_fully_supported(), "{:?}", d.unsupported_text());
     let mut t = TestGame::with_config(

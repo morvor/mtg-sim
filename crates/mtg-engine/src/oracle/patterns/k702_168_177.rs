@@ -759,7 +759,7 @@ fn at_least(r: &str, v: Value) -> Option<(Condition, &str)> {
     Some((Condition::Compare(v, Cmp::Ge, n), rest))
 }
 
-/// Conditions about what happened this turn, as Cases are solved by (CR 719.3a; see
+/// Conditions about what happened this turn, as Cases are solved by (CR 720.3a; see
 /// `kw/solved.rs`): "three or more creatures attacked this turn" (Case of the Gateway
 /// Express), "no creatures attacked this turn"; "three or more creature cards were put
 /// into graveyards from anywhere this turn" (Case of the Gorgon's Kiss); "three or more

@@ -1,4 +1,4 @@
-//! Rulings batch S08 — flying: the omen cards (CR 720) of Tarkir: Dragonstorm, flying
+//! Rulings batch S08 — flying: the omen cards (CR 721) of Tarkir: Dragonstorm, flying
 //! Dragons with an Omen spell inset. Casting as an Omen isn't an alternative cost; the
 //! spell uses only the Omen's characteristics; only a resolving Omen is shuffled into its
 //! owner's library.
@@ -23,7 +23,7 @@ const MARANG: &str = "Marang River Regent // Coil and Catch";
 
 #[test]
 fn an_omen_can_be_cast_without_paying_its_mana_cost() {
-    cr!("720.3", "701.57a", "118.9");
+    cr!("721.3", "701.57a", "118.9");
     ruling!(
         "Sagu Wildling // Roost Seek",
         "Casting a card as an Omen isn’t casting it for an alternative cost. Effects that allow you to cast a spell for an alternative cost or without paying its mana cost may allow you to apply those to the Omen."
@@ -66,7 +66,7 @@ fn cast_charring_bite(t: &mut TestGame) -> (ObjectId, ObjectId) {
 
 #[test]
 fn an_omen_spell_with_only_illegal_targets_goes_to_the_graveyard() {
-    cr!("720.3d", "608.2b");
+    cr!("721.3d", "608.2b");
     ruling!(
         "Twinmaw Stormbrood // Charring Bite",
         "If an Omen spell has one or more targets and all of those targets are illegal when the spell tries to resolve, it won’t resolve. None of its effects will happen, and it will be put into its owner’s graveyard. It won’t be shuffled into its owner’s library."
@@ -90,7 +90,7 @@ fn an_omen_spell_with_only_illegal_targets_goes_to_the_graveyard() {
 
 #[test]
 fn an_omen_spell_has_only_the_omens_characteristics() {
-    cr!("720.3b", "720.4", "202.3");
+    cr!("721.3b", "721.4", "202.3");
     ruling!(
         "Twinmaw Stormbrood // Charring Bite",
         "When casting a spell as an Omen, use the alternative characteristics and ignore all of the card’s normal characteristics. The spell’s color, mana cost, mana value, and so on are determined by only those alternative characteristics. If the spell leaves the stack, it immediately resumes using its normal characteristics."
@@ -119,7 +119,7 @@ fn an_omen_spell_has_only_the_omens_characteristics() {
 
 #[test]
 fn whether_an_omen_can_be_cast_depends_only_on_the_omens_characteristics() {
-    cr!("720.3a", "601.3", "304.1");
+    cr!("721.3a", "601.3", "304.1");
     ruling!(
         "Sagu Wildling // Roost Seek",
         "If you cast an omen card as an Omen, use only its alternative characteristics to determine whether it’s legal to cast that spell."
@@ -146,7 +146,7 @@ fn whether_an_omen_can_be_cast_depends_only_on_the_omens_characteristics() {
 
 #[test]
 fn a_countered_or_bounced_omen_isnt_shuffled_into_the_library() {
-    cr!("720.3d", "701.6a");
+    cr!("721.3d", "701.6a");
     ruling!(
         "Marang River Regent // Coil and Catch",
         "If an Omen spell is countered or an effect causes it to otherwise leave the stack, it won’t be shuffled into its owner’s library."

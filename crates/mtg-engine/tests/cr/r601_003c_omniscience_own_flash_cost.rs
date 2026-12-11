@@ -26,7 +26,7 @@
 //! 2026 mutation run of `permissions.rs`, docs/MUTATION.md). The same fix lets the card's
 //! other own ways that aren't alternative costs combine with Omniscience too: fused
 //! (CR 702.102a), "as though it had flash if it's cast using teamwork" (Quantum Reduction),
-//! offering (CR 702.48a) and prototyped (CR 718.3); never its own alternative costs (evoke,
+//! offering (CR 702.48a) and prototyped (CR 719.3); never its own alternative costs (evoke,
 //! bestow, overload, casting it face down: 118.9a).
 
 use mtg_engine::decision::{Answer, Decision};
@@ -340,7 +340,7 @@ fn omniscience_and_offering() {
 /// prototyped without paying its mana cost, it's a 3/2.
 #[test]
 fn omniscience_casts_a_prototype_card_prototyped_without_paying_its_mana_cost() {
-    cr!("718.3", "702.160a", "118.9");
+    cr!("719.3", "702.160a", "118.9");
     ruling!(
         "Blitz Automaton",
         "if an effect allows you to cast an artifact card without paying its mana cost, you could either cast Blitz Automaton normally, or as a prototyped spell."

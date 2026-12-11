@@ -1,20 +1,20 @@
 //! CR 701.27 Transform.
 //!
 //! * Only permanents represented by double-faced cards or double-faced tokens can
-//!   transform (CR 701.27a, 701.27c, 712.9) — modal double-faced cards included
-//!   (CR 712.3) — but not meld cards (CR 712.4c) or face-down permanents (CR 712.15a). If
+//!   transform (CR 701.27a, 701.27d, 712.7) — modal double-faced cards included
+//!   (CR 712.3) — but not meld cards (CR 713.1c) or face-down permanents (CR 712.12a). If
 //!   the face it would transform into is an instant or sorcery face, nothing happens
-//!   (CR 701.27d).
+//!   (CR 701.27e).
 //! * Transforming isn't turning face up or face down (CR 701.27b): it's a separate event
 //!   (`Event::Transformed`).
 //! * "Whenever [a permanent] transforms into [a quality]" triggers if it has that quality
-//!   immediately after it transforms (CR 701.27e): the trigger's filter is checked against
+//!   immediately after it transforms (CR 701.27f): the trigger's filter is checked against
 //!   the permanent after the event.
 //! * An activated or triggered ability of a permanent that tries to transform it does so
 //!   only if it hasn't transformed since the ability was put onto the stack; for a delayed
-//!   triggered ability, since that ability was created (CR 701.27f).
+//!   triggered ability, since that ability was created (CR 701.27g).
 //! * A "transformed permanent" is a double-faced permanent with its back face up, and never
-//!   a melded or merged permanent (CR 701.27g): the custom filter [`TRANSFORMED`]. (Older
+//!   a melded or merged permanent (CR 701.27h): the custom filter [`TRANSFORMED`]. (Older
 //!   rulings also exclude modal double-faced permanents, from when those couldn't
 //!   transform; the current rule doesn't.)
 
@@ -33,7 +33,7 @@ pub struct TransformState {
 }
 
 /// `Ctx::nums` variable of a delayed triggered ability: the timestamp counter when it was
-/// created (CR 701.27f).
+/// created (CR 701.27g).
 pub const DELAYED_CREATED: Var = vars::USER + 730;
 
 /// The variable an [`Effect::Transform`] sets to the permanents it transformed: "Then if ~
@@ -42,15 +42,15 @@ pub const DELAYED_CREATED: Var = vars::USER + 730;
 /// transformed all the same).
 pub const TRANSFORMED_THIS_WAY: Var = vars::USER + 731;
 
-/// `Filter::Custom`: "transformed permanent" (CR 701.27g).
+/// `Filter::Custom`: "transformed permanent" (CR 701.27h).
 pub const TRANSFORMED: &str = "transformed";
 
-/// A double-faced card or token that isn't a meld card (CR 712.9).
+/// A double-faced card or token that isn't a meld card (CR 712.7).
 fn transforming_layout(l: Layout) -> bool {
     l.is_double_faced() && l != Layout::Meld
 }
 
-/// Whether the permanent `id` can transform now (CR 701.27a, 701.27c, 701.27d).
+/// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e).
 pub fn can_transform(g: &Game, id: ObjectId) -> bool {
     can_transform_by(g, id, false)
 }
@@ -67,7 +67,7 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     if !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id) {
         return false;
     }
-    // "Can't transform" (and so can't convert, CR 701.28f).
+    // "Can't transform" (and so can't convert, CR 701.28g).
     if crate::kwa::convert::cant_transform(g, id) {
         return false;
     }
@@ -82,14 +82,14 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
         FaceState::Back => 0,
         _ => return false,
     };
-    // CR 701.27d: not into an instant or sorcery face.
+    // CR 701.27e: not into an instant or sorcery face.
     let types = &card.faces[new_face].chars.card_types;
     !types.contains(CardType::Instant) && !types.contains(CardType::Sorcery)
 }
 
 /// Whether `id` is represented by a double-faced card or a double-faced token (a meld
 /// card and a melded permanent included, CR 712.1), as opposed to a single-faced object
-/// that may be a copy of one (CR 712.9).
+/// that may be a copy of one (CR 712.7).
 pub fn is_double_faced_permanent(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     matches!(o.kind, ObjKind::Card | ObjKind::Token)
@@ -97,9 +97,9 @@ pub fn is_double_faced_permanent(g: &Game, id: ObjectId) -> bool {
 }
 
 /// Whether the card `id` can be put onto the battlefield transformed (with its back face
-/// up): a double-faced card or token that can transform (not a meld card, CR 712.4c), or
-/// a copy of one cast or copied as a spell (CR 712.11a, 712.13a). A card that isn't
-/// double-faced stays in its current zone (CR 712.14a).
+/// up): a double-faced card or token that can transform (not a meld card, CR 713.1c), or
+/// a copy of one cast or copied as a spell (CR 712.8a, 701.27j). A card that isn't
+/// double-faced stays in its current zone (CR 712.11a).
 pub fn can_enter_transformed(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     matches!(
@@ -112,8 +112,8 @@ pub fn can_enter_transformed(g: &Game, id: ObjectId) -> bool {
 }
 
 /// Whether the object `id` (off the battlefield) can be cast "transformed", with its back
-/// face up (CR 712.11a): a double-faced card or a copy of one, but not a meld card, whose
-/// back face is only part of a combined face (CR 712.4b, 712.8b), and never a token, which
+/// face up (CR 712.8a): a double-faced card or a copy of one, but not a meld card, whose
+/// back face is only part of a combined face (CR 713.1b, 713.5a), and never a token, which
 /// can't move to the stack (CR 111.8).
 pub fn can_be_cast_transformed(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
@@ -128,7 +128,7 @@ pub fn record(g: &mut Game, id: ObjectId, ts: Timestamp) {
     g.transforms.last.insert(id, ts);
 }
 
-/// CR 701.27f: whether the resolving ability (`ctx`) may transform `id`.
+/// CR 701.27g: whether the resolving ability (`ctx`) may transform `id`.
 pub fn ability_may_transform(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     if ctx.source != Some(id) {
         return true;
@@ -153,7 +153,7 @@ pub fn ability_may_transform(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     !g.transforms.last.get(&id).is_some_and(|t| *t >= since)
 }
 
-/// The context saved with a delayed triggered ability as it's created (CR 701.27f).
+/// The context saved with a delayed triggered ability as it's created (CR 701.27g).
 pub fn delayed_ctx(g: &Game, ctx: &Ctx) -> Ctx {
     let mut c = ctx.clone();
     c.nums.insert(DELAYED_CREATED, g.next_timestamp as i64);
@@ -161,7 +161,7 @@ pub fn delayed_ctx(g: &Game, ctx: &Ctx) -> Ctx {
 }
 
 /// A double-faced permanent with its back face up; never a melded or merged permanent
-/// (CR 701.27g).
+/// (CR 701.27h).
 pub fn is_transformed(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     o.zone == Zone::Battlefield

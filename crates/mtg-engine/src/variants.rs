@@ -20,7 +20,7 @@ pub const ROLLED_TO_VISIT: &str = "roll to visit";
 pub const ENCOUNTER: &str = "encounter this phenomenon";
 /// `TriggerCond::Custom` name: "When you set this scheme in motion" (CR 701.32, 904.9).
 pub const SET_THIS_IN_MOTION: &str = "set this scheme in motion";
-/// `TriggerCond::Custom` name: a visit ability (CR 702.159, 717.5): "whenever you roll to
+/// `TriggerCond::Custom` name: a visit ability (CR 702.159, 718.5): "whenever you roll to
 /// visit your Attractions and the result matches one of the lit-up numbers".
 pub const VISIT: &str = "visit";
 
@@ -232,7 +232,7 @@ fn phenomenon_sba(g: &mut Game) -> bool {
     waiting
 }
 
-// --- Attractions (CR 701.52, 702.159, 717) -------------------------------------------
+// --- Attractions (CR 701.52, 702.159, 718) -------------------------------------------
 
 /// Rolls to visit `p`'s Attractions (CR 701.52a): roll a six-sided die; each Attraction
 /// they control with that number lit up has been visited, and its visit ability triggers.
@@ -250,14 +250,14 @@ pub fn roll_to_visit(g: &mut Game, p: PlayerId) -> i64 {
     result
 }
 
-/// Whether an Attraction has the number `n` lit up (CR 717.1).
+/// Whether an Attraction has the number `n` lit up (CR 718.1).
 pub fn lit_up(o: &GameObject, n: i64) -> bool {
     o.card
         .as_ref()
         .is_some_and(|c| c.attraction_lights.iter().any(|l| *l as i64 == n))
 }
 
-/// CR 505.5, 703.4g, 717.4: immediately after lore counters are placed, if the active
+/// CR 505.5, 703.4g, 718.4: immediately after lore counters are placed, if the active
 /// player controls any Attractions, they roll to visit their Attractions.
 pub fn roll_to_visit_attractions(g: &mut Game, p: PlayerId) {
     g.recompute();
@@ -298,7 +298,7 @@ pub fn custom_trigger(
         ENCOUNTER => ev_name.as_str() == crate::planechase::PLANESWALKED && *obj == Some(src),
         // CR 701.32b: the scheme is considered set in motion.
         SET_THIS_IN_MOTION => ev_name.as_str() == SET_IN_MOTION && *obj == Some(src),
-        // CR 702.159a, 717.5: you rolled to visit and the result is lit up.
+        // CR 702.159a, 718.5: you rolled to visit and the result is lit up.
         _ => {
             ev_name.as_str() == ROLLED_TO_VISIT
                 && *player == Some(ctl)
@@ -403,7 +403,7 @@ pub fn stays_in_command_zone(g: &Game, mv: &crate::replacement::MoveEv) -> bool 
 /// Where a nontraditional card listed with a player's deck starts the game (CR 108.2a,
 /// 108.5): never in the library. Vanguards start face up in the command zone (CR 902.3);
 /// planes, phenomena, schemes and Attractions start face down there as supplementary
-/// decks (CR 901.4, 904.4, 717.2); dungeons begin outside the game (CR 309.2).
+/// decks (CR 901.4, 904.4, 718.2); dungeons begin outside the game (CR 309.2).
 /// Returns (zone, face down).
 pub fn nontraditional_start(
     card: &crate::card::CardDef,

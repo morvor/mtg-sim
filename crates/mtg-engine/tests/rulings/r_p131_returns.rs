@@ -621,7 +621,7 @@ fn a_confluence_with_every_target_illegal_does_nothing() {
 
 #[test]
 fn satsuki_adds_lore_counters_and_triggers_only_new_chapters() {
-    cr!("714.2b");
+    cr!("715.2b");
     ruling!(
         "Satsuki, the Living Lore",
         "Putting a lore counter on a Saga will usually cause the next chapter ability to trigger. If it already has a number of lore counters on it equal to its final chapter number however, no abilities trigger."

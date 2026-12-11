@@ -1,4 +1,4 @@
-//! CR 715: adventurer cards.
+//! CR 716: adventurer cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -31,7 +31,7 @@ fn has_adventure(t: &mut TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn an_adventurer_card_has_an_inset_with_alternative_characteristics() {
-    cr!("715.1", "715.2");
+    cr!("716.1", "716.2");
     supported(BEAST);
     let def = card(BEAST);
     assert_eq!(def.layout, Layout::Adventure);
@@ -50,7 +50,7 @@ fn an_adventurer_card_has_an_inset_with_alternative_characteristics() {
 
 #[test]
 fn a_card_that_has_an_adventure_even_when_not_cast_as_one() {
-    cr!("715.2a");
+    cr!("716.2a");
     supported("Edgewall Innkeeper");
     // Edgewall Innkeeper: "Whenever you cast a creature spell that has an Adventure, draw
     // a card. (It doesn't need to have gone on the adventure first.)"
@@ -74,7 +74,7 @@ fn a_card_that_has_an_adventure_even_when_not_cast_as_one() {
 
 #[test]
 fn a_copy_of_an_adventurer_has_an_adventure() {
-    cr!("715.2b");
+    cr!("716.2b");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "If an object becomes a copy of an object that has an Adventure, the copy also has an Adventure"
@@ -101,7 +101,7 @@ fn a_copy_of_an_adventurer_has_an_adventure() {
 
 #[test]
 fn an_adventurer_card_is_one_card() {
-    cr!("715.2c");
+    cr!("716.2c");
     let mut t = TestGame::new(2);
     t.library_top(P0, BEAST);
     run_effect(
@@ -124,7 +124,7 @@ fn an_adventurer_card_is_one_card() {
 
 #[test]
 fn a_player_chooses_to_cast_it_normally_or_as_an_adventure() {
-    cr!("715.3", "715.3a", "715.3b");
+    cr!("716.3", "716.3a", "716.3b");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "When casting a spell as an Adventure, use the alternative characteristics and ignore all of the card's normal characteristics"
@@ -166,7 +166,7 @@ fn a_player_chooses_to_cast_it_normally_or_as_an_adventure() {
 
 #[test]
 fn a_copy_of_an_adventure_spell_is_an_adventure() {
-    cr!("715.3c");
+    cr!("716.3c");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "If an effect copies an Adventure spell, that copy is exiled as it resolves"
@@ -233,7 +233,7 @@ fn a_copy_of_an_adventure_spell_is_an_adventure() {
 
 #[test]
 fn a_resolved_adventure_is_exiled_and_may_be_cast_later_but_not_as_an_adventure() {
-    cr!("715.3d", "715.4");
+    cr!("716.3d", "716.4");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "For as long as it remains exiled, that player may cast it as a permanent spell"
@@ -269,7 +269,7 @@ fn a_resolved_adventure_is_exiled_and_may_be_cast_later_but_not_as_an_adventure(
 
 #[test]
 fn a_countered_adventure_goes_to_the_graveyard() {
-    cr!("715.3d");
+    cr!("716.3d");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "that card won't be exiled and the spell's controller won't be able to cast it as a permanent later"
@@ -286,7 +286,7 @@ fn a_countered_adventure_goes_to_the_graveyard() {
 
 #[test]
 fn outside_the_stack_it_has_only_its_normal_characteristics() {
-    cr!("715.4");
+    cr!("716.4");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "An adventurer card is a permanent card in every zone except the stack"
@@ -312,7 +312,7 @@ fn outside_the_stack_it_has_only_its_normal_characteristics() {
 
 #[test]
 fn the_adventures_name_may_be_chosen() {
-    cr!("715.5");
+    cr!("716.5");
     ruling!(
         "Lovestruck Beast // Heart's Desire",
         "If an effect instructs you to choose a card name, you may choose the alternative Adventure name"

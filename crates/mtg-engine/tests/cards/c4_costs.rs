@@ -181,7 +181,7 @@ fn convergence_of_dominion_reduces_graveyard_abilities_with_your_commander() {
 
 #[test]
 fn vault_112_exiles_as_many_cards_as_the_energy_paid() {
-    cr!("107.14", "714.2b");
+    cr!("107.14", "715.2b");
     assert_supported(&["Vault 112: Sadistic Simulation"]);
     for paid in [2i64, 0] {
         let mut t = TestGame::new(2);

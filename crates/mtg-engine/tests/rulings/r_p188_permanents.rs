@@ -534,7 +534,7 @@ fn thran_portal_taps_for_its_chosen_type_for_one_life() {
 
 #[test]
 fn vault_87_keeps_control_of_a_creature_that_becomes_a_mutant_and_draws_on_resolution() {
-    cr!("714.2b", "608.2b", "611.2b", "608.2h", "714.4");
+    cr!("715.2b", "608.2b", "611.2b", "608.2h", "715.4");
     ruling!(
         "Vault 87: Forced Evolution",
         "The target of Vault 87's first chapter ability only needs to be a non-Mutant when that ability is put onto the stack and when that ability resolves. The control effect won't end if it later becomes a Mutant"

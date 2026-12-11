@@ -50,7 +50,7 @@ fn sefris_must_be_on_the_battlefield_not_its_own_death() {
 
 #[test]
 fn sefris_looks_at_the_card_in_the_graveyard() {
-    cr!("603.6c", "715.4", "400.7");
+    cr!("603.6c", "716.4", "400.7");
     ruling!(
         "Sefris of the Hidden Ways",
         "Sefris of the Hidden Ways' first ability looks only at the type the card has in the graveyard, not the type it had in any other zone. For example, animated lands dying won't cause the ability to trigger. The opposite is also true. For example, if a creature that was cast as an Adventure is countered, it's a creature card in the graveyard and the first ability will trigger."

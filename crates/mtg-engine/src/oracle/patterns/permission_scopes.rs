@@ -2,7 +2,7 @@
 //! "When ~ dies, you may cast it from your graveyard as an Adventure until the end of your
 //! next turn." (Hildibrand Manderville): a permission for that card in the graveyard
 //! ("it" is the card the source became, `Sel::This`), cast only as its Adventure
-//! (`PlayTerms::cast_face`, CR 715.3) when it says so.
+//! (`PlayTerms::cast_face`, CR 716.3) when it says so.
 
 use super::EffectPattern;
 use crate::ability::*;

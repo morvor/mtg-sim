@@ -465,7 +465,7 @@ fn aetherworks_marvel_gets_energy_for_dying_tokens() {
 
 #[test]
 fn tale_of_tamiyo_copies_are_cast_during_the_chapter_or_cease_to_exist() {
-    cr!("707.12", "704.5d", "714.2b");
+    cr!("707.12", "704.5d", "715.2b");
     ruling!(
         "The Tale of Tamiyo",
         "If you don't want to cast some (or all) of the copies, you may choose not to. Any copies that you didn't cast cease to exist the next time state-based actions are checked."

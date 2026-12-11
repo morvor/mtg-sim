@@ -226,7 +226,7 @@ fn narset_rebound_on_a_self_exiling_spell_does_nothing() {
 
 #[test]
 fn tale_of_tamiyo_copies_choose_x() {
-    cr!("707.12", "107.3a", "714.2b");
+    cr!("707.12", "107.3a", "715.2b");
     ruling!(
         "The Tale of Tamiyo",
         "Because you're paying the spells' costs, if one of the copied spells has {X} in its mana cost, you may choose its value as normal."
@@ -389,7 +389,7 @@ fn intet_card_stays_visible_but_unplayable_after_intet_leaves() {
 
 #[test]
 fn kellan_is_a_creature_card_outside_the_stack_and_johann_casts_only_the_adventure() {
-    cr!("715.4", "715.3a");
+    cr!("716.4", "716.3a");
     ruling!(
         "Kellan, Daring Traveler // Journey On",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure."

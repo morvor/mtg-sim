@@ -43,7 +43,7 @@ fn r603_3b_apnap_order_each_player_orders_their_own() {
 
 #[test]
 fn r603_3b_abilities_triggering_on_an_ability_triggering_go_on_top() {
-    cr!("603.3b", "714.2b", "714.2e");
+    cr!("603.3b", "715.2b", "715.2e");
     let mut s = game(2);
     let mut saga = with_counters(
         permanent(1, "Saga", P1, &[CardType::Enchantment]),

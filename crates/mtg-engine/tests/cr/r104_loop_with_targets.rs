@@ -1,4 +1,4 @@
-//! CR 104.4b, 732.5: a loop of mandatory triggered abilities is still a loop of mandatory
+//! CR 104.4b, 733.5: a loop of mandatory triggered abilities is still a loop of mandatory
 //! actions when each time around a player chooses the target the looping ability calls
 //! for: the game is a draw. Unless another target, or another order of the triggered
 //! abilities, would end the loop: then the loop has a way to stop, and isn't a draw.
@@ -12,7 +12,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_loop_of_targeted_triggered_abilities_is_a_draw() {
-    cr!("104.4b", "732.5");
+    cr!("104.4b", "733.5");
     interp!("mandatory-loop-detection");
     // Faceless Devourer: "When ~ enters, exile another target creature with shadow.
     // When ~ leaves the battlefield, return the exiled card to the battlefield under its
@@ -34,7 +34,7 @@ fn a_loop_of_targeted_triggered_abilities_is_a_draw() {
 
 #[test]
 fn a_loop_whose_trigger_has_several_targets_is_a_draw_after_a_forced_choice() {
-    cr!("104.4b", "732.4", "732.5");
+    cr!("104.4b", "733.4", "733.5");
     interp!("mandatory-loop-detection");
     // Five Faceless Devourers. Each one on the battlefield holds another exiled, so
     // whichever the entering one exiles returns its own, which must exile another: the
@@ -74,7 +74,7 @@ fn a_loop_whose_trigger_has_several_targets_is_a_draw_after_a_forced_choice() {
 
 #[test]
 fn a_hostage_taker_chain_with_two_targets_each_time_is_a_draw() {
-    cr!("104.4b", "732.4", "732.5");
+    cr!("104.4b", "733.4", "733.5");
     interp!("mandatory-loop-detection");
     // The every-card sweep's slow Hostage Taker game: "When Hostage Taker enters, exile
     // another target artifact or creature until Hostage Taker leaves the battlefield."
@@ -198,13 +198,13 @@ fn a_chain_of_single_target_choices_that_changes_the_game_state_is_not_a_draw() 
 
 #[test]
 fn a_loop_another_target_would_end_is_not_a_draw() {
-    cr!("104.4b", "732.5");
+    cr!("104.4b", "733.5");
     interp!("mandatory-loop-detection");
     // The Faceless Devourer chain above, and a creature with shadow that isn't a Devourer:
     // exiling it instead ends the chain. P0 keeps choosing Devourers, but could stop the
     // loop any time around, so it isn't a loop of mandatory actions "with no way to stop"
     // (a player can be made to take an action an object involved in the loop calls for,
-    // such as choosing another target, CR 732.5).
+    // such as choosing another target, CR 733.5).
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 9);
     let a = t.battlefield(P0, "Faceless Devourer");
@@ -267,7 +267,7 @@ impl Agent for DevourerHolding {
 
 #[test]
 fn a_loop_through_a_devourer_holding_another_card_is_not_a_draw() {
-    cr!("104.4b", "732.5");
+    cr!("104.4b", "733.5");
     interp!("mandatory-loop-detection");
     // Two Faceless Devourers that look alike, but one holds a Soltari Foot Soldier and the
     // other a Devourer: exiling the first returns the Soltari, whose entering triggers
@@ -310,7 +310,7 @@ fn a_loop_through_a_devourer_holding_another_card_is_not_a_draw() {
 
 #[test]
 fn a_loop_another_order_of_its_triggers_would_end_is_not_a_draw() {
-    cr!("104.4b", "732.5", "603.3b");
+    cr!("104.4b", "733.5", "603.3b");
     interp!("mandatory-loop-detection");
     // Each time Hollow Husk dies, both enchantments trigger. With the return on top of the
     // stack, the Husk comes back and then gets a -1/-1 counter and dies again; with the
@@ -351,7 +351,7 @@ fn a_loop_another_order_of_its_triggers_would_end_is_not_a_draw() {
 
 #[test]
 fn a_loop_whose_sources_change_zones_each_time_around_is_still_a_loop() {
-    cr!("104.4b", "732.4", "400.7");
+    cr!("104.4b", "733.4", "400.7");
     interp!("mandatory-loop-detection");
     // Faceless Devourer's loop (above), each Devourer also giving itself flying until end
     // of turn as it enters: each time around a new continuous effect is created, from a new

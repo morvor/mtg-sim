@@ -255,7 +255,7 @@ fn run_out_of_town_follows_its_oracle_text() {
 /// the bottom" gives way to the Oracle text's owner (see above); its last sentence holds.
 #[test]
 fn run_out_of_town_puts_a_melded_permanent_all_on_top_or_all_on_the_bottom() {
-    cr!("712.21a", "401.4", "608.2d");
+    cr!("713.8a", "401.4", "608.2d");
     interp!("ruling-contradicting-oracle-gives-way");
     ruling!(
         "Run Out of Town",
@@ -319,7 +319,7 @@ fn run_out_of_town_puts_a_melded_permanent_all_on_top_or_all_on_the_bottom() {
 
 #[test]
 fn a_melded_permanent_goes_all_on_top_or_all_on_the_bottom() {
-    cr!("712.21a", "401.4");
+    cr!("713.8a", "401.4");
     ruling!(
         "Desynchronize",
         "If multiple cards are put into the library this way (such as when the spell targets a melded permanent), that permanent's owner puts all the cards on top or all the cards on the bottom."
@@ -756,7 +756,7 @@ fn modal_charms_have_only_the_chosen_modes_targets() {
 
 #[test]
 fn trial_of_a_time_lord_returns_the_cards_not_put_on_the_bottom() {
-    cr!("610.3", "714.4", "701.38a");
+    cr!("610.3", "715.4", "701.38a");
     ruling!(
         "Trial of a Time Lord",
         "The cards that didn't get put on the bottom of their owners' libraries will return to the battlefield as Trial of a Time Lord leaves the battlefield."

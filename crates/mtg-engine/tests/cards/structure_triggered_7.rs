@@ -907,7 +907,7 @@ fn roil_cartographer_gets_energy_when_a_land_you_control_enters() {
 
 #[test]
 fn paradox_shaper_becomes_prepared_at_your_upkeep_if_it_isnt() {
-    cr!("503.1a", "603.4", "722.3a", "722.3c");
+    cr!("503.1a", "603.4", "723.3a", "723.3c");
     // "At the beginning of your upkeep, if this creature isn't prepared, it becomes
     // prepared."
     supported("Paradox Shaper // Omit Variables");

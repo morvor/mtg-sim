@@ -152,7 +152,7 @@ fn down_for_repairs(
 
 #[test]
 fn down_for_repairs_destroys_the_attraction_of_a_player_who_became_an_illegal_target() {
-    cr!("608.2b", "702.11c", "717.6");
+    cr!("608.2b", "702.11c", "718.6");
     ruling!(
         "Down for Repairs",
         "If only one of those targets is legal as the spell resolves, you’ll still do as much as you can to the remaining legal target. The illegal target will be unaffected."

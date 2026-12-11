@@ -1,6 +1,6 @@
 //! Rulings batch P024 — the rest: attack requirements (CR 508.1d, 508.1h), becoming a copy
 //! of a revealed card (CR 701.20, 707.2), triggers that are too late (CR 603.2), copies of
-//! double-faced and melded permanents (CR 707.8, 712.8, 701.42b), undefined characteristics
+//! double-faced and melded permanents (CR 707.8, 712.6, 701.42b), undefined characteristics
 //! (CR 612.6), nothing to copy (CR 607.2a), copy effects overwriting each other (CR 613.2,
 //! 613.7), attack triggers for each player (CR 508.1m, 802.2), demonstrate (CR 702.144a),
 //! the legend rule (CR 704.5j), modes in order (CR 700.2, 608.2c), tokens entering one at

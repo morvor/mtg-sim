@@ -2,7 +2,7 @@
 //! last known information (CR 113.7a), token copies (CR 707.2, 111.4), replacement effects
 //! and spells that exile themselves (CR 614.1a, 608.2n), triggers that resolve before the
 //! spell that caused them (CR 603.3), zone changes and new objects (CR 400.7), searches
-//! (CR 701.23), choices made by other players (CR 101.4, 723.5), hidden information
+//! (CR 701.23), choices made by other players (CR 101.4, 724.5), hidden information
 //! (CR 406.3), counterspells against uncounterable spells (CR 101.2).
 
 use crate::r_p070_common::*;
@@ -622,7 +622,7 @@ fn thada_adel_searches_and_shuffles_even_finding_nothing() {
 
 #[test]
 fn opposition_agent_cant_find_cards_the_search_doesnt_ask_for() {
-    cr!("723.5", "701.23a");
+    cr!("724.5", "701.23a");
     ruling!(
         "Opposition Agent",
         "You can't have the player find cards in their library that aren't asked for by the search instruction. For example, if the opponent is searching their library for a basic land card, you can't have them find a different card, such as a creature card."
@@ -646,7 +646,7 @@ fn opposition_agent_cant_find_cards_the_search_doesnt_ask_for() {
 
 #[test]
 fn opposition_agent_controller_cant_make_the_player_concede() {
-    cr!("723.5", "723.6");
+    cr!("724.5", "724.6");
     // The ruling's other parts (decisions called for by the tournament rules, an
     // intentional draw) are tournament policy, exempted in rulings-P070.tsv.
     ruling!("Opposition Agent", "You can't make them concede");

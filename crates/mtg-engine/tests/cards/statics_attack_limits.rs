@@ -49,7 +49,7 @@ fn cant_attack_unless_defending_player_is_poisoned() {
 
 #[test]
 fn can_attack_only_the_monarch_or_their_planeswalkers() {
-    cr!("508.1c", "725.1");
+    cr!("508.1c", "726.1");
     ruling!(
         "Crown-Hunter Hireling",
         "can attack only the monarch or a planeswalker controlled by the monarch"

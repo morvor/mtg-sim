@@ -512,7 +512,7 @@ fn lore(t: &mut TestGame, saga: ObjectId, n: u32) {
 
 #[test]
 fn tom_bombadil_returned_by_the_final_chapter_sees_it_finish() {
-    cr!("603.2", "714.2c", "608.2n");
+    cr!("603.2", "715.2c", "608.2n");
     ruling!(
         "Tom Bombadil",
         "if Tom Bombadil is returned to the battlefield by the final chapter ability of Elspeth Conquers Death, it will be on the battlefield in time to see that final chapter ability finish resolving and get removed from the stack, and thus Tom Bombadil's last ability will trigger."
@@ -535,7 +535,7 @@ fn tom_bombadil_returned_by_the_final_chapter_sees_it_finish() {
 
 #[test]
 fn tom_bombadil_dies_when_the_final_chapter_saga_is_sacrificed() {
-    cr!("704.3", "714.4", "704.5g");
+    cr!("704.3", "715.4", "704.5g");
     ruling!(
         "Tom Bombadil",
         "If you control Tom Bombadil with at least 4 damage on it as well as a single Saga which has four or more lore counters on it, and that Saga leaves the battlefield later in the turn, Tom Bombadil will be destroyed. This will be true even if that Saga leaves the battlefield as a result of its final chapter ability leaving the stack"

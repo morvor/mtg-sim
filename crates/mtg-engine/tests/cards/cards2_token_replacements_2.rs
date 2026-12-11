@@ -171,7 +171,7 @@ fn mirrormind_crown_works_only_while_attached() {
 
 #[test]
 fn fishers_talent_level_2_makes_sharks_instead_of_fish() {
-    cr!("614.1a", "716.2");
+    cr!("614.1a", "717.2");
     ruling!(
         "Fisher's Talent",
         "The level 2 and level 3 class abilities of Fisher's Talent will replace any Fish or Shark tokens you create"

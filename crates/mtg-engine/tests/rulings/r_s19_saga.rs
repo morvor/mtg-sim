@@ -1,4 +1,4 @@
-//! Rulings on Sagas (CR 714): chapter abilities and lore counters, the order and targets
+//! Rulings on Sagas (CR 715): chapter abilities and lore counters, the order and targets
 //! of chapter abilities that trigger together, chapter abilities on the stack, the
 //! sacrifice after the final chapter, removing lore counters, and Saga creatures.
 
@@ -62,7 +62,7 @@ const READDED: [&[u32]; 4] = [&[1], &[2], &[], &[2]];
 
 #[test]
 fn removing_lore_counters_lets_a_chapter_trigger_again() {
-    cr!("714.2b", "714.2c");
+    cr!("715.2b", "715.2c");
     ruling!(
         "Summon: Knights of Round",
         "Removing lore counters won't cause a previous chapter ability to trigger. If lore counters are removed from a Saga, the appropriate chapter abilities will trigger again when the Saga receives more lore counters."
@@ -127,7 +127,7 @@ fn third_counter(name: &str) -> Vec<u32> {
 
 #[test]
 fn a_chapter_doesnt_trigger_again_for_a_later_lore_counter() {
-    cr!("714.2b");
+    cr!("715.2b");
     ruling!(
         "Binding the Old Gods",
         "A chapter ability doesn't trigger if a lore counter is put on a Saga that already had a number of lore counters greater than or equal to that chapter's number. For example, the third lore counter put on a Saga causes the chapter III ability to trigger, but chapters I and II won't trigger again."
@@ -151,7 +151,7 @@ fn a_chapter_doesnt_trigger_again_for_a_later_lore_counter() {
 
 #[test]
 fn chapters_that_trigger_together_are_ordered_and_targeted_as_they_go_on_the_stack() {
-    cr!("603.3b", "714.2b", "603.3d");
+    cr!("603.3b", "715.2b", "603.3d");
     ruling!(
         "Binding the Old Gods",
         "If multiple chapter abilities trigger at the same time, their controller puts them on the stack in any order. If any of them require targets, those targets are chosen as you put the abilities on the stack, before any of those abilities resolve."
@@ -197,7 +197,7 @@ fn chapters_that_trigger_together_are_ordered_and_targeted_as_they_go_on_the_sta
 
 #[test]
 fn a_chapter_ability_on_the_stack_is_independent_of_the_saga() {
-    cr!("113.7a", "714.2b");
+    cr!("113.7a", "715.2b");
     ruling!(
         "The Eldest Reborn",
         "Once a chapter ability has triggered, the ability on the stack won't be affected if the Saga gains or loses counters, or if it leaves the battlefield."
@@ -227,7 +227,7 @@ fn a_chapter_ability_on_the_stack_is_independent_of_the_saga() {
 
 #[test]
 fn a_chapter_ability_on_the_stack_is_independent_of_the_saga_curly_quotes() {
-    cr!("113.7a", "714.2b");
+    cr!("113.7a", "715.2b");
     ruling!(
         "Kiora Bests the Sea God",
         "Once a chapter ability has triggered, the ability on the stack won’t be affected if the Saga gains or loses counters, or if it leaves the battlefield."
@@ -245,7 +245,7 @@ fn a_chapter_ability_on_the_stack_is_independent_of_the_saga_curly_quotes() {
 
 #[test]
 fn a_chapter_ability_uses_the_stack_and_can_be_countered() {
-    cr!("714.2b", "603.3", "701.6a");
+    cr!("715.2b", "603.3", "701.6a");
     ruling!(
         "Summon: Primal Odin",
         "Chapter abilities are put onto the stack and may be responded to."
@@ -265,7 +265,7 @@ fn a_chapter_ability_uses_the_stack_and_can_be_countered() {
 
 #[test]
 fn a_chapter_ability_uses_the_stack_and_can_be_countered_curly_quotes() {
-    cr!("714.2b", "603.3", "701.6a");
+    cr!("715.2b", "603.3", "701.6a");
     ruling!(
         "Kiora Bests the Sea God",
         "Each symbol on the left of a Saga’s text box represents a chapter ability. A chapter ability is a triggered ability that triggers when a lore counter that is put on the Saga causes the number of lore counters on the Saga to become equal to or greater than the ability’s chapter number. Chapter abilities are put onto the stack and may be responded to."
@@ -290,7 +290,7 @@ fn a_chapter_ability_uses_the_stack_and_can_be_countered_curly_quotes() {
 
 #[test]
 fn the_saga_is_sacrificed_once_its_final_chapter_has_left_the_stack() {
-    cr!("714.4", "704.5s");
+    cr!("715.4", "704.5s");
     ruling!(
         "Binding the Old Gods",
         "Once the number of lore counters on a Saga is greater than or equal to the greatest number among its chapter abilities, the Saga's controller sacrifices it as soon as its chapter ability has left the stack, most likely by resolving or being countered. This state-based action doesn't use the stack."
@@ -334,7 +334,7 @@ fn the_saga_is_sacrificed_once_its_final_chapter_has_left_the_stack() {
 
 #[test]
 fn a_saga_gets_lore_counters_as_it_enters_and_as_the_first_main_phase_begins() {
-    cr!("714.3a", "714.3c", "505.4");
+    cr!("715.3a", "715.3c", "505.4");
     ruling!(
         "Summon: Ixion",
         "As a Saga enters, its controller puts a lore counter on it. As your first main phase begins (immediately after your draw step), you put another lore counter on each Saga you control. Putting a lore counter on a Saga in either of these ways doesn't use the stack."
@@ -372,7 +372,7 @@ fn a_saga_gets_lore_counters_as_it_enters_and_as_the_first_main_phase_begins() {
 
 #[test]
 fn a_saga_without_chapter_abilities_isnt_sacrificed_or_given_lore_counters() {
-    cr!("714.2d", "714.3c", "714.4");
+    cr!("715.2d", "715.3c", "715.4");
     ruling!(
         "Summon: Titan",
         "a Saga that somehow loses all of its chapter abilities will not be sacrificed as a state-based action. It will also not gain a lore counter at the beginning of each of its controller's first main phases."
@@ -405,7 +405,7 @@ fn a_saga_without_chapter_abilities_isnt_sacrificed_or_given_lore_counters() {
 
 #[test]
 fn a_saga_creatures_other_abilities_apply_at_any_lore_count() {
-    cr!("714.1a");
+    cr!("715.1a");
     ruling!(
         "Summon: Titan",
         "Any abilities in the latter section aren't chapter abilities and apply no matter how many lore counters are on the creature."

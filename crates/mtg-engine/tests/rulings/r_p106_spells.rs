@@ -186,7 +186,7 @@ fn prismari_command_with_some_or_all_targets_illegal() {
 
 #[test]
 fn the_grand_evolution_loses_the_counters_of_an_illegal_target() {
-    cr!("601.2d", "608.2b", "714.2b");
+    cr!("601.2d", "608.2b", "715.2b");
     ruling!(
         "Vorinclex // The Grand Evolution",
         "If some of the creatures are illegal targets as the chapter II ability tries to resolve, the original distribution of counters still applies and the counters that would have been put on the illegal targets are lost. They won’t be put instead on a legal target."
@@ -374,7 +374,7 @@ fn searching_for_a_basic_land_type_finds_any_land_with_it() {
 
 #[test]
 fn bigger_on_the_insides_cascade_may_cast_either_face_with_lower_mana_value() {
-    cr!("702.85a", "712.11b", "715.3", "715.3d");
+    cr!("702.85a", "712.8b", "716.3", "716.3d");
     ruling!(
         "Bigger on the Inside",
         "Some cards, such as modal double-faced cards or adventurer cards, can be cast as one of two different spells, each with different mana costs. If the card you're casting as the cascade ability resolves is one of those cards, you may choose to cast it as either of those spells that has a lower mana value than the spell with cascade."

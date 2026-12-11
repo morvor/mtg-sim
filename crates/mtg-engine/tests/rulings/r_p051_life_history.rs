@@ -138,7 +138,7 @@ fn gontis_machinations_gives_one_energy_each_turn() {
 
 #[test]
 fn garrulous_sycophant_checks_the_monarch_as_the_end_step_begins_and_on_resolution() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     ruling!(
         "Garrulous Sycophant",
         "The last ability of Garrulous Sycophant checks to see if you're the monarch as your end step begins. If you're not, the ability won't trigger at all. You won't be able to do anything that would make you the monarch during your end step in time to have that ability trigger. The ability will also check to see if you're the monarch as it tries to resolve. If you're not the monarch at that time, the ability will have no effect."

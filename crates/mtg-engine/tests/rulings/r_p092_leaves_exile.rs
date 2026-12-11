@@ -166,7 +166,7 @@ fn ashioks_erasure_stops_either_half_of_an_exiled_split_card() {
 
 #[test]
 fn ashioks_erasure_lets_opponents_cast_the_adventure_of_an_exiled_adventurer() {
-    cr!("715.3", "715.4");
+    cr!("716.3", "716.4");
     ruling!(
         "Ashiok's Erasure",
         "If Ashiok's Erasure has exiled an adventurer card, your opponents can't cast spells with the same name as the creature, but may cast their Adventures."
@@ -290,7 +290,7 @@ fn exiled_tokens_dont_return() {
 
 #[test]
 fn a_loop_of_faceless_butchers_is_a_draw() {
-    cr!("104.4b", "732.5");
+    cr!("104.4b", "733.5");
     ruling!(
         "Faceless Butcher",
         "If no one can stop the loop, the game will be a draw."
@@ -312,7 +312,7 @@ fn a_loop_of_faceless_butchers_is_a_draw() {
 
 #[test]
 fn a_loop_of_oblivion_rings_is_a_draw() {
-    cr!("104.4b", "732.5");
+    cr!("104.4b", "733.5");
     ruling!(
         "Oblivion Ring",
         "casting a third Oblivion Ring will result in an involuntary infinite loop that will end the game in a draw"

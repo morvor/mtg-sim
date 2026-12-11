@@ -213,7 +213,7 @@ fn whispersteel_dagger_allows_one_creature_spell_this_turn_only() {
 
 #[test]
 fn the_great_work_chapter_three_lasts_until_end_of_turn_and_exiles_the_spells() {
-    cr!("714.2b", "611.2a", "614.1a");
+    cr!("715.2b", "611.2a", "614.1a");
     // "III — Until end of turn, you may cast instant and sorcery spells from any
     // graveyard. If a spell cast this way would be put into a graveyard, exile it
     // instead."

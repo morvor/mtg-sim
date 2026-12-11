@@ -119,7 +119,7 @@ fn nettling_nuisance_pirate_is_goaded_for_the_rest_of_the_game() {
 
 #[test]
 fn the_war_games_goads_the_warriors_while_it_remains_on_the_battlefield() {
-    cr!("701.15b", "611.2b", "714.2b");
+    cr!("701.15b", "611.2b", "715.2b");
     supported("The War Games");
     let mut t = TestGame::new(3);
     let saga = t.enter(P0, "The War Games");

@@ -1,5 +1,5 @@
 //! Rulings batch P067 — the triggered abilities of cards that let a player cast cards
-//! from exile: "becomes prepared" triggers (CR 722.3), intervening "if" clauses (CR
+//! from exile: "becomes prepared" triggers (CR 723.3), intervening "if" clauses (CR
 //! 603.4), "second card each turn", "one or more" and simultaneous events (CR 603.2c),
 //! last known information (CR 608.2h), and dies triggers (CR 603.6c, 603.10a).
 
@@ -104,7 +104,7 @@ fn ian_malcolm_triggers_once_each_turn_for_each_player_on_their_second_draw() {
 
 #[test]
 fn dirgur_focusmage_and_emeritus_of_conflict_triggers_resolve_first_even_if_the_spell_is_countered() {
-    cr!("603.3", "608.1", "722.3a");
+    cr!("603.3", "608.1", "723.3a");
     ruling!(
         "Dirgur Focusmage // Braingeyser",
         "Dirgur Focusmage's last ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack without resolving."

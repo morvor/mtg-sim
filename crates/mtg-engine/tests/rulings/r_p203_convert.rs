@@ -41,7 +41,7 @@ fn back_face_up(t: &mut TestGame, full: &str) -> ObjectId {
 
 #[test]
 fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_damage() {
-    cr!("701.28a", "712.18", "510.4", "702.4b");
+    cr!("701.28a", "712.15", "510.4", "702.4b");
     ruling!(
         "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
         "After Blitzwing, Adaptive Assailant converts into Blitzwing, Cruel Tormentor, it's still an attacking creature in combat. It will still have any gained abilities, including the ability it gained at the beginning of combat. Notably, if it has somehow gained double strike, it will convert before dealing combat damage in the regular combat damage step."
@@ -73,7 +73,7 @@ fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_
 
 #[test]
 fn cyclonus_converted_by_first_strike_damage_can_convert_again() {
-    cr!("701.28a", "712.18", "510.4", "702.4b", "701.50a");
+    cr!("701.28a", "712.15", "510.4", "702.4b", "701.50a");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "After Cyclonus, Cybertronian Fighter converts into Cyclonus, the Saboteur, it's still an attacking creature in combat, and will still have any gained abilities. Notably, if it has somehow gained double strike, it will convert before dealing combat damage in the regular combat damage step. This may cause it to convert again when it deals combat damage to a player a second time."
@@ -106,7 +106,7 @@ fn cyclonus_converted_by_first_strike_damage_can_convert_again() {
 
 #[test]
 fn converting_into_blaster_morale_booster_gives_no_modular_counters() {
-    cr!("701.28a", "702.43a", "712.18");
+    cr!("701.28a", "702.43a", "712.15");
     ruling!(
         "Blaster, Combat DJ // Blaster, Morale Booster",
         "Converting into Blaster, Morale Booster from Blaster, Combat DJ does not cause it to get counters from its modular ability."
@@ -129,7 +129,7 @@ const RATCHET: &str = "Ratchet, Field Medic // Ratchet, Rescue Racer";
 
 #[test]
 fn ratchet_converts_only_once_for_simultaneous_life_gains() {
-    cr!("701.28e", "603.2c", "510.2", "702.15b");
+    cr!("701.28f", "603.2c", "510.2", "702.15b");
     ruling!(
         "Ratchet, Field Medic // Ratchet, Rescue Racer",
         "Multiple instances of gaining life that happen at the same time will cause Ratchet, Field Medic's last ability to trigger that many times. However, it can convert only once when that happens. Once it has converted due to that triggered ability, the rest of the abilities will resolve and do nothing."

@@ -12,7 +12,7 @@ use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
 
-/// Why an action was illegal (the game state is rolled back, CR 733).
+/// Why an action was illegal (the game state is rolled back, CR 734).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Illegal(pub String);
 
@@ -122,10 +122,10 @@ pub fn grant_play_permission(
 pub const PERMISSION_COST: u64 = u64::MAX - 0x5045524d;
 
 /// The faces or halves a card could be cast with: either half of a split card
-/// (CR 709.3), the card or its Adventure (CR 715.3) or Omen (CR 720.3), either face of a
-/// modal double-faced card (CR 712.11b); a copy of such a card too (CR 709.3c). Faces
+/// (CR 709.3), the card or its Adventure (CR 716.3) or Omen (CR 721.3), either face of a
+/// modal double-faced card (CR 712.8b); a copy of such a card too (CR 709.3c). Faces
 /// that are lands can't be cast (CR 305.9). A preparation card is cast only normally
-/// (CR 722.3). A face-down card outside the battlefield (a foretold card, CR 702.143a) is
+/// (CR 723.3). A face-down card outside the battlefield (a foretold card, CR 702.143a) is
 /// turned face up as it's cast, with any of these.
 pub fn castable_faces(g: &Game, card: ObjectId) -> Vec<FaceState> {
     use crate::card::Layout;
@@ -158,8 +158,8 @@ pub fn fusable_from_hand(g: &Game, p: PlayerId, card: ObjectId) -> bool {
 }
 
 /// The casting method that names the face or half a card is cast with: one half of a
-/// split card, an Adventure or Omen (CR 709.3, 715.3, 720.3), or the back face of a modal
-/// double-faced card (CR 712.11b) is `CastMethod::Half(index of the face)`.
+/// split card, an Adventure or Omen (CR 709.3, 716.3, 721.3), or the back face of a modal
+/// double-faced card (CR 712.8b) is `CastMethod::Half(index of the face)`.
 pub fn face_method(face: FaceState) -> CastMethod {
     match face {
         FaceState::Half(i) => CastMethod::Half(i),
@@ -168,7 +168,7 @@ pub fn face_method(face: FaceState) -> CastMethod {
     }
 }
 
-/// The face or half `p` chooses to cast `card` with (CR 709.3, 712.11b, 715.3, 720.3).
+/// The face or half `p` chooses to cast `card` with (CR 709.3, 712.8b, 716.3, 721.3).
 fn choose_face_to_cast(
     g: &mut Game,
     p: PlayerId,
@@ -265,7 +265,7 @@ pub fn could_cast_face_during_resolution(
 /// [`cast_during_resolution_as`] offers them: without paying its mana cost (`free`); for
 /// the effect's "rather than" cost ("You may cast it by paying {1} rather than paying its
 /// mana cost", Jadzi, CR 118.9); or for its mana cost, one of its own alternative costs
-/// (evoke) or another way to cast it (prototyped, CR 718.3); each with the effect's
+/// (evoke) or another way to cast it (prototyped, CR 719.3); each with the effect's
 /// additional cost ("by paying {R}{R} in addition to its other costs", CR 601.2b).
 fn resolution_cast_options(
     g: &mut Game,
@@ -335,7 +335,7 @@ pub fn cast_during_resolution_as(
     let face = choose_face_to_cast(g, p, card, only);
     let mut opt = CastOption::normal(face);
     opt.method = face_method(face);
-    // Ways to cast it that aren't alternative costs (e.g. prototyped, CR 718.3), which
+    // Ways to cast it that aren't alternative costs (e.g. prototyped, CR 719.3), which
     // keep their own method; fused (CR 702.102a) too.
     let mut keyword_way = face == FaceState::Fused;
     if keyword_way {
@@ -459,7 +459,7 @@ pub(crate) fn resolution_alternative_costs(
 /// mana value is N or less" (cascade, CR 702.85a; discover, CR 701.57a). Not a face a
 /// keyword's rule prohibits `p` from casting from where the card is (e.g. aftermath,
 /// CR 702.127a). Ways to cast it that aren't alternative costs are offered too, e.g. as a
-/// prototyped spell (CR 718.3), named with the way ("Blitz Automaton (prototype)").
+/// prototyped spell (CR 719.3), named with the way ("Blitz Automaton (prototype)").
 pub fn free_cast_options(
     g: &Game,
     p: PlayerId,
@@ -702,7 +702,7 @@ impl Game {
         if o.zone == Zone::Hand(p) {
             return true;
         }
-        // CR 722.3c: a prepared permanent's controller may cast its prepare-spell copy.
+        // CR 723.3c: a prepared permanent's controller may cast its prepare-spell copy.
         if !land && crate::designations::castable_prepared_copies(self, p).contains(&card) {
             return true;
         }
@@ -790,7 +790,7 @@ impl Game {
             return vec![];
         }
         let mut out = crate::permissions::effect_permitted_cards(self, p);
-        // CR 722.3c: a prepared permanent's controller may cast its prepare-spell copy.
+        // CR 723.3c: a prepared permanent's controller may cast its prepare-spell copy.
         // CR 903.8: a player may cast a commander they own from the command zone.
         for c in crate::designations::castable_prepared_copies(self, p)
             .into_iter()
@@ -887,7 +887,7 @@ impl Game {
                     push_face(FaceState::Front, &mut out);
                     push_face(FaceState::Half(1), &mut out);
                 }
-                // CR 722.3: a preparation card can't be cast as its prepare spell; only
+                // CR 723.3: a preparation card can't be cast as its prepare spell; only
                 // the copy created as it becomes prepared can.
                 Some(crate::card::Layout::Prepare) => push_face(FaceState::Front, &mut out),
                 Some(crate::card::Layout::ModalDfc) => {
@@ -948,7 +948,7 @@ impl Game {
         // (CR 118.9a, 118.9d), as with an alternative cost another object offers
         // (`kw::offered_costs::extend_cast_options`): "as though it had flash if you pay
         // {2} more" or "if it's cast using teamwork" (an additional cost, CR 601.3c),
-        // offering (CR 702.48a), fused (CR 702.102a), prototyped (CR 718.3). Not its own
+        // offering (CR 702.48a), fused (CR 702.102a), prototyped (CR 719.3). Not its own
         // alternative costs (CR 118.9a), nor face down (CR 702.37c).
         if in_hand {
             let own_ways: Vec<CastOption> = out
@@ -1011,7 +1011,7 @@ impl Game {
         }
         // The card's own ability wasn't granted by an effect: disturb, printed on the front
         // face of a card cast with its back face up, isn't an ability of that spell
-        // (CR 702.146a, 712.8c).
+        // (CR 702.146a, 712.6b).
         if self.obj(card).base.keywords().any(|x| x.kind == k) {
             return;
         }
@@ -1636,7 +1636,7 @@ impl Game {
         // enters as the land it is, its own replacement effects applying (CR 614.12).
         crate::facedown::turn_exiled_face_up(self, card);
         let o = self.obj(card);
-        // CR 712.12: a modal double-faced card whose faces are both lands is played with
+        // CR 712.9: a modal double-faced card whose faces are both lands is played with
         // the face its player chooses.
         let both: Option<Vec<String>> = o.card.as_ref().and_then(|d| {
             (d.layout == crate::card::Layout::ModalDfc
@@ -1888,7 +1888,7 @@ impl Game {
                 Ok(id)
             }
             Err(e) => {
-                // CR 733: return to the moment before casting was proposed.
+                // CR 734: return to the moment before casting was proposed.
                 self.roll_back(snapshot);
                 Err(e)
             }
@@ -2619,7 +2619,7 @@ impl Game {
             self.dirty = true;
         }
         // 601.2i: the spell becomes cast. A prepared permanent whose prepare-spell copy
-        // this is loses the designation now (CR 722.3c).
+        // this is loses the designation now (CR 723.3c).
         if from == Zone::Exile && self.obj(card).kind == ObjKind::CardCopy {
             crate::designations::prepare_spell_cast(self, card, id);
             crate::designations::prepared_copy_left_exile(self, card);
@@ -3153,7 +3153,7 @@ impl Game {
 
     /// Whether `uid` is a loyalty ability of `src`: one it has now, or one of any face of
     /// its card — a permanent that transformed after activating a loyalty ability is the
-    /// same permanent (CR 712.18), and the limit is per permanent (CR 606.3).
+    /// same permanent (CR 712.15), and the limit is per permanent (CR 606.3).
     fn is_loyalty_uid(&self, src: ObjectId, uid: u64) -> bool {
         let is = |a: &Ability| {
             a.uid == uid && matches!(&a.kind, AbilityKind::Activated(x) if x.is_loyalty)
@@ -3428,7 +3428,7 @@ impl Game {
             // hand", Martyr of Spores), the greatest value offered is the greatest at which
             // the cost could be paid (an optimistic check, ruling out only values that can't
             // work), as for a spell's X (`default-numbers`): with a greater one the cost
-            // can't be paid and the activation is reversed (CR 601.2h, 602.2b, 733.1).
+            // can't be paid and the activation is reversed (CR 601.2h, 602.2b, 734.1).
             let max = if paid_cost.parts.iter().any(cost_part_has_x) {
                 (min..=max)
                     .rev()
@@ -5638,7 +5638,7 @@ pub fn add_cost(total: &mut Cost, c: &Cost) {
 }
 
 /// Cost parts involving random elements or moving objects from a library to a public
-/// zone (CR 601.2h): paid after every other part of the cost. (Public for the CR 733.1
+/// zone (CR 601.2h): paid after every other part of the cost. (Public for the CR 734.1
 /// reachability scan, `tests/cr/r733_001_reversal_reachability.rs`.)
 pub fn cost_part_pays_last(c: &CostPart) -> bool {
     matches!(

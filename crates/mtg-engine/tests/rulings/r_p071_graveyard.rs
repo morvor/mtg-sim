@@ -754,7 +754,7 @@ fn sins_of_the_past_card_is_exiled_even_if_countered_and_cast_once() {
 
 #[test]
 fn maestros_ascendancy_adventure_is_exiled_by_the_adventure_rule_and_castable_later() {
-    cr!("715.3d");
+    cr!("716.3d");
     ruling!(
         "Maestros Ascendancy",
         "If you cast an Adventure spell from your graveyard this way, it's exiled as it resolves with the replacement effect created by the Adventure rules and you may cast the creature card from exile later."

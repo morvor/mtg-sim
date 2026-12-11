@@ -1729,7 +1729,7 @@ fn sources_inner(
                 continue;
             }
             // A player controlled by another may be restricted to lands' mana abilities
-            // (CR 723.7).
+            // (CR 724.7).
             if !crate::player_control::mana_source_allowed(g, p, o.id) {
                 continue;
             }
@@ -3973,7 +3973,7 @@ pub fn pay_mana(
         let pool_len = g.player(p).mana_pool.mana.len();
         // A plan that keeps what the cost's other parts take (CR 601.2g–h); if there's
         // none, the mana alone, as a player could activate mana abilities and then find
-        // the rest of the cost unpayable: the attempt is then reversed (CR 733.1). (The
+        // the rest of the cost unpayable: the attempt is then reversed (CR 734.1). (The
         // list of castable spells has only the first kind, `can_pay_cost_optimistic`.)
         let lax = SpendContext {
             cost_needs: Vec::new(),

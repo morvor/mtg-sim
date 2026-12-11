@@ -328,7 +328,7 @@ fn invasion_of_amonkhet_mills_then_opponents_discard_together_then_you_draw() {
 
 #[test]
 fn the_true_scriptures_opponents_discard_together_then_mill() {
-    cr!("101.4", "701.9a", "714.2b");
+    cr!("101.4", "701.9a", "715.2b");
     ruling!(
         "Sheoldred // The True Scriptures",
         "To resolve chapter II of The True Scriptures in a multiplayer game, the next opponent in turn order (or, if it’s an opponent’s turn, the opponent whose turn it is) chooses three cards in hand. Any opponent who has fewer than three cards in hand chooses all cards they have in hand. They set the chosen cards aside without revealing them. Then each other opponent in turn order does the same. Next, all chosen cards are revealed and discarded at the same time. Then, each opponent mills three cards."
@@ -359,7 +359,7 @@ fn the_true_scriptures_opponents_discard_together_then_mill() {
 
 #[test]
 fn tale_of_tamiyo_keeps_milling_until_no_shared_type_or_no_cards() {
-    cr!("714.2b", "701.17b", "205.2a");
+    cr!("715.2b", "701.17b", "205.2a");
     ruling!(
         "The Tale of Tamiyo",
         "When the first, second, or third chapter ability of The Tale of Tamiyo resolves, the ability will continue until you mill a set of two cards that share no card types or you mill one or fewer cards. You can't just pause the story whenever you want to. (And why would you? It's quite the story.)"

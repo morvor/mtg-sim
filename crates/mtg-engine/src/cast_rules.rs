@@ -604,7 +604,7 @@ pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[
     }
     // Each found card's owner chooses which of the replacement effects applies to it (CR
     // 616.1); the owner is the searcher, controlled during the search by the latest
-    // source's controller, who makes that choice (Opposition Agent's ruling, CR 723.5).
+    // source's controller, who makes that choice (Opposition Agent's ruling, CR 724.5).
     // Default: the latest one's (the first listed).
     let chooser = options[0].1;
     for &card in found {

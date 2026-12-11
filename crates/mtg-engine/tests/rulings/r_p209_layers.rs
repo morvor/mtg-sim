@@ -382,7 +382,7 @@ fn natures_embrace_on_a_land_creature_gives_both_benefits() {
 
 #[test]
 fn mystic_subdual_isnt_undone_by_mutating() {
-    cr!("702.140e", "730.2c", "613.1f");
+    cr!("702.140e", "731.2c", "613.1f");
     ruling!(
         "Mystic Subdual",
         "Mutating the enchanted creature won’t cause it to gain abilities."

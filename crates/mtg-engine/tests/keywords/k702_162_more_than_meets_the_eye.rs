@@ -23,7 +23,7 @@ fn more_than_meets_the_eye_casts_the_card_converted_for_its_cost() {
     let spell = t.cast(P0, card).method(MTMTE).go();
     let s = t.g.obj(spell);
     // The spell has its back face up and only its back face's characteristics
-    // (CR 712.8c), but the mana value of its front face.
+    // (CR 712.6b), but the mana value of its front face.
     assert_eq!(s.face, FaceState::Back);
     assert_eq!(s.chars.name, "Starscream, Seeker Leader");
     assert!(s.chars.has_subtype("Vehicle"));

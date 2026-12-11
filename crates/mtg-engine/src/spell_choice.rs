@@ -2,7 +2,7 @@
 //! ("you may cast an instant or sorcery spell with mana value 2 or less from your
 //! graveyard" — Sword of Once and Future). The characteristics considered are those of
 //! the spell the card would become, not the card's (CR 601.3e): one half of a split card
-//! (CR 709.3), an Adventure or Omen (CR 715.3, 720.3), either face of a modal
+//! (CR 709.3), an Adventure or Omen (CR 716.3, 721.3), either face of a modal
 //! double-faced card. A card is a choice if any face or half it could be cast as has
 //! them, and it's then cast as one of those.
 
@@ -115,7 +115,7 @@ pub fn choose_cards_to_cast(
         }
     }
     let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
-    // CR 723.4: a controlled player can't be made to choose cards from outside the game.
+    // CR 724.4: a controlled player can't be made to choose cards from outside the game.
     crate::player_control::visible_choices(g, p, &mut cands);
     let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
     let picked = crate::zones::choose_objects(g, p, ctx.source, "Choose", cands, min, n);

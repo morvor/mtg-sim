@@ -1,7 +1,7 @@
 //! Rulings batch P052 — sacrificial artifacts and how their abilities resolve: illegal
 //! targets (CR 608.2b), coin flips and a sacrifice the controller can't perform
 //! (CR 705, 701.21a), revealing (CR 701.20b), searching without revealing (CR 701.23),
-//! controlling a player's next turn (CR 723.1b), a counterspell that checks the mana spent
+//! controlling a player's next turn (CR 724.1b), a counterspell that checks the mana spent
 //! (CR 601.2h, 603.4), and Foods that aren't tokens (CR 205.3g).
 
 use crate::r_p046_common::*;
@@ -266,7 +266,7 @@ fn treasure_chest_puts_the_found_card_into_hand_unrevealed() {
 
 #[test]
 fn the_dominion_bracelet_controls_the_next_turn_actually_taken() {
-    cr!("723.1b", "500.11");
+    cr!("724.1b", "500.11");
     ruling!(
         "The Dominion Bracelet",
         "If the targeted player skips their next turn, you’ll control the next turn the affected player actually takes."

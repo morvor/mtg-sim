@@ -1,6 +1,6 @@
-//! Ending turns and phases (CR 724): "End the turn" (Time Stop, Sundial of the Infinite)
+//! Ending turns and phases (CR 725): "End the turn" (Time Stop, Sundial of the Infinite)
 //! and "End the combat phase" (Mandate of Peace). Both follow a special procedure rather
-//! than the normal process for resolving spells and abilities (CR 724.1, 724.2).
+//! than the normal process for resolving spells and abilities (CR 725.1, 725.2).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -11,9 +11,9 @@ use crate::object::*;
 use crate::turn::{Stage, Step};
 use smol_str::SmolStr;
 
-/// `Effect::Custom` name of "End the turn" (CR 724.1).
+/// `Effect::Custom` name of "End the turn" (CR 725.1).
 pub const END_THE_TURN: &str = "end the turn";
-/// `Effect::Custom` name of "End the combat phase" (CR 724.2).
+/// `Effect::Custom` name of "End the combat phase" (CR 725.2).
 pub const END_THE_COMBAT_PHASE: &str = "end the combat phase";
 
 /// The effect "end the turn".
@@ -26,7 +26,7 @@ pub fn end_the_combat_phase_effect() -> Effect {
     Effect::Custom(SmolStr::new(END_THE_COMBAT_PHASE))
 }
 
-/// The first steps shared by ending the turn and ending the combat phase (CR 724.1a–c,
+/// The first steps shared by ending the turn and ending the combat phase (CR 725.1a–c,
 /// 724.2a–c).
 fn begin_ending(g: &mut Game) {
     // (a) Abilities that triggered before this process began but haven't been put onto
@@ -56,13 +56,13 @@ fn begin_ending(g: &mut Game) {
     g.flush_events();
 }
 
-/// Ends the turn (CR 724.1): exiles the stack, checks state-based actions without giving
+/// Ends the turn (CR 725.1): exiles the stack, checks state-based actions without giving
 /// anyone priority, ends the current phase and step, removes creatures and planeswalkers
 /// from combat, and skips straight to the cleanup step (a new cleanup step if it's
 /// already the cleanup step). "At the beginning of the end step" abilities don't trigger
-/// because the end step is skipped (CR 724.1e). Abilities that trigger during the
+/// because the end step is skipped (CR 725.1e). Abilities that trigger during the
 /// process are put onto the stack during the cleanup step, after which another cleanup
-/// step follows (CR 724.1f, 514.3a).
+/// step follows (CR 725.1f, 514.3a).
 pub fn end_the_turn(g: &mut Game) {
     if g.turn.stage == Stage::PreGame {
         return;
@@ -83,12 +83,12 @@ pub fn end_the_turn(g: &mut Game) {
     g.dirty = true;
 }
 
-/// Ends the combat phase (CR 724.2): exiles the stack, checks state-based actions without
+/// Ends the combat phase (CR 725.2): exiles the stack, checks state-based actions without
 /// giving anyone priority, removes all creatures and planeswalkers from combat, ends
 /// "until end of combat" effects, and skips straight to the next phase. "At end of
 /// combat" abilities don't trigger because the end of combat step is skipped
-/// (CR 724.2e); abilities that trigger during the process are put onto the stack during
-/// the following phase (CR 724.2f). Outside a combat phase, nothing happens (CR 724.2g).
+/// (CR 725.2e); abilities that trigger during the process are put onto the stack during
+/// the following phase (CR 725.2f). Outside a combat phase, nothing happens (CR 725.2g).
 pub fn end_the_combat_phase(g: &mut Game) {
     if g.turn.stage == Stage::PreGame || !g.turn.step.is_combat() {
         return;

@@ -88,7 +88,7 @@ fn garruk_veil_cursed_sacrifice_doesnt_target_but_is_required() {
 
 #[test]
 fn sigurd_lore_counter_past_the_final_chapter_triggers_nothing() {
-    cr!("714.2b", "714.2c", "714.4");
+    cr!("715.2b", "715.2c", "715.4");
     ruling!(
         "Sigurd, Jarl of Ravensthorpe",
         "Putting a lore counter on a Saga will usually cause the next chapter ability to trigger. If it already has a number of lore counters on it equal to its final chapter number however, no abilities trigger. In particular, this doesn’t cause the final chapter ability to trigger again."

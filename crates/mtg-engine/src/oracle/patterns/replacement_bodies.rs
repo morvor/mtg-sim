@@ -294,7 +294,7 @@ inventory::submit! { super::FollowupPattern { name: "replacement bodies: they ma
 /// total becomes 3. Then if ~ didn't transform this way, you lose the game." (Enduring
 /// Angel): a replacement of the life loss (from damage or otherwise) that would bring the
 /// life total to N or less; it doesn't use the stack (its ruling). A permanent that can't
-/// transform (a token, or a copy) doesn't, and its controller loses (CR 701.27d).
+/// transform (a token, or a copy) doesn't, and its controller loses (CR 701.27e).
 fn life_reduced_to_or_less(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let text = block.trim();
     let r = text.strip_prefix("If your life total would be reduced to ")?;

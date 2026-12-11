@@ -1,8 +1,8 @@
 //! Rulings batch P225 — the faces of double-faced cards: which face a card enters or is
-//! cast with (CR 712.11, 712.14), sorcery faces that can't be transformed into or put
-//! onto the battlefield (CR 701.27d, 712.10, 712.14a), "transformed permanents"
-//! (CR 701.27g), face-down double-faced permanents (CR 701.27b, 712.15a), entering back
-//! face up isn't transforming (CR 701.27e, 712.20), and planeswalker faces that a
+//! cast with (CR 712.8, 712.11), sorcery faces that can't be transformed into or put
+//! onto the battlefield (CR 701.27e, 701.27e, 712.11a), "transformed permanents"
+//! (CR 701.27h), face-down double-faced permanents (CR 701.27b, 712.12a), entering back
+//! face up isn't transforming (CR 701.27f, 701.27i), and planeswalker faces that a
 //! creature transforms into with no loyalty counters (CR 306.5b, 704.5i).
 
 use crate::r_s01_common::*;
@@ -31,7 +31,7 @@ fn emblems(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn a_double_faced_card_enters_and_is_cast_front_face_up_by_default() {
-    cr!("712.14", "712.14a", "712.11");
+    cr!("712.11", "712.11a", "712.8");
     ruling!(
         "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
         "A double-faced card enters the battlefield with its front face up by default"
@@ -56,7 +56,7 @@ fn a_double_faced_card_enters_and_is_cast_front_face_up_by_default() {
 
 #[test]
 fn a_sorcery_front_face_cant_be_put_onto_the_battlefield_or_transformed_into() {
-    cr!("712.14a", "712.10", "701.27d");
+    cr!("712.11a", "701.27e", "701.27e");
     ruling!(
         "Startled Awake // Persistent Nightmare",
         "If an effect instructs you to transform Persistent Nightmare, the instruction is ignored."
@@ -97,7 +97,7 @@ fn a_sorcery_front_face_cant_be_put_onto_the_battlefield_or_transformed_into() {
 
 #[test]
 fn only_a_double_faced_permanent_back_face_up_is_transformed() {
-    cr!("701.27g");
+    cr!("701.27h");
     // (The 2023-04-14 rulings of Oculus Whelp and Corruption of Towashi that also exclude
     // modal double-faced permanents predate the Marvel's Spider-Man CR update effective
     // 2025-09-19, which let modal double-faced cards transform; the current CR 701.27a
@@ -126,10 +126,10 @@ fn only_a_double_faced_permanent_back_face_up_is_transformed() {
 
 #[test]
 fn a_modal_double_faced_card_played_or_cast_back_face_up_is_a_transformed_permanent() {
-    // CR 701.27g defines a transformed permanent by the face that's up, whatever put it
+    // CR 701.27h defines a transformed permanent by the face that's up, whatever put it
     // there: a modal double-faced permanent that entered back face up is one too (no
     // ruling since the Marvel's Spider-Man CR update effective 2025-09-19 covers it).
-    cr!("701.27g", "712.12", "712.11b", "712.13");
+    cr!("701.27h", "712.9", "712.8b", "712.10");
     supported("Mutagen Connoisseur");
     const PATHWAY: &str = "Brightclimb Pathway // Grimclimb Pathway";
     // "This creature gets +1/+0 for each transformed permanent you control."
@@ -208,7 +208,7 @@ fn turning_a_permanent_face_up_isnt_transforming() {
 
 #[test]
 fn a_manifested_double_faced_card_cant_transform_and_turns_face_up_front_face_up() {
-    cr!("712.15", "712.15a", "701.40b");
+    cr!("712.12", "712.12a", "701.40b");
     ruling!(
         "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
         "While face down, it can’t transform."
@@ -231,7 +231,7 @@ fn a_manifested_double_faced_card_cant_transform_and_turns_face_up_front_face_up
 
 #[test]
 fn entering_back_face_up_isnt_transforming() {
-    cr!("701.27e", "712.20", "712.14a");
+    cr!("701.27f", "701.27i", "712.11a");
     ruling!(
         "Zenos yae Galvus // Shinryu, Transcendent Rival",
         "it didn't transform, so you won't choose an opponent"
@@ -283,7 +283,7 @@ fn entering_back_face_up_isnt_transforming() {
 
 #[test]
 fn a_creature_that_transforms_into_a_planeswalker_has_no_loyalty_and_dies() {
-    cr!("306.5b", "704.5i", "712.18");
+    cr!("306.5b", "704.5i", "712.15");
     ruling!(
         "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger",
         "Ajani, Nacatl Avenger won't have any loyalty counters on him and will subsequently be put into his owner's graveyard."

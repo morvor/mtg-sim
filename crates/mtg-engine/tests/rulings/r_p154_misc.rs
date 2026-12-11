@@ -353,7 +353,7 @@ fn viviens_search_cant_find_the_target_of_a_mutating_spell() {
 
 #[test]
 fn lozhan_triggers_on_the_adventure_not_on_the_creature_half() {
-    cr!("715.3", "715.3a", "715.3b");
+    cr!("716.3", "716.3a", "716.3b");
     ruling!(
         "Lozhan, Dragons' Legacy",
         "If you cast a non-Dragon permanent spell that has an Adventure (rather than the Adventure itself) Lozhan's triggered ability will not trigger."

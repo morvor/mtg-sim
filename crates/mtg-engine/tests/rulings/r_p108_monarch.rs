@@ -1,4 +1,4 @@
-//! Rulings batch P108 — abilities that care about the monarch (CR 725): "exile target
+//! Rulings batch P108 — abilities that care about the monarch (CR 726): "exile target
 //! creature an opponent controls until an opponent becomes the monarch" (Palace Jailer,
 //! CR 610.3), "if you're the monarch" / "if an opponent is the monarch" upkeep triggers
 //! (intervening "if", CR 603.4), and "can't be blocked by creatures the monarch controls".
@@ -100,7 +100,7 @@ fn palace_jailer_exiled_token_ceases_to_exist() {
 
 #[test]
 fn palace_jailer_waits_for_an_opponent_to_become_the_monarch() {
-    cr!("610.3", "725.1");
+    cr!("610.3", "726.1");
     ruling!(
         "Palace Jailer",
         "If you're not the monarch as Palace Jailer's second ability resolves, the creature will be exiled until there's a new monarch and that player is one of your opponents. The creature won't immediately return just because an opponent is the monarch."
@@ -131,7 +131,7 @@ fn palace_jailer_leaving_doesnt_return_the_creature() {
 
 #[test]
 fn palace_jailer_returns_when_any_opponent_becomes_the_monarch() {
-    cr!("610.3", "725.1");
+    cr!("610.3", "726.1");
     ruling!(
         "Palace Jailer",
         "The opponent that controlled the exiled card doesn't have to be the same opponent that becomes the monarch in order to cause that card to return to the battlefield. Any opponent becoming the monarch will cause the card to return."
@@ -154,7 +154,7 @@ fn to_upkeep(t: &mut TestGame) {
 
 #[test]
 fn queen_marchesa_checks_an_opponent_is_the_monarch() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     ruling!(
         "Queen Marchesa",
         "checks to see if an opponent is the monarch as your upkeep begins. If no opponent is the monarch, Queen Marchesa's (long may she reign) ability won't trigger at all."
@@ -186,7 +186,7 @@ fn queen_marchesa_checks_an_opponent_is_the_monarch() {
 
 #[test]
 fn skyline_despot_checks_you_are_the_monarch() {
-    cr!("603.4", "725.1");
+    cr!("603.4", "726.1");
     ruling!(
         "Skyline Despot",
         "The last ability of Skyline Despot checks to see if you're the monarch as your upkeep begins. If you're not, the ability won't trigger at all."
@@ -223,7 +223,7 @@ fn skyline_despot_checks_you_are_the_monarch() {
 
 #[test]
 fn azure_fleet_admiral_can_be_blocked_by_the_monarchs_teammate() {
-    cr!("509.1b", "725.1", "810.2");
+    cr!("509.1b", "726.1", "810.2");
     ruling!(
         "Azure Fleet Admiral",
         "In some variants with shared team turns, such as Two-Headed Giant, creatures controlled by the monarch's teammate can block Azure Fleet Admiral, even if it's attacking the monarch."

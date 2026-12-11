@@ -435,7 +435,7 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
 
 #[test]
 fn medomais_prophecy_with_no_name_chosen_never_triggers() {
-    cr!("714.2b", "603.7", "201.4");
+    cr!("715.2b", "603.7", "201.4");
     ruling!(
         "Medomai's Prophecy",
         "If the third chapter ability somehow resolves with no name chosen for the second chapter ability, it creates a delayed triggered ability that can’t possibly trigger, even if you cast a spell with no name."
@@ -881,7 +881,7 @@ fn gods_willing_chooses_a_color_as_it_resolves() {
 
 #[test]
 fn biolume_egg_and_serpent() {
-    cr!("701.21a", "712.14a", "205.3i");
+    cr!("701.21a", "712.11a", "205.3i");
     ruling!(
         "Biolume Egg // Biolume Serpent",
         "You can't sacrifice Biolume Egg unless another effect allows you to."
@@ -996,7 +996,7 @@ fn threefold_signal_adds_a_second_replicate_ability() {
 
 #[test]
 fn vault_13_owner_orders_their_cards_put_on_the_bottom() {
-    cr!("401.4", "714.2b");
+    cr!("401.4", "715.2b");
     ruling!(
         "Vault 13: Dweller's Journey",
         "In the unusual case where one player owns multiple cards exiled with Vault 13 that are being put on the bottom of their library with its third chapter ability, the owner of those cards chooses the order in which they are put on the bottom of their library."

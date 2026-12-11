@@ -42,7 +42,7 @@ fn activate_uid(t: &mut TestGame, p: PlayerId, src: ObjectId, uid: u64) {
 
 #[test]
 fn esper_terra_chapter_four_adds_two_mana_of_each_color() {
-    cr!("106.1", "714.2b");
+    cr!("106.1", "715.2b");
     ruling!(
         "Terra, Magical Adept // Esper Terra",
         "fourth chapter ability isn't a mana ability"

@@ -162,7 +162,7 @@ impl<T: Transport> Agent for ProtocolAgent<T> {
         let id = self.stats.decisions;
         let mut present = self.options.present.clone();
         if player != self.seat {
-            // CR 723.6: the controller of another player can't make them concede.
+            // CR 724.6: the controller of another player can't make them concede.
             present.priority.concede = false;
         }
         let prepared = prepare(g, self.seat, player, d, id, &present);

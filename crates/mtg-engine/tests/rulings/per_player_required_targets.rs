@@ -226,7 +226,7 @@ fn turf_war_counters_go_on_a_land_of_each_player() {
 
 #[test]
 fn blatant_thievery_cant_be_cast_unless_each_opponent_has_a_legal_target() {
-    cr!("601.2", "601.2c", "115.1a", "733.1");
+    cr!("601.2", "601.2c", "115.1a", "734.1");
     interp!("per-player-required-targets");
     supported("Blatant Thievery");
     // "For each opponent, gain control of target permanent that player controls." P2

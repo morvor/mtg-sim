@@ -63,7 +63,7 @@ fn labship_animates(t: &mut TestGame, target: ObjectId) {
 
 #[test]
 fn labships_base_2_2_isnt_overwritten_by_crewing_or_station_counters() {
-    cr!("613.4b", "613.7", "721.2b", "702.122a");
+    cr!("613.4b", "613.7", "722.2b", "702.122a");
     ruling!(
         "Synthesizer Labship",
         "If Synthesizer Labship’s second ability causes a Vehicle to become an artifact creature, its base power and toughness will be set to 2/2. Crewing that Vehicle will not restore its power and toughness."
@@ -98,7 +98,7 @@ fn labships_base_2_2_isnt_overwritten_by_crewing_or_station_counters() {
 
 #[test]
 fn a_station_symbol_beside_a_pt_box_makes_it_a_creature_with_that_base_pt() {
-    cr!("721.2b");
+    cr!("722.2b");
     ruling!(
         "Atmospheric Greenhouse",
         "If that station symbol is in the same striation as a power and toughness box, it instead means “As long as this permanent has N or more charge counters on it, it has [abilities] and is a creature with base power and toughness [P/T] in addition to its other types.”"

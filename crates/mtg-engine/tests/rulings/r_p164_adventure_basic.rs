@@ -10,7 +10,7 @@ use mtg_engine::*;
 
 #[test]
 fn mysterious_pathlighter_adds_a_counter_to_creatures_with_an_adventure() {
-    cr!("614.1c", "715.2a");
+    cr!("614.1c", "716.2a");
     ruling!(
         "Mysterious Pathlighter",
         "A creature with an Adventure you control that would enter the battlefield with no +1/+1 counters on it enters with one +1/+1 counter on it."
@@ -37,7 +37,7 @@ fn mysterious_pathlighter_adds_a_counter_to_creatures_with_an_adventure() {
 
 #[test]
 fn adventure_cast_triggers_resolve_first_even_if_the_spell_is_countered() {
-    cr!("603.3", "405.5", "701.6a", "715.2a");
+    cr!("603.3", "405.5", "701.6a", "716.2a");
     ruling!(
         "Edgewall Innkeeper",
         "Edgewall Innkeeper's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered."

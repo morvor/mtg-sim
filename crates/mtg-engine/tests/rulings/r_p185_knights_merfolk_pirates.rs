@@ -59,7 +59,7 @@ fn venerable_knight_cant_save_a_knight_dealt_lethal_damage_with_it() {
 
 #[test]
 fn history_of_benalia_chapter_three_affects_only_knights_there_as_it_resolves() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "History of Benalia",
         "The final chapter ability of History of Benalia affects only Knights you control at the time it resolves. Creatures you begin to control later in the turn or that become Knights later in the turn won’t get +2/+1."

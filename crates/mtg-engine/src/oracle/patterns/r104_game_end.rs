@@ -71,7 +71,7 @@ fn put_those_onto_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 /// "restart the game" and "restart the game, leaving in exile all [cards] exiled with ~"
-/// (CR 104.6, 727.5); "those cards" afterwards are the cards left in exile.
+/// (CR 104.6, 728.5); "those cards" afterwards are the cards left in exile.
 fn restart_game(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("restart the game")?;

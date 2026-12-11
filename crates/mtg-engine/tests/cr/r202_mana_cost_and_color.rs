@@ -390,10 +390,10 @@ fn mana_value_prohibition(mv: i32) -> mtg_engine::card::CardDef {
 
 #[test]
 fn a_back_face_evaluated_for_casting_has_its_front_faces_mana_value() {
-    // CR 202.3b, 712.8c, 712.11c: whether Luminous Phantom (the back face of Lunarch
+    // CR 202.3b, 712.6b, 712.8c: whether Luminous Phantom (the back face of Lunarch
     // Veteran, {W}) may be cast with disturb is determined by the back face, whose mana
     // value is its front face's: 1, not 0.
-    cr!("202.3b", "712.8c", "712.11c");
+    cr!("202.3b", "712.6b", "712.8c");
     let disturb = CastMethod::Keyword(KeywordKind::Disturb);
     let castable = |t: &mut TestGame, card: ObjectId| {
         t.g.turn.priority = Some(P0);

@@ -1,4 +1,4 @@
-//! Rulings batch S15 — solved (CR 702.169, 719.3): Case of the Gateway Express.
+//! Rulings batch S15 — solved (CR 702.169, 720.3): Case of the Gateway Express.
 
 use crate::r_s01_common::*;
 use crate::r_s05_common::move_to;
@@ -10,7 +10,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_case_stays_solved_until_it_leaves_the_battlefield() {
-    cr!("719.3a", "719.3b", "702.169b");
+    cr!("720.3a", "720.3b", "702.169b");
     ruling!(
         "Case of the Gateway Express",
         "Once a Case becomes solved, it stays solved until it leaves the battlefield."

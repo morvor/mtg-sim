@@ -268,7 +268,7 @@ fn crabomination_sacrificed_artifact_can_make_mana_but_misses_cast_triggers() {
 
 #[test]
 fn crabomination_mana_value_of_back_faces_melded_permanents_and_copies() {
-    cr!("712.8g", "712.8e", "202.3", "707.2");
+    cr!("713.5c", "712.6d", "202.3", "707.2");
     ruling!(
         "Crabomination",
         "The mana value of the back face of a double-faced card is the mana value of its front face. The mana value of a melded permanent is the sum of the mana values of its front faces. An artifact that's a copy of either has a mana value of 0."
@@ -459,7 +459,7 @@ fn ice_cauldron_mana_pays_additional_costs() {
 
 #[test]
 fn reanimate_life_loss_uses_the_card_in_the_graveyard() {
-    cr!("608.2h", "722.3a");
+    cr!("608.2h", "723.3a");
     interp!("returned-card-values-by-wording");
     ruling!(
         "Grave Researcher // Reanimate",

@@ -2,12 +2,12 @@
 //!
 //! * "Whenever a permanent you control transforms into a non-Human creature", "... into a
 //!   Phyrexian": the permanent has the quality immediately after it transforms
-//!   (CR 701.27e). ("~ transforms into ~" is parsed with the other status triggers.)
+//!   (CR 701.27f). ("~ transforms into ~" is parsed with the other status triggers.)
 //! * "Whenever a permanent you control enters transformed": it enters back face up.
 //! * "transform it", "transform him": transform the source or the object the ability
 //!   triggered on, when an earlier part of the ability refers to it ("Whenever ~ attacks and isn't blocked, you
 //!   may pay {2}{B}. If you do, transform it."), which then transforms only if it hasn't
-//!   transformed since the ability was put onto the stack (CR 701.27f).
+//!   transformed since the ability was put onto the stack (CR 701.27g).
 
 use super::{EffectPattern, TriggerPattern};
 use crate::ability::*;
@@ -66,7 +66,7 @@ fn transforms_into(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 inventory::submit! { TriggerPattern { name: "a701 transforms into a quality", priority: 100, parse: transforms_into } }
 
 /// "Whenever a permanent you control enters transformed" (Corruption of Towashi): it
-/// enters with its back face up, a transformed permanent (CR 701.27g, 712.14a).
+/// enters with its back face up, a transformed permanent (CR 701.27h, 712.11a).
 fn enters_transformed(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let subj = end(r).strip_suffix(" enters transformed")?;
     let x = subj

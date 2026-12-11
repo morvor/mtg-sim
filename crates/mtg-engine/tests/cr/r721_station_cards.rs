@@ -1,4 +1,4 @@
-//! CR 721: station cards (and the station keyword, CR 702.184).
+//! CR 722: station cards (and the station keyword, CR 702.184).
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -40,7 +40,7 @@ fn station_statics(id: &str) -> usize {
 
 #[test]
 fn a_station_card_has_station_symbols_and_the_station_ability() {
-    cr!("721.1");
+    cr!("722.1");
     ruling!(
         "Atmospheric Greenhouse",
         "Each station card has one or more striations in its text box"
@@ -54,7 +54,7 @@ fn a_station_card_has_station_symbols_and_the_station_ability() {
 
 #[test]
 fn a_station_symbol_grants_its_abilities_at_n_or_more_charge_counters() {
-    cr!("721.2", "721.2a", "721.3");
+    cr!("722.2", "722.2a", "722.3");
     ruling!(
         "Atmospheric Greenhouse",
         "if a permanent with station gets charge counters due to some other effect (such as proliferate) or loses charge counters somehow, its abilities change accordingly"
@@ -82,7 +82,7 @@ fn a_station_symbol_grants_its_abilities_at_n_or_more_charge_counters() {
 
 #[test]
 fn a_station_symbol_with_a_power_toughness_box_makes_it_a_creature() {
-    cr!("721.2b");
+    cr!("722.2b");
     ruling!(
         "Atmospheric Greenhouse",
         "it's not a creature unless it has the appropriate number of charge counters on it"
@@ -107,7 +107,7 @@ fn a_station_symbol_with_a_power_toughness_box_makes_it_a_creature() {
 
 #[test]
 fn outside_the_battlefield_a_station_card_has_no_power_or_toughness() {
-    cr!("721.2c");
+    cr!("722.2c");
     ruling!(
         "Atmospheric Greenhouse",
         "That card also doesn't have that power and toughness in any zone other than the battlefield"
@@ -125,7 +125,7 @@ fn outside_the_battlefield_a_station_card_has_no_power_or_toughness() {
 
 #[test]
 fn the_station_ability_can_always_be_activated() {
-    cr!("721.4");
+    cr!("722.4");
     ruling!(
         "Atmospheric Greenhouse",
         "Even if a permanent with station has equal or greater charge counters than the number in its last station symbol, you can still activate its station ability"

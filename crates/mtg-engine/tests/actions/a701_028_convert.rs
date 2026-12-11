@@ -130,7 +130,7 @@ fn converting_isnt_turning_face_up_or_face_down() {
 
 #[test]
 fn a_permanent_that_isnt_double_faced_doesnt_convert() {
-    cr!("701.28c");
+    cr!("701.28d");
     ruling!(
         "Ugin's Mastery",
         "While face down, a transforming double-faced card can't transform or convert."
@@ -168,7 +168,7 @@ fn a_permanent_that_isnt_double_faced_doesnt_convert() {
 
 #[test]
 fn a_permanent_doesnt_convert_into_an_instant_or_sorcery_face() {
-    cr!("701.28d");
+    cr!("701.28e");
     let mut t = TestGame::new(2);
     // Invasion of Alara's back face is Awaken the Maelstrom, a sorcery.
     let siege = t.battlefield(P0, "Invasion of Alara");
@@ -186,7 +186,7 @@ fn a_permanent_doesnt_convert_into_an_instant_or_sorcery_face() {
 
 #[test]
 fn an_ability_of_a_permanent_doesnt_convert_it_if_it_converted_since_it_was_put_on_the_stack() {
-    cr!("701.28e");
+    cr!("701.28f");
     // Jetfire, Air Guardian: "{U}{U}{U}: Convert Jetfire, then adapt 3."
     let mut t = TestGame::new(2);
     let jetfire = t.battlefield(P0, JETFIRE);
@@ -228,7 +228,7 @@ fn an_ability_of_a_permanent_doesnt_convert_it_if_it_converted_since_it_was_put_
 
 #[test]
 fn a_permanent_that_cant_transform_cant_convert() {
-    cr!("701.28f");
+    cr!("701.28g");
     let mut t = TestGame::new(2);
     t.custom(
         P0,
@@ -270,7 +270,7 @@ fn a_permanent_that_cant_transform_cant_convert() {
 
 #[test]
 fn if_you_do_after_convert_is_whether_it_converted() {
-    cr!("701.28a", "701.28f");
+    cr!("701.28a", "701.28g");
     supported(CYCLONUS);
     // Cyclonus, Cybertronian Fighter: "Whenever Cyclonus deals combat damage to a player,
     // convert it. If you do, there is an additional beginning phase after this phase."

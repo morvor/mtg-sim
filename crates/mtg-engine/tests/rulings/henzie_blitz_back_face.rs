@@ -1,6 +1,6 @@
 //! Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or greater has
 //! blitz. The blitz cost is equal to its mana cost." The back face of a modal
-//! double-faced card is cast with that face's characteristics (CR 712.11b, 601.3e), so
+//! double-faced card is cast with that face's characteristics (CR 712.8b, 601.3e), so
 //! it may be cast with the blitz Henzie gives it.
 
 use mtg_engine::keywords::KeywordKind;
@@ -11,7 +11,7 @@ use mtg_engine::*;
 
 #[test]
 fn henzie_blitz_casts_a_modal_double_faced_cards_back_face() {
-    cr!("712.11b", "702.152a", "601.3e");
+    cr!("712.8b", "702.152a", "601.3e");
     ruling!(
         "Henzie \"Toolbox\" Torre",
         "If the back face of a modal double-faced card is a creature with mana value 4 or greater, you may cast it using the blitz ability granted by Henzie."

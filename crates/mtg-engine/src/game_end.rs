@@ -46,7 +46,7 @@ pub struct EndState {
     /// interrupt a loop of mandatory actions (CR 104.4b).
     #[serde(skip)]
     pub forced_asks: u64,
-    /// A restart of the game requested by a resolving effect (CR 104.6, 727).
+    /// A restart of the game requested by a resolving effect (CR 104.6, 728).
     #[serde(skip)]
     pub restart: Option<crate::restart::RestartRequest>,
     /// Players who lost while several players are losing at the same time (CR 104.4a):
@@ -427,7 +427,7 @@ impl Game {
             return false;
         }
         // A decision called for by the tournament rules: a player controlling another
-        // player can't make it for them (CR 723.5b).
+        // player can't make it for them (CR 724.5b).
         for p in self.apnap() {
             let agree = crate::player_control::own_decisions(self, |g| {
                 g.ask_yes_no(p, None, "Agree to an intentional draw?", false)
@@ -564,7 +564,7 @@ impl Game {
     /// the same states: abilities are described by their text or contents without their
     /// uids, and mana riders without their ids, which come from a counter shared by the
     /// whole process (`next_ability_uid`). An ability or a mana rider created anew each time
-    /// around with the same contents leaves the same game state (CR 732.3).
+    /// around with the same contents leaves the same game state (CR 733.3).
     pub(crate) fn loop_fingerprint(&self) -> u64 {
         crate::ability::without_ability_uids(|| self.loop_fingerprint_inner())
     }
@@ -574,7 +574,7 @@ impl Game {
     /// links effects hand out (`link: N` from 0x8000 on, `ability_grants.rs`) renamed in
     /// order of first appearance: an object that changes zones each time around is a new
     /// object (CR 400.7), and abilities gained anew get new links (CR 607.5), yet the game
-    /// state is the same (CR 732.3).
+    /// state is the same (CR 733.3).
     fn loop_canon_ids(&self, s: &str) -> String {
         use std::sync::OnceLock;
         static IDS: OnceLock<regex::Regex> = OnceLock::new();
@@ -622,7 +622,7 @@ impl Game {
         // Effects that pile up each time around. Identical continuous effects count once:
         // an effect created again each time around that only overrides the same earlier
         // effects ("{0}: This creature gains flying" answered by "{0}: Target creature
-        // loses flying") returns the game to an earlier state (CR 732.3); what the effects
+        // loses flying") returns the game to an earlier state (CR 733.3); what the effects
         // add up to is part of each object's fingerprint.
         // Their sources and the objects they affect are described as objects, not by id:
         // an effect created anew each time around by an object that changed zones
@@ -674,7 +674,7 @@ impl Game {
         sorted(&self.battlefield).hash(&mut h);
         sorted(&self.exile).hash(&mut h);
         sorted(&self.command).hash(&mut h);
-        // Who is the monarch and who has the initiative (CR 725, 726).
+        // Who is the monarch and who has the initiative (CR 726, 727).
         (self.monarch.map(|p| p.0), self.initiative.map(|p| p.0)).hash(&mut h);
         for s in &self.stack {
             obj(*s).hash(&mut h);
@@ -703,11 +703,11 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &crate::eval::Ctx) -> bool {
 /// Called as a decision is asked for: a choice the rules demand of a player — the targets
 /// of an ability that has to have targets, the order of simultaneous triggered abilities
 /// — is part of the mandatory actions around it, so it doesn't interrupt a stretch of
-/// them (CR 104.4b, 732.5: no player can be forced to end a loop, and choosing what the
+/// them (CR 104.4b, 733.5: no player can be forced to end a loop, and choosing what the
 /// looping objects call for doesn't end it), as long as its options can't make a
 /// difference: a fixed number of targets among candidates that are alike, the order of
 /// identical triggered abilities. Choosing between different targets or triggers could be
-/// the way to stop the loop (CR 104.4b: "with no way to stop"; CR 732.5 lets a player be
+/// the way to stop the loop (CR 104.4b: "with no way to stop"; CR 733.5 lets a player be
 /// made to take an action an object involved in the loop calls for), so like any other
 /// decision it interrupts the stretch.
 pub(crate) fn note_decision(g: &mut Game, d: &crate::decision::Decision) {
@@ -787,7 +787,7 @@ mod tests {
     use crate::testing::*;
 
     /// The loop watch's fingerprint sees the command zone, the monarch and the initiative
-    /// (CR 732.3: a loop is a repetition of the same game state; a dungeon's progress, a
+    /// (CR 733.3: a loop is a repetition of the same game state; a dungeon's progress, a
     /// command-zone object or who is the monarch can make a repetition end).
     #[test]
     fn the_loop_fingerprint_sees_the_command_zone_the_monarch_and_the_initiative() {
@@ -805,11 +805,11 @@ mod tests {
 
     /// An effect naming an object in its modifications, created anew each time around with
     /// a new object (CR 400.7) that is the same as the last one's, leaves the same game
-    /// state (CR 732.3): the loop watch describes the objects an effect names, not their
+    /// state (CR 733.3): the loop watch describes the objects an effect names, not their
     /// ids, and renames the links effects hand out (CR 607.5).
     #[test]
     fn the_loop_fingerprint_names_the_objects_in_an_effect_by_what_they_are() {
-        mtg_data::cr!("732.3", "400.7", "607.5");
+        mtg_data::cr!("733.3", "400.7", "607.5");
         use crate::ability::{Duration, Filter, Modification};
         use crate::game::{Affected, ContinuousEffect};
         let mut t = TestGame::new(2);

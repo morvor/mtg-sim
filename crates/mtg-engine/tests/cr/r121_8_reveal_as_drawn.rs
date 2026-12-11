@@ -164,7 +164,7 @@ fn offering() -> CardDef {
 
 #[test]
 fn a_card_drawn_while_a_reversed_spell_was_being_cast_is_revealed_as_it_is_reversed() {
-    cr!("121.8", "733.1");
+    cr!("121.8", "734.1");
     interp!("reveal-as-drawn-chosen-when-revealed");
     interp!("illegal-action-reversal-restores-libraries");
     // P0 has no creature card for Offering's additional cost: once its mana is paid

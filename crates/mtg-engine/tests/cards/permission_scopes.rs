@@ -223,7 +223,7 @@ fn kaya_emblem_casts_a_legendary_card_headliner_scarlett_exiled_on_an_earlier_tu
 
 #[test]
 fn hildibrand_cast_from_graveyard_only_as_an_adventure() {
-    cr!("715.3", "601.3");
+    cr!("716.3", "601.3");
     assert_supported(&["Hildibrand Manderville // Gentleman's Rise"]);
     let mut t = TestGame::new(2);
     let h = t.battlefield(P0, "Hildibrand Manderville // Gentleman's Rise");

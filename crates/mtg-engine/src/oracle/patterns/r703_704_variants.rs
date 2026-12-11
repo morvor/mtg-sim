@@ -5,7 +5,7 @@
 //!   (CR 701.33).
 //! - Dungeon rooms: "[Room name] — [effect] (Leads to: [rooms])" (CR 309.4c) and "venture
 //!   into the dungeon" (CR 701.49).
-//! - Visit abilities of Attractions: "Visit — [effect]" (CR 702.159, 717.5) and "roll to
+//! - Visit abilities of Attractions: "Visit — [effect]" (CR 702.159, 718.5) and "roll to
 //!   visit your Attractions" (CR 701.52).
 
 use super::{AbilityPattern, BlockGroupPattern, EffectPattern, TriggerPattern};

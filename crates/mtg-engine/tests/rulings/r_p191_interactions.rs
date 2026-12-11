@@ -4,7 +4,7 @@
 //! requirements to block (CR 509.1c), divided counters and illegal targets (CR 608.2b),
 //! casting during resolution (CR 608.2g), loyalty abilities gained and linked (CR 607.2),
 //! planeswalkers entering with loyalty (CR 306.5b), Two-Headed Giant (CR 810), and
-//! controlling another player's turn (CR 723).
+//! controlling another player's turn (CR 724).
 
 use crate::r_p003_common::{giant_growth, kill, put};
 use crate::r_p007_common::divide;
@@ -695,7 +695,7 @@ fn emrakul(t: &mut TestGame, p: PlayerId, target: PlayerId) {
 
 #[test]
 fn emrakul_extra_turn_never_begins_if_the_player_lost() {
-    cr!("723.1", "800.4a", "800.4k", "500.7");
+    cr!("724.1", "800.4a", "800.4k", "500.7");
     ruling!(
         "Emrakul, the Promised End",
         "If the targeted player loses the game while you control their turn during a multiplayer game, the extra turn never begins."
@@ -716,7 +716,7 @@ fn emrakul_extra_turn_never_begins_if_the_player_lost() {
 
 #[test]
 fn emrakul_later_control_effect_wins_but_each_gives_an_extra_turn() {
-    cr!("723.1a", "500.7");
+    cr!("724.1a", "500.7");
     ruling!(
         "Emrakul, the Promised End",
         "Multiple player-controlling effects that affect the same player overwrite each other. The last one to be created is the one that works. If multiple players have cast Emrakul and targeted the same player, each ability’s effect will create an extra turn."

@@ -147,7 +147,7 @@ fn draws_if_three_or_more_life_was_gained() {
 
 #[test]
 fn becomes_prepared_if_two_creatures_died() {
-    cr!("722.3a", "603.4");
+    cr!("723.3a", "603.4");
     assert_supported("Emeritus of Woe // Demonic Tutor");
     let mut t = TestGame::new(2);
     let e = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");

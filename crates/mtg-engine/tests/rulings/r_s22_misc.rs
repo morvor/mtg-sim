@@ -1,7 +1,7 @@
 //! Rulings batch S22 — assorted rulings about casting spells: colored artifacts
 //! (CR 105.2, 202.2), casting a commander from the command zone isn't casting it from a
 //! hand (CR 903.8), "can't have or gain" abilities and effects of resolving spells
-//! (CR 113.11), controlling another player (CR 723), miracle (CR 702.94), rebound and
+//! (CR 113.11), controlling another player (CR 724), miracle (CR 702.94), rebound and
 //! buyback (CR 616.1), and abilities that trigger during a cleanup step (CR 514.3a).
 
 use crate::r_s01_common::*;
@@ -127,7 +127,7 @@ fn archetype_of_courage_a_resolved_grant_of_first_strike_never_applies() {
 
 #[test]
 fn worst_fears_the_controller_makes_all_the_controlled_players_decisions() {
-    cr!("723.5", "723.1");
+    cr!("724.5", "724.1");
     ruling!(
         "Worst Fears",
         "While controlling another player, you make all choices and decisions that player is allowed to make or is told to make during that turn. This includes choices about what spells to cast or what abilities to activate, as well as any decisions called for by triggered abilities or for any other reason."
@@ -313,7 +313,7 @@ fn archfiend_of_ifnir_a_discard_in_cleanup_triggers_and_players_get_priority() {
 
 #[test]
 fn discontinuity_triggers_while_ending_the_turn_go_on_the_stack_in_cleanup() {
-    cr!("724.1", "724.1d", "514.3a");
+    cr!("725.1", "725.1d", "514.3a");
     ruling!(
         "Discontinuity",
         "If any triggered abilities do trigger during this process, they're put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn is over."

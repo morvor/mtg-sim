@@ -1,17 +1,17 @@
-//! Taking shortcuts and loops (CR 732).
+//! Taking shortcuts and loops (CR 733).
 //!
 //! * A player with priority may propose a shortcut: a sequence of priority choices for
-//!   all players, possibly a loop repeated a number of times ([`propose`], CR 732.1b,
+//!   all players, possibly a loop repeated a number of times ([`propose`], CR 733.1b,
 //!   732.2a). Each other player in turn order accepts it or shortens it by naming a place
-//!   where they'll make a different choice (CR 732.2b); then the game advances through the
+//!   where they'll make a different choice (CR 733.2b); then the game advances through the
 //!   choices, and if it was shortened, the player who then has priority must make a
-//!   different choice than proposed (CR 732.2c).
+//!   different choice than proposed (CR 733.2c).
 //! * A fragmented loop — players each taking independent actions that bring back the same
 //!   game state — is broken by the active player (or the first player in turn order
-//!   involved), who must then make a different choice (CR 732.3).
+//!   involved), who must then make a different choice (CR 733.3).
 //! * No player can be forced to take an action that would end a loop: players who only
 //!   pass priority, or decline to pay the [B] of an "[A] unless [B]" effect, keep a loop of
-//!   otherwise mandatory actions going, and the game is a draw (CR 732.4–732.6,
+//!   otherwise mandatory actions going, and the game is a draw (CR 733.4–733.6,
 //!   104.4b).
 
 use crate::casting::Illegal;
@@ -22,18 +22,18 @@ use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Game states repeated this many times in a stretch of optional actions make a
-/// fragmented loop (CR 732.3).
+/// fragmented loop (CR 733.3).
 const FRAGMENTED_REPEATS: u32 = 3;
 
 /// Shortcut and loop bookkeeping, in `Game::shortcuts`.
 #[derive(Clone, Debug, Default)]
 pub struct ShortcutState {
-    /// The choices of a shortcut being taken, in order (CR 732.2c).
+    /// The choices of a shortcut being taken, in order (CR 733.2c).
     pub pending: VecDeque<(PlayerId, Action)>,
     /// The shortcut being taken couldn't continue as proposed.
     pub aborted: bool,
     /// After a shortened shortcut: the choice the player who has priority must not make
-    /// (CR 732.2c).
+    /// (CR 733.2c).
     pub must_differ: Option<(PlayerId, Action)>,
     /// The turn and step the loop watch applies to.
     watch_key: Option<(u32, Step)>,
@@ -47,12 +47,12 @@ pub struct ShortcutState {
     current: Option<u64>,
 }
 
-/// Proposes a shortcut (CR 732.2a): `proposer`, who has priority, describes a sequence of
+/// Proposes a shortcut (CR 733.2a): `proposer`, who has priority, describes a sequence of
 /// priority choices for all players, `choices` repeated `times` times. The sequence must
 /// be legal and predictable: each choice is made by the player who has priority then,
 /// and is an action they could take (it's tried out first). Each other player in turn
-/// order, starting after the proposer, accepts it or shortens it (CR 732.2b); then the
-/// shortcut is taken (CR 732.2c). Returns the number of choices taken.
+/// order, starting after the proposer, accepts it or shortens it (CR 733.2b); then the
+/// shortcut is taken (CR 733.2c). Returns the number of choices taken.
 pub fn propose(
     g: &mut Game,
     proposer: PlayerId,
@@ -81,7 +81,7 @@ pub fn propose(
     if !take(&mut trial, &seq) {
         return Err(Illegal("the shortcut's choices can't be taken".into()));
     }
-    // CR 732.2b: each other player accepts (0) or names an earlier ending point.
+    // CR 733.2b: each other player accepts (0) or names an earlier ending point.
     let mut end = seq.len();
     let n = g.players.len();
     for i in 1..n {
@@ -100,7 +100,7 @@ pub fn propose(
             end = end.min(k);
         }
     }
-    // CR 732.2c: the game advances to the last proposed ending point; the player who now
+    // CR 733.2c: the game advances to the last proposed ending point; the player who now
     // has priority must make a different choice than proposed.
     take(g, &seq[..end]);
     if let Some((p, a)) = seq.get(end).cloned() {
@@ -144,7 +144,7 @@ fn next_choice(g: &mut Game, p: PlayerId, actions: &[Action]) -> Option<Action> 
 }
 
 /// The choices `p` may not make now: after a shortened shortcut, the proposed one
-/// (CR 732.2c); in a fragmented loop, the one that would continue it (CR 732.3).
+/// (CR 733.2c); in a fragmented loop, the one that would continue it (CR 733.3).
 fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
     let key = (g.turn.number, g.turn.step);
     if g.shortcuts.watch_key != Some(key) {
@@ -182,7 +182,7 @@ fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
             })
             .map(|((_, q), _)| *q)
             .collect();
-        // CR 732.3: the active player, or the first player in turn order involved.
+        // CR 733.3: the active player, or the first player in turn order involved.
         let breaker = if in_loop.contains(&g.turn.active) {
             Some(g.turn.active)
         } else {
@@ -190,7 +190,7 @@ fn forbidden(g: &mut Game, p: PlayerId) -> Vec<Action> {
         };
         if breaker == Some(p) {
             // A player who only passed here took no independent action in the loop, and
-            // no player can be forced to take an action to end a loop (CR 732.5).
+            // no player can be forced to take an action to end a loop (CR 733.5).
             if let Some(a) = g
                 .shortcuts
                 .last_choice
@@ -214,7 +214,7 @@ fn record_choice(g: &mut Game, p: PlayerId, action: &Action) {
     }
 }
 
-/// CR 732.6: a player declined to take the [B] action of an "[A] unless [B]" effect. No
+/// CR 733.6: a player declined to take the [B] action of an "[A] unless [B]" effect. No
 /// player can be forced to take it; if none does, the loop continues as though [A] were
 /// mandatory, so the decision doesn't interrupt a stretch of mandatory actions.
 pub fn declined_unless(g: &mut Game) {
@@ -226,7 +226,7 @@ pub fn declined_unless(g: &mut Game) {
 pub const UNLESS_FOLLOWS: crate::ability::Var = crate::ability::vars::USER + 14_401;
 
 /// Whether `next`, the instruction after one offering a payment that does nothing either
-/// way ("you may pay [B]"), makes that payment the [B] of "[A] unless [B]" (CR 732.6): it
+/// way ("you may pay [B]"), makes that payment the [B] of "[A] unless [B]" (CR 733.6): it
 /// does something only if the payment wasn't made ("If you don't, [A]"; "If you do, [C].
 /// Otherwise, [A]"; "... enters tapped unless you revealed a Dragon card this way or you
 /// control a Dragon"). After "If you do, [C]" alone the payment is an optional action
@@ -261,7 +261,7 @@ pub fn unless_follows(next: &crate::ability::Effect) -> bool {
 }
 
 /// Whether declining the payment of `Effect::PayOptional { then, otherwise, .. }` is
-/// declining the [B] of "[A] unless [B]" (CR 732.6, [`declined_unless`]): paying does
+/// declining the [B] of "[A] unless [B]" (CR 733.6, [`declined_unless`]): paying does
 /// nothing more, and not paying does [A], the payment's alternative or the next
 /// instruction's ([`UNLESS_FOLLOWS`]).
 pub fn is_unless_payment(
@@ -303,7 +303,7 @@ pub fn restore_unless_mark(ctx: &mut crate::eval::Ctx, outer: Option<i64>) {
 
 impl Game {
     /// The priority action of `p`, who receives priority (CR 117), with shortcuts and
-    /// loops taken into account (CR 732). `None` if a loop ended the game.
+    /// loops taken into account (CR 733). `None` if a loop ended the game.
     pub(crate) fn priority_decision(&mut self, p: PlayerId) -> Option<Action> {
         let mut actions = self.legal_actions(p);
         let forbid = forbidden(self, p);
@@ -318,7 +318,7 @@ impl Game {
                 actions = kept;
             }
         }
-        // CR 104.4b, 732.4: a loop of mandatory actions is a draw.
+        // CR 104.4b, 733.4: a loop of mandatory actions is a draw.
         let forced = actions
             .iter()
             .all(|a| matches!(a, Action::Pass | Action::Concede));
@@ -348,7 +348,7 @@ impl Game {
             }
         };
         if !forced {
-            // CR 732.5: no player can be forced to take an action that would end a loop:
+            // CR 733.5: no player can be forced to take an action that would end a loop:
             // a player who passes keeps a loop of mandatory actions going; any other
             // action ends the stretch.
             let passing = matches!(action, Action::Pass);

@@ -1,4 +1,4 @@
-//! CR 730: merging with permanents (see also keywords/k702_140_mutate.rs).
+//! CR 731: merging with permanents (see also keywords/k702_140_mutate.rs).
 
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::facedown;
@@ -78,7 +78,7 @@ fn component_faces_down(t: &TestGame, id: ObjectId) -> Vec<bool> {
 
 #[test]
 fn mutate_merges_an_object_with_a_permanent() {
-    cr!("730.1", "730.2");
+    cr!("731.1", "731.2");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     mutate_gemrazer(&mut t, P0, bears, false);
@@ -90,7 +90,7 @@ fn mutate_merges_an_object_with_a_permanent() {
 
 #[test]
 fn a_merged_permanent_is_a_token_only_if_its_topmost_component_is() {
-    cr!("730.2d");
+    cr!("731.2d");
     let mut t = TestGame::new(2);
     let under = soldier_token(&mut t, P0);
     mutate_gemrazer(&mut t, P0, under, true);
@@ -109,7 +109,7 @@ fn a_merged_permanent_is_a_token_only_if_its_topmost_component_is() {
 
 #[test]
 fn a_mixed_merged_permanent_is_face_up_or_face_down_as_its_topmost_component() {
-    cr!("730.2e");
+    cr!("731.2e");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     assert!(facedown::turn_face_down(&mut t.g, bears));
@@ -134,7 +134,7 @@ fn a_mixed_merged_permanent_is_face_up_or_face_down_as_its_topmost_component() {
 
 #[test]
 fn turning_a_merged_permanent_face_down_or_up_turns_each_component() {
-    cr!("730.2f");
+    cr!("731.2f");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     mutate_gemrazer(&mut t, P0, bears, true);
@@ -161,7 +161,7 @@ fn turning_a_merged_permanent_face_down_or_up_turns_each_component() {
 
 #[test]
 fn a_face_down_merged_permanent_with_an_instant_card_cant_be_turned_face_up() {
-    cr!("730.2g");
+    cr!("731.2g");
     let mut t = TestGame::new(2);
     // A manifested Lightning Bolt: a face-down 2/2.
     let bolt = t.battlefield(P0, "Lightning Bolt");
@@ -187,7 +187,7 @@ fn a_face_down_merged_permanent_with_an_instant_card_cant_be_turned_face_up() {
 
 #[test]
 fn transforming_a_merged_permanent_turns_its_double_faced_components() {
-    cr!("730.2i");
+    cr!("731.2i");
     let mut t = TestGame::new(2);
     // Thraben Gargoyle (Defender; "{6}: Transform this creature.") // Stonewing
     // Antagonizer (Flying).
@@ -221,7 +221,7 @@ fn transforming_a_merged_permanent_turns_its_double_faced_components() {
 
 #[test]
 fn a_face_up_merged_permanent_with_a_double_faced_component_cant_be_turned_face_down() {
-    cr!("730.2j");
+    cr!("731.2j");
     let mut t = TestGame::new(2);
     let gargoyle = t.battlefield(P0, "Thraben Gargoyle");
     mutate_gemrazer(&mut t, P0, gargoyle, true);
@@ -233,7 +233,7 @@ fn a_face_up_merged_permanent_with_a_double_faced_component_cant_be_turned_face_
 
 #[test]
 fn its_owner_arranges_the_cards_of_a_merged_permanent_put_into_a_graveyard_or_library() {
-    cr!("730.3a");
+    cr!("731.3a");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     mutate_gemrazer(&mut t, P0, bears, true);
@@ -263,7 +263,7 @@ fn its_owner_arranges_the_cards_of_a_merged_permanent_put_into_a_graveyard_or_li
 
 #[test]
 fn the_player_exiling_a_merged_permanent_orders_the_cards_timestamps() {
-    cr!("730.3b");
+    cr!("731.3b");
     ruling!(
         "Duplicant",
         "If a melded permanent or a merged permanent is exiled by Duplicant's triggered ability, that ability's controller chooses the relative timestamp of the exiled cards."
@@ -304,7 +304,7 @@ fn the_player_exiling_a_merged_permanent_orders_the_cards_timestamps() {
 
 #[test]
 fn an_effect_that_finds_the_new_object_finds_all_of_them() {
-    cr!("730.3c");
+    cr!("731.3c");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     mutate_gemrazer(&mut t, P0, bears, true);
@@ -322,7 +322,7 @@ fn an_effect_that_finds_the_new_object_finds_all_of_them() {
 
 #[test]
 fn a_replacement_effect_applied_to_a_merged_permanent_applies_to_all_its_components() {
-    cr!("730.3d");
+    cr!("731.3d");
     let mut t = TestGame::new(2);
     // "If Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel
     // Colossus and shuffle it into its owner's library instead."
@@ -338,7 +338,7 @@ fn a_replacement_effect_applied_to_a_merged_permanent_applies_to_all_its_compone
 
 #[test]
 fn replacement_effects_that_apply_only_to_cards_and_token_components() {
-    cr!("730.3e");
+    cr!("731.3e");
     // A merged permanent that isn't a token: all its components, its token too, are
     // exiled by "If a card would be put into an opponent's graveyard from anywhere, exile
     // it instead."
@@ -379,7 +379,7 @@ fn replacement_effects_that_apply_only_to_cards_and_token_components() {
 
 #[test]
 fn a_flipped_merged_permanent_uses_its_flip_components_alternative_characteristics() {
-    cr!("730.2h");
+    cr!("731.2h");
     // Akki Lavarunner (Haste; "Whenever this creature deals damage to an opponent, flip
     // it.") // Tok-Tok, Volcano Born (2/2; protection from red).
     let mut t = TestGame::new(2);

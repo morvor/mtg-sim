@@ -216,7 +216,7 @@ fn copies_of_dryads_caress_never_had_white_spent() {
 
 #[test]
 fn gentlemans_rise_from_the_graveyard_follows_normal_casting_rules() {
-    cr!("601.3", "601.2f", "715.3");
+    cr!("601.3", "601.2f", "716.3");
     ruling!(
         "Hildibrand Manderville // Gentleman's Rise",
         "You must follow the normal timing permissions and restrictions for Gentleman's Rise when casting it with the permission of Hildibrand Manderville's triggered ability. You must pay its mana cost (or, if another effect allows, an alternative cost)."

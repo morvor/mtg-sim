@@ -2,7 +2,7 @@
 //! or are activated for value. Choices made in turn order (CR 101.4), checks made as an
 //! ability resolves (CR 608.2), costs (CR 118, 602.2), targets chosen before costs are
 //! paid (CR 601.2c, 602.2b), reflexive triggers (CR 603.12), effects that create
-//! triggered abilities (CR 603.7) and controlling another player (CR 723).
+//! triggered abilities (CR 603.7) and controlling another player (CR 724).
 
 use crate::r_p053_common::*;
 use mtg_engine::decision::{Answer, Decision};
@@ -704,7 +704,7 @@ fn controlled_turn_with_master_warcraft(take_control: fn(&mut TestGame)) {
 
 #[test]
 fn controlling_a_player_another_players_decision_effect_takes_precedence() {
-    cr!("723.5", "508.1");
+    cr!("724.5", "508.1");
     ruling!(
         "Mindslaver",
         "If an effect causes another player to make decisions that the affected player would normally make (such as Master Warcraft does), that effect takes precedence."
@@ -741,7 +741,7 @@ fn controlling_a_player_another_players_decision_effect_takes_precedence() {
 
 #[test]
 fn mindslaver_on_yourself_does_nothing() {
-    cr!("723.1");
+    cr!("724.1");
     ruling!(
         "Mindslaver",
         "You could gain control of yourself using Mindslaver, but gaining control of yourself doesn't really do anything."

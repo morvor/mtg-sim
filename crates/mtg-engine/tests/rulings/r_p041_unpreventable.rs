@@ -313,7 +313,7 @@ fn elderscale_wurm_and_damage_dealt_at_once_to_you_and_it() {
 
 #[test]
 fn jared_prevents_damage_before_the_monarch_trigger_resolves() {
-    cr!("725.2", "510.2", "615.5");
+    cr!("726.2", "510.2", "615.5");
     ruling!(
         "Jared Carthalion, True Heir",
         "If you're the monarch and damage would be dealt to Jared Carthalion at the same time combat damage is dealt to you, Jared Carthalion's last ability will prevent damage and put counters on it before the triggered ability that makes another player the monarch resolves."
