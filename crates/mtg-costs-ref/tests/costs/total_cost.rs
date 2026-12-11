@@ -1327,10 +1327,7 @@ fn targeted_increases_kopala_and_terror_of_the_peaks() {
     g.add_permanent(kopala);
     let terror_scope = SpellScope {
         spell: Filter::any().opponents(),
-        target: Some(Filter {
-            name: Some("Terror of the Peaks".into()),
-            ..Filter::any().yours()
-        }),
+        target: Some(Filter::object(ObjId(61))),
         ..SpellScope::default()
     };
     let terror = static_perm(
@@ -1383,6 +1380,95 @@ fn targeted_increases_kopala_and_terror_of_the_peaks() {
         mana_str(&g, &mine, Zone::Hand, &at(vec![Target::Object(kchars)])),
         "{R}"
     );
+}
+
+fn spellwild_ouphe(id: u32) -> Permanent {
+    oracle(
+        "Spellwild Ouphe",
+        "Spells that target this creature cost {2} less to cast.",
+    );
+    static_perm(
+        id,
+        P0,
+        "Spellwild Ouphe",
+        &[CardType::Creature],
+        CostEffect::spells(
+            SpellScope {
+                target: Some(Filter::object(ObjId(id))),
+                ..SpellScope::default()
+            },
+            less(2),
+        ),
+    )
+}
+
+/// Reading 16: one effect applies once however many of the spell's targets match it; the
+/// "this creature" abilities of two objects are two effects, each applying when its own
+/// object is targeted.
+#[test]
+fn targeting_this_creature_counts_each_creature_once() {
+    ruling!("Spellwild Ouphe", "The cost reduction will be {2} no matter how many times the spell targets the same Spellwild Ouphe.");
+    ruling!("Spellwild Ouphe", "In that case, the spell costs {2} less to cast for each different Spellwild Ouphe it targets.");
+    ruling!(
+        "Spellwild Ouphe",
+        "The cost reduction applies to spells cast by any player."
+    );
+    oracle(
+        "Jubilant Skybonder",
+        "Creatures you control with flying have \"Spells your opponents cast that target this creature cost {2} more to cast.\"",
+    );
+    ruling!("Jubilant Skybonder", "An opponent’s spell that targets a single creature with flying you control more than once costs only {2} more to cast. An opponent’s spell that targets multiple creatures with flying you control costs {2} more for each of those creatures.");
+    cr!("601.2c", "601.2f");
+    let mut g = Game::two_player();
+    g.add_permanent(spellwild_ouphe(60));
+    g.add_permanent(spellwild_ouphe(61));
+    let (a, b) = (
+        g.permanent(ObjId(60)).unwrap().chars(),
+        g.permanent(ObjId(61)).unwrap().chars(),
+    );
+    let at = |t: Vec<Target>| Announcement {
+        targets: t,
+        ..ann()
+    };
+    let mut spell = card(1, "Two-Target Spell", "{4}{G}", &[CardType::Sorcery]);
+    let one = at(vec![Target::Object(a.clone())]);
+    assert_eq!(mana_str(&g, &spell, Zone::Hand, &one), "{2}{G}");
+    let twice = at(vec![Target::Object(a.clone()), Target::Object(a.clone())]);
+    assert_eq!(mana_str(&g, &spell, Zone::Hand, &twice), "{2}{G}");
+    let both = at(vec![Target::Object(a.clone()), Target::Object(b)]);
+    assert_eq!(mana_str(&g, &spell, Zone::Hand, &both), "{G}");
+    spell.owner = P1;
+    assert_eq!(mana_str(&g, &spell, Zone::Hand, &one), "{2}{G}");
+    // Jubilant Skybonder gives each flier its own ability (here already on the fliers).
+    let mut g = Game::two_player();
+    for id in [70, 71] {
+        let mut flier = static_perm(
+            id,
+            P0,
+            "Flier",
+            &[CardType::Creature],
+            CostEffect::spells(
+                SpellScope {
+                    spell: Filter::any().opponents(),
+                    target: Some(Filter::object(ObjId(id))),
+                    ..SpellScope::default()
+                },
+                more(2),
+            ),
+        );
+        flier.colors = vec![Color::W];
+        g.add_permanent(flier);
+    }
+    let (f1, f2) = (
+        g.permanent(ObjId(70)).unwrap().chars(),
+        g.permanent(ObjId(71)).unwrap().chars(),
+    );
+    let mut theirs = card(2, "Two-Target Spell", "{R}", &[CardType::Sorcery]);
+    theirs.owner = P1;
+    let twice = at(vec![Target::Object(f1.clone()), Target::Object(f1.clone())]);
+    assert_eq!(mana_str(&g, &theirs, Zone::Hand, &twice), "{2}{R}");
+    let both = at(vec![Target::Object(f1), Target::Object(f2)]);
+    assert_eq!(mana_str(&g, &theirs, Zone::Hand, &both), "{4}{R}");
 }
 
 #[test]

@@ -61,6 +61,8 @@ impl Who {
 /// The characteristics filters look at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chars {
+    /// The object these are the characteristics of, if it is one the model knows.
+    pub id: Option<ObjId>,
     pub name: String,
     pub types: Vec<CardType>,
     pub subtypes: Vec<String>,
@@ -95,6 +97,8 @@ pub struct Filter {
     pub min_mana_value: Option<u64>,
     /// Has this name.
     pub name: Option<String>,
+    /// Is this very object ("this creature", "it").
+    pub object: Option<ObjId>,
 }
 
 impl Filter {
@@ -145,6 +149,13 @@ impl Filter {
         self.any_subtype.push(s.to_string());
         self
     }
+    /// This very object ("that target this creature").
+    pub fn object(id: ObjId) -> Filter {
+        Filter {
+            object: Some(id),
+            ..Filter::default()
+        }
+    }
 
     /// Whether `c` matches, with "you" being `viewpoint`.
     pub fn matches(&self, c: &Chars, viewpoint: PlayerId) -> bool {
@@ -159,6 +170,7 @@ impl Filter {
             && self.controller.matches(viewpoint, c.controller)
             && self.min_mana_value.is_none_or(|m| c.mana_value >= m)
             && self.name.as_ref().is_none_or(|n| *n == c.name)
+            && self.object.is_none_or(|o| c.id == Some(o))
     }
 }
 
@@ -241,6 +253,7 @@ impl Card {
     /// mana value given X (CR 202.3e).
     pub fn chars(&self, controller: PlayerId, x: u64) -> Chars {
         Chars {
+            id: Some(self.id),
             name: self.name.clone(),
             types: self.types.clone(),
             subtypes: self.subtypes.clone(),
@@ -419,6 +432,7 @@ impl Permanent {
 
     pub fn chars(&self) -> Chars {
         Chars {
+            id: Some(self.id),
             name: self.name.clone(),
             types: self.types.clone(),
             subtypes: self.subtypes.clone(),

@@ -87,9 +87,10 @@ mana ability activated at most once per mana in the total cost.
   the Conclave); granted payment keywords (Inspiring Statuary); "mana of any type can be spent"
   (118.14). Scopes: spells by characteristics and caster (you / opponents / anyone), "except
   during its controller's turn", cast from a zone, paid with a named alternative cost
-  (Catalyst Stone), with a target matching a filter (Kopala, Terror of the Peaks, strive and
-  Fireball through `TargetsBeyondFirst`); abilities by source, activator, loyalty only,
-  keyword, target. Counts: one, fixed, targets beyond the first, permanents matching a filter,
+  (Catalyst Stone), with a target matching a filter, which can name the very object ("that
+  target this creature": Terror of the Peaks, Spellwild Ouphe; Kopala's "a Merfolk you
+  control"); strive and Fireball count targets through `TargetsBeyondFirst`; abilities by
+  source, activator, loyalty only, keyword, target. Counts: one, fixed, targets beyond the first, permanents matching a filter,
   total power (never below 0), counters on the source, opponents still in the game.
 - **Determination order** (601.2f): base + additional costs + increases, then reductions (in
   an order the player chooses when it can matter), then effects that directly affect the total
@@ -117,7 +118,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 117 tests):
+`tests/costs/` (one test binary, 118 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -137,7 +138,7 @@ mana ability activated at most once per mana in the total cost.
   Ancestral Vision, Void Winnower, Eldrazi Temple, Myr Superion, Consume Spirit, Icehide Troll,
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
-  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth.
+  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder.
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
   at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
@@ -255,9 +256,11 @@ the comparison item (nversion-costs-2):
 15. **Counts** of "for each" effects are read once, as the total cost is determined: after the
     card moved to the stack (601.2a), before any mana ability (Blasphemous Act's, Ghalta's,
     Khalni Hydra's rulings). A total power below 0 reduces nothing (Ghalta's ruling).
-16. **A targeted increase or reduction** applies once however many matching targets there are
-    (Kopala's ruling); "for each target beyond the first" counts announced targets, players
-    included.
+16. **A targeted increase or reduction** applies once however many of the spell's targets
+    match it (Kopala's, Spellwild Ouphe's rulings); the "this creature" abilities of different
+    objects are different effects, each applying when its own object is targeted (Spellwild
+    Ouphe's, Jubilant Skybonder's rulings). "For each target beyond the first" counts
+    announced targets, players included.
 17. **Caps** ("can't reduce ... by more than {5}") apply to that effect's own reduction only.
 18. **Emerge's reduction** is a generic reduction of the total cost, ordered with the others
     (reading 1); colored mana is never reduced by it (Elder Deep-Fiend's ruling); the
