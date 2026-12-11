@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (10): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (69): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (72): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (82): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (83): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-291 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 69 provisional, 0 needing a source line.
+294 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 72 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -647,6 +647,15 @@ Awaiting the user.
 - **`player-cant-be-attacked-at-declaration`**: "You can't be attacked [except by ...]" restricts the declaration of attackers, not a creature put onto the battlefield attacking (interpretation, [combat](interpretations/combat.md#player-cant-be-attacked-at-declaration-you-cant-be-attacked-except-by--restricts-the-declaration-of-attackers-not-a-creature-put-onto-the-battlefield-attacking))
   - Question: "You can't be attacked" (Personal Decoy), "you can't be attacked except by creatures with flying and/or islandwalk" (Island Sanctuary) speak of a player, not of creatures. 508.1c defines restrictions as "effects that say a creature can't attack". …
   - Reading proposed: Yes (gaps-fixes-4, Dec 3; `GameRule::PlayersCantBeAttacked`): it makes declaring a creature as attacking that player illegal unless the creature matches the exception (508.1c), and planeswalkers and battles that player controls or protects can still be attacked (Personal Decoy's ruling). …
+- **`block-requirements-once-a-cost-is-paid`**: A declaration that pays costs to block obeys as many requirements as it could paying only those costs (interpretation, [combat](interpretations/combat.md#block-requirements-once-a-cost-is-paid-a-declaration-that-pays-costs-to-block-obeys-as-many-requirements-as-it-could-paying-only-those-costs))
+  - Question: 509.1c doesn't require paying a cost to obey a requirement, and says nothing of a player who pays a cost to block anyway. Once a creature blocks paying a cost to block (Archangel of Tithes attacking: "creatures can't block unless their controller pays {1} for each of those creatures"; War Cadence; a creature's own "can't block unless its controller pays"), may it ignore its requirements (block another attacker than the Lure creature it's able to block)?
+  - Reading proposed: Provisional (work item nversion-combat-2, Dec 11; the block counterpart of the decided `attack-requirements-once-a-cost-is-paid`). A declaration that has creatures blocking for a cost must also obey as many requirements as could be obeyed with each of those creatures free to block whatever needs no cost beyond the costs it pays (its costs to block at all, and those keyed to the attackers it blocks), and every other creature blocking only for free. …
+- **`banding-assigner-may-trample-over`**: When banding makes the defending player assign a trampler's damage, they may assign the excess to what it attacks (interpretation, [combat](interpretations/combat.md#banding-assigner-may-trample-over-when-banding-makes-the-defending-player-assign-a-tramplers-damage-they-may-assign-the-excess-to-what-it-attacks))
+  - Question: When a creature with banding blocks an attacker with trample, the defending player assigns the attacker's damage (702.22j) and "can divide that creature's combat damage as they choose among any creatures blocking it". …
+  - Reading proposed: Provisional (work item nversion-combat-2, Dec 11, registering the engine's existing behavior). They may: the defending player makes the trampler's assignment, trample included (default: all of it on the blockers); "can divide ... among any creatures blocking it" frees the division among the blockers (no lethal damage needed first) and doesn't remove trample's option, as the Defensive Formation and Thorn Elemental rulings let the player who assigns make the attacker's other assignment choices.
+- **`band-requirements-on-declared-pairs`**: Blocking requirements are judged on the blocks declared, not on the blocks a band spreads (interpretation, [combat](interpretations/combat.md#band-requirements-on-declared-pairs-blocking-requirements-are-judged-on-the-blocks-declared-not-on-the-blocks-a-band-spreads))
+  - Question: A band of Benalish Hero and a Serra Angel enchanted with Lure ("All creatures able to block enchanted creature do so.") attacks; the defending player's Grizzly Bears can't block the flying Angel, but blocking the Hero would make it block the Angel too (702.22h). …
+  - Reading proposed: Provisional (work item nversion-combat-2, Dec 11, registering the engine's existing behavior, which the clean-room reference's reading 4 shares). …
 - **`exiled-cards-copied-only-while-in-exile`**: "Copy those exiled cards" copies only the cards still in exile (interpretation, [copy](interpretations/copy.md#exiled-cards-copied-only-while-in-exile-copy-those-exiled-cards-copies-only-the-cards-still-in-exile))
   - Question: Baron Helmut Zemo's boast: "Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards. You may cast up to three of the copies without paying their mana costs." …
   - Reading proposed: No: "those exiled cards" are the cards the cost exiled that are still in exile as the ability resolves (the cost's exiled cards, live objects only); a card that has left exile is a new object elsewhere (400.7) and isn't copied, as Isochron Scepter's ruling has it for its imprinted card ("if the imprinted card leaves the exile zone while the activated ability is on the stack, the copy can't be made"). …
@@ -867,10 +876,10 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 6 | 0 | 0 | 1 | 7 |
-| outdated | 41 | 0 | 0 | 0 | 41 |
+| outdated | 42 | 0 | 0 | 0 | 42 |
 | narrower than stated | 4 | 0 | 0 | 0 | 4 |
 | misleading | 1 | 1 | 0 | 0 | 2 |
-| all | 79 | 2 | 0 | 1 | 82 |
+| all | 80 | 2 | 0 | 1 | 83 |
 
 ### Template error (10)
 
@@ -927,7 +936,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Cleric Class and Reanimate: "its" read on the battlefield and in the graveyard](RULING_DISCREPANCIES.md#cleric-class-and-reanimate-its-read-on-the-battlefield-and-in-the-graveyard) | confirmed | Cleric Class, Reanimate | 2021-07-23, 2025-09-19 |
 | [Chaotic Transformation: "that player first chooses" the order of their own exiled permanents' processes](RULING_DISCREPANCIES.md#chaotic-transformation-that-player-first-chooses-the-order-of-their-own-exiled-permanents-processes) | open for review | Chaotic Transformation | 2022-09-09 |
 
-### Outdated (41)
+### Outdated (42)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -957,6 +966,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Ronom Hulk: "though there are no snow instants or sorceries"](RULING_DISCREPANCIES.md#ronom-hulk-though-there-are-no-snow-instants-or-sorceries) | open for review | Ronom Hulk | 2006-07-15 |
 | [Stone Calendar: "You may choose not to apply Stone Calendar’s cost reduction effect."](RULING_DISCREPANCIES.md#stone-calendar-you-may-choose-not-to-apply-stone-calendars-cost-reduction-effect) | open for review | Stone Calendar | 2004-10-04 |
 | [Green Dragon: "before dealing damage to another blocking creature"](RULING_DISCREPANCIES.md#green-dragon-before-dealing-damage-to-another-blocking-creature) | open for review | Green Dragon | 2021-07-23 |
+| [Banding Sliver: "must choose a combat damage assignment order"](RULING_DISCREPANCIES.md#banding-sliver-must-choose-a-combat-damage-assignment-order) | open for review | Banding Sliver | 2019-11-12 |
 | [Back from the Brink: "it won't be able to transform"](RULING_DISCREPANCIES.md#back-from-the-brink-it-wont-be-able-to-transform) | open for review | Back from the Brink | 2011-09-22 |
 | [Enduring Angel // Angelic Enforcer: "if it's a token"](RULING_DISCREPANCIES.md#enduring-angel--angelic-enforcer-if-its-a-token) | open for review | Enduring Angel // Angelic Enforcer | 2021-09-24 |
 | [Hellkite Whelp: a battle's "controller is the defending player"](RULING_DISCREPANCIES.md#hellkite-whelp-a-battles-controller-is-the-defending-player) | open for review | Hellkite Whelp | 2018-10-05 |
