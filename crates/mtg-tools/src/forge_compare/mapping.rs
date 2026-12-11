@@ -1586,6 +1586,19 @@ pub static RULES: &[Rule] = &[
             o.abilities = out;
         },
     },
+    Rule {
+        id: "choice-up-to",
+        what: "\"You may choose/cast a card from among them\": our choice of up to one (`Sel::Choose { up_to }`), Forge's optional choice",
+        apply: |o, f, _c| {
+            if f.abilities.iter().any(|a| a.optional) {
+                for a in &mut o.abilities {
+                    if a.raw.contains("choose-up-to") {
+                        a.optional = true;
+                    }
+                }
+            }
+        },
+    },
 ];
 
 /// Our `Restriction` variants → static tags.

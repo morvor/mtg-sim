@@ -363,6 +363,17 @@ fn effects(n: &Node, ab: &mut Ability) {
                     }
                     return false;
                 }
+                "Sel" if v == "Choose" => {
+                    // "You may choose a card ...": a choice of up to N by the controller.
+                    let up_to = matches!(x.field("up_to"), Some(Node::Bool(true)));
+                    let you = x
+                        .field("chooser")
+                        .and_then(Node::variant)
+                        .is_none_or(|(_, c)| c == "You");
+                    if up_to && you {
+                        ab.raw.insert("choose-up-to".into());
+                    }
+                }
                 "Filter" | "Condition" | "PlayerFilter" => return false,
                 "Duration" => {
                     ab.durations.insert(mapping::our_duration(v));
