@@ -3,8 +3,12 @@
 //! disagreement of another shape on the same board still counts as unexplained.
 
 use super::Mismatch;
-use mtg_combat_ref::{Ability, Combat, ObjectId, State, Target};
+use mtg_combat_ref::{
+    validate, Ability, AssignmentRequest, CardType, Combat, DamageAmount, DamageStep, ObjectId,
+    OverPlaneswalker, Role, SourceAssignment, State, Target,
+};
 use serde_json::Value as J;
+use std::collections::BTreeMap;
 
 /// The register id (or harness limitation) explaining the disagreement, if any.
 pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
@@ -24,7 +28,11 @@ pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
 /// 6). Shape: the reference rejects the engine's assignment because a trampler assigns
 /// beyond a blocker that isn't assigned lethal damage, and counting the damage the engine
 /// assigned to that blocker from attackers a banding blocker blocks makes it lethal (by
-/// amount, or one of them has deathtouch), while without that damage it isn't.
+/// amount, or one of them has deathtouch), while without that damage it isn't; and with
+/// the reading applied (`step_legal_under`) the reference accepts every
+/// announcement of the step, so that nothing else the first rejection stopped it from
+/// checking (another blocker, the attacked planeswalker, the other sources, the defending
+/// player's announcement) is wrong.
 fn banded_damage_for_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
     if rec["kind"] != "damage" || m.field != "damage assignment" {
         return false;
@@ -81,7 +89,133 @@ fn banded_damage_for_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
         let total: i64 = counted.iter().map(|(_, n)| *n as i64).sum();
         deathtouch || total >= (b.toughness - b.damage).max(0)
     };
-    to_blocker.iter().any(|(s, _)| *s != src && banded(*s)) && lethal(true) && !lethal(false)
+    to_blocker.iter().any(|(s, _)| *s != src && banded(*s))
+        && lethal(true)
+        && !lethal(false)
+        && step_legal_under(rec, state, &combat, count_later_attackers)
+}
+
+/// Whether the reference accepts the engine's answer to every announcement of the step
+/// (`validate`, 510.1e) once `reading` has adjusted each request: it gets the request (its
+/// `prior` the damage of the earlier announcements, as the reference counts it), the
+/// requests announced after it and the engine's damage per creature. A disagreement a
+/// reading explains must leave nothing else wrong: the reference stops at the first part of
+/// an announcement it rejects, so the rest of the step is checked here with the reading
+/// applied.
+fn step_legal_under(
+    rec: &J,
+    state: &State,
+    combat: &Combat,
+    reading: impl Fn(&State, &Combat, &mut AssignmentRequest, &[AssignmentRequest], &Damage),
+) -> bool {
+    let Ok(step) = serde_json::from_value::<DamageStep>(rec["step"].clone()) else {
+        return false;
+    };
+    let engine = super::by_pair(&rec["assigned"]);
+    let Ok((requests, answers, _)) = super::engine_answers(state, combat, &step, &engine) else {
+        return false;
+    };
+    let mut earlier: Vec<SourceAssignment> = Vec::new();
+    for (k, (req, answer)) in requests.iter().zip(&answers).enumerate() {
+        let mut r = req.clone();
+        r.prior = earlier.clone();
+        reading(state, combat, &mut r, &requests[k + 1..], &engine);
+        match validate(state, &r, answer) {
+            Ok(full) => earlier.extend(full.sources),
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+/// The engine's damage per (source, recipient).
+type Damage = BTreeMap<(ObjectId, Target), u32>;
+
+/// `banded-attackers-damage-counts-for-trample` applied to a request: an announcement with
+/// attacking creatures counts as already assigned the damage the engine assigned for the
+/// attacking creatures of later announcements (those another player assigns, 702.22j).
+fn count_later_attackers(
+    _: &State,
+    _: &Combat,
+    r: &mut AssignmentRequest,
+    later: &[AssignmentRequest],
+    engine: &Damage,
+) {
+    if !r.sources.iter().any(|o| o.role == Role::Attacker) {
+        return;
+    }
+    for l in later {
+        for o in l.sources.iter().filter(|o| o.role == Role::Attacker) {
+            let damage: Vec<DamageAmount> = engine
+                .iter()
+                .filter(|((s, _), n)| *s == o.source && **n > 0)
+                .map(|((_, t), n)| DamageAmount { to: *t, amount: *n })
+                .collect();
+            if !damage.is_empty() {
+                r.prior.push(SourceAssignment {
+                    source: o.source,
+                    as_though_unblocked: false,
+                    damage,
+                });
+            }
+        }
+    }
+}
+
+/// `banding-assigner-may-trample-over` applied to a request: an attacking creature with
+/// trample that a creature with banding blocks may assign damage beyond its blockers to
+/// what it attacks (and with trample over planeswalkers, beyond an attacked planeswalker's
+/// loyalty, to its controller), as when its controller assigns it (702.19b-c).
+fn keep_trample_under_banding(
+    state: &State,
+    combat: &Combat,
+    r: &mut AssignmentRequest,
+    _: &[AssignmentRequest],
+    _: &Damage,
+) {
+    for o in r.sources.iter_mut() {
+        if o.role != Role::Attacker {
+            continue;
+        }
+        let Some(p) = state.permanent(o.source) else {
+            continue;
+        };
+        let top = p.has_ability(&Ability::TrampleOverPlaneswalkers);
+        if !(top || p.has_ability(&Ability::Trample)) {
+            continue;
+        }
+        let banded = combat.blockers_of(o.source).iter().any(|b| {
+            state.permanent(*b).is_some_and(|x| {
+                x.has(|ab| matches!(ab, Ability::Banding | Ability::BandsWithOther(_)))
+            })
+        });
+        if !banded {
+            continue;
+        }
+        let Some(t) = combat.attacker(o.source).and_then(|a| a.target) else {
+            continue;
+        };
+        let in_game = |t: &Target| match t {
+            Target::Player(pl) => state.player(*pl).is_some(),
+            Target::Permanent(_) => true,
+        };
+        if in_game(&t) && !o.recipients.contains(&t) {
+            o.recipients.push(t);
+        }
+        if let (true, Target::Permanent(pw)) = (top, t) {
+            if let Some(x) = state.permanent(pw).filter(|x| x.is(CardType::Planeswalker)) {
+                let c = Target::Player(x.controller);
+                if in_game(&c) && !o.recipients.contains(&c) {
+                    o.recipients.push(c);
+                }
+                o.over_planeswalker = Some(OverPlaneswalker {
+                    planeswalker: pw,
+                    loyalty: x.loyalty,
+                    controller: x.controller,
+                });
+            }
+        }
+    }
 }
 
 /// `banding-assigner-may-trample-over` (provisional): when banding makes the defending
@@ -90,7 +224,9 @@ fn banded_damage_for_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
 /// 702.19b); the reference's reading 7 keeps it among the blockers. Shape: a damage
 /// assignment the reference rejects for a recipient that is the source's attack target (or
 /// the attacked planeswalker's controller), or engine-offered recipients that add only
-/// those, for a trampler blocked by a creature with banding or "bands with other".
+/// those, for a trampler blocked by a creature with banding or "bands with other"; for an
+/// assignment, with the reading applied (`keep_trample_under_banding`) the reference must
+/// also accept every announcement of the step (`step_legal_under`).
 fn banding_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
     if rec["kind"] != "damage" {
         return false;
@@ -152,6 +288,7 @@ fn banding_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
             // trample needs before any damage goes beyond its blockers still holds.
             matches!((src, to), (Some(s), Some(to)) if qualifies(s, &[to])
                 && src.is_some_and(|s| trample_lethal_first(rec, state, &combat, s)))
+                && step_legal_under(rec, state, &combat, keep_trample_under_banding)
         }
         "damage recipients offered" => {
             let src: Option<ObjectId> = m
@@ -354,6 +491,53 @@ mod tests {
         );
     }
 
+    /// The banding trample reading explains the trampler's excess to the player, not
+    /// anything else of the announcement the reference stopped checking at it: 10 (4/4
+    /// trample) is blocked by 20 (banding) and 21, which also blocks 11; P2 assigns 10's
+    /// damage (lethal to both blockers, 1 to P2) and 21's. With 21 assigning 3 damage for its
+    /// power of 2 the record isn't explained.
+    #[test]
+    fn banding_trample_reading_doesnt_cover_the_rest_of_the_announcement() {
+        let rec = |from_21_to_10: u64| {
+            json!({
+                "kind": "damage",
+                "state": {
+                    "active_player": 1,
+                    "players": [{"id": 1, "life": 20}, {"id": 2, "life": 20}],
+                    "permanents": [
+                        {"id": 10, "controller": 1, "types": ["creature"], "power": 4,
+                         "toughness": 4, "abilities": ["trample"]},
+                        {"id": 11, "controller": 1, "types": ["creature"], "power": 1,
+                         "toughness": 1},
+                        {"id": 20, "controller": 2, "types": ["creature"], "power": 1,
+                         "toughness": 2, "abilities": ["banding"]},
+                        {"id": 21, "controller": 2, "types": ["creature"], "power": 2,
+                         "toughness": 1, "abilities": [{"can_block_additional": 1}]},
+                    ],
+                },
+                "combat": {"attackers": [{"id": 10, "target": {"player": 2}},
+                                         {"id": 11, "target": {"player": 2}}],
+                           "blockers": [{"id": 20, "blocking": [10]},
+                                        {"id": 21, "blocking": [10, 11]}]},
+                "step": "only",
+                "engine_deals": [10, 11, 20, 21],
+                "assigned": [[10, {"permanent": 20}, 2], [10, {"permanent": 21}, 1],
+                             [10, {"player": 2}, 1], [11, {"permanent": 21}, 1],
+                             [20, {"permanent": 10}, 1], [21, {"permanent": 10}, from_21_to_10],
+                             [21, {"permanent": 11}, 1]],
+                "offers": [],
+            })
+        };
+        assert_eq!(
+            outcome(rec(1)),
+            (vec![], vec!["banding-assigner-may-trample-over"])
+        );
+        assert_eq!(
+            outcome(rec(2)),
+            (vec!["damage assignment".to_string()], vec![])
+        );
+    }
+
     /// A trampler (10) and a deathtouch creature (11) attack; 20 blocks both, a banding
     /// creature (21) blocks 11, so the defending player assigns 11's damage (702.22j). The
     /// engine counts 11's deathtouch damage to 20 for 10's trample
@@ -409,6 +593,72 @@ mod tests {
         assert_eq!(
             outcome(rec(0, 2, true)),
             (vec!["damage assignment".to_string()], vec![])
+        );
+    }
+
+    /// As above, with a second blocker of the trampler (22, toughness 2). The reference stops
+    /// at the first blocker it finds without lethal damage, 20 (lethal only with the banded
+    /// attacker's deathtouch damage, which the reading counts); with the reading applied
+    /// the whole step is checked again, so 22 left without lethal damage is a disagreement
+    /// the reading doesn't explain.
+    #[test]
+    fn banded_attackers_damage_for_trample_doesnt_cover_another_blocker_without_lethal_damage() {
+        let rec = |to_second: u64| {
+            json!({
+                "kind": "damage",
+                "state": {
+                    "active_player": 1,
+                    "players": [{"id": 1, "life": 20}, {"id": 2, "life": 20}],
+                    "permanents": [
+                        {"id": 10, "controller": 1, "types": ["creature"], "power": 6,
+                         "toughness": 6, "abilities": ["trample"]},
+                        {"id": 11, "controller": 1, "types": ["creature"], "power": 1,
+                         "toughness": 1, "abilities": ["deathtouch"]},
+                        {"id": 20, "controller": 2, "types": ["creature"], "power": 0,
+                         "toughness": 4, "abilities": ["can_block_any_number"]},
+                        {"id": 21, "controller": 2, "types": ["creature"], "power": 0,
+                         "toughness": 1, "abilities": ["banding"]},
+                        {"id": 22, "controller": 2, "types": ["creature"], "power": 0,
+                         "toughness": 2, "abilities": []},
+                    ],
+                },
+                "combat": {"attackers": [{"id": 10, "target": {"player": 2}},
+                                         {"id": 11, "target": {"player": 2}}],
+                           "blockers": [{"id": 20, "blocking": [10, 11]},
+                                        {"id": 21, "blocking": [11]},
+                                        {"id": 22, "blocking": [10]}]},
+                "step": "only",
+                "engine_deals": [10, 11, 20, 21, 22],
+                "assigned": [[11, {"permanent": 20}, 1],
+                             [10, {"permanent": 22}, to_second],
+                             [10, {"player": 2}, 6 - to_second]],
+                "offers": [],
+            })
+        };
+        // The reference's rejection names blocker 20, the one the reading covers.
+        let Ok(first) = super::super::compare(&rec(0)) else {
+            panic!("the record must be comparable");
+        };
+        let all: Vec<&super::super::Mismatch> = first
+            .mismatches
+            .iter()
+            .chain(first.known.iter().map(|(m, _)| m))
+            .collect();
+        assert_eq!(all.len(), 1);
+        assert!(
+            all[0].detail.contains("but blocker 20 "),
+            "{}",
+            all[0].detail
+        );
+        // 22 is assigned nothing: not explained.
+        assert_eq!(
+            outcome(rec(0)),
+            (vec!["damage assignment".to_string()], vec![])
+        );
+        // 22 is assigned lethal damage: explained.
+        assert_eq!(
+            outcome(rec(2)),
+            (vec![], vec!["banded-attackers-damage-counts-for-trample"])
         );
     }
 }

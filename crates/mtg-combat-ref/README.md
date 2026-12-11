@@ -730,15 +730,22 @@ outcomes (`Scripted.dealt`); then the life, poison, marked damage, loyalty, defe
 -1/-1 counters, unless an effect on those results applies. Offers are compared with
 `legal_assignments`, also where other sources assign to the same permanents (the reference
 is asked the engine's question: the damage already assigned as `prior`, the attackers
-assigning after it in the same request). What the engine evaluated is written as fixed
-lists (`{"ids": [...]}` filters, the targets each creature may attack as
+assigning after it in the same request), and the player the engine asks with the source's
+`chooser` (any player of that team under shared team turns). What the engine evaluated is
+written as fixed lists (`{"ids": [...]}` filters, the targets each creature may attack as
 `cant_attack_targets`, each requirement the engine lists as `attacks_if_able` /
-`attacks_if_another_attacks` / `player_must_attack`, each cost as an `attack_cost` or
-`block_cost` effect for exactly the creatures it applies to). A state with a construct this
-crate can't express is skipped, counted by the first construct that stops it (`--skip-cards`
-lists the cards behind each reason). Disagreements explained by a registered reading of the
-engine (`known.rs`) are counted apart, only once the reading accounts for the whole
-difference.
+`attacks_if_another_attacks` / `player_must_attack`, except goad's, written as the
+creature's `goaded_by` so that this crate derives them (reading 20), each cost as an
+`attack_cost` or `block_cost` effect for exactly the creatures it applies to, each damage
+effect for exactly the sources and recipients the engine finds it applying to). So which
+targets each creature may attack, which cost to attack applies to which creature and target,
+and which prevention or replacement effect applies to which damage are the engine's
+verdicts, which the comparison takes as given: it checks what follows from them
+(requirements, the costs paid, the order and outcome of the effects), not them. A state with
+a construct this crate can't express is skipped, counted by the first construct that stops it
+(`--skip-cards` lists the cards behind each reason). Disagreements explained by a registered
+reading of the engine (`known.rs`) are counted apart, only once the reading accounts for the
+whole difference.
 
 ```sh
 cargo run --release -p mtg-tools -- combat-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)

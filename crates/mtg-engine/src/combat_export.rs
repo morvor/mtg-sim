@@ -1089,8 +1089,24 @@ fn restrictions(
                 }
             }
         }
-        // Requirements (CR 508.1d): the engine's own list, each as the reference's.
-        for r in crate::combat::attack_requirements(g) {
+        // Requirements (CR 508.1d): the engine's own list, each as the reference's, except
+        // goad's (701.15b-c): the players who goaded a creature are written as its
+        // `goaded_by` (below), from which the reference derives its two requirements per
+        // player itself, so that the engine's derivation is compared too. The engine's
+        // pair for each of those players is taken out of its list; one it lacks or words
+        // differently stays a difference.
+        let mut reqs = crate::combat::attack_requirements(g);
+        for c in &creatures {
+            use crate::combat::AttackRequirement as R;
+            for p in g.goaders(*c) {
+                for r in [R::Attacks(*c), R::AttacksPlayerOtherThan(*c, vec![p])] {
+                    if let Some(i) = reqs.iter().position(|x| *x == r) {
+                        reqs.remove(i);
+                    }
+                }
+            }
+        }
+        for r in reqs {
             use crate::combat::AttackRequirement as R;
             match r {
                 R::Attacks(c) => add(c, json!("attacks_each_combat_if_able")),
@@ -1132,6 +1148,20 @@ fn restrictions(
                     if n == crate::kw::assign_as_though_unblocked::ASSIGNS_UNBLOCKED))
         }) {
             add(*c, json!("assigns_as_though_unblocked"));
+        }
+    }
+    // Goad (CR 701.15): the players who goaded each creature (the designation, and "is
+    // goaded" effects), whose requirements the reference derives (its reading 20).
+    for c in &creatures {
+        let goaders = g.goaders(*c);
+        if goaders.is_empty() {
+            continue;
+        }
+        if let Some(m) = perms.get_mut(&oid(*c)) {
+            m.insert(
+                "goaded_by".into(),
+                json!(goaders.iter().map(|p| pid(*p)).collect::<Vec<_>>()),
+            );
         }
     }
     Ok(())

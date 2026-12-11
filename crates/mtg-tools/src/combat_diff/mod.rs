@@ -47,8 +47,9 @@ pub mod scenarios;
 
 use mtg_combat_ref::{
     check_attackers, check_blockers, damage_step, has_first_strike_step, legal_assignments,
-    participants, Answer, Assignment, AttackDeclaration, BlockDeclaration, Combat, CombatError,
-    DamageAmount, DamageStep, Decision, Scripted, SourceAssignment, State, StepResult, Target,
+    participants, Answer, Assignment, AssignmentRequest, AttackDeclaration, BlockDeclaration,
+    Combat, CombatError, DamageAmount, DamageStep, Decision, Scripted, SourceAssignment, State,
+    StepResult, Target,
 };
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
@@ -286,6 +287,65 @@ fn with_damage_effects(rec: &J, state: &State) -> Result<State, Failure> {
     Ok(s)
 }
 
+/// The reference's damage assignment requests of a step (asked with first-legal answers)
+/// and the engine's answer to each, built from the engine's damage per creature (`engine`):
+/// (requests, answers, the sources the reference asked about).
+fn engine_answers(
+    state: &State,
+    combat: &Combat,
+    step: &DamageStep,
+    engine: &BTreeMap<(u32, Target), u32>,
+) -> Result<(Vec<AssignmentRequest>, Vec<Assignment>, Vec<u32>), Failure> {
+    let mut probe = Scripted {
+        fallback_to_first_legal: true,
+        ..Default::default()
+    };
+    damage_step(state, combat, step.clone(), &mut probe).map_err(ref_err)?;
+    let mut requests: Vec<AssignmentRequest> = Vec::new();
+    let mut answers: Vec<Assignment> = Vec::new();
+    let mut covered: Vec<u32> = Vec::new();
+    for d in &probe.asked {
+        let Decision::AssignCombatDamage(req) = d else {
+            continue;
+        };
+        let mut sources = Vec::new();
+        for o in &req.sources {
+            covered.push(o.source);
+            let damage: Vec<DamageAmount> = engine
+                .iter()
+                .filter(|((s, _), _)| *s == o.source)
+                .map(|((_, t), n)| DamageAmount { to: *t, amount: *n })
+                .collect();
+            if damage.is_empty() {
+                // No damage: "as though it weren't blocked" while attacking nothing (510.1b),
+                // or blocked with no blockers left (510.1c). A forced source is left to the
+                // reference, which then reports the damage it deals.
+                if !o.forced() {
+                    sources.push(SourceAssignment {
+                        source: o.source,
+                        as_though_unblocked: o.as_though_unblocked_assigns_nothing,
+                        damage: vec![],
+                    });
+                }
+                continue;
+            }
+            let as_though = o.as_though_unblocked.is_some_and(|t| {
+                damage.len() == 1
+                    && damage[0].to == t
+                    && (!o.blockers.is_empty() || !o.recipients.contains(&t))
+            });
+            sources.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: as_though,
+                damage,
+            });
+        }
+        answers.push(Assignment { sources });
+        requests.push(req.clone());
+    }
+    Ok((requests, answers, covered))
+}
+
 fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failure> {
     let combat: Combat = parse(&rec["combat"], "combat")?;
     // Prevention and replacement effects the reference models (step 2a of
@@ -335,52 +395,7 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     }
     // The engine's assignment, replayed.
     let engine = by_pair(&rec["assigned"]);
-    let mut probe = Scripted {
-        fallback_to_first_legal: true,
-        ..Default::default()
-    };
-    let first = damage_step(state, &combat, step.clone(), &mut probe).map_err(ref_err)?;
-    let mut answers: Vec<Assignment> = Vec::new();
-    let mut covered: Vec<u32> = Vec::new();
-    for d in &probe.asked {
-        let Decision::AssignCombatDamage(req) = d else {
-            continue;
-        };
-        let mut sources = Vec::new();
-        for o in &req.sources {
-            covered.push(o.source);
-            let damage: Vec<DamageAmount> = engine
-                .iter()
-                .filter(|((s, _), _)| *s == o.source)
-                .map(|((_, t), n)| DamageAmount { to: *t, amount: *n })
-                .collect();
-            if damage.is_empty() {
-                // No damage: "as though it weren't blocked" while attacking nothing (510.1b),
-                // or blocked with no blockers left (510.1c). A forced source is left to the
-                // reference, which then reports the damage it deals.
-                if !o.forced() {
-                    sources.push(SourceAssignment {
-                        source: o.source,
-                        as_though_unblocked: o.as_though_unblocked_assigns_nothing,
-                        damage: vec![],
-                    });
-                }
-                continue;
-            }
-            let as_though = o.as_though_unblocked.is_some_and(|t| {
-                damage.len() == 1
-                    && damage[0].to == t
-                    && (!o.blockers.is_empty() || !o.recipients.contains(&t))
-            });
-            sources.push(SourceAssignment {
-                source: o.source,
-                as_though_unblocked: as_though,
-                damage,
-            });
-        }
-        answers.push(Assignment { sources });
-    }
-    let _ = first;
+    let (_, answers, covered) = engine_answers(state, &combat, &step, &engine)?;
     // Damage from a creature the reference doesn't have assign any.
     let stray: Vec<u32> = engine
         .keys()
@@ -525,10 +540,6 @@ fn compare_offer(
     let Some(creature) = o["creature"].as_u64().map(|x| x as u32) else {
         return Ok(());
     };
-    let Some(accepted) = o["accepted"].as_array() else {
-        out.partial.push("offer: too many compositions".into());
-        return Ok(());
-    };
     let recipients: Vec<Target> = o["recipients"]
         .as_array()
         .into_iter()
@@ -543,6 +554,30 @@ fn compare_offer(
         return Ok(());
     };
     let Some(src) = req.sources.iter().find(|s| s.source == creature) else {
+        return Ok(());
+    };
+    // Who makes the choice (510.1c-d: the creature's controller; 702.22j-k: the other
+    // player, under banding; Defensive Formation's controller for the creatures attacking
+    // them): the reference's chooser of the source. Under shared team turns a team
+    // announces together (805.10f), so any player of the chooser's team.
+    if let Some(chooser) = o["chooser"].as_u64().map(|x| x as u32) {
+        out.checks += 1;
+        let team = |p: u32| state.player(p).and_then(|x| x.team);
+        let same = chooser == src.chooser
+            || (state.options.shared_team_turns
+                && team(chooser).is_some()
+                && team(chooser) == team(src.chooser));
+        if !same {
+            out.mismatches.push(Mismatch {
+                field: "damage chooser".into(),
+                engine: json!(chooser),
+                reference: json!(src.chooser),
+                detail: format!("creature {creature}"),
+            });
+        }
+    }
+    let Some(accepted) = o["accepted"].as_array() else {
+        out.partial.push("offer: too many compositions".into());
         return Ok(());
     };
     // Interplay: another source of the step assigning to one of its recipients that is a
