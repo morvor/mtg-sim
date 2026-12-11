@@ -17,6 +17,16 @@ use mtg_engine::*;
 #[test]
 fn historians_boon_triggers_on_a_final_chapter_ability_removed_for_lack_of_a_target() {
     cr!("603.2", "603.3b", "603.3d", "714.2e", "714.4");
+    // The chapter ability triggers as the lore counter is put on, before it's put on the
+    // stack (and found to have no legal target).
+    ruling!(
+        "The Eldest Reborn",
+        "A chapter ability is a triggered ability that triggers when a lore counter that is put on the Saga causes the number of lore counters on the Saga to become equal to or greater than the ability's chapter number."
+    );
+    ruling!(
+        "The Eldest Reborn",
+        "the Saga's controller sacrifices it as soon as its chapter ability has left the stack"
+    );
     supported("Historian's Boon");
     supported("The Eldest Reborn");
     for graveyard_creature in [false, true] {
@@ -107,6 +117,10 @@ fn an_ability_triggering_on_another_goes_on_the_stack_before_state_based_actions
     // before "abilities that triggered during this process" (ward, triggering as the first
     // ability is put on the stack targeting its permanent) go on the stack.
     cr!("603.3b", "702.21a");
+    ruling!(
+        "Strict Proctor",
+        "Abilities that trigger when something else causes an ability to trigger will always go on the stack after the ability that caused them to trigger."
+    );
     use mtg_engine::decision::Decision;
     supported("Strict Proctor");
     supported("Man-o'-War");

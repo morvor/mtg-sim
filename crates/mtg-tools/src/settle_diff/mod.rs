@@ -678,6 +678,13 @@ fn whole_loop(
     let Some(first) = tops.first() else {
         return Err("no state".into());
     };
+    // The engine checks 1,000 times, then ends a loop that would go on forever in a draw
+    // (CR 104.4b; Lich's Mirror controlled by a player who doesn't own it, its ruling); the
+    // reference doesn't model 104.4b and stops with an error after 10,000 iterations (its
+    // README, "Not covered"). The steps are compared all the same.
+    if tops.len() >= 1000 {
+        return Err("an endless loop the engine ended in a draw (104.4b, not modelled)".into());
+    }
     if let Some(r) = tops.iter().find_map(|t| t["skip"].as_str()) {
         return Err(format!("a state was skipped: {r}"));
     }
@@ -1063,6 +1070,21 @@ impl Tally {
                     "=== {label}\n  {}: {}: engine {} | reference {}\n    explained by: {r}",
                     m.step, m.field, m.engine, m.reference
                 ));
+            }
+        }
+        if !out.errors.is_empty() {
+            if self.reports.len() < opts.show {
+                self.reports
+                    .push(format!("=== {label}\n  errors: {:?}\n", out.errors));
+            }
+            if let Some(dir) = &opts.dump {
+                let _ = std::fs::create_dir_all(dir);
+                let file = format!("{}/{}.json", dir, sanitize(label));
+                let _ = std::fs::write(
+                    file,
+                    serde_json::to_string_pretty(&json!({"label": label, "record": rec}))
+                        .unwrap_or_default(),
+                );
             }
         }
         if out.mismatches.is_empty() {
