@@ -87,16 +87,7 @@ impl Game {
         // CR 614.4: the static replacement effects that exist as these events are proposed
         // apply to all of them (`ZoneState::batch_statics`), with those of an enclosing
         // batch whose events these are part of.
-        let prev_batch_statics = self.zones.batch_statics.take();
-        if moves.len() > 1 || prev_batch_statics.is_some() {
-            let mut now = self.statics.replacements.clone();
-            for e in prev_batch_statics.iter().flatten() {
-                if !now.iter().any(|x| x.0 == e.0 && x.3.uid == e.3.uid) {
-                    now.push(e.clone());
-                }
-            }
-            self.zones.batch_statics = Some(now);
-        }
+        let prev_batch_statics = self.open_batch_statics(moves.len() > 1);
         // CR 616.1: when several players choose among replacement effects for
         // simultaneous events, they do so in APNAP order.
         let apnap = self.apnap();
@@ -1698,6 +1689,11 @@ impl Game {
         for obj in &objs {
             self.assert_live(*obj, "destroy");
         }
+        // CR 614.4: the static replacement effects that exist as the destructions are
+        // proposed apply to all of them and to the zone changes they become (umbra armor's
+        // "destroy this Aura instead" carried out for one of them: the Aura's effects still
+        // apply to the others), as in `move_objects`.
+        let prev_batch_statics = self.open_batch_statics(objs.len() > 1);
         let log = crate::replace_log::batch_begin();
         for obj in objs {
             // (One may leave as an earlier one's destruction is replaced: "destroy this
@@ -1747,6 +1743,7 @@ impl Game {
         crate::replace_log::batch_performed(&log);
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let res = self.move_objects(moves);
+        self.zones.batch_statics = prev_batch_statics;
         for ((old, new), (cause, by)) in ids.iter().zip(res.iter()).zip(causes) {
             if new.is_some() {
                 self.emit(Event::Destroyed {
@@ -2227,6 +2224,12 @@ impl Game {
         crate::prevention::divide_shields(self, &events, combat);
         let recipients: Vec<ObjectId> = events.iter().filter_map(|(_, t, _)| t.object()).collect();
         let prev_batch_uses = std::mem::replace(&mut self.zones.damage_batch_uses, Some(vec![]));
+        // CR 614.4: the static replacement effects that exist as this damage is proposed
+        // apply to all of it and to its results (CR 120.3), also once a replacement of one
+        // part has carried out instructions moving their source (Dralnu, Lich Lord's
+        // "sacrifice that many permanents instead": they're sacrificed at the same time as
+        // the damage is dealt, Dralnu's ruling), as in `move_objects`.
+        let prev_batch_statics = self.open_batch_statics(events.len() > 1);
         for (s, t, a) in events {
             finals.extend(self.replace(ReplEvent::Damage {
                 source: s,
@@ -2323,6 +2326,7 @@ impl Game {
         for (_, p, n) in lifelink_gains {
             self.gain_life(p, n);
         }
+        self.zones.batch_statics = prev_batch_statics;
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         self.recompute();

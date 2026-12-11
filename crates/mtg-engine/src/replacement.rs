@@ -1036,6 +1036,23 @@ impl Game {
             .iter()
             .map(|(s, c, _, a, d)| (*s, *c, a.clone(), d.clone()))
             .collect();
+        // CR 614.4: in a simultaneous batch, only the static abilities that existed as it was
+        // proposed apply to its events (`ZoneState::batch_statics`): not one whose source an
+        // earlier event's replacement put onto the battlefield (or gave the ability), save
+        // the event's own object's abilities (CR 614.12, below).
+        if let Some(batch) = &self.zones.batch_statics {
+            let own = match ev {
+                ReplEvent::Move(m) => Some(m.obj),
+                ReplEvent::AddCounters {
+                    target: Entity::Object(t),
+                    ..
+                } => Some(*t),
+                _ => None,
+            };
+            sources.retain(|(s, _, a, _)| {
+                Some(*s) == own || batch.iter().any(|b| b.0 == *s && b.3.uid == a.uid)
+            });
+        }
         if let ReplEvent::Move(m) = ev {
             if m.to == Zone::Battlefield {
                 let o = self.obj(m.obj);
