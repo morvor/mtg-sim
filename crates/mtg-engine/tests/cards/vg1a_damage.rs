@@ -77,6 +77,16 @@ fn marks(t: &TestGame, ids: &[ObjectId]) -> Vec<u32> {
         .collect()
 }
 
+/// The last target choice P0 was asked offered players only ("target player or
+/// planeswalker" with no planeswalker on the battlefield): no creature.
+fn players_only(t: &TestGame) {
+    let c = last_choice(t);
+    assert!(
+        c.iter().all(|e| matches!(e, Entity::Player(_))),
+        "only players offered: {c:?}"
+    );
+}
+
 fn yard(t: &mut TestGame, p: PlayerId, n: usize) {
     for _ in 0..n {
         t.graveyard(p, "Doom Blade");
@@ -89,7 +99,7 @@ fn x(t: &mut TestGame, n: i64) {
 
 #[test]
 fn vg1a_damage_abilities() {
-    cr!("602.2", "118.3", "120.3a", "120.3e", "115.1", "115.4");
+    cr!("602.2", "118.3", "120.3a", "120.3e", "115.1", "115.4", "602.1b");
     let rows: &[Row] = &[
         ("Thorn Thallid", || {
             let mut t = TestGame::new(2);
@@ -318,7 +328,9 @@ fn vg1a_damage_abilities() {
             );
             t.clear_answers();
             t.set_step(P0, Step::Upkeep);
+            t.battlefield(P1, "Craw Wurm");
             assert_eq!(at_p1(&mut t, s, "3 damage"), 3);
+            players_only(&t);
         }),
         ("Immersturm Skullcairn", || {
             let mut t = TestGame::new(2);
@@ -554,7 +566,7 @@ fn vg1a_damage_abilities() {
 
 #[test]
 fn vg1a_damage_abilities_2() {
-    cr!("602.2", "118.3", "120.3a", "120.3e", "115.1", "606.3");
+    cr!("602.2", "118.3", "120.3a", "120.3e", "115.1", "606.3", "606.4", "602.5d");
     let rows: &[Row] = &[
         ("Spitting Spider", || {
             let mut t = TestGame::new(2);
@@ -767,6 +779,7 @@ fn vg1a_damage_abilities_2() {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.answer_choose(P0, &[Entity::Object(b)]);
             assert_eq!(at_p1(&mut t, s, "damage"), 1);
+            players_only(&t);
             assert!(!t.on_battlefield(b));
         }),
         ("Pyroclastic Elemental", || {
@@ -780,6 +793,10 @@ fn vg1a_damage_abilities_2() {
                 .all(|e| matches!(e, Entity::Player(_))));
         }),
         ("Skirk Fire Marshal", || {
+            ruling!(
+                "Skirk Fire Marshal",
+                "with the appropriate creature type (including this creature)"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Skirk Fire Marshal");
             for _ in 0..3 {
@@ -793,6 +810,10 @@ fn vg1a_damage_abilities_2() {
             t.battlefield(P0, "Raging Goblin");
             let w = t.battlefield(P1, "Craw Wurm");
             act(&mut t, P0, s, "10 damage", &[]).unwrap();
+            assert!(
+                t.obj_now(s).tapped,
+                "tapped itself as one of the five Goblins"
+            );
             t.resolve_all();
             assert!(!t.on_battlefield(w));
             assert_eq!((t.life(P0), t.life(P1)), (10, 10));
@@ -900,6 +921,7 @@ fn vg1a_damage_abilities_2() {
             pay(&mut t, P0, "1R");
             let b = t.battlefield(P0, "Grizzly Bears");
             assert_eq!(at_p1(&mut t, s, "2 damage"), 2);
+            players_only(&t);
             assert!(!t.on_battlefield(b) && t.on_battlefield(s));
         }),
         ("Gruul Guildmage", || {
@@ -909,13 +931,16 @@ fn vg1a_damage_abilities_2() {
             let l = t.battlefield(P0, "Forest");
             t.answer_choose(P0, &[Entity::Object(l)]);
             assert_eq!(at_p1(&mut t, s, "2 damage"), 2);
+            players_only(&t);
             assert!(!t.on_battlefield(l));
         }),
         ("Fodder Tosser", || {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Fodder Tosser");
             t.hand(P0, "Forest");
+            t.battlefield(P1, "Craw Wurm");
             assert_eq!(at_p1(&mut t, s, "damage"), 2);
+            players_only(&t);
             assert!(t.in_graveyard(P0, "Forest"));
         }),
         ("Heartwood Giant", || {
@@ -929,6 +954,7 @@ fn vg1a_damage_abilities_2() {
             t.clear_answers();
             let f = t.battlefield(P0, "Forest");
             assert_eq!(at_p1(&mut t, s, "damage"), 2);
+            players_only(&t);
             assert!(!t.on_battlefield(f));
         }),
         ("Shauku's Minion", || {
@@ -993,6 +1019,10 @@ fn vg1a_damage_abilities_2() {
                 "each non-Elemental creature"
             );
             assert_eq!(t.counters(s, "loyalty"), 3);
+            assert!(
+                act(&mut t, P0, s, "+2:", &[]).is_err(),
+                "one loyalty ability of a permanent each turn"
+            );
         }),
         ("Molten-Tail Masticore", || {
             let mut t = TestGame::new(2);
@@ -1114,17 +1144,14 @@ fn vg1a_damage_abilities_2() {
             pay(&mut t, P0, "GB");
             act(&mut t, P0, s, "forestwalk", &[]).unwrap();
             t.resolve_all();
-            assert!(t.obj_now(s).has_keyword(keywords::KeywordKind::Landwalk));
+            assert_eq!(walks(&t, s), vec!["forestwalk"]);
             assert_eq!(t.life(P0), 19);
             act(&mut t, P0, s, "swampwalk", &[]).unwrap();
             t.resolve_all();
-            assert_eq!(
-                t.obj_now(s)
-                    .chars
-                    .keyword_count(keywords::KeywordKind::Landwalk),
-                2
-            );
+            assert_eq!(walks(&t, s), vec!["forestwalk", "swampwalk"]);
             assert_eq!(t.life(P0), 18);
+            next_turn(&mut t);
+            assert!(walks(&t, s).is_empty(), "until end of turn");
         }),
         ("Penregon Strongbull", || {
             let mut t = TestGame::new(2);

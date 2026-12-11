@@ -28,6 +28,17 @@ fn self_pump(t: &mut TestGame, src: ObjectId, text: &str, d: (i32, i32)) -> (i32
 /// Activates `src`'s ability containing `text` and checks it gives `src` the keywords
 /// `kws` until end of turn.
 fn self_gains(t: &mut TestGame, src: ObjectId, text: &str, kws: &[K]) {
+    self_gains_and(t, src, text, kws, |_, _| {});
+}
+
+/// `self_gains`, running `check` on `src` while it has the keywords.
+fn self_gains_and(
+    t: &mut TestGame,
+    src: ObjectId,
+    text: &str,
+    kws: &[K],
+    check: fn(&mut TestGame, ObjectId),
+) {
     for k in kws {
         assert!(!t.obj_now(src).has_keyword(*k), "{k:?} already");
     }
@@ -36,6 +47,7 @@ fn self_gains(t: &mut TestGame, src: ObjectId, text: &str, kws: &[K]) {
     for k in kws {
         assert!(t.obj_now(src).has_keyword(*k), "gains {k:?}");
     }
+    check(t, src);
     next_turn(t);
     for k in kws {
         assert!(!t.obj_now(src).has_keyword(*k), "{k:?} until end of turn");
@@ -300,6 +312,7 @@ fn vg1a_self_pumps() {
             assert!(t.in_graveyard(P0, "Ornithopter"));
         }),
         ("Necratog", || {
+            ruling!("Necratog", "is the card that was put there most recently");
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, "Necratog");
             t.graveyard(P0, "Doom Blade");
@@ -548,6 +561,12 @@ fn vg1a_self_keyword_grants() {
                 .unwrap();
             assert!(!ch.contains(&Entity::Object(c)));
             t.resolve_all();
+            protection(
+                &mut t,
+                c,
+                &["Grizzly Bears", "Savannah Lions"],
+                &["Raging Goblin"],
+            );
             next_turn(&mut t);
             assert!(!t.obj_now(c).has_keyword(K::Flying));
             assert!(!t.obj_now(c).has_keyword(K::Protection));
@@ -577,6 +596,10 @@ fn vg1a_self_keyword_grants() {
             assert!(t.obj_now(c).has_keyword(K::Flying));
         }),
         ("Merrow Wavebreakers", || {
+            ruling!(
+                "Merrow Wavebreakers",
+                "If the permanent is already untapped"
+            );
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, "Merrow Wavebreakers");
             pay(&mut t, P0, "1U");
@@ -656,13 +679,17 @@ fn vg1a_self_keyword_grants() {
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, "Deeptread Merrow");
             pay(&mut t, P0, "U");
-            self_gains(&mut t, c, "islandwalk", &[K::Landwalk]);
+            self_gains_and(&mut t, c, "islandwalk", &[K::Landwalk], |t, c| {
+                assert_eq!(walks(t, c), vec!["islandwalk"]);
+            });
         }),
         ("River Merfolk", || {
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, "River Merfolk");
             pay(&mut t, P0, "U");
-            self_gains(&mut t, c, "mountainwalk", &[K::Landwalk]);
+            self_gains_and(&mut t, c, "mountainwalk", &[K::Landwalk], |t, c| {
+                assert_eq!(walks(t, c), vec!["mountainwalk"]);
+            });
         }),
         ("Cabal Initiate", || {
             let mut t = TestGame::new(2);
@@ -702,6 +729,7 @@ fn vg1a_self_keyword_grants() {
                 .unwrap();
             assert!(!ch.contains(&Entity::Object(c)), "protection from red");
             t.resolve_all();
+            protection(&mut t, c, &["Raging Goblin"], &["Grizzly Bears"]);
             next_turn(&mut t);
             assert!(!t.obj_now(c).has_keyword(K::Protection));
         }),
@@ -710,8 +738,9 @@ fn vg1a_self_keyword_grants() {
             let c = t.battlefield(P0, "Resilient Wanderer");
             t.hand(P0, "Grizzly Bears");
             color(&mut t, P0, mtg_engine::mana::ManaType::R);
-            t.answer(P0, DecisionKind::Any, Answer::Index(3));
-            self_gains(&mut t, c, "protection", &[K::Protection]);
+            self_gains_and(&mut t, c, "protection", &[K::Protection], |t, c| {
+                protection(t, c, &["Raging Goblin"], &["Savannah Lions"]);
+            });
             assert!(t.in_graveyard(P0, "Grizzly Bears"));
         }),
         ("Radiant, Serra Archangel", || {
@@ -724,16 +753,24 @@ fn vg1a_self_keyword_grants() {
             );
             t.clear_answers();
             let o = t.battlefield(P0, "Ornithopter");
+            color(&mut t, P0, mtg_engine::mana::ManaType::G);
             act(&mut t, P0, c, "protection", &[]).unwrap();
             assert!(t.obj_now(o).tapped && !t.obj_now(c).tapped);
             t.resolve_all();
-            assert!(t.obj_now(c).has_keyword(K::Protection));
+            protection(&mut t, c, &["Grizzly Bears"], &["Raging Goblin"]);
+            next_turn(&mut t);
+            assert!(
+                !t.obj_now(c).has_keyword(K::Protection),
+                "until end of turn"
+            );
         }),
         ("Hell-Bent Raider", || {
             let mut t = TestGame::new(2);
             let c = t.battlefield(P0, "Hell-Bent Raider");
             t.hand(P0, "Grizzly Bears");
-            self_gains(&mut t, c, "protection", &[K::Protection]);
+            self_gains_and(&mut t, c, "protection", &[K::Protection], |t, c| {
+                protection(t, c, &["Savannah Lions"], &["Raging Goblin"]);
+            });
             assert_eq!(t.hand_size(P0), 0);
         }),
         ("Soltari Emissary", || {

@@ -56,15 +56,21 @@ fn p1_shocks(t: &mut TestGame, target: ObjectId) -> ObjectId {
     t.cast(P1, s).target(target).go()
 }
 
-/// A permanent with ward whose cost P1 can't pay: P1's Shock targeting it is countered.
-fn ward_counters_unpaid(card: &str) {
+/// A permanent with ward and a nonmana cost (CR 702.21a). With only `short`, P1 can't pay
+/// the cost: P1's Shock targeting it is countered though P1 would pay. With `enough` too,
+/// P1 pays (`paid` checks what was paid) and the Shock resolves. P0's own Shock isn't
+/// affected by ward.
+fn ward_cost(card: &str, short: fn(&mut TestGame), enough: fn(&mut TestGame), paid: fn(&TestGame)) {
     let mut t = TestGame::new(2);
     let w = t.battlefield(P0, card);
+    short(&mut t);
+    t.answer_yes(P1, true);
     let shock = p1_shocks(&mut t, w);
     t.resolve_all();
     assert_eq!(t.obj_now(w).damage, 0, "{card}: the Shock was countered");
     assert_eq!(t.zone(shock), Zone::Graveyard(P1));
     assert!(t.on_battlefield(w));
+    t.clear_answers();
     // P0's own Shock isn't affected by ward.
     t.lands(P0, "Mountain", 1);
     let s = t.hand(P0, "Shock");
@@ -75,11 +81,24 @@ fn ward_counters_unpaid(card: &str) {
         2,
         "{card}: ward only counters opponents' spells"
     );
+    let mut t = TestGame::new(2);
+    let w = t.battlefield(P0, card);
+    short(&mut t);
+    enough(&mut t);
+    t.answer_yes(P1, true);
+    let shock = p1_shocks(&mut t, w);
+    t.resolve_all();
+    assert_eq!(t.zone(shock), Zone::Graveyard(P1));
+    assert_eq!(t.obj_now(w).damage, 2, "{card}: the ward cost was paid");
+    paid(&t);
 }
 
 #[test]
 fn vg1a_keyword_costs_and_qualities() {
-    cr!("702.41a", "601.2f", "702.33a", "702.27a", "702.16a", "702.16b", "702.21a");
+    cr!(
+        "702.41a", "601.2f", "702.33a", "702.27a", "702.16a", "702.16b", "702.21a", "702.29a",
+        "702.37a", "702.37e"
+    );
     let rows: &[Row] = &[
         // Affinity (CR 702.41a): {1} less for each permanent of the kind you control.
         ("Dross Golem", || {
@@ -140,20 +159,26 @@ fn vg1a_keyword_costs_and_qualities() {
             assert_eq!(t.zone(c), Zone::Stack);
         }),
         ("Banish to Another Universe", || {
-            // Historic: artifacts, legendaries and Sagas.
+            // Historic: an artifact, a legendary and a Saga make {4}{W} cost {1}{W} (the
+            // opponent's historic permanents and the Bears don't count).
             let mut t = TestGame::new(2);
             pay(&mut t, P0, "W");
             t.battlefield(P0, "Ornithopter");
             t.battlefield(P0, "Isamaru, Hound of Konda");
-            t.battlefield(P0, "Grizzly Bears");
-            t.battlefield(P1, "Sol Ring");
-            let c = t.hand(P0, "Banish to Another Universe");
-            assert!(t.cast(P0, c).try_go().is_err(), "two historic permanents");
-            t.clear_answers();
-            t.battlefield(P0, "Sol Ring");
             t.battlefield(P0, "The Eldest Reborn");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Memnite");
+            t.battlefield(P1, "Ragnar");
+            let c = t.hand(P0, "Banish to Another Universe");
+            assert!(
+                t.cast(P0, c).try_go().is_err(),
+                "{{1}}{{W}}: one Plains isn't enough"
+            );
+            t.clear_answers();
+            t.battlefield(P0, "Wastes");
             t.cast(P0, c).go();
             assert_eq!(t.zone(c), Zone::Stack);
+            assert_eq!(untapped_lands(&t, P0), 0, "it cost {{1}}{{W}}");
         }),
         // Kicker with a nonmana cost (CR 702.33a).
         ("Vicious Offering", || {
@@ -317,6 +342,7 @@ fn vg1a_keyword_costs_and_qualities() {
             );
             t.resolve_all();
             assert_eq!(t.life(P1), 19);
+            protection(&mut t, g, &["Prodigal Sorcerer"], &["Grizzly Bears"]);
         }),
         ("Emrakul, the World Anew", || {
             let mut t = TestGame::new(2);
@@ -328,15 +354,84 @@ fn vg1a_keyword_costs_and_qualities() {
             t.resolve_all();
             assert_eq!(t.obj_now(e).damage, 1, "a permanent not cast this turn can");
         }),
-        // Ward with a nonmana cost P1 can't pay (CR 702.21a).
-        ("Axebane Ferox", || ward_counters_unpaid("Axebane Ferox")),
+        // Ward with a nonmana cost (CR 702.21a).
+        ("Axebane Ferox", || {
+            ruling!(
+                "Axebane Ferox",
+                "If you can't exile enough cards to meet or exceed the required mana value"
+            );
+            // Collect evidence 4: the Bears (mana value 2) aren't enough; the Giant (4) is.
+            ward_cost(
+                "Axebane Ferox",
+                |t| {
+                    t.graveyard(P1, "Grizzly Bears");
+                },
+                |t| {
+                    let g = t.graveyard(P1, "Hill Giant");
+                    t.answer_choose(P1, &[Entity::Object(g)]);
+                },
+                |t| {
+                    assert!(t.in_exile("Hill Giant") && t.in_graveyard(P1, "Grizzly Bears"));
+                },
+            )
+        }),
         ("Ygra, Eater of All", || {
-            ward_counters_unpaid("Ygra, Eater of All")
+            ruling!(
+                "Ygra, Eater of All",
+                "are still Food artifacts as they leave the battlefield"
+            );
+            // P1's creatures are Food artifacts while P0 controls Ygra.
+            ward_cost(
+                "Ygra, Eater of All",
+                |_| {},
+                |t| {
+                    t.battlefield(P1, "Grizzly Bears");
+                },
+                |t| {
+                    assert!(t.in_graveyard(P1, "Grizzly Bears"), "sacrificed a Food");
+                    let y = t.named_on_battlefield("Ygra, Eater of All")[0];
+                    assert_eq!(t.counters(y, "+1/+1"), 2, "a Food went to a graveyard");
+                },
+            )
         }),
         ("The Unagi of Kyoshi Island", || {
-            ward_counters_unpaid("The Unagi of Kyoshi Island")
+            ruling!(
+                "The Unagi of Kyoshi Island",
+                "even one you haven't controlled continuously since the beginning"
+            );
+            // Waterbend {4}: three Wastes and an Ornithopter tapped for the fourth {1}.
+            ward_cost(
+                "The Unagi of Kyoshi Island",
+                |t| {
+                    t.battlefield_sick(P1, "Ornithopter");
+                },
+                |t| {
+                    t.lands(P1, "Wastes", 3);
+                },
+                |t| {
+                    let p1: Vec<_> =
+                        t.g.battlefield
+                            .iter()
+                            .filter(|id| t.obj_now(**id).controller == P1)
+                            .collect();
+                    assert_eq!(p1.len(), 5);
+                    assert!(p1.iter().all(|id| t.obj_now(**id).tapped), "all tapped");
+                },
+            )
         }),
-        ("Vein Ripper", || ward_counters_unpaid("Vein Ripper")),
+        ("Vein Ripper", || {
+            ward_cost(
+                "Vein Ripper",
+                |_| {},
+                |t| {
+                    t.battlefield(P1, "Grizzly Bears");
+                },
+                |t| {
+                    assert!(t.in_graveyard(P1, "Grizzly Bears"), "sacrificed a creature");
+                    assert_eq!((t.life(P0), t.life(P1)), (22, 18), "its death trigger");
+                },
+            )
+        }),
         // Cycling with a nonmana cost (CR 702.29a).
         ("Edge of Autumn", || {
             let mut t = TestGame::new(2);

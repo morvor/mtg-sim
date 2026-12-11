@@ -60,7 +60,7 @@ fn spend_only(t: &mut TestGame, bad: &str, ok: &str, ok_targets: &[Entity]) {
 
 #[test]
 fn vg1a_mana_abilities() {
-    cr!("605.1a", "605.3a", "106.1a", "106.1b", "106.4", "118.3", "602.5b", "106.6");
+    cr!("605.1a", "605.3a", "106.1a", "106.1b", "106.4", "106.7", "118.3", "602.1b", "106.6");
     let rows: &[Row] = &[
         ("Grand Coliseum", || {
             any_color_land_that_damages("Grand Coliseum", 1)
@@ -170,9 +170,16 @@ fn vg1a_mana_abilities() {
             t.lands(P0, "Swamp", 2);
             t.battlefield(P0, "Watery Grave");
             t.battlefield(P1, "Swamp");
-            let _ = w;
             tap_for(&mut t, s, "basic swamp");
             assert_eq!(pool_str(&t, P0), "BB", "two basic Swamps you control");
+            let tapped =
+                t.g.battlefield
+                    .iter()
+                    .filter(|id| {
+                        **id != s && t.obj_now(**id).controller == P0 && t.obj_now(**id).tapped
+                    })
+                    .count();
+            assert_eq!(tapped, w.len(), "three lands tapped for {{3}}");
         }),
         ("Lazotep Quarry", || {
             let mut t = TestGame::new(2);
@@ -415,6 +422,20 @@ fn vg1a_mana_abilities() {
             t.battlefield(P1, "Mountain");
             adds(&mut t, h, "any type", "U");
             assert_eq!(t.life(P0), 19);
+            assert!(
+                options_asked(&t, P0).is_empty(),
+                "only {{U}}: the opponent's Mountain doesn't count"
+            );
+            let mut t = TestGame::new(2);
+            let h = t.battlefield(P0, "Horizon of Progress");
+            t.battlefield(P0, "Island");
+            t.battlefield(P0, "Mountain");
+            option(&mut t, P0, 1);
+            adds(&mut t, h, "any type", "R");
+            assert_eq!(
+                options_asked(&t, P0),
+                vec![vec!["U".to_string(), "R".to_string()]]
+            );
         }),
         ("Raucous Audience", || {
             let mut t = TestGame::new(2);
@@ -484,13 +505,25 @@ fn vg1a_mana_abilities() {
         ("Shang-Chi, Master of Kung Fu", || {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Shang-Chi, Master of Kung Fu");
-            color(&mut t, P0, G);
-            adds(&mut t, s, "two mana", "GG");
+            let w = t.battlefield(P0, "Parapet Watchers");
+            let stone = t.battlefield(P0, "Mind Stone");
+            color(&mut t, P0, U);
+            adds(&mut t, s, "two mana", "UU");
             assert!(
-                !try_cast(&mut t, P0, "Grizzly Bears", &[]),
+                !try_cast(&mut t, P0, "Merfolk of the Pearl Trident", &[]),
                 "not to cast spells"
             );
+            assert!(
+                act(&mut t, P0, stone, "draw", &[]).is_err(),
+                "not on an artifact's ability"
+            );
+            t.clear_answers();
             assert_eq!(pool_total(&t, P0), 2);
+            act(&mut t, P0, w, "+0/+1", &[]).unwrap();
+            act(&mut t, P0, w, "+0/+1", &[]).unwrap();
+            t.resolve_all();
+            assert_eq!(t.pt(w), (2, 4), "spent on a creature's abilities");
+            assert_eq!(pool_total(&t, P0), 0);
         }),
         ("Urza's Workshop", || {
             let mut t = TestGame::new(2);
@@ -525,6 +558,12 @@ fn vg1a_mana_abilities() {
                 "not on spells from your hand"
             );
             assert_eq!(pool_total(&t, P0), 3);
+            // (Mind Stone's own mana can't pay this: its {T} is part of the cost.)
+            let stone = t.battlefield(P0, "Mind Stone");
+            act(&mut t, P0, stone, "draw", &[]).unwrap();
+            t.resolve_all();
+            assert_eq!(pool_total(&t, P0), 2, "spent on an ability");
+            assert_eq!(t.hand_size(P0), 2, "drew (the Gnomes are still in hand)");
         }),
         ("Moonsnare Prototype", || {
             let mut t = TestGame::new(2);
@@ -612,10 +651,9 @@ fn vg1a_mana_abilities() {
             add_counters(&mut t, s, "soul", 3);
             color(&mut t, P0, R);
             adds(&mut t, s, "soul counters", "RRR");
-            assert!(
-                !try_cast(&mut t, P0, "Gray Ogre", &[]),
-                "not a creature spell"
-            );
+            spend_only(&mut t, "Gray Ogre", "Lightning Bolt", &[Entity::Player(P1)]);
+            t.resolve_all();
+            assert_eq!(t.life(P1), 17);
         }),
         ("Skyshroud Elf", || {
             let mut t = TestGame::new(2);
@@ -708,8 +746,11 @@ fn vg1a_mana_abilities() {
             color(&mut t, P0, U);
             color(&mut t, P0, U);
             adds(&mut t, h, "lesson", "UU");
-            assert!(!try_cast(&mut t, P0, "Think Twice", &[]), "not a Lesson");
-            assert_eq!(pool_total(&t, P0), 2);
+            t.library_top(P0, "Forest");
+            spend_only(&mut t, "Think Twice", "Environmental Sciences", &[]);
+            assert_eq!(pool_total(&t, P0), 0);
+            t.resolve_all();
+            assert_eq!(t.life(P0), 22, "the Lesson resolved");
         }),
         ("The Grey Havens", || {
             let mut t = TestGame::new(2);
@@ -718,6 +759,17 @@ fn vg1a_mana_abilities() {
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P1, "Ragnar");
             adds(&mut t, h, "legendary creature cards", "W");
+            assert!(
+                options_asked(&t, P0).is_empty(),
+                "only white: not the Bears, not the opponent's Ragnar"
+            );
+            let mut t = TestGame::new(2);
+            let h = t.battlefield(P0, "The Grey Havens");
+            t.graveyard(P0, "Isamaru, Hound of Konda");
+            t.graveyard(P0, "Ragnar");
+            option(&mut t, P0, 2);
+            adds(&mut t, h, "legendary creature cards", "G");
+            assert_eq!(options_asked(&t, P0)[0], vec!["W", "U", "G"]);
         }),
         ("Verdant Eidolon", || {
             let mut t = TestGame::new(2);
@@ -845,6 +897,12 @@ fn vg1a_mana_abilities() {
             adds(&mut t, h, "from your hand", "C");
             assert!(!try_cast(&mut t, P0, "Wayfarer's Bauble", &[]));
             assert_eq!(pool_total(&t, P0), 1, "not spent on a spell from your hand");
+            // (Mind Stone's own mana can't pay this: its {T} is part of the cost.)
+            let stone = t.battlefield(P0, "Mind Stone");
+            act(&mut t, P0, stone, "draw", &[]).unwrap();
+            t.resolve_all();
+            assert_eq!(pool_total(&t, P0), 0, "spent on an ability");
+            assert_eq!(t.hand_size(P0), 2);
         }),
         ("Priest of Yawgmoth", || {
             let mut t = TestGame::new(2);
@@ -980,8 +1038,8 @@ fn vg1a_mana_abilities() {
             let l = t.battlefield(P0, "Turtle Lair");
             color(&mut t, P0, U);
             adds(&mut t, l, "ninja or turtle", "U");
-            assert!(!try_cast(&mut t, P0, "Merfolk of the Pearl Trident", &[]));
-            assert_eq!(pool_total(&t, P0), 1);
+            spend_only(&mut t, "Merfolk of the Pearl Trident", "Aegis Turtle", &[]);
+            assert_eq!(pool_total(&t, P0), 0);
         }),
         ("Runaway Steam-Kin", || {
             let mut t = TestGame::new(2);
@@ -1090,10 +1148,18 @@ fn vg1a_mana_abilities() {
             color(&mut t, P0, G);
             adds(&mut t, m, "kicked", "GG");
             assert_eq!(t.counters(m, "charge"), 0);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let v = t.hand(P0, "Vines of Vastwood");
             assert!(
-                !try_cast(&mut t, P0, "Grizzly Bears", &[]),
-                "not a kicked spell"
+                t.cast(P0, v).kicked(false).target(b).try_go().is_err(),
+                "not on an unkicked spell"
             );
+            t.clear_answers();
+            assert_eq!(pool_total(&t, P0), 2);
+            t.cast(P0, v).kicked(true).target(b).go();
+            assert_eq!(pool_total(&t, P0), 0);
+            t.resolve_all();
+            assert_eq!(t.pt(b), (6, 6), "kicked: +4/+4");
         }),
         ("Ugin's Labyrinth", || {
             let mut t = TestGame::new(2);

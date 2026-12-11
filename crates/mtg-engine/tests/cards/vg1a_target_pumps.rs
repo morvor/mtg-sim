@@ -39,6 +39,21 @@ pub fn target_effect(
     d: (i32, i32),
     kws: &[K],
 ) {
+    target_effect_and(t, p, src, text, target, d, kws, |_, _| {});
+}
+
+/// `target_effect`, running `check` on `target` while the effect lasts.
+#[allow(clippy::too_many_arguments)]
+pub fn target_effect_and(
+    t: &mut TestGame,
+    p: PlayerId,
+    src: ObjectId,
+    text: &str,
+    target: ObjectId,
+    d: (i32, i32),
+    kws: &[K],
+    check: fn(&mut TestGame, ObjectId),
+) {
     // A land on the battlefield that must not be offered.
     t.battlefield(P1, "Wastes");
     act(t, p, src, text, &[Entity::Object(target)]).expect("activating");
@@ -49,6 +64,7 @@ pub fn target_effect(
     for k in kws {
         assert!(t.obj_now(target).has_keyword(*k), "gains {k:?}");
     }
+    check(t, target);
     next_turn(t);
     assert_eq!(t.pt(target), before, "until end of turn");
     for k in kws {
@@ -62,9 +78,21 @@ pub fn target_effect(
 /// `target_effect` for P0 on a Grizzly Bears of P0's, with an opponent's Hill Giant also
 /// on the battlefield (offered too).
 fn on_bears(t: &mut TestGame, src: ObjectId, text: &str, d: (i32, i32), kws: &[K]) -> ObjectId {
+    on_bears_and(t, src, text, d, kws, |_, _| {})
+}
+
+/// `on_bears`, running `check` on the Bears while the effect lasts.
+fn on_bears_and(
+    t: &mut TestGame,
+    src: ObjectId,
+    text: &str,
+    d: (i32, i32),
+    kws: &[K],
+    check: fn(&mut TestGame, ObjectId),
+) -> ObjectId {
     let b = t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P1, "Hill Giant");
-    target_effect(t, P0, src, text, b, d, kws);
+    target_effect_and(t, P0, src, text, b, d, kws, check);
     b
 }
 
@@ -97,7 +125,7 @@ fn while_tapped(card: &str, cost: &str, d: (i32, i32)) {
 
 #[test]
 fn vg1a_target_creature_keyword_grants() {
-    cr!("602.2", "115.1", "611.2a", "514.2");
+    cr!("602.2", "115.1", "611.2a", "514.2", "602.1b", "602.5d", "702.14a", "702.16a");
     let rows: &[Row] = &[
         ("Helm of Chatzuk", || {
             let mut t = TestGame::new(2);
@@ -230,18 +258,31 @@ fn vg1a_target_creature_keyword_grants() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Unseen Walker");
             pay(&mut t, P0, "1GG");
-            on_bears(&mut t, s, "forestwalk", (0, 0), &[K::Landwalk]);
+            on_bears_and(&mut t, s, "forestwalk", (0, 0), &[K::Landwalk], |t, b| {
+                assert_eq!(walks(t, b), vec!["forestwalk"]);
+            });
         }),
         ("Scarwood Hag", || {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Scarwood Hag");
             pay(&mut t, P0, "GGGG");
-            on_bears(&mut t, s, "gains forestwalk", (0, 0), &[K::Landwalk]);
+            on_bears_and(
+                &mut t,
+                s,
+                "gains forestwalk",
+                (0, 0),
+                &[K::Landwalk],
+                |t, b| {
+                    assert_eq!(walks(t, b), vec!["forestwalk"]);
+                },
+            );
         }),
         ("Weatherseed Elf", || {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Weatherseed Elf");
-            on_bears(&mut t, s, "forestwalk", (0, 0), &[K::Landwalk]);
+            on_bears_and(&mut t, s, "forestwalk", (0, 0), &[K::Landwalk], |t, b| {
+                assert_eq!(walks(t, b), vec!["forestwalk"]);
+            });
         }),
         ("Amonkhet Raceway", || {
             let mut t = TestGame::new(2);
@@ -302,7 +343,7 @@ fn vg1a_target_creature_keyword_grants() {
             act(&mut t, P0, s, "islandwalk", &[Entity::Object(b)]).unwrap();
             creatures_offered(&t, P0, b);
             t.resolve_all();
-            assert!(t.obj_now(b).has_keyword(K::Landwalk));
+            assert_eq!(walks(&t, b), vec!["islandwalk"]);
             // When that creature dies this turn, destroy the Sandals.
             t.lands(P1, "Mountain", 1);
             let bolt = t.hand(P1, "Lightning Bolt");
@@ -320,7 +361,9 @@ fn vg1a_target_creature_keyword_grants() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Tower of the Magistrate");
             pay(&mut t, P0, "1");
-            on_bears(&mut t, s, "protection", (0, 0), &[K::Protection]);
+            on_bears_and(&mut t, s, "protection", (0, 0), &[K::Protection], |t, b| {
+                protection(t, b, &["Ornithopter"], &["Raging Goblin"]);
+            });
         }),
         ("Crimson Acolyte", || {
             let mut t = TestGame::new(2);
@@ -335,6 +378,7 @@ fn vg1a_target_creature_keyword_grants() {
             let c = target_choices(&t, P1).pop().unwrap();
             assert!(!c.contains(&Entity::Object(b)), "protection from red");
             t.resolve_all();
+            protection(&mut t, b, &["Raging Goblin"], &["Grizzly Bears"]);
             next_turn(&mut t);
             assert!(!t.obj_now(b).has_keyword(K::Protection));
         }),
@@ -344,13 +388,14 @@ fn vg1a_target_creature_keyword_grants() {
             t.g.tap(s);
             pay(&mut t, P0, "2WW");
             let g = t.battlefield(P1, "Hill Giant");
+            // The creature's controller (P1) chooses the color: red.
+            option(&mut t, P1, 3);
             act(&mut t, P0, s, "protection", &[Entity::Object(g)]).unwrap();
             assert!(!t.obj_now(s).tapped, "{{Q}}");
             t.resolve_all();
-            assert!(
-                t.obj_now(g).has_keyword(K::Protection),
-                "its controller chose a color"
-            );
+            assert!(options_asked(&t, P0).is_empty(), "P0 didn't choose");
+            assert_eq!(options_asked(&t, P1).len(), 1, "its controller chose");
+            protection(&mut t, g, &["Raging Goblin"], &["Savannah Lions"]);
             next_turn(&mut t);
             assert!(!t.obj_now(g).has_keyword(K::Protection));
         }),
@@ -358,7 +403,10 @@ fn vg1a_target_creature_keyword_grants() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Stormscape Master");
             pay(&mut t, P0, "WW");
-            on_bears(&mut t, s, "protection", (0, 0), &[K::Protection]);
+            color(&mut t, P0, mtg_engine::mana::ManaType::B);
+            on_bears_and(&mut t, s, "protection", (0, 0), &[K::Protection], |t, b| {
+                protection(t, b, &["Drudge Skeletons"], &["Raging Goblin"]);
+            });
         }),
         ("Spirit en-Dal", || {
             let mut t = TestGame::new(2);
@@ -383,7 +431,9 @@ fn vg1a_target_creature_keyword_grants() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Restless Bones");
             pay(&mut t, P0, "3B");
-            on_bears(&mut t, s, "swampwalk", (0, 0), &[K::Landwalk]);
+            on_bears_and(&mut t, s, "swampwalk", (0, 0), &[K::Landwalk], |t, b| {
+                assert_eq!(walks(t, b), vec!["swampwalk"]);
+            });
         }),
         ("Greenbelt Guardian", || {
             let mut t = TestGame::new(2);
@@ -480,6 +530,10 @@ fn vg1a_target_creature_pumps() {
             on_bears(&mut t, s, "trample", (1, 1), &[K::Trample]);
         }),
         ("Power Armor", || {
+            ruling!(
+                "Power Armor",
+                "count the number of basic land types among lands you control, not how many lands"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Power Armor");
             pay(&mut t, P0, "3");
@@ -545,7 +599,7 @@ fn yard(t: &mut TestGame, p: PlayerId, n: usize) {
 
 #[test]
 fn vg1a_target_creature_pumps_2() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "602.5b", "107.3a", "606.3");
+    cr!("602.2", "115.1", "611.2a", "514.2", "602.1b", "107.3a", "606.3", "606.4", "606.6");
     let rows: &[Row] = &[
         ("Vivien, Nature's Avenger", || {
             let mut t = TestGame::new(2);
@@ -702,7 +756,14 @@ fn vg1a_target_creature_pumps_2() {
         ("Elspeth, Knight-Errant", || {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Elspeth, Knight-Errant");
-            on_bears(&mut t, s, "+3/+3", (3, 3), &[K::Flying]);
+            on_bears_and(&mut t, s, "+3/+3", (3, 3), &[K::Flying], |t, _| {
+                let s = t.named_on_battlefield("Elspeth, Knight-Errant")[0];
+                assert!(
+                    act(t, P0, s, "soldier", &[]).is_err(),
+                    "one loyalty ability of a permanent each turn"
+                );
+                t.clear_answers();
+            });
             assert_eq!(t.counters(s, "loyalty"), 5);
         }),
         ("Llanowar Augur", || {

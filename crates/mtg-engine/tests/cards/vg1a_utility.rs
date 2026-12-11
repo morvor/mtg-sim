@@ -84,7 +84,7 @@ fn saprolings(t: &mut TestGame) {
 
 #[test]
 fn vg1a_draw_abilities() {
-    cr!("602.2", "118.3", "121.1", "602.5b");
+    cr!("602.2", "118.3", "121.1", "602.1b", "602.5d");
     let rows: &[Row] = &[
         ("Masked Meower", || {
             let mut t = TestGame::new(2);
@@ -223,6 +223,13 @@ fn vg1a_draw_abilities() {
             let s = t.battlefield(P0, "Moonlit Lamenter");
             add_counters(&mut t, s, "-1/-1", 1);
             pay(&mut t, P0, "1W");
+            t.set_step(P0, Step::BeginningOfCombat);
+            assert!(
+                act(&mut t, P0, s, "draw", &[]).is_err(),
+                "only as a sorcery"
+            );
+            t.clear_answers();
+            t.set_step(P0, Step::PrecombatMain);
             assert_eq!(draws(&mut t, s, "draw", &[]), 1);
             assert_eq!(t.pt(s), (2, 5), "the -1/-1 counter was removed");
         }),
@@ -378,7 +385,7 @@ fn vg1a_draw_abilities() {
 
 #[test]
 fn vg1a_life_gain_abilities() {
-    cr!("602.2", "118.3", "119.3", "602.5b");
+    cr!("602.2", "118.3", "119.3", "602.1b");
     let rows: &[Row] = &[
         ("Ajani Resolute", || {
             let mut t = TestGame::new(2);
@@ -419,12 +426,12 @@ fn vg1a_life_gain_abilities() {
             let s = t.battlefield(P0, "Sapseep Forest");
             pay(&mut t, P0, "G");
             t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P0, "Grizzly Bears");
             assert!(
                 act(&mut t, P0, s, "gain", &[]).is_err(),
-                "no green permanent"
+                "one green permanent (the opponent's doesn't count)"
             );
             t.clear_answers();
-            t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Elvish Mystic");
             assert_eq!(gains(&mut t, s, "gain"), 1);
         }),
@@ -609,7 +616,7 @@ fn vg1a_tap_and_untap_abilities() {
             pay(&mut t, P0, "1");
             let mine = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
-            taps(&mut t, s, "tap target", w, &[]);
+            taps(&mut t, s, "tap target", w, &[mine, s]);
             assert!(t.obj_now(mine).tapped && t.obj_now(s).tapped);
         }),
         ("Vectis Dominator", || {

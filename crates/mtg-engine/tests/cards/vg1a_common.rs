@@ -161,3 +161,28 @@ pub fn add_counters(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
     t.g.add_counters(Entity::Object(id), kind, n, None);
     t.g.recompute();
 }
+
+/// The landwalk abilities `id` has, by their text ("islandwalk"; CR 702.14a).
+pub fn walks(t: &TestGame, id: ObjectId) -> Vec<String> {
+    t.obj_now(id)
+        .chars
+        .keywords_of(mtg_engine::keywords::KeywordKind::Landwalk)
+        .filter_map(|k| k.text.as_ref().map(|s| s.to_string()))
+        .collect()
+}
+
+/// Checks that `id` has protection from each source in `from` and from none in `not_from`
+/// (CR 702.16a): each a card put onto P1's battlefield to be checked against.
+pub fn protection(t: &mut TestGame, id: ObjectId, from: &[&str], not_from: &[&str]) {
+    for (names, want) in [(from, true), (not_from, false)] {
+        for name in names {
+            let src = t.battlefield(P1, name);
+            t.g.recompute();
+            assert_eq!(
+                t.g.protected_from(id, src),
+                want,
+                "protection from {name}: {want}"
+            );
+        }
+    }
+}
