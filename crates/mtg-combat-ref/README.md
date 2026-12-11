@@ -382,7 +382,11 @@ results, the life, poison, marked damage, loyalty, defense and -1/-1 counters; a
 small cases the answers the engine accepts against `legal_assignments`. A state with a
 construct this crate can't express is skipped, counted by the first construct that stops
 it. Disagreements explained by a registered reading of the engine (`known.rs`) are counted
-apart.
+apart, and only once the reading accounts for the whole difference: the zero-tax reading
+is re-checked by running this crate on the state with the reading applied (the creatures
+it excuses unable to attack or block), the banding trample reading only when the damage
+beyond the blockers follows lethal damage to each of them. Where nothing could change the
+damage, the engine must also deal exactly what it assigned.
 
 ```sh
 cargo run --release -p mtg-tools -- combat-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)
