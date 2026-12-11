@@ -87,7 +87,15 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                     t.push_str(&format!(":{}>{}", z("from"), z("to")));
                 }
                 if let Some(p) = ev.payload() {
-                    if first_filter(p).is_some_and(filter_is_self) {
+                    // "dealt to ~" or "dealt by ~": any of the event's own filters.
+                    let direct: Vec<&Node> = match p {
+                        Node::Struct { fields, .. } => fields.iter().map(|(_, v)| v).collect(),
+                        Node::Seq(v) => v.iter().collect(),
+                        other => vec![other],
+                    };
+                    if direct.iter().any(|n| filter_is_self(n))
+                        || first_filter(p).is_some_and(filter_is_self)
+                    {
                         t.push_str(":self");
                     }
                 }

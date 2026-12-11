@@ -76,6 +76,7 @@ pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
             }
         }
         "PayLife" => "life".into(),
+        "SubCounter" if what == "LOYALTY" && n == "0" => "loyalty:+0".into(),
         "SubCounter" if what == "LOYALTY" => format!("loyalty:-{n}"),
         "AddCounter" if what == "LOYALTY" => format!("loyalty:+{n}"),
         "SubCounter" => "counters-".into(),
@@ -163,6 +164,8 @@ pub fn forge_target_kinds(valid: &str, zone: Option<&str>, ttype: Option<&str>) 
 pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
     let t = |s: &str| vec![s.to_string()];
     match api {
+        "Tap" if p.is_true("ETB") => t("r:entertapped"),
+        "PutCounter" if p.is_true("ETB") => t("r:enterwithcounters"),
         "DealDamage" | "DamageAll" | "EachDamage"
             if p.is_true("ReplaceDying") || p.has("ReplaceDyingDefined") =>
         {
@@ -236,8 +239,6 @@ pub fn forge_effect(api: &str, p: &super::forge::P) -> Vec<String> {
         "Clone" => t("becomecopy"),
         "Counter" => t("counter"),
         "CopySpellAbility" => t("copyspell"),
-        "Tap" if p.is_true("ETB") => t("r:entertapped"),
-        "PutCounter" if p.is_true("ETB") => t("r:enterwithcounters"),
         "Tap" | "TapAll" => t("tap"),
         "Untap" | "UntapAll" => t("untap"),
         "TapOrUntap" | "TapOrUntapAll" => t("taporuntap"),
@@ -810,6 +811,23 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
         "TapUntapped" | "TapTotalPower" => "tapcreatures".into(),
         "UntapTapped" => "untapcreatures".into(),
         "PayEnergy" => "energy".into(),
+        // "Pay {E}{E}" and other player counters.
+        "PayPlayerCounters" => {
+            let mut energy = false;
+            node.walk(&mut |x| {
+                if let Some((_, v)) = x.variant() {
+                    if v.contains("Energy") {
+                        energy = true;
+                    }
+                }
+                true
+            });
+            if energy {
+                "energy".into()
+            } else {
+                "playercounters".into()
+            }
+        }
         "Mill" => "mill".into(),
         "RevealFromHand" | "RevealSelf" => "reveal".into(),
         "ExertSelf" => "exert".into(),
@@ -921,7 +939,8 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:Custom:exploit:this exploits a creature" | "forge:Exploited" => "exploits".into(),
         "ours:PlayerAction:scry" | "forge:Scry" => "scry".into(),
         "ours:PlayerAction:surveil" | "forge:Surveil" => "surveil".into(),
-        "ours:PlayerAction:monstrous" | "forge:BecomeMonstrous" => s("monstrous"),
+        // "When ~ becomes monstrous": only its own monstrosity can (CR 701.37).
+        "ours:PlayerAction:monstrous" | "forge:BecomeMonstrous" => "monstrous".into(),
         "ours:PlayerAction:ring tempts" | "forge:RingTemptsYou" => "ringtempts".into(),
         "ours:PlayerAction:fully unlock" | "forge:FullyUnlock" => "fullyunlock".into(),
         "ours:CountersPutBy" | "forge:CounterPlayerAddedAll" => s("counters"),
@@ -1014,7 +1033,6 @@ pub struct Rule {
 /// What rules may need to know about the card.
 pub struct CardInfo {
     pub type_line: String,
-    pub oracle: String,
 }
 
 fn cost_effect(part: &str) -> Option<&'static str> {

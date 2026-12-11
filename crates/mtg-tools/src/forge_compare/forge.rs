@@ -154,25 +154,6 @@ impl P {
     }
 }
 
-/// Forge's mana cost notation ("1 G", "X R", "W/U W/P 2/W") as our sorted symbols
-/// ("{1}", "{G}", ...), so the two engines' costs compare as multisets.
-pub fn mana_symbols(cost: &str) -> Vec<String> {
-    let cost = cost.trim();
-    if cost.is_empty() || cost.eq_ignore_ascii_case("no cost") || cost == "0" {
-        return vec![];
-    }
-    let mut out: Vec<String> = cost
-        .split_whitespace()
-        .map(|t| {
-            // Forge writes the halves of a hybrid symbol in WUBRG-independent order; ours
-            // too, but sort them so {W/U} and {U/W} meet.
-            format!("{{{}}}", t.to_uppercase())
-        })
-        .collect();
-    out.sort();
-    out
-}
-
 /// One parsed ability line with its card face (for SVars).
 struct Ctx<'a> {
     face: &'a ForgeFace,
@@ -707,7 +688,19 @@ pub fn cost(c: &str, out: &mut BTreeSet<String>) {
             && !t.is_empty()
         {
             if t != "0" {
-                mana.push(format!("{{{t}}}"));
+                // Forge writes hybrid and Phyrexian symbols without the slash ("UR",
+                // "UP", "2W"); ours have it.
+                let sym = if t.len() == 2
+                    && !t.contains('/')
+                    && t.chars().any(|c| c.is_ascii_alphabetic())
+                    && t != "XX"
+                {
+                    let (a, b) = t.split_at(1);
+                    format!("{a}/{b}")
+                } else {
+                    t.clone()
+                };
+                mana.push(format!("{{{sym}}}"));
             }
         } else {
             out.insert(format!("forge:cost:{t}"));
@@ -737,7 +730,7 @@ fn trigger_event(p: &P) -> String {
     }
     // The trigger's subject: whose event it is.
     let key = match mode {
-        "DamageDone" | "DamageDoneOnce" | "DamageAll" => "ValidSource",
+        "DamageDone" | "DamageDoneOnce" | "DamageAll" | "DamageDealtOnce" => "ValidSource",
         "BecomesTarget" | "BecomesTargetOnce" => "ValidTarget",
         "AttackerBlockedByCreature" => "ValidCard",
         "Blocks" => "ValidCard",

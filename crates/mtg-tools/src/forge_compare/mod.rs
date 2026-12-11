@@ -92,6 +92,7 @@ struct Pair {
     info: mapping::CardInfo,
     ours: Face,
     forge: Face,
+    forge_mode: Option<String>,
 }
 
 pub fn run(args: &[String]) {
@@ -163,7 +164,6 @@ pub fn run(args: &[String]) {
             any = true;
             let info = mapping::CardInfo {
                 type_line: ff.types.clone(),
-                oracle: ff.oracle.clone(),
             };
             pairs.push(Pair {
                 card: def.name.to_string(),
@@ -171,6 +171,7 @@ pub fn run(args: &[String]) {
                 info,
                 ours: of,
                 forge: forge::summarize_face(ff),
+                forge_mode: fc.mode.clone(),
             });
         }
         if !any {
@@ -182,6 +183,9 @@ pub fn run(args: &[String]) {
     if o.dump {
         for p in &pairs {
             println!("== {} ({}) ==", p.card, p.tier);
+            if let Some(m) = &p.forge_mode {
+                println!(" forge layout: {m}");
+            }
             println!(" ours:\n{}", summary::dump(&p.ours));
             println!(" forge:\n{}", summary::dump(&p.forge));
             let (mut oc, mut fc) = (p.ours.clone(), p.forge.clone());
@@ -400,5 +404,68 @@ fn write_report(path: &std::path::Path, diffs: &[(String, String, diff::Diff)]) 
     }
     if let Err(e) = std::fs::write(path, s) {
         eprintln!("forge-compare: can't write {}: {e}", path.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A made-up card in the script format (not a Forge script): a spell with a sub-ability
+    /// and a triggered ability whose execute SVar has a cost of its own.
+    const SCRIPT: &str = "Name:Test Card\nManaCost:1 R\nTypes:Creature Test\nPT:2/2\n\
+        T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigA | TriggerDescription$ test\n\
+        SVar:TrigA:AB$ Draw | Cost$ Discard<1/Card> | NumCards$ 2\n\
+        A:AB$ DealDamage | Cost$ 2 R T | ValidTgts$ Creature,Planeswalker | NumDmg$ 3 | SubAbility$ DBPump\n\
+        SVar:DBPump:DB$ Pump | Defined$ Self | NumAtt$ +1\n";
+
+    #[test]
+    fn forge_script_summary() {
+        let card = forge::parse(SCRIPT, PathBuf::from("test.txt"));
+        assert_eq!(card.faces[0].name, "Test Card");
+        let f = forge::summarize_face(&card.faces[0]);
+        let a = f
+            .abilities
+            .iter()
+            .find(|a| a.kind == summary::Kind::Activated)
+            .unwrap();
+        assert!(a.cost.contains("tap"));
+        assert!(a.cost.contains("mana:{2}{R}"));
+        assert_eq!(a.targets, vec!["creature/planeswalker[1..1]".to_string()]);
+        assert_eq!(a.effects, vec!["damage".to_string(), "modify".to_string()]);
+        assert!(a.numbers.contains("3"));
+        assert!(a.durations.contains("forge:default"));
+        let t = f
+            .abilities
+            .iter()
+            .find(|a| a.kind == summary::Kind::Triggered)
+            .unwrap();
+        assert_eq!(
+            mapping::canonical_trigger(t.trigger.as_deref().unwrap()),
+            "etb:self"
+        );
+        // A sub-ability with its own cost is an optional payment.
+        assert!(t.optional);
+        assert!(t.raw.contains("paycost:discard"));
+    }
+
+    #[test]
+    fn ours_summary_of_a_real_card() {
+        let def = mtg_engine::card::card("Lightning Bolt");
+        let faces = ours::summarize(&def);
+        let a = &faces[0].abilities[0];
+        assert_eq!(a.kind, summary::Kind::Spell);
+        assert_eq!(a.targets, vec!["any[1..1]".to_string()]);
+        assert_eq!(a.effects, vec!["damage".to_string()]);
+        assert!(a.numbers.contains("3"));
+    }
+
+    #[test]
+    fn identical_summaries_have_no_differences() {
+        let def = mtg_engine::card::card("Grizzly Bears");
+        let faces = ours::summarize(&def);
+        let mut d = Vec::new();
+        diff::diff_faces(&faces[0], &faces[0], &mut d);
+        assert!(d.is_empty());
     }
 }

@@ -9,6 +9,7 @@ pub enum Node {
     Unit,
     Bool(bool),
     Int(i64),
+    #[allow(dead_code)]
     Float(f64),
     Str(String),
     Seq(Vec<Node>),
