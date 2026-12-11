@@ -123,6 +123,10 @@ pub struct GameReport {
     /// The proxies' full reasons (with card names or ids), for `--verbose`.
     pub proxy_details: BTreeMap<String, usize>,
     pub static_checks: Tally,
+    /// `--every-state`: the static check at later states of each turn.
+    pub static_more: Tally,
+    /// What the combat checks run involved (blocks, deaths, triggers, keywords, ...).
+    pub combat_features: BTreeMap<&'static str, usize>,
     pub combat_checks: Tally,
     pub divergences: Vec<Divergence>,
 }
@@ -138,7 +142,39 @@ struct Step<'a> {
 }
 
 /// Replays one record; returns a report per game.
+#[cfg(test)]
 pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec<GameReport> {
+    replay_with(rec, cards, base, false)
+}
+
+/// The board as the static check sees it, to check each distinct board once.
+fn board_signature(s: &ArenaState) -> String {
+    let mut out = String::new();
+    for id in s.battlefield() {
+        let o = &s.objects[&id];
+        out.push_str(&format!(
+            "{id}:{:?}:{:?}:{:?}:{:?}:{:?};",
+            obj::grp(o),
+            obj::stat(o, "power"),
+            obj::stat(o, "toughness"),
+            o.get("cardTypes"),
+            o.get("subtypes")
+        ));
+    }
+    for (id, a) in &s.persistent {
+        out.push_str(&format!("a{id}:{:?};", a.affected));
+    }
+    out
+}
+
+/// [`replay`]; with `every_state`, the static check also runs at every later state with a
+/// new board, an empty stack and nobody in combat ("static+").
+pub fn replay_with(
+    rec: &log::Record,
+    cards: &CardMap,
+    base: Option<&CardMap>,
+    every_state: bool,
+) -> Vec<GameReport> {
     // States after each state message, in order.
     let mut steps: Vec<Step> = Vec::new();
     let mut client_counts: Vec<BTreeMap<String, usize>> = Vec::new();
@@ -187,6 +223,7 @@ pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec
     let mut games: Vec<GameReport> = Vec::new();
     let mut match_ids: Vec<String> = Vec::new();
     let mut checked_turns: BTreeSet<u32> = BTreeSet::new();
+    let mut last_board = String::new();
     // Life gained and lost by each seat so far this turn.
     let mut life_turn: (u32, BTreeMap<u32, (u32, u32)>) = (0, BTreeMap::new());
     let empty = ArenaState::default();
@@ -250,11 +287,13 @@ pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec
                 }
             }
         }
-        if !complete || rec.synthetic {
+        if !complete || rec.synthetic || st.post.incomplete {
             let why = if rec.synthetic {
                 "synthetic record"
-            } else {
+            } else if !complete {
                 "record without object abilities or colors (sanitized)"
+            } else {
+                "messages missing since the last full state"
             };
             let tn = st.post.turn.turn_number;
             if tn > 0 && checked_turns.insert(tn) {
@@ -294,6 +333,27 @@ pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec
                 });
             }
             g.static_checks.add(&o);
+            last_board = board_signature(&st.post);
+        } else if every_state && tn > 0 && st.post.ids_in("Stack").is_empty() {
+            let in_combat = st.post.battlefield().iter().any(|id| {
+                let o = &st.post.objects[id];
+                o.get("attackState").and_then(Value::as_str) == Some("AttackState_Attacking")
+                    || o.get("blockState").and_then(Value::as_str) == Some("BlockState_Blocking")
+            });
+            let sig = board_signature(&st.post);
+            if !in_combat && sig != last_board {
+                last_board = sig;
+                let o = checks::static_check(&st.post, cards);
+                if let Outcome::Diverged { diffs, .. } = &o {
+                    g.divergences.push(Divergence {
+                        check: "static+",
+                        turn: tn,
+                        step: st.post.turn.step_name(),
+                        diffs: diffs.clone(),
+                    });
+                }
+                g.static_more.add(&o);
+            }
         }
         // (B) entering a combat damage step.
         if !st.new_game && checks::enters_damage_step(pre, &st.post) {
@@ -327,7 +387,13 @@ pub fn replay(rec: &log::Record, cards: &CardMap, base: Option<&CardMap>) -> Vec
                 end,
                 life_history: life_before,
             };
-            let o = checks::combat_check(&d, cards);
+            let mut features = Vec::new();
+            let o = checks::combat_check_with(&d, cards, &mut features);
+            if !matches!(o, Outcome::Skipped(_)) {
+                for f in features {
+                    *g.combat_features.entry(f).or_default() += 1;
+                }
+            }
             if let Outcome::Diverged { diffs, .. } = &o {
                 g.divergences.push(Divergence {
                     check: "combat",
@@ -390,6 +456,7 @@ pub fn run(args: &[String]) {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut maps: Vec<PathBuf> = Vec::new();
     let mut verbose = false;
+    let mut every = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -398,6 +465,7 @@ pub fn run(args: &[String]) {
                 maps.push(PathBuf::from(&args[i]));
             }
             "--verbose" | "-v" => verbose = true,
+            "--every-state" => every = true,
             a => files.push(PathBuf::from(a)),
         }
         i += 1;
@@ -440,7 +508,7 @@ pub fn run(args: &[String]) {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let games = replay(rec, &cards, base.as_ref());
+        let games = replay_with(rec, &cards, base.as_ref(), every);
         println!(
             "== {name}: {} items ({} JSON values ignored, {} unreadable){}: {} game(s)",
             rec.items.len(),
@@ -475,7 +543,18 @@ pub fn run(args: &[String]) {
                 println!("    permanents at static checks: {}", parts.join(", "));
             }
             println!("    static: {}", g.static_checks.line());
+            if every {
+                println!("    static+: {}", g.static_more.line());
+            }
             println!("    combat: {}", g.combat_checks.line());
+            if !g.combat_features.is_empty() {
+                let parts: Vec<String> = g
+                    .combat_features
+                    .iter()
+                    .map(|(k, n)| format!("{k} {n}"))
+                    .collect();
+                println!("      involving: {}", parts.join(", "));
+            }
             for d in &g.divergences {
                 println!("    DIVERGED {} turn {} {}:", d.check, d.turn, d.step);
                 for x in &d.diffs {
@@ -496,7 +575,16 @@ pub fn run(args: &[String]) {
     }
     println!("== total: {}", total.label);
     println!("  static: {}", total.static_checks.line());
+    if every {
+        println!("  static+: {}", total.static_more.line());
+    }
     println!("  combat: {}", total.combat_checks.line());
+    let parts: Vec<String> = total
+        .combat_features
+        .iter()
+        .map(|(k, n)| format!("{k} {n}"))
+        .collect();
+    println!("    involving: {}", parts.join(", "));
 }
 
 fn merge(t: &mut GameReport, g: &GameReport) {
@@ -515,6 +603,7 @@ fn merge(t: &mut GameReport, g: &GameReport) {
     );
     for (dst, src) in [
         (&mut t.static_checks, &g.static_checks),
+        (&mut t.static_more, &g.static_more),
         (&mut t.combat_checks, &g.combat_checks),
     ] {
         dst.run += src.run;
@@ -524,5 +613,8 @@ fn merge(t: &mut GameReport, g: &GameReport) {
         for (k, n) in &src.skipped {
             *dst.skipped.entry(k.clone()).or_default() += n;
         }
+    }
+    for (k, n) in &g.combat_features {
+        *t.combat_features.entry(k).or_default() += n;
     }
 }

@@ -177,7 +177,18 @@ fn is_damage_step(name: &str) -> bool {
 /// (B): rebuild the battlefield and combat before Arena's combat damage step, run our step
 /// (with Arena's damage assignment where there's a choice), compare life totals, damage
 /// dealt to creatures, creatures that died, and triggered abilities put on the stack.
+#[cfg(test)]
 pub fn combat_check(d: &DamageStep, cards: &CardMap) -> Outcome {
+    combat_check_with(d, cards, &mut Vec::new())
+}
+
+/// [`combat_check`], also listing what the combat involved (blocks, deaths, triggers,
+/// keywords, ...) in `features`.
+pub fn combat_check_with(
+    d: &DamageStep,
+    cards: &CardMap,
+    features: &mut Vec<&'static str>,
+) -> Outcome {
     let pre = d.pre;
     let target_step = d.post.turn.step_name();
     let start = if target_step == "CombatDamage" && pre.turn.step_name() == "FirstStrikeDamage" {
@@ -418,6 +429,39 @@ pub fn combat_check(d: &DamageStep, cards: &CardMap) -> Outcome {
     if !reached {
         return Outcome::Skipped("our game didn't reach a combat damage step".into());
     }
+    {
+        use mtg_engine::keywords::KeywordKind as K;
+        let g = &b.t.g;
+        let ids: Vec<ObjectId> = attackers
+            .iter()
+            .map(|(a, _)| *a)
+            .chain(blockers.iter().map(|(x, _)| *x))
+            .map(|x| g.current(b.ours[&x]))
+            .collect();
+        for (k, name) in [
+            (K::Trample, "trample"),
+            (K::Deathtouch, "deathtouch"),
+            (K::Lifelink, "lifelink"),
+            (K::FirstStrike, "first strike"),
+            (K::DoubleStrike, "double strike"),
+        ] {
+            if ids.iter().any(|x| g.obj(*x).has_keyword(k)) {
+                features.push(name);
+            }
+        }
+        if !blockers.is_empty() {
+            features.push("blocked");
+        }
+        if attackers
+            .iter()
+            .any(|(a, _)| blockers.iter().filter(|(_, ats)| ats.contains(a)).count() > 1)
+        {
+            features.push("several blockers");
+        }
+        if target_step == "FirstStrikeDamage" || start == Step::FirstStrikeDamage {
+            features.push("first-strike damage step");
+        }
+    }
     let mut diffs = Vec::new();
     let our_step = match b.t.g.turn.step {
         Step::FirstStrikeDamage => "FirstStrikeDamage",
@@ -509,6 +553,17 @@ pub fn combat_check(d: &DamageStep, cards: &CardMap) -> Outcome {
             .collect();
     arena_trig.sort();
     our_trig.sort();
+    if !arena_left.is_empty() {
+        features.push("creature left the battlefield");
+    }
+    if !arena_trig.is_empty() {
+        features.push("triggered ability");
+    }
+    if d.end.objects.iter().any(|(id, o)| {
+        b.is_real(*id) && o.get("damage").and_then(|v| v.as_i64()).unwrap_or(0) > 0
+    }) {
+        features.push("damage marked on a creature");
+    }
     compared += 1;
     if arena_trig != our_trig {
         diffs.push(format!(

@@ -151,6 +151,10 @@ pub struct ArenaState {
     /// `LayeredEffectCreated` annotation's affector was an ability or an object on the
     /// stack, or unknown) rather than by a permanent's static ability.
     pub effect_resolved: BTreeMap<u32, bool>,
+    /// Messages are missing since the last full state (a diff didn't follow the state
+    /// before it, or the record starts with a diff): persistent annotations and deletions
+    /// may have been lost, so the state isn't checked.
+    pub incomplete: bool,
     /// Number of messages applied.
     pub applied: usize,
 }
@@ -193,7 +197,11 @@ impl ArenaState {
         } else if let Some(prev) = gsm.get("prevGameStateId").and_then(Value::as_u64) {
             if self.applied > 0 && prev as u32 != self.game_state_id {
                 out.gap = true;
+                self.incomplete = true;
             }
+        }
+        if (self.applied == 0 || out.new_game) && !full {
+            self.incomplete = true;
         }
         if let Some(id) = gsm.get("gameStateId").and_then(Value::as_u64) {
             self.game_state_id = id as u32;
