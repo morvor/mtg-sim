@@ -10,11 +10,12 @@
 //! Norn's "unless they pay {1}", forge-compare-2).
 
 use mtg_engine::ability::{AbilityDef, AbilityKind, Body, Effect, PlayerRef, TriggerCond};
-use mtg_engine::oracle::{self, CompileContext};
+use mtg_engine::oracle::{self, CompileContext, Compiled};
 use mtg_engine::types::TypeLine;
 use mtg_engine::*;
+use serde_json::Value as Json;
 
-fn unsupported(text: &str) -> Vec<String> {
+fn compile(text: &str) -> Compiled {
     let tl = TypeLine::parse("Creature — Bear");
     let ctx = CompileContext {
         card_name: "Probe",
@@ -26,7 +27,58 @@ fn unsupported(text: &str) -> Vec<String> {
         power: Some("2"),
         toughness: Some("2"),
     };
-    oracle::compile(text, &ctx).unsupported
+    oracle::compile(text, &ctx)
+}
+
+fn unsupported(text: &str) -> Vec<String> {
+    compile(text).unsupported
+}
+
+/// The player offered each optional payment (`Effect::PayOptional`) of the compiled
+/// abilities of `text`, read through the instructions around it: "you" in an instruction
+/// performed as another player (`Effect::AsPlayer`) is that player, and a loop's player
+/// (`Iterated` in `Effect::ForEachPlayer`) is "each of" the players looped over.
+fn payers(text: &str) -> Vec<String> {
+    fn walk(v: &Json, around: &mut Vec<(bool, Json)>, out: &mut Vec<String>) {
+        match v {
+            Json::Object(m) => {
+                for (k, x) in m {
+                    if k == "PayOptional" {
+                        let mut who = x["who"].clone();
+                        let mut each = None;
+                        for (is_loop, outer) in around.iter().rev() {
+                            if !is_loop && who == "You" {
+                                who = outer.clone();
+                            } else if *is_loop && who == "Iterated" {
+                                each = Some(outer.clone());
+                                break;
+                            }
+                        }
+                        out.push(match each {
+                            Some(players) => format!("each of {players}"),
+                            None => who.to_string(),
+                        });
+                    }
+                    let frame = match k.as_str() {
+                        "AsPlayer" => Some((false, x["who"].clone())),
+                        "ForEachPlayer" => Some((true, x["who"].clone())),
+                        _ => None,
+                    };
+                    let pushed = frame.map(|f| around.push(f)).is_some();
+                    walk(x, around, out);
+                    if pushed {
+                        around.pop();
+                    }
+                }
+            }
+            Json::Array(a) => a.iter().for_each(|x| walk(x, around, out)),
+            _ => {}
+        }
+    }
+    let abilities = serde_json::to_value(&compile(text).abilities).unwrap();
+    let mut out = Vec::new();
+    walk(&abilities, &mut Vec::new(), &mut out);
+    out
 }
 
 const NO_SINGLE: &str =
@@ -34,7 +86,7 @@ const NO_SINGLE: &str =
 
 #[test]
 fn a_pronoun_after_a_trigger_naming_no_single_player_isnt_understood() {
-    cr!("608.2c", "118.12a");
+    cr!("608.2c");
     for effect in [
         // (Read as the loop's player before the trigger's mark had its own value: the
         // payment was offered to no one.)
@@ -54,17 +106,31 @@ fn a_pronoun_after_a_trigger_naming_no_single_player_isnt_understood() {
 }
 
 #[test]
-fn a_player_the_text_names_after_such_a_trigger_is_understood() {
-    cr!("608.2c", "118.12a");
-    for effect in [
-        // The clause's subject (Elesh Norn's wording).
-        "that source's controller loses 2 life unless they pay {1}.",
+fn a_player_the_text_names_after_such_a_trigger_is_the_one_offered_the_payment() {
+    // 118.12a: "[Do something] unless [a player does something else]" is "[A player may
+    // do something else]. If [that player doesn't], [do something]": the player offered the
+    // payment is the one the clause names, whatever the trigger condition is about.
+    cr!("608.2c", "118.12", "118.12a");
+    for (effect, payer) in [
+        // The clause's subject (Elesh Norn's wording): that source's controller.
+        (
+            "that source's controller loses 2 life unless they pay {1}.",
+            r#"{"ControllerOf":"TriggerOtherObject"}"#,
+        ),
         // A loop's player: "they" is each player in turn (CR 608.2e's "each player").
-        "each player discards a card unless they pay {1}.",
-        "any player may pay {2}. If no one does, draw a card.",
+        (
+            "each player discards a card unless they pay {1}.",
+            r#"each of "EachPlayer""#,
+        ),
+        // "Any player may [pay]. If no one does" (118.12): every player is offered it.
+        (
+            "any player may pay {2}. If no one does, draw a card.",
+            r#"each of "EachPlayer""#,
+        ),
     ] {
         let text = format!("{NO_SINGLE}{effect}");
         assert_eq!(unsupported(&text), Vec::<String>::new(), "{text}");
+        assert_eq!(payers(&text), vec![payer.to_string()], "{text}");
     }
 }
 
