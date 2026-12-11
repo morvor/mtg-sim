@@ -18,7 +18,8 @@
 //! re-running it; with `--report FILE` as well, that report's results are merged over the
 //! carried-over ones, so a sweep of just some cards, `mtg-sim --every-card --names FILE`,
 //! updates those cards only), `--gain N` (print the N unexercised structures with the highest
-//! verified gain: the cards whose only failed check is that one structure).
+//! verified gain: the cards whose only failed check is that one structure), `--gain-tsv PATH`
+//! (with `--gain`: write every such structure, one line per card with its ability text).
 //!
 //! The regeneration recipe (about three hours, most of it the sweep, run in chunks):
 //!
@@ -290,6 +291,7 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     let mut card: Option<String> = None;
     let mut fuzz_from: Option<PathBuf> = None;
     let mut gain: Option<usize> = None;
+    let mut gain_tsv: Option<PathBuf> = None;
     let mut report_given = false;
     let mut i = 0;
     while i < args.len() {
@@ -331,6 +333,10 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                     eprintln!("--gain needs a number");
                     std::process::exit(2)
                 }));
+                i += 1;
+            }
+            "--gain-tsv" => {
+                gain_tsv = Some(PathBuf::from(value(i)));
                 i += 1;
             }
             other => {
@@ -403,6 +409,8 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     let mut rows: Vec<Row> = Vec::new();
     // `--gain`: unexercised structure -> (its kind, the cards it alone keeps from verified).
     let mut gains: HashMap<u64, (&'static str, Vec<String>)> = HashMap::new();
+    // `--gain-tsv`: (structure, card) -> the ability's text.
+    let mut gain_texts: HashMap<(u64, String), String> = HashMap::new();
     let mut seen = BTreeSet::new();
     for c in mtg_data::cards().iter() {
         if !listed(c) || !seen.insert(c.name.clone()) {
@@ -427,7 +435,8 @@ pub fn run(args: &[String], repo_root: PathBuf) {
             && tier.failed.len() == 1
             && tier.failed[0].check == check::STRUCTURE
         {
-            if let Some((h, kind)) = unexercised_structure(&def, &exercised) {
+            if let Some((h, kind, text)) = unexercised_structure(&def, &exercised) {
+                gain_texts.insert((h, def.name.to_string()), text);
                 gains
                     .entry(h)
                     .or_insert((kind, vec![]))
@@ -472,6 +481,20 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                 cards.len(),
                 shown.join(" | ")
             );
+        }
+        if let Some(path) = &gain_tsv {
+            let mut tsv = String::from("gain\tstructure\tkind\tcard\ttext\n");
+            for (h, (kind, cards)) in &ranked {
+                for c in cards {
+                    let text = gain_texts.get(&(*h, c.clone())).map_or("", String::as_str);
+                    tsv.push_str(&format!(
+                        "{}\t{h:016x}\t{kind}\t{c}\t{}\n",
+                        cards.len(),
+                        text.replace(['\n', '\t'], " / ")
+                    ));
+                }
+            }
+            std::fs::write(path, tsv).expect("write --gain-tsv");
         }
     }
     if let Some(path) = out {
@@ -607,23 +630,28 @@ fn evidence(
     }
 }
 
-/// The card's one unexercised ability structure, and its kind (for `--gain`).
+/// The card's unexercised ability structure, its kind and the ability's text (for
+/// `--gain`), when it has exactly one (a card with several gains from none of them alone).
 fn unexercised_structure(
     def: &CardDef,
     exercised: &HashMap<u64, Vec<(String, String)>>,
-) -> Option<(u64, &'static str)> {
+) -> Option<(u64, &'static str, String)> {
     let mut names: Vec<&str> = vec![def.name.as_str()];
     names.extend(def.faces.iter().map(|f| f.chars.name.as_str()));
-    def.faces
+    let mut unexercised = def
+        .faces
         .iter()
         .flat_map(|f| f.chars.abilities.iter())
         .map(|a| {
             (
                 structure::hash(&structure::fingerprint(a, &names)),
                 structure::kind_label(a),
+                a.text.clone(),
             )
         })
-        .find(|(h, _)| !exercised.contains_key(h))
+        .filter(|(h, _, _)| !exercised.contains_key(h));
+    let first = unexercised.next()?;
+    unexercised.all(|(h, _, _)| h == first.0).then_some(first)
 }
 
 /// Prints the count in each tier and how many cards fail each check.

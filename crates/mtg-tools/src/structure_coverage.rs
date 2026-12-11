@@ -11,7 +11,9 @@
 //!
 //! Options: `--logs DIR` (default `target/structlog`), `--limit N` (unexercised structures
 //! listed, default 100), `--write PATH`, `--card NAME` (that card's abilities, their
-//! structures and status), `--show-fingerprints` (with `--card`).
+//! structures and status), `--show-fingerprints` (with `--card`), `--dump PATH` (one
+//! TSV row per supported card's ability: card, structure hash, kind, exercised (0/1),
+//! ability text, fingerprint; for ranking unexercised structures).
 
 use mtg_engine::card::CardDef;
 use mtg_engine::structure;
@@ -37,6 +39,7 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     let mut write: Option<String> = None;
     let mut card: Option<String> = None;
     let mut show_fp = false;
+    let mut dump: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -57,6 +60,10 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                 i += 1;
             }
             "--show-fingerprints" => show_fp = true,
+            "--dump" => {
+                dump = Some(args[i + 1].clone());
+                i += 1;
+            }
             other => {
                 eprintln!("unknown option {other}");
                 std::process::exit(2);
@@ -77,6 +84,7 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     // Card → its abilities' structures.
     let mut cards: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     let mut total_cards = 0usize;
+    let mut dump_rows = String::new();
     for c in mtg_data::cards().iter() {
         if !c.is_playable_card() || !c.is_legal_somewhere() {
             continue;
@@ -96,6 +104,17 @@ pub fn run(args: &[String], repo_root: PathBuf) {
             for a in &f.chars.abilities {
                 let fp = structure::fingerprint(a, &names);
                 let h = structure::hash(&fp);
+                if dump.is_some() {
+                    let clean = |s: &str| s.replace(['\t', '\n'], " ");
+                    dump_rows.push_str(&format!(
+                        "{}\t{h:016x}\t{}\t{}\t{}\t{}\n",
+                        clean(&def.name),
+                        structure::kind_label(a),
+                        u8::from(exercised.contains_key(&h)),
+                        clean(&a.text),
+                        clean(&fp)
+                    ));
+                }
                 if let Some(n) = &card {
                     if def.name.to_lowercase() == *n {
                         let status = if exercised.contains_key(&h) {
@@ -132,6 +151,10 @@ pub fn run(args: &[String], repo_root: PathBuf) {
             }
         }
         cards.insert(def.name.to_string(), hashes);
+    }
+    if let Some(path) = &dump {
+        std::fs::write(path, &dump_rows).expect("write dump");
+        println!("wrote {path}");
     }
     if card.is_some() {
         return;
