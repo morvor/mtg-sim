@@ -100,6 +100,9 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                     }
                 }
                 ab.trigger = Some(t);
+                if z != "battlefield" {
+                    ab.zone = Some(z.clone());
+                }
                 if payload
                     .field("optional")
                     .is_some_and(|o| matches!(o, Node::Bool(true)))
@@ -111,6 +114,7 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                         ab.raw.insert(format!("action:{av}"));
                         // The replacement's own instructions ("instead" bodies).
                         effects(action, &mut ab);
+                        extras(action, &mut ab);
                         replacement_action_tags(action, &mut ab);
                         if action
                             .payload()
@@ -149,8 +153,10 @@ fn ability(a: &AbilityDef) -> Option<Ability> {
                     true
                 });
                 values(payload, &mut ab.numbers);
-                grants(payload, &mut ab.grants);
+                grants(payload, &mut ab.grants, &mut ab.loses);
                 durations(payload, &mut ab.durations);
+                ab.cda = s.is_cda;
+                extras(payload, &mut ab);
                 ab
             }
         }
@@ -229,12 +235,15 @@ fn body(b: &Body, ab: &mut Ability) {
     }
     let en = to_node(&b.effect);
     effects(&en, ab);
+    extras(&en, ab);
     if let Some(m) = &b.modal {
         for mode in &m.modes {
             for t in &mode.targets {
                 push_target(&to_node(t), ab);
             }
-            effects(&to_node(&mode.effect), ab);
+            let mn = to_node(&mode.effect);
+            effects(&mn, ab);
+            extras(&mn, ab);
         }
         if m.optional {
             ab.optional = true;
@@ -401,9 +410,7 @@ fn effects(n: &Node, ab: &mut Ability) {
                     ab.durations.insert("yournextturn".into());
                 }
                 "Modification" => {
-                    if let Some(k) = keyword_of(x) {
-                        ab.grants.insert(k);
-                    }
+                    grant_or_lose(x, &mut ab.grants, &mut ab.loses);
                 }
                 _ => {}
             }
@@ -502,12 +509,30 @@ fn values(n: &Node, out: &mut BTreeSet<String>) {
     });
 }
 
-fn grants(n: &Node, out: &mut BTreeSet<String>) {
+/// A modification's keyword: granted (`grants`), or removed (`loses`: "loses flying",
+/// "can't have or gain hexproof", "loses all abilities" as `all`).
+fn grant_or_lose(m: &Node, grants: &mut BTreeSet<String>, loses: &mut BTreeSet<String>) {
+    let v = m.variant().map(|(_, v)| v).unwrap_or("");
+    if v == "RemoveAllAbilities" {
+        loses.insert("all".into());
+        return;
+    }
+    if let Some(k) = keyword_of(m) {
+        if matches!(
+            v,
+            "RemoveKeyword" | "LoseKeyword" | "LoseKeywordWithQuality" | "CantHaveKeyword"
+        ) {
+            loses.insert(k);
+        } else {
+            grants.insert(k);
+        }
+    }
+}
+
+fn grants(n: &Node, grants: &mut BTreeSet<String>, loses: &mut BTreeSet<String>) {
     n.walk(&mut |x| {
         if let Some(("Modification", _)) = x.variant() {
-            if let Some(k) = keyword_of(x) {
-                out.insert(k);
-            }
+            grant_or_lose(x, grants, loses);
             return false;
         }
         !matches!(
@@ -812,7 +837,7 @@ fn target_token(t: &Node) -> String {
 }
 
 /// Card types a filter names (positively), lowercased; "permanent"/"card" when none.
-fn filter_kinds(f: &Node) -> Vec<String> {
+pub(super) fn filter_kinds(f: &Node) -> Vec<String> {
     let mut out = Vec::new();
     collect_kinds(f, &mut out, false);
     if out.is_empty() {
@@ -985,5 +1010,301 @@ fn push_target(t: &Node, ab: &mut Ability) {
     ab.targets.push(target_token(t));
     if let Some(d) = t.field("divide") {
         value(d, &mut ab.numbers);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// forge-compare-2: which player, restrictions, tokens, copy exceptions, created triggers
+// ---------------------------------------------------------------------------
+
+/// The fields forge-compare-2 added, from an effect tree (or a static's payload, or a
+/// replacement's action).
+fn extras(n: &Node, ab: &mut Ability) {
+    players(n, None, None, ab);
+    n.walk(&mut |x| {
+        if let Node::Struct {
+            ty: "AbilityDef" | "Cost",
+            ..
+        } = x
+        {
+            return false;
+        }
+        if let Node::Struct {
+            ty: "TokenSpec", ..
+        } = x
+        {
+            ab.tokens.insert(token_of(x, None));
+            return false;
+        }
+        match x.variant() {
+            Some(("Restriction", v)) => {
+                ab.restrictions
+                    .extend(mapping::our_restriction_tokens(v, x));
+            }
+            Some(("Effect", v)) => {
+                let p = x.payload().unwrap_or(&Node::Unit);
+                match v {
+                    "CreateTokenWithPT" => {
+                        if let Some(spec) = p.field("spec") {
+                            let pt = format!(
+                                "{}/{}",
+                                mapping::our_amount(p.field("power")),
+                                mapping::our_amount(p.field("toughness"))
+                            );
+                            ab.tokens.insert(token_of(spec, Some(pt)));
+                        }
+                        // Not walked again (its spec would count as a second token).
+                        return false;
+                    }
+                    "CreateTokenCopy" | "CopySpellExcept" => {
+                        copy_mods(p.field("mods"), ab);
+                    }
+                    "BecomeCopyExcept" => copy_mods(p.field("exceptions"), ab),
+                    "EnterCopyExceptions" => copy_mods(Some(p), ab),
+                    "EnterCopyExtra" => copy_mods(p.field("mods"), ab),
+                    "DelayedTrigger" => {
+                        if let Some(t) = p.field("trigger") {
+                            ab.created_triggers.insert(format!(
+                                "delayed:{}",
+                                mapping::canonical_trigger(&trigger_token(t))
+                            ));
+                        }
+                    }
+                    "AtNext" => {
+                        let step = p
+                            .field("step")
+                            .and_then(Node::variant)
+                            .map(|(_, s)| s)
+                            .unwrap_or("?");
+                        ab.created_triggers.insert(format!(
+                            "delayed:{}",
+                            mapping::canonical_trigger(&format!("ours:BeginningOf:{step}"))
+                        ));
+                    }
+                    "Reflexive" => {
+                        ab.created_triggers.insert("reflexive".into());
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        true
+    });
+}
+
+/// A created token: `token:P/T keywords [other ability kinds]`.
+fn token_of(spec: &Node, pt: Option<String>) -> String {
+    let pt = pt.unwrap_or_else(|| {
+        if spec
+            .field("pt_values")
+            .is_some_and(|v| !matches!(v, Node::Unit))
+        {
+            return "var/var".into();
+        }
+        let n = |k: &str| match spec.field(k) {
+            Some(Node::Int(i)) => i.to_string(),
+            _ => "-".into(),
+        };
+        let (p, t) = (n("power"), n("toughness"));
+        if p == "-" && t == "-" {
+            "-".into()
+        } else {
+            format!("{p}/{t}")
+        }
+    });
+    let mut kws = BTreeSet::new();
+    let mut kinds = BTreeSet::new();
+    if let Some(Node::Seq(abs)) = spec.field("abilities") {
+        for a in abs {
+            let Some(kind) = a.field("kind") else {
+                continue;
+            };
+            match kind.variant() {
+                Some((_, "Keyword")) => {
+                    if let Some((_, k)) = kind
+                        .payload()
+                        .and_then(|p| p.field("kind"))
+                        .and_then(Node::variant)
+                    {
+                        kws.insert(mapping::keyword_name(Side::Ours, k));
+                    }
+                }
+                Some((_, "Activated")) => {
+                    let p = kind.payload().unwrap_or(&Node::Unit);
+                    kinds.insert(
+                        if matches!(p.field("is_mana_ability"), Some(Node::Bool(true))) {
+                            "mana"
+                        } else if matches!(p.field("is_loyalty"), Some(Node::Bool(true))) {
+                            "loyalty"
+                        } else {
+                            "activated"
+                        },
+                    );
+                }
+                Some((_, "Triggered")) => {
+                    kinds.insert("triggered");
+                }
+                Some((_, "Static")) => {
+                    let replacement = kind
+                        .payload()
+                        .and_then(|p| p.field("effect"))
+                        .is_some_and(|e| e.is_variant("StaticEffect", "Replacement"));
+                    kinds.insert(if replacement { "replacement" } else { "static" });
+                }
+                _ => {}
+            }
+        }
+    }
+    mapping::token_token(&pt, &kws, kinds.into_iter().map(str::to_string).collect())
+}
+
+/// Copy exceptions ("except it's a 1/1 / has haste / isn't legendary").
+fn copy_mods(mods: Option<&Node>, ab: &mut Ability) {
+    let Some(Node::Seq(mods)) = mods else {
+        return;
+    };
+    for m in mods {
+        let Some((_, v)) = m.variant() else { continue };
+        let t = match v {
+            "AddKeyword" | "AddKeywordX" | "AddKeywordOwnCost" => match keyword_of(m) {
+                Some(k) => format!("copy:kw:{k}"),
+                None => "copy:kw:?".into(),
+            },
+            "CdaPT" | "SetPT" => "copy:pt".into(),
+            "RemoveSupertypes" => "copy:nonlegendary".into(),
+            "AddTypes"
+            | "RemoveTypes"
+            | "AddSupertypes"
+            | "AddSubtypes"
+            | "RemoveSubtypes"
+            | "SetTypes"
+            | "AllCreatureTypes"
+            | "RemoveAllCreatureTypes" => "copy:types".into(),
+            "SetColors" | "AddColors" => "copy:color".into(),
+            "AddAbility" | "AddThisAbility" | "AddAbilitiesOf" => "copy:abilities".into(),
+            "SetName" => "copy:name".into(),
+            "NoManaCost" => "copy:manacost".into(),
+            other => format!("copy:ours:{other}"),
+        };
+        ab.copy_except.insert(t);
+    }
+}
+
+/// Which player does what, in an effect tree: `draw@each-opp`, `token@you`, `choose@opp`,
+/// `unless@target-controller`. `iter` is the player of an enclosing "for each player";
+/// `you` the player an enclosing `AsPlayer` performs the effect as ("you" in it).
+fn players(n: &Node, iter: Option<&str>, you: Option<&str>, ab: &mut Ability) {
+    match n {
+        Node::Struct {
+            ty: "AbilityDef" | "TokenSpec" | "Cost",
+            ..
+        } => return,
+        _ => {}
+    }
+    let pl = |w: &Node| mapping::our_player(w, iter, you);
+    match n.variant() {
+        Some(("Filter" | "Condition" | "PlayerFilter" | "Value", _)) => return,
+        Some(("Effect", v)) => {
+            let p = n.payload().unwrap_or(&Node::Unit);
+            if matches!(v, "ForEachPlayer" | "InTurnOrder") {
+                let who = p.field("who").map(pl);
+                for c in n.children() {
+                    players(c, who.as_deref().or(iter), you, ab);
+                }
+                return;
+            }
+            if v == "AsPlayer" {
+                let who = p.field("who").map(pl);
+                if let Some(e) = p.field("effect") {
+                    players(e, iter, who.as_deref().or(you), ab);
+                }
+                return;
+            }
+            let field = match v {
+                "CreateToken" | "CreateTokenWithPT" | "CreateTokenAttached" | "CreateTokenCopy" => {
+                    "controller"
+                }
+                "Search" | "SearchCards" => "whose",
+                _ => "who",
+            };
+            for t in mapping::our_effect(v, p) {
+                if !mapping::is_who_tag(&t) || v == "KeepAndSacrificeRest" {
+                    continue;
+                }
+                let Some(w) = p.field(field) else { continue };
+                let w = if field == "whose" {
+                    // "Each player searches their library": `whose` iterates `who`.
+                    let who = p.field("who").map(pl);
+                    mapping::our_player(w, who.as_deref().or(iter), you)
+                } else {
+                    pl(w)
+                };
+                ab.players.insert(format!("{t}@{w}"));
+            }
+            match v {
+                "May" | "PayOptional" => {
+                    if let Some(w) = p.field("who") {
+                        let w = pl(w);
+                        if w != "you" {
+                            ab.players
+                                .insert(format!("unless@{}", mapping::some_player(&w)));
+                        }
+                    }
+                }
+                "Choose" | "ChooseOne" => {
+                    if let Some(w) = p.field("who") {
+                        let w = pl(w);
+                        if w != "you" {
+                            ab.players
+                                .insert(format!("choose@{}", mapping::some_player(&w)));
+                        }
+                    }
+                }
+                "KeepAndSacrificeRest" => {
+                    // The player keeps the permanents they choose.
+                    if let Some(w) = p.field("who") {
+                        let w = pl(w);
+                        if w != "you" {
+                            ab.players
+                                .insert(format!("choose@{}", mapping::some_player(&w)));
+                        }
+                    }
+                }
+                "ChooseForEachPlayer" | "DealDamageDividedAmong" => {
+                    if let Some(w) = p.field("chooser") {
+                        let w = pl(w);
+                        if w != "you" {
+                            ab.players
+                                .insert(format!("choose@{}", mapping::some_player(&w)));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Some(("Sel", "Choose")) => {
+            if let Some(w) = n.field("chooser") {
+                let w = pl(w);
+                if w != "you" {
+                    ab.players
+                        .insert(format!("choose@{}", mapping::some_player(&w)));
+                }
+            }
+        }
+        Some(("PileAction", v)) => {
+            let (k, tag) = match v {
+                "Separate" | "SeparateFaceDown" => ("separator", "separate"),
+                "Choose" => ("chooser", "choosepile"),
+                _ => ("", ""),
+            };
+            if let Some(w) = n.field(k) {
+                ab.players.insert(format!("{tag}@{}", pl(w)));
+            }
+        }
+        _ => {}
+    }
+    for c in n.children() {
+        players(c, iter, you, ab);
     }
 }

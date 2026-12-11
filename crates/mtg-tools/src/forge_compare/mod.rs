@@ -124,6 +124,7 @@ pub fn run(args: &[String]) {
             std::process::exit(1);
         }
     };
+    forge::load_tokens(&forge_path);
     let tiers = TierTable::global();
     let mut pairs: Vec<Pair> = Vec::new();
     let mut ours_total = 0usize;

@@ -17,6 +17,8 @@ pub struct ForgeFace {
     pub name: String,
     pub mana_cost: String,
     pub types: String,
+    /// `PT:` ("1/1"), if any.
+    pub pt: Option<String>,
     pub keywords: Vec<String>,
     pub abilities: Vec<String>,
     pub triggers: Vec<String>,
@@ -32,6 +34,36 @@ pub struct ForgeCard {
     /// `AlternateMode:` (Split, Adventure, DoubleFaced, Modal, Flip, Meld, ...).
     pub mode: Option<String>,
     pub faces: Vec<ForgeFace>,
+}
+
+/// Forge's token scripts (`forge-gui/res/tokenscripts/<name>.txt`), by file name, read by
+/// [`load_tokens`]; empty until then.
+static TOKENS: std::sync::OnceLock<HashMap<String, ForgeFace>> = std::sync::OnceLock::new();
+
+/// Reads the token scripts next to the cards folder (`TokenScript$ <name>`), for the
+/// created tokens' summaries.
+pub fn load_tokens(forge: &Path) -> usize {
+    let mut dir = forge.join("forge-gui/res/tokenscripts");
+    if !dir.is_dir() {
+        dir = forge.join("../tokenscripts");
+    }
+    let mut files = Vec::new();
+    collect(&dir, &mut files);
+    let mut out = HashMap::new();
+    for f in files {
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        let Some(stem) = f.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if let Some(face) = parse(&text, f.clone()).faces.into_iter().next() {
+            out.insert(stem.to_string(), face);
+        }
+    }
+    let n = out.len();
+    let _ = TOKENS.set(out);
+    n
 }
 
 /// Every card script under `<forge>/forge-gui/res/cardsfolder` (or under `forge` itself if
@@ -108,6 +140,7 @@ pub fn parse(text: &str, file: PathBuf) -> ForgeCard {
             "Name" => face.name = value,
             "ManaCost" => face.mana_cost = value,
             "Types" => face.types = value,
+            "PT" => face.pt = Some(value),
             "K" => face.keywords.push(value),
             "A" => face.abilities.push(value),
             "T" => face.triggers.push(value),
@@ -158,6 +191,8 @@ impl P {
 struct Ctx<'a> {
     face: &'a ForgeFace,
     seen: BTreeSet<String>,
+    /// The player of an enclosing `RepeatEach | RepeatPlayers$` (its `Remembered`).
+    iter: Option<String>,
 }
 
 impl Ctx<'_> {
@@ -297,7 +332,7 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
             cost(c, &mut ab.cost);
         }
         if kind != Kind::Spell && p.get("ActivationZone").is_some_and(|z| z != "Battlefield") {
-            ab.zone = Some(p.get("ActivationZone").unwrap().to_lowercase());
+            ab.zone = Some(forge_zone(p.get("ActivationZone").unwrap()));
         }
         if kind == Kind::Spell
             && [
@@ -315,6 +350,7 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         let mut ctx = Ctx {
             face,
             seen: BTreeSet::new(),
+            iter: None,
         };
         chain(&mut ctx, &p, &mut ab, 0);
         abilities.push(ab);
@@ -378,7 +414,7 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         }
         if let Some(z) = p.get("TriggerZones") {
             if z != "Battlefield" {
-                ab.zone = Some(z.to_lowercase());
+                ab.zone = Some(forge_zone(z));
             }
         }
         if ab.trigger.as_deref() == Some("forge:SpellCast:self") {
@@ -390,6 +426,7 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
         let mut ctx = Ctx {
             face,
             seen: BTreeSet::new(),
+            iter: None,
         };
         if let Some(ex) = p.get("Execute") {
             if let Some(sv) = ctx.svar(ex).map(str::to_string) {
@@ -407,11 +444,7 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
             ab.zone = Some("anywhere".into());
         } else if let Some(z) = p.get("EffectZone") {
             if z != "Battlefield" {
-                ab.zone = Some(if z == "All" {
-                    "anywhere".into()
-                } else {
-                    z.to_lowercase()
-                });
+                ab.zone = Some(forge_zone(z));
             }
         }
         static_effects(face, &p, &mut ab);
@@ -436,12 +469,27 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
             t.push_str(":self");
         }
         ab.trigger = Some(t);
+        if let Some(z) = p.get("ActiveZones") {
+            if z != "Battlefield" {
+                ab.zone = Some(forge_zone(z));
+            }
+        }
+        match ev {
+            "Untap" => {
+                ab.restrictions.insert("cant:untap".into());
+            }
+            "Counter" => {
+                ab.restrictions.insert("cant:becountered".into());
+            }
+            _ => {}
+        }
         if p.has("Optional") || p.has("OptionalDecider") {
             ab.optional = true;
         }
         let mut ctx = Ctx {
             face,
             seen: BTreeSet::new(),
+            iter: None,
         };
         if p.is_true("Prevent") || p.is_true("Skip") || p.is_true("PreventionEffect") {
             ab.effects.push("prevent".into());
@@ -457,6 +505,19 @@ pub fn summarize_face(face: &ForgeFace) -> Face {
     Face {
         name: face.name.clone(),
         abilities,
+    }
+}
+
+/// A Forge zone list (`TriggerZones$`, `EffectZone$`, `ActiveZones$`) in our
+/// `FunctionZone` spelling: `All` is `anywhere`, `Graveyard,Exile` is `graveyardorexile`.
+pub fn forge_zone(z: &str) -> String {
+    let mut v: Vec<String> = z.split(',').map(|x| x.trim().to_lowercase()).collect();
+    v.sort();
+    v.dedup();
+    match v.join(",").as_str() {
+        "all" | "any" => "anywhere".into(),
+        "exile,graveyard" => "graveyardorexile".into(),
+        other => other.into(),
     }
 }
 
@@ -489,6 +550,7 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
             let mut ctx = Ctx {
                 face,
                 seen: BTreeSet::new(),
+                iter: None,
             };
             if let Some(text) = ctx.svar(sv.trim()).map(str::to_string) {
                 ctx.seen.insert(sv.trim().to_string());
@@ -500,6 +562,7 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
     }
     let mut ab = Ability::new(Kind::Keyword, &format!("K:{k}"));
     ab.keyword = Some(mapping::keyword_name(Side::Forge, name));
+    ab.restrictions.extend(mapping::text_restrictions(name));
     match name {
         // Shorthands for replacement effects: "enters with N counters", "as ~ enters, ...".
         "etbCounter" => {
@@ -511,6 +574,7 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
                     let ctx = Ctx {
                         face,
                         seen: BTreeSet::new(),
+                        iter: None,
                     };
                     ctx.amount(n, &mut ab.numbers);
                 }
@@ -532,6 +596,7 @@ fn keyword(face: &ForgeFace, k: &str, out: &mut Vec<Ability>) {
             let mut ctx = Ctx {
                 face,
                 seen: BTreeSet::new(),
+                iter: None,
             };
             if let Some(sv) = rest.get(1) {
                 if let Some(text) = ctx.svar(sv.trim()).map(str::to_string) {
@@ -791,6 +856,7 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
     }
     let api = p.api().unwrap_or("?").to_string();
     effect_tags(ctx, &api, p, ab);
+    extras(ctx, &api, p, ab);
     // Targets.
     if let Some(t) = p.get("ValidTgts") {
         let min = p
@@ -898,6 +964,23 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
     // Sub-abilities: SubAbility$, a charm's Choices$, a delayed or reflexive trigger's
     // Execute$, a branch's two sides, a repeat's body.
     let mut subs: Vec<String> = Vec::new();
+    if api == "RepeatEach" {
+        if let (Some(players), Some(sub)) = (p.get("RepeatPlayers"), p.get("RepeatSubAbility")) {
+            if let Some(text) = ctx.svar(sub).map(str::to_string) {
+                if ctx.seen.insert(sub.to_string()) {
+                    let who = mapping::forge_player(players, ctx.iter.as_deref())
+                        .into_iter()
+                        .next();
+                    let outer = std::mem::replace(&mut ctx.iter, who);
+                    let sp = P(params(&text));
+                    if sp.api().is_some() {
+                        chain(ctx, &sp, ab, depth + 1);
+                    }
+                    ctx.iter = outer;
+                }
+            }
+        }
+    }
     for key in [
         "SubAbility",
         "Execute",
@@ -1016,7 +1099,8 @@ fn effect_tags(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
             ab.effects.push(t);
         }
     }
-    // Things an Effect / Animate / Pump grant: keywords and abilities.
+    // Things an Effect / Animate / Pump grant: keywords and abilities; a Debuff's
+    // keywords are lost.
     if let Some(kws) = p
         .get("KW")
         .or(p.get("Keywords"))
@@ -1027,11 +1111,277 @@ fn effect_tags(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
         for k in kws.split('&') {
             let n = k.split(':').next().unwrap_or("").trim();
             if !n.is_empty() {
-                ab.grants.insert(mapping::keyword_name(Side::Forge, n));
+                if api == "Debuff" {
+                    ab.loses.insert(mapping::keyword_name(Side::Forge, n));
+                } else {
+                    ab.grants.insert(mapping::keyword_name(Side::Forge, n));
+                    ab.restrictions.extend(mapping::text_restrictions(k));
+                }
             }
         }
     }
-    let _ = ctx;
+    loses(p, ab);
+}
+
+/// Keywords removed (`RemoveKeyword$`, `RemoveKeywords$`) and "loses all abilities"
+/// (`RemoveAllAbilities$ True`).
+fn loses(p: &P, ab: &mut Ability) {
+    for key in ["RemoveKeyword", "RemoveKeywords"] {
+        if let Some(kws) = p.get(key) {
+            for k in kws.split('&') {
+                let n = k.split(':').next().unwrap_or("").trim();
+                if !n.is_empty() {
+                    ab.loses.insert(mapping::keyword_name(Side::Forge, n));
+                }
+            }
+        }
+    }
+    if p.is_true("RemoveAllAbilities") {
+        ab.loses.insert("all".into());
+    }
+}
+
+/// Whether a `ValidTgts$` names only players.
+fn player_targets(p: &P) -> bool {
+    p.get("ValidTgts").is_some_and(|t| {
+        t.split(',')
+            .all(|k| k.starts_with("Player") || k.starts_with("Opponent"))
+    })
+}
+
+/// The players a defined-player parameter names, or the targeted players, or you.
+fn defined_players(ctx: &Ctx, p: &P, key: &str) -> Vec<String> {
+    match p.get(key) {
+        Some(d) => mapping::forge_player(d, ctx.iter.as_deref()),
+        None if player_targets(p) => vec!["target".into()],
+        None => vec!["you".into()],
+    }
+}
+
+/// The fields forge-compare-2 added, for one ability line: which player acts or chooses,
+/// restrictions an effect object imposes, tokens, copy exceptions, created triggers.
+fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
+    // Which player.
+    for t in mapping::forge_effect(api, p) {
+        if !mapping::is_who_tag(&t) {
+            continue;
+        }
+        if (api == "Sacrifice" && !p.has("SacValid")) || api == "SacrificeAll" {
+            // "Sacrifice it", "sacrifice all ...": the objects, not a player's choice.
+            continue;
+        }
+        if api == "GainControlVariant" {
+            let w = match p.get("ChangeController") {
+                Some("CardOwner") => vec!["each-player".to_string()],
+                Some(d) => mapping::forge_player(d, ctx.iter.as_deref()),
+                None => vec!["you".into()],
+            };
+            for w in w {
+                ab.players.insert(format!("{t}@{w}"));
+            }
+            continue;
+        }
+        let key = match api {
+            "Token" => "TokenOwner",
+            "CopyPermanent" => "Controller",
+            "GainControl" => "NewController",
+            _ if t == "search" => "DefinedPlayer",
+            _ => "Defined",
+        };
+        for w in defined_players(ctx, p, key) {
+            ab.players.insert(format!("{t}@{w}"));
+        }
+    }
+    let other = |w: &String| w != "you";
+    if api == "TwoPiles" {
+        let sep = p.get("Separator").unwrap_or("You");
+        for w in mapping::forge_player(sep, ctx.iter.as_deref()) {
+            ab.players.insert(format!("separate@{w}"));
+        }
+        let ch = match p.get("Chooser") {
+            Some(c) => mapping::forge_player(c, ctx.iter.as_deref()),
+            None => defined_players(ctx, p, "Defined"),
+        };
+        for w in ch {
+            ab.players.insert(format!("choosepile@{w}"));
+        }
+    } else {
+        let mut choosers = Vec::new();
+        if let Some(c) = p.get("Chooser") {
+            choosers.extend(mapping::forge_player(c, ctx.iter.as_deref()));
+        }
+        if let Some(c) = p.get("AlternativeDecider") {
+            choosers.extend(mapping::forge_player(c, ctx.iter.as_deref()));
+        }
+        if matches!(
+            api,
+            "ChooseCard"
+                | "ChoosePlayer"
+                | "ChooseType"
+                | "ChooseColor"
+                | "ChooseNumber"
+                | "NameCard"
+                | "GenericChoice"
+                | "ChooseSource"
+                | "ChooseEvenOdd"
+                | "ChooseDirection"
+        ) {
+            choosers.extend(defined_players(ctx, p, "Defined"));
+        }
+        // A hidden-zone move without `Chooser$`: the player whose zone it is chooses.
+        if (api == "ChangeZone" && (p.has("ChangeType") || p.is_true("Hidden")))
+            && !p.has("Chooser")
+        {
+            choosers.extend(defined_players(ctx, p, "DefinedPlayer"));
+        }
+        for w in choosers.iter().filter(|w| other(w)) {
+            ab.players
+                .insert(format!("choose@{}", mapping::some_player(w)));
+        }
+    }
+    if p.has("UnlessCost") {
+        let payer = p.get("UnlessPayer").unwrap_or("TargetedController");
+        for w in mapping::forge_player(payer, ctx.iter.as_deref())
+            .iter()
+            .filter(|w| other(w))
+        {
+            ab.players
+                .insert(format!("unless@{}", mapping::some_player(w)));
+        }
+    }
+    if let Some(d) = p.get("OptionalDecider") {
+        if !matches!(d, "You" | "TriggeredCardController" | "Controller") {
+            for w in mapping::forge_player(d, ctx.iter.as_deref())
+                .iter()
+                .filter(|w| other(w))
+            {
+                ab.players
+                    .insert(format!("unless@{}", mapping::some_player(w)));
+            }
+        }
+    }
+    // Restrictions and lost keywords an effect object's statics impose.
+    if api == "Effect" {
+        for st in p.get("StaticAbilities").unwrap_or("").split(',') {
+            let Some(sv) = ctx.svar(st.trim()) else {
+                continue;
+            };
+            let sp = P(params(sv));
+            for m in sp.get("Mode").unwrap_or("").split(',') {
+                ab.restrictions
+                    .extend(mapping::forge_restriction_static(m.trim(), &sp));
+            }
+            for key in ["AddKeyword", "AddHiddenKeyword"] {
+                if let Some(k) = sp.get(key) {
+                    ab.restrictions.extend(mapping::text_restrictions(k));
+                }
+            }
+            loses(&sp, ab);
+        }
+        for tr in p.get("Triggers").unwrap_or("").split(',') {
+            if let Some(sv) = ctx.svar(tr.trim()) {
+                let tp = P(params(sv));
+                ab.created_triggers.insert(format!(
+                    "delayed:{}",
+                    mapping::canonical_trigger(&trigger_event(&tp))
+                ));
+            }
+        }
+    }
+    // Created triggers.
+    if api == "DelayedTrigger" {
+        ab.created_triggers.insert(format!(
+            "delayed:{}",
+            mapping::canonical_trigger(&trigger_event(p))
+        ));
+    }
+    if api == "ImmediateTrigger" {
+        ab.created_triggers.insert("reflexive".into());
+    }
+    if p.has("AtEOT") || p.has("AtEOTTrig") {
+        ab.created_triggers.insert("delayed:endstep".into());
+    }
+    // Tokens.
+    if api == "Token" {
+        for name in p.get("TokenScript").unwrap_or("").split(',') {
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            ab.tokens.insert(forge_token(name, p));
+        }
+    }
+    // Copy exceptions.
+    if matches!(api, "CopyPermanent" | "Clone") {
+        if let Some(kws) = p.get("AddKeywords") {
+            for k in kws.split('&') {
+                let n = k.split(':').next().unwrap_or("").trim();
+                if !n.is_empty() {
+                    ab.copy_except
+                        .insert(format!("copy:kw:{}", mapping::keyword_name(Side::Forge, n)));
+                }
+            }
+        }
+        for (key, t) in [
+            ("SetPower", "copy:pt"),
+            ("SetToughness", "copy:pt"),
+            ("AddTypes", "copy:types"),
+            ("SetCreatureTypes", "copy:types"),
+            ("RemoveCardTypes", "copy:types"),
+            ("RemoveSubTypes", "copy:types"),
+            ("SetColor", "copy:color"),
+            ("AddColors", "copy:color"),
+            ("AddTriggers", "copy:abilities"),
+            ("AddStaticAbilities", "copy:abilities"),
+            ("AddAbilities", "copy:abilities"),
+            ("AddReplacementEffects", "copy:abilities"),
+            ("GainThisAbility", "copy:abilities"),
+            ("NewName", "copy:name"),
+        ] {
+            if p.has(key) {
+                ab.copy_except.insert(t.into());
+            }
+        }
+        if p.is_true("NonLegendary") {
+            ab.copy_except.insert("copy:nonlegendary".into());
+        }
+    }
+}
+
+/// A token script's summary: `token:P/T keywords [ability kinds]` (see
+/// [`mapping::token_token`]).
+fn forge_token(name: &str, p: &P) -> String {
+    let Some(face) = TOKENS.get().and_then(|t| t.get(name)) else {
+        return format!("token:forge:{name}");
+    };
+    let mut pt = face.pt.clone().unwrap_or("-".into());
+    if let (Some(pw), Some(th)) = (p.get("TokenPower"), p.get("TokenToughness")) {
+        pt = format!(
+            "{}/{}",
+            mapping::forge_amount(pw),
+            mapping::forge_amount(th)
+        );
+    }
+    let sum = summarize_face(face);
+    let mut kws = BTreeSet::new();
+    let mut kinds = BTreeSet::new();
+    for a in &sum.abilities {
+        match a.kind {
+            Kind::Keyword => {
+                let k = a.keyword.clone().unwrap_or_default();
+                if !(k.contains("cardname") || k.len() > 24) {
+                    kws.insert(k);
+                }
+            }
+            Kind::Activated if a.targets.is_empty() && a.effects.iter().any(|e| e == "mana") => {
+                kinds.insert("mana".to_string());
+            }
+            k => {
+                kinds.insert(k.name().to_string());
+            }
+        }
+    }
+    mapping::token_token(&pt, &kws, kinds)
 }
 
 fn static_effects(face: &ForgeFace, p: &P, ab: &mut Ability) {
@@ -1045,6 +1395,7 @@ fn static_effects(face: &ForgeFace, p: &P, ab: &mut Ability) {
     let ctx = Ctx {
         face,
         seen: BTreeSet::new(),
+        iter: None,
     };
     for k in AMOUNT_KEYS {
         if let Some(v) = p.get(k) {
@@ -1059,6 +1410,17 @@ fn static_effects(face: &ForgeFace, p: &P, ab: &mut Ability) {
             }
         }
     }
+    for m in modes.split(',') {
+        ab.restrictions
+            .extend(mapping::forge_restriction_static(m.trim(), p));
+    }
+    for key in ["AddKeyword", "AddHiddenKeyword"] {
+        if let Some(k) = p.get(key) {
+            ab.restrictions.extend(mapping::text_restrictions(k));
+        }
+    }
+    loses(p, ab);
+    ab.cda = p.is_true("CharacteristicDefining");
     if p.has("CheckSVar") || p.has("IsPresent") || p.has("Condition") {
         ab.raw.insert("condition".into());
     }

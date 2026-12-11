@@ -1,8 +1,8 @@
 //! Aligning the two summaries' abilities and diffing them field by field.
 
 use super::mapping::canonical_trigger;
-use super::summary::{fmt_set, Ability, Face, Kind};
-use std::collections::BTreeSet;
+use super::summary::{cost_base, cost_bases, fmt_set, Ability, Face, Kind};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One typed difference.
 #[derive(Clone, Debug)]
@@ -34,6 +34,14 @@ pub const CLASSES: &[&str] = &[
     "duration",
     "optional",
     "grants",
+    "cost-amount",
+    "player",
+    "loses",
+    "restriction",
+    "token",
+    "copy-exception",
+    "created-trigger",
+    "cda",
 ];
 
 fn jaccard(a: &BTreeSet<&str>, b: &BTreeSet<&str>) -> f64 {
@@ -58,7 +66,7 @@ fn score(o: &Ability, f: &Ability) -> f64 {
     if trig(o) == trig(f) {
         s += 3.0;
     }
-    if o.cost == f.cost {
+    if cost_bases(&o.cost) == cost_bases(&f.cost) {
         s += 2.0;
     }
     let ot: BTreeSet<&str> = o.targets.iter().map(String::as_str).collect();
@@ -197,8 +205,32 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
     if o.kind != f.kind {
         push("kind", o.kind.name().into(), f.kind.name().into());
     }
-    if o.cost != f.cost {
-        push("cost", fmt_set(&o.cost), fmt_set(&f.cost));
+    let (ocb, fcb) = (cost_bases(&o.cost), cost_bases(&f.cost));
+    if ocb != fcb {
+        push("cost", fmt_set(&ocb), fmt_set(&fcb));
+    }
+    // Amounts of the cost parts both sides have.
+    let by_base = |c: &BTreeSet<String>| -> BTreeMap<String, BTreeSet<String>> {
+        let mut m: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for x in c {
+            m.entry(cost_base(x).to_string())
+                .or_default()
+                .insert(x.clone());
+        }
+        m
+    };
+    let (om, fm) = (by_base(&o.cost), by_base(&f.cost));
+    let (mut oa, mut fa) = (BTreeSet::new(), BTreeSet::new());
+    for (b, ov) in &om {
+        if let Some(fv) = fm.get(b) {
+            if ov != fv {
+                oa.extend(ov.iter().cloned());
+                fa.extend(fv.iter().cloned());
+            }
+        }
+    }
+    if oa != fa {
+        push("cost-amount", fmt_set(&oa), fmt_set(&fa));
     }
     let (to, tf) = (trig(o), trig(f));
     if to != tf {
@@ -291,6 +323,67 @@ fn diff_pair(face: &str, o: &Ability, f: &Ability, out: &mut Vec<Diff>) {
     if o.grants != f.grants {
         push("grants", fmt_set(&o.grants), fmt_set(&f.grants));
     }
+    let (op, fp) = player_sets(&o.players, &f.players);
+    if op != fp {
+        push("player", fmt_set(&op), fmt_set(&fp));
+    }
+    if o.loses != f.loses {
+        push("loses", fmt_set(&o.loses), fmt_set(&f.loses));
+    }
+    if o.restrictions != f.restrictions {
+        push(
+            "restriction",
+            fmt_set(&o.restrictions),
+            fmt_set(&f.restrictions),
+        );
+    }
+    if !o.tokens.is_empty() && !f.tokens.is_empty() && o.tokens != f.tokens {
+        push("token", fmt_set(&o.tokens), fmt_set(&f.tokens));
+    }
+    if o.copy_except != f.copy_except {
+        push(
+            "copy-exception",
+            fmt_set(&o.copy_except),
+            fmt_set(&f.copy_except),
+        );
+    }
+    if !o.created_triggers.is_empty()
+        && !f.created_triggers.is_empty()
+        && o.created_triggers != f.created_triggers
+    {
+        push(
+            "created-trigger",
+            fmt_set(&o.created_triggers),
+            fmt_set(&f.created_triggers),
+        );
+    }
+    if o.kind == Kind::Static && f.kind == Kind::Static && o.cda != f.cda {
+        push(
+            "cda",
+            if o.cda { "cda" } else { "-" }.into(),
+            if f.cda { "cda" } else { "-" }.into(),
+        );
+    }
+}
+
+/// Which-player entries are compared for the effects both sides have (`draw@...` only when
+/// both have a `draw@`); choices and payments by another player (`choose@`, `unless@`,
+/// recorded only when not the controller's) always.
+pub fn player_sets(
+    o: &BTreeSet<String>,
+    f: &BTreeSet<String>,
+) -> (BTreeSet<String>, BTreeSet<String>) {
+    let tag = |x: &String| x.split('@').next().unwrap_or("").to_string();
+    let ot: BTreeSet<String> = o.iter().map(tag).collect();
+    let ft: BTreeSet<String> = f.iter().map(tag).collect();
+    let keep = |x: &String| {
+        let t = tag(x);
+        matches!(t.as_str(), "choose" | "unless") || (ot.contains(&t) && ft.contains(&t))
+    };
+    (
+        o.iter().filter(|x| keep(x)).cloned().collect(),
+        f.iter().filter(|x| keep(x)).cloned().collect(),
+    )
 }
 
 /// "target creature ... another target creature" (two slots) and Forge's one slot of two
