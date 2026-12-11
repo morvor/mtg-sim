@@ -82,6 +82,17 @@ pub fn check(
     if state.game_over.is_some() {
         return Vec::new();
     }
+    // Attachments to objects that are gone (or players who left) in the given state have
+    // already become unattached when that happened (701.3d; reading 33): make it so first.
+    let mut batches = Vec::new();
+    let lookback = state.clone();
+    let detached = detach_orphans(state, None);
+    if !detached.is_empty() {
+        batches.push(Batch {
+            lookback,
+            performed: detached,
+        });
+    }
     let plan = find(state, policy, decisions);
     // "Since the last time state-based actions were checked" (704.5b, 704.5h, 704.6d) now
     // starts again, whether or not anything is performed.
@@ -93,14 +104,14 @@ pub fn check(
         o.entered_zone_since_last_check = false;
     }
     if plan.is_empty() {
-        return Vec::new();
+        return batches;
     }
     let lookback = state.clone();
     let (performed, losers) = perform(state, plan);
-    let mut batches = vec![Batch {
+    batches.push(Batch {
         lookback,
         performed,
-    }];
+    });
     if !losers.is_empty() {
         batches.extend(
             leave::players_lose(state, &losers)
@@ -478,7 +489,8 @@ fn find_attachments(state: &State, plan: &mut Plan) {
         let aura_creature_attached = o.attached_to.is_some()
             && (has_type(o, CardType::Creature) || has_type(o, CardType::Battle));
         // 702.103f, an exception to 704.5m: a bestowed Aura attached to an illegal object or
-        // player (or to nothing) becomes unattached and ceases to be bestowed.
+        // player that is still there becomes unattached and ceases to be bestowed (one
+        // attached to nothing, 702.103g, ceases to be bestowed in this check too).
         if is_aura && o.bestowed && !aura_attachment_legal(state, o) {
             plan.unattach.insert(o.id, "702.103f");
             continue;
@@ -1152,6 +1164,56 @@ fn perform_loss_instruction(
     }
 }
 
+/// CR 701.3d: a permanent attached to an object that left its zone (no longer in the state:
+/// every zone change makes a new object, 400.7), or to a player who left the game, has
+/// become unattached from it; a bestowed Aura that becomes unattached ceases to be bestowed
+/// (702.103f's first sentence). Done as part of the event that moved the object (its
+/// `unattached` event has rule `701.3d`), with last known information from `before` if
+/// given. An Aura so unattached is then put into the graveyard by the next check (704.5m).
+pub fn detach_orphans(state: &mut State, before: Option<&State>) -> Vec<Performed> {
+    let orphans: Vec<ObjId> = state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o))
+        .filter(|o| match o.attached_to {
+            Some(Attachment::Object(t)) => obj(state, t).is_none(),
+            Some(Attachment::Player(p)) => !in_game(state, p),
+            None => false,
+        })
+        .map(|o| o.id)
+        .collect();
+    let mut out = Vec::new();
+    for id in orphans {
+        let lki = before
+            .and_then(|b| obj(b, id))
+            .or_else(|| obj(state, id))
+            .cloned()
+            .map(Box::new);
+        let Some(o) = obj_mut(state, id) else {
+            continue;
+        };
+        let lki = lki.unwrap_or_else(|| Box::new(o.clone()));
+        if let Some(from) = o.attached_to.take() {
+            out.push(Performed {
+                rule: "701.3d".into(),
+                event: Event::Unattached {
+                    object: id,
+                    from,
+                    lki,
+                },
+            });
+        }
+        if o.bestowed {
+            cease_to_be_bestowed(o);
+            out.push(Performed {
+                rule: "702.103f".into(),
+                event: Event::CeasedToBeBestowed { object: id },
+            });
+        }
+    }
+    out
+}
+
 /// A bestowed Aura ceases to be bestowed (CR 702.103e-g): the effect making it an Aura ends;
 /// it has its creature characteristics (`bestow_creature`, or the Aura's without the Aura
 /// subtype and enchant ability, plus the creature type).
@@ -1460,5 +1522,7 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
         }
     }
 
+    // 701.3d: what was attached to the objects this check moved has become unattached.
+    out.extend(detach_orphans(state, Some(&before)));
     (out, losers)
 }

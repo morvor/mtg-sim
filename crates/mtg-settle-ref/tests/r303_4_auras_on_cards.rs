@@ -67,7 +67,7 @@ fn animate_dead_attached_to_a_creature_card_in_a_graveyard() {
 
 #[test]
 fn the_card_leaving_the_graveyard_is_a_new_object() {
-    cr!("400.7", "303.4c", "704.5m", "603.6c");
+    cr!("400.7", "701.3d", "303.4c", "704.5m", "603.6c");
     // The card is exiled in response (an input event): Animate Dead is attached to nothing,
     // goes to the graveyard, and its leaves-the-battlefield ability triggers.
     let mut s = game(2);
@@ -78,16 +78,19 @@ fn the_card_leaving_the_graveyard_is_a_new_object() {
     let e = mtg_settle_ref::sba::move_object(&mut s, id, Zone::Exile, false).unwrap();
     s.events.push(e);
     let r = run(&mut s);
-    assert_eq!(rules(&checks(&r)[0]), vec!["704.5m"]);
+    // Unattached as the card left (701.3d), then 704.5m.
+    assert_eq!(rules(&checks(&r)[0]), vec!["701.3d", "704.5m"]);
     assert_eq!(zone(&s, "Animate Dead"), Zone::Graveyard);
     assert_eq!(stack_labels(&s), vec!["sacrifice it"]);
-    // A new object given a recycled id isn't the enchanted card: fresh ids stay above ids
-    // that attachments name.
+    // A new object given a recycled id isn't the enchanted creature: fresh ids stay above
+    // ids that enchant abilities name ("enchant creature put onto the battlefield with this
+    // Aura", that creature gone).
     let mut s = game(2);
-    s.objects.push(animate_dead(2, P1, 40));
+    s.objects.push(returned_with(2, P1, 40));
     s.objects.push(creature(3, "Bear", P1, 2, 0));
     run(&mut s);
     assert!(named(&s, "Bear").id > 40);
+    assert_eq!(zone(&s, "Animate Dead"), Zone::Graveyard);
 }
 
 #[test]

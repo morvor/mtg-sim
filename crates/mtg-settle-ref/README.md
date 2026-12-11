@@ -19,7 +19,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   check (704.3): everything applicable performed as one event, then what players leaving
   the game did, and the triggered abilities those events triggered (added to the waiting
   list, not put on the stack).
-- `sba::check` — the check itself, returning the performed events in batches with the state
+- `sba::check` — the check itself (first making the state consistent with 701.3d: reading
+  33), returning the performed events in batches with the state
   to look back to (704.8, 603.10).
 - `settle_json(&str) -> Result<String, String>` and the binary
   `cargo run -p mtg-settle-ref --bin settle-ref < input.json` — the same from JSON.
@@ -88,9 +89,11 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 - **Bestow** (702.103): an object with `bestowed: true` is a bestowed Aura (its
   characteristics are the Aura's); `bestow_creature` is the enchantment creature it becomes
   when it ceases to be bestowed (without it: the Aura subtype and the enchant ability go,
-  the creature type comes). Attached to an illegal object or player, or to nothing, it
-  becomes unattached and ceases to be bestowed instead of going to the graveyard (702.103f;
-  events `unattached` and `ceased_to_be_bestowed`, rule `702.103f`), staying the same object.
+  the creature type comes). When the enchanted creature leaves, it becomes unattached
+  with that event (701.3d) and ceases to be bestowed at once; attached to an illegal object
+  or player, or to nothing, it becomes unattached and ceases to be bestowed in the check
+  instead of going to the graveyard (702.103f; events `unattached` and
+  `ceased_to_be_bestowed`), staying the same object (reading 33).
   A bestowed Aura that changes zones isn't bestowed in its new zone.
 - **Additional triggers** (`additional_trigger`, 603.2d): "If [cause] causes a triggered
   ability of [abilities_of] to trigger, that ability triggers an additional time". `cause`
@@ -114,7 +117,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   the battlefield / leave the battlefield [without dying]": `what` is `dies`,
   `put_into_graveyard`, `leaves_battlefield` or `leaves_without_dying`; once per event in
   which at least one matching object did so, 603.2c), `sacrificed`,
-  `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
+  `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, the object it was attached to
+  leaving, 701.3d, or it leaving the
   battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
   (an ability triggering on another ability triggering: 603.3b's second part), `state`
   (603.8, see below). Each has an `intervening_if` boolean supplied by the caller (603.4),
@@ -217,7 +221,7 @@ the team may interleave (805.7); it is asked of the team's first player in APNAP
 ## Coverage
 
 State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, u, v, w, x,
-y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 702.103f (bestow); 704.7 (one regeneration
+y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 702.103f (bestow); 701.3d; 704.7 (one regeneration
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
 regeneration (701.19a, b, c: shields and static "regenerate it" abilities, with 616.1), protection and Auras/Equipment (702.16c, d, j, k), Equipment
@@ -478,17 +482,28 @@ have controllers), 201.2a (objects with no name share no name).
     controller ("you"). The others don't apply to this loss (704.7: one replacement per
     loss), and a one-shot effect not chosen stays for the next loss.
 
-33. **Bestow** (702.103f): the unattachment of a bestowed Aura is done as part of a check of
-    state-based actions, where 704.5m would have put it into the graveyard — so in the
-    check after the one that put the enchanted creature into a graveyard (Boon Satyr,
-    Nighthowler rulings: it "remains on the battlefield"). A bestowed Aura given attached to
-    nothing (702.103g: it phased in unattached) also ceases to be bestowed in the next check.
-    Becoming a creature isn't entering the battlefield: it keeps its id, counters, damage
-    and tapped status.
+33. **Becoming unattached when the object or player goes** (701.3d) **and bestow**
+    (702.103f): a permanent attached to an object that leaves its zone, or to a player who
+    leaves the game, becomes unattached as part of that event — not by a later state-based
+    action. So when a check (or a player leaving, or a loss replacement's moves) moves an
+    object, what was attached to it is unattached in the same batch (`unattached`, rule
+    `701.3d`; its "becomes unattached" abilities trigger with that event, 603.10c), and a
+    bestowed Aura so unattached ceases to be bestowed at once (702.103f's first sentence;
+    `ceased_to_be_bestowed`, rule `702.103f`): it is already a creature when the next check
+    looks (Gnarled Scarhide, Boon Satyr, Nyxborn Rollicker rulings). An ordinary Aura so
+    unattached is put into the graveyard by the next check (704.5m), as before. A state
+    given with something attached to an object no longer in it (an input event moved it)
+    or to a player who left is made consistent first: each check begins with those
+    unattachments, as their own batch before the state-based actions. Only a bestowed Aura
+    attached to an object or player that is still there but illegal (or to nothing,
+    702.103g) is unattached by the check itself, as the exception to 704.5m (702.103f's
+    second sentence). Becoming a creature isn't entering the battlefield: it keeps its id,
+    counters, damage and tapped status. (As first written, the reference deferred the
+    leaving case to the next check; a review found it against 701.3d.)
 
 34. **Ids that attachments and enchant abilities name** count as in use: a fresh id is never
-    one an Aura is attached to or a `specific` enchant names, so a card that left the
-    graveyard leaves its Aura attached to nothing, never to a new object with a recycled id.
+    one an Aura is attached to or a `specific` enchant names, so an Aura never comes to
+    enchant a new object with a recycled id.
 
 35. **Range of influence** (801): an object is within a player's range if its controller is
     (a card with no controller: its owner, 108.4a) or it is a battle protected by a player

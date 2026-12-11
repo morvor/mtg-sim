@@ -150,6 +150,9 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Batch>
             i += 1;
         }
     }
+    // 701.3d: permanents attached to the objects that left, or to the players who left,
+    // have become unattached.
+    out.extend(crate::sba::detach_orphans(state, Some(&lookback)));
     let mut batches = vec![Batch {
         lookback,
         performed: std::mem::take(&mut out),
@@ -172,6 +175,7 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Batch>
         }
     }
     if !out.is_empty() {
+        out.extend(crate::sba::detach_orphans(state, Some(&lookback)));
         batches.push(Batch {
             lookback,
             performed: out,

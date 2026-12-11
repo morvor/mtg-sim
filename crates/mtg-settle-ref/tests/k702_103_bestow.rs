@@ -32,11 +32,21 @@ fn boon_satyr(id: ObjId, c: PlayerId, on: ObjId) -> Object {
 
 #[test]
 fn boon_satyr_enchanted_creature_dies_it_stays_as_a_creature() {
-    cr!("702.103f", "704.5m", "704.5g", "704.3");
+    cr!("702.103f", "701.3d", "704.5m", "704.5g", "704.3");
     ruling!(
         "Boon Satyr",
         "isn't put into its owner's graveyard if the enchanted creature leaves the battlefield"
     );
+    ruling!(
+        "Gnarled Scarhide",
+        "If the enchanted creature leaves the battlefield, the Aura stops being an Aura and remains on the battlefield."
+    );
+    ruling!(
+        "Nyxborn Rollicker",
+        "an Aura with bestow isn't put into its owner's graveyard if it becomes unattached"
+    );
+    // The Bear leaving makes the Satyr unattached (701.3d), so it ceases to be bestowed at
+    // once (702.103f): in the same check that put the Bear into the graveyard.
     ruling!(
         "Boon Satyr",
         "an Aura with bestow remains untapped when it becomes unattached and becomes a creature"
@@ -48,11 +58,11 @@ fn boon_satyr_enchanted_creature_dies_it_stays_as_a_creature() {
     s.objects.push(boon_satyr(2, P1, 1));
     let r = run(&mut s);
     let c = checks(&r);
-    assert_eq!(c.len(), 2);
+    assert_eq!(c.len(), 1);
     assert_eq!(moved(&c[0]), vec!["Bear"]);
-    assert_eq!(rules(&c[1]), vec!["702.103f", "702.103f"]);
+    assert_eq!(rules(&c[0]), vec!["704.5g", "701.3d", "702.103f"]);
     assert!(matches!(
-        c[1][1].event,
+        c[0][2].event,
         Event::CeasedToBeBestowed { object: 2 }
     ));
     let satyr = named(&s, "Boon Satyr");
@@ -100,14 +110,16 @@ fn bestowed_aura_on_an_illegal_creature() {
 
 #[test]
 fn nighthowler_zero_toughness_creature_form_then_704_5f() {
-    cr!("702.103f", "704.5f", "117.5");
+    cr!("702.103f", "701.3d", "704.5f");
     ruling!(
         "Nighthowler",
         "it loses enchant creature, and it remains on the battlefield as an enchantment creature"
     );
     // Nighthowler ("This creature and enchanted creature each get +X/+X, where X is the
     // number of creature cards in all graveyards") with no creature cards in graveyards: as
-    // a creature it's 0/0 (the caller's value) and is then put into the graveyard.
+    // a creature it's 0/0 (the caller's value). Given attached to an object that is gone, it
+    // has already become unattached (701.3d) and ceased to be bestowed: the first check
+    // sees a 0/0 creature.
     let mut s = game(2);
     s.objects.push(creature(1, "Bear", P2, 2, 2));
     let mut n = aura(
@@ -121,13 +133,75 @@ fn nighthowler_zero_toughness_creature_form_then_704_5f() {
     s.objects.push(n);
     let r = run(&mut s);
     let c = checks(&r);
-    assert_eq!(rules(&c[0]), vec!["702.103f", "702.103f"]);
-    assert_eq!(rules(&c[1]), vec!["704.5f"]);
+    assert_eq!(c.len(), 1);
+    assert_eq!(rules(&c[0]), vec!["701.3d", "702.103f", "704.5f"]);
     assert_eq!(zone(&s, "Nighthowler"), Zone::Graveyard);
     // Without `bestow_creature`: the Aura subtype and enchant go, the creature type comes.
     let n = named(&s, "Nighthowler");
     assert!(n.card_types.contains(&CardType::Creature));
     assert!(n.enchant.is_none());
+}
+
+#[test]
+fn the_enchanted_creatures_controller_keeps_a_creature() {
+    cr!("701.3d", "702.103f", "603.8", "704.5g");
+    ruling!(
+        "Gnarled Scarhide",
+        "Control of that permanent doesn't change; you'll control the resulting enchantment creature."
+    );
+    // P2's 2/2 with lethal damage carries P2's bestowed Boon Satyr; P1 has "When an
+    // opponent controls no creatures, ...". After the check P2 controls the Satyr, now a
+    // creature: no state in which P2 controls no creatures, so it never triggers.
+    let mut s = game(2);
+    let mut bear = creature(1, "Bear", P2, 2, 2);
+    bear.damage = 2;
+    s.objects.push(bear);
+    s.objects.push(boon_satyr(2, P2, 1));
+    s.objects.push(trigger(
+        permanent(3, "Watcher", P1, &[CardType::Enchantment]),
+        "no creatures",
+        TriggerEvent::State {
+            condition: StateCondition::Player {
+                players: Rel::Opponent,
+                all: false,
+                predicate: PlayerPredicate::Controls {
+                    filter: creatures(),
+                    at_least: None,
+                    at_most: Some(0),
+                },
+            },
+        },
+    ));
+    run(&mut s);
+    assert!(s.stack.is_empty());
+    assert_eq!(named(&s, "Boon Satyr").controller, P2);
+}
+
+#[test]
+fn equipment_whose_creature_left_is_unattached_with_that_event() {
+    cr!("701.3d", "603.10c", "704.5g");
+    ruling!(
+        "Grafted Wargear",
+        "if the equipped creature leaves the battlefield"
+    );
+    // The equipped creature dies in a check: the Equipment becomes unattached in that same
+    // check (701.3d; not by 704.5n in the next one) and its "becomes unattached" ability
+    // triggers with it.
+    let mut s = game(2);
+    let mut bear = creature(1, "Bear", P1, 2, 2);
+    bear.damage = 2;
+    s.objects.push(bear);
+    s.objects.push(trigger(
+        equipment(2, "Grafted Wargear", P1, Some(Attachment::Object(1))),
+        "Grafted Wargear",
+        TriggerEvent::BecomesUnattached,
+    ));
+    let r = run(&mut s);
+    let c = checks(&r);
+    assert_eq!(c.len(), 1);
+    assert_eq!(rules(&c[0]), vec!["704.5g", "701.3d"]);
+    assert_eq!(named(&s, "Grafted Wargear").attached_to, None);
+    assert_eq!(stack_labels(&s), vec!["Grafted Wargear"]);
 }
 
 #[test]
