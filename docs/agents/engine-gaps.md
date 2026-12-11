@@ -2345,6 +2345,78 @@ Work item register-sweep-6 reads every "Remaining", "Left", "Not done", "Found, 
   search obeys. `default-numbers` (decided): the casting.rs review's corrections are plain consequences of CR
   202.3e, 601.2e and 701.67a and of the spell's own cap (its Decision says so).
 
+### Handed over by register-sweep-7 (Dec 10)
+
+Work item register-sweep-7 reads every "Remaining", "Left", "Not done", "Found, not fixed", "deviation",
+"approximation", "reading", "engine limit", "conservative" and "equivalent" passage written since `dbd6066d` (Dec 10
+06:09 UTC): mutation-2's multiplayer/range.rs sample and its review, verified-refresh-final, register-sweep-6's own
+"Remaining" and "Handed over" (report: docs/agents/reports/register-sweep-7.md).
+
+- **Fixed by register-sweep-7** (tests in `tests/cr/r801_007a_judged_before_or_after_the_event.rs`,
+  `tests/cr/r603_010a_a_card_leaving_a_graveyard_looks_back.rs` and
+  `tests/cr/r603_002c_batch_grouped_by_controller_as_it_last_existed.rs`; each fails with its fix reverted):
+  1. The range.rs review's "Not fixed (for the user)": a "put into [a zone] from anywhere" trigger judged a permanent
+     (or spell) that left for that zone as it last existed under its controller, where CR 801.7a ("use the game
+     state before or after the event as appropriate ... See rules 603.6 and 603.10.") with 603.6c ("An ability that
+     triggers when a card is put into a certain zone “from anywhere” is never treated as a leaves-the-battlefield
+     ability, even if an object is put into that zone from the battlefield.") and 603.10's normal rule ("objects
+     that exist immediately after an event are checked") points to the card where it went, its owner's (CR 108.4a).
+     With a limited range of influence, P0's Profane Memento didn't trigger for a creature P1 (within range) owned and
+     P2 (out of range) controlled dying, nor The Gitrog Monster for P0's own Forest that P2 controlled. The event's
+     information now records that the trigger condition saw the object in its new zone
+     (`EventInfo::seen_in_new_zone`, set by the `TriggerCond::ZoneChange` arm), and `range::event_in_range` judges it
+     and a batch's objects there. Completed by the review: each object of a "one or more" batch is judged as its own
+     event was matched (the field lists the objects seen in their new zones), not as the batch's first event was, so
+     Ranar the Ever-Watchful with Lich's Mastery exiling a card from P0's hand and then a permanent P0 controlled and
+     an out-of-range player owned no longer failed to trigger (as first written, the card first made the batch judge
+     the permanent in its owner's exile); `a_batch_judges_each_object_as_its_own_event_was_matched_ranar`.
+  2. Found with 1., a plain bug in every game: a "leaves your graveyard" trigger matched a card that left the
+     graveyard for the battlefield as the permanent it became, as an enters ability does, where CR 603.10a lists
+     "abilities that trigger when a card leaves a graveyard" among those that look back in time. Desecrated Tomb and
+     Syr Konrad, the Grim didn't trigger for Heliod, Sun-Crowned returned without devotion (Heliod's ruling of
+     2020-01-24: "It's always a creature card in other zones, regardless of your devotion to its color."), nor
+     Desecrated Tomb for Ojer Taq, Deepest Foundation returning transformed into a land. The `ZoneChange` arm now looks back unless the
+     trigger condition itself is about entering the battlefield. With it, the range check judges a card that left a
+     graveyard as it last existed there, by its owner (`event_object_in_range`), so Desecrated Tomb triggers when a
+     player out of its controller's range (with different ranges, CR 801.2a) reanimates a card from that
+     controller's graveyard.
+  3. The range.rs review's latent `BatchPer::ObjectController` grouping (no pool card groups departures that way):
+     a "one or more" batch grouped by its objects' controllers grouped creatures that died by their owners (the
+     controllers of the cards in the graveyard). It now groups them by the players who controlled them as the
+     ability that looked back saw them (`Game::event_object_controller`), printed and delayed abilities alike.
+- **Registered by register-sweep-7** (provisional, for the user): `land-play-replaced-into-another-zone` (verified-
+  refresh-final's "For the user": a played land its own "instead" puts into the graveyard counts as the land played
+  but isn't announced as played, while one Containment Priest exiles is), pinned by
+  `tests/cr/r305_002a_land_play_replaced_elsewhere.rs`; `together-targets-replaced-by-the-first-group` (verified-
+  refresh-final's "targets that must go together are still filled in by the engine"), pinned by
+  `targets_that_must_go_together_are_replaced_without_regard_to_seats`. Completed (every ruling of the cards they
+  name, quoted): `range-player-damage-events` (Vengeful Pharaoh's other four), `land-play-replaced-by-its-own-instead-is-played`
+  (six lands' and Containment Priest's), `together-choice-completed-by-the-player` (Jötun Grunt's, Night Soil's,
+  Atraxa's, The Capitoline Triad's); and, by the review, `range-damage-received-events` (Pain for All's first ruling in
+  full), `range-combat-conditions-combined` (Bilbo's Ring's ruling, Luminous Wake's second in full) and
+  `lookback-intervening-if-sees-the-board-before` (Austere Command's second in full). `default-numbers` (decided) says
+  the review of register-sweep-6's change is a plain consequence of CR 107.3a with 602.2b and 601.2h.
+- **Gaps, confirmed listed** (plain bugs, not small; none is a reading):
+  1. verified-refresh-final's "Together choices": the search for objects that go together gives up after 10,000
+     steps (`target_groups::search`, used by `find_together`, `fit_together` and `any_number_payable`), and a set
+     that exists then isn't found. Reachable by a real card on a contrived board: Fabrication Foundry ("{2}{W}, {T},
+     Exile one or more other artifacts you control with total mana value X: Return target artifact card with mana
+     value X or less from your graveyard to the battlefield.") with twenty artifacts of mana value 7 (Myr
+     Battlesphere) and six of mana value 1 (Sol Ring) can't be activated for X = 6, even answered with the six
+     artifacts that pay it ("can't pay AnyNumberOf"; a probe of work item register-sweep-7), against CR 601.2h and
+     602.2b (the cost can be paid); with five artifacts of mana value 7 it can. Fixing it needs an exact search (for a
+     total, a count of reachable sums), in `target_groups.rs`; the decided deviation `requirement-search-budget` is
+     the same kind of limit, which the user accepted for combat.
+  2. verified-refresh-final's "Cost of a face-down land": a land's play cost is computed while the card exiled face
+     down is still face down, though CR 406.3a turns it face up "just before the player announces that they are
+     playing the card". No card in scope: only Glade of the Pump Spells (a playtest card, legal nowhere,
+     docs/DEFERRED.md) has a cost to play.
+- **Handed to gaps-fixes-6** (running alongside; listed here so this file has them): Land Equilibrium's sacrifice
+  done from the game-wide rider queue before Heart of Yavimaya enters; Lightstall Inquisitor's "enters tapped"
+  lost when Heart of Yavimaya's replacement discards the land play's own move, the other order never offered (a
+  reading to register if the CR leaves it open); a Default answer to the first question of a choice that must go
+  together taking the candidates in the caller's order.
+
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
