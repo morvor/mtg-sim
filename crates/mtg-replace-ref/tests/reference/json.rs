@@ -80,3 +80,63 @@ fn json_omitted_filters_match_anything() {
     let you: Input = serde_json::from_str(&input(r#", "recipient": {"player": "you"}"#)).unwrap();
     assert_eq!(damage_dealt(&run(&you)), vec![(10, Target::Object(11), 3)]);
 }
+
+#[test]
+fn json_huge_numbers_dont_panic() {
+    cr!("614.5");
+    // Amounts and ids at the top of their range saturate instead of overflowing: two
+    // doublers on the largest damage, two such damage events summed into one life
+    // loss, counters on top of counters, and a token created next to the largest id.
+    let mut s = S::new(2);
+    s.creature(10, P0, "Grizzly", 2, 2);
+    for (eff, id) in [(1, 20), (2, 21)] {
+        s.bf(id, P0, chars("Doubler", &[Enchantment]));
+        s.eff(Effect::static_ability(
+            eff,
+            id,
+            P0,
+            Pattern::damage(you_creature(), RecipientFilter::any()),
+            Action::MultiplyDamage { factor: 2 },
+        ));
+    }
+    s.bf(u32::MAX, P0, chars("Last Id", &[Artifact]));
+    s.obj(u32::MAX).counters.insert("charge".into(), u32::MAX);
+    s.step(vec![
+        Event::damage(10, Target::Player(P1), u32::MAX),
+        Event::damage(10, Target::Player(P1), u32::MAX),
+    ]);
+    s.step(vec![Event::put_counters(
+        Target::Object(u32::MAX),
+        "charge",
+        5,
+    )]);
+    s.step(vec![Event::CreateTokens {
+        controller: P0,
+        count: 1,
+        token: TokenSpec {
+            chars: creature_chars("Soldier", 1, 1),
+            ..Default::default()
+        },
+        by_effect: true,
+    }]);
+    let out = s.run();
+    assert_eq!(
+        damage_dealt(&out),
+        vec![(10, Target::Player(P1), u32::MAX); 2]
+    );
+    assert_eq!(life(&out, P1), 20 - i64::from(u32::MAX));
+    assert_eq!(
+        out.state.obj(u32::MAX).unwrap().counters["charge"],
+        u32::MAX
+    );
+    let token = out.state.objects.iter().find(|o| o.token).unwrap();
+    assert_eq!(token.zone, Zone::Battlefield);
+    assert_eq!(
+        out.state
+            .objects
+            .iter()
+            .filter(|o| o.id == token.id)
+            .count(),
+        1
+    );
+}

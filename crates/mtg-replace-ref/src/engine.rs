@@ -1089,7 +1089,8 @@ impl<'a> Engine<'a> {
             }
             Action::EnterWithCounters { counter, amount } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    *z.enter.counters.entry(counter.clone()).or_default() += amount;
+                    let n = z.enter.counters.entry(counter.clone()).or_default();
+                    *n = n.saturating_add(*amount);
                 }
                 Applied::Continue
             }
@@ -1231,9 +1232,10 @@ impl<'a> Engine<'a> {
                 };
                 self.chosen_for_enter.extend(&chosen);
                 if let (Some((k, n)), Event::ZoneChange(z)) = (counters_each, &mut p.ev) {
-                    let add = n * chosen.len() as u32;
+                    let add = n.saturating_mul(chosen.len() as u32);
                     if add > 0 {
-                        *z.enter.counters.entry(k.clone()).or_default() += add;
+                        let c = z.enter.counters.entry(k.clone()).or_default();
+                        *c = c.saturating_add(add);
                     }
                 }
                 if chosen.is_empty() {
@@ -1295,13 +1297,13 @@ impl<'a> Engine<'a> {
             }
             Action::MultiplyDamage { factor } => {
                 if let Event::Damage { amount, .. } = &mut p.ev {
-                    *amount *= factor;
+                    *amount = amount.saturating_mul(*factor);
                 }
                 Applied::Continue
             }
             Action::AddDamage { amount: add } => {
                 if let Event::Damage { amount, .. } = &mut p.ev {
-                    *amount += add;
+                    *amount = amount.saturating_add(*add);
                 }
                 Applied::Continue
             }
@@ -1335,7 +1337,7 @@ impl<'a> Engine<'a> {
                     amount: 0,
                     recipients: vec![],
                 });
-                rec.amount += n;
+                rec.amount = rec.amount.saturating_add(n);
                 if n > 0 && !rec.recipients.contains(&recipient) {
                     rec.recipients.push(recipient);
                 }
@@ -1387,7 +1389,12 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::ModifyCount { multiply, add } => {
-                let f = |n: u32| ((n as i64) * (*multiply as i64) + add).max(0) as u32;
+                let f = |n: u32| {
+                    i64::from(n)
+                        .saturating_mul(i64::from(*multiply))
+                        .saturating_add(*add)
+                        .clamp(0, i64::from(u32::MAX)) as u32
+                };
                 let kind = match &eff.pattern {
                     Pattern::PutCounters { counter, .. } => counter.clone(),
                     _ => None,
@@ -1465,9 +1472,12 @@ impl<'a> Engine<'a> {
             })
             .filter(|r| self.pattern_matches(&eff.pattern, r, cx))
             .map(|r| r.amount())
-            .sum();
+            .fold(0u32, u32::saturating_add);
         let hi = rem.min(amount);
-        let lo = rem.min(amount + others).saturating_sub(others).min(hi);
+        let lo = rem
+            .min(amount.saturating_add(others))
+            .saturating_sub(others)
+            .min(hi);
         if lo == hi {
             return hi;
         }
@@ -2155,7 +2165,8 @@ impl<'a> Engine<'a> {
                     Target::Player(p) => &mut self.state.player_mut(*p)?.counters,
                     Target::Object(o) => &mut self.state.obj_mut(*o)?.counters,
                 };
-                *m.entry(counter.clone()).or_default() += amount;
+                let n = m.entry(counter.clone()).or_default();
+                *n = n.saturating_add(*amount);
                 Some(ev)
             }
             Event::RemoveCounters {
@@ -2172,12 +2183,13 @@ impl<'a> Engine<'a> {
                 Some(ev)
             }
             Event::MarkDamage { object, amount } => {
-                self.state.obj_mut(*object)?.damage += amount;
+                let o = self.state.obj_mut(*object)?;
+                o.damage = o.damage.saturating_add(*amount);
                 Some(ev)
             }
             Event::Draw { player, .. } => {
                 let pl = self.state.player_mut(*player)?;
-                pl.cards_drawn_this_step += 1;
+                pl.cards_drawn_this_step = pl.cards_drawn_this_step.saturating_add(1);
                 if pl.library.is_empty() {
                     pl.drew_from_empty_library = true; // CR 121.4
                     return Some(ev);
@@ -2308,10 +2320,10 @@ impl<'a> Engine<'a> {
                 Target::Player(p) => {
                     if kw("infect") {
                         let key = (*recipient, "poison".to_string());
-                        *counters.entry(key.clone()).or_default() += amount;
+                        add_to(counters.entry(key.clone()).or_default(), *amount);
                         *any_combat_counters.entry(key).or_default() |= *combat;
                     } else {
-                        *life_loss.entry(*p).or_default() += amount;
+                        add_to(life_loss.entry(*p).or_default(), *amount);
                     }
                 }
                 Target::Object(o) => {
@@ -2319,18 +2331,24 @@ impl<'a> Engine<'a> {
                         continue;
                     };
                     if obj.chars.has_type(CardType::Planeswalker) {
-                        *removed.entry((*recipient, "loyalty".into())).or_default() += amount;
+                        add_to(
+                            removed.entry((*recipient, "loyalty".into())).or_default(),
+                            *amount,
+                        );
                     }
                     if obj.chars.has_type(CardType::Battle) {
-                        *removed.entry((*recipient, "defense".into())).or_default() += amount;
+                        add_to(
+                            removed.entry((*recipient, "defense".into())).or_default(),
+                            *amount,
+                        );
                     }
                     if obj.chars.has_type(CardType::Creature) {
                         if kw("wither") || kw("infect") {
                             let key = (*recipient, "-1/-1".to_string());
-                            *counters.entry(key.clone()).or_default() += amount;
+                            add_to(counters.entry(key.clone()).or_default(), *amount);
                             *any_combat_counters.entry(key).or_default() |= *combat;
                         } else {
-                            *marked.entry(*o).or_default() += amount;
+                            add_to(marked.entry(*o).or_default(), *amount);
                         }
                     }
                 }
@@ -2338,7 +2356,7 @@ impl<'a> Engine<'a> {
             if kw("lifelink") {
                 let ctrl = src.map(|o| o.controller_or_owner()).unwrap_or(0);
                 let e = lifelink.entry(*source).or_insert((ctrl, 0));
-                e.1 += amount;
+                add_to(&mut e.1, *amount);
             }
         }
         let mut out = vec![];
@@ -2385,6 +2403,11 @@ impl<'a> Engine<'a> {
         }
         out
     }
+}
+
+/// Adds to a count, saturating: amounts come from the input and can be anything.
+fn add_to(n: &mut u32, k: u32) {
+    *n = n.saturating_add(k);
 }
 
 /// Events with no amount don't happen at all (CR 614.7a, 119.10).

@@ -194,8 +194,16 @@ impl GameState {
     pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
         self.players.iter_mut().find(|p| p.id == id)
     }
+    /// An id no object has: one above the largest, or (if the largest is the largest
+    /// possible) the smallest unused one.
     pub fn next_object_id(&self) -> ObjectId {
-        self.objects.iter().map(|o| o.id + 1).max().unwrap_or(1)
+        match self.objects.iter().map(|o| o.id).max() {
+            None => 1,
+            Some(m) if m < ObjectId::MAX => m + 1,
+            Some(_) => (1..=ObjectId::MAX)
+                .find(|i| self.obj(*i).is_none())
+                .unwrap_or(0),
+        }
     }
     /// Players in APNAP order (CR 101.4): the active player, then the others in turn
     /// order.
