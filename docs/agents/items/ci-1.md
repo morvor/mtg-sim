@@ -20,3 +20,17 @@ WHY (user approved, Dec 10): the repository has no CI and no benchmarks. Product
    without tests, and run the every-card sweep on the new cards (`--names`). Document it in CLAUDE.md "Commands".
 Report what each part does and costs. Effort high; reviewer at max. Parallel sessions: several. Merge the branch
 before landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11, landed): done. CI workflows (`ci.yml` on every landing through pull request #1,
+`nightly.yml`, `every-card.yml`; docs/CI.md has them verbatim with the minute estimates: ~6,500 a month,
+free for a public repository), criterion benchmarks with a baseline (docs/BENCHMARKS.md), protocol
+versioning with a version 1 corpus test (docs/AGENT_PROTOCOL.md, Versioning), 13 panics and crashes at the
+API boundary fixed with tests (9 by the implementer, 4 by the review), and `scripts/new-set.sh`
+(docs/NEW_SET.md). The workflow files land in a commit of their own after the rest: if
+`.github/workflows/` is missing, pushing them was refused (the token's `workflow` scope) and they are to be
+added by hand from docs/CI.md. The nightly and weekly workflows run only once their files are on the
+default branch (`main`): merging #1 or making the development branch the default starts them (the user's
+call). Review fixes: a partial every-card sweep (stopped on hung games) passed as a full one (now exit 2,
+failing the job); land.sh retried HTTP 403 refusals as network errors; cache keys differed between
+workflows; inflated sweep estimates; JSON arrays accepted as answers positionally; new-set downloads
+staged in data/ and applied one by one. Report: docs/agents/reports/ci-1.md (Review section).

@@ -16,3 +16,16 @@ smol_str = { version = "0.3.6", features = ["serde"] }
 bitflags = "2.13.2"
 inventory = "0.3.24"
 regex.workspace = true
+
+[dev-dependencies]
+# Benchmarks (`benches/`, docs/BENCHMARKS.md). No default features: no plotting or
+# parallel analysis, to keep their build light.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "engine"
+harness = false
+
+[[bench]]
+name = "card_pool"
+harness = false

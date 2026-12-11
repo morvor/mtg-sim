@@ -15,7 +15,7 @@
 //! ```
 
 use crate::agent::{Closed, GameOver, ProtocolAgent, ProtocolOptions, Transport};
-use crate::decks::{check_decks, DeckError};
+use crate::decks::{check_decks, check_setup, DeckError};
 use crate::request::{JsonAnswer, Request};
 use crate::view::ResultView;
 use mtg_engine::card::CardDef;
@@ -90,6 +90,8 @@ pub struct Session {
     over: Option<(Vec<GameOver>, Option<GameResult>)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// Why the game thread stopped without finishing the game (it panicked).
+    failure: Option<String>,
 }
 
 impl Session {
@@ -161,6 +163,7 @@ impl Session {
         tiers: &TierTable,
         setup: impl FnOnce(&mut Game) + Send + 'static,
     ) -> Result<Session, DeckError> {
+        check_setup(&config, decks.len(), seats.len())?;
         let all: Vec<Vec<Arc<CardDef>>> = decks
             .iter()
             .enumerate()
@@ -172,14 +175,14 @@ impl Session {
             })
             .collect();
         check_decks(tiers, &all, options.min_card_tier)?;
-        Ok(Self::launch(config, decks, seats, options, move |g| {
+        Self::launch(config, decks, seats, options, move |g| {
             for (i, side) in sideboards.into_iter().enumerate() {
                 if !side.is_empty() && i < g.players.len() {
                     g.add_to_sideboard(PlayerId(i as u8), side);
                 }
             }
             setup(g)
-        }))
+        })
     }
 
     fn launch(
@@ -188,7 +191,7 @@ impl Session {
         seats: Vec<Seat>,
         options: ProtocolOptions,
         setup: impl FnOnce(&mut Game) + Send + 'static,
-    ) -> Session {
+    ) -> Result<Session, DeckError> {
         let (to_session, from_game) = channel();
         let mut answer_tx = Vec::new();
         let mut agents: Vec<Box<dyn Agent>> = Vec::new();
@@ -228,15 +231,16 @@ impl Session {
                 let overs = external.iter().map(|s| GameOver::new(&g, *s)).collect();
                 let _ = to_session.send(Msg::Over(overs, g.result.clone()));
             })
-            .expect("spawn the game thread");
-        Session {
+            .map_err(|e| DeckError::Setup(format!("can't start the game thread: {e}")))?;
+        Ok(Session {
             from_game,
             answer_tx,
             pending: None,
             over: None,
             stop,
             thread: Some(thread),
-        }
+            failure: None,
+        })
     }
 
     /// The next decision waiting for an answer (the same one again until it's answered),
@@ -261,10 +265,25 @@ impl Session {
                 None
             }
             Err(_) => {
+                // The game thread ended without a game-over message: it panicked.
                 self.over = Some((vec![], None));
+                if let Some(t) = self.thread.take() {
+                    if let Err(p) = t.join() {
+                        self.failure = Some(panic_message(p.as_ref()));
+                    }
+                }
+                if self.failure.is_none() {
+                    self.failure = Some("the game thread stopped unexpectedly".into());
+                }
                 None
             }
         }
+    }
+
+    /// Why the game stopped without a result, if the engine failed (an internal error in
+    /// the game thread): `next` then returns `None`, `result` `None` and `is_over` true.
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
     }
 
     /// Answers the pending decision of `seat`. An invalid answer is reported by the next
@@ -320,6 +339,16 @@ impl Session {
     pub fn is_over(&self) -> bool {
         self.over.is_some()
     }
+}
+
+/// The message of a panic's payload.
+fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
+    let msg = p
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| p.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown error".into());
+    format!("the engine failed: {msg}")
 }
 
 impl Drop for Session {

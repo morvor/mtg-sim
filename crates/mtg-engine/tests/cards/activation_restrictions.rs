@@ -23,16 +23,15 @@ fn compiles(name: &str) {
 /// Whether `p` may activate the `index`th activated ability of `src` now.
 fn can(t: &mut TestGame, p: PlayerId, src: ObjectId, index: usize) -> bool {
     t.g.recompute();
-    let uid = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
-        .nth(index)
-        .map(|a| a.uid)
-        .expect("no such ability");
+    let uid =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+            .nth(index)
+            .map(|a| a.uid)
+            .expect("no such ability");
     let saved = t.g.turn.priority;
     t.g.turn.priority = Some(p);
     let ok = t.g.legal_actions(p).iter().any(|a| {
@@ -88,13 +87,21 @@ fn activate_only_once_counts_over_the_objects_existence() {
     let screen = t.battlefield(P0, "Haunted Screen");
     t.activate(P0, screen, 2, &[]).unwrap();
     t.resolve();
-    let card = t
-        .g
-        .move_object(screen, mtg_engine::object::Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None)
+    let card =
+        t.g.move_object(
+            screen,
+            mtg_engine::object::Zone::Hand(P0),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
-    let screen = t
-        .g
-        .move_object(card, mtg_engine::object::Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None)
+    let screen =
+        t.g.move_object(
+            card,
+            mtg_engine::object::Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .unwrap();
     assert!(can(&mut t, P0, screen, 2));
 }
@@ -124,6 +131,18 @@ fn only_your_opponents_may_activate_and_only_as_a_sorcery() {
     assert_eq!(t.counters(goat, "-1/-1"), 1);
     // Now P1 controls it, so only P0 (P1's opponent) may activate it.
     assert!(!can(&mut t, P1, goat, 0));
+    // Ownership doesn't matter: P0, its owner, is an opponent of its controller (P1, who
+    // couldn't activate it above though it doesn't own it) and takes it back as a sorcery.
+    ruling!(
+        "Oft-Nabbed Goat",
+        "it doesn't matter who owns Oft-Nabbed Goat"
+    );
+    t.set_step(P0, Step::PrecombatMain);
+    assert!(can(&mut t, P0, goat, 0));
+    t.activate(P0, goat, 0, &[]).unwrap();
+    t.resolve();
+    assert_eq!(t.g.obj(goat).controller, P0);
+    assert_eq!(t.counters(goat, "-1/-1"), 2);
 }
 
 #[test]
@@ -204,7 +223,8 @@ fn activate_only_during_an_opponents_upkeep() {
     assert!(!can(&mut t, P0, caravan, 0));
     t.set_step(P1, Step::Upkeep);
     assert!(can(&mut t, P0, caravan, 0));
-    t.activate(P0, caravan, 0, &[Entity::Object(forest)]).unwrap();
+    t.activate(P0, caravan, 0, &[Entity::Object(forest)])
+        .unwrap();
     t.resolve();
     assert!(!t.obj_now(forest).tapped);
     t.set_step(P1, Step::Draw);
