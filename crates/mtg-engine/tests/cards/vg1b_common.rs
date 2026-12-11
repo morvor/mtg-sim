@@ -5,7 +5,7 @@
 
 #![allow(dead_code)]
 
-pub use super::structure_activated_2::{next_turn, shuffled, target_choices, with_p1p1};
+pub use super::structure_activated_2::{next_turn, shuffled, target_choices, untapped, with_p1p1};
 pub use super::structure_seed_common::*;
 pub use super::structure_triggered_5::{etb, obj};
 pub use super::structure_triggered_7::{kill, tokens};
