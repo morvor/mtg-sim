@@ -1,0 +1,1036 @@
+//! One state-based-action check (CR 704.3): find every applicable state-based action in the
+//! current state, make the choices they need (CR 101.4 order), then perform them all
+//! simultaneously as a single event, and finally handle players leaving the game (CR 800.4a).
+
+use crate::leave;
+use crate::model::*;
+use crate::policy::{ask, Answer, Decision, DecisionRecord, Policy};
+use crate::query::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Events performed together, with the state to look back to for triggers (CR 603.10,
+/// 704.8: last known information comes from the state before any of them were performed).
+#[derive(Clone, Debug)]
+pub struct Batch {
+    pub lookback: State,
+    pub performed: Vec<Performed>,
+}
+
+/// A removal of a permanent from the battlefield to its owner's graveyard, with every rule
+/// that calls for it in this check.
+#[derive(Default, Clone, Debug)]
+struct Removal {
+    rules: Vec<&'static str>,
+    sacrifice: bool,
+}
+
+const DESTROY_RULES: [&str; 2] = ["704.5g", "704.5h"];
+
+/// What one check found to do, before doing it.
+#[derive(Default, Debug)]
+struct Plan {
+    losses: BTreeMap<PlayerId, Vec<LossReason>>,
+    cease: Vec<(ObjId, &'static str)>,
+    removals: BTreeMap<ObjId, Removal>,
+    unattach: BTreeMap<ObjId, &'static str>,
+    counters: Vec<(ObjId, String, u32, &'static str)>,
+    dungeons: Vec<ObjId>,
+    sectors: Vec<(ObjId, Sector)>,
+    protectors: Vec<(ObjId, PlayerId, &'static str)>,
+    speed: Vec<PlayerId>,
+    commanders: Vec<ObjId>,
+    schemes: Vec<ObjId>,
+    planeswalks: Vec<(PlayerId, ObjId)>,
+}
+
+impl Plan {
+    fn is_empty(&self) -> bool {
+        self.losses.is_empty()
+            && self.cease.is_empty()
+            && self.removals.is_empty()
+            && self.unattach.is_empty()
+            && self.counters.is_empty()
+            && self.dungeons.is_empty()
+            && self.sectors.is_empty()
+            && self.protectors.is_empty()
+            && self.speed.is_empty()
+            && self.commanders.is_empty()
+            && self.schemes.is_empty()
+            && self.planeswalks.is_empty()
+    }
+
+    fn remove(&mut self, id: ObjId, rule: &'static str) {
+        let r = self.removals.entry(id).or_default();
+        if !r.rules.contains(&rule) {
+            r.rules.push(rule);
+        }
+    }
+}
+
+/// Perform one state-based-action check. Returns the batches performed: the simultaneous
+/// state-based actions, then (if any player left the game) what leaving did. Empty if no
+/// state-based action applied.
+pub fn check(
+    state: &mut State,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) -> Vec<Batch> {
+    if state.game_over.is_some() {
+        return Vec::new();
+    }
+    let plan = find(state, policy, decisions);
+    // "Since the last time state-based actions were checked" (704.5b, 704.5h, 704.6d) now
+    // starts again, whether or not anything is performed.
+    for p in &mut state.players {
+        p.drew_from_empty_library = false;
+    }
+    for o in &mut state.objects {
+        o.deathtouch_damage = false;
+        o.entered_zone_since_last_check = false;
+    }
+    if plan.is_empty() {
+        return Vec::new();
+    }
+    let lookback = state.clone();
+    let (performed, losers) = perform(state, plan);
+    let mut batches = vec![Batch {
+        lookback,
+        performed,
+    }];
+    if !losers.is_empty() {
+        let lookback = state.clone();
+        let performed = leave::players_lose(state, &losers);
+        if !performed.is_empty() {
+            batches.push(Batch {
+                lookback,
+                performed,
+            });
+        }
+    }
+    batches
+}
+
+fn find(state: &State, policy: &mut dyn Policy, decisions: &mut Vec<DecisionRecord>) -> Plan {
+    let mut plan = Plan::default();
+    find_losses(state, &mut plan);
+    find_ceasing(state, &mut plan);
+    find_creatures_and_planeswalkers(state, &mut plan);
+    find_world_rule(state, &mut plan);
+    find_attachments(state, &mut plan);
+    find_counters(state, &mut plan);
+    find_sagas_dungeons(state, &mut plan);
+    find_battle_defense(state, &mut plan);
+    find_speed(state, &mut plan);
+    find_variants(state, &mut plan);
+    // Choices, in APNAP order (CR 101.4): each player makes theirs in turn.
+    for p in apnap_order(state) {
+        choose_legend_rule(state, p, &mut plan, policy, decisions);
+        choose_roles(state, p, &mut plan, policy, decisions);
+        choose_protectors(state, p, &mut plan, policy, decisions);
+        choose_commanders(state, p, &mut plan, policy, decisions);
+    }
+    choose_sectors(state, &mut plan, policy, decisions);
+    plan
+}
+
+// ---------------------------------------------------------------------------------------
+// Players (704.5a, 704.5b, 704.5c, 704.6a, 704.6b, 704.6c)
+
+fn find_losses(state: &State, plan: &mut Plan) {
+    let thg = state.variant.two_headed_giant;
+    for p in state.players.iter().filter(|p| !p.left_game) {
+        let mut reasons = Vec::new();
+        if !thg && p.life <= 0 && !dont_lose_for_zero_life(state, p.id) {
+            reasons.push(LossReason::ZeroLife);
+        }
+        if p.drew_from_empty_library {
+            reasons.push(LossReason::DrewFromEmptyLibrary);
+        }
+        // 704.5c: ignored in Two-Headed Giant games (704.6b instead).
+        if !thg && p.poison >= 10 {
+            reasons.push(LossReason::Poison);
+        }
+        if state.variant.commander && p.commander_damage.values().any(|d| *d >= 21) {
+            reasons.push(LossReason::CommanderDamage);
+        }
+        if thg {
+            if let Some(t) = p
+                .team
+                .and_then(|t| state.teams.iter().find(|x| x.team == t))
+            {
+                if t.life <= 0 && !dont_lose_for_zero_life(state, p.id) {
+                    reasons.push(LossReason::TeamZeroLife);
+                }
+                if t.poison >= 15 {
+                    reasons.push(LossReason::TeamPoison);
+                }
+            }
+        }
+        if !reasons.is_empty() {
+            plan.losses.insert(p.id, reasons);
+        }
+    }
+    // CR 810.8a: players win and lose only as a team.
+    if thg {
+        let losing: Vec<PlayerId> = plan.losses.keys().copied().collect();
+        for l in losing {
+            for mate in state.players.iter().filter(|m| !m.left_game) {
+                if mate.id != l && same_team(state, l, mate.id) {
+                    plan.losses
+                        .entry(mate.id)
+                        .or_insert_with(|| vec![LossReason::Teammate]);
+                }
+            }
+        }
+    }
+    // "Can't lose the game" (Platinum Angel; with 810.8a for teams).
+    plan.losses.retain(|p, _| !cant_lose(state, *p));
+}
+
+// ---------------------------------------------------------------------------------------
+// Tokens and copies (704.5d, 704.5e)
+
+fn find_ceasing(state: &State, plan: &mut Plan) {
+    for o in &state.objects {
+        if o.token && o.zone != Zone::Battlefield {
+            plan.cease.push((o.id, "704.5d"));
+        } else if o.spell_copy && o.zone != Zone::Stack {
+            plan.cease.push((o.id, "704.5e"));
+        } else if o.card_copy && o.zone != Zone::Stack && o.zone != Zone::Battlefield {
+            plan.cease.push((o.id, "704.5e"));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Creatures and planeswalkers (704.5f, 704.5g, 704.5h, 704.5i)
+
+fn find_creatures_and_planeswalkers(state: &State, plan: &mut Plan) {
+    for o in state.objects.iter().filter(|o| on_battlefield(o)) {
+        if has_type(o, CardType::Creature) {
+            let t = toughness(state, o);
+            if t <= 0 {
+                plan.remove(o.id, "704.5f");
+            } else {
+                // 702.12b: indestructible permanents aren't destroyed.
+                if o.damage as i64 >= t && !o.indestructible {
+                    plan.remove(o.id, "704.5g");
+                }
+                if o.deathtouch_damage && !o.indestructible {
+                    plan.remove(o.id, "704.5h");
+                }
+            }
+        }
+        if has_type(o, CardType::Planeswalker) && counters(o, "loyalty") == 0 {
+            plan.remove(o.id, "704.5i");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Legend rule (704.5j) and world rule (704.5k)
+
+fn legend_rule_applies(state: &State, o: &Object) -> bool {
+    !active_statics(state)
+        .iter()
+        .any(|(src, s)| match &s.effect {
+            StaticEffect::LegendRuleDoesntApply { affects } => {
+                filter_matches(state, affects, o, src.controller, src.id)
+            }
+            _ => false,
+        })
+}
+
+fn choose_legend_rule(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    // Group this player's legendary permanents (that the rule applies to) by name, in order
+    // of first appearance.
+    let mut groups: Vec<(String, Vec<ObjId>)> = Vec::new();
+    for o in state.objects.iter().filter(|o| {
+        on_battlefield(o)
+            && o.controller == player
+            && has_supertype(o, Supertype::Legendary)
+            && !o.name.is_empty()
+    }) {
+        if !legend_rule_applies(state, o) {
+            continue;
+        }
+        match groups.iter_mut().find(|(n, _)| *n == o.name) {
+            Some((_, v)) => v.push(o.id),
+            None => groups.push((o.name.clone(), vec![o.id])),
+        }
+    }
+    for (name, ids) in groups.into_iter().filter(|(_, v)| v.len() >= 2) {
+        let keep = match ask(
+            policy,
+            decisions,
+            Decision::LegendRule {
+                player,
+                name,
+                options: ids.clone(),
+            },
+        ) {
+            Answer::Object { id } => id,
+            _ => ids[0],
+        };
+        for id in ids.into_iter().filter(|id| *id != keep) {
+            plan.remove(id, "704.5j");
+        }
+    }
+}
+
+fn find_world_rule(state: &State, plan: &mut Plan) {
+    let worlds: Vec<&Object> = state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_supertype(o, Supertype::World))
+        .collect();
+    if worlds.len() < 2 {
+        return;
+    }
+    let since = |o: &Object| {
+        if o.world_since == 0 {
+            o.timestamp
+        } else {
+            o.world_since
+        }
+    };
+    let newest = worlds.iter().map(|o| since(o)).max().unwrap_or(0);
+    let tied = worlds.iter().filter(|o| since(o) == newest).count();
+    for o in worlds {
+        // Keep the one that has had the supertype for the shortest time; on a tie, none.
+        if since(o) != newest || tied > 1 {
+            plan.remove(o.id, "704.5k");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Attachments (704.5m, 704.5n, 704.5p, 704.5z)
+
+fn protected_from(state: &State, prots: &[Protection], attached: &Object) -> bool {
+    let _ = state;
+    prots.iter().any(|p| match p {
+        Protection::Everything => true,
+        Protection::Color(c) => attached.colors.contains(c),
+        Protection::CardType(t) => has_type(attached, *t),
+        Protection::Subtype(s) => has_subtype(attached, s),
+        Protection::Player(pl) => attached.controller == *pl,
+    })
+}
+
+/// Can `aura` legally be attached where it is (CR 303.4c, 303.4d, 310.10, 702.16c)?
+pub fn aura_attachment_legal(state: &State, aura: &Object) -> bool {
+    if has_type(aura, CardType::Creature) || has_type(aura, CardType::Battle) {
+        return false;
+    }
+    let Some(enchant) = &aura.enchant else {
+        return false;
+    };
+    match (aura.attached_to, enchant) {
+        (None, _) => false,
+        (Some(Attachment::Object(t)), Enchant::Permanent(filter)) => {
+            if t == aura.id {
+                return false;
+            }
+            match obj(state, t) {
+                Some(target) if on_battlefield(target) => {
+                    filter_matches(state, filter, target, aura.controller, aura.id)
+                        && !protected_from(state, &target.protections, aura)
+                }
+                _ => false,
+            }
+        }
+        (Some(Attachment::Player(p)), Enchant::Player(rel)) => match player(state, p) {
+            Some(pl) if !pl.left_game => {
+                rel_matches(state, *rel, aura.controller, p)
+                    && !protected_from(state, &pl.protections, aura)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Can Equipment or a Fortification legally be attached where it is (CR 301.5c, 301.6,
+/// 702.16d)?
+pub fn equipment_attachment_legal(state: &State, eq: &Object) -> bool {
+    let Some(Attachment::Object(t)) = eq.attached_to else {
+        return false;
+    };
+    if t == eq.id {
+        return false;
+    }
+    let Some(target) = obj(state, t).filter(|o| on_battlefield(o)) else {
+        return false;
+    };
+    if protected_from(state, &target.protections, eq) {
+        return false;
+    }
+    let creature = has_type(eq, CardType::Creature);
+    let equips = has_subtype(eq, "Equipment")
+        && has_type(target, CardType::Creature)
+        && (!creature || eq.reconfigure);
+    let fortifies =
+        has_subtype(eq, "Fortification") && has_type(target, CardType::Land) && !creature;
+    equips || fortifies
+}
+
+fn find_attachments(state: &State, plan: &mut Plan) {
+    for o in state.objects.iter().filter(|o| on_battlefield(o)) {
+        let is_aura = has_subtype(o, "Aura");
+        let is_equipment = has_subtype(o, "Equipment") || has_subtype(o, "Fortification");
+        // 704.5m: Auras.
+        if is_aura && !aura_attachment_legal(state, o) {
+            plan.remove(o.id, "704.5m");
+        }
+        if o.attached_to.is_none() {
+            continue;
+        }
+        // 704.5p: battles and creatures, and permanents that aren't Auras, Equipment or
+        // Fortifications, become unattached.
+        if has_type(o, CardType::Battle) || has_type(o, CardType::Creature) {
+            plan.unattach.insert(o.id, "704.5p");
+        } else if !is_aura && !is_equipment {
+            plan.unattach.insert(o.id, "704.5p");
+        } else if is_equipment && !is_aura && !equipment_attachment_legal(state, o) {
+            // 704.5n: Equipment or Fortification attached to an illegal permanent or a player.
+            plan.unattach.insert(o.id, "704.5n");
+        }
+    }
+    // 704.5z: Roles.
+    let mut roles: BTreeMap<(ObjId, PlayerId), Vec<&Object>> = BTreeMap::new();
+    for o in state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_subtype(o, "Role"))
+    {
+        if let Some(Attachment::Object(t)) = o.attached_to {
+            roles.entry((t, o.controller)).or_default().push(o);
+        }
+    }
+    for ((_, _), rs) in roles.into_iter().filter(|(_, v)| v.len() >= 2) {
+        let newest = rs.iter().map(|o| o.timestamp).max().unwrap_or(0);
+        for o in &rs {
+            // Ties at the newest timestamp are settled by a choice (choose_roles).
+            if o.timestamp != newest {
+                plan.remove(o.id, "704.5z");
+            }
+        }
+    }
+}
+
+fn choose_roles(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    let mut roles: BTreeMap<ObjId, Vec<&Object>> = BTreeMap::new();
+    for o in state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_subtype(o, "Role") && o.controller == player)
+    {
+        if let Some(Attachment::Object(t)) = o.attached_to {
+            roles.entry(t).or_default().push(o);
+        }
+    }
+    for (target, rs) in roles.into_iter().filter(|(_, v)| v.len() >= 2) {
+        let newest = rs.iter().map(|o| o.timestamp).max().unwrap_or(0);
+        let tied: Vec<ObjId> = rs
+            .iter()
+            .filter(|o| o.timestamp == newest)
+            .map(|o| o.id)
+            .collect();
+        if tied.len() < 2 {
+            continue;
+        }
+        let keep = match ask(
+            policy,
+            decisions,
+            Decision::RoleToKeep {
+                player,
+                attached_to: target,
+                options: tied.clone(),
+            },
+        ) {
+            Answer::Object { id } => id,
+            _ => tied[0],
+        };
+        for id in tied.into_iter().filter(|id| *id != keep) {
+            plan.remove(id, "704.5z");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Counters (704.5q, 704.5r)
+
+fn find_counters(state: &State, plan: &mut Plan) {
+    for o in state.objects.iter().filter(|o| on_battlefield(o)) {
+        let plus = counters(o, "+1/+1");
+        let minus = counters(o, "-1/-1");
+        let n = plus.min(minus);
+        if n > 0 {
+            plan.counters.push((o.id, "+1/+1".into(), n, "704.5q"));
+            plan.counters.push((o.id, "-1/-1".into(), n, "704.5q"));
+        }
+        for (kind, max) in &o.max_counters {
+            let mut have = counters(o, kind);
+            if kind == "+1/+1" || kind == "-1/-1" {
+                have -= n;
+            }
+            if have > *max {
+                plan.counters
+                    .push((o.id, kind.clone(), have - max, "704.5r"));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Sagas (704.5s) and dungeons (704.5t)
+
+fn chapters(o: &Object) -> Vec<u32> {
+    o.triggers
+        .iter()
+        .filter_map(|t| match t.event {
+            TriggerEvent::Chapter { chapter } => Some(chapter),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A Saga's final chapter number (CR 714.2d), if it has chapter abilities.
+pub fn final_chapter(o: &Object) -> Option<u32> {
+    chapters(o).into_iter().max()
+}
+
+fn find_sagas_dungeons(state: &State, plan: &mut Plan) {
+    for o in &state.objects {
+        if on_battlefield(o) && has_subtype(o, "Saga") {
+            if let Some(fin) = final_chapter(o) {
+                let chapter_pending = source_of_pending_trigger(state, o.id, |k| {
+                    matches!(k, AbilityKind::Chapter { .. })
+                });
+                if counters(o, "lore") >= fin && !chapter_pending {
+                    plan.remove(o.id, "704.5s");
+                    if let Some(r) = plan.removals.get_mut(&o.id) {
+                        r.sacrifice = true;
+                    }
+                }
+            }
+        }
+        if o.zone == Zone::Command
+            && has_type(o, CardType::Dungeon)
+            && o.venture_on_bottommost_room
+            && !source_of_pending_trigger(state, o.id, |k| matches!(k, AbilityKind::Room))
+        {
+            plan.dungeons.push(o.id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Battles (704.5v, 704.5w, 704.5x, 704.5y)
+
+fn find_battle_defense(state: &State, plan: &mut Plan) {
+    for o in state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_type(o, CardType::Battle))
+    {
+        if counters(o, "defense") == 0 {
+            if has_subtype(o, "Siege") {
+                if !source_of_pending_trigger(state, o.id, |_| true) {
+                    plan.remove(o.id, "704.5v");
+                }
+            } else {
+                plan.remove(o.id, "704.5w");
+            }
+        }
+    }
+}
+
+/// The players who could be `battle`'s protector (CR 310.9a, 310.12a): for a Siege, its
+/// controller's opponents; for a battle with no battle type, its controller; for any other
+/// battle type (none exist, CR 205.3q), any player.
+fn protector_candidates(state: &State, battle: &Object) -> Vec<PlayerId> {
+    let in_game: Vec<PlayerId> = state
+        .players
+        .iter()
+        .filter(|p| !p.left_game)
+        .map(|p| p.id)
+        .collect();
+    if has_subtype(battle, "Siege") {
+        in_game
+            .into_iter()
+            .filter(|p| is_opponent(state, battle.controller, *p))
+            .collect()
+    } else if battle.subtypes.is_empty() {
+        in_game
+            .into_iter()
+            .filter(|p| *p == battle.controller)
+            .collect()
+    } else {
+        in_game
+    }
+}
+
+fn choose_protectors(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    for b in state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_type(o, CardType::Battle) && o.controller == player)
+    {
+        if plan.removals.contains_key(&b.id) {
+            continue; // put into the graveyard by this check anyway
+        }
+        let candidates = protector_candidates(state, b);
+        let rule = match b.protector {
+            // 704.5x: no player in the game is its protector, and it isn't being attacked.
+            None => (!b.combat.attacked).then_some("704.5x"),
+            Some(p) if !in_game(state, p) => (!b.combat.attacked).then_some("704.5x"),
+            // 704.5y: its protector can't be its protector.
+            Some(p) => (!candidates.contains(&p)).then_some("704.5y"),
+        };
+        let Some(rule) = rule else { continue };
+        if candidates.is_empty() {
+            plan.remove(b.id, rule);
+            continue;
+        }
+        let chosen = match ask(
+            policy,
+            decisions,
+            Decision::Protector {
+                player,
+                battle: b.id,
+                options: candidates.clone(),
+            },
+        ) {
+            Answer::Player { id } => id,
+            _ => candidates[0],
+        };
+        plan.protectors.push((b.id, chosen, rule));
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Space sculptor (704.5u) and speed (704.5aa)
+
+fn choose_sectors(
+    state: &State,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    let sculptors: Vec<&Object> = state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && o.space_sculptor)
+        .collect();
+    if sculptors.is_empty() {
+        return;
+    }
+    let unsectored: Vec<&Object> = state
+        .objects
+        .iter()
+        .filter(|o| on_battlefield(o) && has_type(o, CardType::Creature) && o.sector.is_none())
+        .collect();
+    let controls_sculptor = |p: PlayerId| sculptors.iter().any(|s| s.controller == p);
+    let order = apnap_order(state);
+    // First the players who don't control a space sculptor permanent, then the others; each
+    // group in APNAP order (CR 101.4; the Space Beleren ruling says "in turn order").
+    for first_group in [true, false] {
+        for &p in &order {
+            if controls_sculptor(p) == first_group {
+                continue;
+            }
+            for c in unsectored.iter().filter(|c| c.controller == p) {
+                let sector = match ask(
+                    policy,
+                    decisions,
+                    Decision::Sector {
+                        player: p,
+                        object: c.id,
+                    },
+                ) {
+                    Answer::Sector { sector } => sector,
+                    _ => Sector::Alpha,
+                };
+                plan.sectors.push((c.id, sector));
+            }
+        }
+    }
+}
+
+fn find_speed(state: &State, plan: &mut Plan) {
+    for p in state.players.iter().filter(|p| !p.left_game) {
+        if p.speed.is_none()
+            && state
+                .objects
+                .iter()
+                .any(|o| on_battlefield(o) && o.controller == p.id && o.start_your_engines)
+        {
+            plan.speed.push(p.id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Variants (704.6d, 704.6e, 704.6f; 704.6a-c are in find_losses)
+
+fn find_variants(state: &State, plan: &mut Plan) {
+    if state.variant.archenemy {
+        let scheme_trigger = state.pending_triggers.iter().any(|t| t.from_scheme)
+            || state
+                .stack
+                .iter()
+                .any(|s| s.kind == StackKind::TriggeredAbility && s.from_scheme);
+        if !scheme_trigger {
+            for o in &state.objects {
+                if o.zone == Zone::Command
+                    && has_type(o, CardType::Scheme)
+                    && o.face_up
+                    && !has_supertype(o, Supertype::Ongoing)
+                {
+                    plan.schemes.push(o.id);
+                }
+            }
+        }
+    }
+    if state.variant.planechase {
+        for o in &state.objects {
+            if o.zone == Zone::Command
+                && has_type(o, CardType::Phenomenon)
+                && o.face_up
+                && !source_of_pending_trigger(state, o.id, |_| true)
+            {
+                let pc = state
+                    .players
+                    .iter()
+                    .find(|p| p.planar_controller && !p.left_game)
+                    .map(|p| p.id)
+                    .unwrap_or(state.active_player);
+                plan.planeswalks.push((pc, o.id));
+            }
+        }
+    }
+}
+
+fn choose_commanders(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    if !state.variant.commander {
+        return;
+    }
+    for o in state.objects.iter().filter(|o| {
+        o.owner == player
+            && o.commander.is_some()
+            && matches!(o.zone, Zone::Graveyard | Zone::Exile)
+            && o.entered_zone_since_last_check
+    }) {
+        if let Answer::Yes { yes: true } = ask(
+            policy,
+            decisions,
+            Decision::CommanderToCommandZone {
+                player,
+                object: o.id,
+            },
+        ) {
+            plan.commanders.push(o.id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Performing
+
+/// Move object `id` to `to` as a new object (CR 400.7). Returns the event.
+pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> Option<Event> {
+    let new_id = fresh_id(state);
+    let o = obj_mut(state, id)?;
+    let lki = Box::new(o.clone());
+    let from = o.zone;
+    o.id = new_id;
+    o.zone = to;
+    o.controller = o.owner;
+    o.default_controller = None;
+    o.damage = 0;
+    o.deathtouch_damage = false;
+    o.regeneration_shields = 0;
+    o.counters.clear();
+    o.attached_to = None;
+    o.tapped = false;
+    o.phased_out = false;
+    o.protector = None;
+    o.sector = None;
+    o.combat = CombatStatus::default();
+    o.entered_zone_since_last_check = true;
+    o.face_up = !matches!(to, Zone::SchemeDeck | Zone::PlanarDeck | Zone::Library);
+    Some(Event::ZoneChange {
+        object: id,
+        new_id,
+        from,
+        to,
+        sacrificed,
+        lki,
+    })
+}
+
+fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
+    // 704.8: last known information comes from the state before any of these actions.
+    let before = state.clone();
+    let lki_of = |id: ObjId| obj(&before, id).cloned().map(Box::new);
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<Performed>, rule: &str, event: Event| {
+        out.push(Performed {
+            rule: rule.to_string(),
+            event,
+        })
+    };
+
+    // Game losses, with "if you would lose the game, instead" replacements (704.7: one
+    // replacement replaces every loss of that player — or team, 810.8a — at once).
+    let mut losers: Vec<PlayerId> = Vec::new();
+    let mut handled: BTreeSet<PlayerId> = BTreeSet::new();
+    let mut replacement_moves: Vec<(PlayerId, ObjId, bool, Option<i64>)> = Vec::new();
+    for &p in plan.losses.keys() {
+        if handled.contains(&p) {
+            continue;
+        }
+        let unit: Vec<PlayerId> = if state.variant.two_headed_giant {
+            plan.losses
+                .keys()
+                .copied()
+                .filter(|q| same_team(state, p, *q))
+                .collect()
+        } else {
+            vec![p]
+        };
+        handled.extend(unit.iter().copied());
+        match unit
+            .iter()
+            .find_map(|q| lose_replacement(state, *q).map(|r| (*q, r)))
+        {
+            Some((q, (src, shuffle, life))) => replacement_moves.push((q, src, shuffle, life)),
+            None => losers.extend(unit),
+        }
+    }
+    for &p in &losers {
+        let reasons = plan.losses.get(&p).cloned().unwrap_or_default();
+        let rule = match reasons.first() {
+            Some(LossReason::ZeroLife) => "704.5a",
+            Some(LossReason::DrewFromEmptyLibrary) => "704.5b",
+            Some(LossReason::Poison) => "704.5c",
+            Some(LossReason::TeamZeroLife) => "704.6a",
+            Some(LossReason::TeamPoison) => "704.6b",
+            Some(LossReason::CommanderDamage) => "704.6c",
+            _ => "810.8a",
+        };
+        push(&mut out, rule, Event::PlayerLost { player: p, reasons });
+    }
+
+    // Counters (704.5q, 704.5r).
+    for (id, kind, n, rule) in &plan.counters {
+        if let Some(o) = obj_mut(state, *id) {
+            let have = o.counters.entry(kind.clone()).or_insert(0);
+            *have = have.saturating_sub(*n);
+            if *have == 0 {
+                o.counters.remove(kind);
+            }
+            push(
+                &mut out,
+                rule,
+                Event::CountersRemoved {
+                    object: *id,
+                    counter: kind.clone(),
+                    amount: *n,
+                },
+            );
+        }
+    }
+
+    // Unattaching (704.5n, 704.5p).
+    for (id, rule) in &plan.unattach {
+        if let Some(o) = obj_mut(state, *id) {
+            let lki = lki_of(*id).unwrap_or_else(|| Box::new(o.clone()));
+            if let Some(from) = o.attached_to.take() {
+                push(
+                    &mut out,
+                    rule,
+                    Event::Unattached {
+                        object: *id,
+                        from,
+                        lki,
+                    },
+                );
+            }
+        }
+    }
+
+    // Sectors, protectors, speed.
+    for (id, sector) in &plan.sectors {
+        if let Some(o) = obj_mut(state, *id) {
+            o.sector = Some(*sector);
+            push(
+                &mut out,
+                "704.5u",
+                Event::SectorChosen {
+                    object: *id,
+                    sector: *sector,
+                },
+            );
+        }
+    }
+    for (id, p, rule) in &plan.protectors {
+        if let Some(o) = obj_mut(state, *id) {
+            o.protector = Some(*p);
+            push(
+                &mut out,
+                rule,
+                Event::ProtectorChosen {
+                    battle: *id,
+                    player: *p,
+                },
+            );
+        }
+    }
+    for p in &plan.speed {
+        if let Some(pl) = player_mut(state, *p) {
+            pl.speed = Some(1);
+            push(&mut out, "704.5aa", Event::SpeedBecameOne { player: *p });
+        }
+    }
+
+    // Permanents leaving the battlefield (704.5f-k, m, s, v-z). Destruction (704.5g, 704.5h)
+    // is replaced by regeneration unless another rule also puts it into the graveyard
+    // (704.7: one shield replaces every destruction of it at once).
+    for (id, removal) in &plan.removals {
+        let only_destroy = removal.rules.iter().all(|r| DESTROY_RULES.contains(r));
+        if only_destroy {
+            if let Some(o) = obj_mut(state, *id) {
+                if o.regeneration_shields > 0 && !o.cant_be_regenerated {
+                    o.regeneration_shields -= 1;
+                    o.damage = 0;
+                    o.deathtouch_damage = false;
+                    o.tapped = true;
+                    o.combat = CombatStatus::default();
+                    push(
+                        &mut out,
+                        &removal.rules.join("+"),
+                        Event::Regenerated { object: *id },
+                    );
+                    continue;
+                }
+            }
+        }
+        if let Some(mut e) = move_object(state, *id, Zone::Graveyard, removal.sacrifice) {
+            if let (Event::ZoneChange { lki, .. }, Some(old)) = (&mut e, lki_of(*id)) {
+                *lki = old;
+            }
+            push(&mut out, &removal.rules.join("+"), e);
+        }
+    }
+
+    // Tokens and copies cease to exist (704.5d, 704.5e).
+    for (id, rule) in &plan.cease {
+        state.objects.retain(|o| o.id != *id);
+        push(&mut out, rule, Event::CeasedToExist { object: *id });
+    }
+
+    // Dungeons (704.5t).
+    for id in &plan.dungeons {
+        state.objects.retain(|o| o.id != *id);
+        push(&mut out, "704.5t", Event::DungeonRemoved { object: *id });
+    }
+
+    // Commanders (704.6d), schemes (704.6e), phenomena (704.6f).
+    for id in &plan.commanders {
+        if let Some(e) = move_object(state, *id, Zone::Command, false) {
+            push(&mut out, "704.6d", e);
+        }
+    }
+    for id in &plan.schemes {
+        if let Some(e) = move_object(state, *id, Zone::SchemeDeck, false) {
+            let new_id = match &e {
+                Event::ZoneChange { new_id, .. } => *new_id,
+                _ => *id,
+            };
+            push(&mut out, "704.6e", e);
+            push(&mut out, "704.6e", Event::SchemeSetAside { object: new_id });
+        }
+    }
+    for (p, id) in &plan.planeswalks {
+        if let Some(e) = move_object(state, *id, Zone::PlanarDeck, false) {
+            push(&mut out, "704.6f", e);
+            push(
+                &mut out,
+                "704.6f",
+                Event::Planeswalked {
+                    player: *p,
+                    phenomenon: *id,
+                },
+            );
+        }
+    }
+
+    // Loss replacements (Lich's Mirror), after the other moves of this check: objects this
+    // check already moved stay where it put them.
+    for (p, src, shuffle, life) in replacement_moves {
+        push(
+            &mut out,
+            "704.7",
+            Event::LossReplaced { player: p, by: src },
+        );
+        if shuffle {
+            let ids: Vec<ObjId> = state
+                .objects
+                .iter()
+                .filter(|o| {
+                    o.owner == p
+                        && matches!(o.zone, Zone::Battlefield | Zone::Hand | Zone::Graveyard)
+                        && !o.entered_zone_since_last_check
+                })
+                .map(|o| o.id)
+                .collect();
+            for id in ids {
+                if let Some(e) = move_object(state, id, Zone::Library, false) {
+                    push(&mut out, "704.7", e);
+                }
+            }
+        }
+        if let Some(life) = life {
+            if state.variant.two_headed_giant {
+                if let Some(t) = player(state, p).and_then(|x| x.team) {
+                    if let Some(tt) = state.teams.iter_mut().find(|x| x.team == t) {
+                        tt.life = life;
+                    }
+                }
+            }
+            if let Some(pl) = player_mut(state, p) {
+                pl.life = life;
+            }
+            push(&mut out, "704.7", Event::LifeBecame { player: p, life });
+        }
+    }
+
+    (out, losers)
+}
