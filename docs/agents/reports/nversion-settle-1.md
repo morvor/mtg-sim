@@ -173,9 +173,9 @@ all 93 others; the implementer's tests caught 68 of the 95 (the 25 non-equivalen
    (the referent-sweep-1 gap: 603.3b with APNAP, 101.4), the stress boards of this crate's
    tests recreated with real cards, plus states captured from random games
    (`mtg-sim --random-decks`) at every settle.
-6. **Tooling note**: `mtg-tools cr-coverage` excludes `crates/mtg-layers-ref` from its
-   citation scan by path; the `cr!` citations in `crates/mtg-settle-ref` (and
-   `crates/mtg-replace-ref`) are still counted. Ruling citations aren't (that scan reads only
-   `crates/mtg-engine` and `crates/mtg-api/tests`). Excluding every `*-ref` crate is a
-   one-line change in `cr_citations` that this item didn't make (the item's only shared edit
-   was the workspace member list).
+6. **Tooling note**: `mtg-tools cr-coverage` excluded only `crates/mtg-layers-ref` from its
+   citation scan, so the `cr!` citations of this crate (and of `mtg-replace-ref` and
+   `mtg-combat-ref`) counted as engine coverage. The review made the exclusion cover every
+   `crates/*-ref` crate (`cr_citations` in `crates/mtg-tools/src/main.rs`, the principle its
+   doc comment already stated). Ruling citations weren't affected (that scan reads only
+   `crates/mtg-engine` and `crates/mtg-api/tests`).

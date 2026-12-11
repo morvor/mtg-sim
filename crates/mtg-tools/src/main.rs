@@ -88,13 +88,19 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// All `cr!("...")` citations in the repository: rule id → files citing it. The clean-room
-/// reference implementation's tests (`crates/mtg-layers-ref`) test that crate, not the
-/// engine, and don't count.
+/// reference implementations' tests (`crates/*-ref`, e.g. `crates/mtg-layers-ref`) test
+/// those crates, not the engine, and don't count.
 pub fn cr_citations() -> BTreeMap<String, BTreeSet<String>> {
     let mut files = Vec::new();
-    rust_files(&repo_root().join("crates"), &mut files);
-    let reference = repo_root().join("crates/mtg-layers-ref");
-    files.retain(|f| !f.starts_with(&reference));
+    let crates_dir = repo_root().join("crates");
+    rust_files(&crates_dir, &mut files);
+    files.retain(|f| {
+        let krate = f
+            .strip_prefix(&crates_dir)
+            .ok()
+            .and_then(|r| r.iter().next());
+        !krate.is_some_and(|k| k.to_string_lossy().ends_with("-ref"))
+    });
     let macro_re = Regex::new(r#"(?s)cr!\s*\((.*?)\)"#).unwrap();
     let lit_re = Regex::new(r#""(\d{3}(?:\.\d+[a-z]*)?)""#).unwrap();
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
