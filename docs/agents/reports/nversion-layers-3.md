@@ -260,3 +260,152 @@ cards behind each skip reason.
   layers; history and player values aren't, and fixed lists are restricted to relations that
   aren't characteristics.
 - Player effects (613.10) still aren't compared.
+
+## Review (Dec 11)
+
+**Checked.** The three disagreements re-derived from the CR (702.152a, 611.3d, 400.7b, 601.2i;
+702.73a, 604.3a, 707.9b, 707.9d; 707.8a, 613.2a, 613.4a) and every ruling of every card on their
+boards, of every date: Henzie "Toolbox" Torre (6, 2022-04-29), Craw Wurm, Gigantosaurus, Hill
+Giant, Grizzly Bears (none), Sphere of Resistance (1, 2004-10-04), Lodestone Golem (3,
+2010-03-01); Hashaton, Scarab's Fist and Changeling Outcast (none); Soul Separator (8,
+2025-01-24), Sage of Ancient Lore // Werewolf of Ancient Hunger (3, 2016-04-08), Liliana's Elite
+(1, 2016-07-13). All three stay class (iv): the engine gives what the CR and the rulings say
+(Henzie's blitz keeps its battlefield half by 611.3d, the decided `cast-grant-have-after-cast`;
+the Zombie token has no changeling, 707.9d; the Spirit is 1/1, Soul Separator's ruling naming
+Sage of Ancient Lore), and each fix makes the export say what the engine has rather than hiding
+a difference (the blitz keyword built exactly as `apply_mod` builds it for that object, its
+"cost paid" condition a history fact; the changeling keyword marked as the characteristic-
+defining ability it is; the double-faced token's exceptions given to the reference to apply
+707.9d itself). The explained states are those nversion-layers-2's review checked (the Heliod /
+Amorphous Axe / Opalescence board; Naked Singularity under Glamerdye, harness limit #20: Naked
+Singularity 3 rulings, 2004-10-04 ×2 and 2013-04-15, Glamerdye 10, 2008-08-01; Volrath's
+Shapeshifter on Dryad Arbor in (c)). Every new reference construct against its rules and the
+rulings of its cards (Mirror Box 5, Alpha Status 1, Awakened Amalgam 2, Matca Rioters 3, Necrotic
+Ooze 3, Spy Kit 3, Sword of the Squeak 3, Red XIII 3, Cairn Wanderer 1, Blood Sun 6, Archpriest of
+Iona 8, Muraganda Petroglyphs 4, Lithoform Blight 2, Duplicant 4, Light from Within 3, Golem-Skin
+Gauntlets 2, Seven Dwarves 3, Faeburrow Elder 2; Takeno and Diligent Zookeeper none; for
+reading 23 also Manascape Refractor 4, Robaran Mercenaries 4, Marvin 3, Drana and Linvala 4,
+Experiment Kraj 2, none about an object gaining its own abilities): each reads characteristics
+as the layers leave them at the point it's evaluated, in both implementations (the engine
+computes characteristics in place, so a filter about another object reads that object's
+values so far, as the reference does); 20 mutants of the reference's new constructs. Every
+translation the export now gives as engine-evaluated data, for whether the layers can change it,
+and `--dump-all` translations of 36 games and of the test boards of Agatha's Soul Cauldron,
+Trazyn, Marvin, Aven Trailblazer, Karn, Orochi Merge-Keeper, Clamavus, Lithoform Blight,
+Blacksmith's Talent, Armory Veteran, Freewind Equenaut, Tapestry Warden, Opalescence, Hedron
+Matrix, Disturbing Conversion, Kor Spiritdancer, Machinist's Arsenal, Tangleweave Armor, Coat of
+Arms, Rayami, Earthen Ally, Duplicant, Takeno and Archpriest of Iona against their Oracle text
+(faithful). No card-name special case in engine code; the engine-side edits stay the export,
+`command_object_functions` made `pub(crate)` and two read-only helpers; `layers-diff`'s flags
+and exit status unchanged (the nightly command line, seeded like the nightly, exits 0).
+
+**A new disagreement (class iv, found by the review's runs).** Random game 9017 (seeds
+9000–9299, which the implementer's runs didn't play), 29 states: Metamorphic Alteration
+enchanting a tapped Giant Tortoise and copying it. The export translated a static copy effect's
+copied abilities for the copy effect's source, so the copied "+0/+3 as long as it's untapped"
+was about the untapped Aura (reference 1/4, engine 1/1). The engine is right: the copied ability
+is the Tortoise's own (707.2, 707.2c; Metamorphic Alteration's rulings, 10, 2018-07-13: it "can
+cause a creature to become a copy of itself. This generally has no effect"). Fixed, with a stress
+board that reproduces it (the Aura is the only untapped object the old translation would read).
+
+**Problems found and fixed.**
+- Export (`layers_export.rs`): (1) the static copy effect above; (2) a resolved copy effect on
+  several objects (Mirrorweave, Polymorphous Rush) had its copied abilities translated for the
+  first object only: now one copy effect per object; the abilities a copy exception adds are the
+  copy's own (were the effect's source's); (3) an ability an effect grants to several objects (or
+  to none: an unattached Equipment's) was translated in the granting object's context, so a
+  constant, a per-object number, a fixed list or a selection about "this", "you", links or
+  targets was about the wrong object: now skipped (`Tx::need_holder`), except "as long as it's
+  untapped"-style conditions on the ability's own object, translated as a condition on the
+  effect's source, which is that object in the reference (Giant's Amulet); (4) fixed lists
+  (`ids_matching`) of atoms relating an object to objects picked by characteristics ("Auras
+  attached to permanents you control" is fine, "attached to a creature you control" isn't) or
+  comparing it with a number that depends on them were given as the final state's list: now
+  skipped (`relates_by_characteristics`); none occurred in the runs; (5) mana values: the
+  reference reads them from mana costs with X as 0, so a back face, a melded permanent or a
+  spell's X (CR 202.3b–c, 202.3e) would have disagreed for nothing: such states are skipped when
+  they measure mana values; (6) the text-change guard ignored the object whose text grants an
+  ability with a constant condition. Sword of the Squeak's base P/T filters ("base power or
+  toughness 1"), which the reference had a test for but the export skipped, are translated.
+- `known.rs`: "condition given as a constant evaluated at the end" explained what an effect with a
+  `false` constant condition gives, any cause: it had counted this round's Henzie translation bug
+  as explained, and with Conditional Aerialist's condition translated it explains nothing real.
+  Removed, with a doctored-state test (`abilities_of_an_effect_with_a_false_constant_condition_are_not_explained`);
+  such a difference is now unexplained (the safe side; none in any run).
+- Reference: base power and toughness evaluated in layer 7c for a creature with no value were its
+  power and toughness as modified so far (a 7c anthem's +1/+1 made a 0/0 base 1/1); now 0 (CR
+  208.5) once layer 7b is done (test `a_creature_without_a_power_has_base_power_0_once_layer_7b_is_done`,
+  failing with the old code).
+- Reference tests: 6 of 20 mutants of the new constructs passed every test (Duplicant's "last"
+  taking the first, "creature types of" adding instead of replacing, `attached_by` ignoring its
+  filter, an object gaining its own abilities again, creature types among objects ignoring
+  changeling, base power read as the modified power: Sword of the Squeak's "power or toughness"
+  test passed on the toughness half): the Duplicant, Golem-Skin Gauntlets, Faeburrow Elder /
+  Diligent Zookeeper and Sword of the Squeak tests strengthened and
+  `an_object_doesnt_gain_its_own_abilities_again` added; all 20 now caught.
+  Citations: `numbers_combine_and_a_caller_number_per_object` cited 107.1b while applying a
+  negative calculation's result as an effect's amount, which 107.1b's last sentence replaces by 0
+  (now: a negative value used in a sum, and the result clamped by `max` as the engine compiles
+  "+X/+0, where X is ..."); 702.45b (bushido instances trigger separately) and 201.2 (English
+  names) weren't exercised.
+- Register: the export applies a copy exception's added color ("a 1/1 red Balloon creature in
+  addition to its other colors and types") to the copied values as the engine does, so the
+  harness can't see the engine's unregistered reading that such an exception leaves the copied
+  object's color-defining abilities and color indicator copied (`copy::drop_overridden_cdas`),
+  though 707.9d's exemption names only types "in addition to its other types". Registered
+  provisional `copy-exception-adding-a-color-copies-color-defining-abilities` (every ruling of
+  The Jolly Balloon Man 5, Ratadrabik of Urborg 6, Invasion of Amonkhet // Lazotep Convert 20,
+  Ludevic, Necrogenius // Olag, Ludevic's Hubris 5 and Forerunner of Slaughter 5 read; none
+  covers it), pinned by `tests/cr/r707_009d_color_added_by_a_copy_exception.rs` (The Jolly
+  Balloon Man copying Forerunner of Slaughter: colorless, with devoid); the text leans to the
+  alternative. Index regenerated.
+- Stress boards: Soul Separator's Spirit copy of Sage of Ancient Lore (#3 had none), Metamorphic
+  Alteration (above), Sword of the Squeak.
+
+**README readings 23–29.** Where both implementations agree, none needs a register entry: 23
+(an object doesn't gain its own abilities again; now tested) changes nothing observable with
+in-scope cards (Manascape Refractor or Robaran Mercenaries would have to be one of the objects
+they copy from, and neither has an activated ability of its own beyond a land's intrinsic mana
+ability, whose second instance needs the same {T}); 24 (a keyword ability gained from the
+object itself) is a redundant instance; 25 (0 over nothing) is what the rulings say (Tuya Bearclaw,
+2020-11-10: "If you control no other creatures at that time ..., X will be 0."); 27 and 28 skip or follow 612.7 and 702.26b; 29
+follows 700.8b and 702.73a. Reading 26 (base P/T before layer 7b is done) is where the two
+differ, but no supported card reaches it (below), so it isn't compared.
+
+**Classes (final).** (i) engine bugs: none. (ii) reference bugs: one (base power of a creature
+without a value, above). (iii) readings: none new where the two differ; one engine reading the
+harness can't compare, registered provisional (above). (iv) harness: #1–#3 (implementer) and the
+Metamorphic Alteration translation (review), all fixed. Explained: subtype reading 1 and harness
+limit #20 1 in (a), the two readings in (c), unchanged.
+
+**Final counts** (the review's code):
+
+| Source | Compared | Unexplained | Explained | Skipped |
+|---|---:|---:|---:|---:|
+| (a) final boards of `cargo test --workspace` (35,692 tests) | 18,418 | 0 | 2 | 263 |
+| (b) 1000 random games, seeds 1000–1999, 2 jobs (5 min 54 s) | 197,335 | 0 | 0 | 3,489 |
+| (b) 300 games, seeds 9000–9299 | 56,915 | 0 (29 before the fix) | 0 | 1,919 |
+| (b) 200 games, seeds 5000–5199 | 39,354 | 0 | 0 | 1,369 |
+| (b) 500 games, seeds 7,000,000–7,000,499 (as the nightly seeds them) | 97,280 | 0 | 0 | 3,113 |
+| (c) stress boards | 50 | 0 | 2 | 0 |
+
+Skips before (nversion-layers-2) → implementer → review: (a) 940 → 261 → 263 (+2 mana value not
+given by the mana cost: Invasion of Kylem's night copy, a converted living metal Vehicle; one more
+board, the review's test); (b) seeds 1000–1999 89,587 → 3,449 → 3,489 (+40 mana value; no state
+skipped for the other new guards in these seeds: "selection of objects not exported" 770,
+draft-removed keywords 674, constant condition under a text change 661, `value If` 484, own-cost
+keywords for several objects 472, abilities of a loyalty/keyword class 231, `AddKeywordX` 122,
+keyword text change on a spell 22, licids 7, `granted_by:source` 6); (c) 0 → 0 → 0. In the other
+seeds the largest reasons are draft-removed keywords, `ControllerMatches` (Sheltering Prayers),
+the top card of a library (Skill Borrower, Conspicuous Snoop), devotion under a control or mana
+cost change, keywords computed per object for several objects, and flip cards.
+
+**Remaining gaps.** As the implementer lists, plus: the engine reads base power and toughness of
+the previous computation before layer 7c (`GameObject::base_pt`), so the harness compares base
+P/T filters only from 7c on; no supported card has an earlier one (Andrios, Roaming Explorer's
+7b filter is on a card legal in no format); a power/toughness comparison on an object without
+that characteristic (a noncreature in a filter not restricted to creatures) matches 0 in the
+reference and nothing in the engine, a false disagreement if it ever occurs; a condition the
+export can't translate is still a constant evaluated on the final state (a char-dependent one
+that changes during the computation now shows as unexplained); the mana-value guard skips a
+whole state for one such object.

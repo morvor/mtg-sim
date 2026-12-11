@@ -414,15 +414,23 @@ fn base_power_and_toughness_ignore_modifications() {
             // A 0/0 with a CDA counting lands: 1/1 with one land.
             perm("amalgam", 6, awakened_amalgam()),
             perm("plains", 7, plains()),
+            // Horned Turtle, 1/4: counted by its base power alone.
+            perm(
+                "turtle",
+                8,
+                Characteristics::creature("Horned Turtle", "{2}{U}", &["Turtle"], 1, 4),
+            ),
         ],
-        // A Giant Growth on a Goblin doesn't change its base power; a set P/T effect does.
+        // A Giant Growth on a Goblin or the Turtle doesn't change its base power; a set P/T
+        // effect does.
         vec![
             giant_growth("growth", 10, "g1"),
             eff("set", 11, &["g2"], vec![Modification::set_pt(4, 4)]),
+            giant_growth("growth2", 12, "turtle"),
         ],
     );
-    // g1 (base 1/1), g3, the Amalgam: +3/+3.
-    assert_eq!(out.o("bear").pt(), Some((5, 5)));
+    // g1 (base 1/1), g3, the Amalgam, the Turtle (base 1/4): +4/+4.
+    assert_eq!(out.o("bear").pt(), Some((6, 6)));
 }
 
 #[test]
