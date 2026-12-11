@@ -94,8 +94,11 @@ pub fn is_tok(t: &TestGame, p: PlayerId, id: ObjectId, want: &Tok) {
     } else {
         assert!(!o.chars.is_creature(), "{} isn't a creature", want.name);
     }
-    let cs: Vec<Color> = o.chars.colors.iter().collect();
-    assert_eq!(cs, want.colors, "{}'s colors", want.name);
+    let mut cs: Vec<Color> = o.chars.colors.iter().collect();
+    cs.sort_by_key(|c| format!("{c:?}"));
+    let mut want_cs = want.colors.to_vec();
+    want_cs.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(cs, want_cs, "{}'s colors", want.name);
     let ty: Vec<CardType> = o.chars.card_types.iter().collect();
     let mut want_ty = want.types.to_vec();
     want_ty.sort_by_key(|c| format!("{c:?}"));
