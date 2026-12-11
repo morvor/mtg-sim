@@ -301,6 +301,9 @@ pub fn replay_agent(
     (agent, t)
 }
 
+/// The most options [`random_answer`] picks for one "choose many" request.
+const MAX_RANDOM_PICKS: usize = 4096;
+
 /// A random answer to a request: random options, preferring actions over passing at
 /// priority (like `examples/random_client.py`). It may break a rule only the engine
 /// checks; the request is then asked again with an error.
@@ -338,7 +341,12 @@ pub fn random_answer(req: &Request, rng: &mut ChaCha8Rng) -> JsonAnswer {
             } else {
                 *max as usize
             };
-            let want = rng.gen_range(*min as usize..=hi.max(*min as usize));
+            // A request no engine sends may allow billions of picks (an unbounded `max`
+            // with repeats): pick at most a few thousand, which the engine rejects as it
+            // would any answer breaking its rules.
+            let want = rng
+                .gen_range(*min as usize..=hi.max(*min as usize))
+                .min(MAX_RANDOM_PICKS);
             let mut order: Vec<usize> = (0..n).collect();
             order.shuffle(rng);
             if !distinct && n > 0 {
@@ -346,7 +354,7 @@ pub fn random_answer(req: &Request, rng: &mut ChaCha8Rng) -> JsonAnswer {
             }
             let mut chosen = Vec::new();
             let mut groups: BTreeMap<u32, u32> = BTreeMap::new();
-            let mut spent = 0;
+            let mut spent: u32 = 0;
             for i in order {
                 if chosen.len() >= want {
                     break;
@@ -357,11 +365,12 @@ pub fn random_answer(req: &Request, rng: &mut ChaCha8Rng) -> JsonAnswer {
                         continue;
                     }
                 }
-                let c = o.cost.unwrap_or(0);
-                if budget.is_some_and(|b| spent + c > b) {
-                    continue;
+                if let Some(b) = budget {
+                    match spent.checked_add(o.cost.unwrap_or(0)) {
+                        Some(s) if s <= *b => spent = s,
+                        _ => continue,
+                    }
                 }
-                spent += c;
                 if let Some(g) = o.group {
                     *groups.entry(g).or_default() += 1;
                 }

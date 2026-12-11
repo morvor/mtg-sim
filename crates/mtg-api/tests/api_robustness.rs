@@ -7,9 +7,9 @@
 mod common;
 
 use mtg_api::agent::{Closed, ProtocolAgent, ProtocolOptions, Transport};
-use mtg_api::decks::{parse_decklist, DeckError, MAX_COPIES};
+use mtg_api::decks::{parse_decklist, DeckError, MAX_CARDS, MAX_COPIES};
 use mtg_api::replay::{random_answer, replay, Transcript};
-use mtg_api::request::{AnswerSpec, PresentOptions};
+use mtg_api::request::{AnswerSpec, OptionView, PresentOptions};
 use mtg_api::session::{Seat, Session, SessionError};
 use mtg_api::{prepare, ChildTransport, JsonAnswer, Request};
 use mtg_engine::decision::{Agent, Answer, Decision};
@@ -79,12 +79,33 @@ fn malformed_answer_json_is_an_error() {
     }
 }
 
-fn divide_decision(t: &TestGame) -> Decision {
-    let _ = t;
+/// An answer is a JSON object. A JSON array was read as the answer's fields in the order
+/// of the Rust struct's declaration (`[null, null, null, 0]` was `{"index": 0}` until
+/// the `version` field was added before `index`, after which it was a version 0): an
+/// undocumented form whose meaning moved with the struct.
+#[test]
+fn json_arrays_are_not_answers() {
+    for l in [
+        "[]",
+        "[null, null, null, 0]",
+        "[null, null, 0]",
+        " [0] ",
+        "[[0], [1]]",
+    ] {
+        let e = JsonAnswer::parse(l).unwrap_err();
+        assert!(e.contains("JSON object"), "{l}: {e}");
+    }
+    assert_eq!(
+        JsonAnswer::parse(" {\"index\": 0} "),
+        Ok(JsonAnswer::index(0))
+    );
+}
+
+fn divide_decision(recipients: Vec<Entity>) -> Decision {
     Decision::Divide {
         source: ObjectId(0),
         total: 3,
-        recipients: vec![Entity::Player(P0), Entity::Player(P1)],
+        recipients,
         min_each: 1,
     }
 }
@@ -93,24 +114,31 @@ fn divide_decision(t: &TestGame) -> Decision {
 /// builds, and wrapped around to a "valid" total in release builds).
 #[test]
 fn overflowing_numbers_in_divide_answers_are_rejected() {
-    let t = TestGame::new(2);
-    let d = divide_decision(&t);
+    let t = TestGame::new(3);
+    let d = divide_decision(vec![Entity::Player(P0), Entity::Player(P1)]);
     let p = prepare(&t.g, P0, P0, &d, 1, &PresentOptions::default());
-    for v in [
-        vec![i64::MAX, i64::MAX],
-        vec![i64::MAX, 2],
-        // Wraps around to exactly 3.
-        vec![i64::MAX, i64::MIN + 4],
-    ] {
+    for v in [vec![i64::MAX, i64::MAX], vec![i64::MAX, 2]] {
         let e = p
             .convert(&t.g, &JsonAnswer::numbers(v.clone()))
             .unwrap_err();
-        assert!(e.contains("add up") || e.contains("at least"), "{v:?}: {e}");
+        assert!(e.contains("add up"), "{v:?}: {e}");
     }
     assert_eq!(
         p.convert(&t.g, &JsonAnswer::numbers(vec![2, 1])),
         Ok(Answer::Numbers(vec![2, 1]))
     );
+    // Each at least 1, and wrapping around to exactly 3 (2^64 + 3): a release build
+    // accepted it as a division of 3.
+    let d = divide_decision(vec![
+        Entity::Player(P0),
+        Entity::Player(P1),
+        Entity::Player(PlayerId(2)),
+    ]);
+    let p = prepare(&t.g, P0, P0, &d, 1, &PresentOptions::default());
+    let v = vec![i64::MAX, i64::MAX, 5];
+    assert_eq!(v.iter().fold(0i64, |a, x| a.wrapping_add(*x)), 3);
+    let e = p.convert(&t.g, &JsonAnswer::numbers(v)).unwrap_err();
+    assert!(e.contains("add up"), "{e}");
 }
 
 #[test]
@@ -263,6 +291,34 @@ fn random_answers_to_degenerate_requests_dont_panic() {
         trample: true,
     };
     let _ = random_answer(&req, &mut rng);
+    // Any number of picks with repeats, each costing all of the budget: the picks were
+    // collected into a vector of up to four billion entries (aborting the process), and
+    // the costs summed past u32::MAX (a panic).
+    req.options = (0..2)
+        .map(|i| OptionView {
+            index: i,
+            cost: Some(u32::MAX),
+            ..Default::default()
+        })
+        .collect();
+    for min in [0, u32::MAX] {
+        req.answer = AnswerSpec::ChooseMany {
+            min,
+            max: u32::MAX,
+            distinct: false,
+            budget: Some(u32::MAX),
+        };
+        let a = random_answer(&req, &mut rng);
+        assert!(a.indices.unwrap().len() <= 1, "one pick spends the budget");
+        req.answer = AnswerSpec::ChooseMany {
+            min,
+            max: u32::MAX,
+            distinct: false,
+            budget: None,
+        };
+        let a = random_answer(&req, &mut rng);
+        assert!(a.indices.unwrap().len() <= 4096);
+    }
 }
 
 // --- Decklists and game setups -------------------------------------------------------
@@ -286,6 +342,27 @@ fn huge_card_counts_in_decklists_are_errors() {
         );
     }
     assert_eq!(parse_decklist("4x Forest").unwrap().main.len(), 4);
+    // Many lines of the most copies each: no more than MAX_CARDS in all (sideboard
+    // included), whichever line passes it.
+    let many = format!("{MAX_COPIES} Forest\n").repeat(1000);
+    assert_eq!(
+        parse_decklist(&many).err(),
+        Some(DeckError::TooManyCards {
+            line: MAX_CARDS / MAX_COPIES + 1
+        })
+    );
+    let side = format!("{} Forest\nSideboard\n1 Island\n", MAX_CARDS);
+    assert!(matches!(
+        parse_decklist(&side),
+        Err(DeckError::TooManyCards { line: 3 })
+    ));
+    assert_eq!(
+        parse_decklist(&format!("{} Forest\n", MAX_CARDS))
+            .unwrap()
+            .main
+            .len(),
+        MAX_CARDS
+    );
     assert!(parse_decklist("0 Forest").unwrap().main.is_empty());
     assert!(matches!(
         parse_decklist("4 No Such Card Anywhere"),
@@ -371,6 +448,25 @@ fn replaying_without_decks_is_an_error() {
     );
     assert_eq!(turns, 0);
     assert!(d[0].contains("invalid game setup"), "{d:?}");
+}
+
+/// The hidden-information checks (`mtg-sim --properties --property hidden`) with no
+/// decks, or a starting player outside the game: `Game::new` panicked ("a game needs at
+/// least one player"), as did the turn order.
+#[test]
+fn hidden_information_checks_of_bad_setups_are_errors() {
+    let e = mtg_api::hidden::check_game(GameConfig::default(), vec![], 1, 1).unwrap_err();
+    assert!(e.contains("invalid game setup"), "{e}");
+    let e = mtg_api::hidden::check_start(&GameConfig::default(), &[], 1).unwrap_err();
+    assert!(e.contains("invalid game setup"), "{e}");
+    let late = GameConfig {
+        starting_player: Some(PlayerId(7)),
+        ..Default::default()
+    };
+    let e = mtg_api::hidden::check_game(late.clone(), two_decks(), 1, 1).unwrap_err();
+    assert!(e.contains("starting_player"), "{e}");
+    let e = mtg_api::hidden::check_start(&late, &two_decks(), 1).unwrap_err();
+    assert!(e.contains("starting_player"), "{e}");
 }
 
 /// Garbage transcripts parse to what they can.
@@ -523,31 +619,40 @@ fn an_agent_process_that_never_answers_times_out() {
         return;
     }
     let start = Instant::now();
-    let (a, agent) = ask("sleep 30", Some(Duration::from_millis(300)));
+    // `exec`: the shell becomes `sleep`, so stopping the agent stops `sleep` (a `sleep`
+    // the shell forked would outlive it, holding this process's stderr for 30 s).
+    let (a, agent) = ask("exec sleep 30", Some(Duration::from_millis(300)));
     assert_eq!(a, Answer::Default);
     let c: &Closed = agent.closed().unwrap();
     assert!(c.0.contains("didn't answer"), "{c:?}");
     assert!(start.elapsed() < Duration::from_secs(10));
 }
 
-/// An endless line (no newline) grew without bound; it's cut off at the line limit and
-/// rejected as an invalid answer.
+/// An endless line (no newline) grew without bound; a line longer than the limit is cut
+/// off there and rejected as an invalid answer, even a valid answer padded with JSON
+/// whitespace, and the next line is read. The default limit (16 MiB) takes that answer.
 #[test]
 fn an_overlong_answer_line_is_rejected() {
     if cfg!(windows) {
         return;
     }
-    let mut t = TestGame::new(2);
-    let mut c = std::process::Command::new("sh");
-    c.arg("-c").arg(
-        r#"read l; head -c 100000 /dev/zero | tr '\0' 'a'; echo; read l; echo '{"index": 0}'; cat >/dev/null"#,
-    );
-    let conn = ChildTransport::spawn_command_with(&mut c, P0, 1000).unwrap();
-    let mut agent = ProtocolAgent::new(P0, conn, ProtocolOptions::default());
-    let d = priority(&mut t);
-    let a = agent.decide(&t.g, P0, &d);
-    assert_eq!(a, Answer::Action(Action::Pass));
-    assert_eq!(agent.stats.invalid_answers, 1);
+    // `{"index": 0}` with 5,000 spaces inside, then a short answer.
+    let script = r#"read l; printf '{"index":'; head -c 5000 /dev/zero | tr '\0' ' '; echo '0}'; read l; echo '{"index": 0}'; exec cat >/dev/null"#;
+    for (limit, invalid) in [(Some(1000), 1), (None, 0)] {
+        let mut t = TestGame::new(2);
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg(script);
+        let conn = match limit {
+            Some(n) => ChildTransport::spawn_command_with(&mut c, P0, n),
+            None => ChildTransport::spawn_command(&mut c, P0),
+        }
+        .unwrap();
+        let mut agent = ProtocolAgent::new(P0, conn, ProtocolOptions::default());
+        let d = priority(&mut t);
+        let a = agent.decide(&t.g, P0, &d);
+        assert_eq!(a, Answer::Action(Action::Pass));
+        assert_eq!(agent.stats.invalid_answers, invalid, "limit {limit:?}");
+    }
 }
 
 /// A transport that has closed is never asked again (every later decision is the

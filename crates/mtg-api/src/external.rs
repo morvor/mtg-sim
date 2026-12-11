@@ -197,9 +197,14 @@ impl ChildTransport {
             return Err(std::io::Error::other("the agent process has no stdout"));
         };
         let (tx, lines) = sync_channel(4);
-        std::thread::Builder::new()
+        if let Err(e) = std::thread::Builder::new()
             .name(format!("mtg-agent-{}-stdout", seat.0))
-            .spawn(move || read_lines(stdout, max_line.max(1), tx))?;
+            .spawn(move || read_lines(stdout, max_line.max(1), tx))
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
         Ok(ChildTransport {
             inner: Arc::new(Mutex::new(Inner {
                 child,
@@ -215,6 +220,12 @@ impl ChildTransport {
     /// How long to wait for each answer (`None`, the default: forever). An agent that
     /// doesn't answer in time is stopped, and the engine answers that seat's decisions
     /// with its defaults from then on, as for an agent that exited.
+    ///
+    /// Stopping kills the process this transport started. [`ChildTransport::spawn`] starts
+    /// `sh -c COMMAND`, and the shell may run the agent as a child of its own: write
+    /// `exec COMMAND` to make the agent that process. Otherwise the shell is killed, the
+    /// agent's input is closed (an agent that reads it then exits), and an agent that
+    /// never reads it again keeps running until it exits by itself.
     pub fn set_timeout(&self, timeout: Option<Duration>) {
         self.lock().timeout = timeout;
     }

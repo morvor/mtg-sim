@@ -25,6 +25,8 @@ pub enum DeckError {
     BelowBar(Vec<(usize, BelowBar)>),
     /// A line's card count is out of range (more than [`MAX_COPIES`]).
     BadCount { line: usize, count: String },
+    /// The decklist holds more than [`MAX_CARDS`] cards in all (from this line on).
+    TooManyCards { line: usize },
     /// The game can't be set up as asked: no decks, more than 255 players, not one seat
     /// per deck, or a configuration naming a player the game doesn't have.
     Setup(String),
@@ -32,6 +34,10 @@ pub enum DeckError {
 
 /// The most copies of a card one decklist line may ask for.
 pub const MAX_COPIES: usize = 10_000;
+
+/// The most cards a decklist may hold in all, main deck and sideboard (a decklist is
+/// often someone else's text: its size shouldn't be able to exhaust memory).
+pub const MAX_CARDS: usize = 10_000;
 
 impl fmt::Display for DeckError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -51,6 +57,12 @@ impl fmt::Display for DeckError {
                     "line {line}: card count {count} out of range (at most {MAX_COPIES})"
                 )
             }
+            DeckError::TooManyCards { line } => {
+                write!(
+                    f,
+                    "line {line}: more than {MAX_CARDS} cards in the decklist"
+                )
+            }
             DeckError::Setup(why) => write!(f, "invalid game setup: {why}"),
         }
     }
@@ -59,7 +71,8 @@ impl fmt::Display for DeckError {
 impl std::error::Error for DeckError {}
 
 /// Parses "4 Lightning Bolt" lines (also "4x"); the cards after a "Sideboard" or
-/// "Companion" line are the sideboard; `#` and `//` start comments.
+/// "Companion" line are the sideboard; `#` and `//` start comments. A line asks for at
+/// most [`MAX_COPIES`] copies, and the whole list for at most [`MAX_CARDS`] cards.
 pub fn parse_decklist(text: &str) -> Result<Decklist, DeckError> {
     let mut d = Decklist::default();
     let mut side = false;
@@ -96,6 +109,9 @@ pub fn parse_decklist(text: &str) -> Result<Decklist, DeckError> {
                 name: name.to_string(),
             });
         };
+        if d.main.len() + d.sideboard.len() + count > MAX_CARDS {
+            return Err(DeckError::TooManyCards { line: n + 1 });
+        }
         let out = if side { &mut d.sideboard } else { &mut d.main };
         out.extend(std::iter::repeat_n(c, count));
     }

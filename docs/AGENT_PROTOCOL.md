@@ -245,8 +245,8 @@ answered with `{"numbers": [4, 2], "id": 593}`.
 
 ### Answers
 
-An answer is one JSON object with exactly one answer field. `id` is optional; when
-present it must be the request's `id`. `"type": "answer"` may be included, and so may
+An answer is one JSON object with exactly one answer field (any other JSON value, an
+array included, is invalid). `id` is optional; when present it must be the request's `id`. `"type": "answer"` may be included, and so may
 `"version": 1` (see [Versioning](#versioning)). Any other field makes the answer invalid
 (so that a misspelt field, `"indice"`, isn't silently ignored).
 
@@ -302,8 +302,10 @@ After 3 rejected answers (configurable: `ProtocolOptions::max_retries`) the engi
 default answer is used and the game goes on. If the agent closes its output or exits,
 the engine answers every later decision of that seat with its defaults. The same goes
 for an agent process that doesn't answer in time, when a timeout is set
-(`ChildTransport::set_timeout`; none by default): it is stopped. An answer line that
-isn't UTF-8, or is longer than 16 MiB (`ChildTransport::spawn_command_with` sets the
+(`ChildTransport::set_timeout`; none by default): it is stopped. (Stopping kills the
+process the engine started: an agent started through `sh -c` should `exec` its program,
+or the shell is stopped instead and the agent only sees its input close.) An answer line
+that isn't UTF-8, or is longer than 16 MiB (`ChildTransport::spawn_command_with` sets the
 limit), is an invalid answer like any other.
 
 ## Events
@@ -419,7 +421,8 @@ println!("{:?}", session.result());
 `Session::start` checks the setup before starting a game: one seat per deck, at least
 one and at most 255 players, and a configured starting player or first-turn chooser that
 is in the game (`DeckError::Setup` otherwise); `parse_decklist` refuses counts above
-10,000 copies (`DeckError::BadCount`). Answering when no decision is pending, for another
+10,000 copies (`DeckError::BadCount`) and decklists of more than 10,000 cards in all
+(`DeckError::TooManyCards`). Answering when no decision is pending, for another
 seat, or after the game is over is a `SessionError`. If the engine fails during the game
 (an internal error), `session.next()` returns `None`, `session.result()` is `None`, and
 `session.failure()` says what went wrong.
@@ -508,3 +511,8 @@ Compatible additions to version 1:
   `id` and `type` was rejected); an agent process may be given a timeout; answer lines
   that aren't UTF-8 or are too long are invalid answers (they closed the connection,
   or had no limit).
+* 2026-12-11 (a fix, not a change of the protocol): an answer that isn't a JSON object
+  is invalid, as this document always said. A JSON array used to be read as the answer
+  fields in the order of the engine's Rust struct (`[null, null, 0]` was
+  `{"index": 0}` until `version` was added, then a version 0), which no client could
+  rely on.

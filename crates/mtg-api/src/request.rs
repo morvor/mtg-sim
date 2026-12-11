@@ -266,9 +266,18 @@ impl JsonAnswer {
         }
     }
 
-    /// Parses one line of JSON.
+    /// Parses one line of JSON: an object (`{"index": 0}`). Anything else is an error,
+    /// a JSON array included, which serde would otherwise read as this struct's fields in
+    /// declaration order (making that order part of the protocol).
     pub fn parse(line: &str) -> Result<JsonAnswer, String> {
-        serde_json::from_str(line.trim()).map_err(|e| format!("invalid answer JSON: {e}"))
+        let line = line.trim();
+        if !line.starts_with('{') {
+            return Err(format!(
+                "invalid answer JSON: an answer is a JSON object, such as {{\"index\": 0}} (got {})",
+                line.chars().take(40).collect::<String>()
+            ));
+        }
+        serde_json::from_str(line).map_err(|e| format!("invalid answer JSON: {e}"))
     }
 
     fn field_count(&self) -> usize {
