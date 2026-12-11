@@ -31,6 +31,10 @@ fn vg2b_draw_riders() {
         }),
         ("Era of Innovation", || {
             // "Pay six {E}, Sacrifice ~: Draw three cards."
+            ruling!(
+                "Era of Innovation",
+                "To pay one or more {E}, you lose that many energy counters. You can't pay more energy counters than you have."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Era of Innovation");
             set_energy(&mut t, P0, 5);
@@ -123,6 +127,10 @@ fn vg2b_draw_riders() {
         }),
         ("Pilfering Hawk", || {
             // "{S}, {T}: Draw a card, then discard a card."
+            ruling!(
+                "Pilfering Hawk",
+                "It represents a cost that can be paid by one mana that was produced by a snow source."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Pilfering Hawk");
             let island = t.battlefield(P0, "Island");
@@ -177,6 +185,10 @@ fn vg2b_draw_riders() {
         ("Moria Scavenger", || {
             // "{T}, Discard a card: Draw a card. If the discarded card was a creature card,
             // amass Orcs 1."
+            ruling!(
+                "Moria Scavenger",
+                "To amass Orcs N, if you don't control an Army creature, create a 0/0 black Orc Army creature token."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Moria Scavenger");
             let bolt = t.hand(P0, "Shock");

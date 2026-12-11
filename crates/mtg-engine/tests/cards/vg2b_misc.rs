@@ -401,6 +401,14 @@ fn vg2b_discard_cost_effects() {
             t.answer_targets(P0, &[ob(a), ob(b)]);
             act(&mut t, P0, s, "up to two", &[]).expect("activating");
             offers(&t, P0, &[a, b, idle], &[mine]);
+            ruling!(
+                "Saiba Trespassers",
+                "Discarding the card is part of the cost to activate a channel ability."
+            );
+            assert!(
+                now_in(&t, s, Zone::Graveyard(P0)),
+                "discarded as it's activated"
+            );
             t.resolve_all();
             assert!(t.obj_now(a).tapped && t.obj_now(b).tapped && !t.obj_now(idle).tapped);
             t.advance_to(P1, Step::Upkeep);
@@ -593,6 +601,10 @@ fn vg2b_discard_cost_effects() {
         }),
         ("Tomb Robber", || {
             // "{1}, Discard a card: ~ explores."
+            ruling!(
+                "Tomb Robber",
+                "If it's a land card, they'll put it into their hand. Otherwise, they'll put a +1/+1 counter on that creature"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Tomb Robber");
             pay(&mut t, P0, "2");
@@ -773,6 +785,14 @@ fn vg2b_proliferate() {
     let rows: &[Row] = &[
         ("Copper Longlegs", || {
             // "{1}{G}, Sacrifice ~: Proliferate."
+            ruling!(
+                "Copper Longlegs",
+                "To proliferate, you can choose any permanent that has a counter, including ones controlled by opponents."
+            );
+            ruling!(
+                "Copper Longlegs",
+                "You don't have to choose every permanent or player that has a counter"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Copper Longlegs");
             pay(&mut t, P0, "1G");

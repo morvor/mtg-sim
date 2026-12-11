@@ -372,10 +372,15 @@ fn vg2b_life_targeted() {
             let treasure = predef(&mut t, P0, "Treasure");
             let theirs = predef(&mut t, P1, "Food");
             assert!(refused(&mut t, P0, s, "loses 2", &[pl(P1)]), "no Food");
+            ruling!(
+                "Sweettooth Witch",
+                "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token."
+            );
             let food = predef(&mut t, P0, "Food");
+            let kitty = t.battlefield(P0, "Ice Cream Kitty");
             choose(&mut t, P0, &[food]);
             act(&mut t, P0, s, "loses 2", &[pl(P1)]).expect("activating");
-            chose_among(&t, food, &[food], &[treasure, theirs]);
+            chose_among(&t, food, &[food, kitty], &[treasure, theirs]);
             t.resolve_all();
             lives(&t, &[20, 18, 20]);
         }),
@@ -668,6 +673,17 @@ fn vg2b_life_gain() {
             act(&mut t, P0, s, "speed", &[]).expect("activating");
             t.resolve_all();
             lives(&t, &[23, 20]);
+            ruling!(
+                "Momentum Breaker",
+                "that player doesn’t have a speed, their speed is considered 0"
+            );
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Momentum Breaker");
+            pay(&mut t, P0, "2");
+            t.g.players[0].speed = None;
+            act(&mut t, P0, s, "speed", &[]).expect("activating");
+            t.resolve_all();
+            lives(&t, &[20, 20]);
         }),
         ("Keeper of the Light", || {
             // "{W}, {T}: Choose target opponent who has more life than you do as you

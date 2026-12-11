@@ -125,14 +125,20 @@ fn vg2b_draw_with_costs() {
         ("Lochmere Serpent", || {
             // "{B}, Sacrifice a Swamp: You gain 1 life and draw a card."
             let mut t = TestGame::new(2);
+            ruling!(
+                "Lochmere Serpent",
+                "a Swamp is a land with the subtype Swamp, not any land that could produce black mana"
+            );
             let s = t.battlefield(P0, "Lochmere Serpent");
             let island = t.battlefield(P0, "Island");
+            let black = t.battlefield(P0, "Llanowar Wastes");
             let theirs = t.battlefield(P1, "Swamp");
+            let bayou = t.battlefield(P0, "Bayou");
             let swamp = t.battlefield(P0, "Swamp");
             let top = stack(&mut t, P0, &["Lightning Bolt"]);
             choose(&mut t, P0, &[swamp]);
             act(&mut t, P0, s, "gain 1 life", &[]).expect("activating");
-            chose_among(&t, swamp, &[swamp], &[island, theirs]);
+            chose_among(&t, swamp, &[swamp, bayou], &[island, black, theirs]);
             t.resolve_all();
             assert!(now_in(&t, swamp, Zone::Graveyard(P0)));
             all_in(&t, &top, Zone::Hand(P0));
@@ -190,7 +196,11 @@ fn vg2b_draw_with_costs() {
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Expedition Envoy");
             assert!(refused(&mut t, P0, s, "draw", &[]), "no other Ally");
-            let ally = t.battlefield(P0, "Expedition Envoy");
+            ruling!(
+                "Malakir Soothsayer",
+                "the other Ally you tap can be one that just came under your control"
+            );
+            let ally = t.battlefield_sick(P0, "Expedition Envoy");
             let top = stack(&mut t, P0, &["Lightning Bolt"]);
             choose(&mut t, P0, &[ally]);
             act(&mut t, P0, s, "draw", &[]).expect("activating");
@@ -322,6 +332,14 @@ fn vg2b_draw_with_costs() {
         }),
         ("Gas Guzzler", || {
             // "Max speed — {B}, Sacrifice another creature or Vehicle: Draw a card."
+            ruling!(
+                "Gas Guzzler",
+                "A player “has max speed” if their speed is 4."
+            );
+            ruling!(
+                "Gas Guzzler",
+                "Each player tracks their speed (or lack thereof) separately."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Gas Guzzler");
             pay(&mut t, P0, "B");
