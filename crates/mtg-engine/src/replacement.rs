@@ -224,6 +224,20 @@ pub enum ReplEvent {
     },
 }
 
+/// A replacement or prevention effect that could apply to a damage event
+/// ([`Game::damage_effects_for`]).
+#[derive(Clone, Debug)]
+pub(crate) struct DamageEffect {
+    pub key: String,
+    /// A keyword's prevention (protection, CR 702.16e).
+    pub keyword_prevention: bool,
+    pub def: ReplacementDef,
+    /// A resolved effect's remaining uses ("the next time ...").
+    pub uses: Option<u32>,
+    /// A resolved prevention shield's remaining amount.
+    pub remaining: Option<u32>,
+}
+
 /// Identifies a replacement effect for the "only once per event" rule (CR 614.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReplKey {
@@ -938,6 +952,51 @@ impl Game {
             ReplEvent::Destroy { obj, .. } => self.obj(*obj).controller,
             ReplEvent::Action { player, .. } => *player,
         }
+    }
+
+    /// The replacement and prevention effects that could apply to a damage event now, for
+    /// the combat export (`combat_export`): each with an identity, whether it's a keyword's
+    /// prevention (protection, CR 702.16e), its definition, and for a resolved effect its
+    /// remaining uses and prevention shield amount.
+    pub(crate) fn damage_effects_for(&self, ev: &ReplEvent) -> Vec<DamageEffect> {
+        let keyword_keys: Vec<ReplKey> = match ev {
+            ReplEvent::Damage { source, target, .. } => {
+                crate::kw::damage_prevention(self, *source, *target)
+                    .into_iter()
+                    .map(|s| match s.holder {
+                        Entity::Object(o) => ReplKey::Static(o, s.id),
+                        Entity::Player(p) => ReplKey::Player(p, s.id),
+                    })
+                    .collect()
+            }
+            _ => vec![],
+        };
+        self.replacement_candidates(ev, &[], CandScope::All)
+            .into_iter()
+            // CR 801.13: as `replace` does, not effects that would affect objects or players
+            // outside their controller's range of influence.
+            .filter(|c| {
+                crate::multiplayer::range::replacement_in_range(
+                    self,
+                    c.controller,
+                    c.source,
+                    &c.def,
+                    ev,
+                )
+            })
+            .map(|c| {
+                let inst = c
+                    .instance
+                    .and_then(|id| self.replacements.iter().find(|r| r.id == id));
+                DamageEffect {
+                    key: format!("{:?}", c.key),
+                    keyword_prevention: keyword_keys.contains(&c.key),
+                    def: c.def,
+                    uses: inst.and_then(|i| i.uses),
+                    remaining: inst.and_then(|i| i.remaining),
+                }
+            })
+            .collect()
     }
 
     /// Whether any replacement or prevention effect could apply to the event now (for the

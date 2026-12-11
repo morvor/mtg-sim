@@ -91,6 +91,7 @@ mod tests {
                 dump: Some(dump.clone()),
                 quiet: true,
                 show_known: false,
+                skip_cards: false,
             };
             let t = snapshots_with(&dir, &opts, &|t, _, v, _| {
                 panics_on_the_doctored(v);

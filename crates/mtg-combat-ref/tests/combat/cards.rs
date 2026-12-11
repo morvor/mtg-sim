@@ -27,7 +27,7 @@ fn lure() {
             creature(20, P2, 1, 1),
             creature(21, P2, 1, 1).tapped(),
             creature(22, P2, 1, 1).with(Ability::CantBlock),
-            creature(23, P2, 1, 1).with(Ability::BlockCost(1)),
+            creature(23, P2, 1, 1).with(Ability::BlockCost(1.into())),
             creature(24, P2, 1, 1),
         ],
     );
@@ -102,7 +102,7 @@ fn gaeas_protector() {
     for id in [20, 21] {
         s.permanent_mut(id).unwrap().tapped = false;
     }
-    s.effects.push(Effect::BlockCost { amount: 1 });
+    s.effects.push(block_tax(1));
     assert!(legal_block(&s, &c, &block(&[])));
 }
 
@@ -172,11 +172,7 @@ fn archangel_of_tithes() {
             creature(20, P2, 3, 5).with(Ability::Flying),
         ],
     );
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: true,
-        amount: 1,
-    });
+    s.effects.push(tax(P2, true, 1));
     assert!(legal_attack(&s, &attack_p2(&[])));
     let mut paid = attack(&[(10, pm(40))]);
     paid.max_payable = Some(1);
@@ -194,7 +190,7 @@ fn archangel_of_tithes() {
                 .with(Ability::BlocksEachCombatIfAble),
         ],
     );
-    s.effects.push(Effect::BlockCost { amount: 1 });
+    s.effects.push(block_tax(1));
     let c = combat_after(&s, &attack_p2(&[10]));
     assert!(legal_block(&s, &c, &block(&[])));
     assert_eq!(check_block(&s, &c, &block(&[(20, &[10])])).total_cost, 1);
@@ -399,11 +395,7 @@ fn propaganda_and_ghostly_prison() {
             planeswalker(40, P2, 3),
         ],
     );
-    let prison = Effect::AttackCost {
-        player: P2,
-        planeswalkers: false,
-        amount: 2,
-    };
+    let prison = tax(P2, false, 2);
     s.effects = vec![prison.clone(), prison];
     assert_eq!(check_attack(&s, &attack_p2(&[10, 11])).total_cost, 8);
     assert_eq!(
@@ -437,11 +429,7 @@ fn propaganda_two_headed_giant() {
     add(&mut s, [creature(10, P1, 2, 2), creature(11, P2, 2, 2)]);
     // Both defending players control a Ghostly Prison.
     for p in [P3, P4] {
-        s.effects.push(Effect::AttackCost {
-            player: p,
-            planeswalkers: false,
-            amount: 2,
-        });
+        s.effects.push(tax(p, false, 2));
     }
     assert_eq!(
         check_attack(&s, &attack(&[(10, pl(P3)), (11, pl(P4))])).total_cost,
@@ -740,7 +728,7 @@ fn odric_master_tactician() {
             creature(12, P1, 2, 2),
             creature(13, P1, 2, 2),
             creature(20, P2, 1, 1),
-            creature(21, P2, 1, 1).with(Ability::BlockCost(1)),
+            creature(21, P2, 1, 1).with(Ability::BlockCost(1.into())),
         ],
     );
     let c = combat_after(&s, &attack_p2(&[10, 11, 12, 13]));

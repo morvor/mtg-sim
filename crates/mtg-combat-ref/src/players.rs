@@ -42,6 +42,22 @@ impl State {
         }
     }
 
+    /// 809.3c: with `attack_adjacent_only`, whether `other` is seated immediately next to
+    /// `who`.
+    fn adjacent_ok(&self, who: PlayerId, other: PlayerId) -> bool {
+        if !self.options.attack_adjacent_only {
+            return true;
+        }
+        match (self.seat(who), self.seat(other)) {
+            (Some(i), Some(j)) => {
+                let n = self.players.len();
+                let d = i.abs_diff(j);
+                d.min(n - d) == 1
+            }
+            _ => false,
+        }
+    }
+
     /// The attacking players: the active player, or the active team (805.10a).
     pub fn attacking_players(&self) -> Vec<PlayerId> {
         let ap = self.active_player;
@@ -65,6 +81,23 @@ impl State {
             .filter(|p| self.opponents(ap, p.id))
             .map(|p| p.id)
             .collect();
+        if self.options.attack_left || self.options.attack_right {
+            // 803.1: the neighbor in that direction, if an opponent; else nobody.
+            let n = self.players.len();
+            let Some(i) = self.seat(ap) else {
+                return Ok(vec![]);
+            };
+            if n < 2 {
+                return Ok(vec![]);
+            }
+            let j = if self.options.attack_left {
+                (i + 1) % n
+            } else {
+                (i + n - 1) % n
+            };
+            let p = self.players[j].id;
+            return Ok(if opps.contains(&p) { vec![p] } else { vec![] });
+        }
         if self.options.shared_team_turns || self.options.attack_multiple_players {
             return Ok(opps);
         }
@@ -123,6 +156,11 @@ impl State {
                 if !self.in_range(attacker, p) {
                     return Some(format!("player {p} is outside the range of influence"));
                 }
+                if !self.adjacent_ok(attacker, p) {
+                    return Some(format!(
+                        "player {p} isn't seated next to the attacking player"
+                    ));
+                }
                 None
             }
             Target::Permanent(id) => {
@@ -132,7 +170,10 @@ impl State {
                 let mut problems = vec![];
                 if perm.is(CardType::Planeswalker) {
                     let c = perm.controller;
-                    if defending.contains(&c) && self.in_range(attacker, c) {
+                    if defending.contains(&c)
+                        && self.in_range(attacker, c)
+                        && self.adjacent_ok(attacker, c)
+                    {
                         return None;
                     }
                     problems.push(format!(
@@ -141,7 +182,11 @@ impl State {
                 }
                 if perm.is(CardType::Battle) {
                     match perm.protector {
-                        Some(pr) if defending.contains(&pr) && self.in_range(attacker, pr) => {
+                        Some(pr)
+                            if defending.contains(&pr)
+                                && self.in_range(attacker, pr)
+                                && self.adjacent_ok(attacker, pr) =>
+                        {
                             return None
                         }
                         _ => problems.push(format!(

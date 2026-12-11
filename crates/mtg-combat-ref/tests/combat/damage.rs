@@ -712,6 +712,7 @@ fn no_combat_damage_to_a_player_who_left_the_game() {
                 attackers: vec![11],
             }],
             max_payable: None,
+            resources: vec![],
         },
     );
     // P2 leaves the game: 10 assigns nothing. Then P3 leaves too, with its blocker: 11's
