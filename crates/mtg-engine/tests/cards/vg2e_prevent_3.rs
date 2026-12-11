@@ -271,7 +271,7 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             let s = t.battlefield(P0, "Soltari Foot Soldier");
             let home = t.battlefield(P0, "Soltari Foot Soldier");
             let bears = t.battlefield(P0, "Grizzly Bears");
-            let d = t.battlefield(P1, "Dauthi Slayer");
+            let d = t.battlefield(P1, "Soltari Foot Soldier");
             blocked(&mut t, &[s, bears], &[(d, s)]);
             act(&mut t, P0, src, "with shadow", &[ob(s)]).unwrap();
             offers(&t, P0, &[s], &[bears, home, d]);
@@ -281,6 +281,11 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             assert!(t.on_battlefield(s), "none to it");
             assert_eq!(marked(&t, d), 0, "none by it");
             assert_eq!(t.life(P1), 18, "the Bears' is dealt");
+            // The next turn its combat damage is dealt.
+            p0_next_main(&mut t);
+            blocked(&mut t, &[s], &[(d, s)]);
+            fight_out(&mut t);
+            assert!(!t.on_battlefield(s) && !t.on_battlefield(d), "this turn only");
         }),
     ];
     run_rows(rows);

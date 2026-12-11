@@ -189,7 +189,8 @@ fn vg2e_land_becomes_a_type() {
         }),
         ("Kukemssa Serpent", || {
             // "{U}, Sacrifice an Island: Target land an opponent controls becomes an Island
-            // until end of turn." P0's land isn't offered.
+            // until end of turn." P0's land isn't offered; a Plains and P1's Island can't be
+            // sacrificed.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Kukemssa Serpent");
             pay(&mut t, P0, "U");
@@ -198,10 +199,12 @@ fn vg2e_land_becomes_a_type() {
             let mine = t.battlefield(P0, "Plains");
             let l = t.battlefield(P1, "Mountain");
             choose(&mut t, P0, &[isl]);
+            let theirs = t.battlefield(P1, "Island");
             act(&mut t, P0, s, "becomes an island", &[ob(l)]).unwrap();
             offers(&t, P0, &[l], &[mine, isl]);
             t.resolve_all();
             assert!(!t.on_battlefield(isl), "sacrificed");
+            chose_among_moved(&t, isl, &[isl], &[mine, theirs]);
             assert_eq!(subtypes_of(&t, l), vec!["Island"]);
             next_turn(&mut t);
             assert_eq!(subtypes_of(&t, l), vec!["Mountain"], "until end of turn");
@@ -317,6 +320,7 @@ fn vg2e_loses_a_keyword() {
             all.push(third);
             choose(&mut t, P0, &all);
             run(&mut t, P0, s, "sacrifice three lands", &[]);
+            chose_among_moved(&t, all[0], &all, &[stone, s]);
             for l in &all {
                 assert!(!t.on_battlefield(*l), "sacrificed");
             }
@@ -426,8 +430,11 @@ fn vg2e_switch_and_set_power_toughness() {
             assert_eq!(t.pt(whelp), (3, 3), "2/3 + 1/0 = 3/3, switched");
             run(&mut t, P0, s, "switch each creature", &[]);
             assert_eq!(t.pt(w), (6, 4), "twice: as it was");
+            pay(&mut t, P0, "1R");
+            run(&mut t, P0, s, "switch each creature", &[]);
+            assert_eq!(t.pt(w), (4, 6), "three times");
             next_turn(&mut t);
-            assert_eq!(t.pt(s), (1, 2), "until end of turn");
+            assert_eq!(t.pt(w), (6, 4), "until end of turn");
         }),
         ("Crag Puca", || {
             // "{U/R}: Switch this creature's power and toughness until end of turn." Only

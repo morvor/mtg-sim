@@ -45,11 +45,12 @@ fn vg2e_cant_be_blocked() {
             let s = t.battlefield(P0, "Zhuge Jin, Wu Strategist");
             let b = t.battlefield(P0, "Grizzly Bears");
             let x = t.battlefield(P1, "Hill Giant");
+            let stone = t.battlefield(P0, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
             assert!(refused(&mut t, P0, s, "can't be blocked", &[ob(b)]), "P1's turn");
             t.set_step(P0, Step::BeginningOfCombat);
             act(&mut t, P0, s, "can't be blocked", &[ob(b)]).unwrap();
-            offers(&t, P0, &[b, x, s], &[]);
+            offers(&t, P0, &[b, x, s], &[stone]);
             t.resolve_all();
             attacking(&mut t, &[b]);
             unblockable_by(&mut t, b, &[x]);
@@ -378,7 +379,10 @@ fn vg2e_cant_block_or_attack() {
             t.set_step(P0, Step::BeginningOfCombat);
             assert!(refused(&mut t, P0, s, "can't block", &[ob(x)]), "in combat");
             t.set_step(P0, Step::PrecombatMain);
-            run(&mut t, P0, s, "can't block", &[ob(x)]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            act(&mut t, P0, s, "can't block", &[ob(x)]).unwrap();
+            offers(&t, P0, &[x, y, a], &[stone]);
+            t.resolve_all();
             attacking(&mut t, &[a]);
             unblockable_by(&mut t, a, &[x]);
             blockable_by(&mut t, a, &[y]);
@@ -432,6 +436,17 @@ fn vg2e_combat_requirements_and_goad() {
             let bl = t.g.blockers();
             assert!(bl.contains(&x) && bl.contains(&y), "both block");
             assert!(!bl.contains(&z), "the tapped one can't");
+            // Activated on one turn, it doesn't apply to the next turn's combat.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Mortipede");
+            pay(&mut t, P0, "2G");
+            t.battlefield(P1, "Hill Giant");
+            run(&mut t, P0, s, "able to block", &[]);
+            p0_next_main(&mut t);
+            declare(&mut t, &[(s, pl(P1))]);
+            t.advance_to(P0, Step::DeclareBlockers);
+            assert!(t.g.is_attacking(s));
+            assert!(t.g.blockers().is_empty(), "this turn only");
         }),
         ("Nettling Curse", || {
             // "{1}{R}: Enchanted creature attacks this turn if able." On P1's turn, P1's
@@ -447,6 +462,9 @@ fn vg2e_combat_requirements_and_goad() {
             t.advance_to(P1, Step::DeclareAttackers);
             assert!(t.g.is_attacking(x), "it attacks");
             assert!(!t.g.is_attacking(y));
+            next_turn(&mut t);
+            t.advance_to(P1, Step::DeclareAttackers);
+            assert!(!t.g.is_attacking(x), "this turn only");
         }),
         ("Glóin, Dwarf Emissary", || {
             // "{T}, Sacrifice a Treasure: Goad target creature." A Food can't be sacrificed.

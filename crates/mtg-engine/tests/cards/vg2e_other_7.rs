@@ -174,7 +174,8 @@ fn vg2e_copy_spell_or_ability() {
         ("Izzet Guildmage", || {
             // "{2}{R}: Copy target sorcery spell you control with mana value 2 or less. You
             // may choose new targets for the copy." Flame Slash (mana value 1) is copied with
-            // a new target; an instant isn't offered; Divination (mana value 3) isn't either.
+            // a new target; an instant isn't offered; Divination (mana value 3) and P1's
+            // sorcery aren't either.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Izzet Guildmage");
             pay(&mut t, P0, "2R");
@@ -197,6 +198,13 @@ fn vg2e_copy_spell_or_ability() {
             let div = super::vg1b_common::pay(&mut t, P0, "Divination");
             let d = t.cast(P0, div).go();
             assert!(refused(&mut t, P0, s, "sorcery spell", &[ob(d)]), "mana value 3");
+            // P1's sorcery (on P1's turn) isn't P0's.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Izzet Guildmage");
+            pay(&mut t, P0, "2R");
+            let a = t.battlefield(P0, "Ancient Brontodon");
+            let sp = p1_casts(&mut t, "Flame Slash", &[ob(a)]);
+            assert!(refused(&mut t, P0, s, "sorcery spell", &[ob(sp)]), "P1's spell");
         }),
         ("Echo, Perceptive Prodigy", || {
             // "{1}, {T}: Copy target activated or triggered ability you control from a
@@ -241,6 +249,17 @@ fn vg2e_copy_spell_or_ability() {
             t.cast(P0, shock).target(P1).go();
             t.resolve_all();
             assert_eq!(t.life(P1), 14, "only the next one");
+            // Activated on one turn, it doesn't copy a spell cast on the next.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Loki Laufeyson");
+            pay(&mut t, P0, "1");
+            run(&mut t, P0, s, "when you next cast", &[]);
+            p0_next_main(&mut t);
+            let shock = super::vg1b_common::pay(&mut t, P0, "Shock");
+            t.answer_yes(P0, false);
+            t.cast(P0, shock).target(P1).go();
+            t.resolve_all();
+            assert_eq!(t.life(P1), 18, "this turn only");
         }),
     ];
     run_rows(rows);

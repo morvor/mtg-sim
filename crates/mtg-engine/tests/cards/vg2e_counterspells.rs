@@ -29,14 +29,24 @@ fn counter(
     t.resolve_all();
 }
 
-/// Asserts the spell `id` was countered: it's in its owner's graveyard (CR 701.6a).
+/// Asserts the spell `id` was countered (it didn't resolve) and is in its owner's graveyard
+/// (CR 701.6a).
 fn countered(t: &TestGame, id: ObjectId, owner: PlayerId) {
-    assert_eq!(
-        t.zone(id),
-        Zone::Graveyard(owner),
-        "{} countered into its owner's graveyard",
-        t.obj_now(id).chars.name
+    use mtg_engine::events::Event;
+    let name = t.obj_now(id).chars.name.to_string();
+    assert!(
+        t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, Event::Countered { what, .. } if *what == id)),
+        "{name} countered"
     );
+    assert!(
+        !t.g.turn_events
+            .iter()
+            .any(|e| matches!(e, Event::SpellResolved { spell } if *spell == id)),
+        "{name} didn't resolve"
+    );
+    assert_eq!(t.zone(id), Zone::Graveyard(owner), "{name} in its owner's graveyard");
 }
 
 #[test]
@@ -695,7 +705,8 @@ fn vg2e_counter_target_ability() {
         }),
         ("Rimewind Cryomancer", || {
             // "{1}, {T}: Counter target activated ability. Activate only if you control four
-            // or more snow permanents." Three (and P1's): refused; four: it works.
+            // or more snow permanents." Three (and P1's): refused; four: it works. A
+            // triggered ability and a spell aren't offered.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Rimewind Cryomancer");
             pay(&mut t, P0, "1");
@@ -703,12 +714,16 @@ fn vg2e_counter_target_ability() {
             t.battlefield(P0, "Rimebound Dead");
             t.lands(P1, "Snow-Covered Island", 2);
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
-            t.set_step(P1, Step::PrecombatMain);
+            p1_casts(&mut t, "Elvish Visionary", &[]);
+            t.resolve();
+            let trig = *t.g.stack.last().expect("the Visionary's trigger");
+            let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
             let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
             assert!(refused(&mut t, P0, src, "activated ability", &[ob(ab)]), "three");
             t.battlefield(P0, "Snow-Covered Plains");
-            counter(&mut t, P0, src, "activated ability", ab, &[], &[]);
-            assert_eq!(t.life(P0), 20, "countered");
+            counter(&mut t, P0, src, "activated ability", ab, &[], &[trig, shock]);
+            assert_eq!(t.life(P0), 18, "only the Shock's 2");
+            hands(&t, &[0, 1]);
         }),
         ("Brown Ouphe", || {
             // "{1}{G}, {T}: Counter target activated ability from an artifact source." The

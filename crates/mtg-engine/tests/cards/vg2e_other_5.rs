@@ -327,7 +327,8 @@ fn vg2e_return_self_or_all_from_graveyard() {
         ("Sephiroth, Fallen Hero", || {
             // "The Reunion — {3}, Sacrifice a modified creature: Return this card from your
             // graveyard to the battlefield tapped." A creature with a counter is modified; an
-            // unmodified one and one enchanted by P1's Aura aren't.
+            // unmodified one and one enchanted by P1's Aura aren't, nor is a noncreature with a
+            // counter.
             ruling!(
                 "Sephiroth, Fallen Hero",
                 "An Aura controlled by another player does not cause a creature you control to be modified."
@@ -343,11 +344,12 @@ fn vg2e_return_self_or_all_from_graveyard() {
             let aura_d = t.battlefield(P0, "Craw Wurm");
             let aura = t.battlefield(P1, "Holy Strength");
             attach(&mut t, aura, aura_d);
-            assert!(refused(&mut t, P0, s, "modified creature", &[]), "none modified");
+            let art = with_counters(&mut t, P0, "Mind Stone", "charge", 1);
+            assert!(refused(&mut t, P0, s, "modified creature", &[]), "no modified creature");
             let m = with_counters(&mut t, P0, "Grizzly Bears", "-1/-1", 1);
             choose(&mut t, P0, &[m]);
             run(&mut t, P0, s, "modified creature", &[]);
-            chose_among_moved(&t, m, &[m], &[plain, aura_d]);
+            chose_among_moved(&t, m, &[m], &[plain, aura_d, art]);
             on_bf(&t, s, P0, true);
         }),
     ];
@@ -382,10 +384,12 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Akul the Unrepentant", || {
             // "Sacrifice three other creatures: You may put a creature card from your hand
             // onto the battlefield. Activate only as a sorcery and only once each turn." Akul
-            // itself can't be one of the three; once this turn, again next turn.
+            // itself and a noncreature can't be among the three; once this turn, again next
+            // turn (and the "may" declined).
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Akul the Unrepentant");
             let f: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+            let stone = t.battlefield(P0, "Mind Stone");
             let c = t.hand(P0, "Craw Wurm");
             let land = t.hand(P0, "Forest");
             t.set_step(P1, Step::PrecombatMain);
@@ -395,15 +399,17 @@ fn vg2e_put_from_hand_onto_battlefield() {
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[c]);
             run(&mut t, P0, s, "sacrifice three", &[]);
-            chose_among(&t, f[0], &f, &[s]);
+            chose_among(&t, f[0], &f, &[s, stone]);
             on_bf(&t, c, P0, false);
             assert_eq!(t.zone(land), Zone::Hand(P0));
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Grizzly Bears");
             assert!(refused(&mut t, P0, s, "sacrifice three", &[]), "once each turn");
             p0_next_main(&mut t);
+            let c2 = t.hand(P0, "Hill Giant");
             t.answer_yes(P0, false);
-            assert!(!refused(&mut t, P0, s, "sacrifice three", &[]), "next turn");
+            run(&mut t, P0, s, "sacrifice three", &[]);
+            assert_eq!(t.zone(c2), Zone::Hand(P0), "next turn; declined");
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Akul the Unrepentant");
             t.battlefield(P0, "Grizzly Bears");
@@ -516,6 +522,12 @@ fn vg2e_put_from_hand_onto_battlefield() {
             chose_among(&t, c, &[c], &[other]);
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Norwood Priestess");
+            let c = t.hand(P0, "Craw Wurm");
+            t.answer_yes(P0, false);
+            run(&mut t, P0, s, "green creature card", &[]);
+            assert_eq!(t.zone(c), Zone::Hand(P0), "declined");
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Norwood Priestess");
             t.hand(P0, "Craw Wurm");
             let b = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[b]);
@@ -540,6 +552,13 @@ fn vg2e_put_from_hand_onto_battlefield() {
             run(&mut t, P0, s, "blue or red creature card", &[]);
             on_bf(&t, red, P0, false);
             assert_eq!(t.zone(green), Zone::Hand(P0));
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Mindwrack Liege");
+            pay(&mut t, P0, "UURR");
+            let blue = t.hand(P0, "Coral Merfolk");
+            t.answer_yes(P0, false);
+            run(&mut t, P0, s, "blue or red creature card", &[]);
+            assert_eq!(t.zone(blue), Zone::Hand(P0), "declined");
         }),
     ];
     run_rows(rows);

@@ -165,7 +165,9 @@ fn vg2e_sacrifice_flash_and_spells() {
             run(&mut t, P0, s, "as though they had flash", &[]);
             assert!(try_cast(&mut t, P0, "Divination", &[]), "flash");
             t.resolve_all();
-            t.advance_to(P1, Step::PrecombatMain);
+            next_turn(&mut t);
+            t.set_step(P1, Step::PrecombatMain);
+            t.lands(P0, "Island", 3);
             assert!(!try_cast(&mut t, P0, "Divination", &[]), "this turn only");
         }),
         ("Theorist's Proxy", || {
@@ -216,7 +218,13 @@ fn vg2e_sacrifice_flash_and_spells() {
             t.resolve_all();
             assert!(t.obj_now(m).face_down, "cast face down for {{0}}");
             let m2 = t.hand(P0, "Hystrodon");
-            assert!(t.cast(P0, m2).method(morph).try_go().is_err(), "only the next one");
+            assert!(t.cast(P0, m2).method(morph.clone()).try_go().is_err(), "only the next one");
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Panoptic Projektor");
+            run(&mut t, P0, s, "face-down creature spell", &[]);
+            p0_next_main(&mut t);
+            let m = t.hand(P0, "Hystrodon");
+            assert!(t.cast(P0, m).method(morph).try_go().is_err(), "this turn only");
         }),
         ("Narset Transcendent", || {
             // "−9: You get an emblem with "Your opponents can't cast noncreature spells.""
@@ -316,6 +324,7 @@ fn vg2e_attach_move_and_venture() {
             run(&mut t, P0, s, "venture", &[]);
             assert_eq!(t.g.player(P0).venture.map(|v| v.1), Some(2), "Mine Tunnels");
             assert_eq!(toks(&t, P0).len(), 1, "a Treasure");
+            pay(&mut t, P0, "4U");
             t.set_step(P1, Step::PrecombatMain);
             assert!(refused(&mut t, P0, s, "venture", &[]), "only as a sorcery");
         }),
@@ -330,13 +339,14 @@ fn vg2e_prepared_and_face_up() {
         ("Hexhaven Dueling Arena", || {
             // "{2}, {T}: Target creature that attacked this turn becomes prepared. Activate
             // only as a sorcery." The Emeritus attacked: prepared. A creature that didn't
-            // attack isn't offered; the next turn, refused.
+            // attack isn't offered; refused in combat; the next turn, refused for it.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Hexhaven Dueling Arena");
             pay(&mut t, P0, "2");
             let e = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
             let home = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
             attacking(&mut t, &[e]);
+            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(e)]), "only as a sorcery");
             fight_out(&mut t);
             t.advance_to(P0, Step::PostcombatMain);
             act(&mut t, P0, s, "attacked this turn", &[ob(e)]).unwrap();
@@ -346,7 +356,7 @@ fn vg2e_prepared_and_face_up() {
             assert!(t.obj_now(home).prepared.is_none());
             p0_next_main(&mut t);
             pay(&mut t, P0, "2");
-            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(home)]), "not this turn");
+            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(e)]), "not this turn");
         }),
         ("Codie, Ravenous Codex", || {
             // "{W}{U}{B}{R}{G}, {T}: Each creature you control becomes prepared." P0's two
@@ -385,6 +395,16 @@ fn vg2e_prepared_and_face_up() {
             assert_eq!(t.obj_now(fd).chars.name, "Hill Giant");
             assert_eq!(t.pt(fd), (3, 3));
             assert!(t.obj_now(home).face_down);
+            // On P1's turn, P1's face-down attacker isn't P0's to target.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Kaust, Eyes of the Glade");
+            let c = t.hand(P1, "Hill Giant");
+            let fd = put_face_down(&mut t.g, c, P1, MANIFESTED, None).unwrap();
+            t.g.objects[fd.0 as usize].summoning_sick = false;
+            t.g.recompute();
+            attacking_p1(&mut t, &[fd]);
+            assert!(t.g.is_attacking(fd));
+            assert!(refused(&mut t, P0, s, "face up", &[ob(fd)]), "not P0's");
         }),
     ];
     run_rows(rows);

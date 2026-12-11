@@ -821,7 +821,13 @@ fn vg2e_regenerate_self_or_enchanted() {
             let a = t.battlefield(P1, "Coral Merfolk");
             p0_blocks(&mut t, &[a], &[(troll, a)]);
             run(&mut t, P0, troll, "regenerate", &[]);
-            assert!(!destroy(&mut t, troll, false), "blocked a blue creature: regenerated");
+            assert!(!is_tapped(&t, troll) && in_combat(&t, troll), "blocking, untapped");
+            let g = p1_source(&mut t);
+            hit(&mut t, g, ob(troll), 1);
+            assert!(t.on_battlefield(troll), "blocked a blue creature: regenerated");
+            assert!(is_tapped(&t, troll), "tapped");
+            assert_eq!(t.obj_now(troll).damage, 0, "damage removed");
+            assert!(!in_combat(&t, troll), "removed from combat");
             t.advance_to(P0, Step::Upkeep);
             assert!(refused(&mut t, P0, troll, "regenerate", &[]), "not the next turn");
         }),
@@ -919,12 +925,12 @@ fn vg2e_regenerate_self_or_enchanted() {
             assert!(!destroy(&mut t, who, false), "the enchanted creature regenerated");
         }),
         ("Soul Channeling", || {
-            // "Pay 2 life: Regenerate enchanted creature." Enchanting P1's creature, P0
-            // pays; another creature isn't regenerated.
+            // "Pay 2 life: Regenerate enchanted creature." P0 pays; another creature isn't
+            // regenerated; enchanting P1's creature, P0 still pays and it regenerates.
             let t = regen(
                 |t| {
                     let src = t.battlefield(P0, "Soul Channeling");
-                    let who = t.battlefield(P1, "Hill Giant");
+                    let who = t.battlefield(P0, "Hill Giant");
                     attach(t, src, who);
                     Regen {
                         p: P0,
@@ -946,6 +952,13 @@ fn vg2e_regenerate_self_or_enchanted() {
             run(&mut t, P0, src, "pay 2 life", &[]);
             assert!(destroy(&mut t, other, false), "only the enchanted creature");
             assert!(!destroy(&mut t, who, false), "regenerated");
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Soul Channeling");
+            let who = t.battlefield(P1, "Hill Giant");
+            attach(&mut t, src, who);
+            run(&mut t, P0, src, "pay 2 life", &[]);
+            lives(&t, &[18, 20]);
+            assert!(!destroy(&mut t, who, false), "P1's creature regenerated");
         }),
     ];
     run_rows(rows);
