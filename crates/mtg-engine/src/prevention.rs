@@ -770,7 +770,7 @@ pub fn divide_shields(g: &mut Game, events: &[(ObjectId, Entity, u32)], combat: 
             crate::decision::Answer::Numbers(v)
                 if v.len() == recipients.len()
                     && v.iter().all(|n| *n >= 0)
-                    && v.iter().sum::<i64>() == left as i64
+                    && crate::decision::checked_sum(&v) == Some(left as i64)
                     && v.iter().zip(&recipients).all(|(n, r)| *n <= r.1 as i64) =>
             {
                 v.into_iter().map(|n| n as u32).collect()

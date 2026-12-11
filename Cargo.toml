@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/mtg-data", "crates/mtg-engine", "crates/mtg-api", "crates/mtg-sim", "crates/mtg-tools", "crates/mtg-layers-ref", "crates/mtg-replace-ref", "crates/mtg-replace-compare"]
+members = ["crates/mtg-data", "crates/mtg-engine", "crates/mtg-api", "crates/mtg-sim", "crates/mtg-tools", "crates/mtg-layers-ref", "crates/mtg-replace-ref", "crates/mtg-combat-ref", "crates/mtg-fuzz", "crates/mtg-replace-compare"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"

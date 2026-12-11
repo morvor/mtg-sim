@@ -320,6 +320,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-combat-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-data"
 version = "0.1.0"
 dependencies = [
@@ -344,6 +353,17 @@ dependencies = [
  "serde_json",
  "smallvec",
  "smol_str",
+]
+
+[[package]]
+name = "mtg-fuzz"
+version = "0.1.0"
+dependencies = [
+ "mtg-api",
+ "mtg-data",
+ "mtg-engine",
+ "mtg-sim",
+ "serde_json",
 ]
 
 [[package]]
