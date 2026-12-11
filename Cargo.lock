@@ -180,6 +180,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-layers-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-sim"
 version = "0.1.0"
 dependencies = [
@@ -197,6 +206,7 @@ dependencies = [
  "mtg-data",
  "mtg-engine",
  "regex",
+ "serde",
  "serde_json",
 ]
 
