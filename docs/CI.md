@@ -161,7 +161,8 @@ slowest game took 8.3 s (`layers-diff`, 1,000 games in 271 s, 193,683 states agr
 2.2 s (`settle-diff`, 300 games and the stress boards in 139 s, 2,257 loops agreeing) and
 0.4 s (`combat-diff`, 1,000 games and the scenarios in 60 s, 15,574 records agreeing), far
 under the guard; a hang now costs the job 5
-minutes and the night's summary, instead of the job's 60-minute timeout and every artifact.
+minutes, with the summary and the artifacts kept, instead of the job's 60-minute timeout
+with neither.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
