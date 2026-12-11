@@ -787,6 +787,13 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
             .or_else(|| g.later.iter().filter(|r| !r.pre).find(from_bf))
             .and_then(|r| r.batch);
+        // (A player losing the game in the same check of state-based actions, CR 704.3,
+        // is part of the same step.)
+        for r in g.later.iter().filter(|r| !r.pre) {
+            if let EvSnap::LoseGame { .. } = &r.event {
+                steps.push(event(&r.event, r)?);
+            }
+        }
         for r in g.later.iter().filter(|r| batch.is_some() && r.batch == batch) {
             if let EvSnap::Move { obj, .. } = &r.event {
                 if !destroyed.contains(obj) {
@@ -1035,8 +1042,16 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 else {
                     continue;
                 };
+                // (Entering as a copy of an object that isn't a permanent: the abilities are
+                // that object's, CR 707.2; the reference finds them by the copy, 614.12.)
+                let holder = match &rec.event {
+                    EvSnap::Move {
+                        copy_of: Some(x), ..
+                    } => *x,
+                    _ => *obj,
+                };
                 let cx = crate::ast::Cx {
-                    src: *obj,
+                    src: holder,
                     attached: None,
                 };
                 next += 1;

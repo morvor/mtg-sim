@@ -619,6 +619,37 @@ fn registered_reading(
             return Some("entering-counter-modifiers-after-enters-with");
         }
     }
+    // A one-use prevention's "gain life equal to the damage prevented this way" over
+    // simultaneous damage: ours one life gain of the total, the reference one per damage
+    // event (`prevented-this-way-once-per-instance`).
+    {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let gains = |v: &[N]| -> Option<(u32, u32, usize)> {
+            let mut p0 = None;
+            let mut total = 0;
+            for n in v {
+                let N::GainLife { player, amount } = n else {
+                    return None;
+                };
+                if p0.is_some_and(|q| q != *player) {
+                    return None;
+                }
+                p0 = Some(*player);
+                total += amount;
+            }
+            Some((p0?, total, v.len()))
+        };
+        if let (Some((p, t, 1)), Some((q, u, k))) = (gains(&oa), gains(&ob)) {
+            if p == q
+                && t == u
+                && k > 1
+                && ref_applied.iter().any(|a| a.ends_with("] prevented"))
+                && findings.iter().all(|f| f.kind == "events" || f.kind == "grouping")
+            {
+                return Some("prevented-this-way-once-per-instance");
+            }
+        }
+    }
     // A land played with a permission whose terms say it enters tapped, whose own effect
     // replaced the play after the tapped term was applied: ours untapped, the reference's
     // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
@@ -1415,6 +1446,33 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .collect(),
         actual,
     );
+    // Life a "can't gain/lose life" effect stops: our pipeline passes the event on and
+    // the life total doesn't change as it's performed (CR 119.7, 119.8); the reference
+    // stops the event. Not an event of ours either (the life totals afterwards are
+    // compared all the same).
+    let life_cant = |gain: bool, p: u32| {
+        t.input.restrictions.iter().any(|r| {
+            let rel = match (&r.pattern, gain) {
+                (r::Pattern::GainLife { player }, true) => player,
+                (r::Pattern::LoseLife { player, .. }, false) => player,
+                _ => return false,
+            };
+            match rel {
+                r::PlayerRel::Any => true,
+                r::PlayerRel::You => p == r.controller,
+                r::PlayerRel::Opponent => p != r.controller,
+                r::PlayerRel::Is(q) => p == *q,
+            }
+        })
+    };
+    let ours_v: Vec<N> = ours_v
+        .into_iter()
+        .filter(|n| match n {
+            N::GainLife { player, .. } => !life_cant(true, *player),
+            N::LoseLife { player, .. } => !life_cant(false, *player),
+            _ => true,
+        })
+        .collect();
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();
     // (A zone change of an object that isn't where it moves from, or another rule of the

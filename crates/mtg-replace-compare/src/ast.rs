@@ -625,9 +625,10 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
             tapped: false,
         } if entering(pat) => Action::EnterAsCopy {
             // (The reference's candidates are permanents: not "a creature card in a
-            // graveyard", Body Double.)
+            // graveyard", Body Double, nor "that card", a card linked to it, Dynamic
+            // Cloner.)
             of: filter(f, &Cx { src: 0, attached: None }, false)
-                .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield))?,
+                .filter(|o| o.zone.is_none_or(|z| z == Zone::Battlefield) && o.is.is_none())?,
             optional: *optional,
             add_types: vec![],
         },
