@@ -559,3 +559,28 @@ fn assigns_damage_equal_to_toughness() {
     let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
     assert_eq!(dealt(&r, 10, pl(P2)), 5);
 }
+
+#[test]
+fn trample_over_planeswalkers_attacking_a_removed_battle() {
+    cr!("506.4c", "702.19e", "510.1b");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5).with(Ability::TrampleOverPlaneswalkers),
+            battle(50, P1, P2, 3),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(50))]), &block(&[]));
+    // The battle leaves: 702.19e is only about planeswalkers, so no damage at all.
+    s.permanents.retain(|p| p.id != 50);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.events.is_empty());
+    assert_eq!(
+        r.no_damage,
+        vec![NoDamage {
+            source: 10,
+            reason: NoDamageReason::NotAttackingAnything
+        }]
+    );
+}

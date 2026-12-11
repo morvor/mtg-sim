@@ -251,6 +251,7 @@ fn master_of_cruelties_and_a_creature_entering_attacking() {
         id: 11,
         target: Some(pl(P2)),
         original_target: None,
+        attacked_planeswalker: None,
         defending_player: None,
         blocked: Some(false),
         controller: None,

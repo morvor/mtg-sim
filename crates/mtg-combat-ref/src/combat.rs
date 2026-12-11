@@ -20,6 +20,11 @@ pub struct CombatAttacker {
     /// 702.19e). Defaults to `target`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_target: Option<Target>,
+    /// Whether what it attacks (or attacked) is a planeswalker. Recorded as attackers are
+    /// declared; needed by 702.19e once the planeswalker is gone. `None`: read from the
+    /// state while the target is on the battlefield.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacked_planeswalker: Option<bool>,
     /// The defending player for this creature (508.5). Defaults to the player it attacks,
     /// the controller of the planeswalker or the protector of the battle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,6 +131,12 @@ impl Combat {
                 id: a.creature,
                 target: Some(a.target),
                 original_target: None,
+                attacked_planeswalker: Some(match a.target {
+                    Target::Permanent(t) => state
+                        .permanent(t)
+                        .is_some_and(|x| x.is(CardType::Planeswalker)),
+                    Target::Player(_) => false,
+                }),
                 defending_player: state.defender_of(a.target),
                 blocked: None,
                 controller: Some(p.controller),
@@ -227,6 +238,13 @@ impl Combat {
             let d = c.defending_player(state, *id);
             if let Some(a) = c.attackers.iter_mut().find(|a| a.id == *id) {
                 a.defending_player = d;
+                if a.attacked_planeswalker.is_none() {
+                    if let Some(Target::Permanent(t)) = a.target {
+                        if let Some(p) = state.permanent(t) {
+                            a.attacked_planeswalker = Some(p.is(CardType::Planeswalker));
+                        }
+                    }
+                }
             }
         }
         let mut removed = vec![];

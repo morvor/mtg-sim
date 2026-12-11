@@ -33,7 +33,8 @@ pub enum DamageStep {
 /// Whether the combat damage step beginning now is a first-strike step (510.4): at least
 /// one attacking or blocking creature has first strike or double strike.
 pub fn has_first_strike_step(state: &State, combat: &Combat) -> bool {
-    in_combat(combat).iter().any(|id| {
+    let (combat, _) = combat.normalized(state);
+    in_combat(&combat).iter().any(|id| {
         state
             .permanent(*id)
             .is_some_and(|p| p.first_strike() || p.double_strike())
@@ -47,9 +48,10 @@ fn in_combat(combat: &Combat) -> Vec<ObjectId> {
 }
 
 /// The attacking and blocking creatures that assign combat damage in `step` (510.4,
-/// 702.4b-d, 702.7b-c).
+/// 702.4b-d, 702.7b-c). The combat is normalized first (506.4).
 pub fn participants(state: &State, combat: &Combat, step: &DamageStep) -> Vec<ObjectId> {
-    in_combat(combat)
+    let (combat, _) = combat.normalized(state);
+    in_combat(&combat)
         .into_iter()
         .filter(|id| {
             let Some(p) = state.permanent(*id) else {
@@ -356,17 +358,17 @@ fn source_options(
                 })
         };
         // 702.19e: trample over planeswalkers, attacking a planeswalker removed from combat.
-        let removed_pw_defender = if top && a.target.is_none() {
-            match a.original_target {
-                Some(Target::Permanent(o))
-                    if !state.permanent(o).is_some_and(|x| {
-                        x.is(CardType::Battle) && !x.is(CardType::Planeswalker)
-                    }) =>
-                {
-                    combat.defending_player(state, id).map(Target::Player)
-                }
-                _ => None,
-            }
+        // Whether it was attacking a planeswalker: as recorded, or else (unknown) assumed
+        // when the removed target isn't on the battlefield as a non-planeswalker battle.
+        let was_pw = match (a.attacked_planeswalker, a.original_target) {
+            (Some(b), _) => b,
+            (None, Some(Target::Permanent(o))) => !state
+                .permanent(o)
+                .is_some_and(|x| x.is(CardType::Battle) && !x.is(CardType::Planeswalker)),
+            _ => false,
+        };
+        let removed_pw_defender = if top && a.target.is_none() && was_pw {
+            combat.defending_player(state, id).map(Target::Player)
         } else {
             None
         };
