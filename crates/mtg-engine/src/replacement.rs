@@ -669,12 +669,38 @@ impl Game {
                     });
                 }
             }
+            // "Damage that would reduce your life total to less than N reduces it to N
+            // instead" applies only to a life loss that would (CR 614.1a): one that doesn't
+            // isn't offered among the effects to apply (CR 616.1).
+            if let ReplEvent::LoseLife {
+                player,
+                amount,
+                from_damage,
+            } = &ev
+            {
+                let (player, amount, from_damage) = (*player, *amount, *from_damage);
+                cands.retain(|c| match &c.def.action {
+                    ReplacementAction::LifeFloor(v) => {
+                        let mut ctx = Ctx::new(c.source, c.controller);
+                        ctx.link = c.link;
+                        let floor = self.eval_value(v, &ctx) as i32;
+                        self.life_floor_reduces(player, amount, from_damage, floor)
+                    }
+                    _ => true,
+                });
+            }
             if cands.is_empty() {
                 return vec![ev];
             }
-            // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any.
+            // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any
+            // (a "can't" effect before all but self-replacement effects, CR 614.17c).
             let min_class = cands.iter().map(|c| c.class).min().unwrap();
             cands.retain(|c| c.class == min_class);
+            // "Can't" effects aren't replacement effects to choose among (CR 614.17): any one
+            // of them stops the event.
+            if min_class == CANT_CLASS {
+                cands.truncate(1);
+            }
             // A spell leaving the stack (countered, resolving, returned) lists its own
             // effects first (flashback's "exile this card instead of putting it anywhere
             // else", Nexus of Fate's), so a default answer applies the card's own effect, as
@@ -779,6 +805,30 @@ impl Game {
             }
             return out;
         }
+    }
+
+    /// `p`'s life total with the life `p` gains as part of the same damage event, for a
+    /// life loss that is the result of damage (CR 120.4d): [lose 5, gain 5] doesn't reduce
+    /// 2 life to less than 1 (register `life-floor-counts-life-gained-in-the-same-damage-event`).
+    fn life_with_damage_event_gains(&self, p: PlayerId, from_damage: bool) -> i32 {
+        let gains: i32 = if from_damage {
+            self.damage_event_gains
+                .iter()
+                .filter(|(q, _)| *q == p)
+                .map(|(_, n)| *n as i32)
+                .sum()
+        } else {
+            0
+        };
+        self.player(p).life + gains
+    }
+
+    /// Whether losing `amount` life would reduce `p`'s life total to less than `floor`
+    /// from `floor` or more ("damage that would reduce your life total to less than N"; a
+    /// player with less than N life loses life normally).
+    fn life_floor_reduces(&self, p: PlayerId, amount: u32, from_damage: bool, floor: i32) -> bool {
+        let life = self.life_with_damage_event_gains(p, from_damage);
+        life >= floor && life - (amount as i32) < floor
     }
 
     /// Notes a step of the pipeline in the replacement log (`replace_log`).
@@ -2556,18 +2606,8 @@ impl Game {
                 // The life the player gains as part of the same damage event counts
                 // (CR 120.4d): [lose 5, gain 5] doesn't reduce 2 life to less than 1.
                 let floor = self.eval_value(&v, &ctx) as i32;
-                let gains: i32 = if from_damage {
-                    self.damage_event_gains
-                        .iter()
-                        .filter(|(p, _)| *p == player)
-                        .map(|(_, n)| *n as i32)
-                        .sum()
-                } else {
-                    0
-                };
-                let life = self.player(player).life + gains;
-                let amount = if life >= floor && life - (amount as i32) < floor {
-                    (life - floor) as u32
+                let amount = if self.life_floor_reduces(player, amount, from_damage, floor) {
+                    (self.life_with_damage_event_gains(player, from_damage) - floor) as u32
                 } else {
                     amount
                 };
@@ -3026,6 +3066,9 @@ impl crate::eval::View for EnteringView<'_> {
     }
 }
 
+/// The [`repl_class`] of a "can't" effect (CR 614.17).
+const CANT_CLASS: u8 = 1;
+
 fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
         return 0;
@@ -3039,7 +3082,7 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
         && matches!(d.action, ReplacementAction::Prevent)
         && !d.optional
     {
-        return 1;
+        return CANT_CLASS;
     }
     // An effect that changes under whose control tokens would be created applies before
     // the effects that modify how they're created (Divine Visitation's rulings).

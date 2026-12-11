@@ -822,6 +822,34 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                             .map(|o| o.name.clone())
                     })
                     .unwrap_or_else(|| "(no source)".into());
+                // A corpus card's effect whose source wasn't that permanent when the
+                // group's first event was proposed: it entered (or became a copy) during
+                // the event, which the reference's input can't express.
+                let was = cand.source.and_then(|id| {
+                    g.primary[0]
+                        .state
+                        .objects
+                        .iter()
+                        .find(|o| o.id == id)
+                        .map(|o| (o.name.clone(), o.zone.clone()))
+                });
+                if crate::corpus::is_corpus(&src)
+                    && was
+                        .as_ref()
+                        .is_none_or(|(n, z)| *n != src || z != "battlefield")
+                {
+                    c.status = Status::Skipped(
+                        "an effect of a permanent that entered or became a copy during the event"
+                            .into(),
+                    );
+                    return c;
+                }
+                if std::env::var_os("MTG_REPLACE_COMPARE_DEBUG").is_some() {
+                    eprintln!(
+                        "untranslated {} {:?} / keymap {:?}",
+                        g.label, cand, t.keymap
+                    );
+                }
                 c.status = Status::Skipped(format!("untranslated effect: {src}"));
                 return c;
             }

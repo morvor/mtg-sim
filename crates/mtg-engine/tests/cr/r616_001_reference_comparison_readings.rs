@@ -3,6 +3,7 @@
 //! and at the disagreements the comparison harness `mtg-replace-compare` found
 //! (nversion-replacement-2; report docs/agents/reports/nversion-replacement-2.md).
 
+use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -187,4 +188,44 @@ fn notion_thief_doesnt_count_a_draw_attempted_from_an_empty_library() {
     // replaces both, and P0 draws two cards.)
     t.g.draw_cards(P1, 1);
     assert_eq!(t.hand_size(P0), p0_hand);
+}
+
+#[test]
+fn life_floors_that_wouldnt_change_a_life_loss_arent_offered_to_order() {
+    // Found by nversion-replacement-2: Worship and Fortune Thief were offered to be ordered
+    // (CR 616.1) for any damage to their controller, even one that wouldn't reduce the
+    // life total to less than 1, which neither applies to.
+    cr!("616.1", "616.1e", "614.1a");
+    ruling!(
+        "Fortune Thief",
+        "Fortune Thief's effect applies only if your life total is being reduced by damage."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Worship");
+    t.battlefield(P0, "Fortune Thief");
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    t.g.turn.priority = Some(P1);
+    let from = t.asked().len();
+    t.cast(P1, bolt).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 17);
+    let orders = |t: &TestGame, from: usize| {
+        t.asked()[from..]
+            .iter()
+            .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
+            .count()
+    };
+    assert_eq!(orders(&t, from), 0);
+    // At 2 life, the 3 damage would reduce it to less than 1: both apply, and P0 orders
+    // them.
+    t.g.players[0].life = 2;
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    t.g.turn.priority = Some(P1);
+    let from = t.asked().len();
+    t.cast(P1, bolt).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 1);
+    assert_eq!(orders(&t, from), 1);
 }

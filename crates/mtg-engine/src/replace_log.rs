@@ -330,7 +330,6 @@ struct State {
     open: Option<Record>,
     depth: u32,
     next_seq: u64,
-    next_batch: u64,
     batch: Option<u64>,
     followup: Option<u64>,
     /// The batch whose followups are being logged has performed its own events.
@@ -369,6 +368,22 @@ fn file_sink() -> &'static Option<Mutex<std::fs::File>> {
             .ok()?;
         Some(Mutex::new(file))
     })
+}
+
+/// A batch id no other batch of this process has (threads log into one file).
+fn next_batch_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The thread's name (a test's name), or its id: records of different threads are
+/// grouped apart.
+fn thread_label() -> String {
+    let t = std::thread::current();
+    match t.name() {
+        Some(n) if n != "main" => n.to_string(),
+        _ => format!("{:?}", t.id()),
+    }
 }
 
 /// Whether the log is on for this thread.
@@ -488,8 +503,7 @@ pub fn batch_begin() -> Option<BatchMark> {
     }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        s.next_batch += 1;
-        let id = s.next_batch;
+        let id = next_batch_id();
         if s.open.is_some() {
             return Some(BatchMark::Nested(s.nested_batch.replace(id)));
         }
@@ -576,12 +590,7 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
         }
         let rec = Record {
             renamed,
-            label: label.unwrap_or_else(|| {
-                std::thread::current()
-                    .name()
-                    .unwrap_or_default()
-                    .to_string()
-            }),
+            label: label.unwrap_or_else(thread_label),
             followup: Some(batch),
             entry: "after".into(),
             state: state_snap(g, None),
@@ -743,12 +752,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.batch = s.batch;
         rec.followup = s.followup;
         rec.pre = s.followup.is_some() && !s.performed;
-        rec.label = s.label.clone().unwrap_or_else(|| {
-            std::thread::current()
-                .name()
-                .unwrap_or_default()
-                .to_string()
-        });
+        rec.label = s.label.clone().unwrap_or_else(thread_label);
         rec.decisions = std::mem::take(&mut s.pending);
         s.depth = 0;
         s.nested_batch = None;

@@ -55,3 +55,32 @@ fn counters_another_effect_puts_instead_still_cant_be_put() {
     assert_eq!(t.counters(giant, "-1/-1"), 0);
     assert_eq!(t.obj_now(giant).damage, 0);
 }
+
+#[test]
+fn two_effects_that_say_counters_cant_be_put_arent_ordered() {
+    // Solemnity and Melira, Sylvok Outcast ("Creatures you control can't have -1/-1
+    // counters put on them.") both stop the counters wither damage would put: neither is a
+    // replacement effect to order (CR 614.17), and nothing is asked.
+    cr!("614.17", "120.3d");
+    ruling!(
+        "Solemnity",
+        "Damage from a source with wither has no effect on creatures. No -1/-1 counters are put on them, and no damage is marked on them."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Solemnity");
+    t.battlefield(P0, "Melira, Sylvok Outcast");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.lands(P1, "Mountain", 3);
+    let blast = t.hand(P1, "Puncture Blast");
+    t.g.turn.priority = Some(P1);
+    let from = t.asked().len();
+    t.cast(P1, blast).target(giant).go();
+    t.resolve_all();
+    assert_eq!(t.counters(giant, "-1/-1"), 0);
+    assert_eq!(t.obj_now(giant).damage, 0);
+    let orders = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
+        .count();
+    assert_eq!(orders, 0);
+}
