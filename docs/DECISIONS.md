@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (12): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (81): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (82): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (83): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-305 register entries: 123 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 81 provisional, 0 needing a source line.
+306 register entries: 123 decided by the user, 12 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 82 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -811,6 +811,9 @@ Awaiting the user.
 - **`together-targets-replaced-by-the-first-group`**: Targets that must go together, answered with targets that don't, are replaced by the first group among the candidates in APNAP order (policy, [stack-casting-costs](interpretations/stack-casting-costs.md#together-targets-replaced-by-the-first-group-targets-that-must-go-together-answered-with-targets-that-dont-are-replaced-by-the-first-group-among-the-candidates-in-apnap-order))
   - Question: The targets of one instance of "target" must have a relationship together ("two target cards from an opponent's graveyard": one opponent's; "that share a creature type"; "with total mana value 6 or less"; `TargetSpec::together`), and the player answers with targets that don't have it. …
   - Reading proposed: Provisional (the engine's behavior, registered by work item register-sweep-7, Dec 10, for the user: the review of work item verified-refresh-final noted it beside `together-choice-completed-by-the-player`, whose Alternatives describe it). …
+- **`x-of-colors-paid-with-the-first-color-first`**: The automatic payment pays an X that mana of several colors may pay with mana of the first of those colors where it can (policy, [stack-casting-costs](interpretations/stack-casting-costs.md#x-of-colors-paid-with-the-first-color-first-the-automatic-payment-pays-an-x-that-mana-of-several-colors-may-pay-with-mana-of-the-first-of-those-colors-where-it-can))
+  - Question: "Spend only black and/or red mana on X" leaves to the payer which of those colors pays each unit of X, and Soul Burn's effect depends on it ("the amount of {B} spent on X"). The engine's automatic payment (`automatic-mana-payment`) makes that choice: which color does it spend on X?
+  - Reading proposed: Provisional (the engine's behavior before item mana-solver-x-color-hang, restored and registered by its review, Dec 11, for the user). …
 - **`that-opponent-fixed-as-it-triggers`**: "That player" / "that opponent" of a trigger condition's "an opponent" is fixed as the ability triggers; an object-based "its controller" is read as it resolves (interpretation, [triggers-durations](interpretations/triggers-durations.md#that-opponent-fixed-as-it-triggers-that-player--that-opponent-of-a-trigger-conditions-an-opponent-is-fixed-as-the-ability-triggers-an-object-based-its-controller-is-read-as-it-resolves))
   - The user: "I am really not sure here"
   - Question: Norn's Decree: "Whenever one or more creatures an opponent controls deal combat damage to you, that opponent gets a poison counter." Coveted Jewel: "Whenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards and gains control of this artifact. Untap it." …

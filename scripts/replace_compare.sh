@@ -6,10 +6,12 @@
 # With REPLACE_COMPARE_TESTS_LOG=DIR, the engine tests aren't run: the log a test run already
 # wrote to DIR (with MTG_REPLACE_LOG=DIR) is compared instead. The weekly CI job does this, so
 # one run of the test suite records both this log and the combat snapshots (docs/CI.md).
-# Each game source's mtg-sim report is kept in target/replace-compare/NAME-games.txt. A game
-# in which no decision is made for 60 s (mtg-sim's --timeout; the payment solver's search
-# on some X costs, docs/agents/items/mana-solver-x-color-hang.md) ends that mtg-sim run with
-# status 2: the games played before it are still compared, and its HANG line is printed.
+# Each game source's mtg-sim report is kept in target/replace-compare/NAME-games.txt. Every
+# source plays all its games: the payment solver's search that hung the corpus-biased source
+# on "Spend only white mana on X" is polynomial now (mana-solver-x-color-hang). Should a game
+# still make no decision for 60 s (mtg-sim's --timeout), that ends its mtg-sim run with
+# status 2 (a bug to report): the games played before it are still compared, and its HANG
+# line is printed.
 # REPLACE_COMPARE_SIM_TIMEOUT (seconds, default 3600) bounds each mtg-sim run besides.
 set -euo pipefail
 cd "$(dirname "$0")/.."

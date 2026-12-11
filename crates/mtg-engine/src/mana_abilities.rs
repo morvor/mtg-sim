@@ -1455,10 +1455,20 @@ fn triggered_mana_units(
             if !t.is_mana_ability {
                 continue;
             }
+            // "Whenever a basic land is tapped for mana of the chosen color" (Gauntlet of
+            // Power): a tapped-for-mana trigger with a condition on the mana produced, known
+            // only when each unit is of one type (otherwise it depends on the type chosen).
+            let (trigger, cond) = match &t.trigger {
+                TriggerCond::Where { trigger, cond } => (&**trigger, Some(cond)),
+                other => (other, None),
+            };
+            if cond.is_some() && units.iter().any(|u| u.len() != 1) {
+                continue;
+            }
             let TriggerCond::TappedForMana {
                 who: tapper,
                 filter: f,
-            } = &t.trigger
+            } = trigger
             else {
                 continue;
             };
@@ -1471,7 +1481,10 @@ fn triggered_mana_units(
                 mana: produced.clone(),
                 ..Default::default()
             });
-            if !g.player_rel_matches(*tapper, p, &ctx) || !g.matches(obj, f, &ctx) {
+            if !g.player_rel_matches(*tapper, p, &ctx)
+                || !g.matches(obj, f, &ctx)
+                || cond.is_some_and(|c| !g.eval_cond(c, &ctx))
+            {
                 continue;
             }
             // Only mana that goes to the paying player helps.
@@ -2524,6 +2537,16 @@ impl Unit {
     }
 }
 
+/// Whether two units of mana are alike for the planner (all but where they come from).
+fn same_unit(a: &Unit, b: &Unit) -> bool {
+    a.types == b.types
+        && a.made == b.made
+        && a.snow == b.snow
+        && a.restriction_ok == b.restriction_ok
+        && a.generic_ok == b.generic_ok
+        && a.one_type == b.one_type
+}
+
 /// A unit of mana available for planning: from the pool or from a source.
 #[derive(Clone, Debug)]
 struct Unit {
@@ -2891,6 +2914,17 @@ struct Planner<'a> {
     groups: Vec<Vec<usize>>,
     /// Sources that conflict with no other source.
     lone_sources: Vec<usize>,
+    /// For each of `groups`: every two of its sources conflict (all of them tap one
+    /// permanent), so at most one of them is used.
+    group_clique: Vec<bool>,
+    /// How X's units are paid ([`Planner::pay_x`]): the units that could pay them, in the
+    /// order they're taken; each unit's place in it (`usize::MAX` if none); for each source,
+    /// the source before it that's interchangeable with it ([`Planner::twins`]); and the
+    /// first place the next unit of X may be taken from.
+    x_order: Vec<usize>,
+    x_pos: Vec<usize>,
+    x_twin_prev: Vec<Option<usize>>,
+    x_next: usize,
     used: Vec<bool>,
     /// How many units of each source are used.
     in_use: Vec<usize>,
@@ -3029,6 +3063,14 @@ impl<'a> Planner<'a> {
                 None => groups.push(vec![s]),
             }
         }
+        let group_clique = groups
+            .iter()
+            .map(|gr| {
+                gr.iter()
+                    .enumerate()
+                    .all(|(i, &a)| gr[i + 1..].iter().all(|&b| conflict[a][b]))
+            })
+            .collect();
         Planner {
             reqs,
             units,
@@ -3036,6 +3078,11 @@ impl<'a> Planner<'a> {
             conflict,
             groups,
             lone_sources,
+            group_clique,
+            x_order: Vec::new(),
+            x_pos: vec![usize::MAX; units.len()],
+            x_twin_prev: vec![None; n],
+            x_next: 0,
             used: vec![false; units.len()],
             in_use: vec![0; n],
             assign: Vec::new(),
@@ -3250,6 +3297,11 @@ impl<'a> Planner<'a> {
     /// The most units matching `f` that could still be used together: exact for generic
     /// mana, and an upper bound for pruning otherwise.
     fn capacity(&self, f: &dyn Fn(&Unit) -> bool) -> usize {
+        self.capacity_of(&|u| f(&self.units[u]))
+    }
+
+    /// [`Planner::capacity`] of the units (by index) `f` accepts.
+    fn capacity_of(&self, f: &dyn Fn(usize) -> bool) -> usize {
         let blocked = self.sac_blocked_all();
         let free = |s: usize| {
             if blocked[s] {
@@ -3257,11 +3309,11 @@ impl<'a> Planner<'a> {
             }
             self.source_units[s]
                 .iter()
-                .filter(|&&u| self.open(u) && f(&self.units[u]))
+                .filter(|&&u| self.open(u) && f(u))
                 .count()
         };
         let pool = (0..self.units.len())
-            .filter(|&u| self.units[u].source.is_none() && self.open(u) && f(&self.units[u]))
+            .filter(|&u| self.units[u].source.is_none() && self.open(u) && f(u))
             .count();
         // Sources not in use that would take objects some cost could sacrifice or exile
         // (their own, or others): together they can't take more objects than are left. An
@@ -3333,15 +3385,18 @@ impl<'a> Planner<'a> {
         let grouped: usize = self
             .groups
             .iter()
-            .map(|gr| self.best_in_group(gr, &free))
+            .zip(&self.group_clique)
+            .map(|(gr, &clique)| self.best_in_group(gr, clique, &free))
             .sum();
         pool + lone + grouped + by_objects
     }
 
     /// The most free units one permanent's conflicting abilities can still produce: the
     /// abilities in use, plus the best set of others that conflict with none of them nor
-    /// with each other.
-    fn best_in_group(&self, gr: &[usize], free: &dyn Fn(usize) -> usize) -> usize {
+    /// with each other. When every two of them conflict (`clique`: they all tap the
+    /// permanent, as Manascape Refractor's copies of twenty lands' abilities do), that's the
+    /// one in use, or else the best one.
+    fn best_in_group(&self, gr: &[usize], clique: bool, free: &dyn Fn(usize) -> usize) -> usize {
         let fixed: Vec<usize> = gr.iter().copied().filter(|&s| self.in_use[s] > 0).collect();
         let open: Vec<usize> = gr
             .iter()
@@ -3349,6 +3404,9 @@ impl<'a> Planner<'a> {
             .filter(|&s| self.in_use[s] == 0 && !fixed.iter().any(|&x| self.conflict[s][x]))
             .collect();
         let base: usize = fixed.iter().map(|&s| free(s)).sum();
+        if clique {
+            return base + open.iter().map(|&s| free(s)).max().unwrap_or(0);
+        }
         if open.len() > 12 {
             // Too many alternatives to enumerate: an upper bound.
             return base + open.iter().map(|&s| free(s)).sum::<usize>();
@@ -3400,7 +3458,48 @@ impl<'a> Planner<'a> {
             set = (set - 1) & all;
         }
         let snow = rest.iter().filter(|r| matches!(r, Req::Snow)).count();
-        snow == 0 || self.capacity(&|u| u.snow && u.generic_ok) >= snow
+        if snow > 0 && self.capacity(&|u| u.snow && u.generic_ok) < snow {
+            return false;
+        }
+        self.enough_for_x(i)
+    }
+
+    /// Whether enough units are left for the rest of X from symbol `i` on (CR 107.3a,
+    /// 601.2h): units that may pay generic mana and make mana of one of the colors X may be
+    /// paid with (one not used for X yet, if each must differ), and once X is being paid,
+    /// only those its next unit may still be taken from ([`Planner::pay_x`]: those at or
+    /// after `x_next`); and with each mana of a different color, as many such colors as
+    /// there are units of X left.
+    fn enough_for_x(&self, i: usize) -> bool {
+        let rest = &self.reqs[i..];
+        let Some(colors) = rest.iter().find_map(|r| match r {
+            Req::XOf(c) => Some(*c),
+            _ => None,
+        }) else {
+            return true;
+        };
+        let n = rest.iter().filter(|r| matches!(r, Req::XOf(_))).count();
+        let open: Vec<ManaType> = Color::ALL
+            .iter()
+            .filter(|c| colors.contains(**c) && !(self.x_distinct && self.x_used.contains(**c)))
+            .map(|c| ManaType::from_color(*c))
+            .collect();
+        let paying = i > 0 && matches!(self.reqs[i - 1], Req::XOf(_));
+        let ahead =
+            |u: usize| !paying || (self.x_pos[u] != usize::MAX && self.x_pos[u] >= self.x_next);
+        let pays = |u: usize, t: &ManaType| {
+            let unit = &self.units[u];
+            ahead(u) && unit.generic_ok && unit.types.contains(t)
+        };
+        if self.capacity_of(&|u| open.iter().any(|t| pays(u, t))) < n {
+            return false;
+        }
+        !self.x_distinct
+            || open
+                .iter()
+                .filter(|t| self.capacity_of(&|u| pays(u, t)) > 0)
+                .count()
+                >= n
     }
 
     /// Pays the symbols from `i` on.
@@ -3500,23 +3599,259 @@ impl<'a> Planner<'a> {
 
     /// Pays the generic mana `i` of X with a unit that makes mana of one of `colors` (one
     /// not used for X yet, if each must differ), then the rest.
+    ///
+    /// X's units are interchangeable symbols (CR 107.3a), so which units pay them matters,
+    /// not in which order: trying every unit for each of them in turn would try every
+    /// ordering of the same units (exponential in X: Atalya, Samite Master's "Spend only
+    /// white mana on X" with two dozen Plains hung `mtg-sim`). Instead:
+    ///
+    /// - (order) The units that could pay X are put in one order `x_order` as the first
+    ///   unit of X is paid (those that can make the first of X's colors first, then by
+    ///   [`Planner::x_order_key`]: each source's units together, a source in use before
+    ///   one that isn't), and the units paying X are taken in that
+    ///   order: each one after the one before it (`x_next`). So each set of units is tried
+    ///   once, not once per ordering.
+    /// - (R1) Of a source's units that are alike (or of the pool's), the earlier ones are
+    ///   taken first: a unit is skipped while an earlier one like it is still free (it could
+    ///   never be taken any more).
+    /// - (R2) Of interchangeable sources ([`Planner::twins`]: twenty Plains, Manascape
+    ///   Refractor's twenty copies of "{T}: Add {W}"), a later one pays no more units of X
+    ///   than the one before it.
+    ///
+    /// Why this loses no payment. Let S be the state as the first unit of X is paid and T
+    /// any set of units (with the type each pays as) the planner could pay the rest of X
+    /// with, in some order, such that the rest of the cost can then be paid.
+    ///
+    /// 1. Taking T in `x_order` is possible too, and ends in the same state. The state after
+    ///    a take depends only on the set taken: which units are used, how many units of each
+    ///    source are in use, the life the sources in use cost, the types units of one type
+    ///    pay as (a multiset), the colors X was paid with (a set). And each take is
+    ///    allowed in the new order: a unit is open; two conflicting sources are never both
+    ///    in T (conflicts are symmetric); the sources in use, the life they cost and the
+    ///    objects their costs take only grow along the way, up to what T as a whole was
+    ///    allowed (affordability and `sac_blocked_all` are monotone: fewer activations never
+    ///    need more objects); a source's units of one type have the same types, so a type
+    ///    that fits all of T's fits each part of it; and a later activation of an ability
+    ///    (`prev_copy`) comes after the earlier one in `x_order`: they have the same key and
+    ///    the earlier activation's units come first among the sources (`sources_inner`
+    ///    lists them in order), unless the earlier one is in use already.
+    /// 2. Some such set T' satisfies R1 and R2. Interchangeable sources (twins in S, an
+    ///    equivalence) can be permuted, and so can a source's units that are alike and free:
+    ///    neither changes anything the planner looks at but which object is which, so it
+    ///    maps T to another such set. Permute the twins so that each pays no more units of X
+    ///    than the one before it, then each source's alike units so that the earlier ones
+    ///    are the ones taken. (The rest of the cost is paid as before up to that renaming:
+    ///    the search after X tries every candidate, except [`Planner::fill_generic`], which
+    ///    relies on [`Planner::capacity`] being exact for generic mana, and capacity counts
+    ///    twins alike.)
+    /// 3. The search takes T' (or succeeds before): each unit of X tries every free unit at
+    ///    or after `x_next`, in order, that R1 and R2 allow, as each type of X it can be
+    ///    (one type is enough for a unit whose type matters nowhere else: no units of one
+    ///    type, no distinct colors). By 1, T''s units are usable when their turn comes, in
+    ///    order; R1 and R2 can be checked as each is taken, as everything before it in
+    ///    `x_order` is settled by then (a source's units are together, a twin comes after
+    ///    the twin before it), so they never skip a unit of T'. `enough_units` only
+    ///    refuses states nothing can complete.
+    ///
+    /// The units of X then cost polynomial time: R1 and R2 leave one way to take a number
+    /// of units from each kind of source.
     fn pay_x(&mut self, i: usize, colors: ColorSet) -> bool {
-        for c in Color::ALL {
-            if !colors.contains(c) || (self.x_distinct && self.x_used.contains(c)) {
+        if i == 0 || !matches!(self.reqs[i - 1], Req::XOf(_)) {
+            self.start_x(colors);
+        }
+        let start = self.x_next;
+        let units = self.units;
+        for q in start..self.x_order.len() {
+            let u = self.x_order[q];
+            if !self.usable(u) || !self.x_turn(u, q) {
                 continue;
             }
-            let t = ManaType::from_color(c);
-            let before = self.x_used;
-            self.x_used.insert(c);
-            let paid = self.try_each(i, &|u| {
-                [(u.generic_ok && u.types.contains(&t)).then_some(t), None]
-            });
-            self.x_used = before;
-            if paid {
-                return true;
+            // The type it pays as matters elsewhere only for units of one type and for X
+            // whose mana must be of different colors.
+            let one_type = units[u].one_type && units[u].source.is_some();
+            for c in Color::ALL {
+                if !colors.contains(c) || (self.x_distinct && self.x_used.contains(c)) {
+                    continue;
+                }
+                let t = ManaType::from_color(c);
+                if !units[u].generic_ok || !units[u].types.contains(&t) || !self.fits(u, t) {
+                    continue;
+                }
+                let before = self.x_used;
+                self.x_used.insert(c);
+                self.take(u, t, true);
+                self.x_next = q + 1;
+                if self.solve(i + 1) {
+                    return true;
+                }
+                self.untake();
+                self.x_used = before;
+                if !one_type && !self.x_distinct {
+                    break;
+                }
             }
         }
+        self.x_next = start;
         false
+    }
+
+    /// The order the units paying X are taken in ([`Planner::pay_x`]): pool mana first,
+    /// then sources in use, then the others (those whose use costs life or deals damage
+    /// last, the less flexible first), each source's units together.
+    fn x_order_key(&self, u: usize) -> (bool, bool, bool, bool, usize) {
+        let unit = &self.units[u];
+        match unit.source {
+            None => (false, false, false, false, unit.types.len()),
+            Some(s) => {
+                let in_use = self.in_use[s] > 0;
+                let types = self.source_units[s]
+                    .iter()
+                    .map(|&v| self.units[v].types.len())
+                    .min()
+                    .unwrap_or(0);
+                (
+                    true,
+                    self.source_life[s] > 0,
+                    self.source_damage[s] > 0 && !in_use,
+                    !in_use,
+                    types,
+                )
+            }
+        }
+    }
+
+    /// As the first unit of X is paid: the order its units are taken in, and each source's
+    /// twin before it in that order.
+    fn start_x(&mut self, colors: ColorSet) {
+        let allowed: Vec<ManaType> = Color::ALL
+            .iter()
+            .filter(|c| colors.contains(**c))
+            .map(|c| ManaType::from_color(*c))
+            .collect();
+        let mut order: Vec<usize> = (0..self.units.len())
+            .filter(|&u| {
+                let unit = &self.units[u];
+                self.open(u) && unit.generic_ok && unit.types.iter().any(|t| allowed.contains(t))
+            })
+            .collect();
+        // The units of a source (or the pool's unit) that can make the first of X's colors
+        // come first, as each unit pays X as the first of them it can (Soul Burn: "the
+        // amount of {B} spent on X").
+        let first = |v: usize| {
+            let unit = &self.units[v];
+            allowed
+                .iter()
+                .position(|t| unit.generic_ok && unit.types.contains(t))
+                .unwrap_or(usize::MAX)
+        };
+        let first_of = |u: usize| match self.units[u].source {
+            None => first(u),
+            Some(s) => self.source_units[s]
+                .iter()
+                .map(|&v| first(v))
+                .min()
+                .unwrap_or(usize::MAX),
+        };
+        order.sort_by_key(|&u| (first_of(u), self.x_order_key(u), u));
+        self.x_pos.iter_mut().for_each(|p| *p = usize::MAX);
+        for (q, &u) in order.iter().enumerate() {
+            self.x_pos[u] = q;
+        }
+        // Each source's twin before it: the last source of its class so far, in order.
+        self.x_twin_prev.iter_mut().for_each(|p| *p = None);
+        let mut classes: Vec<(usize, usize)> = Vec::new();
+        let mut seen: Vec<usize> = Vec::new();
+        for &u in &order {
+            let Some(s) = self.units[u].source else {
+                continue;
+            };
+            if seen.contains(&s) {
+                continue;
+            }
+            seen.push(s);
+            match classes.iter_mut().find(|(first, _)| self.twins(*first, s)) {
+                Some((_, last)) => {
+                    self.x_twin_prev[s] = Some(*last);
+                    *last = s;
+                }
+                None => classes.push((s, s)),
+            }
+        }
+        self.x_order = order;
+        self.x_next = 0;
+    }
+
+    /// Whether unit `u`, at place `q` of `x_order`, may be the next to pay X (R1 and R2 of
+    /// [`Planner::pay_x`]): no earlier unit like it of its source (or of the pool) is still
+    /// free, and its source would then pay no more units of X than its twin before it.
+    fn x_turn(&self, u: usize, q: usize) -> bool {
+        let unit = &self.units[u];
+        let earlier_alike = |v: usize| {
+            v != u && !self.used[v] && self.x_pos[v] < q && same_unit(&self.units[v], unit)
+        };
+        match unit.source {
+            // The pool's units come first (`solve_payment`).
+            None => !(0..self.units.len())
+                .take_while(|&v| self.units[v].source.is_none())
+                .any(earlier_alike),
+            Some(s) => {
+                !self.source_units[s].iter().any(|&v| earlier_alike(v))
+                    && self.x_twin_prev[s].is_none_or(|r| self.in_use[r] > self.in_use[s])
+            }
+        }
+    }
+
+    /// Whether sources `a` and `b` are interchangeable in the payment as it stands: swapping
+    /// them (and their units) changes nothing the planner looks at. Neither takes part in
+    /// the matching of sacrifices or is an activation of an ability another activation
+    /// follows; they cost the same life and deal the same damage; the same number of their
+    /// units are in use, alike units on each side, free alike; their units of one type pay
+    /// the same types; and they conflict with nothing, or are abilities of one permanent
+    /// that conflict with each other and alike with the rest.
+    fn twins(&self, a: usize, b: usize) -> bool {
+        let chained =
+            |s: usize| self.prev_copy[s].is_some() || self.prev_copy.iter().any(|p| *p == Some(s));
+        let lone = |s: usize| !self.conflict[s].contains(&true);
+        if a == b
+            || self.sac_relevant(a)
+            || self.sac_relevant(b)
+            || chained(a)
+            || chained(b)
+            || self.source_life[a] != self.source_life[b]
+            || self.source_damage[a] != self.source_damage[b]
+            || self.in_use[a] != self.in_use[b]
+        {
+            return false;
+        }
+        let conflicts_alike = (lone(a) && lone(b))
+            || (self.sac[a].obj == self.sac[b].obj
+                && self.conflict[a][b]
+                && (0..self.conflict.len())
+                    .all(|x| x == a || x == b || self.conflict[a][x] == self.conflict[b][x]));
+        if !conflicts_alike {
+            return false;
+        }
+        let mut pa = self.one_paid[a].clone();
+        let mut pb = self.one_paid[b].clone();
+        pa.sort();
+        pb.sort();
+        if pa != pb {
+            return false;
+        }
+        // The same units, used alike: match each of `a`'s with one of `b`'s.
+        let (ua, ub) = (&self.source_units[a], &self.source_units[b]);
+        if ua.len() != ub.len() {
+            return false;
+        }
+        let mut matched = vec![false; ub.len()];
+        ua.iter().all(|&x| {
+            let m = ub.iter().enumerate().position(|(k, &y)| {
+                !matched[k]
+                    && self.used[x] == self.used[y]
+                    && same_unit(&self.units[x], &self.units[y])
+            });
+            m.map(|k| matched[k] = true).is_some()
+        })
     }
 
     /// Pays symbol `i` with each usable unit `pred` accepts in turn, as the first type
