@@ -10,8 +10,34 @@ pub use super::structure_seed_common::*;
 pub use super::structure_triggered_5::{etb, obj};
 pub use super::structure_triggered_7::{kill, tokens};
 pub use super::structure_triggered_9::waiting;
+use mtg_engine::decision::Decision;
 use mtg_engine::testing::*;
 use mtg_engine::*;
+
+/// The candidates offered by the most recent "choose entities" decision (the cards a
+/// search or a look at the top of a library lets the player take).
+pub fn last_offered(t: &TestGame) -> Vec<Entity> {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        })
+        .expect("no choice was asked")
+}
+
+/// The options of the most recent "choose an option" decision.
+pub fn last_options(t: &TestGame) -> Vec<String> {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseOption { options, .. } => Some(options),
+            _ => None,
+        })
+        .expect("no option was asked")
+}
 
 /// Runs `f` for each row, naming the row's card in the panic message of a failing row.
 pub fn rows<R>(rows: &[R], name: impl Fn(&R) -> &str, f: impl Fn(&R)) {

@@ -9,7 +9,7 @@ use mtg_engine::library::top_cards;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{Color, ColorSet};
+use mtg_engine::types::Color;
 use mtg_engine::*;
 
 // ---------------------------------------------------------------------------
@@ -117,9 +117,11 @@ fn enters_you_may_fetch_any_land_tapped() {
     supported("Golos, Tireless Pilgrim");
     let mut t = TestGame::new(2);
     let bayou = t.library_top(P0, "Bayou");
+    t.library_top(P0, "Grizzly Bears");
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(bayou)]);
     etb(&mut t, P0, "Golos, Tireless Pilgrim");
+    assert_eq!(last_offered(&t), vec![obj(bayou)], "a land card");
     assert!(
         t.on_battlefield(bayou),
         "any land card, not only a basic one"
@@ -189,6 +191,7 @@ fn enters_create_a_token_with_an_attack_trigger() {
     assert_eq!(p.len(), 1);
     let c = t.obj_now(p[0]).chars.colors;
     assert!(c.contains(Color::Black) && c.contains(Color::Green) && c.count() == 2);
+    assert_eq!(t.pt(p[0]), (1, 1));
     t.g.objects[p[0].0 as usize].summoning_sick = false;
     t.attack(&[(p[0], Entity::Player(P1))], &[]);
     assert_eq!(t.life(P0), 21);
@@ -252,6 +255,7 @@ fn enters_look_at_five_and_put_a_land_onto_the_battlefield() {
     let bears = t.library_top(P0, "Grizzly Bears");
     t.answer_choose(P0, &[obj(land)]);
     etb(&mut t, P0, "Elvish Rejuvenator");
+    assert_eq!(last_offered(&t), vec![obj(land)], "a land card");
     assert!(t.on_battlefield(land));
     assert!(t.obj_now(land).tapped);
     assert_eq!(t.zone(bears), Zone::Library(P0));
@@ -270,10 +274,17 @@ fn enters_look_at_four_and_take_a_noncreature_nonland_card() {
     supported("Thundertrap Trainer");
     let mut t = TestGame::new(2);
     let ring = t.library_top(P0, "Sol Ring");
-    t.library_top(P0, "Grizzly Bears");
-    t.library_top(P0, "Forest");
+    let bears = t.library_top(P0, "Grizzly Bears");
+    let forest = t.library_top(P0, "Forest");
     t.answer_choose(P0, &[obj(ring)]);
     etb(&mut t, P0, "Thundertrap Trainer");
+    // (The fourth card, a typeless filler, is a noncreature, nonland card too.)
+    let offered = last_offered(&t);
+    assert!(offered.contains(&obj(ring)));
+    assert!(
+        !offered.contains(&obj(bears)) && !offered.contains(&obj(forest)),
+        "not the creature or the land card"
+    );
     assert_eq!(t.zone(ring), Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), 1);
 }
@@ -343,7 +354,7 @@ fn attacks_you_may_goad_a_creature_defending_player_controls() {
 
 #[test]
 fn upkeep_sacrifice_unless_two_graveyard_cards_go_to_the_bottom() {
-    cr!("603.2b", "118.12");
+    cr!("603.2b", "118.12a");
     // Gurzigost: "At the beginning of your upkeep, sacrifice ~ unless you put two cards
     // from your graveyard on the bottom of your library."
     supported("Gurzigost");
@@ -368,7 +379,7 @@ fn upkeep_sacrifice_unless_two_graveyard_cards_go_to_the_bottom() {
 
 #[test]
 fn saga_chapters_draw_then_discard() {
-    cr!("714.2b", "714.3b", "121.1", "701.9a");
+    cr!("714.2b", "714.3a", "121.1", "701.9a");
     // The Bath Song: "I, II — Draw two cards, then discard a card."
     supported("The Bath Song");
     let mut t = TestGame::new(2);
@@ -423,6 +434,7 @@ fn look_at_the_top_cards_take_cards_of_a_type() {
             let w = t.library_top(P0, wrong);
             t.answer_choose(P0, &[obj(r)]);
             cast_resolve(&mut t, P0, name, &[]);
+            assert_eq!(last_offered(&t), vec![obj(r)], "not the {wrong}");
             assert_eq!(t.zone(r), Zone::Hand(P0));
             assert_eq!(t.zone(w), Zone::Library(P0));
             assert_eq!(t.hand_size(P0), 1);
@@ -442,6 +454,9 @@ fn search_for_up_to_two_cards_of_a_type() {
     t.library_top(P0, "Grizzly Bears");
     t.answer_choose(P0, &[obj(a), obj(b)]);
     cast_resolve(&mut t, P0, "Plea for Guidance", &[]);
+    let offered = last_offered(&t);
+    assert_eq!(offered.len(), 2, "the two enchantment cards, not the Bears");
+    assert!(offered.contains(&obj(a)) && offered.contains(&obj(b)));
     assert_eq!(t.zone(a), Zone::Hand(P0));
     assert_eq!(t.zone(b), Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), 2);
@@ -460,6 +475,11 @@ fn mill_two_you_may_take_a_permanent_card_gain_two() {
     t.answer_yes(P0, true);
     t.answer_choose_moved(P0, &[obj(bears)]);
     cast_resolve(&mut t, P0, "Seed of Hope", &[]);
+    let offered = last_offered(&t);
+    assert!(
+        !offered.contains(&obj(t.g.current(bolt))),
+        "an instant isn't a permanent card"
+    );
     assert!(t.in_hand(P0, "Grizzly Bears"));
     assert_eq!(t.zone(bolt), Zone::Graveyard(P0));
     assert_eq!(t.life(P0), 22);
@@ -538,7 +558,14 @@ fn enchanted_creature_has_phasing_and_cant_be_blocked_except_by_walls() {
         "the Giant (not a Wall) couldn't block"
     );
     assert_eq!(t.life(P1), 18);
-    let _ = ColorSet::single(Color::Blue);
+    // A Wall can block it.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    cast_resolve(&mut t, P0, "Cloak of Invisibility", &[obj(bears)]);
+    t.attack(&[(bears, Entity::Player(P1))], &[(wall, bears)]);
+    assert_eq!(t.life(P1), 20, "blocked by the Wall");
+    assert_eq!(damage(&t, wall), 2);
 }
 
 #[test]

@@ -268,6 +268,33 @@ fn damage_to_a_creature_or_planeswalker_and_more() {
     cast_resolve(&mut t, P0, "Mjölnir's Might", &[Entity::Player(P1)]);
     assert_eq!(t.life(P1), 16);
     assert_eq!(t.zone(top), Zone::Exile);
+    // P0 may play it in its next turn ...
+    let id = t.g.current(top);
+    next_turn(&mut t);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.lands(P0, "Forest", 2);
+    t.cast(P0, id).go();
+    t.resolve_all();
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "cast from exile in P0's next turn"
+    );
+    // ... but not after that turn.
+    let mut t = TestGame::new(2);
+    let top = t.library_top(P0, "Grizzly Bears");
+    cast_resolve(&mut t, P0, "Mjölnir's Might", &[Entity::Player(P1)]);
+    let id = t.g.current(top);
+    for _ in 0..2 {
+        next_turn(&mut t);
+        t.advance_to(P0, Step::PrecombatMain);
+    }
+    t.lands(P0, "Forest", 2);
+    assert!(
+        t.cast(P0, id).try_go().is_err(),
+        "the permission ended with P0's next turn"
+    );
+    assert_eq!(t.zone(id), Zone::Exile);
 }
 
 // ---------------------------------------------------------------------------
@@ -331,6 +358,29 @@ fn counter_target_spell_of_a_kind() {
             );
         },
     );
+}
+
+#[test]
+fn counter_target_creature_spell_with_power_or_toughness_two_or_less() {
+    cr!("701.6a", "115.1");
+    // Stern Scolding: "Counter target creature spell with power or toughness 2 or less."
+    // A 3/3 isn't a legal target; a 0/8 is (its power), as is a 2/2.
+    supported("Stern Scolding");
+    for (name, legal) in [
+        ("Hill Giant", false),
+        ("Wall of Stone", true),
+        ("Grizzly Bears", true),
+    ] {
+        let mut t = TestGame::new(2);
+        let s = p1_spell(&mut t, name);
+        let c = pay(&mut t, P0, "Stern Scolding");
+        let cast = t.cast(P0, c).target(s).try_go();
+        assert_eq!(cast.is_ok(), legal, "{name}");
+        if legal {
+            t.resolve();
+            assert!(t.in_graveyard(P1, name), "{name} was countered");
+        }
+    }
 }
 
 #[test]

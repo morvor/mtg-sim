@@ -79,9 +79,21 @@ fn dies_create_a_token_with_a_restriction_or_keyword() {
     // Thopter Mechanic: "When ~ dies, create a 1/1 colorless Thopter artifact creature
     // token with flying." / Hunted Witness: "... 1/1 white Soldier creature token with
     // lifelink."
-    for (name, sub, kw, artifact) in [
-        ("Thopter Mechanic", "Thopter", KeywordKind::Flying, true),
-        ("Hunted Witness", "Soldier", KeywordKind::Lifelink, false),
+    for (name, sub, kw, artifact, colors) in [
+        (
+            "Thopter Mechanic",
+            "Thopter",
+            KeywordKind::Flying,
+            true,
+            ColorSet::default(),
+        ),
+        (
+            "Hunted Witness",
+            "Soldier",
+            KeywordKind::Lifelink,
+            false,
+            ColorSet::single(Color::White),
+        ),
     ] {
         supported(name);
         let mut t = TestGame::new(2);
@@ -92,6 +104,7 @@ fn dies_create_a_token_with_a_restriction_or_keyword() {
         assert_eq!(t.pt(tk[0]), (1, 1), "{name}");
         assert!(t.obj_now(tk[0]).has_keyword(kw), "{name}");
         assert_eq!(t.obj_now(tk[0]).is(CardType::Artifact), artifact, "{name}");
+        assert_eq!(t.obj_now(tk[0]).chars.colors, colors, "{name}");
     }
 }
 
@@ -199,6 +212,7 @@ fn dies_you_may_tutor_a_card_of_a_type() {
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(elf)]);
     kill(&mut t, c);
+    assert_eq!(last_offered(&t), vec![obj(elf)], "an Elf card");
     assert!(t.in_hand(P0, "Llanowar Elves"));
     assert_eq!(t.hand_size(P0), 1);
     assert!(shuffled(&t, P0));
@@ -365,6 +379,7 @@ fn enters_look_at_the_top_cards_and_take_one_of_a_type() {
             let w = t.library_top(P0, wrong);
             t.answer_choose(P0, &[obj(r)]);
             etb(&mut t, P0, name);
+            assert_eq!(last_offered(&t), vec![obj(r)], "not the {wrong}");
             assert_eq!(t.zone(r), Zone::Hand(P0));
             assert_eq!(t.zone(w), Zone::Library(P0));
             assert_eq!(t.hand_size(P0), 1);
@@ -432,7 +447,7 @@ fn enters_target_opponent_sacrifices_a_creature() {
 
 #[test]
 fn enters_put_up_to_one_instant_or_sorcery_on_top_of_library() {
-    cr!("603.6a", "115.1", "401.4");
+    cr!("603.6a", "115.1");
     // Meldweb Curator: "When ~ enters, put up to one target instant or sorcery card from
     // your graveyard on top of your library."
     supported("Meldweb Curator");
@@ -450,7 +465,7 @@ fn enters_put_up_to_one_instant_or_sorcery_on_top_of_library() {
 
 #[test]
 fn enters_sacrifice_it_unless_you_discard_a_creature_card() {
-    cr!("603.6a", "701.21a", "118.12");
+    cr!("603.6a", "701.21a", "118.12a");
     // Hidden Horror: "When ~ enters, sacrifice it unless you discard a creature card."
     supported("Hidden Horror");
     let mut t = TestGame::new(2);

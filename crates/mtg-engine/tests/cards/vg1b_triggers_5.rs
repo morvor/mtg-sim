@@ -397,7 +397,14 @@ fn landfall_create_a_token_or_gain_flying() {
     t.battlefield(P0, "Elfsworn Giant");
     etb(&mut t, P0, "Forest");
     etb(&mut t, P1, "Forest");
-    assert_eq!(tokens(&t, P0, "Elf").len(), 1);
+    let elf = tokens(&t, P0, "Elf");
+    assert_eq!(elf.len(), 1);
+    assert_eq!(t.pt(elf[0]), (1, 1));
+    assert!(t.obj_now(elf[0]).chars.has_subtype("Warrior"));
+    assert_eq!(
+        t.obj_now(elf[0]).chars.colors,
+        mtg_engine::types::ColorSet::single(mtg_engine::types::Color::Green)
+    );
     assert!(tokens(&t, P1, "Elf").is_empty());
     supported("Fledgling Griffin");
     let mut t = TestGame::new(2);
@@ -568,7 +575,7 @@ fn magecraft_put_a_counter() {
 
 #[test]
 fn upkeep_sacrifice_unless_you_return_a_land() {
-    cr!("603.2b", "118.12", "701.21a");
+    cr!("603.2b", "118.12a", "701.21a");
     // Living Tsunami: "At the beginning of your upkeep, sacrifice ~ unless you return a
     // land you control to its owner's hand."
     supported("Living Tsunami");
@@ -591,7 +598,7 @@ fn upkeep_sacrifice_unless_you_return_a_land() {
 
 #[test]
 fn upkeep_sacrifice_unless_you_put_a_graveyard_card_on_the_bottom() {
-    cr!("603.2b", "118.12");
+    cr!("603.2b", "118.12a");
     // Anurid Scavenger: "At the beginning of your upkeep, sacrifice ~ unless you put a card
     // from your graveyard on the bottom of your library."
     supported("Anurid Scavenger");
@@ -613,7 +620,7 @@ fn upkeep_sacrifice_unless_you_put_a_graveyard_card_on_the_bottom() {
 
 #[test]
 fn upkeep_phases_out_unless_you_pay() {
-    cr!("603.2b", "118.12", "702.26b");
+    cr!("603.2b", "118.12a", "702.26b");
     // Vaporous Djinn: "At the beginning of your upkeep, ~ phases out unless you pay
     // {U}{U}."
     supported("Vaporous Djinn");
@@ -672,7 +679,7 @@ fn whenever_you_tap_a_swamp_for_mana_add_an_additional_black() {
 
 #[test]
 fn equipped_creature_attacks_double_its_counters() {
-    cr!("508.1m", "122.1", "701.10a");
+    cr!("508.1m", "122.1", "701.10e");
     // Fractal Harness: "Whenever equipped creature attacks, double the number of +1/+1
     // counters on it."
     supported("Fractal Harness");

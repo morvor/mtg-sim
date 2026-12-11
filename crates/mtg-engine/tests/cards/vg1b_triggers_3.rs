@@ -183,6 +183,7 @@ fn when_this_enters_search_for_an_equipment_card() {
             t.library_top(P0, "Sol Ring");
             t.answer_choose(P0, &[obj(eq)]);
             etb(&mut t, P0, name);
+            assert_eq!(last_offered(&t), vec![obj(eq)], "only the Equipment card");
             assert!(t.in_hand(P0, "Bonesplitter"));
             assert!(!t.in_hand(P0, "Sol Ring"), "not an Equipment");
             assert_eq!(t.hand_size(P0), 1);

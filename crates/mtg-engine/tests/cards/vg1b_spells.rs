@@ -8,6 +8,7 @@ use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::{Color, ColorSet};
 use mtg_engine::*;
 
 /// Puts `name` in P1's hand and casts it during P1's main phase, paid with the lands
@@ -23,7 +24,7 @@ fn p1_casts(t: &mut TestGame, name: &str, targets: &[Entity]) -> ObjectId {
 
 #[test]
 fn damage_to_each_creature_with_flying() {
-    cr!("608.2", "702.9a", "120.3e", "704.5g");
+    cr!("608.2", "120.3e", "704.5g");
     // "~ deals N damage to each creature with flying."
     rows(
         &[("Squall", 2), ("Needle Storm", 4), ("Gale Force", 5)],
@@ -187,7 +188,16 @@ fn target_opponent_sacrifices_a_creature_of_their_choice() {
             assert!(!t.on_battlefield(giant), "P1 chose the Giant");
             assert!(t.on_battlefield(bears) && t.on_battlefield(mine));
             if name == "Cornered by Black Mages" {
-                assert_eq!(tokens(&t, P0, "Wizard").len(), 1);
+                // "Create a 0/1 black Wizard creature token with "Whenever you cast a
+                // noncreature spell, this token deals 1 damage to each opponent.""
+                let w = tokens(&t, P0, "Wizard");
+                assert_eq!(w.len(), 1);
+                assert_eq!(t.pt(w[0]), (0, 1));
+                assert_eq!(t.obj_now(w[0]).chars.colors, ColorSet::single(Color::Black));
+                cast_resolve(&mut t, P0, "Grizzly Bears", &[]);
+                assert_eq!(t.life(P1), 20, "a creature spell");
+                cast_resolve(&mut t, P0, "Sol Ring", &[]);
+                assert_eq!((t.life(P0), t.life(P1)), (20, 19), "a noncreature spell");
             }
         },
     );

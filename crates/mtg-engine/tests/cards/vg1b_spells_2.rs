@@ -6,6 +6,7 @@
 use super::vg1b_common::*;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -75,7 +76,7 @@ fn counter_target_spell_of_a_kind() {
 
 #[test]
 fn counter_target_artifact_or_creature_spell_unless_its_controller_pays_four() {
-    cr!("701.6a", "118.12", "115.1");
+    cr!("701.6a", "118.12a", "115.1");
     // Scatter Ray: "Counter target artifact or creature spell unless its controller pays
     // {4}."
     supported("Scatter Ray");
@@ -106,7 +107,7 @@ fn counter_target_artifact_or_creature_spell_unless_its_controller_pays_four() {
 
 #[test]
 fn counter_unless_pays_and_exile_it() {
-    cr!("701.6a", "118.12", "614.1a");
+    cr!("701.6a", "118.12a", "614.1a");
     // No More Lies: "Counter target spell unless its controller pays {3}. If that spell is
     // countered this way, exile it instead of putting it into its owner's graveyard."
     supported("No More Lies");
@@ -142,7 +143,7 @@ fn counter_target_spell_then_loot() {
 
 #[test]
 fn choose_one_or_both_counter_and_or_loot() {
-    cr!("700.2a", "700.2d", "701.6a", "121.1");
+    cr!("700.2a", "701.6a", "121.1");
     // Artistic Refusal: "Choose one or both — • Counter target spell. • Draw two cards,
     // then discard a card."
     supported("Artistic Refusal");
@@ -202,15 +203,15 @@ fn choose_one_damage_to_a_flyer_or_destroy_an_artifact() {
     // • Destroy target artifact."
     supported("Tangletrap");
     let mut t = TestGame::new(2);
-    let angel = t.battlefield(P1, "Serra Angel");
+    let djinn = t.battlefield(P1, "Mahamoti Djinn");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let ring = t.battlefield(P1, "Sol Ring");
     let c = pay(&mut t, P0, "Tangletrap");
-    t.cast(P0, c).modes(&[0]).target(angel).go();
+    t.cast(P0, c).modes(&[0]).target(djinn).go();
     let ch = target_choices(&t, P0).pop().unwrap();
-    assert!(ch.contains(&obj(angel)) && !ch.contains(&obj(bears)));
+    assert!(ch.contains(&obj(djinn)) && !ch.contains(&obj(bears)));
     t.resolve_all();
-    assert!(!t.on_battlefield(angel));
+    assert_eq!(damage(&t, djinn), 5, "5 damage to a 5/6");
     let c = pay(&mut t, P0, "Tangletrap");
     t.cast(P0, c).modes(&[1]).target(ring).go();
     t.resolve_all();
@@ -446,8 +447,8 @@ fn blocking_creatures_get_a_bonus() {
 #[test]
 fn tap_target_artifact_creature_or_land() {
     cr!("701.26a", "115.1");
-    // Enervate: "Tap target artifact, creature, or land." (and draws a card at the next
-    // upkeep).
+    // Mind Games: "Buyback {2}{U}" / "Tap target artifact, creature, or land." (cast
+    // without buyback).
     supported("Mind Games");
     let mut t = TestGame::new(2);
     let land = t.battlefield(P1, "Forest");
@@ -457,6 +458,7 @@ fn tap_target_artifact_creature_or_land() {
     assert!(!target_choices(&t, P0).pop().unwrap().contains(&obj(anthem)));
     t.resolve_all();
     assert!(t.obj_now(land).tapped);
+    assert!(t.in_graveyard(P0, "Mind Games"), "no buyback paid");
 }
 
 #[test]
@@ -604,8 +606,8 @@ fn put_target_creature_card_from_a_graveyard_onto_the_battlefield_under_your_con
 
 #[test]
 fn put_target_permanent_on_top_of_its_owners_library() {
-    cr!("115.1", "401.4");
-    // Gone Missing: "Put target permanent on top of its owner's library." (Then investigate.)
+    cr!("115.1");
+    // Temporal Spring: "Put target permanent on top of its owner's library."
     supported("Temporal Spring");
     let mut t = TestGame::new(2);
     let land = t.battlefield(P1, "Forest");
@@ -716,6 +718,7 @@ fn tutor_a_card_of_a_type_to_hand() {
             t.library_top(P0, "Grizzly Bears");
             t.answer_choose(P0, &[obj(r)]);
             cast_resolve(&mut t, P0, name, &[]);
+            assert_eq!(last_offered(&t), vec![obj(r)], "only the {right} can be found");
             assert!(t.in_hand(P0, right));
             assert_eq!(t.hand_size(P0), 1);
             assert!(shuffled(&t, P0));
@@ -922,20 +925,25 @@ fn target_creature_gets_minus_then_proliferate() {
 
 #[test]
 fn target_land_becomes_the_basic_land_type_of_your_choice() {
-    cr!("305.7", "611.2a", "613.1d");
+    cr!("305.7", "611.2a", "613.1d", "121.1");
     // Shimmering Mirage: "Target land becomes the basic land type of your choice until end
-    // of turn." (Draw a card.)
+    // of turn. Draw a card."
     supported("Shimmering Mirage");
     let mut t = TestGame::new(2);
     let land = t.battlefield(P1, "Forest");
-    let types = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     cast_resolve(&mut t, P0, "Shimmering Mirage", &[obj(land)]);
+    assert_eq!(last_options(&t)[1], "Island", "P0 chose Island");
     let o = t.obj_now(land);
-    let chosen: Vec<_> = types.iter().filter(|s| o.chars.has_subtype(s)).collect();
-    assert_eq!(chosen.len(), 1, "exactly one basic land type");
-    assert!(!o.chars.has_subtype("Forest") || *chosen[0] == "Forest");
+    assert!(o.chars.has_subtype("Island"), "the chosen type");
+    assert!(!o.chars.has_subtype("Forest"), "instead of its old land type (CR 305.7)");
+    assert!(o.is(CardType::Land));
+    // CR 305.7: it has the chosen type's mana ability instead of its own.
+    t.activate(P1, land, 0, &[]).unwrap();
+    assert_eq!(t.g.player(P1).mana_pool.count(ManaType::U), 1);
+    assert_eq!(t.g.player(P1).mana_pool.count(ManaType::G), 0);
+    assert_eq!(t.hand_size(P0), 1, "P0 drew a card");
     next_turn(&mut t);
-    assert!(t.obj_now(land).chars.has_subtype("Forest"));
-    assert!(t.obj_now(land).is(CardType::Land));
+    assert!(t.obj_now(land).chars.has_subtype("Forest"), "until end of turn");
+    assert!(!t.obj_now(land).chars.has_subtype("Island"));
 }

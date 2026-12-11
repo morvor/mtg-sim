@@ -425,7 +425,7 @@ fn whenever_event_you_gain_life() {
                 kill(t, theirs);
             },
         },
-        // "When this creature enters or dies, you gain 2 life."
+        // "When this creature enters or dies, you gain 2 life." (Dies; enters below.)
         Row {
             card: "Apex Witchstalker",
             start: 0,
@@ -451,6 +451,10 @@ fn whenever_event_you_gain_life() {
             },
         },
     ]);
+    // Apex Witchstalker's other trigger event: it enters.
+    let mut t = TestGame::new(2);
+    etb(&mut t, P0, "Apex Witchstalker");
+    assert_eq!(t.life(P0), 22, "enters: 2 life");
 }
 
 #[test]

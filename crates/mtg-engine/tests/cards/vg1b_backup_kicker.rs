@@ -83,7 +83,7 @@ fn backup_grants_a_nonkeyword_ability_until_end_of_turn() {
 
 #[test]
 fn backup_streetwise_negotiator_grant_changes_damage_assignment() {
-    cr!("702.165a", "510.1c");
+    cr!("702.165a", "510.1a");
     // A 2/4 Giant Spider with Streetwise Negotiator's ability and a counter: a 3/5 that
     // assigns 5.
     supported("Streetwise Negotiator");

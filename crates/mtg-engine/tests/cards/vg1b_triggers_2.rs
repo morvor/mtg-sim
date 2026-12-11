@@ -3,6 +3,7 @@
 //! triggers. Each row names its card, its setup and its own expected outcome.
 
 use super::vg1b_common::*;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -177,6 +178,11 @@ fn when_this_dies_create_an_eldrazi_scion() {
                 o.chars.abilities.iter().any(|a| a.is_mana_ability()),
                 "it has a mana ability"
             );
+            // Sacrificing it adds {C} at once, without using the stack.
+            t.activate(P0, tk[0], 0, &[]).unwrap();
+            assert_eq!(t.g.player(P0).mana_pool.count(ManaType::C), 1);
+            assert!(!t.on_battlefield(tk[0]), "sacrificed");
+            assert_eq!(t.stack_len(), 0);
         },
     );
 }
@@ -247,13 +253,14 @@ fn when_this_attacks_or_blocks_destroy_it_at_end_of_combat() {
             assert!(t.on_battlefield(c), "not before the end of combat step");
             t.resolve_all();
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
-            // Blocks.
+            // Blocks (Vebulid with three counters: a 3/3 that survives the Bears' damage).
             let mut t = TestGame::new(2);
-            let c = with_p1p1(&mut t, P0, name, u32::from(name == "Vebulid"));
+            let c = with_p1p1(&mut t, P0, name, 3 * u32::from(name == "Vebulid"));
             let ogre = t.battlefield(P1, "Grizzly Bears");
             let late = t.battlefield(P0, "Grizzly Bears");
             t.set_step(P1, Step::PrecombatMain);
             t.attack(&[(ogre, Entity::Player(P0))], &[(c, ogre)]);
+            assert!(t.on_battlefield(c), "it survived the combat damage");
             t.resolve_all();
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
             assert!(t.on_battlefield(late));

@@ -74,7 +74,7 @@ fn creatures_of_a_type_you_control_have_lifelink() {
 
 #[test]
 fn equipped_or_enchanted_creature_gets_pt_reach_and_a_creature_type() {
-    cr!("301.5a", "303.4", "613.1d", "613.1f", "613.4c", "702.17b");
+    cr!("301.5a", "303.4", "613.1d", "613.1f", "613.4c");
     // "Equipped creature gets +2/+2, has reach, and is a Bard in addition to its other
     // types." (Job select attaches Bard's Bow to the Hero it creates.)
     supported("Bard's Bow");
@@ -206,7 +206,7 @@ fn untapped_creatures_you_control_get_toughness() {
 
 #[test]
 fn creatures_you_control_of_the_chosen_color_get_plus_one() {
-    cr!("614.12b", "613.4c", "105.1");
+    cr!("614.1c", "614.12a", "613.4c");
     // "As ~ enters, choose a color. Creatures you control of the chosen color get +1/+1."
     rows(
         &["Caged Sun", "Hall of Triumph"],
@@ -230,7 +230,7 @@ fn creatures_you_control_of_the_chosen_color_get_plus_one() {
 
 #[test]
 fn creatures_of_a_type_you_control_get_power() {
-    cr!("604.2", "613.4c", "702.1");
+    cr!("604.2", "613.4c");
     // "Sliver creatures you control get +2/+0."
     rows(
         &[("Cleaving Sliver", (2, 2)), ("Battle Sliver", (3, 3))],

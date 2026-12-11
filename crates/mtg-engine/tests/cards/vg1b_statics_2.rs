@@ -94,7 +94,7 @@ fn other_creatures_of_a_type_you_control_get_a_bonus_and_trample() {
 
 #[test]
 fn other_creatures_get_a_bonus_or_penalty() {
-    cr!("604.2", "613.4c", "704.5f");
+    cr!("604.2", "613.4c");
     // Veteran Armorer: "Other creatures you control get +0/+1." / Urborg Shambler: "Other
     // black creatures get -1/-1."
     supported("Veteran Armorer");
@@ -275,6 +275,14 @@ fn enchanted_creature_bonus_and_keywords() {
             }
             assert_eq!(t.pt(other), (2, 2));
             assert!(!t.obj_now(other).has_keyword(kws[0]));
+            if name == "Volcanic Strength" {
+                // Mountainwalk: unblockable while the defending player controls a
+                // Mountain.
+                t.battlefield(P1, "Mountain");
+                let wall = t.battlefield(P1, "Wall of Stone");
+                t.attack(&[(bears, Entity::Player(P1))], &[(wall, bears)]);
+                assert_eq!(t.life(P1), 16, "unblocked: 4 damage");
+            }
         },
     );
 }
@@ -399,7 +407,7 @@ fn tapped_permanents_produce_twice_as_much_mana() {
 
 #[test]
 fn all_permanents_of_a_type_have_an_upkeep_tax() {
-    cr!("604.2", "613.1f", "603.2b", "118.12");
+    cr!("604.2", "613.1f", "603.2b", "118.12a");
     // Kataki, War's Wage: "All artifacts have "At the beginning of your upkeep, sacrifice ~
     // unless you pay {1}."" / Magus of the Tabernacle: "All creatures have ..."
     rows(
