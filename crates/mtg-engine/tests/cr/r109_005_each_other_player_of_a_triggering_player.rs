@@ -57,3 +57,36 @@ fn zenith_chronicler_in_multiplayer_everyone_but_the_caster_draws() {
     assert_eq!(t.hand_size(P1), hands[1]);
     assert_eq!(t.hand_size(P2), hands[2] + 1);
 }
+
+/// "When this creature dies, if it had one or more -1/-1 counters on it, its owner draws
+/// that many cards and each other player loses that much life." (Oft-Nabbed Goat): "each
+/// other player" is each player other than its owner, whoever controls the Goat (and so the
+/// ability, CR 603.3a) when it dies.
+#[test]
+fn oft_nabbed_goat_each_player_other_than_its_owner_loses_life() {
+    cr!("109.5", "603.3a");
+    ruling!(
+        "Oft-Nabbed Goat",
+        "it doesn't matter who owns Oft-Nabbed Goat"
+    );
+    let mut t = TestGame::new(2);
+    let goat = t.battlefield(P1, "Oft-Nabbed Goat");
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Swamp", 4);
+    // P0 nabs the Goat: P0 draws, gains control of it and puts a -1/-1 counter on it.
+    t.activate(P0, goat, 0, &[])
+        .expect("an opponent of its controller activates it");
+    t.resolve_all();
+    assert_eq!(t.obj_now(goat).controller, P0);
+    let (life0, life1) = (t.life(P0), t.life(P1));
+    let (hand0, hand1) = (t.hand_size(P0), t.hand_size(P1));
+    let murder = t.hand(P0, "Murder");
+    t.cast(P0, murder).target(goat).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Oft-Nabbed Goat"));
+    // Its owner (P1) draws one card; each other player (P0, who controlled it) loses 1.
+    assert_eq!(t.hand_size(P1), hand1 + 1);
+    assert_eq!(t.hand_size(P0), hand0);
+    assert_eq!(t.life(P0), life0 - 1);
+    assert_eq!(t.life(P1), life1);
+}

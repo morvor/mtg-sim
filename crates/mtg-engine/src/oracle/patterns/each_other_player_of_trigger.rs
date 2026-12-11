@@ -4,7 +4,9 @@
 //! (`PlayerRef::EachOtherPlayer`, the reading of a sentence with no such player). The
 //! ability is parsed as usual; [`rewrite`] (called from `triggers::parse_triggered_at`)
 //! then rewrites its "each other player" to the players other than the triggering player,
-//! when the trigger condition is about "a player" or "an opponent".
+//! when the trigger condition is about "a player" or "an opponent". Likewise "its owner
+//! draws that many cards and each other player loses that much life" (Oft-Nabbed Goat):
+//! each player other than the one the first half names ([`other_than_first`]).
 
 use crate::ability::*;
 
@@ -62,4 +64,48 @@ pub fn rewrite(body: &mut Body, cond: &str, eff: &str) {
             body.effect = e;
         }
     }
+}
+
+/// The second half `c` of "[player] [does A] and each other player [does B]", parsed as
+/// `ec`, with "each other player" read as each player other than the one the first half
+/// `ea` names, when that's a single player other than you.
+pub fn other_than_first(ea: &Effect, c: &str, ec: Effect) -> Effect {
+    if !c.starts_with("each other player ") {
+        return ec;
+    }
+    let Ok(serde_json::Value::Object(m)) = serde_json::to_value(ea) else {
+        return ec;
+    };
+    let Some(who) = m.values().next().and_then(|v| v.get("who")).cloned() else {
+        return ec;
+    };
+    let Ok(first) = serde_json::from_value::<PlayerRef>(who) else {
+        return ec;
+    };
+    if matches!(
+        first,
+        PlayerRef::You
+            | PlayerRef::EachPlayer
+            | PlayerRef::EachOpponent
+            | PlayerRef::EachOtherPlayer
+            | PlayerRef::Each(_)
+            | PlayerRef::Iterated
+    ) {
+        return ec;
+    }
+    let (Ok(from), Ok(to), Ok(json)) = (
+        serde_json::to_value(PlayerRef::EachOtherPlayer),
+        serde_json::to_value(PlayerRef::Each(PlayerFilter::Not(Box::new(
+            PlayerFilter::Ref(Box::new(first)),
+        )))),
+        serde_json::to_value(&ec),
+    ) else {
+        return ec;
+    };
+    let mut n = 0;
+    let json = replace(json, &from, &to, &mut n);
+    if n == 0 {
+        return ec;
+    }
+    serde_json::from_value(json).unwrap_or(ec)
 }
