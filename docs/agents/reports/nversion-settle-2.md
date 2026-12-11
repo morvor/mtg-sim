@@ -129,7 +129,7 @@ event, "whenever a creature dies" with another source filter, turned face up) 31
 effect on losing the game other than Lich's Mirror's 6, protection that doesn't remove what's
 attached (702.16n, p) 2, bestowed Aura 1.
 
-Whole loops not compared, (b) and (c), 532: an ability removed for lack of targets (603.3d: a
+Whole loops not compared, (b) and (c), 532: an ability removed for lack of targets (603.3d; e.g. a
 Saga's final chapter ability with no target, then the Saga is sacrificed) 303, a skipped state 79,
 characteristics changed between checks (a lord or a count-based P/T that the reference doesn't
 recompute) 76, an untranslated ability triggered during the loop 63 ("whenever one or more
