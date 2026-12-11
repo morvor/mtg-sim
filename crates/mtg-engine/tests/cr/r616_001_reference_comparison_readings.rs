@@ -274,6 +274,20 @@ fn a_life_floor_applies_once_another_effect_makes_the_loss_reduce_the_life_total
     t.resolve_all();
     assert_eq!(t.life(P1), 1, "{}", t.dump_log());
     assert!(!t.has_lost(P1));
+    // The damage dealt is still 2 (Bloodletter's ruling); only the life loss doubled.
+    let dealt: Vec<u32> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::Damage {
+                    target: Entity::Player(p),
+                    amount,
+                    ..
+                } if *p == P1 => Some(*amount),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(dealt, vec![2]);
     let orders = t.asked()[from..]
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))

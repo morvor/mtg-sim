@@ -1390,3 +1390,81 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     };
     c
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{GroupingShape, N};
+
+    fn mv(obj: u32, to: &str) -> N {
+        N::Move {
+            obj,
+            to: to.into(),
+            tapped: false,
+            counters: vec![],
+            controller: None,
+            copy_of: None,
+            back: false,
+        }
+    }
+
+    fn token() -> N {
+        N::TokenEnters {
+            controller: 0,
+            tapped: false,
+            counters: vec![],
+            obj: 0,
+        }
+    }
+
+    fn sorted(mut v: Vec<N>) -> Vec<N> {
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn a_grouping_reading_labels_only_its_own_shape() {
+        use GroupingShape::*;
+        // Underrealm Lich: the chosen card alone into the hand, then the rest.
+        let lich_ours = vec![
+            vec![mv(1, "hand")],
+            vec![mv(2, "graveyard"), mv(3, "graveyard")],
+        ];
+        let lich_ref = vec![sorted(vec![
+            mv(1, "hand"),
+            mv(2, "graveyard"),
+            mv(3, "graveyard"),
+        ])];
+        assert!(ChosenThenRest.matches(&lich_ours, &lich_ref));
+        // Not a card put into a hand first: another grouping difference.
+        let split = vec![vec![mv(2, "graveyard")], vec![mv(3, "graveyard")]];
+        let together = vec![sorted(vec![mv(2, "graveyard"), mv(3, "graveyard")])];
+        assert!(!ChosenThenRest.matches(&split, &together));
+        // The same split, but another group differs too.
+        let mut more = lich_ours.clone();
+        more.push(vec![mv(4, "exile")]);
+        let mut other = lich_ref.clone();
+        other.push(vec![mv(4, "graveyard")]);
+        assert!(!ChosenThenRest.matches(&more, &other));
+        // Kalitas: its exile and token as it applies, before the other deaths.
+        let kalitas_ours = vec![
+            vec![mv(61, "exile")],
+            vec![token()],
+            sorted(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
+        ];
+        let kalitas_ref = vec![
+            sorted(vec![mv(60, "graveyard"), mv(63, "graveyard")]),
+            vec![mv(61, "exile")],
+            vec![token()],
+        ];
+        assert!(SequencesMoved.matches(&kalitas_ours, &kalitas_ref));
+        // Deaths split apart on one side: not that reading.
+        let deaths_split = vec![
+            vec![mv(61, "exile")],
+            vec![token()],
+            vec![mv(60, "graveyard")],
+            vec![mv(63, "graveyard")],
+        ];
+        assert!(!SequencesMoved.matches(&deaths_split, &kalitas_ref));
+        assert!(!SequencesMoved.matches(&split, &together));
+    }
+}

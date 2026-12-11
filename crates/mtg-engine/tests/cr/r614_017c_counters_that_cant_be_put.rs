@@ -84,3 +84,24 @@ fn two_effects_that_say_counters_cant_be_put_arent_ordered() {
         .count();
     assert_eq!(orders, 0);
 }
+
+#[test]
+fn counters_a_permanent_would_enter_with_that_cant_be_put_arent_modified() {
+    // The same as it enters: Spike Feeder ("This creature enters with two +1/+1 counters
+    // on it.") under Solemnity, with Hardened Scales and Doubling Season, enters with no
+    // counters and nothing is asked (the reference's Solemnity fix, its test
+    // `counters_that_cant_be_put_as_it_enters_arent_modified`).
+    cr!("614.17c", "122.6");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Solemnity");
+    t.battlefield(P0, "Hardened Scales");
+    t.battlefield(P0, "Doubling Season");
+    let from = t.asked().len();
+    let feeder = t.enter(P0, "Spike Feeder");
+    assert_eq!(t.counters(feeder, "+1/+1"), 0);
+    let orders = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
+        .count();
+    assert_eq!(orders, 0, "no order among the effects is asked");
+}
