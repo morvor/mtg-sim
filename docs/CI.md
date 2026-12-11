@@ -358,6 +358,10 @@ on:
         description: Random games compared with the combat reference (mtg-tools combat-diff --games N)
         type: number
         default: 1000
+      settle_games:
+        description: Random games compared with the settle reference (mtg-tools settle-diff --games N)
+        type: number
+        default: 300
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -478,6 +482,45 @@ jobs:
         with:
           name: combat-diff
           path: target/combat-diff
+
+  settle-diff:
+    name: state-based actions and triggers against the reference
+    # docs/agents/reports/nversion-settle-2.md: the engine's settle loop (state-based actions,
+    # CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) compared with the
+    # clean-room reference crates/mtg-settle-ref on its stress boards built with real cards,
+    # and at every settle loop of random games (two-player, Free-for-All, Two-Headed Giant,
+    # Commander, Archenemy and Planechase, rotating with the seed), deterministic per seed.
+    # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
+    # error (a reference error, or a panic of the engine or the comparison); the disagreeing
+    # records are uploaded as `settle-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools settle-diff
+        # Game i is the one of seed S + i (its variant chosen by its seed): S is the run number
+        # times a million, as for layers-diff. The summary names an example settle loop
+        # ("seed N <variant> turn T settle I") of each kind of disagreement.
+        env:
+          GAMES: ${{ inputs.settle_games || 300 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          cargo run --release -p mtg-tools -- settle-diff --stress --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/settle-diff || {
+            echo "::error::settle-diff disagreed with the reference, or an error. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I), or --stress; or --record FILE for a record of the settle-diff artifact."
+            exit 1
+          }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settle-diff
+          path: target/settle-diff
+          if-no-files-found: ignore
 
   fuzz:
     name: coverage-guided fuzzing
@@ -699,14 +742,18 @@ env:
 
 jobs:
   references:
-    name: replacement and combat against the references
-    # docs/agents/reports/nversion-replacement-2.md and nversion-combat-2.md. One run of the
-    # test suite records both the replacement log (MTG_REPLACE_LOG) and the combat snapshots
-    # (MTG_COMBAT_SNAPSHOT); then scripts/replace_compare.sh compares that log, its scenarios
-    # and its random-deck and corpus-deck games with crates/mtg-replace-ref, and
-    # `mtg-tools combat-diff --snapshots` compares the snapshots with crates/mtg-combat-ref.
-    # Either exits 1 on a disagreement no registered reading (or named harness limit)
-    # explains; both run, and the job fails if either did or a test failed.
+    name: replacement, combat, settle and layers against the references
+    # docs/agents/reports/nversion-replacement-2.md, nversion-combat-2.md, nversion-settle-2.md
+    # and nversion-layers-2.md. One run of the test suite records the replacement log
+    # (MTG_REPLACE_LOG), the combat snapshots (MTG_COMBAT_SNAPSHOT), the settle loops
+    # (MTG_SETTLE_SNAPSHOT) and the tests' final boards (MTG_LAYERS_SNAPSHOT), each in a
+    # directory of its own (each comparison reads every file in its directory); then
+    # scripts/replace_compare.sh compares that log, its scenarios and its random-deck and
+    # corpus-deck games with crates/mtg-replace-ref, and `mtg-tools combat-diff --snapshots`,
+    # `settle-diff --snapshots` and `layers-diff --snapshots` compare the records with
+    # crates/mtg-combat-ref, mtg-settle-ref and mtg-layers-ref. Each exits 1 on a disagreement
+    # no registered reading (or named harness limit) explains, or an error; all four run, and
+    # the job fails if any did or a test failed.
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -719,13 +766,18 @@ jobs:
           save-if: false
       - run: cargo build --release -p mtg-replace-compare -p mtg-sim -p mtg-tools
       - run: cargo test --workspace --no-run
-      - name: cargo test --workspace with the replacement log and the combat snapshots
+      - name: cargo test --workspace with the replacement log and the snapshots
         # A failing test doesn't stop the comparisons (its log is still compared); the last
-        # step fails the job for it.
+        # step fails the job for it. The recorders are independent (each process appends to
+        # a file of its own in each directory) and set on this step only: the combat one
+        # keeps the records of a game outside a TestGame in memory, and the settle one would
+        # record every settle loop of the games scripts/replace_compare.sh plays.
         run: |
           set +e
           MTG_REPLACE_LOG="$PWD/target/weekly/replace-log" \
             MTG_COMBAT_SNAPSHOT="$PWD/target/weekly/combat-snapshots" \
+            MTG_SETTLE_SNAPSHOT="$PWD/target/weekly/settle-snapshots" \
+            MTG_LAYERS_SNAPSHOT="$PWD/target/weekly/layers-snapshots" \
             cargo test --workspace --no-fail-fast
           echo "TESTS_EXIT=$?" >> "$GITHUB_ENV"
           du -sh target/weekly/* || true
@@ -758,11 +810,39 @@ jobs:
             echo "::error::combat-diff: a disagreement with the reference on the engine tests' combat snapshots, or an error. Reproduce locally: rm -rf target/combat-snapshots; MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
             exit 1
           }
+      - name: mtg-tools settle-diff --snapshots
+        # Like combat-diff: settle-diff compares no record, and passes, on an empty or missing
+        # directory.
+        if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
+        run: |
+          ls target/weekly/settle-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no settle records (MTG_SETTLE_SNAPSHOT): nothing to compare."
+            exit 1
+          }
+          cargo run --release -p mtg-tools -- settle-diff --snapshots target/weekly/settle-snapshots \
+            --quiet --dump target/weekly/settle-diff || {
+            echo "::error::settle-diff: a disagreement with the reference on the engine tests' settle loops, or an error. Reproduce locally: rm -rf target/settle-snapshots; MTG_SETTLE_SNAPSHOT=\$PWD/target/settle-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snapshots (the summary names an example test of each kind of disagreement); or --record FILE for a record of the settle-diff-snapshots artifact."
+            exit 1
+          }
+      - name: mtg-tools layers-diff --snapshots
+        # Like combat-diff: layers-diff compares no board, and passes, on an empty or missing
+        # directory.
+        if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
+        run: |
+          ls target/weekly/layers-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no final boards (MTG_LAYERS_SNAPSHOT): nothing to compare."
+            exit 1
+          }
+          cargo run --release -p mtg-tools -- layers-diff --snapshots target/weekly/layers-snapshots \
+            --quiet --dump target/weekly/layers-diff || {
+            echo "::error::layers-diff: a disagreement with the reference on the engine tests' final boards, or an error. Reproduce locally: rm -rf target/layers-snapshots; MTG_LAYERS_SNAPSHOT=\$PWD/target/layers-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- layers-diff --snapshots target/layers-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a board of the layers-diff-snapshots artifact."
+            exit 1
+          }
       - name: the test suite passed
         if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
         run: |
           if [ "$TESTS_EXIT" != 0 ]; then
-            echo "::error::cargo test --workspace exited with $TESTS_EXIT with the replacement log and the combat snapshots on (see that step). Reproduce locally with the same command and variables."
+            echo "::error::cargo test --workspace exited with $TESTS_EXIT with the replacement log and the combat, settle and layers snapshots on (see that step). Reproduce locally with the same command and variables."
             exit 1
           fi
       - if: failure()
@@ -776,5 +856,17 @@ jobs:
         with:
           name: combat-diff-snapshots
           path: target/weekly/combat-diff
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settle-diff-snapshots
+          path: target/weekly/settle-diff
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layers-diff-snapshots
+          path: target/weekly/layers-diff
           if-no-files-found: ignore
 ```
