@@ -375,12 +375,20 @@ pub fn random_answer(req: &Request, rng: &mut ChaCha8Rng) -> JsonAnswer {
             JsonAnswer::indices(v)
         }
         AnswerSpec::Number { min, max } => {
-            let hi = max.unwrap_or(min + 2).min(min + 10);
+            let hi = max
+                .unwrap_or(min.saturating_add(2))
+                .min(min.saturating_add(10));
             JsonAnswer::number(rng.gen_range(*min..=hi.max(*min)))
         }
         AnswerSpec::Divide { total, min_each } => {
             let mut v = vec![*min_each as i64; n];
-            for _ in 0..(*total as i64 - *min_each as i64 * n as i64).max(0) {
+            if n == 0 {
+                return JsonAnswer::numbers(v);
+            }
+            for _ in 0..(*total as i64)
+                .saturating_sub((*min_each as i64).saturating_mul(n as i64))
+                .max(0)
+            {
                 v[rng.gen_range(0..n)] += 1;
             }
             JsonAnswer::numbers(v)
@@ -490,6 +498,9 @@ pub fn replay(
 ) -> (u32, Vec<String>) {
     let divergences: Divergences = Arc::default();
     let n = decks.len();
+    if let Err(e) = crate::decks::check_setup(&config, n, n) {
+        return (0, vec![e.to_string()]);
+    }
     let mut handles = Vec::new();
     let agents: Vec<Box<dyn Agent>> = (0..n)
         .map(|p| {

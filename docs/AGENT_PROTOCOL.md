@@ -246,7 +246,9 @@ answered with `{"numbers": [4, 2], "id": 593}`.
 ### Answers
 
 An answer is one JSON object with exactly one answer field. `id` is optional; when
-present it must be the request's `id`. `"type": "answer"` may be included.
+present it must be the request's `id`. `"type": "answer"` may be included, and so may
+`"version": 1` (see [Versioning](#versioning)). Any other field makes the answer invalid
+(so that a misspelt field, `"indice"`, isn't silently ignored).
 
 | `answer.type` | Answer | Rules |
 |---|---|---|
@@ -298,7 +300,11 @@ too few choices, or breaks a rule is rejected: the same request is sent again (s
 
 After 3 rejected answers (configurable: `ProtocolOptions::max_retries`) the engine's
 default answer is used and the game goes on. If the agent closes its output or exits,
-the engine answers every later decision of that seat with its defaults.
+the engine answers every later decision of that seat with its defaults. The same goes
+for an agent process that doesn't answer in time, when a timeout is set
+(`ChildTransport::set_timeout`; none by default): it is stopped. An answer line that
+isn't UTF-8, or is longer than 16 MiB (`ChildTransport::spawn_command_with` sets the
+limit), is an invalid answer like any other.
 
 ## Events
 
@@ -420,8 +426,77 @@ answer and converts it into the engine's `Answer`.
 
 ## Versioning
 
-`version` is the protocol version, currently 1. Adding message fields, decision kinds,
-event kinds, action types or answer types doesn't change the version: clients should
-ignore fields they don't know and may answer `{"default": true}` to a decision kind or
-answer type they don't know. A change that breaks existing clients (renaming or
-removing a field, changing a field's meaning) increases the version.
+Current version: **1**
+
+The version is the constant `PROTOCOL_VERSION` in `crates/mtg-api/src/request.rs`
+(exported as `mtg_api::PROTOCOL_VERSION`); the versions whose answers the engine accepts
+are `SUPPORTED_ANSWER_VERSIONS` beside it. `crates/mtg-api/tests/protocol_v1.rs` checks
+that the constant is the one stated here.
+
+### What changes the version
+
+The version is a single number, increased only by a **breaking** change. A
+**compatible** change keeps the version, and is listed in the changelog below.
+
+Compatible (no new version):
+
+* adding a field to a message, an option, an observation or an event (a field may be
+  absent when empty; see "Fields that would be empty … are omitted");
+* adding a decision `kind`, an event `kind`, an action `type`, a `special` action, an
+  answer type, or a new value of any other string field;
+* accepting more answers than before (a new optional answer field, a new way of writing
+  an answer, a relaxed check).
+
+Breaking (a new version):
+
+* removing or renaming a field, or changing its type, unit or meaning;
+* rejecting an answer the current version accepts, or making an optional answer field
+  required;
+* changing the framing (one JSON object per line, UTF-8), what an option index or an
+  `id` refers to, or the fixed positions (pass is option 0 and conceding the last
+  option at priority).
+
+### Clients
+
+* Ignore fields you don't know, and answer `{"default": true}` to a decision `kind` or an
+  answer type you don't know (the engine then makes its default choice).
+* Treat unknown values of string fields (event kinds, steps, action types, …) as opaque.
+* Check `version` on each message. The engine only ever sends the version it speaks. A
+  client that sees a version it wasn't written for should stop (exit, logging why on
+  stderr) rather than guess: a new version means something it relies on may have
+  changed. A message without `version` isn't one this engine sent.
+* Answers need no version. An answer may carry `"version": N` to say which version it
+  was written for; the engine rejects an answer whose version it doesn't accept (an
+  invalid answer: the decision is asked again with an `error` naming the engine's
+  version, then the engine's default is used), and reads an answer without one as the
+  current version.
+* Don't add fields of your own to answers: unknown answer fields are rejected. Log to
+  stderr instead.
+
+### Deprecation
+
+A breaking change is made in steps:
+
+1. The new form is added beside the old one (a compatible change), and this document
+   marks the old form **deprecated**, naming the version that will remove it.
+2. When the version increases, the engine keeps accepting answers written for the
+   previous version (both are in `SUPPORTED_ANSWER_VERSIONS`) for at least one more
+   release of the protocol; requests carry the new version only.
+3. The version 1 corpus (`crates/mtg-api/tests/protocol-v1/`: answers in every shape,
+   the examples of this document, a request of every decision kind) keeps passing until
+   version 1 answers stop being accepted; a new version gets a corpus of its own. Never
+   edit a saved message of a corpus to make its test pass: the failure is the breaking
+   change the test is there to catch.
+
+### Changelog
+
+| Version | Date | Changes |
+|---|---|---|
+| 1 | 2026-12 | The protocol as documented here. Compatible additions since it was first published are recorded below. |
+
+Compatible additions to version 1:
+
+* 2026-12-11: answers may carry `"version": 1` (before, any field but the answer fields,
+  `id` and `type` was rejected); an agent process may be given a timeout; answer lines
+  that aren't UTF-8 or are too long are invalid answers (they closed the connection,
+  or had no limit).

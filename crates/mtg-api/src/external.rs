@@ -5,15 +5,57 @@ use crate::agent::{Closed, GameOver, ProtocolAgent, ProtocolOptions, Transport};
 use crate::request::{JsonAnswer, Request};
 use mtg_engine::PlayerId;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// The longest answer line accepted by default (bytes). A longer line is rejected like
+/// any invalid answer (the decision is asked again) and the rest of it is skipped.
+pub const DEFAULT_MAX_LINE: usize = 16 << 20;
+
+/// One line read from the agent: its bytes, or why it was rejected (too long).
+type Line = Result<Vec<u8>, String>;
+
+/// Reads the agent's output on its own thread, line by line, so that waiting for an
+/// answer can time out and a line can't grow without bound.
+fn read_lines(stdout: ChildStdout, max_line: usize, tx: std::sync::mpsc::SyncSender<Line>) {
+    let mut r = BufReader::new(stdout);
+    loop {
+        let mut buf = Vec::new();
+        let limit = max_line as u64 + 1;
+        match (&mut r).take(limit).read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        let line = if buf.len() > max_line && buf.last() != Some(&b'\n') {
+            // Too long: skip to the end of the line.
+            let mut rest = Vec::new();
+            loop {
+                rest.clear();
+                match (&mut r).take(1 << 16).read_until(b'\n', &mut rest) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) if rest.last() == Some(&b'\n') => break,
+                    Ok(_) => {}
+                }
+            }
+            Err(format!("the answer line is longer than {max_line} bytes"))
+        } else {
+            Ok(buf)
+        };
+        if tx.send(line).is_err() {
+            return;
+        }
+    }
+}
 
 struct Inner {
     child: Child,
     stdin: Option<ChildStdin>,
-    stdout: BufReader<ChildStdout>,
+    lines: Receiver<Line>,
+    /// How long to wait for an answer (`None`: forever).
+    timeout: Option<Duration>,
     transcript: Option<File>,
     seat: u8,
 }
@@ -38,21 +80,49 @@ impl Inner {
             .map_err(|e| Closed(format!("can't write to the agent process: {e}")))
     }
 
-    fn receive(&mut self) -> Result<String, Closed> {
+    /// The next non-empty line: `Ok(Ok(line))`, `Ok(Err(why))` for a line that isn't an
+    /// answer (not UTF-8, too long), or `Err` if the agent closed its output or didn't
+    /// answer in time (the process is then stopped).
+    fn receive(&mut self) -> Result<Result<String, String>, Closed> {
+        let deadline = self.timeout.map(|t| Instant::now() + t);
         loop {
-            let mut line = String::new();
-            match self.stdout.read_line(&mut line) {
-                Ok(0) => return Err(Closed("the agent process closed its output".into())),
-                Ok(_) => {
-                    let l = line.trim();
-                    if l.is_empty() {
-                        continue;
-                    }
-                    self.log("<", l);
-                    return Ok(l.to_string());
+            let got = match deadline {
+                None => self
+                    .lines
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+                Some(d) => self
+                    .lines
+                    .recv_timeout(d.saturating_duration_since(Instant::now())),
+            };
+            let bytes = match got {
+                Ok(Ok(b)) => b,
+                Ok(Err(why)) => {
+                    self.log("<", &format!("(rejected: {why})"));
+                    return Ok(Err(why));
                 }
-                Err(e) => return Err(Closed(format!("can't read from the agent process: {e}"))),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(Closed("the agent process closed its output".into()))
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    let t = self.timeout.unwrap_or_default();
+                    self.shut_down(Duration::ZERO);
+                    return Err(Closed(format!(
+                        "the agent process didn't answer within {:.1} s",
+                        t.as_secs_f64()
+                    )));
+                }
+            };
+            let Ok(text) = String::from_utf8(bytes) else {
+                self.log("<", "(rejected: not UTF-8)");
+                return Ok(Err("the answer line isn't valid UTF-8".into()));
+            };
+            let l = text.trim();
+            if l.is_empty() {
+                continue;
             }
+            self.log("<", l);
+            return Ok(Ok(l.to_string()));
         }
     }
 
@@ -104,6 +174,16 @@ impl ChildTransport {
 
     /// Starts `cmd` as the agent for `seat` (its stderr goes to ours).
     pub fn spawn_command(cmd: &mut Command, seat: PlayerId) -> std::io::Result<ChildTransport> {
+        Self::spawn_command_with(cmd, seat, DEFAULT_MAX_LINE)
+    }
+
+    /// Like [`ChildTransport::spawn_command`], accepting answer lines of at most
+    /// `max_line` bytes (longer ones are rejected as invalid answers).
+    pub fn spawn_command_with(
+        cmd: &mut Command,
+        seat: PlayerId,
+        max_line: usize,
+    ) -> std::io::Result<ChildTransport> {
         let mut child = cmd
             .env("MTG_AGENT_SEAT", seat.0.to_string())
             .stdin(Stdio::piped())
@@ -111,16 +191,32 @@ impl ChildTransport {
             .stderr(Stdio::inherit())
             .spawn()?;
         let stdin = child.stdin.take();
-        let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let Some(stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::other("the agent process has no stdout"));
+        };
+        let (tx, lines) = sync_channel(4);
+        std::thread::Builder::new()
+            .name(format!("mtg-agent-{}-stdout", seat.0))
+            .spawn(move || read_lines(stdout, max_line.max(1), tx))?;
         Ok(ChildTransport {
             inner: Arc::new(Mutex::new(Inner {
                 child,
                 stdin,
-                stdout,
+                lines,
+                timeout: None,
                 transcript: None,
                 seat: seat.0,
             })),
         })
+    }
+
+    /// How long to wait for each answer (`None`, the default: forever). An agent that
+    /// doesn't answer in time is stopped, and the engine answers that seat's decisions
+    /// with its defaults from then on, as for an agent that exited.
+    pub fn set_timeout(&self, timeout: Option<Duration>) {
+        self.lock().timeout = timeout;
     }
 
     /// Appends every line sent (`>seat line`) and received (`<seat line`) to `file`.
@@ -143,8 +239,7 @@ impl Transport for ChildTransport {
         let line = serde_json::to_string(req).map_err(|e| Closed(e.to_string()))?;
         let mut inner = self.lock();
         inner.send(&line)?;
-        let reply = inner.receive()?;
-        Ok(JsonAnswer::parse(&reply))
+        Ok(inner.receive()?.and_then(|reply| JsonAnswer::parse(&reply)))
     }
 
     fn game_over(&mut self, msg: &GameOver) {

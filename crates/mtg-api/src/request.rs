@@ -14,8 +14,15 @@ use mtg_engine::{Entity, Game, ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// The protocol version; see `docs/AGENT_PROTOCOL.md`.
+/// The protocol version; see `docs/AGENT_PROTOCOL.md` (Versioning: the compatibility
+/// policy and the changelog). Every message the engine sends carries it; an answer may
+/// carry it too, and must then be a version the engine speaks
+/// ([`SUPPORTED_ANSWER_VERSIONS`]).
 pub const PROTOCOL_VERSION: u32 = 1;
+
+/// The protocol versions whose answers the engine accepts. An answer without a
+/// `version` field is read as the current version.
+pub const SUPPORTED_ANSWER_VERSIONS: &[u32] = &[1];
 
 /// The shape of the answer a request expects.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -186,6 +193,10 @@ pub struct JsonAnswer {
     /// Optional message type ("answer").
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub msg_type: Option<String>,
+    /// Optional protocol version the answer is written for; when present it must be one
+    /// of [`SUPPORTED_ANSWER_VERSIONS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -867,6 +878,11 @@ pub fn prepare(
     }
 }
 
+/// The sum of `v`, or `None` if it overflows (numbers in answers are the agent's).
+fn checked_sum(v: &[i64]) -> Option<i64> {
+    v.iter().try_fold(0i64, |a, x| a.checked_add(*x))
+}
+
 fn count_text(min: u32, max: u32, what: &str) -> String {
     if min == max {
         format!("{min} {what}(s)")
@@ -898,6 +914,13 @@ impl Prepared {
 
     /// Validates `ans` for this decision and converts it to the engine's answer.
     pub fn convert(&self, g: &Game, ans: &JsonAnswer) -> Result<Answer, String> {
+        if let Some(v) = ans.version {
+            if !SUPPORTED_ANSWER_VERSIONS.contains(&v) {
+                return Err(format!(
+                    "protocol version {v} isn't supported: this engine speaks version {PROTOCOL_VERSION}"
+                ));
+            }
+        }
         if let Some(id) = ans.id {
             if id != self.request.id {
                 return Err(format!(
@@ -1009,7 +1032,7 @@ impl Prepared {
                 if v.iter().any(|x| *x < *min_each as i64) {
                     return Err(format!("each number must be at least {min_each}"));
                 }
-                if v.iter().sum::<i64>() != *total as i64 {
+                if checked_sum(v) != Some(*total as i64) {
                     return Err(format!("the numbers must add up to {total}"));
                 }
                 Ok(Answer::Numbers(v.clone()))
@@ -1167,7 +1190,7 @@ impl Prepared {
         if v.iter().any(|x| *x < 0) {
             return Err("damage amounts can't be negative".into());
         }
-        if v.iter().sum::<i64>() != total as i64 {
+        if checked_sum(v) != Some(total as i64) {
             return Err(format!("the amounts must add up to {total}"));
         }
         if !trample {
