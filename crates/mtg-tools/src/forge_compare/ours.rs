@@ -252,6 +252,10 @@ fn body(b: &Body, ab: &mut Ability) {
         if m.optional {
             ab.optional = true;
         }
+        // "An opponent chooses one —" (CR 700.2e).
+        if matches!(m.chooser, mtg_engine::ability::ModeChooser::Opponent) {
+            ab.players.insert("choose@opp".into());
+        }
     }
 }
 
@@ -1256,6 +1260,14 @@ fn players(n: &Node, iter: Option<&str>, you: Option<&str>, ab: &mut Ability) {
                 }
                 return;
             }
+            // "Choose a player. They [A]. Choose a second player to [B]. ...": each
+            // instruction performed by a player the controller chooses.
+            if v == "Procedure" && p.variant().is_some_and(|(_, pv)| pv == "DifferentPlayers") {
+                for c in p.children() {
+                    players(c, iter, Some("chosen"), ab);
+                }
+                return;
+            }
             if v == "AsPlayer" {
                 let who = p.field("who").map(pl);
                 if let Some(e) = p.field("effect") {
@@ -1275,10 +1287,10 @@ fn players(n: &Node, iter: Option<&str>, you: Option<&str>, ab: &mut Ability) {
                     continue;
                 }
                 let Some(w) = p.field(field) else { continue };
-                let w = if field == "whose" {
+                let w = if field == "whose" && iter.is_none() {
                     // "Each player searches their library": `whose` iterates `who`.
                     let who = p.field("who").map(pl);
-                    mapping::our_player(w, who.as_deref().or(iter), you)
+                    mapping::our_player(w, who.as_deref(), you)
                 } else {
                     pl(w)
                 };
@@ -1325,7 +1337,8 @@ fn players(n: &Node, iter: Option<&str>, you: Option<&str>, ab: &mut Ability) {
                 _ => {}
             }
         }
-        Some(("Sel", "Choose")) => {
+        // Any other choice with a named chooser (`Sel::Choose`, `DigStep::Take`, ...).
+        Some((ty, _)) if !matches!(ty, "Effect" | "PileAction") && n.field("chooser").is_some() => {
             if let Some(w) = n.field("chooser") {
                 let w = pl(w);
                 if w != "you" {

@@ -1814,7 +1814,9 @@ pub static RULES: &[Rule] = &[
                 a.players = a
                     .players
                     .iter()
-                    .map(|x| x.replace("@trigger-controller", "@you"))
+                    .map(|x| x.replace("@trigger-card-controller", "@you"))
+                    // Your own choice or payment isn't another player's.
+                    .filter(|x| !matches!(x.as_str(), "unless@you" | "choose@you"))
                     .collect();
             }
         },
@@ -1916,6 +1918,38 @@ pub static RULES: &[Rule] = &[
             }
         },
     },
+    Rule {
+        id: "trigger-player-family",
+        what: "\"That player\" of a triggered ability: the triggering player, the triggering object's controller, the active player of \"each player's upkeep\" or the enchanted permanent's controller on that player's step; each engine names the same player one of these ways (Forge `TriggeredPlayer`/`TriggeredCardController`, ours `TriggerPlayer`/`ControllerAsTriggered`/`ActivePlayer`)",
+        apply: |o, f, _c| {
+            for face in [o, f] {
+                for a in &mut face.abilities {
+                    if a.kind != Kind::Triggered {
+                        continue;
+                    }
+                    a.players = a
+                        .players
+                        .iter()
+                        .map(|x| match x.split_once('@') {
+                            Some((t, w))
+                                if matches!(
+                                    w,
+                                    "trigger-controller"
+                                        | "trigger-card-controller"
+                                        | "trigger-owner"
+                                        | "active"
+                                        | "attached-controller"
+                                ) =>
+                            {
+                                format!("{t}@trigger-player")
+                            }
+                            _ => x.clone(),
+                        })
+                        .collect();
+                }
+            }
+        },
+    },
 ];
 
 /// Our `Restriction` variants → static tags.
@@ -1973,7 +2007,18 @@ pub fn is_who_tag(t: &str) -> bool {
     ) || t.starts_with("kwa:")
         && !matches!(
             t,
-            "kwa:goad" | "kwa:detain" | "kwa:vote" | "kwa:adapt" | "kwa:monstrosity"
+            "kwa:goad"
+                | "kwa:detain"
+                | "kwa:vote"
+                | "kwa:adapt"
+                | "kwa:monstrosity"
+                // Forge's `Defined$` names the cards manifested or cloaked.
+                | "kwa:manifest"
+                | "kwa:cloak"
+                // A permanent connives, explores, endures (its controller acts).
+                | "kwa:connive"
+                | "kwa:explore"
+                | "kwa:endure"
         )
 }
 
@@ -2071,6 +2116,12 @@ fn forge_player_one(d: &str, iter: Option<&str>) -> String {
         | "ThisTargetedController" => "target-controller",
         "TargetedOwner" | "ParentTargetedOwner" | "TargetedCardOwner" => "target-owner",
         "TriggeredPlayer" | "TriggeredActivator" | "TriggeredCause" => "trigger-player",
+        // The triggering card's controller: for a trigger on the source itself, the
+        // ability's controller (see the `self-trigger-controller` rule).
+        "TriggeredCardController" => "trigger-card-controller",
+        "ImprintedController" | "RememberedController" => "object-controller",
+        "ImprintedOwner" | "RememberedOwner" => "object-owner",
+        "TargetedOrController" => "target-controller",
         "TriggeredDefendingPlayer" | "DefendingPlayer" => "defending",
         "ChosenPlayer" | "Player.Chosen" | "Player.IsChosen" => "chosen",
         "Remembered" | "Player.IsRemembered" | "RememberedPlayer" => {
@@ -2082,6 +2133,8 @@ fn forge_player_one(d: &str, iter: Option<&str>) -> String {
         }
         "EnchantedOwner" | "EquippedOwner" => "attached-owner",
         "CardOwner" | "SelfOwner" => "owner",
+        // "~'s controller": ours `ControllerOf(This)`, also read as `you`.
+        "CardController" => "you",
         "Monarch" | "Player.Monarch" => "monarch",
         d if d.starts_with("Player.Opponent") || d.starts_with("Opponent") => "each-opp",
         d if d.starts_with("Triggered") && d.ends_with("Controller") => "trigger-controller",

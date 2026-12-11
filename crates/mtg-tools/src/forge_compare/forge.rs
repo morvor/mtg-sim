@@ -1229,10 +1229,20 @@ fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
             "Token" => "TokenOwner",
             "CopyPermanent" => "Controller",
             "GainControl" => "NewController",
+            "ManifestDread" => "DefinedPlayer",
             _ if t == "search" => "DefinedPlayer",
             _ => "Defined",
         };
-        for w in defined_players(ctx, p, key) {
+        // A copy's controller is `Controller$` or you, whatever the line targets.
+        let who = if api == "CopyPermanent" {
+            match p.get(key) {
+                Some(d) => mapping::forge_player(d, ctx.iter.as_deref()),
+                None => vec!["you".into()],
+            }
+        } else {
+            defined_players(ctx, p, key)
+        };
+        for w in who {
             ab.players.insert(format!("{t}@{w}"));
         }
     }
@@ -1272,11 +1282,14 @@ fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
         ) {
             choosers.extend(defined_players(ctx, p, "Defined"));
         }
-        // A hidden-zone move without `Chooser$`: the player whose zone it is chooses.
+        // A hidden-zone move without `Chooser$`: the fetching player (`DefinedPlayer$`,
+        // you by default; a targeted player only names whose zone it is) chooses.
         if (api == "ChangeZone" && (p.has("ChangeType") || p.is_true("Hidden")))
             && !p.has("Chooser")
         {
-            choosers.extend(defined_players(ctx, p, "DefinedPlayer"));
+            if let Some(d) = p.get("DefinedPlayer") {
+                choosers.extend(mapping::forge_player(d, ctx.iter.as_deref()));
+            }
         }
         for w in choosers.iter().filter(|w| other(w)) {
             ab.players
@@ -1294,7 +1307,7 @@ fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
         }
     }
     if let Some(d) = p.get("OptionalDecider") {
-        if !matches!(d, "You" | "TriggeredCardController" | "Controller") {
+        if !matches!(d, "You" | "Controller" | "True") {
             for w in mapping::forge_player(d, ctx.iter.as_deref())
                 .iter()
                 .filter(|w| other(w))
