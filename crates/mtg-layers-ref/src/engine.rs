@@ -319,6 +319,9 @@ pub(crate) struct Work {
     objs: Vec<ObjW>,
     index: HashMap<String, usize>,
     players: Vec<PlayerId>,
+    /// Whether layer 7b is done, so `ObjW::base_pt` holds the base power and toughness
+    /// (CR 208.4b).
+    base_known: bool,
 }
 
 impl Work {
@@ -1187,27 +1190,26 @@ impl<'a> Engine<'a> {
                 .map(|v| Self::eval_value(work, ctx, target, v))
                 .fold(0i64, |a, b| a.saturating_add(b)),
             Value::Power => work.objs[target].ch.power.unwrap_or(0),
+            // Reading 26: once layer 7b is done, the base values (a creature without one
+            // has 0, CR 208.5, even after a 7c modification gives it a power); before, the
+            // values as they stand.
             Value::BasePower => {
                 let o = &work.objs[target];
-                o.base_pt
-                    .0
-                    .or(if o.base_pt == (None, None) {
-                        o.ch.power
-                    } else {
-                        None
-                    })
-                    .unwrap_or(0)
+                if work.base_known {
+                    o.base_pt.0
+                } else {
+                    o.ch.power
+                }
+                .unwrap_or(0)
             }
             Value::BaseToughness => {
                 let o = &work.objs[target];
-                o.base_pt
-                    .1
-                    .or(if o.base_pt == (None, None) {
-                        o.ch.toughness
-                    } else {
-                        None
-                    })
-                    .unwrap_or(0)
+                if work.base_known {
+                    o.base_pt.1
+                } else {
+                    o.ch.toughness
+                }
+                .unwrap_or(0)
             }
             Value::PartySize { filter, zones } => {
                 let zones = zones.clone().unwrap_or_else(|| vec![Zone::Battlefield]);
@@ -2401,6 +2403,7 @@ fn initial_work(state: &GameState) -> Work {
         objs,
         index,
         players,
+        base_known: false,
     }
 }
 
@@ -2431,6 +2434,7 @@ fn run(state: &GameState) -> (Work, Vec<TraceStep>, BTreeMap<PlayerId, Vec<Strin
                 for o in &mut work.objs {
                     o.base_pt = (o.ch.power, o.ch.toughness);
                 }
+                work.base_known = true;
             }
             _ => {}
         }

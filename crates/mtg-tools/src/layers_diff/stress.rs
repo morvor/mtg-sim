@@ -352,6 +352,50 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.g.discard(P0, outcast, None);
             t.resolve_all();
         }),
+        // nversion-layers-3 review: a double-faced token copy's exceptions (CR 707.8a),
+        // exported as a copy effect of the token's own values, override the copied card's
+        // characteristic-defining P/T ability (CR 707.9d; Soul Separator's ruling of
+        // 2025-01-24 names Sage of Ancient Lore).
+        (
+            "Soul Separator's Spirit copy of Sage of Ancient Lore",
+            |t| {
+                let sep = t.battlefield(P0, "Soul Separator");
+                let sage = t.graveyard(P0, "Sage of Ancient Lore // Werewolf of Ancient Hunger");
+                for _ in 0..3 {
+                    t.hand(P0, "Island");
+                }
+                t.lands(P0, "Island", 5);
+                t.activate(P0, sep, 0, &[Entity::Object(sage)])
+                    .expect("Soul Separator's ability");
+                t.resolve_all();
+            },
+        ),
+        // nversion-layers-3 review: a static copy effect's copied abilities are the copy's own
+        // (CR 707.2c, 613.2a): Metamorphic Alteration on a tapped Giant Tortoise, copying it
+        // (seed 9017 of the random games: the export made the copied "+0/+3 as long as it's
+        // untapped" about the untapped Aura).
+        (
+            "Metamorphic Alteration copying the tapped creature it enchants",
+            |t| {
+                let tortoise = t.battlefield(P0, "Giant Tortoise");
+                t.answer_choose(P0, &[Entity::Object(tortoise)]);
+                cast_at(t, P0, "Metamorphic Alteration", "Island", 2, &[tortoise]);
+                let tortoise = t.g.current(tortoise);
+                t.g.objects[tortoise.0 as usize].tapped = true;
+                t.g.dirty = true;
+            },
+        ),
+        // nversion-layers-3 review: Sword of the Squeak's "for each creature you control with
+        // base power or toughness 1" (CR 208.4b): a Giant Growth doesn't change a base power.
+        ("Sword of the Squeak and base power or toughness 1", |t| {
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            let sword = t.battlefield(P0, "Sword of the Squeak");
+            attach(t, sword, bear);
+            let goblin = t.battlefield(P0, "Raging Goblin");
+            t.battlefield(P0, "Memnite");
+            t.battlefield(P0, "Hill Giant");
+            cast_at(t, P0, "Giant Growth", "Forest", 1, &[goblin]);
+        }),
         // nversion-layers-3: Necrotic Ooze with activated abilities in graveyards (CR 113.10)
         // and Mirror Box's "same name as that creature" (CR 201.2a).
         ("Necrotic Ooze and Mirror Box", |t| {

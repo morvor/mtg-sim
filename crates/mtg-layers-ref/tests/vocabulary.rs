@@ -425,6 +425,59 @@ fn base_power_and_toughness_ignore_modifications() {
     assert_eq!(out.o("bear").pt(), Some((5, 5)));
 }
 
+#[test]
+fn a_creature_without_a_power_has_base_power_0_once_layer_7b_is_done() {
+    cr!("208.4b", "208.5", "613.4c");
+    // An artifact without power and toughness made a creature by an effect that doesn't set
+    // them has base power and toughness 0/0 (208.5), also after an earlier 7c anthem gave it
+    // +1/+1: a count of creatures with base power 0, applied after the anthem, counts it.
+    let anthem =
+        Characteristics::card("Anthem", "{W}", &[Enchantment]).with_ability(Ability::static_(
+            "Anthem",
+            EffectSpec::new(
+                Affects::matching(creatures_you_control()),
+                vec![Modification::modify_pt(1, 1)],
+            ),
+        ));
+    let base_zero = Filter::and(vec![
+        creatures_you_control(),
+        Filter::Compare {
+            left: Box::new(Value::BasePower),
+            cmp: Cmp::Eq,
+            right: Box::new(Value::Fixed(0)),
+        },
+    ]);
+    let out = run(
+        vec![
+            perm("anthem", 1, anthem),
+            perm("ring", 2, sol_ring()),
+            perm("bear", 3, grizzly_bears()),
+        ],
+        vec![
+            eff(
+                "animate",
+                4,
+                &["ring"],
+                vec![Modification::add_types(&[Creature], &[])],
+            ),
+            eff(
+                "count",
+                5,
+                &["bear"],
+                vec![Modification::ModifyPt {
+                    power: count(base_zero),
+                    toughness: Value::Fixed(0),
+                }],
+            ),
+        ],
+    );
+    let ring = out.o("ring");
+    assert_eq!((ring.base_power, ring.base_toughness), (Some(0), Some(0)));
+    assert_eq!(ring.pt(), Some((1, 1)));
+    // The Bears: 2/2, the anthem's +1/+1, and +1/+0 for the Ring.
+    assert_eq!(out.o("bear").pt(), Some((4, 3)));
+}
+
 /// Red XIII, Proud Warrior: "Other modified creatures you control have vigilance and
 /// trample."
 fn red_xiii() -> Characteristics {
@@ -762,13 +815,17 @@ fn a_comparison_is_made_for_each_object_tested() {
 fn numbers_combine_and_a_caller_number_per_object() {
     cr!("107.1a", "107.1b", "613.4c");
     // Difference, product, greatest/least, division rounded down and up; and a number the
-    // caller gives per object (how many times it attacked this turn).
+    // caller gives per object (how many times it attacked this turn). A calculation uses a
+    // negative value as it is (107.1b); a negative result that determines an effect's
+    // result ("+X/+0, where X is 1 minus 4") is 0, which the caller expresses as the
+    // greatest of it and 0, as the engine compiles such an X.
     let mut per = BTreeMap::new();
     per.insert("bear".to_string(), 3);
     let v = |x: Value| Modification::ModifyPt {
         power: x,
         toughness: Value::Fixed(0),
     };
+    let minus_three = || Value::Difference(Box::new(Value::Fixed(1)), Box::new(Value::Fixed(4)));
     let out = run(
         vec![
             perm("bear", 1, grizzly_bears()),
@@ -779,10 +836,13 @@ fn numbers_combine_and_a_caller_number_per_object() {
                 "diff",
                 3,
                 &["bear", "ogre"],
-                vec![v(Value::Difference(
-                    Box::new(Value::Fixed(1)),
-                    Box::new(Value::Fixed(4)),
-                ))],
+                vec![v(Value::Max(vec![minus_three(), Value::Fixed(0)]))],
+            ),
+            eff(
+                "in a sum",
+                3,
+                &["bear", "ogre"],
+                vec![v(Value::Sum(vec![minus_three(), Value::Fixed(5)]))],
             ),
             eff(
                 "max",
@@ -825,9 +885,9 @@ fn numbers_combine_and_a_caller_number_per_object() {
             eff("per", 9, &["bear", "ogre"], vec![v(Value::ByObject(per))]),
         ],
     );
-    // −3 + 2 + 1 − 2 + 2 + 3 = +3 each, and +3 more for the Bears.
-    assert_eq!(out.o("bear").pt(), Some((8, 2)));
-    assert_eq!(out.o("ogre").pt(), Some((5, 2)));
+    // 0 + 2 + 2 + 1 − 2 + 2 + 3 = +8 each, and +3 more for the Bears.
+    assert_eq!(out.o("bear").pt(), Some((13, 2)));
+    assert_eq!(out.o("ogre").pt(), Some((10, 2)));
 }
 
 #[test]
@@ -958,13 +1018,36 @@ fn the_last_matching_object_of_a_list_as_layers_stand() {
     let mut st = d.subtypes.clone();
     st.sort();
     assert_eq!(st, ["Human", "Shapeshifter", "Soldier"]);
+    // Two creature cards exiled: the last one's. Creature types an earlier effect gave
+    // Duplicant are replaced too ("It's still a Shapeshifter" is the one it keeps).
+    let out = run(
+        vec![
+            perm("dup", 1, duplicant(&["ogre", "goblin"])),
+            card_in("ogre", Zone::Exile, gray_ogre()),
+            card_in("goblin", Zone::Exile, raging_goblin()),
+        ],
+        vec![eff(
+            "zombie",
+            0,
+            &["dup"],
+            vec![Modification::add_types(&[], &["Zombie"])],
+        )],
+    );
+    let d = out.o("dup");
+    assert_eq!(d.pt(), Some((1, 1)));
+    let mut st = d.subtypes.clone();
+    st.sort();
+    let mut goblin: Vec<String> = raging_goblin().subtypes.clone();
+    goblin.push("Shapeshifter".into());
+    goblin.sort();
+    assert_eq!(st, goblin);
 }
 
 /// Takeno, Samurai General: "Each other Samurai creature you control gets +1/+1 for each
 /// point of bushido it has."
 #[test]
 fn the_numbers_of_an_objects_keyword_instances() {
-    cr!("702.45a", "702.45b", "613.1f", "613.4c");
+    cr!("702.45a", "613.1f", "613.4c");
     let bushido = Value::KeywordAmount {
         keyword: "Bushido".into(),
         object: ObjRef::Affected,
@@ -1056,6 +1139,46 @@ fn chroma_counts_each_creatures_own_mana_symbols_hybrid_included() {
     assert_eq!(out.o("a").pt(), Some((3, 3)));
     assert_eq!(out.o("b").pt(), Some((6, 6)));
     assert_eq!(out.o("bear").pt(), Some((2, 2)));
+}
+
+#[test]
+fn an_object_doesnt_gain_its_own_abilities_again() {
+    cr!("113.10", "613.1f");
+    // README reading 23: "has all activated abilities of [objects]" when the object is one
+    // of them (Manascape Refractor that has become a land): its own abilities aren't gained
+    // a second time; another object's are.
+    let refractor = Characteristics::card("Manascape Refractor", "{3}", &[Artifact, Land])
+        .with_ability(
+            Ability::named("{1}, {T}: Draw a card, then discard a card.").of_kinds(&["activated"]),
+        )
+        .with_ability(Ability::static_(
+            "Manascape Refractor",
+            EffectSpec::new(
+                Affects::Source,
+                vec![Modification::AddAbilitiesOf {
+                    filter: is(Land),
+                    zones: None,
+                    kinds: vec!["activated".into()],
+                    only: None,
+                    except: None,
+                }],
+            ),
+        ));
+    let passage = Characteristics::card("Rogue's Passage", "", &[Land]).with_ability(
+        Ability::named("{4}, {T}: Target creature can't be blocked this turn.")
+            .of_kinds(&["activated"]),
+    );
+    let out = run(
+        vec![perm("r", 1, refractor), perm("passage", 2, passage)],
+        vec![],
+    );
+    let r = out.o("r");
+    let count = |n: &str| r.abilities.iter().filter(|a| a.name == n).count();
+    assert_eq!(count("{1}, {T}: Draw a card, then discard a card."), 1);
+    assert_eq!(
+        count("{4}, {T}: Target creature can't be blocked this turn."),
+        1
+    );
 }
 
 #[test]
@@ -1165,18 +1288,20 @@ fn objects_attached_to_an_object_and_what_it_is_attached_to() {
             perm("splitter", 3, bonesplitter).attached_to("bear"),
             perm("ogre", 4, gray_ogre()),
             perm("banner", 5, banner),
+            perm("rancor", 6, aura("Rancor")).attached_to("ogre"),
         ],
         vec![],
     );
     // +2/+0 (two Equipment) and +2/+0 (Bonesplitter).
     assert_eq!(out.o("bear").pt(), Some((6, 2)));
     assert!(out.o("bear").has_ability("Vigilance"));
+    // Enchanted, not equipped.
     assert!(!out.o("ogre").has_ability("Vigilance"));
 }
 
 #[test]
 fn a_name_as_layers_leave_it() {
-    cr!("201.2", "612.8");
+    cr!("612.8", "613.1c");
     // Seven Dwarves: "This creature gets +1/+1 for each other creature named Seven Dwarves
     // you control." A Dwarf renamed isn't counted; a Bear named Seven Dwarves is.
     let n = count(Filter::and(vec![
@@ -1337,6 +1462,33 @@ fn colors_creature_types_and_mana_values_among_objects() {
     // Mana values among permanents you control: 3 (Elder), 4 (Zookeeper), 1 (Ring),
     // 1 (Goblin), 4 (Colossus): three different ones.
     assert_eq!(out.o("ring").pt(), Some((3, 1)));
+    // "+1/+0 for each creature type among creatures you control": with a changeling, each
+    // of the 324 creature types of CR 205.3m; without one, the Goblin Berserker's two.
+    let types_among = |with_changeling: bool| {
+        let mut objects = vec![perm("goblin", 1, raging_goblin())];
+        if with_changeling {
+            objects.push(perm("colossus", 2, chameleon_colossus()));
+        }
+        let out = run(
+            objects,
+            vec![eff(
+                "types",
+                3,
+                &["goblin"],
+                vec![Modification::ModifyPt {
+                    power: Value::Among {
+                        what: AmongKind::CreatureTypes,
+                        filter: creatures_you_control(),
+                        zones: None,
+                    },
+                    toughness: Value::Fixed(0),
+                }],
+            )],
+        );
+        out.o("goblin").pt()
+    };
+    assert_eq!(types_among(false), Some((3, 1)));
+    assert_eq!(types_among(true), Some((325, 1)));
 }
 
 #[test]

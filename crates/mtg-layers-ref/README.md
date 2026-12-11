@@ -551,8 +551,12 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 25. *(n3)* **Aggregates over nothing** ("the greatest power among creatures you control" with
     none) are 0; a characteristic an object lacks counts as 0 (power of a noncreature, mana
     value without a mana cost, 202.3).
-26. *(n3)* **Base power and toughness** (208.4b) in a value are those after layer 7b; while
+26. *(n3)* **Base power and toughness** (208.4b) in a value are those after layer 7b (0 for a
+    creature with no value, 208.5, even once a 7c modification has given it one); while
     layers 7a and 7b are still being applied, the object's power and toughness as they stand.
+    (The engine reads the previous computation's base values before layer 7c, so the harness
+    compares base-power filters only for effects applying in 7c or later; no supported card
+    has an earlier one.)
 27. *(n3)* **"All names of nonlegendary creature cards"** (612.7) is reported as a flag beside
     the name; this crate doesn't know those names, so filters and values comparing names
     ignore it (callers don't give such states with name comparisons). A name-setting effect
@@ -636,7 +640,12 @@ What doesn't depend on characteristics is given as data the engine computed:
   selections of linked, noted or targeted objects (in their order, for "the last ... of");
 - **draft notes** (names and creature types noted for a card, CR 905.2b) as literals, while
   no effect changes names or text.
-Each is faithful because nothing the layers change can change it. Copy exceptions that only
+Each is faithful because nothing the layers change can change it: a fixed list of an atom
+relating an object to other objects picked by their characteristics ("attached to a creature
+you control") or comparing it with a number that depends on them is skipped instead (the
+nversion-layers-3 review). So is a state measuring mana values while an object's mana value
+isn't the one its mana cost gives with X as 0 (a back face, a melded permanent, a spell's X on
+the stack: CR 202.3b–c, 202.3e, which this crate doesn't model). Copy exceptions that only
 remove the mana cost or add colors are applied to the copy's locked values as the engine
 applies them (not compared); "isn't a [creature type]" and "is a [type] instead" give the
 resulting card types and subtypes as a specific set of values (707.9b), so this crate drops
