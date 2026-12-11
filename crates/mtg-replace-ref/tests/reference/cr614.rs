@@ -527,6 +527,45 @@ fn r614_12b_combined_costs_must_be_payable() {
 }
 
 #[test]
+fn r614_12b_a_payment_already_made_isnt_counted_again() {
+    cr!("614.12b", "119.4", "121.2");
+    // "If you would draw a card, instead put a land card from your hand onto the
+    // battlefield", and two draws: the Breeding Pools enter one at a time (the draws
+    // do), not simultaneously, so the second payment only has to be payable after the
+    // first was made: 4 life pays both.
+    let mut s = S::new(2);
+    s.player(P0).life = 4;
+    breeding_pool(&mut s, 1, 10, P0, Zone::Hand);
+    breeding_pool(&mut s, 2, 11, P0, Zone::Hand);
+    s.bf(20, P0, chars("Draws to Lands", &[Enchantment]));
+    s.eff(Effect::static_ability(
+        3,
+        20,
+        P0,
+        Pattern::Draw {
+            player: PlayerRel::You,
+            except_first_in_own_draw_step: false,
+        },
+        Action::ReplaceWith {
+            events: vec![Template::MoveChosen {
+                player: PlayerExpr::You,
+                zone: Zone::Hand,
+                filter: ObjFilter::typed(Land),
+                count: 1,
+                to: Zone::Battlefield,
+            }],
+        },
+    ));
+    s.step(vec![Event::draw(P0, 2)]);
+    s.script(vec![pick_object(10), yes(), yes()]);
+    let out = s.run();
+    assert_eq!(out.decisions.len(), 3);
+    assert_eq!(life(&out, P0), 0);
+    assert!(!out.state.obj(10).unwrap().tapped);
+    assert!(!out.state.obj(11).unwrap().tapped);
+}
+
+#[test]
 fn r614_12c_anchor_word_choice() {
     cr!("614.12c");
     let mut s = S::new(2);

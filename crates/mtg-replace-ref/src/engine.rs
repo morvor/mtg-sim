@@ -133,6 +133,9 @@ struct Pending {
     applied: BTreeSet<EffectId>,
     /// Steps to run after this event (or whatever replaced it) happens.
     after: Vec<Vec<Pending>>,
+    /// The life this "as enters" payment committed when it was chosen (CR 614.12b),
+    /// released as the payment is made (or replaced).
+    commits: Option<(PlayerId, i64)>,
 }
 
 impl Pending {
@@ -141,6 +144,7 @@ impl Pending {
             ev,
             applied: BTreeSet::new(),
             after: vec![],
+            commits: None,
         }
     }
     fn child(&self, ev: Event) -> Self {
@@ -148,6 +152,7 @@ impl Pending {
             ev,
             applied: self.applied.clone(),
             after: vec![],
+            commits: None,
         }
     }
 }
@@ -755,6 +760,14 @@ impl<'a> Engine<'a> {
             .filter_map(|p| p.ev.entering().map(|z| z.object))
             .collect();
         self.entering.extend(&pushed);
+        // An "as enters" payment being made now no longer counts as committed.
+        for p in &pend {
+            if let Some((pl, n)) = p.commits {
+                if let Some(c) = self.life_committed.get_mut(&pl) {
+                    *c -= n;
+                }
+            }
+        }
         // Choices in APNAP order of the choosing player (CR 616.1, 101.4).
         pend.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
 
@@ -963,6 +976,7 @@ impl<'a> Engine<'a> {
                     ev: p.ev.clone(),
                     applied: p.applied.clone(),
                     after: vec![],
+                    commits: None,
                 };
                 plan.push(vec![cont]);
                 Applied::Plan(plan)
@@ -1011,6 +1025,7 @@ impl<'a> Engine<'a> {
                     ev: next,
                     applied: p.applied.clone(),
                     after: vec![],
+                    commits: None,
                 }]);
                 Applied::Plan(plan)
             }
@@ -1184,6 +1199,7 @@ impl<'a> Engine<'a> {
                     ev: p.ev.clone(),
                     applied: p.applied.clone(),
                     after: vec![],
+                    commits: None,
                 };
                 Applied::Plan(vec![moves, vec![cont]])
             }
@@ -1205,23 +1221,23 @@ impl<'a> Engine<'a> {
                     }
                     return Applied::Continue;
                 }
+                let mut plan: Vec<Vec<Pending>> = vec![];
                 for t in cost {
-                    if let Template::PayLife {
-                        amount: AmountExpr::Fixed(n),
-                        ..
-                    } = t
-                    {
-                        *self.life_committed.entry(cx.you).or_default() += *n as i64;
+                    let mut step = self.instantiate(t, eff, cx, p, None, None);
+                    for q in &mut step {
+                        if let Event::PayLife { player, amount } = q.ev {
+                            // Committed until it's paid (CR 614.12b).
+                            *self.life_committed.entry(player).or_default() += amount as i64;
+                            q.commits = Some((player, amount as i64));
+                        }
                     }
+                    plan.push(step);
                 }
-                let mut plan: Vec<Vec<Pending>> = cost
-                    .iter()
-                    .map(|t| self.instantiate(t, eff, cx, p, None, None))
-                    .collect();
                 plan.push(vec![Pending {
                     ev: p.ev.clone(),
                     applied: p.applied.clone(),
                     after: vec![],
+                    commits: None,
                 }]);
                 Applied::Plan(plan)
             }
@@ -1772,6 +1788,7 @@ impl<'a> Engine<'a> {
             ev,
             applied: applied.clone(),
             after: vec![],
+            commits: None,
         };
         let zc = |o: ObjectId, from: Zone, to: Zone, cause: Cause, by: PlayerId| {
             let mut z = ZoneChange::new(o, from, to, cause);
