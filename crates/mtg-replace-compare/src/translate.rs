@@ -1,0 +1,655 @@
+//! Translating our engine's log ([`Record`]s) into the reference's [`Input`]: the game
+//! snapshot, the events (a batch of simultaneous events is one step), the effects that
+//! exist (per card, [`crate::corpus`]), and our players' choices as scripted answers.
+//!
+//! Ids: the reference keeps an object's id across zone changes, ours makes a new one (CR
+//! 400.7). Within one comparison both sides talk about the objects as they were when the
+//! event was proposed, so our ids are used as the reference's; the objects ours creates
+//! afterwards (a token, the object a card became in its new zone) are compared without
+//! ids.
+
+use crate::corpus::{self, CardEffect, Kind, Where};
+use mtg_engine::replace_log::*;
+use mtg_replace_ref as r;
+use mtg_replace_ref::{
+    Action, AmountExpr, Cause, Chars, Effect, Event, Input, ObjFilter, Origin, Pattern,
+    PlayerExpr, PlayerRel, PreventAmount, RecipientFilter, Target, Template, Zone,
+};
+use std::collections::BTreeMap;
+
+/// The records of one comparison: the events offered as one simultaneous step and the
+/// events that followed from them.
+#[derive(Clone, Debug)]
+pub struct Group<'a> {
+    pub label: String,
+    pub primary: Vec<&'a Record>,
+    pub later: Vec<&'a Record>,
+}
+
+impl Group<'_> {
+    pub fn all(&self) -> impl Iterator<Item = &Record> {
+        self.primary.iter().chain(self.later.iter()).copied()
+    }
+    /// Steps of the pipeline in all the group's records (ours).
+    pub fn steps(&self) -> impl Iterator<Item = &StepSnap> {
+        self.all().flat_map(|r| r.steps.iter())
+    }
+    pub fn applied_count(&self) -> usize {
+        self.steps().filter(|s| !s.declined).count()
+    }
+}
+
+/// Groups records by batch: a batch's events are one group, with the records that follow
+/// from it; a record outside any batch is a group of its own.
+pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
+    let mut out: Vec<Group> = Vec::new();
+    let mut index: BTreeMap<(String, u64), usize> = BTreeMap::new();
+    for rec in records {
+        if rec.entry == "after" {
+            continue;
+        }
+        if let Some(f) = rec.followup {
+            if let Some(&i) = index.get(&(rec.label.clone(), f)) {
+                out[i].later.push(rec);
+                continue;
+            }
+        }
+        if let Some(b) = rec.batch {
+            if let Some(&i) = index.get(&(rec.label.clone(), b)) {
+                out[i].primary.push(rec);
+                continue;
+            }
+            index.insert((rec.label.clone(), b), out.len());
+        }
+        out.push(Group {
+            label: rec.label.clone(),
+            primary: vec![rec],
+            later: vec![],
+        });
+    }
+    out
+}
+
+/// The game after each batch and what followed from it, by (label, batch).
+pub fn afters(records: &[Record]) -> BTreeMap<(String, u64), &Record> {
+    records
+        .iter()
+        .filter(|r| r.entry == "after")
+        .filter_map(|r| r.followup.map(|b| ((r.label.clone(), b), r)))
+        .collect()
+}
+
+/// Where an effect of ours maps to in the reference.
+#[derive(Clone, Debug)]
+pub struct KeyMap {
+    /// Our candidate key prefix ("static:<obj>:" or "instance:<id>").
+    pub key: String,
+    pub hint: String,
+    pub effect: r::EffectId,
+}
+
+pub struct Translated {
+    pub input: Input,
+    pub keymap: Vec<KeyMap>,
+    /// Names of the corpus cards whose effects were given to the reference.
+    pub cards: Vec<String>,
+}
+
+impl Translated {
+    /// The reference effect our candidate is.
+    pub fn effect_of(&self, c: &CandSnap) -> Option<r::EffectId> {
+        let text = c.text.to_lowercase();
+        self.keymap
+            .iter()
+            .find(|k| {
+                (c.key == k.key || (k.key.ends_with(':') && c.key.starts_with(&k.key)))
+                    && text.contains(&k.hint)
+            })
+            .map(|k| k.effect)
+    }
+}
+
+pub fn zone(s: &str) -> Zone {
+    match s {
+        "library" => Zone::Library,
+        "hand" => Zone::Hand,
+        "battlefield" => Zone::Battlefield,
+        "graveyard" => Zone::Graveyard,
+        "stack" => Zone::Stack,
+        "exile" => Zone::Exile,
+        "command" => Zone::Command,
+        _ => Zone::Outside,
+    }
+}
+
+fn step(s: &str) -> r::Step {
+    use r::Step::*;
+    match s {
+        "Untap" => Untap,
+        "Upkeep" => Upkeep,
+        "Draw" => Draw,
+        "PrecombatMain" => PrecombatMain,
+        "BeginningOfCombat" => BeginningOfCombat,
+        "DeclareAttackers" => DeclareAttackers,
+        "DeclareBlockers" => DeclareBlockers,
+        "FirstStrikeDamage" | "CombatDamage" => CombatDamage,
+        "EndOfCombat" => EndOfCombat,
+        "PostcombatMain" => PostcombatMain,
+        "End" => End,
+        _ => Cleanup,
+    }
+}
+
+fn card_type(s: &str) -> Option<r::CardType> {
+    use r::CardType::*;
+    Some(match s {
+        "artifact" => Artifact,
+        "battle" => Battle,
+        "creature" => Creature,
+        "enchantment" => Enchantment,
+        "instant" => Instant,
+        "kindred" => Kindred,
+        "land" => Land,
+        "planeswalker" => Planeswalker,
+        "sorcery" => Sorcery,
+        _ => return None,
+    })
+}
+
+fn color(s: &str) -> Option<r::Color> {
+    use r::Color::*;
+    Some(match s.to_lowercase().as_str() {
+        "white" => White,
+        "blue" => Blue,
+        "black" => Black,
+        "red" => Red,
+        "green" => Green,
+        _ => return None,
+    })
+}
+
+pub fn chars(o: &ObjSnap) -> Chars {
+    Chars {
+        name: o.name.clone(),
+        types: o.types.iter().filter_map(|t| card_type(t)).collect(),
+        subtypes: o.subtypes.clone(),
+        colors: o.colors.iter().filter_map(|c| color(c)).collect(),
+        keywords: o.keywords.clone(),
+        power: o.power.map(i64::from),
+        toughness: o.toughness.map(i64::from),
+    }
+}
+
+fn object(o: &ObjSnap) -> r::Object {
+    let z = zone(&o.zone);
+    r::Object {
+        id: o.id,
+        owner: o.owner as u32,
+        controller: matches!(z, Zone::Battlefield | Zone::Stack).then_some(o.controller as u32),
+        zone: z,
+        token: o.token,
+        chars: chars(o),
+        tapped: o.tapped,
+        damage: o.damage,
+        counters: o.counters.clone(),
+        in_combat: o.in_combat,
+        ..Default::default()
+    }
+}
+
+fn cause(c: &str) -> Cause {
+    match c {
+        "Destroy" => Cause::Destroy,
+        "Sacrifice" => Cause::Sacrifice,
+        "Discard" => Cause::Discard,
+        "Mill" => Cause::Mill,
+        "StateBased" => Cause::StateBased,
+        "Resolve" => Cause::Resolve,
+        "PlayLand" => Cause::PlayLand,
+        "Cost" => Cause::Cost,
+        _ => Cause::Effect,
+    }
+}
+
+fn target(e: EntSnap) -> Target {
+    match e {
+        EntSnap::Player(p) => Target::Player(p as u32),
+        EntSnap::Object(o) => Target::Object(o),
+    }
+}
+
+/// Why a group can't be compared.
+pub type Skip = String;
+
+/// The reference event for one of our events.
+pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
+    Ok(match ev {
+        EvSnap::Move {
+            obj,
+            from,
+            to,
+            cause: c,
+            by,
+            source,
+            tapped,
+            counters,
+            controller,
+            copy_of,
+            transformed,
+            cast,
+            attacking,
+            ..
+        } => {
+            let token_entry = from == "nowhere" || from == "outside";
+            let mut z = r::ZoneChange::new(
+                *obj,
+                zone(from),
+                zone(to),
+                if token_entry {
+                    Cause::TokenCreation
+                } else {
+                    cause(c)
+                },
+            );
+            z.by = by.map(u32::from);
+            z.produced_by = *source;
+            if z.to == Zone::Battlefield {
+                z.enter.controller = controller.map(u32::from);
+                z.enter.tapped = *tapped;
+                z.enter.counters = counters.clone();
+                z.enter.copy_of = *copy_of;
+                z.enter.back_face_up = *transformed;
+                z.enter.cast = *cast || c == "Resolve";
+                z.enter.attacking = *attacking;
+                if let Some(e) = &rec.entering {
+                    let now = rec.state.objects.iter().find(|o| o.id == *obj);
+                    let there = chars(e);
+                    if now.map(chars) != Some(there.clone()) {
+                        z.enter.chars = Some(there);
+                    }
+                }
+            }
+            Event::ZoneChange(z)
+        }
+        EvSnap::Damage {
+            source,
+            target: t,
+            amount,
+            combat,
+            preventable,
+        } => Event::Damage {
+            source: *source,
+            recipient: target(*t),
+            amount: *amount,
+            combat: *combat,
+            preventable: *preventable,
+            produced_by: None,
+        },
+        EvSnap::Draw { player } => Event::draw(*player as u32, 1),
+        EvSnap::GainLife { player, amount } => Event::GainLife {
+            player: *player as u32,
+            amount: *amount,
+            source: None,
+        },
+        EvSnap::LoseLife {
+            player,
+            amount,
+            from_damage,
+        } => Event::LoseLife {
+            player: *player as u32,
+            amount: *amount,
+            from_damage: *from_damage,
+        },
+        EvSnap::AddCounters {
+            target: t,
+            kind,
+            n,
+            origin,
+            ..
+        } => Event::PutCounters {
+            target: target(*t),
+            counter: kind.clone(),
+            amount: *n,
+            by_effect: origin == "Effect",
+        },
+        EvSnap::CreateTokens {
+            controller,
+            count,
+            name,
+            types,
+            tapped,
+            copy_of,
+        } => Event::CreateTokens {
+            controller: *controller as u32,
+            count: *count,
+            token: r::TokenSpec {
+                chars: Chars {
+                    name: name.clone(),
+                    types: types.iter().filter_map(|t| card_type(t)).collect(),
+                    ..Default::default()
+                },
+                copy_of: *copy_of,
+                tapped: *tapped,
+                attacking: false,
+            },
+            by_effect: true,
+        },
+        EvSnap::Destroy { obj, .. } => Event::destroy(*obj),
+        EvSnap::LoseGame { player } => Event::LoseGame {
+            player: *player as u32,
+        },
+        EvSnap::Action { kind, .. } => return Err(format!("keyword-action event ({kind})")),
+        EvSnap::None => return Err("no event".into()),
+    })
+}
+
+/// The reference effect for a resolved effect of ours (a shield, "this turn"), by the
+/// card that created it.
+fn instance_effect(i: &InstanceSnap, id: r::EffectId) -> Option<Effect> {
+    let ctl = i.controller as u32;
+    let src = i.source;
+    let def = i.def.to_string();
+    let e = match i.source_name.as_str() {
+        "Fog" => Effect::resolved(
+            id,
+            src,
+            ctl,
+            Pattern::Damage {
+                source: ObjFilter::any(),
+                recipient: RecipientFilter::any(),
+                combat: Some(true),
+            },
+            Action::Prevent {
+                amount: PreventAmount::All,
+                then: vec![],
+            },
+        ),
+        "Circle of Protection: Red" => {
+            // The chosen source, locked as the ability resolved.
+            let chosen = locked_object(&i.def)?;
+            Effect::resolved(
+                id,
+                src,
+                ctl,
+                Pattern::damage(
+                    ObjFilter::is(chosen).color(r::Color::Red),
+                    RecipientFilter::player(PlayerRel::Is(ctl)),
+                ),
+                Action::Prevent {
+                    amount: PreventAmount::All,
+                    then: vec![],
+                },
+            )
+            .once()
+        }
+        "Mending Hands" => {
+            let to = match i.objects.as_ref().and_then(|v| v.first()) {
+                Some(o) => RecipientFilter::object(ObjFilter::is(*o)),
+                None => match locked_player(&i.def) {
+                    Some(p) => RecipientFilter::player(PlayerRel::Is(p)),
+                    None => return None,
+                },
+            };
+            Effect::resolved(
+                id,
+                src,
+                ctl,
+                Pattern::damage(ObjFilter::any(), to),
+                Action::Prevent {
+                    amount: PreventAmount::Shield,
+                    then: vec![],
+                },
+            )
+            .with_shield(i.remaining.unwrap_or(4))
+        }
+        n if n.starts_with("Words of ") => {
+            let events = match n {
+                "Words of Wind" => vec![Template::ForEach {
+                    players: r::PlayersExpr::Each,
+                    template: Box::new(Template::MoveChosen {
+                        player: PlayerExpr::Each,
+                        zone: Zone::Battlefield,
+                        filter: ObjFilter::any().controlled_by(PlayerRel::You),
+                        count: 1,
+                        to: Zone::Hand,
+                    }),
+                }],
+                "Words of War" => vec![Template::Damage {
+                    source: r::ObjExpr::Source,
+                    to: r::RecipientExpr::ChooseAny,
+                    amount: AmountExpr::Fixed(2),
+                }],
+                "Words of Waste" => vec![Template::ForEach {
+                    players: r::PlayersExpr::EachOpponent,
+                    template: Box::new(Template::Discard {
+                        player: PlayerExpr::Each,
+                        filter: ObjFilter::any(),
+                        count: 1,
+                    }),
+                }],
+                "Words of Wilding" => vec![Template::CreateTokens {
+                    controller: PlayerExpr::You,
+                    count: AmountExpr::Fixed(1),
+                    token: r::TokenSpec {
+                        chars: Chars {
+                            name: "Bear".into(),
+                            types: vec![r::CardType::Creature],
+                            colors: vec![r::Color::Green],
+                            subtypes: vec!["Bear".into()],
+                            power: Some(2),
+                            toughness: Some(2),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                }],
+                "Words of Worship" => vec![Template::GainLife {
+                    player: PlayerExpr::You,
+                    amount: AmountExpr::Fixed(5),
+                }],
+                _ => return None,
+            };
+            Effect::resolved(
+                id,
+                src,
+                ctl,
+                Pattern::Draw {
+                    player: PlayerRel::You,
+                    except_first_in_own_draw_step: false,
+                },
+                Action::ReplaceWith { events },
+            )
+            .once()
+        }
+        _ => return None,
+    };
+    let _ = def;
+    let mut e = e.named(&i.source_name).at(i.timestamp);
+    if i.uses.is_some() {
+        e.uses = i.uses;
+    }
+    Some(e)
+}
+
+/// The first object id a locked filter names (`{"Is": n}`, `{"Object": n}`).
+fn locked_object(v: &serde_json::Value) -> Option<u32> {
+    match v {
+        serde_json::Value::Object(m) => {
+            for k in ["Is", "Object", "Specific"] {
+                if let Some(n) = m.get(k).and_then(|x| x.as_u64()) {
+                    return Some(n as u32);
+                }
+            }
+            m.values().find_map(locked_object)
+        }
+        serde_json::Value::Array(a) => a.iter().find_map(locked_object),
+        _ => None,
+    }
+}
+
+fn locked_player(v: &serde_json::Value) -> Option<u32> {
+    match v {
+        serde_json::Value::Object(m) => {
+            for k in ["IsPlayer", "Player"] {
+                if let Some(n) = m.get(k).and_then(|x| x.as_u64()) {
+                    return Some(n as u32);
+                }
+            }
+            m.values().find_map(locked_player)
+        }
+        serde_json::Value::Array(a) => a.iter().find_map(locked_player),
+        _ => None,
+    }
+}
+
+/// Builds the reference's input for a group (without the policy, see `compare`).
+pub fn translate(g: &Group) -> Result<Translated, Skip> {
+    let first = g.primary[0];
+    // The game as the first event was proposed, with the objects the later events of the
+    // step name.
+    let mut objects: Vec<r::Object> = Vec::new();
+    for rec in &g.primary {
+        for o in &rec.state.objects {
+            if !objects.iter().any(|x| x.id == o.id) {
+                objects.push(object(o));
+            }
+        }
+    }
+    let players: Vec<r::Player> = first
+        .state
+        .players
+        .iter()
+        .map(|p| r::Player {
+            id: p.id as u32,
+            life: p.life as i64,
+            counters: p.counters.clone(),
+            library: p.library.clone(),
+            lost: p.lost,
+            won: p.won,
+            cards_drawn_this_step: p.drawn_in_draw_step,
+            ..Default::default()
+        })
+        .collect();
+    let mut steps = Vec::new();
+    for rec in &g.primary {
+        steps.push(event(&rec.event, rec)?);
+    }
+    let mut next: r::EffectId = 0;
+    let mut effects: Vec<Effect> = Vec::new();
+    let mut restrictions: Vec<r::Restriction> = Vec::new();
+    let mut keymap: Vec<KeyMap> = Vec::new();
+    let mut cards: Vec<String> = Vec::new();
+    let mut add = |list: Vec<CardEffect>,
+                   key: String,
+                   name: &str,
+                   effects: &mut Vec<Effect>,
+                   restrictions: &mut Vec<r::Restriction>| {
+        if !list.is_empty() && !cards.iter().any(|c| c == name) {
+            cards.push(name.to_string());
+        }
+        for ce in list {
+            match ce.kind {
+                Kind::Effect(e) => {
+                    keymap.push(KeyMap {
+                        key: key.clone(),
+                        hint: ce.hint.to_string(),
+                        effect: e.id,
+                    });
+                    effects.push(e);
+                }
+                Kind::Restriction(rs) => restrictions.push(rs),
+            }
+        }
+    };
+    // Static abilities of permanents (one translation per object, whatever number of
+    // abilities ours compiled it into).
+    let mut done: Vec<u32> = Vec::new();
+    for o in &first.state.objects {
+        if done.contains(&o.id) {
+            continue;
+        }
+        let wher = match o.zone.as_str() {
+            "battlefield" => Where::Battlefield,
+            _ => Where::AnyZone,
+        };
+        let ts = first
+            .statics
+            .iter()
+            .find(|s| s.source == o.id)
+            .map_or(o.timestamp, |s| s.timestamp);
+        if let Some(list) = corpus::effects(
+            &o.name,
+            o.id,
+            o.controller as u32,
+            ts,
+            o.attached_to,
+            wher,
+            &mut next,
+        ) {
+            done.push(o.id);
+            add(
+                list,
+                format!("static:{}:", o.id),
+                &o.name,
+                &mut effects,
+                &mut restrictions,
+            );
+        }
+    }
+    // The entering objects' own abilities ("as this enters ...", "if this would enter").
+    for rec in &g.primary {
+        if let (EvSnap::Move { obj, by, .. }, Some(e)) = (&rec.event, &rec.entering) {
+            let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
+            if let Some(list) = corpus::effects(
+                &e.name,
+                *obj,
+                ctl,
+                e.timestamp,
+                None,
+                Where::Entering,
+                &mut next,
+            ) {
+                add(
+                    list,
+                    format!("static:{obj}:"),
+                    &e.name,
+                    &mut effects,
+                    &mut restrictions,
+                );
+            }
+        }
+    }
+    // Resolved effects.
+    for i in &first.instances {
+        next += 1;
+        if let Some(e) = instance_effect(i, next) {
+            if !cards.iter().any(|c| c == &i.source_name) {
+                cards.push(i.source_name.clone());
+            }
+            keymap.push(KeyMap {
+                key: format!("instance:{}", i.id),
+                hint: String::new(),
+                effect: e.id,
+            });
+            effects.push(e);
+        }
+    }
+    let _ = (Origin::Resolved,);
+    let input = Input {
+        state: r::GameState {
+            players,
+            active_player: first.state.active as u32,
+            step: step(&first.state.step),
+            objects,
+        },
+        effects,
+        restrictions,
+        steps: vec![steps],
+        policy: r::Policy::FirstListed,
+    };
+    Ok(Translated {
+        input,
+        keymap,
+        cards,
+    })
+}

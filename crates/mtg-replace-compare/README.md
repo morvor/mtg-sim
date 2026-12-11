@@ -1,0 +1,65 @@
+# mtg-replace-compare — our replacement pipeline against the clean-room reference
+
+Compares `mtg-engine`'s replacement and prevention pipeline (CR 614–616: `replacement.rs`,
+`prevention.rs` and their callers) with `mtg-replace-ref`, a reference written from the
+rules alone (its README has its model and its readings). Item: nversion-replacement-2
+(report: `docs/agents/reports/nversion-replacement-2.md`).
+
+## How it works
+
+1. **Extraction** (`mtg-engine/src/replace_log.rs`, opt-in): with `MTG_REPLACE_LOG=<dir>`
+   set, or inside `replace_log::capture`, every event offered to `Game::replace` (and its
+   variants) is logged as a `Record`: the game as the event is proposed (players' life,
+   counters and library; every permanent and the objects the event and the effects name,
+   with characteristics now and, for an entering permanent, as it would exist on the
+   battlefield), the replacement, prevention and "can't" effects that exist, the event,
+   each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
+   chooser; the pick; whether the player was asked; an optional effect declined), the
+   decisions made, and the events that came out. Events replaced as one simultaneous zone
+   change (`move_objects`) or one batch of damage (`deal_damage_batch`) share a `batch`;
+   the events that follow from it in the same action (damage results, payments and
+   sacrifices of "as enters" costs, a replacement's additional instructions) are its
+   `followup`s, and an `after` record holds the game once they are done. Off, each hook is
+   a thread-local flag check; nothing the engine does changes.
+2. **Translation** (`translate.rs`, `corpus.rs`): a batch becomes one step of simultaneous
+   events of the reference's `Input`; our snapshot becomes its `GameState`; the effects
+   that exist are translated per card (`corpus.rs`: the cards the reference's own tests
+   model, ~45) from the permanents, the entering objects' own abilities and our resolved
+   effects (shields, "this turn"). A group is skipped, with the reason counted, when our
+   pipeline offered an effect the corpus doesn't translate, or the event is a keyword
+   action our pipeline replaces as such.
+3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
+   effects, copy and "as enters" choices, objects chosen) are replayed by value as
+   `Policy::Scripted`, each of the reference's decisions taking the first compatible
+   choice of ours (rerun until stable). Ids: both sides talk about the objects as they
+   were when the event was proposed (our ids); objects created afterwards (tokens) are
+   compared without ids.
+4. **Comparison**: the events that happened (zone changes with destination and enter
+   status — tapped, counters, controller, copy, back face —, damage, life, counters,
+   draws, tokens entering, game wins and losses) as multisets; the choices among effects
+   (chooser and options; a choice offered by one side only is a finding); other decisions
+   either side asked and the other didn't; life totals afterwards.
+
+## Sources
+
+- `scenarios`: scenarios built with `TestGame` from real cards (`scenarios.rs`), mirroring
+  the reference's own tests and its debatable readings.
+- `logs <dir>`: records written by any process run with `MTG_REPLACE_LOG=<dir>`: our
+  engine's tests (`MTG_REPLACE_LOG=$PWD/target/replog-tests cargo test -p mtg-engine`) and
+  `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
+  --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
+  applied).
+
+## Run
+
+```sh
+cargo run --release -p mtg-replace-compare -- scenarios [filter] [-v]
+cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--card NAME]
+cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
+cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
+scripts/replace_compare.sh       # all three sources, counts only
+```
+
+Each disagreement prints the findings, the effects each side applied, and with `-v` both
+event lists and the reference's input as JSON (with the scripted policy), which reproduces
+the reference's side: `echo '<input>' | cargo run -p mtg-replace-ref`.

@@ -268,7 +268,7 @@ impl Game {
         self.recompute();
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
         self.entered_simultaneously(&entered);
-        crate::replace_log::followup_end(log);
+        crate::replace_log::followup_end(self, log);
         out
     }
 
@@ -2243,7 +2243,7 @@ impl Game {
             self.gain_life(p, n);
         }
         self.run_post_replacement_effects();
-        crate::replace_log::followup_end(log);
+        crate::replace_log::followup_end(self, log);
         self.recompute();
     }
 

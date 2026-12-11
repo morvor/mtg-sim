@@ -104,6 +104,8 @@ pub struct ObjSnap {
     pub face_down: bool,
     /// A spell or permanent that was cast.
     pub cast: bool,
+    /// The object an Aura or Equipment is attached to.
+    pub attached_to: Option<u32>,
 }
 
 /// A static ability generating a replacement effect.
@@ -406,10 +408,36 @@ pub fn batch_end(prev: &Option<(Option<u64>, Option<u64>)>) -> Option<Option<u64
     })
 }
 
-/// The events following from a batch have happened.
-pub fn followup_end(outer: Option<Option<u64>>) {
-    if let Some(outer) = outer {
-        STATE.with(|s| s.borrow_mut().followup = outer);
+/// The events following from a batch have happened: the game afterwards is logged as a
+/// record of entry "after" (its `followup` is the batch).
+pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
+    let Some(outer) = outer else {
+        return;
+    };
+    let done = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let cur = s.followup;
+        s.followup = outer;
+        if outer.is_none() {
+            cur.map(|c| (c, s.label.clone()))
+        } else {
+            None
+        }
+    });
+    if let Some((batch, label)) = done {
+        let rec = Record {
+            label: label.unwrap_or_else(|| {
+                std::thread::current()
+                    .name()
+                    .unwrap_or_default()
+                    .to_string()
+            }),
+            followup: Some(batch),
+            entry: "after".into(),
+            state: state_snap(g, None),
+            ..Default::default()
+        };
+        emit(rec);
     }
 }
 
@@ -458,7 +486,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
     };
     let mut rec = Record {
         entry: entry.into(),
-        state: state_snap(g, ev),
+        state: state_snap(g, Some(ev)),
         statics: g
             .statics
             .replacements
@@ -684,10 +712,14 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         timestamp: o.timestamp,
         face_down: o.face_down,
         cast: o.cast.is_some(),
+        attached_to: match o.attached_to {
+            Some(Entity::Object(x)) => Some(x.0),
+            _ => None,
+        },
     }
 }
 
-fn state_snap(g: &Game, ev: &ReplEvent) -> StateSnap {
+fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
     let mut ids: Vec<ObjectId> = g.battlefield.clone();
     let mut add = |id: ObjectId| {
         if (id.0 as usize) < g.objects.len() && !ids.contains(&id) {
@@ -710,7 +742,7 @@ fn state_snap(g: &Game, ev: &ReplEvent) -> StateSnap {
     for s in &g.statics.restrictions {
         add(s.0);
     }
-    for id in ev_objects(ev) {
+    for id in ev.map(ev_objects).unwrap_or_default() {
         add(id);
     }
     StateSnap {
