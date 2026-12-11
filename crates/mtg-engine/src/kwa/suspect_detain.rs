@@ -40,9 +40,7 @@ fn suspected_mods() -> Vec<Modification> {
 /// Suspects `obj` (CR 701.60a, 701.60d). Returns true if it became suspected.
 pub fn suspect(g: &mut Game, obj: ObjectId) -> bool {
     // A phased-out creature can't be affected (CR 702.26b).
-    if !on_battlefield(g, obj)
-        || g.obj(obj).suspected
-        || crate::kw::phasing::is_phased_out(g, obj)
+    if !on_battlefield(g, obj) || g.obj(obj).suspected || crate::kw::phasing::is_phased_out(g, obj)
     {
         return false;
     }
@@ -116,7 +114,12 @@ impl crate::kw::KeywordRules for SuspectedRules {
         &[]
     }
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
-        (name == SUSPECTED).then(|| is_suspected(g, id))
+        // A permanent that has left the battlefield is judged by its last known
+        // information ("if the sacrificed creature was suspected", CR 608.2h).
+        (name == SUSPECTED).then(|| {
+            is_suspected(g, id)
+                || (!g.is_live(id) && g.obj(id).zone == Zone::Battlefield && g.obj(id).suspected)
+        })
     }
 }
 

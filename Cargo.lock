@@ -385,6 +385,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-settle-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-sim"
 version = "0.1.0"
 dependencies = [

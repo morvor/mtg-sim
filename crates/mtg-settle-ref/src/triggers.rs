@@ -1,0 +1,368 @@
+//! Triggered abilities: detecting the model's triggered abilities from events (CR 603.2,
+//! 603.6, 603.10), state triggers (CR 603.8), abilities that trigger on another ability
+//! triggering, and putting waiting abilities on the stack in APNAP order (CR 603.3b, 101.4,
+//! 800.4d).
+
+use crate::model::*;
+use crate::policy::{ask, Answer, Decision, DecisionRecord, Policy};
+use crate::query::*;
+use crate::sba::final_chapter;
+
+/// How many times a triggered ability of a permanent controlled by `controller` triggers for
+/// a creature dying: once, plus once per functioning "triggers an additional time" ability
+/// that player controls (CR 603.2d; read from the look-back state per the Teysa Karlov
+/// rulings).
+fn dying_multiplier(lookback: &State, controller: PlayerId) -> usize {
+    1 + active_statics(lookback)
+        .iter()
+        .filter(|(src, s)| {
+            matches!(s.effect, StaticEffect::DyingTriggersAdditionalTime)
+                && src.controller == controller
+        })
+        .count()
+}
+
+fn pending(src: &Object, ab: &TriggeredAbility) -> PendingTrigger {
+    PendingTrigger {
+        source: src.id,
+        controller: src.controller,
+        label: ab.label.clone(),
+        kind: AbilityKind::Other,
+        on_ability_triggering: false,
+        state_trigger: false,
+        from_scheme: has_type(src, CardType::Scheme),
+        about_object: None,
+        about_player: None,
+    }
+}
+
+/// The triggered abilities that `events` trigger. Leaves-the-battlefield, loses-the-game and
+/// becomes-unattached abilities look back in time (CR 603.10a, 603.10c, 603.10f): their
+/// sources, controllers and the objects involved are taken from `lookback`. Chapter
+/// abilities use `current`. Abilities that trigger on these triggering (CR 603.3b) follow
+/// the abilities they trigger on.
+pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<PendingTrigger> {
+    let mut out = Vec::new();
+    // Objects whose unattachment is its own event (704.5p for an Aura that is also a
+    // creature, then 704.5m): they don't become unattached a second time by leaving.
+    let unattached: Vec<ObjId> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Unattached { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    let leaving_unattaches = |object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>| {
+        if !unattached.contains(&object) {
+            left_attached(lookback, object, lki, out);
+        }
+    };
+    for e in events {
+        match e {
+            Event::ZoneChange {
+                object,
+                from: Zone::Battlefield,
+                to,
+                lki,
+                sacrificed,
+                ..
+            } => {
+                left_battlefield(lookback, *object, lki, Some(*to), *sacrificed, &mut out);
+                leaving_unattaches(*object, lki, &mut out);
+            }
+            Event::LeftGameWithOwner { object, lki } if on_battlefield(lki) => {
+                left_battlefield(lookback, *object, lki, None, false, &mut out);
+                leaving_unattaches(*object, lki, &mut out);
+            }
+            Event::PlayerLost { player, .. } => {
+                for src in lookback.objects.iter().filter(|o| functioning(o)) {
+                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                        if let TriggerEvent::PlayerLosesGame { player: rel } = ab.event {
+                            if rel_matches(lookback, rel, src.controller, *player) {
+                                let mut t = pending(src, ab);
+                                t.about_player = Some(*player);
+                                out.push(t);
+                            }
+                        }
+                    }
+                }
+            }
+            Event::Unattached {
+                object,
+                from: Attachment::Object(from),
+                ..
+            } => {
+                if let Some(src) = obj(lookback, *object).filter(|o| functioning(o)) {
+                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                        if matches!(ab.event, TriggerEvent::BecomesUnattached) {
+                            let mut t = pending(src, ab);
+                            t.about_object = Some(*from);
+                            out.push(t);
+                        }
+                    }
+                }
+            }
+            Event::LoreCountersAdded {
+                object,
+                before,
+                after,
+            } => {
+                if let Some(src) = obj(current, *object).filter(|o| functioning(o)) {
+                    let fin = final_chapter(src);
+                    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                        if let TriggerEvent::Chapter { chapter } = ab.event {
+                            if *before < chapter && chapter <= *after {
+                                let mut t = pending(src, ab);
+                                t.kind = AbilityKind::Chapter {
+                                    chapter,
+                                    final_chapter: Some(chapter) == fin,
+                                };
+                                out.push(t);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let meta = on_triggering(current, &out);
+    out.extend(meta);
+    out
+}
+
+fn left_battlefield(
+    lookback: &State,
+    object: ObjId,
+    lki: &Object,
+    to: Option<Zone>,
+    sacrificed: bool,
+    out: &mut Vec<PendingTrigger>,
+) {
+    let dies = to == Some(Zone::Graveyard) && has_type(lki, CardType::Creature);
+    for src in lookback.objects.iter().filter(|o| functioning(o)) {
+        for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+            let matched = match &ab.event {
+                TriggerEvent::Dies { filter } => {
+                    dies && filter_matches(lookback, filter, lki, src.controller, src.id)
+                }
+                TriggerEvent::PutIntoGraveyardFromBattlefield { filter } => {
+                    to == Some(Zone::Graveyard)
+                        && filter_matches(lookback, filter, lki, src.controller, src.id)
+                }
+                TriggerEvent::LeavesBattlefield { filter } => {
+                    filter_matches(lookback, filter, lki, src.controller, src.id)
+                }
+                TriggerEvent::Sacrificed { filter } => {
+                    sacrificed && filter_matches(lookback, filter, lki, src.controller, src.id)
+                }
+                _ => false,
+            };
+            if !matched {
+                continue;
+            }
+            // A creature dying is the trigger event of dies, put-into-a-graveyard and
+            // leaves-the-battlefield abilities; a sacrifice ability triggers on the
+            // sacrifice, not the dying (Teysa Karlov rulings). Only abilities of permanents
+            // trigger additional times ("a triggered ability of a permanent you control"),
+            // not those of emblems or other command-zone objects.
+            let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
+            let times = if dies && on_dying && on_battlefield(src) {
+                dying_multiplier(lookback, src.controller)
+            } else {
+                1
+            };
+            for _ in 0..times {
+                let mut t = pending(src, ab);
+                t.about_object = Some(object);
+                out.push(t);
+            }
+        }
+    }
+}
+
+/// A permanent that leaves the battlefield while attached to a permanent becomes unattached
+/// from it (Grafted Wargear ruling: "if Grafted Wargear leaves the battlefield"); its own
+/// "becomes unattached" abilities look back in time (CR 603.10c).
+fn left_attached(lookback: &State, object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>) {
+    let Some(Attachment::Object(from)) = lki.attached_to else {
+        return;
+    };
+    let Some(src) = obj(lookback, object).filter(|o| functioning(o)) else {
+        return;
+    };
+    for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+        if matches!(ab.event, TriggerEvent::BecomesUnattached) {
+            let mut t = pending(src, ab);
+            t.about_object = Some(from);
+            out.push(t);
+        }
+    }
+}
+
+/// Abilities whose trigger condition is another ability triggering (CR 603.3b): currently
+/// "whenever the final chapter ability of a Saga [rel controls] triggers".
+pub fn on_triggering(current: &State, triggered: &[PendingTrigger]) -> Vec<PendingTrigger> {
+    let mut out = Vec::new();
+    for t in triggered {
+        let AbilityKind::Chapter {
+            final_chapter: true,
+            ..
+        } = t.kind
+        else {
+            continue;
+        };
+        for src in current.objects.iter().filter(|o| functioning(o)) {
+            for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+                if let TriggerEvent::FinalChapterTriggers { controller } = ab.event {
+                    if rel_matches(current, controller, src.controller, t.controller) {
+                        let mut m = pending(src, ab);
+                        m.on_ability_triggering = true;
+                        m.about_object = Some(t.source);
+                        out.push(m);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// State triggers (CR 603.8) whose condition holds and that aren't already waiting or on
+/// the stack.
+pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
+    let mut out = Vec::new();
+    for src in state.objects.iter().filter(|o| functioning(o)) {
+        for ab in src.triggers.iter().filter(|a| a.intervening_if) {
+            let TriggerEvent::State { condition } = &ab.event else {
+                continue;
+            };
+            let holds = match condition {
+                StateCondition::YouControlNo { filter } => !state.objects.iter().any(|o| {
+                    on_battlefield(o)
+                        && o.controller == src.controller
+                        && filter_matches(state, filter, o, src.controller, src.id)
+                }),
+                StateCondition::NoCardsInHand => !state
+                    .objects
+                    .iter()
+                    .any(|o| o.zone == Zone::Hand && o.owner == src.controller),
+                StateCondition::LifeAtMost { life } => {
+                    let l = if state.variant.two_headed_giant {
+                        player(state, src.controller)
+                            .and_then(|p| p.team)
+                            .and_then(|t| state.teams.iter().find(|x| x.team == t))
+                            .map(|t| t.life)
+                    } else {
+                        player(state, src.controller).map(|p| p.life)
+                    };
+                    l.map(|l| l <= *life).unwrap_or(false)
+                }
+            };
+            if !holds {
+                continue;
+            }
+            let already = state
+                .pending_triggers
+                .iter()
+                .any(|t| t.state_trigger && t.source == src.id && t.label == ab.label)
+                || state.stack.iter().any(|s| {
+                    s.kind == StackKind::TriggeredAbility
+                        && s.state_trigger
+                        && s.source == src.id
+                        && s.label == ab.label
+                });
+            if !already {
+                let mut t = pending(src, ab);
+                t.state_trigger = true;
+                out.push(t);
+            }
+        }
+    }
+    out
+}
+
+/// One step of putting triggered abilities on the stack, for the log.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct Placement {
+    /// The player (with shared team turns, the first player in APNAP order of the team) who
+    /// put these on the stack.
+    pub player: PlayerId,
+    pub part: u8,
+    /// In the order put on the stack (the last one is on top).
+    pub triggers: Vec<PendingTrigger>,
+}
+
+/// Put every waiting triggered ability on the stack (CR 603.3b): first, each player in APNAP
+/// order puts the ones they control whose trigger condition isn't another ability
+/// triggering, in any order they choose; second, the same for the rest. With shared team
+/// turns each team does this for all its players' abilities at once, the active team first
+/// (CR 805.7); the decision is asked of the team's first player in APNAP order. Abilities
+/// controlled by players who left the game aren't put on the stack (CR 800.4d).
+pub fn put_on_stack(
+    state: &mut State,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) -> (Vec<Placement>, Vec<Performed>) {
+    let waiting = std::mem::take(&mut state.pending_triggers);
+    let mut placements = Vec::new();
+    let mut dropped = Vec::new();
+    let order = apnap_order(state);
+    let units: Vec<Vec<PlayerId>> = if shared_team_turns(state) {
+        team_units(state, &order)
+    } else {
+        order.iter().map(|p| vec![*p]).collect()
+    };
+    for t in waiting.iter().filter(|t| !in_game(state, t.controller)) {
+        dropped.push(Performed {
+            rule: "800.4d".into(),
+            event: Event::TriggerNotPut { trigger: t.clone() },
+        });
+    }
+    for part in [1u8, 2] {
+        for unit in &units {
+            let p = unit[0];
+            let mine: Vec<PendingTrigger> = waiting
+                .iter()
+                .filter(|t| unit.contains(&t.controller) && t.on_ability_triggering == (part == 2))
+                .cloned()
+                .collect();
+            if mine.is_empty() {
+                continue;
+            }
+            let ordered: Vec<PendingTrigger> = if mine.len() == 1 {
+                mine
+            } else {
+                match ask(
+                    policy,
+                    decisions,
+                    Decision::TriggerOrder {
+                        player: p,
+                        part,
+                        triggers: mine.clone(),
+                    },
+                ) {
+                    Answer::Order { order } => order.iter().map(|i| mine[*i].clone()).collect(),
+                    _ => mine,
+                }
+            };
+            for t in &ordered {
+                state.stack.push(StackItem {
+                    kind: StackKind::TriggeredAbility,
+                    source: t.source,
+                    controller: t.controller,
+                    label: t.label.clone(),
+                    ability_kind: t.kind,
+                    state_trigger: t.state_trigger,
+                    from_scheme: t.from_scheme,
+                });
+            }
+            placements.push(Placement {
+                player: p,
+                part,
+                triggers: ordered,
+            });
+        }
+    }
+    (placements, dropped)
+}
