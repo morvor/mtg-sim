@@ -61,7 +61,9 @@
 mod arena;
 mod combat_diff;
 mod forge_compare;
+mod game_guard;
 mod layers_diff;
+mod record_guard;
 mod referent_sweep;
 mod settle_diff;
 mod structure_coverage;

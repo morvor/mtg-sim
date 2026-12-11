@@ -8,6 +8,7 @@
 //! random (and sometimes illegally, which the engine must refuse).
 
 use super::{Opts, Tally};
+use crate::game_guard::{self, Progress, Reporting, Watched};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::card::{CardDb, CardDef};
 use mtg_engine::decision::{Agent, Answer, Decision};
@@ -17,6 +18,7 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 /// Markers of combat-relevant constructs in a card's compiled abilities (their JSON).
 const MARKERS: [&str; 44] = [
@@ -197,15 +199,19 @@ impl Agent for Divider {
     }
 }
 
-/// Plays one game and compares every combat decision point of it.
-pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
+/// Plays one game and compares every combat decision point of it (its agents report each
+/// decision to `progress`, the wall-clock guard's, `crate::game_guard`).
+pub fn game(seed: u64, turns: u32, opts: &Opts, progress: &Arc<Progress>) -> Tally {
     let mut t = Tally::default();
     let decks = vec![deck(seed.wrapping_mul(2)), deck(seed.wrapping_mul(2) + 1)];
     let agents: Vec<Box<dyn Agent>> = (0..2)
         .map(|i| {
-            Box::new(Divider {
-                inner: RandomAgent::new(seed ^ (0x1234 + i)),
-                rng: ChaCha8Rng::seed_from_u64(seed ^ (0x9876 + i)),
+            Box::new(Watched {
+                inner: Divider {
+                    inner: RandomAgent::new(seed ^ (0x1234 + i)),
+                    rng: ChaCha8Rng::seed_from_u64(seed ^ (0x9876 + i)),
+                },
+                progress: progress.clone(),
             }) as Box<dyn Agent>
         })
         .collect();
@@ -240,36 +246,39 @@ pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
     t
 }
 
-pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, opts: &Opts) -> Tally {
+/// Plays games `seed`..`seed + n`, each on a thread of its own given at most `limit`
+/// (a game still running then is a HANG: reported, counted as an error, and left behind).
+pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, limit: Duration, opts: &Opts) -> Tally {
     eprintln!("combat-heavy pool: {} cards", pool().len());
-    let next = Arc::new(Mutex::new(0u64));
-    let total = Arc::new(Mutex::new(Tally::default()));
-    std::thread::scope(|sc| {
-        for _ in 0..jobs.max(1) {
-            let next = next.clone();
-            let total = total.clone();
-            sc.spawn(move || loop {
-                let i = {
-                    let mut x = next.lock().unwrap();
-                    if *x >= n {
-                        return;
-                    }
-                    *x += 1;
-                    *x - 1
-                };
-                let t = game(seed + i, turns, opts);
-                if !opts.quiet {
-                    eprintln!(
-                        "game {}: {} compared, {} disagree",
-                        seed + i,
-                        t.total_compared(),
-                        t.disagreed
-                    );
-                }
-                total.lock().unwrap().merge(t);
+    let total = Mutex::new(Tally::default());
+    let shared = Arc::new(opts.clone());
+    let rep = Reporting {
+        tool: "combat-diff",
+        dump: opts.dump.as_deref(),
+        limit,
+    };
+    game_guard::run_games(
+        n,
+        seed,
+        jobs,
+        limit,
+        None,
+        Arc::new(move |s, progress| game(s, turns, &shared, &progress)),
+        &|s, r| {
+            let t = r.unwrap_or_else(|f| {
+                let mut t = Tally::default();
+                t.error(&rep.report(s, &f));
+                t
             });
-        }
-    });
-    let mut t = total.lock().unwrap();
-    std::mem::take(&mut *t)
+            if !opts.quiet {
+                eprintln!(
+                    "game {s}: {} compared, {} disagree",
+                    t.total_compared(),
+                    t.disagreed
+                );
+            }
+            total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
+        },
+    );
+    total.into_inner().unwrap_or_else(|e| e.into_inner())
 }

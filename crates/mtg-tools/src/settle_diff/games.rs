@@ -14,6 +14,7 @@
 //! planar deck each). `--variant NAME` keeps one.
 
 use super::{Opts, Tally};
+use crate::game_guard::{self, Progress, Reporting, Watched};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::card::{CardDb, CardDef};
 use mtg_engine::decision::Agent;
@@ -24,6 +25,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde_json::Value as J;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 /// Markers of settle-relevant constructs in a card's compiled abilities (their JSON).
 const MARKERS: [&str; 22] = [
@@ -206,8 +208,15 @@ pub const VARIANTS: [&str; 7] = [
     "planechase",
 ];
 
-/// Plays one game and compares every settle loop of it.
-pub fn game(seed: u64, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
+/// Plays one game and compares every settle loop of it (its agents report each decision to
+/// `progress`, the wall-clock guard's, `crate::game_guard`).
+pub fn game(
+    seed: u64,
+    turns: u32,
+    only: Option<&str>,
+    opts: &Opts,
+    progress: &Arc<Progress>,
+) -> Tally {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let variant = only.unwrap_or(VARIANTS[(seed % VARIANTS.len() as u64) as usize]);
     let db = CardDb::global();
@@ -249,7 +258,12 @@ pub fn game(seed: u64, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
         commanders.push(cmd);
     }
     let agents: Vec<Box<dyn Agent>> = (0..players)
-        .map(|i| Box::new(RandomAgent::new(seed ^ (0x5e77 + i as u64))) as Box<dyn Agent>)
+        .map(|i| {
+            Box::new(Watched {
+                inner: RandomAgent::new(seed ^ (0x5e77 + i as u64)),
+                progress: progress.clone(),
+            }) as Box<dyn Agent>
+        })
         .collect();
     let tally = Arc::new(Mutex::new(Tally::default()));
     let records: Arc<Mutex<Vec<J>>> = Arc::default();
@@ -297,7 +311,17 @@ pub fn game(seed: u64, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
     t
 }
 
-pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, only: Option<&str>, opts: &Opts) -> Tally {
+/// Plays games `seed`..`seed + n`, each on a thread of its own given at most `limit`
+/// (a game still running then is a HANG: reported, counted as an error, and left behind).
+pub fn run(
+    n: u64,
+    seed: u64,
+    jobs: usize,
+    turns: u32,
+    only: Option<&str>,
+    limit: Duration,
+    opts: &Opts,
+) -> Tally {
     let p = pool();
     eprintln!(
         "settle-heavy pool: {} cards, {} planes, {} schemes",
@@ -305,37 +329,32 @@ pub fn run(n: u64, seed: u64, jobs: usize, turns: u32, only: Option<&str>, opts:
         p.planes.len(),
         p.schemes.len()
     );
-    let next = Arc::new(Mutex::new(0u64));
-    let total = Arc::new(Mutex::new(Tally::default()));
-    std::thread::scope(|sc| {
-        for _ in 0..jobs.max(1) {
-            let next = next.clone();
-            let total = total.clone();
-            std::thread::Builder::new()
-                .stack_size(256 << 20)
-                .spawn_scoped(sc, move || loop {
-                    let i = {
-                        let mut x = next.lock().unwrap();
-                        if *x >= n {
-                            return;
-                        }
-                        *x += 1;
-                        *x - 1
-                    };
-                    let t = game(seed + i, turns, only, opts);
-                    if !opts.quiet {
-                        eprintln!(
-                            "game {}: {} loops, {} disagree",
-                            seed + i,
-                            t.records,
-                            t.disagreed
-                        );
-                    }
-                    total.lock().unwrap().merge(t);
-                })
-                .expect("thread");
-        }
-    });
-    let mut t = total.lock().unwrap();
-    std::mem::take(&mut *t)
+    let total = Mutex::new(Tally::default());
+    let shared = Arc::new(opts.copy());
+    let only = only.map(String::from);
+    let rep = Reporting {
+        tool: "settle-diff",
+        dump: opts.dump.as_deref(),
+        limit,
+    };
+    game_guard::run_games(
+        n,
+        seed,
+        jobs,
+        limit,
+        Some(256 << 20),
+        Arc::new(move |s, progress| game(s, turns, only.as_deref(), &shared, &progress)),
+        &|s, r| {
+            let t = r.unwrap_or_else(|f| {
+                let mut t = Tally::default();
+                t.error(&rep.report(s, &f));
+                t
+            });
+            if !opts.quiet {
+                eprintln!("game {s}: {} loops, {} disagree", t.records, t.disagreed);
+            }
+            total.lock().unwrap_or_else(|e| e.into_inner()).merge(t);
+        },
+    );
+    total.into_inner().unwrap_or_else(|e| e.into_inner())
 }

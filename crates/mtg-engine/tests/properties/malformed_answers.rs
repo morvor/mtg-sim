@@ -552,3 +552,53 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
     });
     assert_eq!(r, Ok(true));
 }
+
+/// The casting queries a caller outside `Game::ask` can name anything in (`cast_options`,
+/// `can_begin_cast`, `permitted_cards`): what doesn't exist gets nothing, as the action
+/// calls refuse it (`check_actor_and_object`), rather than a panic; what exists is
+/// answered as before.
+#[test]
+fn casting_queries_refuse_what_doesnt_exist() {
+    use mtg_engine::testing::*;
+    use mtg_engine::turn::Step;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    mtg_engine::cr!("400.7");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 2);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    let shock = t.hand(P0, "Shock");
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    assert!(!t.g.is_live(bolt));
+    t.g.turn.priority = Some(P0);
+    t.g.recompute();
+    // A live card in its owner's hand: a way to cast it, which can begin.
+    let ways = t.g.cast_options(P0, shock);
+    assert!(!ways.is_empty());
+    assert!(ways.iter().any(|w| t.g.can_begin_cast(P0, shock, w)));
+    let way = ways[0].clone();
+    let n = t.g.objects.len() as u32;
+    let g = &t.g;
+    let ask = |f: &dyn Fn() -> bool| catch_unwind(AssertUnwindSafe(f)).map_err(|_| ());
+    for o in [bolt, ObjectId(n), ObjectId(n + 1), ObjectId(u32::MAX)] {
+        for p in [P0, P1, PlayerId(2), PlayerId(255)] {
+            assert_eq!(
+                ask(&|| g.cast_options(p, o).is_empty()),
+                Ok(true),
+                "{o:?} {p:?}"
+            );
+            assert_eq!(
+                ask(&|| !g.can_begin_cast(p, o, &way)),
+                Ok(true),
+                "{o:?} {p:?}"
+            );
+        }
+    }
+    for p in [PlayerId(2), PlayerId(255)] {
+        assert_eq!(ask(&|| g.cast_options(p, shock).is_empty()), Ok(true));
+        assert_eq!(ask(&|| !g.can_begin_cast(p, shock, &way)), Ok(true));
+        assert_eq!(ask(&|| g.permitted_cards(p).is_empty()), Ok(true));
+    }
+    assert_eq!(ask(&|| g.permitted_cards(P0).is_empty()), Ok(true));
+}

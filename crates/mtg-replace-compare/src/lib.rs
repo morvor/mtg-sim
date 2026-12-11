@@ -35,9 +35,35 @@ pub struct Summary {
     pub readings: BTreeMap<String, usize>,
     pub trivial: usize,
     pub skipped: BTreeMap<String, usize>,
+    /// Groups whose comparison panicked (counted, not compared: the run fails on any), by
+    /// label and message.
+    pub panicked: BTreeMap<String, usize>,
 }
 
 impl Summary {
+    /// Runs `compare` (the comparison of the group `label`), catching a panic: counted in
+    /// `panicked` and `None`, so one group doesn't end the run (work item
+    /// harness-robustness-1).
+    pub fn compare_guarded(
+        &mut self,
+        label: &str,
+        compare: impl FnOnce() -> Comparison,
+    ) -> Option<Comparison> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(compare)) {
+            Ok(c) => Some(c),
+            Err(p) => {
+                let m = p
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| p.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "panic".into());
+                let m: String = m.chars().take(80).collect();
+                *self.panicked.entry(format!("{label}: {m}")).or_insert(0) += 1;
+                None
+            }
+        }
+    }
+
     pub fn add(&mut self, c: &Comparison) {
         match &c.status {
             Status::Agree => self.agree += 1,
@@ -69,6 +95,15 @@ impl Summary {
         );
         for (r, n) in &self.readings {
             println!("  reading {n:6}  {r}");
+        }
+        if !self.panicked.is_empty() {
+            println!(
+                "  comparisons that panicked: {} (the run fails)",
+                self.panicked.values().sum::<usize>()
+            );
+            for (r, n) in &self.panicked {
+                println!("  panicked {n:6}  {r}");
+            }
         }
         // By kind of reason: the effects and restrictions outside the corpus summed up.
         let mut kinds: BTreeMap<&str, (usize, usize)> = BTreeMap::new();

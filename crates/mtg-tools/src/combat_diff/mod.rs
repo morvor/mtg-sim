@@ -29,6 +29,11 @@
 //! Options: `--show N` disagreements printed in full (default 20), `--dump DIR` writes every
 //! disagreeing record there, `--show-known` prints every disagreement a registered reading
 //! or a named harness limitation explains (`known.rs`), `--quiet`.
+//! `--game-timeout SECS` (`--games`, default 300): a game still running after that long is
+//! reported as a HANG with its seed (and `hang_seed_N.json` in the `--dump` directory) and
+//! left behind while the run goes on; the run then exits 1 (`crate::game_guard`). With
+//! `--snapshots`, a record whose comparison panics is counted as an error (and dumped as
+//! `panic_*.json`), and the run goes on to the other records.
 
 pub mod games;
 pub mod known;
@@ -905,6 +910,7 @@ fn dump(dir: &str, label: &str, rec: &J) {
     );
 }
 
+#[derive(Clone)]
 pub struct Opts {
     pub show: usize,
     pub dump: Option<String>,
@@ -921,6 +927,16 @@ fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 /// Compares the records `MTG_COMBAT_SNAPSHOT=DIR cargo test` wrote.
 pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
+    snapshots_with(dir, opts, &|t, label, v, opts| t.record(label, v, opts))
+}
+
+/// [`snapshots`], comparing each record with `record`. A record whose comparison panics is
+/// an error of the run (dumped as `panic_<label>.json`), and the run goes on.
+pub(crate) fn snapshots_with(
+    dir: &str,
+    opts: &Opts,
+    record: &dyn Fn(&mut Tally, &str, &J, &Opts),
+) -> Tally {
     let mut t = Tally::default();
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
@@ -941,7 +957,12 @@ pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
                 continue;
             }
             let label = format!("{test} #{}", v["index"]);
-            t.record(&label, &v, opts);
+            if let Err(m) = crate::record_guard::catch(|| record(&mut t, &label, &v, opts)) {
+                t.error(&format!("comparison panicked ({label}): {m}"));
+                if let Some(dir) = &opts.dump {
+                    dump(dir, &format!("panic_{label}"), &v);
+                }
+            }
         }
     }
     t
@@ -982,7 +1003,8 @@ pub fn run(args: &[String]) {
             .and_then(|s| s.parse().ok())
             .unwrap_or(14);
         let start = std::time::Instant::now();
-        let t = games::run(n, seed, jobs, turns, &opts);
+        let limit = crate::game_guard::limit_from_args(args);
+        let t = games::run(n, seed, jobs, turns, limit, &opts);
         report(t, "(c) random games");
         println!("time: {:.1} s", start.elapsed().as_secs_f64());
     }
@@ -1010,7 +1032,7 @@ pub fn run(args: &[String]) {
         std::process::exit(1);
     }
     if !any {
-        eprintln!("usage: mtg-tools combat-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--quiet]");
+        eprintln!("usage: mtg-tools combat-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T] [--game-timeout SECS]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--quiet]");
         std::process::exit(2);
     }
 }

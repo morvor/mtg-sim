@@ -1677,7 +1677,6 @@ pub fn snapshot_test_game(_g: &mut Game) {
 }
 
 fn write_line(dir: &std::path::Path, line: &J) {
-    use std::io::Write;
     use std::sync::{Mutex, OnceLock};
     static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
     let f = FILE.get_or_init(|| {
@@ -1692,7 +1691,7 @@ fn write_line(dir: &std::path::Path, line: &J) {
     });
     if let Some(f) = f {
         if let Ok(mut f) = f.lock() {
-            let _ = writeln!(f, "{line}");
+            let _ = crate::record_file::write_record(&mut *f, line);
         }
     }
 }
