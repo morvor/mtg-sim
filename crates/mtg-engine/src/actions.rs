@@ -235,6 +235,7 @@ impl Game {
                 _ => None,
             })
             .collect();
+        crate::replace_log::batch_performed(&log);
         for (i, e) in finals {
             match e {
                 ReplEvent::Move(m) => {
@@ -2160,6 +2161,7 @@ impl Game {
         }
         self.zones.damage_batch_uses = prev_batch_uses;
         let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
@@ -2442,15 +2444,20 @@ impl Game {
             self.recompute();
         }
         let before = self.objects.len();
-        for e in self.replace(ReplEvent::CreateTokens {
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::CreateTokens {
             controller,
             spec: Box::new(spec),
             count,
             source,
-        }) {
+        });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         (before..self.objects.len())
             .map(|i| ObjectId(i as u32))

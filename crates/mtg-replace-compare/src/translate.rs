@@ -12,8 +12,8 @@ use crate::corpus::{self, CardEffect, Kind, Where};
 use mtg_engine::replace_log::*;
 use mtg_replace_ref as r;
 use mtg_replace_ref::{
-    Action, AmountExpr, Cause, Chars, Effect, Event, Input, ObjFilter, Origin, Pattern,
-    PlayerExpr, PlayerRel, PreventAmount, RecipientFilter, Target, Template, Zone,
+    Action, AmountExpr, Cause, Chars, Effect, Event, Input, ObjFilter, Origin, Pattern, PlayerExpr,
+    PlayerRel, PreventAmount, RecipientFilter, Target, Template, Zone,
 };
 use std::collections::BTreeMap;
 
@@ -343,6 +343,19 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
     })
 }
 
+/// "This land enters tapped." / "~ enters tapped." (nothing more).
+pub fn is_enters_tapped(text: &str) -> bool {
+    let t = text.to_lowercase();
+    let t = t
+        .rsplit(": ")
+        .next()
+        .unwrap_or(&t)
+        .trim()
+        .trim_end_matches('.');
+    t == "~ enters tapped"
+        || (t.starts_with("this ") && t.ends_with(" enters tapped") && t.split(' ').count() == 4)
+}
+
 /// The reference effect for a resolved effect of ours (a shield, "this turn"), by the
 /// card that created it.
 fn instance_effect(i: &InstanceSnap, id: r::EffectId) -> Option<Effect> {
@@ -383,12 +396,21 @@ fn instance_effect(i: &InstanceSnap, id: r::EffectId) -> Option<Effect> {
             .once()
         }
         "Mending Hands" => {
-            let to = match i.objects.as_ref().and_then(|v| v.first()) {
-                Some(o) => RecipientFilter::object(ObjFilter::is(*o)),
-                None => match locked_player(&i.def) {
-                    Some(p) => RecipientFilter::player(PlayerRel::Is(p)),
-                    None => return None,
-                },
+            // "Prevent the next 4 damage that would be dealt to any target this turn": the
+            // target is locked in the effect's damage filter.
+            let ev = i.def.get("event").and_then(|e| e.get("Damage"))?;
+            let is = |k: &str| {
+                ev.get(k)
+                    .and_then(|f| f.get("Is"))
+                    .and_then(|n| n.as_u64())
+                    .map(|n| n as u32)
+            };
+            let to = match (is("to_players"), i.objects.as_ref().and_then(|v| v.first())) {
+                (Some(p), _) => RecipientFilter::player(PlayerRel::Is(p)),
+                (None, Some(o)) => RecipientFilter::object(ObjFilter::is(*o)),
+                (None, None) => {
+                    RecipientFilter::object(ObjFilter::is(locked_object(ev.get("to_objects")?)?))
+                }
             };
             Effect::resolved(
                 id,
@@ -487,21 +509,6 @@ fn locked_object(v: &serde_json::Value) -> Option<u32> {
     }
 }
 
-fn locked_player(v: &serde_json::Value) -> Option<u32> {
-    match v {
-        serde_json::Value::Object(m) => {
-            for k in ["IsPlayer", "Player"] {
-                if let Some(n) = m.get(k).and_then(|x| x.as_u64()) {
-                    return Some(n as u32);
-                }
-            }
-            m.values().find_map(locked_player)
-        }
-        serde_json::Value::Array(a) => a.iter().find_map(locked_player),
-        _ => None,
-    }
-}
-
 /// Builds the reference's input for a group (without the policy, see `compare`).
 pub fn translate(g: &Group) -> Result<Translated, Skip> {
     let first = g.primary[0];
@@ -557,7 +564,16 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
                     });
                     effects.push(e);
                 }
-                Kind::Restriction(rs) => restrictions.push(rs),
+                Kind::Restriction(rs) => {
+                    // Our engine may model a "can't" as a replacement effect that prevents
+                    // the event: its candidates map to the restriction (effect 0).
+                    keymap.push(KeyMap {
+                        key: key.clone(),
+                        hint: ce.hint.to_string(),
+                        effect: 0,
+                    });
+                    restrictions.push(rs)
+                }
             }
         }
     };
@@ -617,6 +633,42 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
                     &mut restrictions,
                 );
             }
+        }
+    }
+    // An entering object's own "enters tapped" that isn't in the corpus (a tapped land):
+    // translated from our candidate's text.
+    for rec in &g.primary {
+        let EvSnap::Move { obj, by, .. } = &rec.event else {
+            continue;
+        };
+        let Some(e) = &rec.entering else { continue };
+        if corpus::is_corpus(&e.name) {
+            continue;
+        }
+        let key = format!("static:{obj}:");
+        let own_tapped = g
+            .steps()
+            .flat_map(|s| s.cands.iter())
+            .any(|c| c.key.starts_with(&key) && is_enters_tapped(&c.text));
+        if own_tapped {
+            next += 1;
+            let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
+            let eff = Effect::self_ability(
+                next,
+                *obj,
+                ctl,
+                Pattern::enters(ObjFilter::this()),
+                Action::EnterTapped { tapped: true },
+            )
+            .at(e.timestamp)
+            .named(&e.name);
+            keymap.push(KeyMap {
+                key,
+                hint: "enters tapped".into(),
+                effect: next,
+            });
+            effects.push(eff);
+            cards.push(format!("{} (enters tapped)", e.name));
         }
     }
     // Resolved effects.

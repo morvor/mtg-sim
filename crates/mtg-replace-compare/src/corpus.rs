@@ -122,11 +122,7 @@ pub fn effects(
             "graveyard",
             st(
                 id(),
-                Pattern::to_graveyard(
-                    ObjFilter::any()
-                        .token(false)
-                        .owned_by(PlayerRel::Opponent),
-                ),
+                Pattern::to_graveyard(ObjFilter::any().token(false).owned_by(PlayerRel::Opponent)),
                 exile_instead.clone(),
             ),
         )],

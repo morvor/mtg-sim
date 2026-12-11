@@ -36,7 +36,11 @@ fn main() {
             }
         }
         Some("scenarios") => {
-            let filter = args.get(1).filter(|a| !a.starts_with('-')).cloned().unwrap_or_default();
+            let filter = args
+                .get(1)
+                .filter(|a| !a.starts_with('-'))
+                .cloned()
+                .unwrap_or_default();
             let mut sum = Summary::default();
             for s in scenarios::all() {
                 if !s.name.contains(&filter) {

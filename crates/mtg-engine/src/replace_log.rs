@@ -57,6 +57,12 @@ pub struct Record {
     pub results: Vec<EvSnap>,
     /// Events offered to the pipeline while this one was being replaced.
     pub nested: Vec<NestedSnap>,
+    /// A followup that happened before the batch's own events were performed (a payment
+    /// or sacrifice of an "as enters" cost, CR 614.12b, 702.82a).
+    pub pre: bool,
+    /// Players who won or lost the game while the event was being replaced.
+    pub won: Vec<u8>,
+    pub lost: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -181,6 +187,8 @@ pub struct DecisionSnap {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NestedSnap {
+    /// The simultaneous batch it belongs to (`None`: alone).
+    pub batch: Option<u64>,
     pub depth: u32,
     pub event: EvSnap,
     pub results: Vec<EvSnap>,
@@ -286,6 +294,12 @@ struct State {
     next_batch: u64,
     batch: Option<u64>,
     followup: Option<u64>,
+    /// The batch whose followups are being logged has performed its own events.
+    performed: bool,
+    /// The batch inside the open record that nested pipeline calls belong to.
+    nested_batch: Option<u64>,
+    /// Batches one of whose events was logged (until what follows from them is done).
+    logged_batches: Vec<u64>,
     /// Decisions made in a batch before its first event was offered (a shield split).
     pending: Vec<DecisionSnap>,
     label: Option<String>,
@@ -372,40 +386,69 @@ pub enum Token {
     Nested(usize),
 }
 
-/// A simultaneous batch begins (`Game::move_objects`, `Game::deal_damage_batch`).
-pub fn batch_begin() -> Option<(Option<u64>, Option<u64>)> {
+/// What [`batch_begin`] opened.
+pub enum BatchMark {
+    /// A batch of its own: the enclosing batch and followup.
+    Top(Option<u64>, Option<u64>),
+    /// A batch inside a record (a replacement's own instruction): the enclosing one.
+    Nested(Option<u64>),
+}
+
+/// A simultaneous batch begins (`Game::move_objects`, `Game::deal_damage_batch`,
+/// `Game::create_tokens`).
+pub fn batch_begin() -> Option<BatchMark> {
     if !enabled() {
         return None;
     }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        if s.open.is_some() {
-            return None;
-        }
         s.next_batch += 1;
         let id = s.next_batch;
-        let prev = (s.batch.replace(id), s.followup);
-        s.pending.clear();
+        if s.open.is_some() {
+            return Some(BatchMark::Nested(s.nested_batch.replace(id)));
+        }
+        let prev = BatchMark::Top(s.batch.replace(id), s.followup);
+        if s.followup.is_none() {
+            s.pending.clear();
+        }
         Some(prev)
     })
 }
 
 /// The batch's events have been offered; what follows (until [`followup_end`]) follows
 /// from it.
-pub fn batch_end(prev: &Option<(Option<u64>, Option<u64>)>) -> Option<Option<u64>> {
+pub fn batch_end(prev: &Option<BatchMark>) -> Option<Option<u64>> {
     let prev = prev.as_ref()?;
     STATE.with(|s| {
         let mut s = s.borrow_mut();
+        let prev_batch = match prev {
+            BatchMark::Nested(outer) => {
+                s.nested_batch = *outer;
+                return None;
+            }
+            BatchMark::Top(b, _) => *b,
+        };
         let id = s.batch;
-        s.batch = prev.0;
-        s.pending.clear();
+        s.batch = prev_batch;
+        if s.followup.is_none() {
+            s.pending.clear();
+        }
         // An enclosing followup stays the one (the batch is then part of it).
         let outer = s.followup;
         if outer.is_none() {
             s.followup = id;
+            s.performed = false;
         }
         Some(outer)
     })
+}
+
+/// The batch [`batch_end`] closed (`log`) has performed its own events: what follows from
+/// it now happens after them.
+pub fn batch_performed(log: &Option<Option<u64>>) {
+    if let Some(None) = log {
+        STATE.with(|s| s.borrow_mut().performed = true);
+    }
 }
 
 /// The events following from a batch have happened: the game afterwards is logged as a
@@ -419,7 +462,9 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
         let cur = s.followup;
         s.followup = outer;
         if outer.is_none() {
-            cur.map(|c| (c, s.label.clone()))
+            let logged = cur.is_some_and(|c| s.logged_batches.contains(&c));
+            s.logged_batches.clear();
+            cur.filter(|_| logged).map(|c| (c, s.label.clone()))
         } else {
             None
         }
@@ -451,8 +496,10 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         if s.open.is_some() {
             s.depth += 1;
             let depth = s.depth;
+            let batch = s.nested_batch;
             let open = s.open.as_mut().unwrap();
             open.nested.push(NestedSnap {
+                batch,
                 depth,
                 event: ev_snap(g, ev),
                 results: vec![],
@@ -465,7 +512,17 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
     if let Some(i) = nested {
         return Token::Nested(i);
     }
-    if g.statics.replacements.is_empty()
+    // Within a batch (or what follows from it) one of whose events was logged, every event
+    // is: an effect used up meanwhile mustn't hide the rest of it.
+    let in_batch = STATE.with(|s| {
+        let s = s.borrow();
+        [s.batch, s.followup]
+            .into_iter()
+            .flatten()
+            .any(|b| s.logged_batches.contains(&b))
+    });
+    if !in_batch
+        && g.statics.replacements.is_empty()
         && g.replacements.is_empty()
         && g.statics.restrictions.is_empty()
         && g.rule_effects.is_empty()
@@ -551,6 +608,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         s.next_seq += 1;
         rec.batch = s.batch;
         rec.followup = s.followup;
+        rec.pre = s.followup.is_some() && !s.performed;
         rec.label = s.label.clone().unwrap_or_else(|| {
             std::thread::current()
                 .name()
@@ -559,6 +617,12 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         });
         rec.decisions = std::mem::take(&mut s.pending);
         s.depth = 0;
+        s.nested_batch = None;
+        for b in [rec.batch, rec.followup].into_iter().flatten() {
+            if !s.logged_batches.contains(&b) {
+                s.logged_batches.push(b);
+            }
+        }
         s.open = Some(rec);
     });
     Token::Record
@@ -579,6 +643,14 @@ pub fn end(g: &Game, tok: Token, out: &[ReplEvent]) {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
                 rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                for (p, before) in g.players.iter().zip(&rec.state.players) {
+                    if p.has_won && !before.won {
+                        rec.won.push(p.id.0);
+                    }
+                    if p.has_lost && !before.lost {
+                        rec.lost.push(p.id.0);
+                    }
+                }
                 emit(rec);
             }
         }
@@ -633,7 +705,7 @@ pub fn decision(player: PlayerId, d: &Decision, a: &Answer) {
     }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        if s.open.is_none() && s.batch.is_none() {
+        if s.open.is_none() && s.batch.is_none() && s.followup.is_none() {
             return;
         }
         let snap = DecisionSnap {
@@ -728,6 +800,9 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
     };
     for p in &g.players {
         for c in p.library.iter().rev().take(3) {
+            add(*c);
+        }
+        for c in &p.hand {
             add(*c);
         }
     }

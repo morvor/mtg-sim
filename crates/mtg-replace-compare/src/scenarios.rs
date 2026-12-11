@@ -3,6 +3,7 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
+use mtg_engine::decision::Answer;
 use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -15,24 +16,57 @@ pub struct Scenario {
     pub run: fn(&mut TestGame),
 }
 
-/// Runs a scenario, returning the records it produced.
+/// Runs a scenario, returning the records it produced. A scenario that panics (a card
+/// our engine can't do what the scenario asks of) produces the records made so far.
 pub fn run(s: &Scenario) -> Vec<Record> {
     let (_, recs) = capture(s.name, || {
-        let mut t = TestGame::new(2);
-        (s.run)(&mut t);
+        let f = s.run;
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut t = TestGame::new(2);
+            f(&mut t);
+        }));
+        if r.is_err() {
+            eprintln!("scenario {} panicked", s.name);
+        }
     });
     recs
 }
 
-fn bolt(t: &mut TestGame, p: PlayerId, target: impl Into<Entity>) {
-    t.lands(p, "Mountain", 1);
-    let b = t.hand(p, "Lightning Bolt");
-    t.cast(p, b).target(target).go();
+/// Casts `name` (put into `p`'s hand) with `n` of `land` to pay for it, targeting
+/// `targets`, and resolves it.
+fn cast(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targets: &[Entity]) {
+    t.lands(p, land, n);
+    let c = t.hand(p, name);
+    t.g.turn.priority = Some(p);
+    let mut b = t.cast(p, c);
+    for e in targets {
+        b = b.target(*e);
+    }
+    b.go();
     t.resolve();
+}
+
+fn bolt(t: &mut TestGame, p: PlayerId, target: impl Into<Entity>) {
+    cast(t, p, "Lightning Bolt", "Mountain", 1, &[target.into()]);
+}
+
+fn o(id: ObjectId) -> Entity {
+    Entity::Object(id)
+}
+
+fn pl(p: PlayerId) -> Entity {
+    Entity::Player(p)
+}
+
+/// Answers the next choice among replacement effects (CR 616.1) with option `index`.
+fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
+    t.answer(p, DecisionKind::Replacement, Answer::Index(index));
 }
 
 pub fn all() -> Vec<Scenario> {
     vec![
+        // ---- zones: Rest in Peace, Leyline of the Void, Anafenza, Kalitas, Containment
+        // Priest, Progenitus ----
         Scenario {
             name: "rest_in_peace_bolted_bear",
             mirrors: "cards_zones::rest_in_peace_cards_and_tokens_never_reach_a_graveyard",
@@ -43,11 +77,355 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "rest_in_peace_token_dies",
+            mirrors: "cards_zones::rest_in_peace_cards_and_tokens_never_reach_a_graveyard",
+            run: |t| {
+                t.battlefield(P1, "Rest in Peace");
+                cast(t, P0, "Raise the Alarm", "Plains", 2, &[]);
+                let tok = t.named_on_battlefield("Soldier Token");
+                if let Some(x) = tok.first() {
+                    bolt(t, P1, *x);
+                }
+            },
+        },
+        Scenario {
+            name: "rest_in_peace_discard",
+            mirrors: "cards_zones::rest_in_peace_discard_is_still_a_discard",
+            run: |t| {
+                t.battlefield(P0, "Rest in Peace");
+                t.hand(P1, "Grizzly Bears");
+                t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "rest_in_peace_destroyed_itself",
+            mirrors: "cards_zones::rest_in_peace_destroyed_by_a_spell",
+            run: |t| {
+                let rip = t.battlefield(P1, "Rest in Peace");
+                cast(t, P0, "Disenchant", "Plains", 2, &[o(rip)]);
+            },
+        },
+        Scenario {
+            name: "rest_in_peace_mill",
+            mirrors: "cards_zones::rest_in_peace_cards_and_tokens_never_reach_a_graveyard",
+            run: |t| {
+                t.battlefield(P0, "Rest in Peace");
+                cast(t, P0, "Thought Scour", "Island", 1, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "leyline_of_the_void_discard_both",
+            mirrors: "cards_zones::leyline_of_the_void_rulings",
+            run: |t| {
+                t.battlefield(P0, "Leyline of the Void");
+                t.hand(P1, "Grizzly Bears");
+                t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                bolt(t, P1, bear);
+            },
+        },
+        Scenario {
+            name: "leyline_of_the_void_opponent_token",
+            mirrors: "cards_zones::leyline_of_the_void_rulings",
+            run: |t| {
+                t.battlefield(P0, "Leyline of the Void");
+                t.set_step(P1, Step::PrecombatMain);
+                cast(t, P1, "Raise the Alarm", "Plains", 2, &[]);
+                let tok = t.named_on_battlefield("Soldier Token");
+                if let Some(x) = tok.first() {
+                    bolt(t, P1, *x);
+                }
+            },
+        },
+        Scenario {
+            name: "anafenza_creature_dies_and_discard",
+            mirrors: "cards_zones::anafenza_discard_and_tokens",
+            run: |t| {
+                t.battlefield(P0, "Anafenza, the Foremost");
+                let bear = t.battlefield(P1, "Grizzly Bears");
+                bolt(t, P0, bear);
+                t.hand(P1, "Hill Giant");
+                t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "anafenza_stolen_creature",
+            mirrors: "cards_zones::anafenza_checks_the_card_in_the_zone_it_leaves",
+            run: |t| {
+                // A creature P1 owns that P0 controls dies.
+                t.battlefield(P0, "Anafenza, the Foremost");
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                t.g.objects[bear.0 as usize].owner = P1;
+                bolt(t, P1, bear);
+            },
+        },
+        Scenario {
+            name: "kalitas_bolted_bear",
+            mirrors: "cards_zones::kalitas_rulings",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                let bear = t.battlefield(P1, "Grizzly Bears");
+                bolt(t, P0, bear);
+            },
+        },
+        Scenario {
+            name: "kalitas_dying_at_the_same_time",
+            mirrors: "cards_zones::kalitas_dying_at_the_same_time",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                t.battlefield(P0, "Memnite");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "kalitas_sacrificed_at_the_same_time",
+            mirrors: "cards_zones::kalitas_sacrificed_at_the_same_time",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Diabolic Edict", "Swamp", 2, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "containment_priest_reanimated_and_cast",
+            mirrors: "cards_zones::containment_priest_itself_and_cast_creatures",
+            run: |t| {
+                t.battlefield(P0, "Containment Priest");
+                let g = t.graveyard(P1, "Hill Giant");
+                cast(t, P0, "Reanimate", "Swamp", 1, &[o(g)]);
+                cast(t, P0, "Grizzly Bears", "Forest", 2, &[]);
+                cast(t, P0, "Raise the Alarm", "Plains", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "progenitus_discarded",
+            mirrors: "corpus: Progenitus",
+            run: |t| {
+                t.hand(P1, "Progenitus");
+                t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "progenitus_and_rest_in_peace",
+            mirrors: "corpus: Progenitus with Rest in Peace (616.1e)",
+            run: |t| {
+                t.battlefield(P0, "Rest in Peace");
+                t.hand(P1, "Progenitus");
+                t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        // ---- counters and tokens ----
+        Scenario {
+            name: "doubling_season_tokens_and_counters",
+            mirrors: "cards_counters::doubling_season_two_of_them_quadruple",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "Raise the Alarm", "Plains", 2, &[]);
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        Scenario {
+            name: "two_doubling_seasons",
+            mirrors: "cards_counters::doubling_season_two_of_them_quadruple",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Doubling Season");
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        Scenario {
+            name: "doubling_season_opponents_creature",
+            mirrors: "cards_counters (controller filter)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let bear = t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        Scenario {
+            name: "hardened_scales_then_doubling_season",
+            mirrors: "cards_counters::hardened_scales_and_doubling_season_in_either_order",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Hardened Scales");
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                pick(t, P0, 1);
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        Scenario {
+            name: "doubling_season_then_hardened_scales",
+            mirrors: "cards_counters::hardened_scales_and_doubling_season_in_either_order",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Hardened Scales");
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                pick(t, P0, 0);
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
+            },
+        },
+        Scenario {
+            name: "doubling_season_and_noncombat_wither",
+            mirrors: "cards_counters::doubling_season_and_counters_from_wither_damage (reading 5)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let giant = t.battlefield(P0, "Hill Giant");
+                cast(t, P0, "Puncture Blast", "Mountain", 3, &[o(giant)]);
+            },
+        },
+        Scenario {
+            name: "doubling_season_and_combat_wither",
+            mirrors: "cards_counters::doubling_season_and_counters_from_wither_damage (reading 5)",
+            run: |t| {
+                t.battlefield(P1, "Doubling Season");
+                let ripper = t.battlefield(P0, "Sickle Ripper");
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(ripper, pl(P1))], &[(giant, ripper)]);
+            },
+        },
+        Scenario {
+            name: "vizier_of_remedies_wither",
+            mirrors: "cards_counters::vizier_of_remedies_wither_damage",
+            run: |t| {
+                t.battlefield(P0, "Vizier of Remedies");
+                let giant = t.battlefield(P0, "Hill Giant");
+                cast(t, P1, "Puncture Blast", "Mountain", 3, &[o(giant)]);
+            },
+        },
+        Scenario {
+            name: "solemnity_counters_and_wither",
+            mirrors: "cards_counters::solemnity_infect_and_wither_damage",
+            run: |t| {
+                t.battlefield(P0, "Solemnity");
+                let giant = t.battlefield(P0, "Hill Giant");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(giant)]);
+                cast(t, P1, "Puncture Blast", "Mountain", 3, &[o(giant)]);
+            },
+        },
+        Scenario {
+            name: "melira_infect",
+            mirrors: "cards_counters::melira_rulings",
+            run: |t| {
+                t.battlefield(P1, "Melira, Sylvok Outcast");
+                let elf = t.battlefield(P0, "Glistener Elf");
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(elf, pl(P1))], &[]);
+            },
+        },
+        // ---- damage ----
+        Scenario {
             name: "furnace_bolt_face",
-            mirrors: "cr614::furnace",
+            mirrors: "common::furnace",
             run: |t| {
                 t.battlefield(P1, "Furnace of Rath");
                 bolt(t, P0, P1);
+            },
+        },
+        Scenario {
+            name: "two_furnaces",
+            mirrors: "cards_damage::furnace_of_rath_two_of_them_and_the_source",
+            run: |t| {
+                t.battlefield(P1, "Furnace of Rath");
+                t.battlefield(P0, "Furnace of Rath");
+                bolt(t, P0, P1);
+            },
+        },
+        Scenario {
+            name: "furnace_and_mending_hands",
+            mirrors: "cards_damage::furnace_of_rath_and_mending_hands_in_either_order",
+            run: |t| {
+                t.battlefield(P1, "Furnace of Rath");
+                cast(t, P1, "Mending Hands", "Plains", 1, &[pl(P1)]);
+                bolt(t, P0, P1);
+            },
+        },
+        Scenario {
+            name: "torbran_bolt_and_combat",
+            mirrors: "cards_damage::torbran_divides_then_adds",
+            run: |t| {
+                t.battlefield(P0, "Torbran, Thane of Red Fell");
+                let bear = t.battlefield(P1, "Hill Giant");
+                bolt(t, P0, P1);
+                bolt(t, P0, bear);
+            },
+        },
+        Scenario {
+            name: "gisela_both_ways",
+            mirrors: "cards_damage::gisela_doubles_from_any_source_and_divides_first",
+            run: |t| {
+                t.battlefield(P0, "Gisela, Blade of Goldnight");
+                bolt(t, P0, P1);
+                bolt(t, P1, P0);
+            },
+        },
+        Scenario {
+            name: "gisela_and_furnace",
+            mirrors: "cards_damage::gisela_prevention_and_another_effect_in_the_recipients_order",
+            run: |t| {
+                t.battlefield(P0, "Gisela, Blade of Goldnight");
+                t.battlefield(P1, "Furnace of Rath");
+                bolt(t, P1, P0);
+            },
+        },
+        Scenario {
+            name: "worship_lethal_bolt",
+            mirrors: "cards_damage::worship_reduces_the_life_total_to_one_not_the_damage",
+            run: |t| {
+                t.battlefield(P0, "Worship");
+                t.battlefield(P0, "Grizzly Bears");
+                t.g.players[0].life = 3;
+                bolt(t, P1, P0);
+            },
+        },
+        Scenario {
+            name: "fortune_thief_at_one_and_below",
+            mirrors: "cards_damage::fortune_thief_doesnt_apply_below_one_life",
+            run: |t| {
+                t.battlefield(P0, "Fortune Thief");
+                t.g.players[0].life = 1;
+                bolt(t, P1, P0);
+                t.g.players[0].life = 0;
+                bolt(t, P1, P0);
+            },
+        },
+        Scenario {
+            name: "pariah_redirects",
+            mirrors: "cards_damage::pariah_multiple_and_combat_damage",
+            run: |t| {
+                let giant = t.battlefield(P0, "Hill Giant");
+                let pariah = t.battlefield(P0, "Pariah");
+                t.g.objects[pariah.0 as usize].attached_to = Some(o(giant));
+                t.g.recompute();
+                bolt(t, P1, P0);
+            },
+        },
+        Scenario {
+            name: "soul_scar_mage_bolt",
+            mirrors: "cards_damage::soul_scar_mage_order_with_other_effects",
+            run: |t| {
+                t.battlefield(P0, "Soul-Scar Mage");
+                let giant = t.battlefield(P1, "Hill Giant");
+                bolt(t, P0, giant);
+            },
+        },
+        Scenario {
+            name: "soul_scar_mage_and_furnace",
+            mirrors: "cards_damage::soul_scar_mage_order_with_other_effects",
+            run: |t| {
+                t.battlefield(P0, "Soul-Scar Mage");
+                t.battlefield(P1, "Furnace of Rath");
+                let giant = t.battlefield(P1, "Hill Giant");
+                bolt(t, P0, giant);
             },
         },
         Scenario {
@@ -61,27 +439,296 @@ pub fn all() -> Vec<Scenario> {
                 t.g.turn.priority = Some(P1);
                 t.cast(P1, fog).go();
                 t.resolve();
-                t.attack(&[(a, Entity::Player(P1))], &[]);
+                t.attack(&[(a, pl(P1))], &[]);
             },
         },
         Scenario {
-            name: "kalitas_bolted_bear",
-            mirrors: "cards_zones::kalitas_rulings",
+            name: "mending_hands_combat_two_sources",
+            mirrors: "cr615 shields (reading 2)",
             run: |t| {
-                t.battlefield(P0, "Kalitas, Traitor of Ghet");
-                let bear = t.battlefield(P1, "Grizzly Bears");
-                bolt(t, P0, bear);
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Hill Giant");
+                cast(t, P1, "Mending Hands", "Plains", 1, &[pl(P1)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
             },
         },
+        Scenario {
+            name: "stuffy_doll_enters",
+            mirrors: "cards_damage::stuffy_doll_choice_and_damage_beyond_toughness",
+            run: |t| {
+                cast(t, P0, "Stuffy Doll", "Mountain", 5, &[]);
+            },
+        },
+        // ---- draws ----
         Scenario {
             name: "thought_reflection_draw",
             mirrors: "cards_draw::thought_reflection_doubles_each_draw_once",
             run: |t| {
                 t.battlefield(P0, "Thought Reflection");
-                t.lands(P0, "Island", 1);
-                let o = t.hand(P0, "Opt");
-                t.cast(P0, o).go();
+                cast(t, P0, "Divination", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "laboratory_maniac_empty_library",
+            mirrors: "cards_draw::laboratory_maniac_cant_win_but_draw_still_replaced",
+            run: |t| {
+                t.battlefield(P0, "Laboratory Maniac");
+                t.g.players[0].library.clear();
+                cast(t, P0, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "notion_thief_opponent_draws",
+            mirrors: "cards_draw::notion_thief_other_instructions_still_happen",
+            run: |t| {
+                t.battlefield(P0, "Notion Thief");
+                cast(t, P0, "Inspiration", "Island", 4, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "notion_thief_first_draw_in_draw_step",
+            mirrors: "cards_draw::notion_thief_first_draw_in_their_draw_step (reading 13)",
+            run: |t| {
+                t.battlefield(P0, "Notion Thief");
+                t.advance_to(P1, Step::Draw);
+                cast(t, P1, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "underrealm_lich_draw",
+            mirrors: "cards_draw::underrealm_lich_rulings",
+            run: |t| {
+                t.battlefield(P0, "Underrealm Lich");
+                cast(t, P0, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "underrealm_lich_and_rest_in_peace",
+            mirrors: "cards_draw::underrealm_lich_and_rest_in_peace",
+            run: |t| {
+                t.battlefield(P0, "Underrealm Lich");
+                t.battlefield(P1, "Rest in Peace");
+                cast(t, P0, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "words_of_worship_and_wilding",
+            mirrors: "cards_draw::words_cycle_choose_which_to_use_for_each_draw",
+            run: |t| {
+                let w = t.battlefield(P0, "Words of Worship");
+                let b = t.battlefield(P0, "Words of Wilding");
+                t.lands(P0, "Forest", 2);
+                let _ = t.activate(P0, w, 0, &[]);
                 t.resolve();
+                let _ = t.activate(P0, b, 0, &[]);
+                t.resolve();
+                cast(t, P0, "Divination", "Island", 3, &[]);
+            },
+        },
+        // ---- entering ----
+        Scenario {
+            name: "clone_copies_a_bear",
+            mirrors: "cards_enter::clone_gets_the_copied_creatures_as_enters_abilities",
+            run: |t| {
+                let bear = t.battlefield(P1, "Grizzly Bears");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(bear)]);
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "clone_copies_nothing",
+            mirrors: "cards_enter::clone_copying_nothing",
+            run: |t| {
+                t.battlefield(P1, "Grizzly Bears");
+                t.answer_yes(P0, false);
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "metamorph_copies_an_artifact",
+            mirrors: "cards_enter::metamorph_copying_a_noncreature_artifact_or_nothing",
+            run: |t| {
+                let m = t.battlefield(P1, "Memnite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(m)]);
+                cast(t, P0, "Phyrexian Metamorph", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "essence_of_the_wild_bear",
+            mirrors: "cards_enter::essence_of_the_wild_external_effects_and_two_essences",
+            run: |t| {
+                t.battlefield(P0, "Essence of the Wild");
+                cast(t, P0, "Grizzly Bears", "Forest", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "essence_of_the_wild_and_clone",
+            mirrors: "cards_enter::essence_of_the_wild_and_clone_in_either_order",
+            run: |t| {
+                t.battlefield(P0, "Essence of the Wild");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "spelunking_guildgate",
+            mirrors: "cards_enter::spelunking_order_with_a_lands_own_enters_tapped",
+            run: |t| {
+                t.battlefield(P0, "Spelunking");
+                let g = t.hand(P0, "Dimir Guildgate");
+                pick(t, P0, 1);
+                let _ = t.play_land(P0, g);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_with_a_forest",
+            mirrors: "cards_enter::heart_of_yavimaya_however_it_enters",
+            run: |t| {
+                let f = t.battlefield(P0, "Forest");
+                let h = t.hand(P0, "Heart of Yavimaya");
+                t.answer_choose(P0, &[o(f)]);
+                let _ = t.play_land(P0, h);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_without_a_forest",
+            mirrors: "cards_enter::heart_of_yavimaya_however_it_enters",
+            run: |t| {
+                let h = t.hand(P0, "Heart of Yavimaya");
+                let _ = t.play_land(P0, h);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_two_untapped",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let v = t.hand(P0, "Lotus Vale");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_one_untapped",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                let l = t.lands(P0, "Forest", 2);
+                t.g.objects[l[1].0 as usize].tapped = true;
+                let v = t.hand(P0, "Lotus Vale");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_discard",
+            mirrors: "cards_enter::mox_diamond_discard_or_never_enter",
+            run: |t| {
+                let f = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(f)]);
+                cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_decline",
+            mirrors: "cards_enter::mox_diamond_discard_or_never_enter",
+            run: |t| {
+                t.hand(P0, "Forest");
+                t.answer_yes(P0, false);
+                cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_discard_with_rest_in_peace",
+            mirrors: "reading 4: a cost replaced in part counts as done",
+            run: |t| {
+                t.battlefield(P1, "Rest in Peace");
+                let f = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(f)]);
+                cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "sheltered_valley_second",
+            mirrors: "cards_enter::sheltered_valley_sacrifices_the_others_first",
+            run: |t| {
+                t.battlefield(P0, "Sheltered Valley");
+                let v = t.hand(P0, "Sheltered Valley");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
+            name: "land_equilibrium_opponent_plays",
+            mirrors: "cards_enter::land_equilibrium_however_and_under_whoever",
+            run: |t| {
+                t.battlefield(P0, "Land Equilibrium");
+                t.lands(P0, "Forest", 1);
+                t.lands(P1, "Forest", 1);
+                t.set_step(P1, Step::PrecombatMain);
+                let l = t.hand(P1, "Forest");
+                let _ = t.play_land(P1, l);
+            },
+        },
+        Scenario {
+            name: "land_equilibrium_and_heart_of_yavimaya",
+            mirrors: "cards_enter::land_equilibrium_and_the_lands_own_replacement (reading 12)",
+            run: |t| {
+                t.battlefield(P0, "Land Equilibrium");
+                t.lands(P0, "Plains", 2);
+                let f = t.battlefield(P1, "Forest");
+                t.lands(P1, "Plains", 1);
+                t.set_step(P1, Step::PrecombatMain);
+                let h = t.hand(P1, "Heart of Yavimaya");
+                pick(t, P1, 1);
+                t.answer_choose(P1, &[o(f)]);
+                let _ = t.play_land(P1, h);
+            },
+        },
+        Scenario {
+            name: "breeding_pool_pay",
+            mirrors: "cards_enter::breeding_pool_paid_by_the_player_who_will_control_it",
+            run: |t| {
+                let b = t.hand(P0, "Breeding Pool");
+                t.answer_yes(P0, true);
+                let _ = t.play_land(P0, b);
+            },
+        },
+        Scenario {
+            name: "breeding_pool_decline",
+            mirrors: "cards_enter::breeding_pool_put_onto_the_battlefield_tapped",
+            run: |t| {
+                let b = t.hand(P0, "Breeding Pool");
+                t.answer_yes(P0, false);
+                let _ = t.play_land(P0, b);
+            },
+        },
+        Scenario {
+            name: "breeding_pool_with_spelunking",
+            mirrors: "cards_enter::spelunking_order_with_a_lands_own_enters_tapped",
+            run: |t| {
+                t.battlefield(P0, "Spelunking");
+                let b = t.hand(P0, "Breeding Pool");
+                t.answer_yes(P0, false);
+                let _ = t.play_land(P0, b);
+            },
+        },
+        Scenario {
+            name: "thunder_thrash_elder_devours",
+            mirrors: "cr614::devour (reading 3)",
+            run: |t| {
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Memnite");
+                t.answer_choose(P0, &[o(a), o(b)]);
+                cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "black_vise_enters",
+            mirrors: "corpus: Black Vise",
+            run: |t| {
+                cast(t, P0, "Black Vise", "Island", 1, &[]);
             },
         },
     ]

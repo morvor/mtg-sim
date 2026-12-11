@@ -102,10 +102,7 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                 .iter()
                 .find(|o| o.id == *obj)
                 .map(|o| o.owner as u32);
-            let ctl = controller
-                .map(u32::from)
-                .or(by.map(u32::from))
-                .or(owner);
+            let ctl = controller.map(u32::from).or(by.map(u32::from)).or(owner);
             if bf && (from == "nowhere" || from == "outside") {
                 return Some(N::TokenEnters {
                     controller: ctl.unwrap_or(0),
@@ -118,7 +115,11 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                 to: translate::zone(to).pipe(zname),
                 tapped: bf && *tapped,
                 counters: if bf {
-                    counters.clone().into_iter().filter(|(_, n)| *n > 0).collect()
+                    counters
+                        .clone()
+                        .into_iter()
+                        .filter(|(_, n)| *n > 0)
+                        .collect()
                 } else {
                     vec![]
                 },
@@ -301,6 +302,8 @@ enum Pick {
     Players(Vec<u32>),
     Label(String),
     Targets(Vec<Target>),
+    /// The order of simultaneous damage a prevention shield applies to (sources).
+    ShieldOrder(Vec<u32>),
 }
 
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>) {
@@ -309,7 +312,10 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
     let mut out = Vec::new();
     for rec in g.all() {
         for d in &rec.decisions {
-            let kind = d.decision.as_object().and_then(|m| m.keys().next().cloned());
+            let kind = d
+                .decision
+                .as_object()
+                .and_then(|m| m.keys().next().cloned());
             let body = d
                 .decision
                 .as_object()
@@ -320,7 +326,9 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                 Some("ChooseReplacement") => {
                     if let Some(s) = asked.get(k) {
                         if let Some(e) = s.cands.get(s.picked).and_then(|c| t.effect_of(c)) {
-                            out.push(Pick::Effect(e));
+                            if e != 0 {
+                                out.push(Pick::Effect(e));
+                            }
                         }
                     }
                     k += 1;
@@ -334,6 +342,16 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         out.push(Pick::YesNo(b));
                     }
                 }
+                Some("ChooseEntities")
+                    if body
+                        .get("candidates")
+                        .and_then(|c| c.as_array())
+                        .is_some_and(|c| {
+                            let min = body.get("min").and_then(|m| m.as_u64()).unwrap_or(0);
+                            let max = body.get("max").and_then(|m| m.as_u64()).unwrap_or(0);
+                            // One legal answer: all of them, or none (not a decision).
+                            c.len() as u64 <= min || max == 0
+                        }) => {}
                 Some("ChooseEntities") | Some("ChooseTargets") => {
                     let es = ans
                         .get("Entities")
@@ -363,6 +381,41 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         out.push(Pick::Objects(objs));
                     }
                 }
+                Some("Order")
+                    if body
+                        .get("prompt")
+                        .and_then(|p| p.as_str())
+                        .is_some_and(|p| p.contains("prevention shield")) =>
+                {
+                    let items: Vec<String> = body
+                        .get("items")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let order: Vec<usize> = match ans.get("Indices").and_then(|v| v.as_array()) {
+                        Some(v) => v
+                            .iter()
+                            .filter_map(|i| i.as_u64())
+                            .map(|i| i as usize)
+                            .collect(),
+                        None => (0..items.len()).collect(),
+                    };
+                    let src = |s: &str| {
+                        s.rsplit('#')
+                            .next()
+                            .and_then(|n| n.trim().parse::<u32>().ok())
+                    };
+                    out.push(Pick::ShieldOrder(
+                        order
+                            .iter()
+                            .filter_map(|i| items.get(*i).and_then(|x| src(x)))
+                            .collect(),
+                    ));
+                }
                 Some("ChooseOption") => {
                     let opts = body
                         .get("options")
@@ -382,7 +435,12 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
     let offered = asked
         .iter()
         .map(|s| {
-            let mut v: Vec<r::EffectId> = s.cands.iter().filter_map(|c| t.effect_of(c)).collect();
+            let mut v: Vec<r::EffectId> = s
+                .cands
+                .iter()
+                .filter_map(|c| t.effect_of(c))
+                .filter(|e| *e != 0)
+                .collect();
             v.sort();
             v.dedup();
             (s.chooser as u32, v)
@@ -427,6 +485,19 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
             }
             (DecisionKind::CopyChoice, Pick::Optional(false)) => {
                 Some(Answer::Value(OptionValue::No))
+            }
+            (DecisionKind::CopyChoice, Pick::Objects(os)) if os.is_empty() => {
+                Some(Answer::Value(OptionValue::No))
+            }
+            (DecisionKind::ShieldAmount, Pick::ShieldOrder(order)) => {
+                // Spend as much as possible on the damage ours put first, as little as
+                // possible on the others. (Not used up: it answers each event's amount.)
+                let source = serde_json::from_str::<serde_json::Value>(&d.about)
+                    .ok()
+                    .and_then(|v| v.get("source").and_then(|s| s.as_u64()))
+                    .map(|s| s as u32);
+                let first = order.first().copied() == source;
+                return Some(Answer::Index(if first { 0 } else { d.options.len() - 1 }));
             }
             (DecisionKind::ChooseObjects, Pick::Objects(os)) => {
                 let vs: Vec<OptionValue> = os.iter().map(|o| OptionValue::Object(*o)).collect();
@@ -619,6 +690,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 ours_v.extend(ours(e, rec));
             }
         }
+        ours_v.extend(rec.won.iter().map(|p| N::WinGame { player: *p as u32 }));
+        // (A player's win ends the game for the others: not a loss of their own.)
+        if rec.won.is_empty() {
+            ours_v.extend(rec.lost.iter().map(|p| N::LoseGame { player: *p as u32 }));
+        }
     }
     let theirs_v: Vec<N> = out
         .groups
@@ -650,30 +726,71 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 N::Move { .. } | N::TokenEnters { .. } | N::Damage { .. } | N::Draw { .. }
             )
         };
-        let mut our_first: Vec<N> = g
-            .primary
-            .iter()
-            .flat_map(|rec| rec.results.iter().filter_map(move |e| ours(e, rec)))
-            .filter(|n| main(n))
-            .collect();
-        let mut their_first: Vec<N> = out
+        // Ours, in the order they happen: what the replacements did as they applied (nested
+        // pipeline calls), the payments and sacrifices made before the batch's events, the
+        // batch's events, then what followed.
+        let mut ours_groups: Vec<Vec<N>> = Vec::new();
+        for rec in &g.primary {
+            let mut last: Option<u64> = None;
+            for n in &rec.nested {
+                let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
+                match ours_groups.last_mut() {
+                    Some(x) if n.batch.is_some() && n.batch == last => x.extend(ns),
+                    _ => ours_groups.push(ns),
+                }
+                last = n.batch;
+            }
+        }
+        let later_groups = |pre: bool| {
+            let mut v: Vec<(Option<u64>, Vec<N>)> = Vec::new();
+            for rec in g.later.iter().filter(|r| r.pre == pre) {
+                let ns: Vec<N> = rec
+                    .results
+                    .iter()
+                    .chain(rec.nested.iter().flat_map(|n| n.results.iter()))
+                    .filter_map(|e| ours(e, rec))
+                    .collect();
+                match v.last_mut() {
+                    Some((b, x)) if rec.batch.is_some() && *b == rec.batch => x.extend(ns),
+                    _ => v.push((rec.batch, ns)),
+                }
+            }
+            v.into_iter().map(|(_, x)| x).collect::<Vec<_>>()
+        };
+        ours_groups.extend(later_groups(true));
+        ours_groups.push(
+            g.primary
+                .iter()
+                .flat_map(|rec| rec.results.iter().filter_map(move |e| ours(e, rec)))
+                .collect(),
+        );
+        ours_groups.extend(later_groups(false));
+        let seq = |groups: Vec<Vec<N>>| -> Vec<Vec<N>> {
+            groups
+                .into_iter()
+                .map(|v| {
+                    let mut v: Vec<N> = v.into_iter().filter(|n| main(n)).collect();
+                    v.sort();
+                    v
+                })
+                .filter(|v| !v.is_empty())
+                .collect()
+        };
+        let ours_seq = seq(ours_groups);
+        let theirs_seq = seq(out
             .groups
             .iter()
             .map(|grp| {
                 grp.iter()
                     .filter_map(|e| theirs(e, &t.input.state))
-                    .filter(|n| main(n))
-                    .collect::<Vec<N>>()
+                    .collect()
             })
-            .find(|v| !v.is_empty())
-            .unwrap_or_default();
-        our_first.sort();
-        their_first.sort();
-        if our_first != their_first {
+            .collect());
+        if ours_seq != theirs_seq {
             findings.push(Finding {
                 kind: "grouping".into(),
                 detail: format!(
-                    "happening together first: ours {our_first:?}, reference {their_first:?}"
+                    "simultaneous groups in order: ours {ours_seq:?}, reference {theirs_seq:?}"
                 ),
             });
         }
@@ -721,7 +838,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         }
     }
     for (i, p) in pool.iter().enumerate() {
-        if !used[i] && !matches!(p, Pick::Effect(..) | Pick::Targets(_)) {
+        if !used[i]
+            && !matches!(
+                p,
+                Pick::Effect(..) | Pick::Targets(_) | Pick::ShieldOrder(_)
+            )
+        {
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!("ours only: {p:?}"),
