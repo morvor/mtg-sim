@@ -198,6 +198,29 @@ fn prevention_shield() {
     assert_eq!(all.state.player(P2).unwrap().life, 19);
 }
 
+/// 615.7: "Once the shield has been reduced to 0, any remaining damage is dealt normally": a
+/// shield used up in the first-strike step no longer applies in the second.
+#[test]
+fn used_up_shield() {
+    cr!("615.7", "510.4");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2).with(Ability::FirstStrike),
+            creature(11, P1, 2, 2),
+        ],
+    );
+    s.effects.push(shield(pl(P2), 2));
+    let c = combat(&s, &attack_p2(&[10, 11]), &block(&[]));
+    let all = run_combat_damage(&s, &c, &mut FirstLegal, &mut destroy_lethal).unwrap();
+    assert_eq!(choices(&all.steps[0]).len(), 1);
+    assert_eq!(dealt(&all.steps[0], 10, pl(P2)), 0);
+    assert!(all.steps[1].damage_effects.is_empty());
+    assert_eq!(dealt(&all.steps[1], 11, pl(P2)), 2);
+    assert_eq!(all.state.player(P2).unwrap().life, 18);
+}
+
 /// Furnace of Rath and a shield: the affected player picks the order (Mending Hands example:
 /// 5 damage, a 4-point shield: 2 or 6).
 #[test]

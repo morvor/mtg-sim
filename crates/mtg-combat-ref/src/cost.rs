@@ -136,7 +136,8 @@ impl Cost {
             ..Cost::default()
         }
     }
-    /// Whether the cost is nothing at all (a cost of {0} isn't a cost to pay).
+    /// Whether the cost asks for nothing ({0}): trivially payable, though still a cost the
+    /// player may decline to pay (reading 26).
     pub fn is_zero(&self) -> bool {
         self.mana_symbols() == 0
             && self.life == 0

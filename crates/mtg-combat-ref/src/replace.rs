@@ -210,7 +210,10 @@ pub fn damage_choices(
             .iter()
             .enumerate()
             .filter_map(|(i, e)| match e {
-                Effect::PreventionShield { to, amount } if *to == recipient => Some((i, *amount)),
+                // A shield reduced to 0 no longer applies (615.7).
+                Effect::PreventionShield { to, amount } if *to == recipient && *amount > 0 => {
+                    Some((i, *amount))
+                }
                 _ => None,
             })
             .collect();
