@@ -180,6 +180,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-fuzz"
+version = "0.1.0"
+dependencies = [
+ "mtg-api",
+ "mtg-data",
+ "mtg-engine",
+ "mtg-sim",
+ "serde_json",
+]
+
+[[package]]
 name = "mtg-sim"
 version = "0.1.0"
 dependencies = [

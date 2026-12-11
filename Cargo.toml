@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/mtg-data", "crates/mtg-engine", "crates/mtg-api", "crates/mtg-sim", "crates/mtg-tools"]
+members = ["crates/mtg-data", "crates/mtg-engine", "crates/mtg-api", "crates/mtg-sim", "crates/mtg-tools", "crates/mtg-fuzz"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
