@@ -228,6 +228,12 @@ the two implementations agree. Cited by the harness's explained disagreements (c
 `known.rs`): `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ((a) and (c)),
 `full-text-undefined-mana-cost` ((c)).
 
+## Test status
+
+`cargo build --workspace --all-targets` without warnings; `cargo test --workspace` 35,688 passed,
+0 failed (after the last merge of `origin/claude/mtg-rules-engine-lkr27h`); `cargo test -p
+mtg-layers-ref` (all files, `vocabulary.rs` 25) and `cargo test -p mtg-data` (register) pass.
+
 ## Running it
 
 Unchanged commands (README, "Differential harness"); `layers-diff`'s flags and exit status are
