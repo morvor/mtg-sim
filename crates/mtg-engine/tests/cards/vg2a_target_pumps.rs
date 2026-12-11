@@ -633,9 +633,11 @@ fn vg2a_target_pumps_you_control() {
             let q2 = t.battlefield(P0, "Curious Forager");
             let b = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
+            let a = t.battlefield(P1, "Mind Stone");
             x_is(&mut t, P0, 2);
             t.answer_choose(P0, &[Entity::Object(q1), Entity::Object(q2)]);
             act(&mut t, P0, s, "+x/-x", &[Entity::Object(w)]).unwrap();
+            offers(&t, P0, &[w, b], &[a]);
             // Squirrels only (Chatterfang is one too), not the Bears.
             let c = last_offered(&t);
             for q in [q1, q2, s] {

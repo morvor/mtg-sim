@@ -86,7 +86,8 @@ fn vg2a_tap_target() {
                 "not attacked"
             );
             attacking(&mut t, &[s]);
-            taps(&mut t, s, "tap target", w, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "tap target", w, &[a]);
             assert!(
                 refused(&mut t, P0, s, "tap target", &[Entity::Object(w2)]),
                 "once each turn"
@@ -108,7 +109,8 @@ fn vg2a_tap_target() {
             let b = t.hand(P0, "Grizzly Bears");
             t.cast(P0, b).go();
             t.resolve_all();
-            taps(&mut t, s, "tap target", w, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "tap target", w, &[a]);
         }),
         ("Sanctum of Tranquil Light", || {
             // "{5}{W}: Tap target creature. This ability costs {1} less to activate for
@@ -119,7 +121,8 @@ fn vg2a_tap_target() {
             t.battlefield(P1, "Honden of Infinite Rage");
             let l = pay(&mut t, P0, "3W");
             let w = t.battlefield(P1, "Craw Wurm");
-            taps(&mut t, s, "tap target", w, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "tap target", w, &[a]);
             assert!(all_tapped(&t, &l), "{{5}}{{W}} less {{2}}: four lands");
         }),
         ("Raft Security Officer", || {
@@ -134,7 +137,8 @@ fn vg2a_tap_target() {
                 "power 6: {{2}}"
             );
             let g = t.battlefield(P1, "Hill Giant");
-            taps(&mut t, s, "tap target", g, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "tap target", g, &[a]);
             assert!(all_tapped(&t, &l), "power 3: {{1}}");
         }),
         ("Spawnbinder Mage", || {
@@ -149,7 +153,8 @@ fn vg2a_tap_target() {
                 "no Ally"
             );
             let a = t.battlefield(P0, "Expedition Envoy");
-            taps(&mut t, s, "tap target", w, &[]);
+            let m = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "tap target", w, &[m]);
             assert!(tapped(&t, a) && tapped(&t, s));
         }),
         ("Shacklegeist", || {
@@ -180,7 +185,8 @@ fn vg2a_tap_target() {
                 "two poison counters"
             );
             set_poison(&mut t, P1, 3);
-            taps(&mut t, s, "only if", w, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "only if", w, &[a]);
         }),
         ("Kelpie Guide", || {
             // "{T}: Tap target permanent. Activate only if you control eight or more lands."
@@ -264,7 +270,8 @@ fn vg2a_tap_target() {
                 "main phase"
             );
             t.set_step(P0, Step::Upkeep);
-            taps(&mut t, s, "forecast", w, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            taps(&mut t, s, "forecast", w, &[a]);
             assert!(t.in_hand(P0, "Plumes of Peace"), "revealed, kept");
             assert!(
                 refused(&mut t, P0, s, "forecast", &[Entity::Object(g)]),
@@ -405,7 +412,8 @@ fn vg2a_untap_target() {
                 "theirs"
             );
             t.battlefield(P0, "Gideon, Martial Paragon");
-            untaps(&mut t, s, "gideon", c, &[]);
+            let a = t.battlefield(P1, "Mind Stone");
+            untaps(&mut t, s, "gideon", c, &[a]);
         }),
         ("Clever Conjurer", || {
             // "Mage Hand — {T}: Untap target permanent not named Clever Conjurer. Activate
@@ -783,7 +791,11 @@ fn vg2a_untap_this_and_become_creature() {
             t.g.tap(s);
             let c: Vec<_> = (0..4).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
             t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "untap", &[]), "four of yours");
+            t.battlefield(P0, "Bitter Reunion");
+            assert!(
+                refused(&mut t, P0, s, "untap", &[]),
+                "four creatures of yours (an enchantment won't do)"
+            );
             let c5 = t.battlefield(P0, "Savannah Lions");
             act(&mut t, P0, s, "untap", &[]).unwrap();
             assert!(c.iter().all(|x| tapped(&t, *x)) && tapped(&t, c5));
@@ -886,6 +898,7 @@ fn vg2a_untap_this_and_become_creature() {
             let s = t.graveyard(P0, "Purple Pentapus");
             pay(&mut t, P0, "2B");
             t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P0, "Bitter Reunion");
             assert!(
                 refused(&mut t, P0, s, "return", &[]),
                 "no creature of yours"
@@ -1039,11 +1052,15 @@ fn vg2a_tap_a_creature_to_venture() {
             let s = t.battlefield(P0, "Ranger's Hawk");
             pay(&mut t, P0, "3");
             t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P0, "Bitter Reunion");
             assert!(
                 refused(&mut t, P0, s, "venture", &[]),
-                "no other creature of yours"
+                "no other creature of yours (an enchantment won't do)"
             );
             let b = t.battlefield(P0, "Grizzly Bears");
+            t.set_step(P0, Step::BeginningOfCombat);
+            assert!(refused(&mut t, P0, s, "venture", &[]), "sorcery");
+            t.set_step(P0, Step::PrecombatMain);
             option(&mut t, P0, 0);
             act(&mut t, P0, s, "venture", &[]).unwrap();
             assert!(tapped(&t, b) && tapped(&t, s));

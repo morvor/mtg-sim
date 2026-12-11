@@ -271,7 +271,10 @@ fn vg2a_combat_only_activations() {
             );
             t.g.destroy(snow, None);
             t.settle();
+            let a = t.battlefield(P1, "Mind Stone");
+            let o = t.battlefield(P1, "Hill Giant");
             act(&mut t, P0, s, "+1/+1", &[Entity::Object(b)]).unwrap();
+            offers(&t, P0, &[b, o], &[a]);
             t.resolve_all();
             assert_eq!(t.pt(b), (3, 3));
             assert!(t.on_battlefield(s));
@@ -299,7 +302,8 @@ fn vg2a_combat_only_activations() {
                 "main phase"
             );
             t.set_step(P0, Step::BeginningOfCombat);
-            pump_target(&mut t, P0, s, "vigilance", b, &[], (0, 0), &[K::Vigilance]);
+            let a = t.battlefield(P1, "Mind Stone");
+            pump_target(&mut t, P0, s, "vigilance", b, &[a], (0, 0), &[K::Vigilance]);
         }),
     ];
     run_rows(rows);
@@ -410,7 +414,8 @@ fn vg2a_grants_with_riders() {
             );
             let sap = t.battlefield(P0, "Shroofus Sproutsire");
             let b = t.battlefield(P0, "Grizzly Bears");
-            pump_target(&mut t, P0, s, "haste", g, &[], (0, 0), &[K::Haste]);
+            let a = t.battlefield(P1, "Mind Stone");
+            pump_target(&mut t, P0, s, "haste", g, &[a], (0, 0), &[K::Haste]);
             assert!(
                 !t.on_battlefield(sap) && t.on_battlefield(b),
                 "sacrificed the Saproling"

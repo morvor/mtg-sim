@@ -45,7 +45,8 @@ fn vg2a_damage_by_power() {
             act(&mut t, P0, s, "+1/+1", &[]).unwrap();
             t.resolve_all();
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "sacrifice", o(w), &[Entity::Player(P1)]);
+            let a = t.battlefield(P1, "Mind Stone");
+            hit(&mut t, s, "sacrifice", o(w), &[Entity::Player(P1), o(a)]);
             assert!(t.in_graveyard(P0, "Cinder Shade"));
             assert_eq!(marked(&t, w), 3, "power 3");
         }),
@@ -54,7 +55,8 @@ fn vg2a_damage_by_power() {
             let s = t.battlefield(P0, "Minotaur Illusionist");
             pay(&mut t, P0, "R");
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "sacrifice", o(w), &[Entity::Player(P1)]);
+            let a = t.battlefield(P1, "Mind Stone");
+            hit(&mut t, s, "sacrifice", o(w), &[Entity::Player(P1), o(a)]);
             assert_eq!(marked(&t, w), 3);
         }),
         ("Flame Elemental", || {
@@ -64,7 +66,8 @@ fn vg2a_damage_by_power() {
             let s = t.battlefield(P0, "Flame Elemental");
             pay(&mut t, P0, "R");
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "damage", o(w), &[Entity::Player(P1)]);
+            let a = t.battlefield(P1, "Mind Stone");
+            hit(&mut t, s, "damage", o(w), &[Entity::Player(P1), o(a)]);
             assert!(t.in_graveyard(P0, "Flame Elemental"));
             assert_eq!(marked(&t, w), 3);
         }),
@@ -151,7 +154,8 @@ fn vg2a_damage_by_power() {
             let s = t.battlefield(P0, "Kiku, Night's Flower");
             pay(&mut t, P0, "2BB");
             let h = t.battlefield(P1, "Rotted Hystrix");
-            hit(&mut t, s, "itself", o(h), &[Entity::Player(P1)]);
+            let a = t.battlefield(P1, "Mind Stone");
+            hit(&mut t, s, "itself", o(h), &[Entity::Player(P1), o(a)]);
             assert_eq!(marked(&t, h), 3);
             assert_eq!(t.life(P1), 20);
         }),
@@ -412,7 +416,8 @@ fn vg2a_damage_redirection_and_doubling() {
             let s = t.battlefield(P0, "Zealous Inquisitor");
             pay(&mut t, P0, "1W");
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "instead", o(w), &[Entity::Player(P1)]);
+            let a = t.battlefield(P1, "Mind Stone");
+            hit(&mut t, s, "instead", o(w), &[Entity::Player(P1), o(a)]);
             t.lands(P1, "Mountain", 1);
             let shock = t.hand(P1, "Shock");
             t.cast(P1, shock).target(s).go();
@@ -445,7 +450,9 @@ fn vg2a_damage_redirection_and_doubling() {
             let shock = t.hand(P1, "Shock");
             let sp = t.cast(P1, shock).target(w).go();
             t.answer_choose(P0, &[o(sp)]);
+            let a = t.battlefield(P1, "Mind Stone");
             act(&mut t, P0, s, "source of your choice", &[o(w)]).unwrap();
+            offers(&t, P0, &[w], &[a]);
             t.resolve_all();
             assert_eq!(marked(&t, w), 0, "redirected");
             assert!(!t.on_battlefield(s), "the 1/2 Shaman was dealt the 2");
@@ -513,8 +520,9 @@ fn vg2a_damage_redirection_and_doubling() {
             pay(&mut t, P0, "1W");
             let b = t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
+            let a = t.battlefield(P1, "Mind Stone");
             t.set_step(P0, Step::Upkeep);
-            hit(&mut t, s, "forecast", o(b), &[]);
+            hit(&mut t, s, "forecast", o(b), &[o(a)]);
             t.attack(&[(b, Entity::Player(P1))], &[]);
             t.resolve_all();
             assert_eq!(t.life(P1), 18);

@@ -172,7 +172,8 @@ fn vg2a_damage_to_attackers_or_blockers() {
             p0_blocks(&mut t, &[w], &[]);
             assert!(refused(&mut t, P0, s, "2 damage", &[o(w)]), "one Soldier");
             let sol = t.battlefield(P0, "Independent Troops");
-            hit(&mut t, s, "2 damage", w, &[]);
+            // Not a creature that isn't attacking or blocking (the Bears).
+            hit(&mut t, s, "2 damage", w, &[b]);
             assert!(t.obj_now(s).tapped && t.obj_now(sol).tapped && !t.obj_now(b).tapped);
             assert_eq!(marked(&t, w), 2);
         }),

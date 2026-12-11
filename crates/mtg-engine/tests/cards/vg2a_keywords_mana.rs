@@ -160,9 +160,11 @@ fn vg2a_alternative_and_additional_cast_costs() {
             t.resolve_all();
             let id = t.named_on_battlefield("Broodguard Elite")[0];
             assert_eq!(t.pt(id), (2, 2));
+            let theirs = t.battlefield(P1, "Hill Giant");
             t.answer_targets(P0, &[Entity::Object(b)]);
             t.advance_to(P0, Step::End);
             t.resolve_all();
+            offers(&t, P0, &[b], &[theirs]);
             assert!(
                 t.in_exile("Broodguard Elite"),
                 "warp: exiled at the end step"
@@ -214,9 +216,11 @@ fn vg2a_alternative_and_additional_cast_costs() {
             t.lands(P0, "Forest", 1);
             let might = t.hand(P0, "Kodama's Might");
             t.hand(P0, "Hundred-Talon Strike");
+            let art = t.battlefield(P1, "Mind Stone");
             t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
             t.answer_choose(P0, &[Entity::Object(w)]);
             t.cast(P0, might).target(b).target(b).go();
+            offers(&t, P0, &[b, w], &[art]);
             assert!(t.obj_now(w).tapped, "tapped a white creature to splice");
             assert!(!t.obj_now(b).tapped);
             chose_among(&t, w, &[], &[b]);
@@ -241,8 +245,11 @@ fn vg2a_alternative_and_additional_cast_costs() {
             }
             let might = t.hand(P0, "Kodama's Might");
             t.hand(P0, "Horobi's Whisper");
+            let z = t.battlefield(P1, "Walking Corpse");
             t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
             t.cast(P0, might).target(b).target(g).go();
+            // The spliced "target nonblack creature".
+            offers(&t, P0, &[g, b], &[z]);
             assert_eq!(t.graveyard_size(P0), 0, "exiled four cards");
             t.resolve_all();
             assert!(!t.on_battlefield(g), "destroyed");
@@ -258,8 +265,10 @@ fn vg2a_alternative_and_additional_cast_costs() {
             let a = t.battlefield(P1, "Hill Giant");
             let b = t.battlefield(P1, "Craw Wurm");
             let e = t.hand(P0, "Exterminate!");
+            let art = t.battlefield(P1, "Mind Stone");
             t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
             t.cast(P0, e).target(a).go();
+            offers(&t, P0, &[a, b], &[art]);
             assert!(t.obj_now(d).tapped, "tapped the Dalek");
             assert!(!t.obj_now(bears).tapped, "not a Dalek");
             t.answer_yes(P0, true);
@@ -436,8 +445,11 @@ fn vg2a_upkeep_costs_and_entering() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let m = t.battlefield(P0, "Mind Stone");
             let f = t.battlefield(P0, "Forest");
+            let o = t.battlefield(P1, "Hill Giant");
             t.answer_choose(P0, &[Entity::Object(m)]);
             act(&mut t, P0, a, "equip", &[Entity::Object(b)]).unwrap();
+            // Equip: target creature you control.
+            offers(&t, P0, &[b], &[o]);
             let c = last_offered(&t);
             assert!(c.contains(&Entity::Object(m)));
             assert!(!c.contains(&Entity::Object(f)) && !c.contains(&Entity::Object(a)));

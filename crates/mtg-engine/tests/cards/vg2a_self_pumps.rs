@@ -548,6 +548,9 @@ fn vg2a_self_pumps_counting() {
             act(&mut t, P0, s, "+1/+1", &[]).unwrap();
             t.resolve_all();
             assert_eq!(t.pt(s), (5, 5), "three basic land types");
+            // Enough untapped mana for a second activation: only the limit stops it.
+            t.lands(P0, "Forest", 1);
+            t.lands(P0, "Wastes", 3);
             assert!(refused(&mut t, P0, s, "+1/+1", &[]), "once each turn");
             next_turn(&mut t);
             assert_eq!(t.pt(s), (2, 2));
@@ -566,7 +569,9 @@ fn vg2a_self_pumps_counting() {
             assert!(t.obj_now(i).tapped);
             t.resolve_all();
             assert_eq!(t.pt(s), (5, 3));
-            t.lands(P0, "Wastes", 6);
+            // Enough untapped mana ({2}{R}) for a second activation: only the limit
+            // stops it.
+            t.lands(P0, "Mountain", 3);
             assert!(refused(&mut t, P0, s, "+2/+2", &[]), "once each turn");
         }),
         ("Iron Man Armor", || {
