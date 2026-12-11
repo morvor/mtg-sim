@@ -625,7 +625,7 @@ pub fn effects(
             ),
         )],
         "Thunder-Thrash Elder" => vec![e(
-            "",
+            "devour 3",
             selfab(
                 id(),
                 Action::EnterMoveChosen {

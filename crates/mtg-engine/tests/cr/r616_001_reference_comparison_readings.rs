@@ -118,6 +118,11 @@ fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_gra
 #[test]
 fn kalitas_token_isnt_seen_entering_by_a_creature_dying_at_the_same_time() {
     cr!("614.6", "603.6a", "603.10");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    ruling!(
+        "Rhythm of the Wild",
+        "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken creature enters the battlefield"
+    );
     ruling!(
         "Kalitas, Traitor of Ghet",
         "If Kalitas dies at the same time as creatures your opponents control, those creature cards will be exiled and you'll get that many Zombies."
@@ -139,4 +144,47 @@ fn kalitas_token_isnt_seen_entering_by_a_creature_dying_at_the_same_time() {
     assert_eq!(t.zone(t.g.current(bears)), Zone::Exile);
     assert_eq!(t.named_on_battlefield("Zombie Token").len(), 1, "{}", t.dump_log());
     assert_eq!(t.life(P0), 20, "{}", t.dump_log());
+    // Grumgully, the Generous ("Each other non-Human creature you control enters with an
+    // additional +1/+1 counter on it.") dying in the same event still gives the Zombie its
+    // counter, as a permanent leaving at the same time as a creature enters still gives it
+    // one (Rhythm of the Wild's ruling).
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Kalitas, Traitor of Ghet");
+    t.battlefield(P0, "Grumgully, the Generous");
+    t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 4);
+    let doj = t.hand(P0, "Day of Judgment");
+    t.cast(P0, doj).go();
+    t.resolve_all();
+    let zombie = t.named_on_battlefield("Zombie Token");
+    assert_eq!(zombie.len(), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(zombie[0], "+1/+1"), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn notion_thief_doesnt_count_a_draw_attempted_from_an_empty_library() {
+    // Reference reading 13 counts an attempted draw from an empty library as "the first
+    // one they draw" in a draw step; our engine counts the cards drawn (CR 121.1).
+    cr!("121.1", "121.4", "504.1");
+    interp!("first-draw-in-draw-step-is-a-card-drawn");
+    ruling!(
+        "Notion Thief",
+        "If two or more players each control a Notion Thief and a player would draw a card other than the first one in their draw step"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Notion Thief");
+    // P1 can't lose the game, and has no library: their draw step's draw is an attempt.
+    t.battlefield(P1, "Platinum Angel");
+    t.g.players[1].library.clear();
+    t.advance_to(P1, Step::Draw);
+    assert!(t.g.players[1].drew_from_empty_library);
+    let p0_hand = t.hand_size(P0);
+    // P1 is instructed to draw again in that draw step: no card was drawn yet, so this is
+    // the first one they draw, and Notion Thief doesn't replace it.
+    t.g.draw_cards(P1, 1);
+    assert_eq!(t.hand_size(P0), p0_hand, "{}", t.dump_log());
+    // Nor the next: P1 still hasn't drawn a card in this draw step. (The other reading
+    // replaces both, and P0 draws two cards.)
+    t.g.draw_cards(P1, 1);
+    assert_eq!(t.hand_size(P0), p0_hand);
 }

@@ -1472,7 +1472,7 @@ impl Game {
         prompt: &str,
         default: bool,
     ) -> bool {
-        match self.ask(
+        let b = match self.ask(
             player,
             Decision::YesNo {
                 source,
@@ -1481,7 +1481,9 @@ impl Game {
         ) {
             Answer::Bool(b) => b,
             _ => default,
-        }
+        };
+        crate::replace_log::resolved_answer(Answer::Bool(b));
+        b
     }
 
     /// Asks a player to choose between `min` and `max` entities from `candidates`.

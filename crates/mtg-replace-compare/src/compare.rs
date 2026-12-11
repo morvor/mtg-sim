@@ -26,6 +26,9 @@ pub enum N {
         controller: u32,
         tapped: bool,
         counters: Vec<(String, u32)>,
+        /// Ours: the token's object (for its counters), 0 once merged; the reference's
+        /// tokens are its own objects.
+        obj: u32,
     },
     Damage {
         source: u32,
@@ -108,6 +111,7 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                     controller: ctl.unwrap_or(0),
                     tapped: *tapped,
                     counters: counters.clone().into_iter().collect(),
+                    obj: *obj,
                 });
             }
             N::Move {
@@ -230,6 +234,7 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
         .iter()
         .filter_map(|n| match n {
             N::Move { obj, to, .. } if to == "battlefield" => Some(*obj),
+            N::TokenEnters { obj, .. } => Some(*obj),
             _ => None,
         })
         .collect();
@@ -261,10 +266,27 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
                 obj,
                 to,
                 tapped,
-                counters: put.remove(&obj).map(|m| m.into_iter().collect()).unwrap_or_default(),
+                counters: put
+                    .remove(&obj)
+                    .map(|m| m.into_iter().collect())
+                    .unwrap_or_default(),
                 controller,
                 copy_of,
                 back,
+            },
+            N::TokenEnters {
+                controller,
+                tapped,
+                obj,
+                counters,
+            } => N::TokenEnters {
+                controller,
+                tapped,
+                counters: match put.remove(&obj) {
+                    Some(m) => m.into_iter().collect(),
+                    None => counters.into_iter().filter(|(_, n)| *n > 0).collect(),
+                },
+                obj: 0,
             },
             other => other,
         })
@@ -291,7 +313,14 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
                 return Some(N::TokenEnters {
                     controller: ctl.unwrap_or(0),
                     tapped: z.enter.tapped,
-                    counters: z.enter.counters.clone().into_iter().collect(),
+                    counters: z
+                        .enter
+                        .counters
+                        .clone()
+                        .into_iter()
+                        .filter(|(_, n)| *n > 0)
+                        .collect(),
+                    obj: 0,
                 });
             }
             N::Move {
@@ -391,8 +420,9 @@ pub struct Comparison {
 #[derive(Clone, Debug)]
 enum Pick {
     Effect(r::EffectId),
-    Optional(bool),
-    YesNo(bool),
+    /// (Answer, the player asked.)
+    Optional(bool, u32),
+    YesNo(bool, u32),
     Objects(Vec<u32>),
     Players(Vec<u32>),
     Label(String),
@@ -447,12 +477,18 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                     k += 1;
                 }
                 Some("YesNo") => {
-                    let b = ans.get("Bool").and_then(|b| b.as_bool()).unwrap_or(true);
+                    let b = d
+                        .resolved
+                        .as_ref()
+                        .unwrap_or(ans)
+                        .get("Bool")
+                        .and_then(|b| b.as_bool())
+                        .unwrap_or(true);
                     let prompt = body.get("prompt").and_then(|p| p.as_str()).unwrap_or("");
                     if prompt.starts_with("Apply:") {
-                        out.push(Pick::Optional(b));
+                        out.push(Pick::Optional(b, d.player as u32));
                     } else {
-                        out.push(Pick::YesNo(b));
+                        out.push(Pick::YesNo(b, d.player as u32));
                     }
                 }
                 Some("ChooseEntities")
@@ -466,11 +502,17 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                             c.len() as u64 <= min || max == 0
                         }) => {}
                 Some("ChooseEntities") | Some("ChooseTargets") => {
-                    let es = ans
-                        .get("Entities")
-                        .and_then(|v| v.as_array())
-                        .cloned()
-                        .unwrap_or_default();
+                    // A default (or invalid) answer chooses the first `min` candidates.
+                    let es = match ans.get("Entities").and_then(|v| v.as_array()) {
+                        Some(v) => v.clone(),
+                        None => {
+                            let min = body.get("min").and_then(|m| m.as_u64()).unwrap_or(0);
+                            body.get("candidates")
+                                .and_then(|c| c.as_array())
+                                .map(|c| c.iter().take(min as usize).cloned().collect())
+                                .unwrap_or_default()
+                        }
+                    };
                     let objs: Vec<u32> = es
                         .iter()
                         .filter_map(|e| e.get("Object").and_then(|n| n.as_u64()))
@@ -585,7 +627,9 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
             {
                 Some(Answer::Value(OptionValue::Effect(*e)))
             }
-            (DecisionKind::Optional, Pick::Optional(b) | Pick::YesNo(b)) => {
+            (DecisionKind::Optional, Pick::Optional(b, who) | Pick::YesNo(b, who))
+                if *who == d.chooser =>
+            {
                 Some(Answer::Value(if *b {
                     OptionValue::Yes
                 } else {
@@ -596,7 +640,7 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
                 let v = OptionValue::Object(os[0]);
                 d.options.contains(&v).then_some(Answer::Value(v))
             }
-            (DecisionKind::CopyChoice, Pick::Optional(false)) => {
+            (DecisionKind::CopyChoice, Pick::Optional(false, _)) => {
                 Some(Answer::Value(OptionValue::No))
             }
             (DecisionKind::CopyChoice, Pick::Objects(os)) if os.is_empty() => {
@@ -726,8 +770,22 @@ fn end_state_theirs(s: &r::GameState) -> (Vec<(u32, i64)>, Vec<String>) {
 
 /// Compares one group. `after`: our game after the batch and what followed from it.
 pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
+    // Objects our engine made of the events' objects (CR 400.7), named back as those; not
+    // an object the reference already knows under its own id (one that moved before the
+    // group's events, such as a card that died and returns).
+    let known: Vec<u32> = g
+        .primary
+        .iter()
+        .flat_map(|r| r.state.objects.iter().map(|o| o.id))
+        .collect();
     let back: BTreeMap<u32, u32> = after
-        .map(|a| a.renamed.iter().map(|(o, n)| (*n, *o)).collect())
+        .map(|a| {
+            a.renamed
+                .iter()
+                .filter(|(_, n)| !known.contains(n))
+                .map(|(o, n)| (*n, *o))
+                .collect()
+        })
         .unwrap_or_default();
     let mut c = Comparison {
         label: g.label.clone(),
@@ -789,6 +847,32 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         }
     }
     let out = replay(&mut t.input, &pool);
+    // A life payment the reference makes: our engine replaces paying life outside the
+    // pipeline (Ashiok, Wicked Manipulator), so an effect on it must be one the corpus has.
+    let pays = out
+        .groups
+        .iter()
+        .flatten()
+        .any(|e| matches!(e, Event::PayLife { .. }));
+    if pays {
+        let on_paying = g
+            .all()
+            .flat_map(|r| r.statics.iter())
+            .find(|st| {
+                !crate::corpus::is_corpus(&st.source_name) && st.def.to_string().contains("PayLife")
+            })
+            .map(|st| st.source_name.clone())
+            .or_else(|| {
+                g.all()
+                    .flat_map(|r| r.customs.iter())
+                    .find(|c| c.name.contains("pay life"))
+                    .map(|c| c.source_name.clone())
+            });
+        if let Some(name) = on_paying {
+            c.status = Status::Skipped(format!("untranslated effect: {name} (on paying life)"));
+            return c;
+        }
+    }
     c.ref_applied = out
         .applications
         .iter()
@@ -833,7 +917,13 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     );
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();
-    if g.steps().next().is_none() && out.applications.is_empty() && out.ignored.is_empty() {
+    // (A zone change of an object that isn't where it moves from, or another rule of the
+    // game changing the event — an Aura that can't be attached stays where it is — is no
+    // replacement effect's doing.)
+    if g.steps().next().is_none()
+        && out.applications.is_empty()
+        && !out.ignored.iter().any(|i| i.reason.contains("restriction"))
+    {
         c.status = Status::Trivial;
         return c;
     }
@@ -898,7 +988,40 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             groups
                 .into_iter()
                 .map(|v| {
-                    let mut v: Vec<N> = v.into_iter().filter(|n| main(n)).collect();
+                    // (Counters are compared with the events: ours puts a permanent's own
+                    // as it enters, after the zone change.)
+                    let mut v: Vec<N> = v
+                        .into_iter()
+                        .filter(|n| main(n))
+                        .map(|n| match n {
+                            N::Move {
+                                obj,
+                                to,
+                                tapped,
+                                controller,
+                                copy_of,
+                                back,
+                                ..
+                            } => N::Move {
+                                obj,
+                                to,
+                                tapped,
+                                counters: vec![],
+                                controller,
+                                copy_of,
+                                back,
+                            },
+                            N::TokenEnters {
+                                controller, tapped, ..
+                            } => N::TokenEnters {
+                                controller,
+                                tapped,
+                                counters: vec![],
+                                obj: 0,
+                            },
+                            other => other,
+                        })
+                        .collect();
                     v.sort();
                     v
                 })

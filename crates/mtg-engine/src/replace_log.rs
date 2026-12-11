@@ -49,6 +49,9 @@ pub struct Record {
     pub statics: Vec<StaticSnap>,
     pub instances: Vec<InstanceSnap>,
     pub restrictions: Vec<RestrictionSnap>,
+    /// Named custom static abilities (`StaticEffect::Custom`): some are replacement
+    /// effects outside the pipeline (paying life, Ashiok, Wicked Manipulator).
+    pub customs: Vec<CustomSnap>,
     pub event: EvSnap,
     /// For a permanent entering the battlefield: it as it would exist there.
     pub entering: Option<ObjSnap>,
@@ -125,6 +128,8 @@ pub struct ObjSnap {
     pub attached_to: Option<u32>,
     /// A merged permanent (CR 730).
     pub merged: bool,
+    /// Its abilities' texts (only for an entering permanent as it would exist).
+    pub texts: Vec<String>,
 }
 
 /// A static ability generating a replacement effect.
@@ -153,6 +158,16 @@ pub struct InstanceSnap {
     pub uses: Option<u32>,
     pub objects: Option<Vec<u32>>,
     pub remaining: Option<u32>,
+}
+
+/// A named custom static ability.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomSnap {
+    pub source: u32,
+    pub source_name: String,
+    pub controller: u8,
+    pub name: String,
 }
 
 /// A "can't" effect from a static ability or a resolved spell or ability.
@@ -201,6 +216,10 @@ pub struct DecisionSnap {
     pub player: u8,
     pub decision: serde_json::Value,
     pub answer: serde_json::Value,
+    /// What the engine made of the answer, where a default depends on the question (a
+    /// yes/no question's default).
+    #[serde(default)]
+    pub resolved: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -321,6 +340,8 @@ struct State {
     logged_batches: Vec<u64>,
     /// The objects the events logged since the batch began name.
     batch_objects: Vec<u32>,
+    /// The last decision asked was logged (for [`resolved_answer`]).
+    last_logged: bool,
     /// Decisions made in a batch before its first event was offered (a shield split).
     pending: Vec<DecisionSnap>,
     label: Option<String>,
@@ -628,7 +649,17 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             if m.to == Zone::Battlefield && g.obj(m.obj).zone != Zone::Battlefield =>
         {
             let id = m.obj;
-            Some(g.with_hypothetical_entry(m, |g| obj_snap(g, id)))
+            Some(g.with_hypothetical_entry(m, |g| {
+                let mut o = obj_snap(g, id);
+                o.texts = g
+                    .obj(id)
+                    .chars
+                    .abilities
+                    .iter()
+                    .map(|a| a.text.clone())
+                    .collect();
+                o
+            }))
         }
         _ => None,
     };
@@ -688,6 +719,17 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     restriction: serde_json::to_value(&e.restriction).unwrap_or_default(),
                 }
             }))
+            .collect(),
+        customs: g
+            .statics
+            .customs
+            .iter()
+            .map(|(s, c, n)| CustomSnap {
+                source: s.0,
+                source_name: g.obj(*s).chars.name.to_string(),
+                controller: c.0,
+                name: n.to_string(),
+            })
             .collect(),
         event: ev_snap(g, ev),
         entering,
@@ -801,17 +843,42 @@ pub fn decision(player: PlayerId, d: &Decision, a: &Answer) {
     }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.last_logged = false;
         if s.open.is_none() && s.batch.is_none() && s.followup.is_none() {
             return;
         }
+        s.last_logged = true;
         let snap = DecisionSnap {
             player: player.0,
             decision: serde_json::to_value(d).unwrap_or_default(),
             answer: serde_json::to_value(a).unwrap_or_default(),
+            resolved: None,
         };
         match s.open.as_mut() {
             Some(r) => r.decisions.push(snap),
             None => s.pending.push(snap),
+        }
+    });
+}
+
+/// What the engine made of the answer to the decision just noted (`DecisionSnap::resolved`).
+pub fn resolved_answer(a: Answer) {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if !std::mem::take(&mut s.last_logged) {
+            return;
+        }
+        let last = match s.open.as_mut() {
+            Some(r) => r.decisions.last_mut(),
+            None => s.pending.last_mut(),
+        };
+        if let Some(d) = last {
+            if d.resolved.is_none() {
+                d.resolved = serde_json::to_value(&a).ok();
+            }
         }
     });
 }
@@ -885,6 +952,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             _ => None,
         },
         merged: !o.merged_with.is_empty(),
+        texts: vec![],
     }
 }
 

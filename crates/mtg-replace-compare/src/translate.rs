@@ -541,6 +541,9 @@ fn locked_object(v: &serde_json::Value) -> Option<u32> {
 /// Builds the reference's input for a group (without the policy, see `compare`).
 pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Skip> {
     let first = g.primary[0];
+    if first.state.players.iter().any(|p| p.won) {
+        return Err("the game is over (CR 104.1)".into());
+    }
     if first.state.limited_range {
         return Err("limited range of influence (CR 801; not in the reference)".into());
     }
@@ -579,9 +582,15 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     let kind_words: &[&str] = match &first.event {
         EvSnap::Draw { .. } => &["Draw"],
         EvSnap::AddCounters { .. } => &["Counter"],
-        EvSnap::Move { .. } | EvSnap::Destroy { .. } => {
-            &["Enter", "Graveyard", "Exile", "Leave", "Destroy", "Sacrifice", "Zone"]
-        }
+        EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
+            "Enter",
+            "Graveyard",
+            "Exile",
+            "Leave",
+            "Destroy",
+            "Sacrifice",
+            "Zone",
+        ],
         EvSnap::Damage { .. } => &["Damage", "Prevent"],
         EvSnap::GainLife { .. } | EvSnap::LoseLife { .. } => &["Life"],
         EvSnap::LoseGame { .. } => &["Lose", "Win"],
@@ -648,9 +657,27 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                     })
                     .collect();
                 if !proposed.is_empty() {
-                    z.enter.counters.clear();
+                    // Those it gets beyond the ones the replacement effects gave it (its
+                    // loyalty, defense or lore counters) join the event's own.
+                    let given: BTreeMap<String, u32> = rec
+                        .results
+                        .iter()
+                        .find_map(|r| match r {
+                            EvSnap::Move {
+                                obj, to, counters, ..
+                            } if *obj == z.object && to == "battlefield" => Some(counters.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    let mut total: BTreeMap<String, u32> = BTreeMap::new();
                     for (k, n) in proposed {
-                        *z.enter.counters.entry(k).or_default() += n;
+                        *total.entry(k).or_default() += n;
+                    }
+                    for (k, n) in total {
+                        let own = n.saturating_sub(given.get(&k).copied().unwrap_or(0));
+                        if own > 0 {
+                            *z.enter.counters.entry(k).or_default() += own;
+                        }
                     }
                 }
             }
@@ -734,7 +761,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     for rec in &g.primary {
         if let (EvSnap::Move { obj, by, .. }, Some(e)) = (&rec.event, &rec.entering) {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
-            if let Some(list) = corpus::effects(
+            if let Some(mut list) = corpus::effects(
                 &e.name,
                 *obj,
                 ctl,
@@ -743,6 +770,12 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 Where::Entering,
                 &mut next,
             ) {
+                // Only the abilities it has as it would exist on the battlefield (CR
+                // 614.12: none under Humility).
+                if !e.texts.is_empty() {
+                    let texts: Vec<String> = e.texts.iter().map(|t| t.to_lowercase()).collect();
+                    list.retain(|ce| texts.iter().any(|t| t.contains(ce.hint)));
+                }
                 add(
                     list,
                     format!("static:{obj}:"),

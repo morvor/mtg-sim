@@ -3,12 +3,12 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
-use mtg_engine::decision::Answer;
 use mtg_engine::ability::LibraryPosition;
+use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
-use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::replace_log::{capture, Record};
+use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
