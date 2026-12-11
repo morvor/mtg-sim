@@ -54,12 +54,30 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `modify_pt` (layer 7c, so 704.5f/g see "creatures get -1/-1" sources come and go),
   `legend_rule_doesnt_apply`, `cant_lose`, `opponents_cant_win` (never read: no
   state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
-  (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
+  (Lich's Mirror, first form) and `loss_replacement { instructions }` (see below),
+  `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
   only, not of emblems), `additional_trigger { cause, abilities_of, as_long_as }` (603.2d,
   see below), `regenerate { affects }` ("If this creature would be destroyed,
   regenerate it": each destruction of a permanent `affects` matches is replaced, 701.19b,
   without using a shield; "can't be regenerated" wins, 701.19c; the `regenerated` event
   says which static did it in `by_static`).
+- **Loss replacements** ("if you would lose the game, instead ...", 614, 104.3, 704.7): a
+  static `loss_replacement { instructions }` (Exquisite Archangel, The Golden Throne,
+  Liliana's Other Contract, Puresteel Angel's emblem), or a player's one-shot
+  `loss_replacements: [{ label, instructions }]` (Stunning Reversal, Nira, Hellkite Duelist:
+  "the next time you would lose the game this turn"; used up when applied). Instructions
+  (`LossInstruction`, done in order by the player whose loss is replaced): `exile_source`,
+  `exile_source_return_transformed` (a new object on the battlefield under that player's
+  control with its `other_face` up, `transformed: true`; a planeswalker face gets its
+  `loyalty` in counters, 306.5b; no other face: it stays in exile, 712.14a), `remove_source`
+  (an emblem lost), `shuffle_into_library { hand, graveyard, permanents }` (owned cards),
+  `life_becomes { life }`, `life_becomes_starting` (`Player::starting_life`, default 20; in
+  Two-Headed Giant the team's, 30), `lose_poison_counters`, `draw { cards }` (recorded as a
+  `cards_drawn` event, not performed). Events: `loss_replaced { player, by, effect }`,
+  `life_became`, `poison_counters_lost`, `cards_drawn`, zone changes. A transformed
+  permanent that leaves the battlefield turns its front face up (712.8a).
+- **Faces** (`Face`: name, types, supertypes, subtypes, colors, power, toughness, loyalty,
+  keywords, enchant, statics, triggers): an object's `other_face`.
 - **Additional triggers** (`additional_trigger`, 603.2d): "If [cause] causes a triggered
   ability of [abilities_of] to trigger, that ability triggers an additional time". `cause`
   (`TriggerCause`): `any` (default), `dying { filter }` (Drivnod: creatures),
@@ -161,11 +179,13 @@ first listed option, and records `{ decision, answer, fallback }`:
 | `protector { player, battle, options }` → `player` | 704.5x, 704.5y | first in seat order (`players`) |
 | `sector { player, object }` → `sector` | 704.5u | alpha |
 | `commander_to_command_zone { player, object }` → `yes` | 704.6d | yes |
+| `loss_replacement { player, options }` → `index` | 616.1, 704.7 (two or more loss replacements apply to a player's, or a 2HG team's, loss; options are `{kind: "static", source}` in object order, then `{kind: "effect", player, index}`) | first |
 | `regeneration_replacement { player, object }` → `yes` | 616.1, 701.19 (a static "regenerate it" and a shield both apply: yes = the static, the shield stays) | yes |
 | `trigger_order { player, part, triggers }` → `order` | 603.3b, 805.7 | listed order (the first goes on the stack first, so the last listed ends on top) |
 
 `Scripted` answers decisions in the order they are asked, which is: each player in APNAP
-order makes their legend-rule, Role, protector, commander and regeneration choices (101.4); then the
+order makes their legend-rule, Role, protector, commander, regeneration and loss-replacement
+choices (101.4, 616.1); then the
 sector choices (704.5u's order); later, at each trigger placement, each player in APNAP
 order, part 1 then part 2. The world rule involves no choice (704.5k decides ties: all go),
 so it has no decision point.
@@ -221,10 +241,11 @@ have controllers), 201.2a (objects with no name share no name).
   recomputed. Replacement effects other than regeneration and "if you would lose the game,
   instead" (e.g. "if it would die, exile it instead", the commander replacement of 903.9b,
   Rest in Peace, Kumano's "If a creature dealt damage by this creature this turn would
-  die, exile it instead"). The Lich's Mirror replacement does its zone moves and life total, not its
-  "draw seven cards"; its ruling that a creature dying in the same check lets that
-  creature's controller choose between the graveyard and the library is not a decision
-  point: the graveyard is always taken (pinned by a test).
+  die, exile it instead"). Loss replacements record draws (`cards_drawn`) without
+  performing them. Lich's Mirror's ruling that a creature dying in the same check lets that
+  creature's controller choose between the graveyard and the library, and Exquisite
+  Archangel's that its controller chooses between exile and the graveyard when it dies in
+  that check, are not decision points: the graveyard is always taken (reading 31).
 - Static abilities that function from zones other than the battlefield (and the command
   zone for emblems, schemes, planes and phenomena); triggered abilities whose trigger
   condition is their own card being put into a zone "from anywhere" (113.6k) or that trigger
@@ -414,6 +435,19 @@ have controllers), 201.2a (objects with no name share no name).
     Delney rulings). A card in a graveyard isn't a permanent: `permanents` never applies to
     its abilities.
 
+31. **Loss replacements and the check's other actions** (704.7): the replacement is chosen
+    with the check's other choices and done after the check's other actions; a source the
+    check already moved (an Exquisite Archangel dealt lethal damage) is a new object that
+    "exile this" no longer finds (400.7), so it stays in the graveyard, and its other
+    instructions are still done (the Archangel ruling: "its effect applies"). Objects the
+    check moved aren't shuffled away either (as before for Lich's Mirror).
+32. **Choosing among loss replacements** (616.1): when two or more apply to a loss (two
+    Archangels, a Throne and Nira's effect), the losing player — for a Two-Headed Giant team
+    losing together, its first player in APNAP order (reading 21) — chooses one, in their
+    place in the check's APNAP order of choices; the one chosen is done by its own
+    controller ("you"). The others don't apply to this loss (704.7: one replacement per
+    loss), and a one-shot effect not chosen stays for the next loss.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -479,4 +513,5 @@ general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities,
 turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
 (`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`); static regeneration
 (`tests/r701_19b_static_regeneration.rs`); additional triggers
-(`tests/cr603_2d_additional_triggers.rs`).
+(`tests/cr603_2d_additional_triggers.rs`); loss replacements
+(`tests/r104_3_loss_replacements.rs`).

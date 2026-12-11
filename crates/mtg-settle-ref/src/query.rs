@@ -411,17 +411,60 @@ pub fn dont_lose_for_zero_life(state: &State, p: PlayerId) -> bool {
     })
 }
 
-/// The source of a functioning "if you would lose the game, instead ..." controlled by `p`.
-pub fn lose_replacement(state: &State, p: PlayerId) -> Option<(ObjId, bool, Option<i64>)> {
-    active_statics(state)
-        .iter()
-        .find_map(|(src, s)| match &s.effect {
-            StaticEffect::LoseReplacement {
-                shuffle_into_library,
-                life_becomes,
-            } if src.controller == p => Some((src.id, *shuffle_into_library, *life_becomes)),
-            _ => None,
-        })
+/// The instructions of a static loss replacement (the first form translated).
+pub fn loss_instructions(effect: &StaticEffect) -> Option<Vec<LossInstruction>> {
+    match effect {
+        StaticEffect::LoseReplacement {
+            shuffle_into_library,
+            life_becomes,
+        } => {
+            let mut v = Vec::new();
+            if *shuffle_into_library {
+                v.push(LossInstruction::ShuffleIntoLibrary {
+                    hand: true,
+                    graveyard: true,
+                    permanents: true,
+                });
+            }
+            if let Some(life) = life_becomes {
+                v.push(LossInstruction::LifeBecomes { life: *life });
+            }
+            Some(v)
+        }
+        StaticEffect::LossReplacement { instructions } => Some(instructions.clone()),
+        _ => None,
+    }
+}
+
+/// The "if you would lose the game, instead ..." replacements that apply to the loss of the
+/// players `unit` (one player, or a Two-Headed Giant team losing together): for each, the
+/// player who does it ("you"), which it is, and its instructions. Static abilities those
+/// players control (in object order), then their one-shot effects, player by player.
+pub fn loss_options(
+    state: &State,
+    unit: &[PlayerId],
+) -> Vec<(PlayerId, LossReplacementRef, Vec<LossInstruction>)> {
+    let mut v = Vec::new();
+    for &p in unit {
+        for (src, s) in active_statics(state) {
+            if src.controller != p {
+                continue;
+            }
+            if let Some(ins) = loss_instructions(&s.effect) {
+                v.push((p, LossReplacementRef::Static { source: src.id }, ins));
+            }
+        }
+        if let Some(pl) = player(state, p) {
+            for (index, e) in pl.loss_replacements.iter().enumerate() {
+                v.push((
+                    p,
+                    LossReplacementRef::Effect { player: p, index },
+                    e.instructions.clone(),
+                ));
+            }
+        }
+    }
+    v
 }
 
 /// The object is the source of a triggered ability (of `kind`, if given) that has triggered

@@ -40,6 +40,13 @@ pub enum Decision {
     /// static "regenerate it" ability (701.19b) and a regeneration shield (701.19a) could
     /// replace that; `yes` applies the static ability (the shield stays), `no` uses a shield.
     RegenerationReplacement { player: PlayerId, object: ObjId },
+    /// CR 616.1, 704.7: `player` (or their team, 810.8a) would lose the game and several
+    /// "if you would lose the game, instead" effects apply; they choose one (answer `index`
+    /// into `options`).
+    LossReplacement {
+        player: PlayerId,
+        options: Vec<LossReplacementRef>,
+    },
     /// CR 603.3b: `player` puts `triggers` on the stack in an order of their choice.
     /// `part` is 1 or 2 (abilities that trigger on another ability triggering). With shared
     /// team turns (CR 805.7) `player` is the first player in APNAP order of a team, and
@@ -60,6 +67,7 @@ impl Decision {
             | Decision::Sector { player, .. }
             | Decision::CommanderToCommandZone { player, .. }
             | Decision::RegenerationReplacement { player, .. }
+            | Decision::LossReplacement { player, .. }
             | Decision::TriggerOrder { player, .. } => *player,
         }
     }
@@ -80,6 +88,7 @@ impl Decision {
             Decision::TriggerOrder { triggers, .. } => Answer::Order {
                 order: (0..triggers.len()).collect(),
             },
+            Decision::LossReplacement { .. } => Answer::Index { index: 0 },
         }
     }
 
@@ -91,6 +100,9 @@ impl Decision {
             (Decision::Sector { .. }, Answer::Sector { .. }) => true,
             (Decision::CommanderToCommandZone { .. }, Answer::Yes { .. }) => true,
             (Decision::RegenerationReplacement { .. }, Answer::Yes { .. }) => true,
+            (Decision::LossReplacement { options, .. }, Answer::Index { index }) => {
+                *index < options.len()
+            }
             (Decision::TriggerOrder { triggers, .. }, Answer::Order { order }) => {
                 let mut sorted = order.clone();
                 sorted.sort_unstable();
@@ -121,6 +133,10 @@ pub enum Answer {
     /// first index goes on the stack first (ends up lowest), the last ends up on top.
     Order {
         order: Vec<usize>,
+    },
+    /// An index into the decision's options.
+    Index {
+        index: usize,
     },
 }
 

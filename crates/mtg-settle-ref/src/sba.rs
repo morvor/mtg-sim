@@ -43,6 +43,8 @@ struct Plan {
     planeswalks: Vec<(PlayerId, ObjId)>,
     /// Answers to `RegenerationReplacement`: true = the static ability, false = a shield.
     regen_static: BTreeMap<ObjId, bool>,
+    /// Answers to `LossReplacement`, for every player of the losing unit.
+    loss_choice: BTreeMap<PlayerId, usize>,
 }
 
 impl Plan {
@@ -128,6 +130,7 @@ fn find(state: &State, policy: &mut dyn Policy, decisions: &mut Vec<DecisionReco
         choose_protectors(state, p, &mut plan, policy, decisions);
         choose_commanders(state, p, &mut plan, policy, decisions);
         choose_regeneration(state, p, &mut plan, policy, decisions);
+        choose_loss_replacement(state, p, &mut plan, policy, decisions);
     }
     choose_sectors(state, &mut plan, policy, decisions);
     plan
@@ -781,6 +784,56 @@ fn choose_commanders(
 }
 
 // ---------------------------------------------------------------------------------------
+// Loss replacements (614, 616.1, 704.7)
+
+/// The players whose losses one replacement replaces together with `p`'s: `p`, or in
+/// Two-Headed Giant every teammate losing in this check (810.8a; Lich's Mirror ruling).
+fn loss_unit(state: &State, plan: &Plan, p: PlayerId) -> Vec<PlayerId> {
+    if state.variant.two_headed_giant {
+        plan.losses
+            .keys()
+            .copied()
+            .filter(|q| same_team(state, p, *q))
+            .collect()
+    } else {
+        vec![p]
+    }
+}
+
+/// CR 616.1: `player` would lose and two or more loss replacements apply: they choose one.
+/// For a Two-Headed Giant team, its first player in APNAP order chooses (reading 21).
+fn choose_loss_replacement(
+    state: &State,
+    player: PlayerId,
+    plan: &mut Plan,
+    policy: &mut dyn Policy,
+    decisions: &mut Vec<DecisionRecord>,
+) {
+    if !plan.losses.contains_key(&player) || plan.loss_choice.contains_key(&player) {
+        return;
+    }
+    let unit = loss_unit(state, plan, player);
+    let options = loss_options(state, &unit);
+    if options.len() < 2 {
+        return;
+    }
+    let index = match ask(
+        policy,
+        decisions,
+        Decision::LossReplacement {
+            player,
+            options: options.iter().map(|(_, r, _)| r.clone()).collect(),
+        },
+    ) {
+        Answer::Index { index } => index,
+        _ => 0,
+    };
+    for q in unit {
+        plan.loss_choice.insert(q, index);
+    }
+}
+
+// ---------------------------------------------------------------------------------------
 // Regeneration (701.19)
 
 /// The source of a functioning "if [this] would be destroyed, regenerate it" static ability
@@ -853,6 +906,10 @@ pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> 
     let o = obj_mut(state, id)?;
     let lki = Box::new(o.clone());
     let from = o.zone;
+    // A transformed permanent leaving the battlefield has its front face elsewhere (712.8a).
+    if o.transformed {
+        turn_over(o);
+    }
     o.id = new_id;
     o.zone = to;
     o.controller = o.owner;
@@ -880,6 +937,181 @@ pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> 
     })
 }
 
+/// The source of a loss replacement, if it is still the object it was and where its
+/// ability functioned (a permanent, or an emblem in the command zone).
+fn source_in_place(state: &State, source: Option<ObjId>) -> Option<ObjId> {
+    let id = source?;
+    obj(state, id).filter(|o| functioning(o)).map(|o| o.id)
+}
+
+/// Do one instruction of a loss replacement for player `p` ("you").
+fn perform_loss_instruction(
+    state: &mut State,
+    p: PlayerId,
+    source: Option<ObjId>,
+    ins: &LossInstruction,
+    out: &mut Vec<Performed>,
+) {
+    let push = |out: &mut Vec<Performed>, event: Event| {
+        out.push(Performed {
+            rule: "704.7".to_string(),
+            event,
+        })
+    };
+    let set_life = |state: &mut State, life: i64, out: &mut Vec<Performed>| {
+        if state.variant.two_headed_giant {
+            if let Some(t) = player(state, p).and_then(|x| x.team) {
+                if let Some(tt) = state.teams.iter_mut().find(|x| x.team == t) {
+                    tt.life = life;
+                }
+            }
+        }
+        if let Some(pl) = player_mut(state, p) {
+            pl.life = life;
+        }
+        push(out, Event::LifeBecame { player: p, life });
+    };
+    match ins {
+        LossInstruction::ExileSource => {
+            if let Some(id) = source_in_place(state, source) {
+                if let Some(e) = move_object(state, id, Zone::Exile, false) {
+                    push(out, e);
+                }
+            }
+        }
+        LossInstruction::ExileSourceReturnTransformed => {
+            let Some(id) = source_in_place(state, source) else {
+                return;
+            };
+            let Some(e) = move_object(state, id, Zone::Exile, false) else {
+                return;
+            };
+            let exiled = match &e {
+                Event::ZoneChange { new_id, .. } => *new_id,
+                _ => return,
+            };
+            push(out, e);
+            // 712.14a: a card with no other face stays in exile.
+            if obj(state, exiled)
+                .and_then(|o| o.other_face.as_ref())
+                .is_none()
+            {
+                return;
+            }
+            if let Some(e) = move_object(state, exiled, Zone::Battlefield, false) {
+                if let Event::ZoneChange { new_id, .. } = &e {
+                    if let Some(o) = obj_mut(state, *new_id) {
+                        turn_over(o);
+                        o.controller = p;
+                        o.default_controller = Some(p);
+                    }
+                }
+                push(out, e);
+            }
+        }
+        LossInstruction::RemoveSource => {
+            if let Some(id) = source_in_place(state, source) {
+                state.objects.retain(|o| o.id != id);
+                push(out, Event::CeasedToExist { object: id });
+            }
+        }
+        LossInstruction::ShuffleIntoLibrary {
+            hand,
+            graveyard,
+            permanents,
+        } => {
+            let ids: Vec<ObjId> = state
+                .objects
+                .iter()
+                .filter(|o| {
+                    // Phased-out permanents are treated as though they don't exist (702.26b).
+                    o.owner == p
+                        && !o.entered_zone_since_last_check
+                        && ((*permanents && on_battlefield(o))
+                            || (*hand && o.zone == Zone::Hand)
+                            || (*graveyard && o.zone == Zone::Graveyard))
+                })
+                .map(|o| o.id)
+                .collect();
+            for id in ids {
+                if let Some(e) = move_object(state, id, Zone::Library, false) {
+                    push(out, e);
+                }
+            }
+        }
+        LossInstruction::LifeBecomes { life } => set_life(state, *life, out),
+        LossInstruction::LifeBecomesStarting => {
+            // 103.4a: a Two-Headed Giant team's starting life total is 30.
+            let life = if state.variant.two_headed_giant {
+                30
+            } else {
+                player(state, p).map(|x| x.starting_life).unwrap_or(20)
+            };
+            set_life(state, life, out)
+        }
+        LossInstruction::LosePoisonCounters => {
+            if state.variant.two_headed_giant {
+                if let Some(t) = player(state, p).and_then(|x| x.team) {
+                    if let Some(tt) = state.teams.iter_mut().find(|x| x.team == t) {
+                        tt.poison = 0;
+                    }
+                }
+            }
+            if let Some(pl) = player_mut(state, p) {
+                pl.poison = 0;
+            }
+            push(out, Event::PoisonCountersLost { player: p });
+        }
+        LossInstruction::Draw { cards } => push(
+            out,
+            Event::CardsDrawn {
+                player: p,
+                cards: *cards,
+            },
+        ),
+    }
+}
+
+/// Turn a double-faced object over (CR 701.27a, 712.14a): its other face becomes its
+/// characteristics, and its current ones the other face. A planeswalker face gets its
+/// printed loyalty in loyalty counters (306.5b) — it is entering the battlefield.
+pub fn turn_over(o: &mut Object) {
+    let Some(face) = o.other_face.take() else {
+        return;
+    };
+    let current = Face {
+        name: std::mem::take(&mut o.name),
+        card_types: std::mem::take(&mut o.card_types),
+        supertypes: std::mem::take(&mut o.supertypes),
+        subtypes: std::mem::take(&mut o.subtypes),
+        colors: std::mem::take(&mut o.colors),
+        power: o.power,
+        toughness: o.toughness,
+        loyalty: None,
+        keywords: std::mem::take(&mut o.keywords),
+        enchant: o.enchant.take(),
+        statics: std::mem::take(&mut o.statics),
+        triggers: std::mem::take(&mut o.triggers),
+    };
+    let f = *face;
+    o.name = f.name;
+    o.card_types = f.card_types;
+    o.supertypes = f.supertypes;
+    o.subtypes = f.subtypes;
+    o.colors = f.colors;
+    o.power = f.power;
+    o.toughness = f.toughness;
+    o.keywords = f.keywords;
+    o.enchant = f.enchant;
+    o.statics = f.statics;
+    o.triggers = f.triggers;
+    if let Some(l) = f.loyalty {
+        o.counters.insert("loyalty".into(), l);
+    }
+    o.other_face = Some(Box::new(current));
+    o.transformed = !o.transformed;
+}
+
 fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
     // 704.8: last known information comes from the state before any of these actions.
     let before = state.clone();
@@ -896,27 +1128,21 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
     // replacement replaces every loss of that player — or team, 810.8a — at once).
     let mut losers: Vec<PlayerId> = Vec::new();
     let mut handled: BTreeSet<PlayerId> = BTreeSet::new();
-    let mut replacement_moves: Vec<(PlayerId, ObjId, bool, Option<i64>)> = Vec::new();
+    let mut replacement_moves: Vec<(PlayerId, LossReplacementRef, Vec<LossInstruction>)> =
+        Vec::new();
     for &p in plan.losses.keys() {
         if handled.contains(&p) {
             continue;
         }
-        let unit: Vec<PlayerId> = if state.variant.two_headed_giant {
-            plan.losses
-                .keys()
-                .copied()
-                .filter(|q| same_team(state, p, *q))
-                .collect()
-        } else {
-            vec![p]
-        };
+        let unit = loss_unit(state, &plan, p);
         handled.extend(unit.iter().copied());
-        match unit
-            .iter()
-            .find_map(|q| lose_replacement(state, *q).map(|r| (*q, r)))
-        {
-            Some((q, (src, shuffle, life))) => replacement_moves.push((q, src, shuffle, life)),
-            None => losers.extend(unit),
+        let mut options = loss_options(state, &unit);
+        if options.is_empty() {
+            losers.extend(unit);
+        } else {
+            let i = plan.loss_choice.get(&p).copied().unwrap_or(0);
+            let i = if i < options.len() { i } else { 0 };
+            replacement_moves.push(options.swap_remove(i));
         }
     }
     for &p in &losers {
@@ -1087,44 +1313,32 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
         }
     }
 
-    // Loss replacements (Lich's Mirror), after the other moves of this check: objects this
-    // check already moved stay where it put them.
-    for (p, src, shuffle, life) in replacement_moves {
+    // Loss replacements, after the other moves of this check: objects this check already
+    // moved stay where it put them (reading 31).
+    for (p, which, instructions) in replacement_moves {
+        let (source, effect) = match which {
+            LossReplacementRef::Static { source } => (Some(source), None),
+            LossReplacementRef::Effect { player: q, index } => {
+                // One-shot: used up (CR 614; "the next time you would lose the game").
+                if let Some(pl) = player_mut(state, q) {
+                    if index < pl.loss_replacements.len() {
+                        pl.loss_replacements.remove(index);
+                    }
+                }
+                (None, Some(index))
+            }
+        };
         push(
             &mut out,
             "704.7",
-            Event::LossReplaced { player: p, by: src },
+            Event::LossReplaced {
+                player: p,
+                by: source.unwrap_or(0),
+                effect,
+            },
         );
-        if shuffle {
-            let ids: Vec<ObjId> = state
-                .objects
-                .iter()
-                .filter(|o| {
-                    // Phased-out permanents are treated as though they don't exist (702.26b).
-                    o.owner == p
-                        && (on_battlefield(o) || matches!(o.zone, Zone::Hand | Zone::Graveyard))
-                        && !o.entered_zone_since_last_check
-                })
-                .map(|o| o.id)
-                .collect();
-            for id in ids {
-                if let Some(e) = move_object(state, id, Zone::Library, false) {
-                    push(&mut out, "704.7", e);
-                }
-            }
-        }
-        if let Some(life) = life {
-            if state.variant.two_headed_giant {
-                if let Some(t) = player(state, p).and_then(|x| x.team) {
-                    if let Some(tt) = state.teams.iter_mut().find(|x| x.team == t) {
-                        tt.life = life;
-                    }
-                }
-            }
-            if let Some(pl) = player_mut(state, p) {
-                pl.life = life;
-            }
-            push(&mut out, "704.7", Event::LifeBecame { player: p, life });
+        for ins in instructions {
+            perform_loss_instruction(state, p, source, &ins, &mut out);
         }
     }
 

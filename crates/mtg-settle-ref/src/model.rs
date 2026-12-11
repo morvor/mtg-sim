@@ -90,6 +90,87 @@ pub struct Player {
     pub protections: Vec<Protection>,
     /// The planar controller in a Planechase game (CR 901.6).
     pub planar_controller: bool,
+    /// The player's starting life total (CR 103.4: 20; 40 in Commander, 103.4c), for "your
+    /// life total becomes equal to your starting life total". In Two-Headed Giant the team's
+    /// is used instead: 30 (103.4a).
+    pub starting_life: i64,
+    /// One-shot "the next time you would lose the game this turn, instead ..." effects
+    /// applying to this player (Stunning Reversal, Nira, Hellkite Duelist): each is used up
+    /// when it replaces a loss (the caller drops them when the turn ends).
+    pub loss_replacements: Vec<LossReplacementEffect>,
+}
+
+/// A one-shot loss replacement effect of a player (no source object).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct LossReplacementEffect {
+    pub label: String,
+    pub instructions: Vec<LossInstruction>,
+}
+
+/// One instruction of an "if you would lose the game, instead ..." replacement (CR 614,
+/// 104.3), done in order by the player whose loss it replaces ("you").
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LossInstruction {
+    /// "Exile [this]" (Exquisite Archangel, The Golden Throne): the source, if it is still
+    /// where it was (a source this check moved stays where it went, reading 31).
+    ExileSource,
+    /// "Exile [this], then return it to the battlefield transformed under your control"
+    /// (Liliana's Other Contract): a new object with its other face up (`other_face`); a card
+    /// with no other face stays in exile (712.14a).
+    ExileSourceReturnTransformed,
+    /// "You lose this emblem" (Puresteel Angel's emblem): the source ceases to exist.
+    RemoveSource,
+    /// "Shuffle your hand, your graveyard, and all permanents you own into your library"
+    /// (Lich's Mirror: all three; Puresteel Angel's emblem: the graveyard only).
+    ShuffleIntoLibrary {
+        #[serde(default)]
+        hand: bool,
+        #[serde(default)]
+        graveyard: bool,
+        #[serde(default)]
+        permanents: bool,
+    },
+    /// "Your life total becomes N" (in Two-Headed Giant, the team's, 810.9c).
+    LifeBecomes { life: i64 },
+    /// "Your life total becomes equal to your starting life total".
+    LifeBecomesStarting,
+    /// "You lose all poison counters" (in Two-Headed Giant, the team's, 810.10b).
+    LosePoisonCounters,
+    /// "Draw N cards": recorded (`cards_drawn` event), not performed.
+    Draw { cards: u32 },
+}
+
+/// Which loss replacement a player chose (CR 616.1), in a `loss_replacement` decision.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LossReplacementRef {
+    /// A static ability of `source` (`lose_replacement` or `loss_replacement`).
+    Static { source: ObjId },
+    /// `player`'s one-shot effect at `index` of `Player::loss_replacements`.
+    Effect { player: PlayerId, index: usize },
+}
+
+/// The characteristics of an object's other face, or of what a bestowed Aura becomes: the
+/// characteristics the model reads.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Face {
+    pub name: String,
+    pub card_types: Vec<CardType>,
+    pub supertypes: Vec<Supertype>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<Color>,
+    pub power: i64,
+    pub toughness: i64,
+    /// Printed loyalty: a planeswalker face put onto the battlefield gets this many loyalty
+    /// counters (306.5b).
+    pub loyalty: Option<u32>,
+    pub keywords: Vec<String>,
+    pub enchant: Option<Enchant>,
+    pub statics: Vec<StaticAbility>,
+    pub triggers: Vec<TriggeredAbility>,
 }
 
 impl Default for Player {
@@ -106,6 +187,8 @@ impl Default for Player {
             commander_damage: BTreeMap::new(),
             protections: Vec::new(),
             planar_controller: false,
+            starting_life: 20,
+            loss_replacements: Vec::new(),
         }
     }
 }
@@ -430,6 +513,10 @@ pub struct Object {
     pub entered_zone_since_last_check: bool,
     /// A scheme card (CR 904): face up, ongoing via `supertypes`.
     pub face_up: bool,
+    /// A double-faced card's other face (or a bestowed Aura's creature form, `bestowed`).
+    pub other_face: Option<Box<Face>>,
+    /// A double-faced permanent with its back face up (CR 701.27g).
+    pub transformed: bool,
     pub statics: Vec<StaticAbility>,
     pub triggers: Vec<TriggeredAbility>,
 }
@@ -472,13 +559,17 @@ pub enum StaticEffect {
     OpponentsCantWin,
     /// "You don't lose the game for having 0 or less life" (Lich, Phyrexian Unlife).
     DontLoseForZeroLife,
-    /// "If you would lose the game, instead ..." (Lich's Mirror). The model performs the
-    /// parts it can express: the owned permanents and the hand and graveyard cards go to the
-    /// library (if `shuffle_into_library`), then the life total becomes `life_becomes`.
+    /// "If you would lose the game, instead ..." (Lich's Mirror), first form: the owned
+    /// permanents and the hand and graveyard cards go to the library (if
+    /// `shuffle_into_library`), then the life total becomes `life_becomes`. Same as
+    /// `loss_replacement` with those two instructions.
     LoseReplacement {
         shuffle_into_library: bool,
         life_becomes: Option<i64>,
     },
+    /// "If you would lose the game, instead [instructions]" (Exquisite Archangel, The Golden
+    /// Throne, Liliana's Other Contract, Lich's Mirror, Puresteel Angel's emblem).
+    LossReplacement { instructions: Vec<LossInstruction> },
     /// "If [affects] would be destroyed, regenerate it" (Clergy of the Holy Nimbus, Mossbridge
     /// Troll: `affects` is "this"): a replacement effect that regenerates it each time it
     /// would be destroyed (CR 701.19b), unless it can't be regenerated (701.19c).
@@ -856,8 +947,18 @@ pub enum Event {
         player: PlayerId,
         reasons: Vec<LossReason>,
     },
-    /// A game loss was replaced (CR 704.7; Lich's Mirror).
-    LossReplaced { player: PlayerId, by: ObjId },
+    /// A game loss was replaced (CR 704.7; Lich's Mirror): by a static ability of `by`, or
+    /// (`effect`, with `by` 0) by `player`'s one-shot effect at that index.
+    LossReplaced {
+        player: PlayerId,
+        by: ObjId,
+        #[serde(default)]
+        effect: Option<usize>,
+    },
+    /// A player's poison counters were removed (a loss replacement).
+    PoisonCountersLost { player: PlayerId },
+    /// A loss replacement told a player to draw cards (not performed by the model).
+    CardsDrawn { player: PlayerId, cards: u32 },
     /// A player left the game (CR 104.5, 800.4a).
     PlayerLeftGame { player: PlayerId },
     /// A player's life total became a value (as part of a replacement).
