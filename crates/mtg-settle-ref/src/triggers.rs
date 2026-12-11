@@ -8,18 +8,79 @@ use crate::policy::{ask, Answer, Decision, DecisionRecord, Policy};
 use crate::query::*;
 use crate::sba::final_chapter;
 
-/// How many times a triggered ability of a permanent controlled by `controller` triggers for
-/// a creature dying: once, plus once per functioning "triggers an additional time" ability
-/// that player controls (CR 603.2d; read from the look-back state per the Teysa Karlov
-/// rulings).
-fn dying_multiplier(lookback: &State, controller: PlayerId) -> usize {
-    1 + active_statics(lookback)
+/// What caused an ability to trigger, for additional-trigger effects (CR 603.2d): the
+/// objects whose leaving the battlefield (with where they went; `None`: out of the game
+/// with their owner) is the trigger event, as they last existed. Empty for other events,
+/// and for "whenever a player sacrifices" abilities, whose trigger event is the sacrifice,
+/// not the dying (Teysa Karlov, Drivnod rulings; reading 30).
+pub type Causes<'a> = [(&'a Object, Option<Zone>)];
+
+/// How many times an ability of `src` triggers (CR 603.2d): once, plus once for each
+/// functioning additional-trigger static ability in `state` (the look-back state for
+/// abilities that look back, so a Teysa or Gandalf leaving at the same time counts) that
+/// applies to it.
+pub fn trigger_times(state: &State, src: &Object, causes: &Causes) -> usize {
+    1 + active_statics(state)
         .iter()
-        .filter(|(src, s)| {
-            matches!(s.effect, StaticEffect::DyingTriggersAdditionalTime)
-                && src.controller == controller
+        .filter(|(st, s)| match &s.effect {
+            StaticEffect::DyingTriggersAdditionalTime => {
+                on_battlefield(src)
+                    && src.controller == st.controller
+                    && causes.iter().any(|(o, to)| {
+                        *to == Some(Zone::Graveyard) && has_type(o, CardType::Creature)
+                    })
+            }
+            StaticEffect::AdditionalTrigger {
+                cause,
+                abilities_of,
+                as_long_as,
+            } => {
+                *as_long_as
+                    && abilities_of_match(state, st, src, abilities_of)
+                    && cause_matches(state, st, cause, causes)
+            }
+            _ => false,
         })
         .count()
+}
+
+fn abilities_of_match(state: &State, st: &Object, src: &Object, whose: &AbilitiesOf) -> bool {
+    match whose {
+        AbilitiesOf::Permanents { filter } => {
+            on_battlefield(src)
+                && src.controller == st.controller
+                && filter_matches(state, filter, src, st.controller, st.id)
+        }
+        AbilitiesOf::Attached => {
+            on_battlefield(src) && st.attached_to == Some(Attachment::Object(src.id))
+        }
+        AbilitiesOf::ThisOrYourEmblems => {
+            (src.id == st.id && on_battlefield(src))
+                || (src.zone == Zone::Command
+                    && has_type(src, CardType::Emblem)
+                    && src.owner == st.controller)
+        }
+    }
+}
+
+fn cause_matches(state: &State, st: &Object, cause: &TriggerCause, causes: &Causes) -> bool {
+    match cause {
+        TriggerCause::Any => true,
+        TriggerCause::Dying { filter } => causes.iter().any(|(o, to)| {
+            *to == Some(Zone::Graveyard) && filter_matches(state, filter, o, st.controller, st.id)
+        }),
+        TriggerCause::EnteringOrLeaving { filter } => causes
+            .iter()
+            .any(|(o, _)| filter_matches(state, filter, o, st.controller, st.id)),
+        TriggerCause::Inert { .. } => false,
+    }
+}
+
+/// Push `t` as many times as the ability triggers.
+fn push_times(out: &mut Vec<PendingTrigger>, t: PendingTrigger, times: usize) {
+    for _ in 0..times {
+        out.push(t.clone());
+    }
 }
 
 /// The triggered ability functions where its source is: with no `zones`, while the source
@@ -77,11 +138,12 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
             _ => None,
         })
         .collect();
-    let leaving_unattaches = |object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>| {
-        if !unattached.contains(&object) {
-            left_attached(lookback, object, lki, out);
-        }
-    };
+    let leaving_unattaches =
+        |object: ObjId, lki: &Object, to: Option<Zone>, out: &mut Vec<PendingTrigger>| {
+            if !unattached.contains(&object) {
+                left_attached(lookback, object, lki, to, out);
+            }
+        };
     for e in events {
         match e {
             Event::ZoneChange {
@@ -93,11 +155,11 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                 ..
             } => {
                 left_battlefield(lookback, *object, lki, Some(*to), *sacrificed, &mut out);
-                leaving_unattaches(*object, lki, &mut out);
+                leaving_unattaches(*object, lki, Some(*to), &mut out);
             }
             Event::LeftGameWithOwner { object, lki } if on_battlefield(lki) => {
                 left_battlefield(lookback, *object, lki, None, false, &mut out);
-                leaving_unattaches(*object, lki, &mut out);
+                leaving_unattaches(*object, lki, None, &mut out);
             }
             Event::PlayerLost { player, .. } => {
                 for src in lookback.objects.iter() {
@@ -110,7 +172,7 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                             if rel_matches(lookback, rel, controller_of(src), *player) {
                                 let mut t = pending(src, ab);
                                 t.about_player = Some(*player);
-                                out.push(t);
+                                push_times(&mut out, t, trigger_times(lookback, src, &[]));
                             }
                         }
                     }
@@ -130,7 +192,7 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                         if matches!(ab.event, TriggerEvent::BecomesUnattached) {
                             let mut t = pending(src, ab);
                             t.about_object = Some(*from);
-                            out.push(t);
+                            push_times(&mut out, t, trigger_times(lookback, src, &[]));
                         }
                     }
                 }
@@ -150,7 +212,7 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                                     chapter,
                                     final_chapter: Some(chapter) == fin,
                                 };
-                                out.push(t);
+                                push_times(&mut out, t, trigger_times(current, src, &[]));
                             }
                         }
                     }
@@ -218,19 +280,11 @@ fn one_or_more(lookback: &State, events: &[Event], out: &mut Vec<PendingTrigger>
             let Some((first, _, _)) = matching.first() else {
                 continue;
             };
-            let creature_died = matching.iter().any(|(_, lki, to)| {
-                *to == Some(Zone::Graveyard) && has_type(lki, CardType::Creature)
-            });
-            let times = if creature_died && on_battlefield(src) {
-                dying_multiplier(lookback, src.controller)
-            } else {
-                1
-            };
-            for _ in 0..times {
-                let mut t = pending(src, ab);
-                t.about_object = Some(*first);
-                out.push(t);
-            }
+            let causes: Vec<(&Object, Option<Zone>)> =
+                matching.iter().map(|(_, lki, to)| (*lki, *to)).collect();
+            let mut t = pending(src, ab);
+            t.about_object = Some(*first);
+            push_times(out, t, trigger_times(lookback, src, &causes));
         }
     }
 }
@@ -292,10 +346,8 @@ fn left_battlefield(
     out: &mut Vec<PendingTrigger>,
 ) {
     // CR 700.4: "dies" means "is put into a graveyard from the battlefield", whatever the
-    // permanent is (a Rat Aura dies: "Whenever a Rat dies"). A creature dying is what
-    // additional triggers count (603.2d, Teysa Karlov).
+    // permanent is (a Rat Aura dies: "Whenever a Rat dies").
     let dies = to == Some(Zone::Graveyard);
-    let creature_dies = dies && has_type(lki, CardType::Creature);
     for src in lookback.objects.iter() {
         for ab in src
             .triggers
@@ -324,22 +376,16 @@ fn left_battlefield(
             if !matched {
                 continue;
             }
-            // A creature dying is the trigger event of dies, put-into-a-graveyard and
+            // The permanent leaving is the trigger event of dies, put-into-a-graveyard and
             // leaves-the-battlefield abilities; a sacrifice ability triggers on the
             // sacrifice, not the dying (Teysa Karlov rulings). Only abilities of permanents
-            // trigger additional times ("a triggered ability of a permanent you control"),
+            // trigger additional times for "a triggered ability of a permanent you control",
             // not those of emblems or other command-zone objects.
-            let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
-            let times = if creature_dies && on_dying && on_battlefield(src) {
-                dying_multiplier(lookback, src.controller)
-            } else {
-                1
-            };
-            for _ in 0..times {
-                let mut t = pending(src, ab);
-                t.about_object = Some(object);
-                out.push(t);
-            }
+            let sacrifice = matches!(ab.event, TriggerEvent::Sacrificed { .. });
+            let causes: &Causes = if sacrifice { &[] } else { &[(lki, to)] };
+            let mut t = pending(src, ab);
+            t.about_object = Some(object);
+            push_times(out, t, trigger_times(lookback, src, causes));
         }
     }
 }
@@ -347,7 +393,13 @@ fn left_battlefield(
 /// A permanent that leaves the battlefield while attached to a permanent becomes unattached
 /// from it (Grafted Wargear ruling: "if Grafted Wargear leaves the battlefield"); its own
 /// "becomes unattached" abilities look back in time (CR 603.10c).
-fn left_attached(lookback: &State, object: ObjId, lki: &Object, out: &mut Vec<PendingTrigger>) {
+fn left_attached(
+    lookback: &State,
+    object: ObjId,
+    lki: &Object,
+    to: Option<Zone>,
+    out: &mut Vec<PendingTrigger>,
+) {
     let Some(Attachment::Object(from)) = lki.attached_to else {
         return;
     };
@@ -362,7 +414,7 @@ fn left_attached(lookback: &State, object: ObjId, lki: &Object, out: &mut Vec<Pe
         if matches!(ab.event, TriggerEvent::BecomesUnattached) {
             let mut t = pending(src, ab);
             t.about_object = Some(from);
-            out.push(t);
+            push_times(out, t, trigger_times(lookback, src, &[(lki, to)]));
         }
     }
 }
@@ -386,7 +438,7 @@ pub fn on_triggering(current: &State, triggered: &[PendingTrigger]) -> Vec<Pendi
                         let mut m = pending(src, ab);
                         m.on_ability_triggering = true;
                         m.about_object = Some(t.source);
-                        out.push(m);
+                        push_times(&mut out, m, trigger_times(current, src, &[]));
                     }
                 }
             }
@@ -421,7 +473,7 @@ pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
             if !already {
                 let mut t = pending(src, ab);
                 t.state_trigger = true;
-                out.push(t);
+                push_times(&mut out, t, trigger_times(state, src, &[]));
             }
         }
     }

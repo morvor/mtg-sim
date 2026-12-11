@@ -55,10 +55,24 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `legend_rule_doesnt_apply`, `cant_lose`, `opponents_cant_win` (never read: no
   state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
   (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
-  only, not of emblems), `regenerate { affects }` ("If this creature would be destroyed,
+  only, not of emblems), `additional_trigger { cause, abilities_of, as_long_as }` (603.2d,
+  see below), `regenerate { affects }` ("If this creature would be destroyed,
   regenerate it": each destruction of a permanent `affects` matches is replaced, 701.19b,
   without using a shield; "can't be regenerated" wins, 701.19c; the `regenerated` event
   says which static did it in `by_static`).
+- **Additional triggers** (`additional_trigger`, 603.2d): "If [cause] causes a triggered
+  ability of [abilities_of] to trigger, that ability triggers an additional time". `cause`
+  (`TriggerCause`): `any` (default), `dying { filter }` (Drivnod: creatures),
+  `entering_or_leaving { filter }` (Gandalf the White), `inert { event }` (damage, attacking,
+  casting, drawing, gaining life, turning face up: causes that never occur in the settle
+  loop — representable, never apply). `abilities_of` (`AbilitiesOf`): `permanents { filter }`
+  (default: permanents the static's controller controls, filter relative to it: Annie Joins
+  Up, Harmonic Prodigy, Roaming Throne with the chosen type as a subtype, Delney, Jabs,
+  Fractured Realm), `attached` (Wizard's Staff's "equipped creature"), `this_or_your_emblems`
+  (The Masamune's granted ability). `as_long_as` (default `true`) is the caller's value of an
+  "as long as" condition (Bifur, Sanctum of All, Wizard from Beyond). Each applicable
+  static adds one instance; `dying_triggers_additional_time` (Teysa Karlov) is the same as
+  `cause: dying` creatures with the default `abilities_of`.
 - **Triggered abilities** the loop detects itself: `dies` (700.4: any permanent put into a
   graveyard from the battlefield — as first written, only creatures; the differential
   harness found it with a Rat Aura and Hungry Lynx's "Whenever a Rat dies"),
@@ -95,7 +109,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   colors / not colors, token, "this" / "other", without a counter kind (undying, read from
   last known information), `with_counter` (a kind), `counter_count { kind, at_least,
   at_most }`, `power` / `toughness` ranges `{ at_least, at_most }` (after counters and
-  `modify_pt`), `keywords` (all of, compared without case with the object's caller-given
+  `modify_pt`), `any_of` (a list of filters, at least one of which must match too: "a
+  legendary permanent or an artifact"), `keywords` (all of, compared without case with the object's caller-given
   `keywords`), `controlled_by_owner` (`false`: a player other than its owner controls it),
   `attacking` / `blocking` (combat status; from last known information for leaves-the-
   battlefield abilities, 603.10a), `dealt_damage_by` (`"this"`: the ability's source;
@@ -183,7 +198,9 @@ in the state the loop starts from; they don't retrigger while waiting or on the 
 player quantifiers, permanent counts, power, toughness, counters, keywords and control of
 the source), 810.9a (life in state triggers); "one or more" abilities once per event
 (603.2c with 704.3: one check is one event; 800.4a's two steps are two more), with 603.2d
-(one additional instance per event in which a creature died); "dealt damage by this /
+(one additional instance per event in which a creature died); 603.2d in general (any
+event, a creature dying, a permanent leaving; abilities of permanents matching a filter,
+of the equipped creature, of emblems); "dealt damage by this /
 equipped creature this turn" (400.7: by object identity); triggered abilities that
 function from a graveyard (113.6b, 113.6m, 108.4a, with 603.10a's look back).
 
@@ -216,7 +233,7 @@ have controllers), 201.2a (objects with no name share no name).
 - Resolving anything; damage and life changes; modes and targets as abilities are put on
   the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
   "becomes" triggers and every other trigger event the list above doesn't name (pass them as
-  `pending_triggers`); 603.2d beyond creatures dying. 603.2h ("Do this only once each
+  `pending_triggers`). 603.2h ("Do this only once each
   turn", Rinoa, Angel Wing) restricts what the ability does as it resolves and whether it
   triggers after it has done it: give the second part as `intervening_if: false`.
 - 104.4b loops (the loop stops with an error after 10,000 iterations), limited range of
@@ -381,6 +398,22 @@ have controllers), 201.2a (objects with no name share no name).
     (Mossbridge Troll ruling: "It retains that shield even if it's used"). Several static
     sources applying are one choice (the result is the same).
 
+30. **What causes a triggered ability to trigger** (603.2d): for dies, put-into-a-graveyard,
+    leaves-the-battlefield and "one or more" abilities, the permanents whose leaving is the
+    trigger event (for "one or more", those that matched); for a "becomes unattached"
+    ability triggered by its source leaving the battlefield while attached, that leaving.
+    A "whenever a player sacrifices" ability is caused by the sacrifice, not by a creature
+    dying or a permanent leaving (Teysa Karlov, Drivnod, The Masamune rulings; read the same
+    way for Gandalf the White's "leaving"). Players losing, 704.5n/p unattachments, chapter
+    abilities, state triggers and abilities triggering on abilities triggering have no
+    object cause: only `cause: any` applies to them. The effects, and the abilities'
+    sources, are read from the look-back state for abilities that look back (a Teysa, Drivnod
+    or Gandalf leaving at the same time still applies; Delney's "power 2 or less" is the
+    power as the creature last existed), and from the current state otherwise; once an
+    ability has triggered, later changes don't add or remove instances (Annie Joins Up,
+    Delney rulings). A card in a graveyard isn't a permanent: `permanents` never applies to
+    its abilities.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -445,4 +478,5 @@ card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state trig
 general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities, once each
 turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
 (`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`); static regeneration
-(`tests/r701_19b_static_regeneration.rs`).
+(`tests/r701_19b_static_regeneration.rs`); additional triggers
+(`tests/cr603_2d_additional_triggers.rs`).

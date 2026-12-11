@@ -279,6 +279,9 @@ pub struct Filter {
     pub attacking: Option<bool>,
     /// `Some(true)`: a blocking creature.
     pub blocking: Option<bool>,
+    /// If not empty, it also matches at least one of these ("a legendary permanent or an
+    /// artifact").
+    pub any_of: Vec<Filter>,
     /// "A creature dealt damage by [this creature / equipped creature] this turn": the
     /// object's `damaged_by_this_turn` lists that object (CR 400.7: the same object).
     pub dealt_damage_by: Option<DamagedBy>,
@@ -481,8 +484,68 @@ pub enum StaticEffect {
     /// would be destroyed (CR 701.19b), unless it can't be regenerated (701.19c).
     Regenerate { affects: Filter },
     /// "If a creature dying causes a triggered ability of a permanent you control to trigger,
-    /// that ability triggers an additional time" (Teysa Karlov, CR 603.2d).
+    /// that ability triggers an additional time" (Teysa Karlov, CR 603.2d). Same as
+    /// `additional_trigger` with `cause: dying` (creatures) and `abilities_of: permanents`.
     DyingTriggersAdditionalTime,
+    /// "If [cause] causes a triggered ability of [abilities_of] to trigger, that ability
+    /// triggers an additional time" (CR 603.2d): Annie Joins Up, Harmonic Prodigy, Roaming
+    /// Throne, Delney, Jabs, Fractured Realm, Wizard's Staff, Drivnod, Gandalf the White,
+    /// The Masamune's granted ability. `as_long_as` is the caller's value of an "as long as"
+    /// condition (Bifur, Sanctum of All, Wizard from Beyond). Each such ability adds one.
+    AdditionalTrigger {
+        #[serde(default)]
+        cause: TriggerCause,
+        #[serde(default)]
+        abilities_of: AbilitiesOf,
+        #[serde(default = "yes")]
+        as_long_as: bool,
+    },
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What must cause the triggering, for [`StaticEffect::AdditionalTrigger`]. Filters are
+/// relative to the static ability's controller and source, and read the objects as they
+/// last existed on the battlefield.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TriggerCause {
+    /// Any trigger event ("If a triggered ability of ... triggers").
+    #[default]
+    Any,
+    /// "A [filter] dying" (Drivnod: creatures; "a creature you control dying").
+    Dying { filter: Filter },
+    /// "A [filter] entering or leaving the battlefield" (Gandalf the White: `any_of`
+    /// legendary permanents and artifacts). Only leaving occurs in this model.
+    EnteringOrLeaving { filter: Filter },
+    /// A cause that never occurs while state-based actions and triggers are settled
+    /// (dealing damage, attacking, casting, drawing, gaining life, turning face up):
+    /// representable, never applies. `event` names it.
+    Inert { event: String },
+}
+
+/// Whose triggered abilities, for [`StaticEffect::AdditionalTrigger`].
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AbilitiesOf {
+    /// "A permanent you control" matching the filter (relative to the static ability's
+    /// controller and source: "another Wizard" is `this: false`, "you control but don't own"
+    /// is `owner: "not_you"`, "with power 2 or less" is `power`).
+    Permanents { filter: Filter },
+    /// "Equipped creature" / "enchanted creature": the permanent the source is attached to.
+    Attached,
+    /// "This creature or an emblem you own" (The Masamune's granted ability).
+    ThisOrYourEmblems,
+}
+
+impl Default for AbilitiesOf {
+    fn default() -> Self {
+        AbilitiesOf::Permanents {
+            filter: Filter::default(),
+        }
+    }
 }
 
 impl Default for StaticEffect {

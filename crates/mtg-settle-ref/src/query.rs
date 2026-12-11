@@ -248,6 +248,14 @@ fn filter_matches_pt(
             return false;
         }
     }
+    if !filter.any_of.is_empty()
+        && !filter
+            .any_of
+            .iter()
+            .any(|f| filter_matches_pt(state, f, o, you, source, pt))
+    {
+        return false;
+    }
     if let Some(by) = filter.dealt_damage_by {
         let dealer = match by {
             DamagedBy::This => Some(source),
