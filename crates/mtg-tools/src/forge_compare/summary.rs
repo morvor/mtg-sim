@@ -35,7 +35,9 @@ pub struct Ability {
     pub kind: Kind,
     /// For keywords: the keyword's canonical name.
     pub keyword: Option<String>,
-    /// Cost parts: `mana:{1}{G}` (symbols sorted), `tap`, `untap`, `sac:creature`, ...
+    /// Cost parts: `mana:{1}{G}` (symbols sorted), `tap`, `untap`, `sac`, ...; a part
+    /// that has an amount carries it after `#`: `sac#2 creature`, `life#3`,
+    /// `counters-#1 p1p1`, `exile#1 card@graveyard` (see [`cost_base`]).
     pub cost: BTreeSet<String>,
     /// Triggered abilities: the event; replacement effects: the replaced event.
     pub trigger: Option<String>,
@@ -54,6 +56,26 @@ pub struct Ability {
     pub optional: bool,
     /// Keywords the ability grants (statics and effects).
     pub grants: BTreeSet<String>,
+    /// Keywords the ability removes ("loses flying", "can't have or gain hexproof").
+    pub loses: BTreeSet<String>,
+    /// Which player does what: `draw@you`, `sacrifice@each-opp`, `token@target`,
+    /// `choose@opp` (a player other than the controller chooses), `unless@target-controller`
+    /// (see [`super::mapping`]'s player tokens).
+    pub players: BTreeSet<String>,
+    /// "Can't" restrictions and requirements the ability imposes: `cant:block`,
+    /// `cant:becountered`, `must:attack`, ...
+    pub restrictions: BTreeSet<String>,
+    /// Tokens the ability creates: `token:P/T` with the token's keywords and its other
+    /// abilities' kinds (`token:1/1 flying`, `token:-/- [activated]`).
+    pub tokens: BTreeSet<String>,
+    /// Exceptions of copy effects ("except it's a 1/1 / has haste / isn't legendary"):
+    /// `copy:pt`, `copy:types`, `copy:kw:haste`, `copy:nonlegendary`, `copy:abilities`.
+    pub copy_except: BTreeSet<String>,
+    /// Triggered abilities the ability creates: `delayed:<event>` (CR 603.7) and
+    /// `reflexive` (CR 603.12).
+    pub created_triggers: BTreeSet<String>,
+    /// A characteristic-defining ability (CR 604.3).
+    pub cda: bool,
     /// Extra facts kept for display and for mapping rules, never diffed.
     pub raw: BTreeSet<String>,
     /// Text for the report (our Oracle text, or Forge's description).
@@ -75,9 +97,29 @@ impl Ability {
             durations: BTreeSet::new(),
             optional: false,
             grants: BTreeSet::new(),
+            loses: BTreeSet::new(),
+            players: BTreeSet::new(),
+            restrictions: BTreeSet::new(),
+            tokens: BTreeSet::new(),
+            copy_except: BTreeSet::new(),
+            created_triggers: BTreeSet::new(),
+            cda: false,
             raw: BTreeSet::new(),
             text: text.to_string(),
         }
+    }
+
+    /// Adds the new fields of `b` (the ones forge-compare-2 added) to this ability's, for
+    /// rules that merge abilities.
+    pub fn extend_extra(&mut self, b: &Ability) {
+        self.loses.extend(b.loses.iter().cloned());
+        self.players.extend(b.players.iter().cloned());
+        self.restrictions.extend(b.restrictions.iter().cloned());
+        self.tokens.extend(b.tokens.iter().cloned());
+        self.copy_except.extend(b.copy_except.iter().cloned());
+        self.created_triggers
+            .extend(b.created_triggers.iter().cloned());
+        self.cda |= b.cda;
     }
 
     pub fn effect_set(&self) -> BTreeSet<&str> {
@@ -91,6 +133,16 @@ impl Ability {
             None => self.kind.name().to_string(),
         }
     }
+}
+
+/// A cost part without its amount: `sac#2 creature` -> `sac`.
+pub fn cost_base(c: &str) -> &str {
+    c.split('#').next().unwrap_or(c)
+}
+
+/// The cost parts without their amounts.
+pub fn cost_bases(c: &BTreeSet<String>) -> BTreeSet<String> {
+    c.iter().map(|x| cost_base(x).to_string()).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +194,21 @@ pub fn dump(f: &Face) -> String {
         }
         if !a.grants.is_empty() {
             s.push_str(&format!("       grants: {}\n", fmt_set(&a.grants)));
+        }
+        for (name, set) in [
+            ("loses", &a.loses),
+            ("players", &a.players),
+            ("restrictions", &a.restrictions),
+            ("tokens", &a.tokens),
+            ("copy-except", &a.copy_except),
+            ("created-triggers", &a.created_triggers),
+        ] {
+            if !set.is_empty() {
+                s.push_str(&format!("       {name}: {}\n", fmt_set(set)));
+            }
+        }
+        if a.cda {
+            s.push_str("       characteristic-defining\n");
         }
         if !a.raw.is_empty() {
             s.push_str(&format!("       raw: {}\n", fmt_set(&a.raw)));

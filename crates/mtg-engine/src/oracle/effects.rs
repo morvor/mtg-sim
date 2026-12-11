@@ -846,6 +846,8 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                 super::patterns::oracle_hardening_referents::note_player_mention(a, b);
                 // "put a +1/+1 counter on ~ and it deals 1 damage to each opponent".
                 super::patterns::oracle_hardening_referents::note_object_last(Some(a), c, b);
+                // "untap ~ and it gets +1/+1 until end of turn".
+                super::patterns::oracle_hardening_referents::note_self_then_it(a, c, b);
                 // The second half may modify the first ("exile it, then return it").
                 if matches!(sep, ", then " | " and then ")
                     && crate::oracle_ext::apply_followup_ext(c, &mut ea, b)
@@ -859,6 +861,10 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
                 {
+                    // "its owner draws that many cards and each other player loses that
+                    // much life": other than the player the first half names.
+                    let ec =
+                        super::patterns::each_other_player_of_trigger::other_than_first(&ea, c, ec);
                     // "Create two 1/1 blue Fish creature tokens and create two tapped
                     // Treasure tokens.": each "create" is an instruction of its own (CR
                     // 608.2c), a creation of its own, unlike one "create" naming several

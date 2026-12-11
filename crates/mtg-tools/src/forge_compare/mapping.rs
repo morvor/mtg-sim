@@ -55,15 +55,107 @@ pub fn forge_count(sv: &str) -> String {
     forge_value_class(sv)
 }
 
-/// Forge cost parts `Head<n/what>`.
+/// A counter kind in canonical form: `+1/+1` and Forge's `P1P1` are `p1p1`, `-1/-1` and
+/// `M1M1` are `m1m1`, others lowercase letters and digits.
+pub fn counter_kind(k: &str) -> String {
+    let k = k.trim();
+    // "+1/+0", "-0/-1": Forge's P1P0, M0M1.
+    if let Some((p, t)) = k.split_once('/') {
+        // (No `split_at`: an empty or non-ASCII part mustn't panic.)
+        let sign = |x: &str| {
+            if let Some(n) = x.strip_prefix('+') {
+                Some(format!("p{n}"))
+            } else {
+                x.strip_prefix('-').map(|n| format!("m{n}"))
+            }
+        };
+        if let (Some(a), Some(b)) = (sign(p), sign(t)) {
+            return format!("{a}{b}");
+        }
+    }
+    k.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// A Forge cost amount: a literal, `X` (or an X chosen as the cost is paid), or `var`.
+pub fn forge_amount(n: &str) -> String {
+    let n = n.trim();
+    if n.parse::<i64>().is_ok() {
+        n.to_string()
+    } else if n == "X" || n == "XChoice" || n.is_empty() {
+        if n.is_empty() {
+            "1".into()
+        } else {
+            "X".into()
+        }
+    } else {
+        "var".into()
+    }
+}
+
+/// The card types a Forge `Valid` list names (`Creature.Other,Artifact` -> `artifact/creature`).
+pub fn forge_kinds(what: &str) -> String {
+    const TYPES: &[&str] = &[
+        "Creature",
+        "Artifact",
+        "Land",
+        "Enchantment",
+        "Planeswalker",
+        "Instant",
+        "Sorcery",
+        "Battle",
+        "Kindred",
+    ];
+    let mut v: Vec<String> = what
+        .split([',', ';'])
+        // A comma inside a card name ("Card.namedLinessa, Zephyr Mage").
+        .filter(|alt| !alt.starts_with(' '))
+        .map(|alt| {
+            // "Artifact.Creature": an artifact creature, the most specific type first (as
+            // ours keeps it).
+            if alt.split(['.', '+']).skip(1).any(|q| q == "Creature") {
+                return "creature".to_string();
+            }
+            let mut segs = alt.split(['.', '+']);
+            let b = segs.next().unwrap_or("").trim();
+            match b {
+                // "Card.Creature": a creature card.
+                "Card" | "Permanent" => match segs.next() {
+                    Some(t) if TYPES.contains(&t) => t.to_lowercase(),
+                    _ if b == "Permanent" => "permanent".to_string(),
+                    _ => "card".to_string(),
+                },
+                "" | "Any" => "card".to_string(),
+                b => b.to_lowercase(),
+            }
+        })
+        .collect();
+    v.sort();
+    v.dedup();
+    v.join("/")
+}
+
+/// Forge cost parts `Head<n/what>`, with the amount after `#` (see
+/// [`super::summary::cost_base`]).
 pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
     let is_self = what == "CARDNAME" || what.starts_with("Card.Self") || what == "NICKNAME";
+    let amt = forge_amount(n);
+    let of = |base: &str| {
+        let mut k = forge_kinds(what);
+        // `Sac<1/Card.token>`: a permanent.
+        if k == "card" && matches!(base, "sac" | "return" | "tapcreatures" | "untapcreatures") {
+            k = "permanent".into();
+        }
+        format!("{base}#{amt} {k}")
+    };
     match head {
         "Sac" => {
             if is_self {
                 "sac:self".into()
             } else {
-                "sac".into()
+                of("sac")
             }
         }
         "Discard" => {
@@ -72,42 +164,51 @@ pub fn forge_cost_part(head: &str, n: &str, what: &str) -> String {
             } else if what == "Hand" {
                 "discard:hand".into()
             } else {
-                "discard".into()
+                of("discard")
             }
         }
-        "PayLife" => "life".into(),
+        "PayLife" => format!("life#{amt}"),
         "SubCounter" if what == "LOYALTY" && n == "0" => "loyalty:+0".into(),
         "SubCounter" if what == "LOYALTY" => format!("loyalty:-{n}"),
         "AddCounter" if what == "LOYALTY" => format!("loyalty:+{n}"),
-        "SubCounter" => "counters-".into(),
-        "AddCounter" => "counters+".into(),
+        "SubCounter" => format!("counters-#{amt} {}", counter_kind(what)),
+        "AddCounter" => format!("counters+#{amt} {}", counter_kind(what)),
         "Exile" | "ExileFromGrave" | "ExileFromHand" | "ExileFromStack" | "ExileFromTop"
         | "ExileAnyGrave" | "ExileSameGrave" => {
             if is_self {
                 "exile:self".into()
             } else {
-                "exile".into()
+                let zone = match head {
+                    "Exile" => "battlefield",
+                    "ExileFromHand" => "hand",
+                    "ExileFromStack" => "stack",
+                    "ExileFromTop" => "library",
+                    _ => "graveyard",
+                };
+                format!("{}@{zone}", of("exile"))
             }
         }
         "Return" => {
             if is_self {
                 "return:self".into()
             } else {
-                "return".into()
+                of("return")
             }
         }
-        "tapXType" => "tapcreatures".into(),
-        "untapYType" => "untapcreatures".into(),
-        "PayEnergy" => "energy".into(),
-        "Reveal" => "reveal".into(),
-        "Mill" => "mill".into(),
+        "tapXType" => of("tapcreatures"),
+        "untapYType" => of("untapcreatures"),
+        "PayEnergy" => format!("energy#{amt}"),
+        "Reveal" => of("reveal"),
+        "Mill" => format!("mill#{amt}"),
         "Exert" => "exert".into(),
-        "PutCardToLib" => "putonlibrary".into(),
-        "RemoveAnyCounter" => "counters-".into(),
-        "CollectEvidence" => "collectevidence".into(),
+        "PutCardToLib" => of("putonlibrary"),
+        // `RemoveAnyCounter<N/Type/Valid/desc>`: a counter type, or `Any`.
+        "RemoveAnyCounter" if what != "Any" => format!("counters-#{amt} {}", counter_kind(what)),
+        "RemoveAnyCounter" => format!("counters-#{amt} any"),
+        "CollectEvidence" => format!("collectevidence#{amt}"),
         "Forage" => "forage".into(),
         "PayShards" => "shards".into(),
-        "Draw" => "draw".into(),
+        "Draw" => format!("draw#{amt}"),
         _ => format!("forge:cost:{head}"),
     }
 }
@@ -798,12 +899,44 @@ pub fn forge_value_class(sv: &str) -> String {
     "count".into()
 }
 
-/// Our cost parts → canonical tags.
+/// An amount of ours: a literal, `X`, or `var` (a count or a reference).
+pub fn our_amount(v: Option<&Node>) -> String {
+    match v {
+        None => "1".into(),
+        Some(v) => match v.variant() {
+            Some(("Value", "Const")) => v
+                .payload()
+                .and_then(Node::as_int)
+                .map(|i| i.to_string())
+                .unwrap_or("var".into()),
+            Some(("Value", "X")) => "X".into(),
+            _ => "var".into(),
+        },
+    }
+}
+
+/// Our cost parts → canonical tags, with the amount after `#` (see
+/// [`super::summary::cost_base`]).
 pub fn our_cost_part(variant: &str, node: &Node) -> String {
+    let count = || our_amount(node.field("count"));
+    let kinds = || {
+        node.field("filter")
+            .map(|f| super::ours::filter_kinds(f).join("/"))
+            .unwrap_or("card".into())
+    };
+    let of = |base: &str| {
+        let mut k = kinds();
+        // A permanent with no type named ("Sacrifice a token"): Forge's `Permanent`.
+        if k == "card" && matches!(base, "sac" | "return" | "tapcreatures" | "untapcreatures") {
+            k = "permanent".into();
+        }
+        format!("{base}#{} {k}", count())
+    };
+    let newtype_amount = || our_amount(node.payload());
     match variant {
         "Tap" => "tap".into(),
         "Untap" => "untap".into(),
-        "PayLife" => "life".into(),
+        "PayLife" => format!("life#{}", newtype_amount()),
         "Loyalty" => {
             let n = node.payload().and_then(Node::as_int).unwrap_or(0);
             if n >= 0 {
@@ -813,32 +946,87 @@ pub fn our_cost_part(variant: &str, node: &Node) -> String {
             }
         }
         "SacrificeSelf" => "sac:self".into(),
-        "Sacrifice" => "sac".into(),
+        "Sacrifice" => of("sac"),
         "DiscardSelf" => "discard:self".into(),
-        "Discard" => "discard".into(),
+        "Discard" if matches!(node.field("random"), Some(Node::Bool(true))) => {
+            format!("discard#{} random", count())
+        }
+        "Discard" => of("discard"),
         "DiscardHand" => "discard:hand".into(),
         "ExileSelf" => "exile:self".into(),
-        "Exile" => "exile".into(),
-        "ReturnToHand" => "return".into(),
+        "Exile" => {
+            let zone = node
+                .field("zone")
+                .and_then(Node::variant)
+                .map(|(_, z)| z.to_lowercase())
+                .unwrap_or("?".into());
+            let mut e = of("exile");
+            if zone == "battlefield" && e.ends_with(" card") {
+                e = format!("{} permanent", e.trim_end_matches(" card"));
+            }
+            format!("{e}@{zone}")
+        }
+        "ReturnToHand" => of("return"),
         "ReturnSelfToHand" => "return:self".into(),
         "RemoveCounters" | "RemoveCountersFromAmong" | "RemoveCountersFromOne" => {
-            "counters-".into()
+            let kind = node
+                .field("kind")
+                .map(|k| match k {
+                    Node::Str(s) => counter_kind(s),
+                    Node::Unit => "any".into(),
+                    other => other.as_str().map(counter_kind).unwrap_or("any".into()),
+                })
+                .unwrap_or("any".into());
+            format!("counters-#{} {kind}", count())
         }
-        "AddCounters" => "counters+".into(),
-        "TapUntapped" | "TapTotalPower" => "tapcreatures".into(),
-        "UntapTapped" => "untapcreatures".into(),
-        "PayEnergy" => "energy".into(),
+        "AddCounters" => {
+            let kind = node
+                .field("kind")
+                .and_then(Node::as_str)
+                .map(counter_kind)
+                .unwrap_or("?".into());
+            format!("counters+#{} {kind}", count())
+        }
+        "TapUntapped" => of("tapcreatures"),
+        "TapTotalPower" => "tapcreatures".into(),
+        "UntapTapped" => of("untapcreatures"),
+        "PayEnergy" => format!("energy#{}", newtype_amount()),
         // "Pay {E}{E}" and other player counters (the kind is a string, "energy").
         "PayPlayerCounters" => match node.field("kind").and_then(Node::as_str) {
-            Some(k) if k.eq_ignore_ascii_case("energy") => "energy".into(),
+            Some(k) if k.eq_ignore_ascii_case("energy") => format!("energy#{}", count()),
             _ => "playercounters".into(),
         },
-        "Mill" => "mill".into(),
-        "RevealFromHand" | "RevealSelf" => "reveal".into(),
+        "Mill" => format!("mill#{}", newtype_amount()),
+        "RevealFromHand" => of("reveal"),
+        "RevealSelf" => "reveal".into(),
         "ExertSelf" => "exert".into(),
-        "CollectEvidence" | "CollectEvidenceOf" => "collectevidence".into(),
+        "CollectEvidence" => format!(
+            "collectevidence#{}",
+            node.payload()
+                .and_then(Node::as_int)
+                .map(|i| i.to_string())
+                .unwrap_or("var".into())
+        ),
+        "CollectEvidenceOf" => "collectevidence#var".into(),
         "Forage" => "forage".into(),
-        "PutFromHandOnLibrary" => "putonlibrary".into(),
+        "PutFromHandOnLibrary" => of("putonlibrary"),
+        // "Sacrifice any number of creatures": as many as the player chooses, an X.
+        "AnyNumberOf" => match node.field("part") {
+            Some(part) => match part.variant() {
+                Some((_, pv)) => {
+                    let inner = our_cost_part(pv, part);
+                    match inner.split_once('#') {
+                        Some((b, rest)) => {
+                            let k = rest.split_once(' ').map(|(_, k)| k).unwrap_or("");
+                            format!("{b}#X {k}").trim_end().to_string()
+                        }
+                        None => inner,
+                    }
+                }
+                None => "ours:cost:AnyNumberOf".into(),
+            },
+            None => "ours:cost:AnyNumberOf".into(),
+        },
         other => format!("ours:cost:{other}"),
     }
 }
@@ -865,7 +1053,14 @@ pub fn canonical_trigger(raw: &str) -> String {
         "forge:ChangesZone:Battlefield>Any" | "forge:ChangesZoneAll:Battlefield>Any" => s("ltb"),
         "forge:Phase:Upkeep" => "upkeep".into(),
         "forge:Phase:Draw" => "drawstep".into(),
-        "forge:Phase:End of Turn" => "endstep".into(),
+        "forge:Phase:End of Turn" | "forge:Phase:End Of Turn" => "endstep".into(),
+        "forge:Phase:Cleanup" | "ours:BeginningOf:Cleanup" => "cleanup".into(),
+        "forge:Phase:Main1,Main2" => "main".into(),
+        "forge:Phase:Declare Attackers" | "ours:BeginningOf:DeclareAttackers" => {
+            "declareattackers".into()
+        }
+        "ours:LoseControl" | "forge:ChangesController" => s("losecontrol"),
+        "forge:TurnBegin" | "ours:TurnBegins" => "turnbegin".into(),
         "forge:Phase:BeginCombat" => "begincombat".into(),
         "forge:Phase:Main1" | "forge:Phase:Main2" => "main".into(),
         "forge:Phase:EndCombat" => "endcombat".into(),
@@ -1041,6 +1236,7 @@ pub struct CardInfo {
 }
 
 fn cost_effect(part: &str) -> Option<&'static str> {
+    let part = super::summary::cost_base(part);
     let head = part.split(':').next().unwrap_or(part);
     Some(match head {
         "sac" => "sacrifice",
@@ -1123,6 +1319,7 @@ fn merge_spells(face: &mut Face) {
     let mut merged = face.abilities[idx[0]].clone();
     for &i in &idx[1..] {
         let b = face.abilities[i].clone();
+        merged.extend_extra(&b);
         merged.cost.extend(b.cost);
         merged.targets.extend(b.targets);
         merged.effects.extend(b.effects);
@@ -1308,10 +1505,13 @@ pub static RULES: &[Rule] = &[
                 } else {
                     continue;
                 };
+                // "This spell can't be countered" functions on the stack (CR 113.6g);
+                // "Spells you control can't be countered" is a permanent's.
+                let own = t.ends_with(":self");
                 a.kind = Kind::Static;
                 a.trigger = None;
                 a.effects = vec![tag.into()];
-                if tag == "cantbecountered" {
+                if tag == "cantbecountered" && own {
                     a.zone = Some("stack".into());
                 }
             }
@@ -1564,6 +1764,7 @@ pub static RULES: &[Rule] = &[
                         && matches!(a.kind, Kind::Static | Kind::Replacement)
                 }) {
                     Some(b) => {
+                        b.extend_extra(&a);
                         for e in a.effects {
                             if !b.effects.contains(&e) {
                                 b.effects.push(e);
@@ -1595,6 +1796,157 @@ pub static RULES: &[Rule] = &[
             }
         },
     },
+    Rule {
+        id: "self-trigger-controller",
+        what: "\"When ~ dies, create/draw ...\": Forge names the player as the triggering card's controller (`TriggeredCardController`), which for a trigger on the source itself is the ability's controller (CR 603.3a); ours says you",
+        apply: |_o, f, _c| {
+            for a in &mut f.abilities {
+                let own = a
+                    .trigger
+                    .as_deref()
+                    .is_some_and(|t| canonical_trigger(t).ends_with(":self"));
+                if !own {
+                    continue;
+                }
+                a.players = a
+                    .players
+                    .iter()
+                    .map(|x| x.replace("@trigger-card-controller", "@you"))
+                    // Your own choice or payment isn't another player's.
+                    .filter(|x| !matches!(x.as_str(), "unless@you" | "choose@you"))
+                    .collect();
+            }
+        },
+    },
+    Rule {
+        id: "implicit-chooser",
+        what: "A player who sacrifices, discards, searches or exiles from their own zone chooses what (CR 701.21a, 701.9a, 701.23a): one side names that chooser explicitly (`choose@X`), the other leaves it implicit in the action (`sacrifice@X`)",
+        apply: |o, f, _c| {
+            for face in [o, f] {
+                for a in &mut face.abilities {
+                    let actors: BTreeSet<String> = a
+                        .players
+                        .iter()
+                        .filter_map(|x| x.split_once('@'))
+                        .filter(|(t, _)| {
+                            !matches!(*t, "choose" | "unless" | "separate" | "choosepile")
+                        })
+                        .map(|(_, w)| some_player(w))
+                        .collect();
+                    a.players.retain(|x| match x.split_once('@') {
+                        Some(("choose", w)) => !actors.contains(w),
+                        _ => true,
+                    });
+                }
+            }
+        },
+    },
+    Rule {
+        id: "hidden-zone-choice-other",
+        what: "\"Its controller may search their library ...\": our optional action by that player (`unless@X`), Forge's hidden-zone search that player may fail to find (CR 701.23b) unless `Mandatory$`",
+        apply: |o, f, _c| {
+            let ours: BTreeSet<String> = o
+                .abilities
+                .iter()
+                .flat_map(|a| a.players.iter())
+                .filter_map(|x| x.strip_prefix("unless@"))
+                .filter(|w| {
+                    o.abilities
+                        .iter()
+                        .any(|a| a.players.contains(&format!("search@{w}")))
+                })
+                .map(str::to_string)
+                .collect();
+            for a in &mut f.abilities {
+                if !a.raw.contains("hidden-optional") {
+                    continue;
+                }
+                for w in &ours {
+                    if a.players.contains(&format!("search@{w}")) {
+                        a.players.insert(format!("unless@{w}"));
+                    }
+                }
+            }
+        },
+    },
+    Rule {
+        id: "forge-self-move-zones",
+        what: "A trigger or replacement on the object's own move from a zone other than the battlefield (\"When ~ is put into a graveyard from anywhere\", \"When you discard ~\", \"If ~ would be put into a graveyard from anywhere\"): ours states the zone it functions in (CR 113.6k, 603.6, 603.10), Forge derives it from the event",
+        apply: |o, f, _c| {
+            let self_move = |t: &str| {
+                let c = canonical_trigger(t);
+                c.ends_with(":self")
+                    && (c.starts_with("zone:")
+                        || c.starts_with("r:")
+                        || c.starts_with("discard")
+                        || c.starts_with("cycled"))
+            };
+            let forge_none: BTreeSet<String> = f
+                .abilities
+                .iter()
+                .filter(|a| a.zone.is_none())
+                .filter_map(|a| a.trigger.as_deref())
+                .filter(|t| self_move(t))
+                .map(canonical_trigger)
+                .collect();
+            for a in &mut o.abilities {
+                let Some(t) = a.trigger.as_deref() else {
+                    continue;
+                };
+                if self_move(t) && forge_none.contains(&canonical_trigger(t)) {
+                    a.zone = None;
+                }
+            }
+        },
+    },
+    Rule {
+        id: "forge-cda-flag",
+        what: "Forge marks statics that function in every zone (\"~ has flash as long as ...\", \"If this spell was kicked, it has split second\") `CharacteristicDefining$`; CR 604.3a's characteristic-defining abilities define colors, subtypes, power or toughness",
+        apply: |_o, f, _c| {
+            for a in &mut f.abilities {
+                if a.cda
+                    && !a
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e.as_str(), "pt" | "color" | "types"))
+                {
+                    a.cda = false;
+                }
+            }
+        },
+    },
+    Rule {
+        id: "trigger-player-family",
+        what: "\"That player\" of a triggered ability: the triggering player, the triggering object's controller, the active player of \"each player's upkeep\" or the enchanted permanent's controller on that player's step; each engine names the same player one of these ways (Forge `TriggeredPlayer`/`TriggeredCardController`, ours `TriggerPlayer`/`ControllerAsTriggered`/`ActivePlayer`)",
+        apply: |o, f, _c| {
+            for face in [o, f] {
+                for a in &mut face.abilities {
+                    if a.kind != Kind::Triggered {
+                        continue;
+                    }
+                    a.players = a
+                        .players
+                        .iter()
+                        .map(|x| match x.split_once('@') {
+                            Some((t, w))
+                                if matches!(
+                                    w,
+                                    "trigger-controller"
+                                        | "trigger-card-controller"
+                                        | "trigger-owner"
+                                        | "active"
+                                        | "attached-controller"
+                                ) =>
+                            {
+                                format!("{t}@trigger-player")
+                            }
+                            _ => x.clone(),
+                        })
+                        .collect();
+                }
+            }
+        },
+    },
 ];
 
 /// Our `Restriction` variants → static tags.
@@ -1618,4 +1970,408 @@ pub fn our_restriction(r: &str) -> String {
         }
         other => format!("ours:R:{other}"),
     }
+}
+
+// ---------------------------------------------------------------------------
+// forge-compare-2: players, restrictions, tokens
+// ---------------------------------------------------------------------------
+
+/// Effect tags whose acting (or receiving) player is compared (`draw@each-opp`).
+pub fn is_who_tag(t: &str) -> bool {
+    matches!(
+        t,
+        "draw"
+            | "discard"
+            | "mill"
+            | "gainlife"
+            | "loselife"
+            | "setlife"
+            | "sacrifice"
+            | "token"
+            | "scry"
+            | "surveil"
+            | "search"
+            | "extraturn"
+            | "poison"
+            | "playercounters"
+            | "radiation"
+            | "monarch"
+            | "initiative"
+            | "gaincontrol"
+            | "wingame"
+            | "losegame"
+            | "skip"
+    ) || t.starts_with("kwa:")
+        && !matches!(
+            t,
+            "kwa:goad"
+                | "kwa:detain"
+                | "kwa:vote"
+                | "kwa:adapt"
+                | "kwa:monstrosity"
+                // Forge's `Defined$` names the cards manifested or cloaked.
+                | "kwa:manifest"
+                | "kwa:cloak"
+                // A permanent connives, explores, endures (its controller acts).
+                | "kwa:connive"
+                | "kwa:explore"
+                | "kwa:endure"
+        )
+}
+
+/// "An opponent chooses / may pay": one opponent, whichever way each engine writes it.
+pub fn some_player(w: &str) -> String {
+    match w {
+        "each-opp" => "opp".into(),
+        other => other.into(),
+    }
+}
+
+/// The objects a selection names, as the owner/controller prefix of a player token.
+fn sel_prefix(sel: Option<&Node>) -> &'static str {
+    match sel.and_then(Node::variant) {
+        Some((_, "Target" | "AllTargets")) => "target",
+        Some((
+            _,
+            "TriggerObject" | "TriggerLki" | "TriggerOtherObject" | "TriggerObjects"
+            | "TriggerSpell",
+        )) => "trigger",
+        Some((_, "AttachedTo" | "AttachedToThis" | "AttachedAsItLeft")) => "attached",
+        Some((_, "This")) => "self",
+        _ => "object",
+    }
+}
+
+/// Our `PlayerRef` → a player token (`you`, `target`, `each-opp`, `target-controller`, ...).
+pub fn our_player(w: &Node, iter: Option<&str>, you: Option<&str>) -> String {
+    let Some((_, v)) = w.variant() else {
+        return "?".into();
+    };
+    let p = w.payload();
+    match v {
+        "You" => you.unwrap_or("you").into(),
+        "Owner" => "owner".into(),
+        "EachOpponent" => "each-opp".into(),
+        "EachPlayer" => "each-player".into(),
+        "EachOtherPlayer" => "each-other".into(),
+        "Target" => "target".into(),
+        "ControllerOf" => match sel_prefix(p) {
+            "self" => "you".into(),
+            s => format!("{s}-controller"),
+        },
+        "ControllerAsTriggered" => "trigger-controller".into(),
+        "OwnerOf" => match sel_prefix(p) {
+            "self" => "owner".into(),
+            s => format!("{s}-owner"),
+        },
+        "TriggerPlayer" | "TriggerPlayers" | "TriggerMover" => "trigger-player".into(),
+        "ActivePlayer" | "AttackingPlayer" => "active".into(),
+        "DefendingPlayer" => "defending".into(),
+        "ChosenPlayer" | "Var" | "ChosenOpponent" => "chosen".into(),
+        "Iterated" => iter.unwrap_or("iterated").into(),
+        "Monarch" => "monarch".into(),
+        "LinkedNoted" => "noted".into(),
+        "Seat" => "seat".into(),
+        "Player" => "fixed".into(),
+        "Each" => match p.and_then(Node::variant) {
+            Some((_, "Opponent")) => "each-opp".into(),
+            Some((_, "Any")) => "each-player".into(),
+            Some((_, "NotYou")) => "each-other".into(),
+            Some((_, "You" | "Controller")) => "you".into(),
+            _ => "each:filtered".into(),
+        },
+        other => format!("ours:{other}"),
+    }
+}
+
+/// A Forge defined-player string (`You`, `Player.Opponent`, `TargetedController`, ...; `A &
+/// B` lists several) → player tokens. `iter` is the player of an enclosing `RepeatEach`
+/// (its `Remembered`).
+pub fn forge_player(d: &str, iter: Option<&str>) -> Vec<String> {
+    d.split(" & ")
+        .flat_map(|d| {
+            let one = forge_player_one(d, iter);
+            one.split('&').map(str::to_string).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn forge_player_one(d: &str, iter: Option<&str>) -> String {
+    let d = d.trim();
+    let t = match d {
+        "You" | "Activator" | "Player.You" | "Player.Activator" => "you",
+        "Player" | "Player.Any" => "each-player",
+        "Opponent" | "Player.Opponent" | "Opponents" => "each-opp",
+        "Player.Other" | "Player.NotYou" | "Player.Other+NotYou" => "each-other",
+        "TargetedAndYou" => return "target&you".into(),
+        "Targeted" | "TargetedPlayer" | "ParentTarget" | "ThisTargetedPlayer" => "target",
+        "TriggeredTarget" | "ReplacedPlayer" => "trigger-player",
+        "TriggeredAttackingPlayer" => "active",
+        "TargetedController"
+        | "ParentTargetedController"
+        | "TargetedCardController"
+        | "ThisTargetedController" => "target-controller",
+        "TargetedOwner" | "ParentTargetedOwner" | "TargetedCardOwner" => "target-owner",
+        "TriggeredPlayer" | "TriggeredActivator" | "TriggeredCause" => "trigger-player",
+        // The triggering card's controller: for a trigger on the source itself, the
+        // ability's controller (see the `self-trigger-controller` rule).
+        "TriggeredCardController" => "trigger-card-controller",
+        "ImprintedController" | "RememberedController" => "object-controller",
+        "ImprintedOwner" | "RememberedOwner" => "object-owner",
+        "TargetedOrController" => "target-controller",
+        "TriggeredDefendingPlayer" | "DefendingPlayer" => "defending",
+        "ChosenPlayer" | "Player.Chosen" | "Player.IsChosen" => "chosen",
+        "Remembered" | "Player.IsRemembered" | "RememberedPlayer" => {
+            return iter.unwrap_or("chosen").to_string()
+        }
+        "ActivePlayer" | "Player.Active" => "active",
+        "EnchantedController" | "EquippedController" | "AttachedController" => {
+            "attached-controller"
+        }
+        "EnchantedOwner" | "EquippedOwner" => "attached-owner",
+        "CardOwner" | "SelfOwner" => "owner",
+        // "~'s controller": ours `ControllerOf(This)`, also read as `you`.
+        "CardController" => "you",
+        "Monarch" | "Player.Monarch" => "monarch",
+        d if d.starts_with("Player.Opponent") || d.starts_with("Opponent") => "each-opp",
+        d if d.starts_with("Triggered") && d.ends_with("Controller") => "trigger-controller",
+        d if d.starts_with("Triggered") && d.ends_with("Owner") => "trigger-owner",
+        d if d.starts_with("Player.") => "each:filtered",
+        other => return format!("forge:{other}"),
+    };
+    t.to_string()
+}
+
+/// A created token: `token:P/T keywords [ability kinds]`.
+pub fn token_token(pt: &str, kws: &BTreeSet<String>, mut kinds: BTreeSet<String>) -> String {
+    // A power or toughness that isn't a number (X, a count, Forge's `*` defined by a
+    // static or the effect) is `v`; no power and toughness at all likewise.
+    let v = |x: &str| {
+        if x.parse::<i64>().is_ok() {
+            x.to_string()
+        } else {
+            "v".to_string()
+        }
+    };
+    let pt = match pt.split_once('/') {
+        Some((p, t)) => format!("{}/{}", v(p), v(t)),
+        None => "v/v".into(),
+    };
+    // Keywords some engine expands into abilities of their own: changeling's
+    // characteristic-defining static (CR 702.73a), vanishing's and fading's counters.
+    if kws.contains("changeling") {
+        kinds.remove("static");
+    }
+    if kws.contains("vanishing") || kws.contains("fading") {
+        kinds.remove("replacement");
+    }
+    let mut s = format!("token:{pt}");
+    if !kws.is_empty() {
+        s.push(' ');
+        s.push_str(&kws.iter().cloned().collect::<Vec<_>>().join(","));
+    }
+    if !kinds.is_empty() {
+        s.push_str(&format!(
+            " [{}]",
+            kinds.into_iter().collect::<Vec<_>>().join(",")
+        ));
+    }
+    s
+}
+
+/// Our `Restriction` variants → restriction tokens (`cant:block`, `must:attack`).
+pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
+    let t = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    match v {
+        "CantAttack" | "CantAttackPlayer" | "CantAttackPermanentsOf" | "CantAttackPlayerAgain" => {
+            t(&["cant:attack"])
+        }
+        "CantBlock" => t(&["cant:block"]),
+        "CantAttackOrBlock" => t(&["cant:attack", "cant:block"]),
+        "CantAttackAlone" | "CantAttackUnlessOthersAttack" => t(&["cant:attackalone"]),
+        "CantBlockAlone" | "CantBlockUnlessOthersBlock" => t(&["cant:blockalone"]),
+        "CantBeBlocked" => t(&["cant:beblocked"]),
+        // "~ can't block creatures with power greater than ~'s": the blocker is this.
+        "CantBeBlockedBy"
+            if _node
+                .payload()
+                .and_then(|p| p.field("blocker"))
+                .is_some_and(super::ours::filter_is_self) =>
+        {
+            t(&["cant:block"])
+        }
+        "CanBlockOnly" => t(&["cant:block"]),
+        "CantBeBlockedBy" | "MinBlockers" | "MaxBlockedBy" => t(&["cant:beblockedby"]),
+        "MustAttack" | "MustAttackPlayer" | "MustAttackObject" | "PlayerMustAttack" => {
+            t(&["must:attack"])
+        }
+        "MustBlock" | "MustBlockAttacker" => t(&["must:block"]),
+        "MustBeBlocked" | "MustBeBlockedByAll" | "MustBeBlockedBy" => t(&["must:beblocked"]),
+        // Goad is a keyword action (CR 701.15), compared as an effect.
+        "Goaded" => vec![],
+        "CantBeTargeted" | "PlayerCantBeTargeted" => t(&["cant:betargeted"]),
+        "CantCast" | "MaxSpellsPerTurn" | "MaxSpellsOfKindPerTurn" | "SorcerySpeedOnly" => {
+            t(&["cant:cast"])
+        }
+        "CantActivate" => t(&["cant:activate"]),
+        "CantBeCountered" => t(&["cant:becountered"]),
+        "CantBeCopied" => t(&["cant:becopied"]),
+        "DoesntUntap" | "DoesntUntapDuringUntapStepOf" => t(&["cant:untap"]),
+        "MaxUntaps" => t(&["untaplimit"]),
+        "CantGainLife" => t(&["cant:gainlife"]),
+        "CantLoseLife" => t(&["cant:loselife"]),
+        "CantLoseGame" => t(&["cant:losegame"]),
+        "CantWinGame" => t(&["cant:wingame"]),
+        "CantBeSacrificed" | "CantCauseSacrifice" => t(&["cant:besacrificed"]),
+        "CantBeRegenerated" => t(&["cant:beregenerated"]),
+        "DamageCantBePrevented"
+        | "SourceDamageCantBePrevented"
+        | "DamageToCantBePreventedOrRedirected"
+        | "SourceDamageToCantBePreventedOrRedirected"
+        | "CombatDamageCantBePrevented" => t(&["cant:prevent"]),
+        "CantTransform" => t(&["cant:transform"]),
+        "CantTurnFaceUp" => t(&["cant:turnfaceup"]),
+        "CantSearch" => t(&["cant:search"]),
+        "CantPlayLands" | "CantPlayLandCards" => t(&["cant:playland"]),
+        "CantEnterBattlefield" | "CantEnter" | "CantEnterFrom" => t(&["cant:enter"]),
+        "MaxDrawsPerTurn" => t(&["cant:draw"]),
+        "AttackCost" => t(&["attackcost"]),
+        "BlockCost" | "BlockCostAgainst" => t(&["blockcost"]),
+        "CantPayToCastOrActivate" => t(&["cant:pay"]),
+        // "can't become untapped", "can't be enchanted", "can't phase in", ...
+        "CantBe" => match _node
+            .payload()
+            .and_then(|p| p.field("action"))
+            .and_then(Node::variant)
+            .map(|(_, a)| a)
+        {
+            Some("Untapped") => t(&["cant:untap"]),
+            Some("PhasedIn" | "PhasedOut") => t(&["cant:phase"]),
+            Some("Equipped" | "EnchantedByOtherAuras" | "Enchanted" | "NewlyEnchanted") => {
+                t(&["cant:attach"])
+            }
+            Some("ControlGainedByOthers") => t(&["cant:gaincontrol"]),
+            Some(a) => vec![format!("cant:ours:{a}")],
+            None => vec![],
+        },
+        "AttackOnlyAlone" => t(&["cant:attackalone"]),
+        _ => vec![],
+    }
+}
+
+/// A Forge static mode (with its parameters) → restriction tokens.
+pub fn forge_restriction_static(mode: &str, p: &super::forge::P) -> Vec<String> {
+    let t = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let is_self = |k: &str| {
+        p.get(k).is_some_and(|v| {
+            v.split(',')
+                .any(|a| a.split(['.', '+']).any(|q| q == "Self"))
+        })
+    };
+    match mode {
+        "CantAttack" => t(&["cant:attack"]),
+        "CantBlock" => t(&["cant:block"]),
+        "CantAttackUnless" if p.has("Cost") => t(&["attackcost"]),
+        "CantAttackUnless" => t(&["cant:attack"]),
+        "CantBlockUnless" if p.has("Cost") => t(&["blockcost"]),
+        "CantBlockUnless" => t(&["cant:block"]),
+        "CantBlockBy" => {
+            if p.has("ValidBlocker") && (is_self("ValidBlocker") || !p.has("ValidAttacker")) {
+                t(&["cant:block"])
+            } else if p.has("ValidBlocker") {
+                t(&["cant:beblockedby"])
+            } else {
+                t(&["cant:beblocked"])
+            }
+        }
+        "MinMaxBlocker" => t(&["cant:beblockedby"]),
+        "MustAttack" | "PlayerMustAttack" => t(&["must:attack"]),
+        "MustBlock" => t(&["must:block"]),
+        "CantBeCast" | "CantPlay" => t(&["cant:cast"]),
+        "CantBeActivated" => t(&["cant:activate"]),
+        "CantTarget" => t(&["cant:betargeted"]),
+        "CantGainLife" => t(&["cant:gainlife"]),
+        "CantLoseLife" => t(&["cant:loselife"]),
+        "CantChangeLife" => t(&["cant:gainlife", "cant:loselife"]),
+        "CantPreventDamage" => t(&["cant:prevent"]),
+        "CantRegenerate" => t(&["cant:beregenerated"]),
+        "CantPlayLand" => t(&["cant:playland"]),
+        "CantSacrifice" => t(&["cant:besacrificed"]),
+        "CantPutCounter" => t(&["cant:counters"]),
+        "CantDraw" => t(&["cant:draw"]),
+        "CantAttach" => t(&["cant:attach"]),
+        "CantTransform" => t(&["cant:transform"]),
+        "CantBeCopied" => t(&["cant:becopied"]),
+        "CantGainControl" => t(&["cant:gaincontrol"]),
+        "CantExile" => t(&["cant:beexiled"]),
+        "CantDiscard" => t(&["cant:discard"]),
+        "CantPayLife" => t(&["cant:paylife"]),
+        "CantPhaseIn" | "CantPhaseOut" => t(&["cant:phase"]),
+        m if m.starts_with("Cant") => vec![format!("forge:{m}")],
+        _ => vec![],
+    }
+}
+
+/// Restriction tokens of a text keyword (Forge's hidden keywords, "CARDNAME can't block.").
+pub fn text_restrictions(text: &str) -> Vec<String> {
+    let s = text.to_lowercase();
+    let mut out = Vec::new();
+    let mut push = |t: &str| out.push(t.to_string());
+    if s.contains("can't attack or block alone") {
+        push("cant:attackalone");
+        push("cant:blockalone");
+    } else if s.contains("can't attack or block") {
+        push("cant:attack");
+        push("cant:block");
+    } else {
+        if s.contains("can't attack alone") {
+            push("cant:attackalone");
+        } else if s.contains("can't attack") {
+            push("cant:attack");
+        }
+        if s.contains("can't block alone") {
+            push("cant:blockalone");
+        } else if s.contains("can't block") {
+            push("cant:block");
+        }
+    }
+    if s.contains("can't be blocked by") || s.contains("can't be blocked except") {
+        push("cant:beblockedby");
+    } else if s.contains("can't be blocked") {
+        push("cant:beblocked");
+    }
+    for (pat, t) in [
+        ("can't be countered", "cant:becountered"),
+        ("can't be the target", "cant:betargeted"),
+        ("doesn't untap", "cant:untap"),
+        ("don't untap", "cant:untap"),
+        ("can't be regenerated", "cant:beregenerated"),
+        ("can't be prevented", "cant:prevent"),
+        ("can't transform", "cant:transform"),
+        ("can't gain life", "cant:gainlife"),
+        ("can't lose life", "cant:loselife"),
+        ("can't lose the game", "cant:losegame"),
+        ("can't win the game", "cant:wingame"),
+        ("can't be sacrificed", "cant:besacrificed"),
+        ("attacks each combat if able", "must:attack"),
+        ("attack each combat if able", "must:attack"),
+        ("blocks each combat if able", "must:block"),
+        ("must be blocked", "must:beblocked"),
+        ("able to block", "must:beblocked"),
+        ("can't cast", "cant:cast"),
+        ("can't play lands", "cant:playland"),
+        ("can't have counters", "cant:counters"),
+        ("can't be enchanted", "cant:attach"),
+        ("can't be equipped", "cant:attach"),
+        ("can't be turned face up", "cant:turnfaceup"),
+        ("can't become untapped", "cant:untap"),
+        ("can't phase", "cant:phase"),
+    ] {
+        if s.contains(pat) {
+            push(t);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
