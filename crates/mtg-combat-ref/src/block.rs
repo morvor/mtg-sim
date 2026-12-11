@@ -188,11 +188,7 @@ fn pair_problems(
         }
     }
     if let Some(sector) = &a.sector {
-        let within = c
-            .state
-            .effects
-            .iter()
-            .any(|e| *e == Effect::BlockedOnlyWithinSector);
+        let within = c.state.effects.contains(&Effect::BlockedOnlyWithinSector);
         if within && b.sector.as_ref() != Some(sector) {
             v.push(Violation::OtherSector { attacker, blocker });
         }
