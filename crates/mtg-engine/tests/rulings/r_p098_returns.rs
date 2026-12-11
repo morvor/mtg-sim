@@ -343,6 +343,30 @@ fn extraction_specialist_restriction_ends_when_it_leaves() {
 }
 
 #[test]
+fn extraction_specialist_restriction_ends_for_good_when_another_player_gains_control_of_it() {
+    cr!("611.2a", "509.1b");
+    // "That creature can't attack or block for as long as you control this creature.":
+    // once another player controls the Specialist, the duration is over, even after P0
+    // gets it back (forge-compare-1: Forge's effect lasts until the Specialist leaves the
+    // battlefield).
+    supported("Extraction Specialist");
+    let mut t = TestGame::new(2);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.answer_targets(P0, &[obj(bears)]);
+    let spec = t.enter(P0, "Extraction Specialist");
+    t.resolve_all();
+    let bears = t.g.current(bears);
+    assert!(t.on_battlefield(bears));
+    let attacker = t.battlefield(P1, "Hill Giant");
+    to_beginning_of_combat(&mut t, P1);
+    attack_with(&mut t, &[(attacker, Entity::Player(P0))]);
+    assert!(!legal_blocks(&mut t, P0, &[(bears, attacker)]));
+    crate::r_s06_common::give_control(&mut t, spec, P1);
+    crate::r_s06_common::give_control(&mut t, spec, P0);
+    assert!(legal_blocks(&mut t, P0, &[(bears, attacker)]));
+}
+
+#[test]
 fn kinscaer_sentry_x_counts_attackers_once_and_the_creature_picks_its_own_defender() {
     cr!("508.4", "608.2h");
     ruling!(
