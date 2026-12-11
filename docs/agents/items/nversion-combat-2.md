@@ -39,7 +39,7 @@ harness `crates/mtg-tools/src/combat_diff/`) compares the engine with `crates/mt
 cargo test), 15,777 records of 1000 random combat-heavy games (72 s at 2 jobs); after the fixes no unexplained disagreement,
 17 explained by registered readings, 497 + 182 records skipped by reason. One engine bug: a creature whose cost to block was
 paid could ignore its blocking requirements (`best_blocks_paying`, register `block-requirements-once-a-cost-is-paid`,
-provisional). Five reference bugs (800.4e; "as though unblocked" while attacking nothing and with no blockers left;
+provisional). Four reference bugs (800.4e; "as though unblocked" while attacking nothing and with no blockers left;
 duplicated recipients). Readings: 7 differs (`banding-assigner-may-trample-over`, provisional), 4 agrees
 (`band-requirements-on-declared-pairs`, provisional), 5 agrees (decided `marked-deathtouch-damage-isnt-lethal-for-trample`),
 1 agrees for attacks (decided) and now for blocks. Banding Sliver's "damage assignment order" ruling logged as outdated
