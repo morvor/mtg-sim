@@ -684,11 +684,12 @@ fn vg2c_tokens_2() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let tapped = t.battlefield(P0, "Hill Giant");
             t.g.tap(tapped);
+            let art = t.battlefield(P0, "Bonesplitter");
             assert!(refused(&mut t, P0, s, "food", &[]), "no untapped creature");
             let c = t.battlefield_sick(P0, "Grizzly Bears");
             choose(&mut t, P0, &[c]);
             run(&mut t, P0, s, "food", &[]);
-            chose_among(&t, c, &[c], &[theirs, tapped]);
+            chose_among(&t, c, &[c], &[theirs, tapped, art]);
             assert!(is_tapped(&t, c));
             let tok = made1(&t, P0, &FOOD);
             pay(&mut t, P0, "2");

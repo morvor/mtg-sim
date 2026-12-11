@@ -219,6 +219,7 @@ fn vg2c_tokens_6() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let tapped = t.battlefield(P0, "Craw Wurm");
             t.g.tap(tapped);
+            let art = t.battlefield(P0, "Bonesplitter");
             let mut cs: Vec<ObjectId> =
                 (0..2).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
             assert!(
@@ -228,7 +229,7 @@ fn vg2c_tokens_6() {
             cs.push(t.battlefield_sick(P0, "Hill Giant"));
             choose(&mut t, P0, &cs);
             run(&mut t, P0, s, "treasure", &[]);
-            chose_among(&t, cs[0], &cs, &[theirs, tapped]);
+            chose_among(&t, cs[0], &cs, &[theirs, tapped, art]);
             assert!(all_tapped(&t, &cs));
             let tok = made1(&t, P0, &TREASURE);
             treasure_works(&mut t, P0, tok);

@@ -219,6 +219,11 @@ fn vg2c_tokens_5() {
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_targets(P0, &[ob(g)]);
             run(&mut t, P0, s, "bear", &[]);
+            let first = target_choices(&t, P0)[0].clone();
+            assert!(
+                first.contains(&pl(P1)) && !first.contains(&pl(P0)),
+                "target opponent"
+            );
             lives(&t, &[22, 18]);
             hands(&t, &[2, 0]);
             assert_eq!(marked(&t, g), 2);

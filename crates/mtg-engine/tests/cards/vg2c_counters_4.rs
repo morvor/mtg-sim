@@ -722,3 +722,450 @@ fn vg2c_counters_4b() {
     ];
     run_rows(rows);
 }
+
+/// What a remove-counter row's ability targets.
+#[derive(Clone, Copy)]
+enum Tgt {
+    None,
+    /// An opponent's creature.
+    Creature,
+    /// A creature P0 controls.
+    Mine,
+    /// An opponent.
+    Player,
+    /// An opponent's land.
+    Land,
+    /// An artifact card in P0's graveyard.
+    ArtifactCard,
+}
+
+/// "Remove N [kind] counters from ~" costs: refused while the permanent has as many
+/// counters of another kind only (CR 118.3: the cost names the kind), allowed once it has
+/// N of that kind. Each row: card, text of the ability, the cost's kind, N, the decoy
+/// kind, what it targets, and whether its card is put on the battlefield back face up.
+#[test]
+fn vg2c_remove_counter_costs_need_their_kind() {
+    cr!("602.2", "118.3", "122.1");
+    type R = (
+        &'static str,
+        &'static str,
+        &'static str,
+        u32,
+        &'static str,
+        Tgt,
+        bool,
+    );
+    let rows: &[R] = &[
+        (
+            "Sawtooth Thresher",
+            "+4/+4",
+            "+1/+1",
+            2,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Floodchaser",
+            "island",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::Land,
+            false,
+        ),
+        (
+            "Trigon of Corruption",
+            "-1/-1",
+            "charge",
+            1,
+            "oil",
+            Tgt::Creature,
+            false,
+        ),
+        (
+            "Myojin of Life's Web",
+            "any number",
+            "divinity",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Trigon of Mending",
+            "gains 3 life",
+            "charge",
+            1,
+            "oil",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Shriekhorn",
+            "mills two",
+            "charge",
+            1,
+            "oil",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Spike Tiller",
+            "target land becomes",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::Land,
+            false,
+        ),
+        (
+            "Darwin, Adaptive Mutant",
+            "indestructible",
+            "+1/+1",
+            2,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Mindwarper",
+            "discards a card",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Festercreep",
+            "all other",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Etched Oracle",
+            "draws three",
+            "+1/+1",
+            4,
+            "charge",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Etched Monstrosity",
+            "draws three",
+            "-1/-1",
+            5,
+            "charge",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Arcbound Reclaimer",
+            "artifact card",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::ArtifactCard,
+            false,
+        ),
+        (
+            "Academy Elite",
+            "then discard",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Quest for the Gemblades",
+            "four +1/+1",
+            "quest",
+            1,
+            "charge",
+            Tgt::Creature,
+            false,
+        ),
+        (
+            "Serrated Arrows",
+            "-1/-1",
+            "arrowhead",
+            1,
+            "charge",
+            Tgt::Creature,
+            false,
+        ),
+        (
+            "Angelheart Vial",
+            "gain 2 life",
+            "charge",
+            4,
+            "oil",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Myojin of Seeing Winds",
+            "for each permanent",
+            "divinity",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Myojin of Night's Reach",
+            "discards their hand",
+            "divinity",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Meldweb Strider",
+            "remove an oil",
+            "oil",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Furnace Strider",
+            "haste",
+            "oil",
+            1,
+            "charge",
+            Tgt::Mine,
+            false,
+        ),
+        (
+            "Necrogen Censer",
+            "loses 2 life",
+            "charge",
+            1,
+            "oil",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Benevolent Hydra",
+            "another target",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::Mine,
+            false,
+        ),
+        (
+            "Mikaeus, the Lunarch",
+            "each other creature",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Goblin Bomb",
+            "20 damage",
+            "fuse",
+            5,
+            "charge",
+            Tgt::Player,
+            false,
+        ),
+        (
+            "Noble's Purse",
+            "treasure",
+            "coin",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Zektar Shrine Expedition",
+            "7/1",
+            "quest",
+            3,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Myojin of Blooming Dawn",
+            "for each permanent",
+            "indestructible",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Incubation Sac",
+            "golem",
+            "oil",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Golem Foundry",
+            "golem",
+            "charge",
+            3,
+            "oil",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Hellion Crucible",
+            "hellion",
+            "pressure",
+            2,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Reckoner Bankbuster",
+            "draw a card",
+            "charge",
+            1,
+            "oil",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Trigon of Infestation",
+            "insect",
+            "charge",
+            1,
+            "oil",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Hoofprints of the Stag",
+            "elemental",
+            "hoofprint",
+            4,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Quest for the Gravelord",
+            "zombie giant",
+            "quest",
+            3,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Conversion Chamber",
+            "phyrexian golem",
+            "charge",
+            1,
+            "oil",
+            Tgt::None,
+            false,
+        ),
+        ("Titan Forge", "9/9", "charge", 3, "oil", Tgt::None, false),
+        ("Baku Altar", "spirit", "ki", 1, "charge", Tgt::None, false),
+        (
+            "Spike Breeder",
+            "spike creature token",
+            "+1/+1",
+            1,
+            "charge",
+            Tgt::None,
+            false,
+        ),
+        (
+            "Cunning Bandit // Azamuki, Treachery Incarnate",
+            "gain control",
+            "ki",
+            1,
+            "charge",
+            Tgt::Creature,
+            false,
+        ),
+        (
+            "Grasping Shadows // Shadows' Lair",
+            "lose 1 life",
+            "dread",
+            1,
+            "charge",
+            Tgt::None,
+            true,
+        ),
+        (
+            "The Monumental Facade",
+            "oil counter on target",
+            "oil",
+            1,
+            "charge",
+            Tgt::Mine,
+            false,
+        ),
+    ];
+    super::vg1b_common::rows(
+        rows,
+        |r| r.0,
+        |&(card, text, kind, n, decoy, tgt, back)| {
+            super::structure_seed_common::supported(card);
+            let front = card.split(" // ").next().unwrap();
+            let mut t = TestGame::new(2);
+            let s = if back {
+                back_face(&mut t, P0, front)
+            } else {
+                t.battlefield(P0, front)
+            };
+            if front == "Cunning Bandit" {
+                assert!(mtg_engine::flip::flip(&mut t.g, s));
+                t.g.recompute();
+            }
+            // Spikes and other 0/0s keep a +1/+1 counter's worth of toughness from a decoy.
+            if t.obj_now(s).chars.is_creature() && kind != "+1/+1" && decoy != "+1/+1" {
+                add_counters(&mut t, s, "+0/+1", 9);
+            }
+            if kind == "+1/+1" || kind == "-1/-1" {
+                add_counters(&mut t, s, "+0/+1", 9);
+            }
+            pay(&mut t, P0, "5WWWUUUBBBRRRGGG");
+            let target = match tgt {
+                Tgt::None => None,
+                Tgt::Creature => Some(ob(t.battlefield(P1, "Hill Giant"))),
+                Tgt::Mine => Some(ob(t.battlefield(P0, "Hill Giant"))),
+                Tgt::Player => Some(pl(P1)),
+                Tgt::Land => Some(ob(t.battlefield(P1, "Forest"))),
+                Tgt::ArtifactCard => Some(ob(t.graveyard(P0, "Bonesplitter"))),
+            };
+            let targets: Vec<Entity> = target.into_iter().collect();
+            add_counters(&mut t, s, decoy, n);
+            let before = counters_on(&t, s);
+            assert!(
+                refused(&mut t, P0, s, text, &targets),
+                "{n} {decoy} counters aren't {kind} counters"
+            );
+            assert_eq!(counters_on(&t, s), before, "nothing removed");
+            add_counters(&mut t, s, kind, n);
+            act(&mut t, P0, s, text, &targets).expect("{n} {kind} counters");
+            // (Some costs also sacrifice it.)
+            if t.on_battlefield(s) {
+                assert_eq!(t.counters(s, kind), 0, "the {kind} counters removed");
+                assert_eq!(t.counters(s, decoy), n, "the {decoy} counters stay");
+            }
+        },
+    );
+}
