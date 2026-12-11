@@ -3,8 +3,10 @@
 //! 702.2c deathtouch, 702.22j-k banding), validation of a player's total assignment
 //! (510.1e), and the results of the damage dealt (510.2, 120.3, 702.15 lifelink).
 //!
-//! Replacement and prevention effects, triggered abilities and state-based actions are
-//! out of scope: assigned damage is reported as dealt.
+//! The damage dealt is the damage assigned as modified by the prevention and replacement
+//! effects [`crate::replace`] models (protection, prevention, shields, doubling, "plus N"),
+//! with the choices of order they leave to the affected players. Triggered abilities and
+//! state-based actions are out of scope.
 
 use std::collections::BTreeMap;
 
@@ -12,8 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::combat::{Combat, Removal};
 use crate::error::CombatError;
-use crate::model::{Ability, CardType, ObjectId, Permanent, PlayerId, State, Target};
+use crate::model::{Ability, CardType, Effect, ObjectId, Permanent, PlayerId, State, Target};
 use crate::policy::{Answer, Decision, Policy};
+use crate::replace::{damage_choices, DamageEffectsRequest, DamageOutcome, Dealt};
 
 /// Which combat damage step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +112,10 @@ pub struct SourceOptions {
     /// "as though it weren't blocked": all damage may instead go to this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_though_unblocked: Option<Target>,
+    /// Cunning Giant: instead of its normal assignment, all its damage may go to one of these
+    /// (creatures its defending player controls).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternative_recipients: Vec<Target>,
     /// "as though it weren't blocked" while it's attacking nothing (the planeswalker or
     /// battle it attacked was removed from combat, 506.4c): an unblocked creature attacking
     /// nothing assigns no combat damage (510.1b), so it may instead assign none (an answer
@@ -121,6 +128,7 @@ impl SourceOptions {
     /// Whether there is exactly one possible assignment.
     pub fn forced(&self) -> bool {
         self.recipients.len() == 1
+            && self.alternative_recipients.is_empty()
             && self.as_though_unblocked.is_none()
             && !self.as_though_unblocked_assigns_nothing
     }
@@ -257,7 +265,10 @@ pub enum DamageResult {
 pub struct DamageEvent {
     pub source: ObjectId,
     pub to: Target,
+    /// The damage dealt (after prevention and replacement effects).
     pub amount: u32,
+    /// The combat damage assigned (before them).
+    pub assigned: u32,
     pub deathtouch: bool,
     pub results: Vec<DamageResult>,
 }
@@ -282,6 +293,11 @@ pub struct StepResult {
     pub no_damage: Vec<NoDamage>,
     /// Each decision asked and the (validated, completed) answer.
     pub decisions: Vec<(AssignmentRequest, Assignment)>,
+    /// For each recipient some prevention or replacement effect applied to: the choice
+    /// (every legal outcome) and the outcome taken (asked of the policy only when there were
+    /// several), in the order the choices are made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_effects: Vec<(DamageEffectsRequest, DamageOutcome)>,
     /// All combat damage dealt simultaneously (510.2).
     pub events: Vec<DamageEvent>,
     pub life_gained: Vec<LifeGain>,
@@ -338,8 +354,28 @@ fn attacked_planeswalker(state: &State, t: Option<Target>) -> Option<&Permanent>
     }
 }
 
-/// The options of one participant, or why it assigns no damage.
+/// The options of one participant, or why it assigns no damage, with the player who makes
+/// its assignment: by 510.1 its controller; by 702.22j-k the other player; for a creature
+/// attacking a player who has Defensive Formation's effect, that player.
 fn source_options(
+    state: &State,
+    combat: &Combat,
+    id: ObjectId,
+) -> Result<Result<SourceOptions, NoDamageReason>, CombatError> {
+    let mut r = base_source_options(state, combat, id)?;
+    if let (Ok(o), Some(a)) = (&mut r, combat.attacker(id)) {
+        for e in &state.effects {
+            if let Effect::AssignsAttackersDamage { player } = e {
+                if a.target == Some(Target::Player(*player)) {
+                    o.chooser = *player;
+                }
+            }
+        }
+    }
+    Ok(r)
+}
+
+fn base_source_options(
     state: &State,
     combat: &Combat,
     id: ObjectId,
@@ -359,6 +395,7 @@ fn source_options(
         blockers: vec![],
         over_planeswalker: None,
         deathtouch: p.deathtouch(),
+        alternative_recipients: vec![],
         as_though_unblocked: None,
         as_though_unblocked_assigns_nothing: false,
     };
@@ -395,8 +432,23 @@ fn source_options(
         } else {
             None
         };
-        if !combat.is_blocked(id) {
+        // Outmaneuver: a blocked creature that must assign as though unblocked assigns as an
+        // unblocked one (its rulings: to the planeswalker it attacks; even with no blockers).
+        if !combat.is_blocked(id) || p.has_ability(&Ability::AssignsAsThoughUnblocked) {
             let mut o = base;
+            if !combat.is_blocked(id)
+                && p.has_ability(&Ability::MayAssignToDefendingPlayersCreature)
+            {
+                if let Some(d) = combat.defending_player(state, id) {
+                    o.alternative_recipients = state
+                        .permanents
+                        .iter()
+                        .filter(|x| x.controller == d && x.is_creature())
+                        .map(|x| Target::Permanent(x.id))
+                        .collect();
+                }
+            }
+            let alternatives = !o.alternative_recipients.is_empty();
             match a.target {
                 Some(t) if !in_game(&t) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
                 Some(t) => {
@@ -407,9 +459,14 @@ fn source_options(
                     }
                 }
                 None => match removed_pw_defender {
-                    Some(d) if !in_game(&d) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
-                    Some(d) => o.recipients.push(d),
-                    None => return Ok(Err(NoDamageReason::NotAttackingAnything)),
+                    Some(d) if !in_game(&d) && !alternatives => {
+                        return Ok(Err(NoDamageReason::PlayerLeftTheGame))
+                    }
+                    Some(d) if in_game(&d) => o.recipients.push(d),
+                    // Attacking nothing: no normal assignment (510.1b), but Cunning Giant's
+                    // alternative stays (reading 29).
+                    _ if alternatives => {}
+                    _ => return Ok(Err(NoDamageReason::NotAttackingAnything)),
                 },
             }
             return Ok(Ok(o));
@@ -613,6 +670,14 @@ pub fn validate(
     let full = complete(request, answer)?;
     let t = totals(state, request.prior.iter().chain(full.sources.iter()));
     for (o, s) in request.sources.iter().zip(full.sources.iter()) {
+        // Cunning Giant: all of its damage to one creature defending player controls.
+        if !s.as_though_unblocked
+            && s.damage.len() == 1
+            && s.damage[0].amount == o.amount
+            && o.alternative_recipients.contains(&s.damage[0].to)
+        {
+            continue;
+        }
         if s.as_though_unblocked && o.as_though_unblocked.is_none() {
             if !o.as_though_unblocked_assigns_nothing {
                 return Err(format!(
@@ -804,6 +869,16 @@ pub fn legal_assignments(
                     .collect(),
             });
         }
+        for t in &o.alternative_recipients {
+            opts.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: false,
+                damage: vec![DamageAmount {
+                    to: *t,
+                    amount: o.amount,
+                }],
+            });
+        }
         if let Some(t) = o.as_though_unblocked {
             opts.push(SourceAssignment {
                 source: o.source,
@@ -933,7 +1008,12 @@ pub fn damage_step(
         let answer = policy
             .decide(index, &decision)
             .map_err(CombatError::PolicyFailed)?;
-        let Answer::AssignCombatDamage(answer) = answer;
+        let Answer::AssignCombatDamage(answer) = answer else {
+            return Err(CombatError::IllegalAnswer {
+                decision: index,
+                reason: "expected a combat damage assignment".into(),
+            });
+        };
         let full =
             validate(state, &request, &answer).map_err(|reason| CombatError::IllegalAnswer {
                 decision: index,
@@ -952,20 +1032,55 @@ pub fn damage_step(
         }
     }
     answers.sort_by_key(|a| a.source);
-    let (events, life_gained) = deal(state, &answers);
+    // 510.2, 120.4b, 616.1: the damage is dealt as modified by prevention and replacement
+    // effects, each affected player choosing how they apply, in APNAP order.
+    let mut dealt = Dealt::new();
+    let mut shields = BTreeMap::new();
+    let mut damage_effects = vec![];
+    // Decisions are numbered as they're asked; a choice with one outcome isn't asked.
+    let mut asked = decisions.len();
+    for req in damage_choices(state, &answers)? {
+        let outcome = if req.outcomes.len() == 1 {
+            req.outcomes[0].clone()
+        } else {
+            let index = asked;
+            asked += 1;
+            let decision = Decision::ApplyDamageEffects(req.clone());
+            match policy
+                .decide(index, &decision)
+                .map_err(CombatError::PolicyFailed)?
+            {
+                Answer::ApplyDamageEffects(o) if req.outcomes.contains(&o) => o,
+                other => {
+                    return Err(CombatError::IllegalAnswer {
+                        decision: index,
+                        reason: format!("not one of the legal outcomes: {other:?}"),
+                    })
+                }
+            }
+        };
+        crate::replace::record(&req, &outcome, &mut dealt, &mut shields);
+        damage_effects.push((req, outcome));
+    }
+    let (events, life_gained) = deal(state, &answers, &dealt);
     Ok(StepResult {
         step,
         removed_from_combat: removed,
         participants: parts,
         no_damage,
         decisions,
+        damage_effects,
         events,
         life_gained,
     })
 }
 
 /// 510.2, 120.3: the combat damage dealt and its results.
-fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<LifeGain>) {
+fn deal(
+    state: &State,
+    answers: &[SourceAssignment],
+    modified: &Dealt,
+) -> (Vec<DamageEvent>, Vec<LifeGain>) {
     let mut events = vec![];
     let mut gains = vec![];
     for a in answers {
@@ -976,9 +1091,13 @@ fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<L
         let wither = src.has_ability(&Ability::Wither);
         let mut total = 0u32;
         for d in &a.damage {
-            if d.amount == 0 {
+            let assigned = d.amount;
+            let amount = modified.get(&(a.source, d.to)).copied().unwrap_or(assigned);
+            // 614.7a, 615.6: damage that's all prevented isn't dealt.
+            if amount == 0 {
                 continue;
             }
+            let d = DamageAmount { to: d.to, amount };
             total += d.amount;
             let mut results = vec![];
             match d.to {
@@ -1036,6 +1155,7 @@ fn deal(state: &State, answers: &[SourceAssignment]) -> (Vec<DamageEvent>, Vec<L
                 source: a.source,
                 to: d.to,
                 amount: d.amount,
+                assigned,
                 deathtouch: src.deathtouch(),
                 results,
             });
@@ -1108,6 +1228,14 @@ pub fn apply_step(state: &State, result: &StepResult) -> State {
     for g in &result.life_gained {
         if let Some(p) = s.player_mut(g.player) {
             p.life += g.amount as i64;
+        }
+    }
+    // What the prevention shields have left (615.7).
+    for (req, outcome) in &result.damage_effects {
+        for (sh, left) in req.shields.iter().zip(outcome.shields_left.iter()) {
+            if let Some(Effect::PreventionShield { amount, .. }) = s.effects.get_mut(sh.effect) {
+                *amount = *left;
+            }
         }
     }
     s

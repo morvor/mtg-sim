@@ -264,45 +264,7 @@ impl TestGame {
     // ------------------------------------------------------------------
 
     fn place(&mut self, p: PlayerId, def: Arc<CardDef>, zone: Zone) -> ObjectId {
-        let id = self.g.create_card_object(def, p, zone);
-        match zone {
-            Zone::Library(q) => self.g.players[q.idx()].library.push(id),
-            Zone::Hand(q) => self.g.players[q.idx()].hand.push(id),
-            Zone::Graveyard(q) => self.g.players[q.idx()].graveyard.push(id),
-            Zone::Battlefield => {
-                self.g.battlefield.push(id);
-                let o = &mut self.g.objects[id.0 as usize];
-                o.controller = p;
-                o.base_controller = p;
-                o.summoning_sick = false;
-            }
-            Zone::Exile => self.g.exile.push(id),
-            Zone::Command => self.g.command.push(id),
-            Zone::Ante => self.g.ante.push(id),
-            Zone::Outside(q) => self.g.players[q.idx()].sideboard.push(id),
-            _ => {}
-        }
-        self.g.recompute();
-        if zone == Zone::Battlefield {
-            // Planeswalkers/battles/sagas get their starting counters.
-            let o = self.g.obj(id).clone();
-            if o.is(CardType::Planeswalker) {
-                if let Some(l) = o.chars.loyalty {
-                    self.g.objects[id.0 as usize]
-                        .counters
-                        .insert(counters::LOYALTY.into(), l.max(0) as u32);
-                }
-            }
-            if o.is(CardType::Battle) {
-                if let Some(d) = o.chars.defense {
-                    self.g.objects[id.0 as usize]
-                        .counters
-                        .insert(counters::DEFENSE.into(), d.max(0) as u32);
-                }
-            }
-            self.g.recompute();
-        }
-        id
+        place_card(&mut self.g, p, def, zone)
     }
 
     /// Puts a real card directly onto the battlefield (no ETB triggers, not summoning sick).
@@ -655,4 +617,51 @@ impl<'a> CastBuilder<'a> {
         self.t.g.flush_events();
         r
     }
+}
+
+/// Puts a card directly into a zone, as [`TestGame`]'s placements do: owned by `p` (and on
+/// the battlefield controlled by `p`, not summoning sick, with no ability triggering, a
+/// planeswalker or battle with its starting loyalty or defense counters), with nothing
+/// moving it there. Used to build test positions and the property checks' starting
+/// boards.
+pub fn place_card(g: &mut Game, p: PlayerId, def: Arc<CardDef>, zone: Zone) -> ObjectId {
+    let id = g.create_card_object(def, p, zone);
+    match zone {
+        Zone::Library(q) => g.players[q.idx()].library.push(id),
+        Zone::Hand(q) => g.players[q.idx()].hand.push(id),
+        Zone::Graveyard(q) => g.players[q.idx()].graveyard.push(id),
+        Zone::Battlefield => {
+            g.battlefield.push(id);
+            let o = &mut g.objects[id.0 as usize];
+            o.controller = p;
+            o.base_controller = p;
+            o.summoning_sick = false;
+        }
+        Zone::Exile => g.exile.push(id),
+        Zone::Command => g.command.push(id),
+        Zone::Ante => g.ante.push(id),
+        Zone::Outside(q) => g.players[q.idx()].sideboard.push(id),
+        _ => {}
+    }
+    g.recompute();
+    if zone == Zone::Battlefield {
+        // Planeswalkers/battles/sagas get their starting counters.
+        let o = g.obj(id).clone();
+        if o.is(CardType::Planeswalker) {
+            if let Some(l) = o.chars.loyalty {
+                g.objects[id.0 as usize]
+                    .counters
+                    .insert(counters::LOYALTY.into(), l.max(0) as u32);
+            }
+        }
+        if o.is(CardType::Battle) {
+            if let Some(d) = o.chars.defense {
+                g.objects[id.0 as usize]
+                    .counters
+                    .insert(counters::DEFENSE.into(), d.max(0) as u32);
+            }
+        }
+        g.recompute();
+    }
+    id
 }

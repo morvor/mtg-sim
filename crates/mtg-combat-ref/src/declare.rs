@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ObjectId, PlayerId, Target};
+use crate::cost::{Cost, Resources};
+use crate::model::{Filter, ObjectId, PlayerId, Target, Targets};
 
 /// One creature declared as an attacker and what it attacks (508.1a-b).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,9 +23,13 @@ pub struct AttackDeclaration {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bands: Vec<Vec<ObjectId>>,
     /// The most the attacking player is able and willing to pay in total for costs to
-    /// attack (508.1h); `None`: no limit.
+    /// attack (508.1h), compared with the total's mana symbols; `None`: no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_payable: Option<u32>,
+    /// What the paying players can pay with: each listed player's share of the total cost
+    /// must be payable (508.1j). Players not listed aren't checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<Resources>,
 }
 
 /// One creature declared as a blocker and the attacking creature(s) it blocks (509.1a).
@@ -46,18 +51,43 @@ pub struct BlockDeclaration {
     pub player: Option<PlayerId>,
     #[serde(default)]
     pub blockers: Vec<DeclaredBlocker>,
-    /// The most the declaring player(s) can and will pay for costs to block (509.1d).
+    /// The most the declaring player(s) can and will pay for costs to block (509.1d),
+    /// compared with the total's mana symbols.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_payable: Option<u32>,
+    /// As for attacks: each listed player's share of the total cost must be payable (509.1f).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resources: Vec<Resources>,
 }
 
-/// One separately payable cost to attack or block (508.1h, 509.1d): an instance of the
-/// creature's own "can't attack/block unless its controller pays" ability (by its position
-/// among the creature's abilities), or a tax effect (by its index in `State::effects`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum CostPart {
+/// One separately payable cost to attack or block (508.1h, 509.1d), and where it comes from:
+/// an instance of the creature's own "can't attack/block unless" ability (by its position
+/// among the creature's abilities: `{"own": 2}`), the same against one attacker it blocks
+/// (Hipparion: `{"own_against": [2, attacker]}`), an attacker's "can't be blocked unless
+/// defending player pays ... for each creature blocking it" (`{"attacker_ability": [attacker,
+/// index]}`), or a tax effect (by its index in `State::effects`: `{"effect": 0}`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CostPart {
     Own(usize),
+    OwnAgainst(usize, ObjectId),
+    AttackerAbility(ObjectId, usize),
     Effect(usize),
+}
+
+/// A cost the declaration incurs: who pays it for which creature, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CostItem {
+    /// The attacking or blocking creature it's paid for.
+    pub creature: ObjectId,
+    /// That creature's controller, who pays it.
+    pub player: PlayerId,
+    /// What the attacker attacks (costs to attack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    pub part: CostPart,
+    pub cost: Cost,
 }
 
 /// A requirement (508.1d, 509.1c). Each instance counts once.
@@ -66,6 +96,22 @@ pub(crate) enum CostPart {
 pub enum Requirement {
     /// "[creature] attacks each combat if able"
     Attacks { creature: ObjectId },
+    /// "[creature] attacks [targets] if able": obeyed only by attacking one of the targets
+    /// (goad's "attacks a player other than [goader]" is `{"player_other_than": [goader]}`).
+    AttacksTarget {
+        creature: ObjectId,
+        targets: Targets,
+    },
+    /// "If [another creature matching `if_attacks`] attacks, [creature] attacks if able":
+    /// obeyed unless the condition holds, the creature doesn't attack, and it could join the
+    /// declaration (reading 24).
+    AttacksIf {
+        creature: ObjectId,
+        if_attacks: Filter,
+    },
+    /// "[player] must attack [targets] with at least one creature if able" (Trove of
+    /// Temptation): obeyed when any creature that player controls attacks one of them.
+    PlayerAttacks { player: PlayerId, targets: Targets },
     /// "[creature] blocks each combat if able"
     Blocks { creature: ObjectId },
     /// "[creature] blocks [attacker] if able" (Lure, Crashing Boars, provoke)
@@ -75,6 +121,15 @@ pub enum Requirement {
     },
     /// "[attacker] must be blocked if able"
     IsBlocked { attacker: ObjectId },
+    /// "[attacker] must be blocked by [filter / N or more / exactly one] if able": obeyed
+    /// when `at_least` <= (declared blockers of it matching `filter`) <= `at_most`.
+    IsBlockedBy {
+        attacker: ObjectId,
+        filter: Filter,
+        at_least: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
 }
 
 /// Whether a declaration obeys a requirement.
@@ -107,6 +162,13 @@ pub enum Violation {
         target: Target,
         reason: String,
     },
+    /// "can't attack [targets]": its own ability (`effect: None`) or `state.effects[effect]`.
+    CantAttackTarget {
+        creature: ObjectId,
+        target: Target,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effect: Option<usize>,
+    },
     /// 702.3b
     Defender { creature: ObjectId },
     /// "can't attack" (its own ability)
@@ -117,8 +179,23 @@ pub enum Violation {
     CantAttackAlone { creature: ObjectId },
     /// "can only attack alone"
     CanOnlyAttackAlone { creature: ObjectId },
+    /// "can't attack unless [N other creatures matching a filter] also attack"
+    CantAttackUnlessOthersAttack { creature: ObjectId },
+    /// "can't block unless [N other creatures matching a filter] also block"
+    CantBlockUnlessOthersBlock { creature: ObjectId },
     /// "No more than N creatures can attack"
     TooManyAttackers { max: u32, declared: u32 },
+    /// "No more than N creatures can attack [targets]" (`state.effects[effect]`)
+    TooManyAttackersAt {
+        effect: usize,
+        max: u32,
+        declared: u32,
+    },
+    /// "can't attack a player it has already attacked this turn"
+    AlreadyAttackedPlayer {
+        creature: ObjectId,
+        player: PlayerId,
+    },
     /// "No more than N creatures can attack [player]"
     TooManyAttackersAgainst {
         player: PlayerId,
@@ -214,6 +291,11 @@ pub enum Violation {
         attacker: ObjectId,
         blocker: ObjectId,
     },
+    /// "can be blocked only by creatures in the same sector" (702.158e)
+    OtherSector {
+        attacker: ObjectId,
+        blocker: ObjectId,
+    },
     /// "can block only creatures with [filter]"
     CanBlockOnly {
         attacker: ObjectId,
@@ -242,6 +324,13 @@ pub enum Violation {
     TooManyBlockers { max: u32, declared: u32 },
     /// 508.1h / 509.1d: the total cost is more than the player can pay.
     CostUnaffordable { total: u32, max_payable: u32 },
+    /// 508.1j / 509.1f: the player can't pay their share of the total cost with the
+    /// declaration's resources.
+    CostUnpayable {
+        player: PlayerId,
+        total: Cost,
+        reason: String,
+    },
     /// 508.1d: fewer requirements obeyed than possible without violating a restriction
     /// (and without paying a cost this declaration doesn't pay); `witness` obeys `max`.
     AttackRequirementsNotMaximized {
@@ -273,8 +362,16 @@ pub struct DeclarationCheck {
     /// never required to pay a cost, but paying one doesn't excuse a creature from its
     /// requirements).
     pub max_obeyable: u32,
-    /// The total cost to attack / block (508.1h, 509.1d), in generic mana.
+    /// The total cost to attack / block (508.1h, 509.1d): its mana symbols (for costs of
+    /// generic mana alone, the generic mana).
     pub total_cost: u32,
+    /// The whole total cost (508.1h, 509.1d).
+    #[serde(default)]
+    pub total: Cost,
+    /// Each cost the declaration incurs, per creature (and attacker blocked), in declaration
+    /// order.
+    #[serde(default)]
+    pub costs: Vec<CostItem>,
 }
 
 impl DeclarationCheck {
@@ -282,18 +379,64 @@ impl DeclarationCheck {
         violations: Vec<Violation>,
         requirements: Vec<RequirementStatus>,
         max_obeyable: u32,
-        total_cost: u32,
+        costs: Vec<CostItem>,
     ) -> DeclarationCheck {
         let obeyed = requirements.iter().filter(|r| r.obeyed).count() as u32;
+        let total = Cost::sum(costs.iter().map(|c| &c.cost));
         DeclarationCheck {
             legal: violations.is_empty(),
             violations,
             requirements,
             obeyed,
             max_obeyable,
-            total_cost,
+            total_cost: total.mana_symbols(),
+            total,
+            costs,
         }
     }
+}
+
+/// The cost violations of a declaration (508.1h-j, 509.1d-f): the total's mana symbols
+/// against `max_payable`, and each listed player's share against their resources.
+pub(crate) fn cost_problems(
+    state: &crate::model::State,
+    costs: &[CostItem],
+    max_payable: Option<u32>,
+    resources: &[Resources],
+    declared: &std::collections::BTreeSet<ObjectId>,
+    tapped_by_attacking: &std::collections::BTreeSet<ObjectId>,
+) -> Vec<Violation> {
+    let mut v = vec![];
+    let total = Cost::sum(costs.iter().map(|c| &c.cost));
+    if let Some(max) = max_payable {
+        if total.mana_symbols() > max {
+            v.push(Violation::CostUnaffordable {
+                total: total.mana_symbols(),
+                max_payable: max,
+            });
+        }
+    }
+    for r in resources {
+        let share = Cost::sum(
+            costs
+                .iter()
+                .filter(|c| c.player == r.player)
+                .map(|c| &c.cost),
+        );
+        if share.is_zero() {
+            continue;
+        }
+        if let Err(reason) =
+            crate::cost::payable(state, r.player, &share, r, declared, tapped_by_attacking)
+        {
+            v.push(Violation::CostUnpayable {
+                player: r.player,
+                total: share,
+                reason,
+            });
+        }
+    }
+    v
 }
 
 /// The cap on the number of alternative declarations the requirement search enumerates.

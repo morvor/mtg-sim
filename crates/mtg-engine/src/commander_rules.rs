@@ -312,8 +312,8 @@ pub fn commander_damage_key(g: &Game, id: ObjectId) -> smol_str::SmolStr {
     crate::merge::physical_components(g, id)
         .into_iter()
         .find(|c| g.obj(*c).is_commander)
-        .map(|c| crate::kw::partner::commander_key(g, c))
-        .unwrap_or_else(|| crate::kw::partner::commander_key(g, id))
+        .map(|c| crate::kw::partner::commander_damage_key(g, c))
+        .unwrap_or_else(|| crate::kw::partner::commander_damage_key(g, id))
 }
 
 // --- "Your commander" (CR 903.3d, 903.3e) --------------------------------------------

@@ -17,23 +17,49 @@ Covered:
 - **Declare attackers (508.1)**: who can attack (508.1a: untapped, not a battle, haste or
   continuous control since the turn began, 302.6), what can be attacked (506.2, 508.1b:
   defending players, planeswalkers they control, battles they protect; 310.9b; 801.3 range
-  of influence; 802 attack multiple players; 805.10 shared team turns), restrictions
+  of influence; 802 attack multiple players; 803 attack left and attack right, so Grand
+  Melee's combats (807.2: range of influence 1 and attack left; each turn marker's combat is
+  a state of its own); 809.3c Emperor's "only an opponent seated immediately next to them";
+  805.10 shared team turns), restrictions
   (defender, "can't attack", "can't attack alone", "can only attack alone", "no more than N
   creatures can attack (you)", can't-attack effects with a filter such as Ensnaring Bridge),
-  requirements ("attacks each combat if able", every instance counted) maximized without
-  violating restrictions or paying a cost the declaration doesn't pay, bands (508.1e,
-  702.22c–d), and costs to attack (per-creature and Propaganda/Ghostly Prison/Archangel of
-  Tithes taxes, 508.1h) against a declared maximum payable.
+  requirements ("attacks each combat if able", every instance counted; requirements about a
+  specific player or permanent: "attacks [that player / you / Gideon Jura] if able", "attacks
+  a player other than [X] if able", goad by one or several players (701.15), and the
+  player-level "[player] must attack [you or a planeswalker you control] with at least one
+  creature") maximized without violating restrictions or paying a cost the declaration
+  doesn't pay, requirements whose condition is another creature attacking ("if a creature
+  you control attacks, this creature also attacks if able", "if this creature attacks, all
+  creatures you control attack if able"), restrictions needing others to attack ("can't
+  attack unless [N] other [filter] creature(s) also attack"), restrictions on what a creature may attack ("can't attack [you / its owner /
+  planeswalkers you control]", "can attack only [X]", "creatures [with a filter] can't attack
+  [player]", "[player or permanent] can't be attacked", "no more than N creatures can attack
+  [a planeswalker / you]", "can't attack a player it has already attacked this turn"), bands (508.1e,
+  702.22c–d), and costs to attack (508.1h: per-creature costs and taxes such as
+  Propaganda, Archangel of Tithes, Norn's Annex, War Tax, Flooded Woodlands; generic,
+  colored and Phyrexian mana, life, sacrifices, taps, discards and opaque "other" costs; a
+  cost of {0} is a cost) with the costs listed per creature, the total, and whether each
+  player can pay their share (a maximum of mana, or the mana sources, hand and other
+  payments the declaration lists).
 - **Declare blockers (509.1)**: who can block what (509.1a, 310.9c, 802.4, 805.10d), how
   many creatures a creature can block ("an additional N", cumulative; "any number"),
   evasion (flying/reach, shadow, horsemanship, fear, intimidate, skulk, landwalk with a land
-  filter, protection incl. from everything and from a player), "can't be blocked (except)
-  by [filter]", "can't be blocked", menace and "except by N or more", "by more than N",
+  filter, protection incl. from everything and from a player), exceptions to evasion for a
+  blocker or for all blockers ("can block [attackers] as though they didn't have [ability]",
+  "can block [attackers] as though it had [ability]", Quagmire's "creatures with swampwalk can
+  be blocked as though they didn't have swampwalk", 609.4), "can block as though it were
+  untapped", "can't be blocked (except) by [filter]", "can't be blocked", menace and "except by N or more", "by more than N",
   Tromokratis's "unless all creatures defending player controls block it", "can block only
-  creatures with [filter]", "can't block", "can't block alone", "no more than N can block",
+  creatures with [filter]", "can't block", "can't block alone", "can't block unless [N] other [filter]
+  creature(s) also block", "no more than N can block",
   requirements ("blocks each combat if able", "blocks [creature] if able", Lure's "all
-  creatures able to block it do so", "must be blocked if able") maximized, and costs to
-  block (509.1d).
+  creatures able to block it do so", "must be blocked if able", "must be blocked by [a
+  creature with a quality / two or more creatures / exactly one creature] if able")
+  maximized, and costs to
+  block (509.1d) as for attacks, including costs keyed to the attacker blocked (Hipparion's
+  "can't block creatures with power 3 or greater unless you pay {1}", Awesome Presence's
+  "can't be blocked unless defending player pays {3} for each creature blocking it", Heat
+  Wave's tax on nonblue creatures blocking your creatures).
 - **The combat**: attacking/blocking creatures, blocked status that survives the loss of
   all blockers (509.1h), band propagation of blocks (702.22h), removal from combat derived
   from the state (506.4, 506.4c, 506.4e, 702.22f), including an attacked planeswalker or
@@ -45,29 +71,51 @@ Covered:
   marked and damage assigned by other creatures in the same step), deathtouch making 1
   lethal (702.2c), trample over planeswalkers (702.19c, e, f), blocked creatures with no
   blockers (510.1c, 702.19d), "assigns damage equal to its toughness", "assigns no combat
-  damage", "as though it weren't blocked", banding's swap of who assigns (702.22j–k), the
+  damage", "as though it weren't blocked" (optional, per creature, or mandatory as with
+  Outmaneuver), Cunning Giant's "assign its combat damage to a creature defending player
+  controls", banding's swap of who assigns (702.22j–k) and Defensive Formation's ("rather
+  than the attacking player, you assign the combat damage of each creature attacking you"), the
   whole assignment checked at once (510.1e), and the results (120.3: life loss, poison from
   infect and toxic, loyalty and defense counters removed, damage marked, -1/-1 counters from
   wither/infect, deathtouch marks, lifelink as one life-gain event per source, 702.15e;
-  loyalty and defense never go below 0).
+  loyalty and defense never go below 0), all following the damage actually dealt.
+- **Prevention and replacement of combat damage (510.2, 120.4b, 614, 615, 616, 702.16e)**:
+  protection's prevention (of a permanent's `protection` abilities, and a player's
+  `protection`), "prevent all combat damage [by sources matching a filter] [to targets]"
+  (Fog, Fog Bank, Holy Day), "prevent N of that damage" (615.10), prevention shields
+  "prevent the next N damage that would be dealt to [player or permanent] this turn" (615.7,
+  used up across the two combat damage steps), "deals double / triple that damage instead"
+  (Furnace of Rath, Dictate of the Twin Gods, Fiery Emancipation, Gratuitous Violence, with
+  source and recipient filters), "deals that much damage plus N instead" (Torbran), and
+  "damage can't be prevented" (615.12). Damage is assigned unmodified and modified as it's
+  dealt; when several effects apply, the affected player or the affected permanent's
+  controller chooses the order (616.1) and which simultaneous damage a shield prevents
+  (615.7): every distinct result is listed and a policy picks one.
 
 Out of scope (say so in any comparison):
 
 - State-based actions (no creature dies; `run_combat_damage` takes a `between` callback
   where a harness performs them between the two damage steps), triggered abilities
   (rampage, flanking, provoke's trigger, "whenever ... attacks", Master of Cruelties's
-  trigger: model their *results* in the state instead), replacement and prevention effects
-  (protection's damage prevention, Fog Bank, Kami of False Hope, damage doubling): the
-  reference reports assigned damage as dealt.
+  trigger: model their *results* in the state instead). Replacement and prevention effects
+  other than those listed above: redirection (614.9: Soltari Guerrillas, "the next time
+  ... deals combat damage to an opponent, it deals that damage to target creature
+  instead"), "the next time [a source] would deal damage" (615.8), prevention with an
+  additional effect (615.5: only the prevention part can be modeled), effects on the
+  results of damage (120.4c: life loss or counters replaced), and excess-damage effects
+  (120.4a).
 - Effects that put creatures onto the battlefield attacking or blocking, reselect what a
   creature attacks, or make a creature blocked/unblocked are modeled only as states: write
   the resulting `Combat` (e.g. `blocked: true` with no blockers for Choking Vines, and for
   the whole band, 702.22i).
 - Phasing, regeneration and "remove from combat" effects: use `Combat::remove`.
-- Goad, "attacks [player] if able", "must attack a specific player", last strike, and
-  506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist)
-  and non-mana costs (all costs are generic mana amounts).
-- Two-Headed Giant shared life (810.9): damage and life are per player.
+- Last strike, and 506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist).
+  Special actions that make an effect stop applying (Lost in Thought's "exile three cards
+  from their graveyard ... to ignore this effect") aren't costs to attack: write the state
+  after the choice.
+- Two-Headed Giant shared life (810.9): damage and life are per player. For life payments
+  write the team's life total as each member's `life` (810.9a); two members' payments in one
+  declaration aren't checked against it together (810.9b).
 
 ## API
 
@@ -89,10 +137,19 @@ legal_assignments(&state, &request, cap)?;                       // every legal 
 validate(&state, &request, &answer)?;                            // 510.1e
 ```
 
-- `DeclarationCheck { legal, violations, requirements, obeyed, max_obeyable, total_cost }`.
+- `DeclarationCheck { legal, violations, requirements, obeyed, max_obeyable, total_cost,
+  total, costs }`: `costs` lists each cost the declaration incurs (`CostItem { creature,
+  player, target, part, cost }`, `part` saying where it comes from: `{"own": i}` (the
+  creature's ability at index i), `{"own_against": [i, attacker]}`, `{"attacker_ability":
+  [attacker, i]}`, `{"effect": i}`), `total` is their sum as a `Cost`, and `total_cost` its
+  mana symbols (for generic costs, the mana). `attack_costs(state, creature, target)` and
+  `block_costs(state, creature, attackers)` list the costs of one creature;
+  `attack_cost`/`block_cost` (mana symbols; `block_cost` counts only costs that don't depend
+  on what it blocks) are kept for mana-only callers.
   Every violated restriction is listed with its reason (`Flying { attacker, blocker }`,
   `Menace { attacker, blockers }`, `CantAttackAlone { creature }`, `CostUnaffordable {
-  total, max_payable }`, ...), and when fewer requirements are obeyed than possible,
+  total, max_payable }` (total mana symbols over `max_payable`), `CostUnpayable { player,
+  total, reason }` (that player's share against their `resources`), ...), and when fewer requirements are obeyed than possible,
   `AttackRequirementsNotMaximized { obeyed, max, witness }` /
   `BlockRequirementsNotMaximized { .. }` with a declaration that obeys `max`. For a legal
   declaration, `requirements` lists every requirement in effect and whether it's obeyed.
@@ -100,7 +157,8 @@ validate(&state, &request, &answer)?;                            // 510.1e
   `CombatError::InvalidState`; a search over more than `SEARCH_CAP` (2^22) alternatives is
   `CombatError::SearchTooLarge`. The requirement search runs only when some requirement is
   in effect; with one, 23 potential attackers, or seven potential blockers each able to block
-  any of eight attackers, are already too many.
+  any of eight attackers, are already too many. `damage_choices` fails the same way when one
+  recipient's orderings and shield splits pass `replace::OUTCOME_CAP` (2^20).
 
 ### Decisions and policies
 
@@ -110,7 +168,10 @@ order (510.1, 802.5). Under shared team turns each team announces as one (805.10
 request per team, the active team first; `players` lists the team and `chooser` is its first
 member. A request lists, sorted by id, every creature those players assign for (their
 attackers or blockers, plus the other side's creatures that banding hands them, 702.22j–k),
-each with its `chooser`, `amount`, allowed `recipients`, `blockers` (for the trample check),
+each with its `chooser` (the player who assigns its damage: its controller, the other player
+under banding, or the player a Defensive Formation effect names for creatures attacking them),
+`amount`, allowed `recipients`, `alternative_recipients` (Cunning Giant: all of its damage
+may instead go to one of these), `blockers` (for the trample check),
 `over_planeswalker` (702.19c), `deathtouch` and `as_though_unblocked`; the damage already
 announced this step (`prior`); and a legal `default`.
 
@@ -122,7 +183,36 @@ creature. `Scripted` replays a list of answers (optionally falling back to the d
 it runs out) — that's how a harness replays the engine's choices: group the engine's
 per-creature assignments of a step by the player (or, under shared team turns, the team) who
 made them. Sources with exactly one
-possible assignment may be omitted from an answer. Every answer is validated; an illegal one
+possible assignment may be omitted from an answer. `as_though_unblocked` in an answer is the
+choice "may assign as though it weren't blocked" (`as_though_unblocked` in its options); a
+creature with `assigns_as_though_unblocked` already assigns as an unblocked one (its options
+are an unblocked creature's), so its answer leaves the flag unset.
+
+After all assignments of a step, for each recipient that some prevention or replacement
+effect applies to, `damage_choices(state, assigned)` builds a `DamageEffectsRequest {
+recipient, chooser, pieces, shields, outcomes }`: `pieces` lists each source's damage to it
+(`source`, `assigned`, and the `effects` that apply: `{"protection": i}` (the permanent's
+ability at index i), `{"player_protection": i}`, `{"effect": i}` (in `state.effects`)),
+`shields` each prevention shield on it with what it has left, and `outcomes` every distinct
+legal result (`DamageOutcome { dealt, shields_left }`, `dealt` in `pieces` order), sorted.
+When there are several, the policy is asked `Decision::ApplyDamageEffects(request)` (in APNAP
+order of the choosers, 616.1) and answers `Answer::ApplyDamageEffects(outcome)`, one of them;
+`FirstLegal` takes the first (the least damage to the first piece). `Scripted` answers these
+from its `dealt` list (`[{"source", "to", "amount"}]`, the damage a harness saw dealt in the
+step being run: use one `Scripted` per step, with `damage_step`, when both steps of a
+first-strike combat have such choices) when given: the first outcome dealing exactly that,
+else `CombatError::PolicyFailed` (the damage isn't a legal result); without `dealt` it takes
+the next answer. Outcomes dealing the same damage can differ in what the shields keep (a
+shield applied before a "prevent all" is used up for nothing); `Scripted` then takes the
+first, which keeps the least, so a harness that saw the shields keep more writes those
+remainders into the next step's state. Decisions are numbered (`Policy::decide`'s `index`)
+in the order asked within the step; a choice with one outcome isn't asked. A harness can
+also call `damage_choices` directly and check the engine's damage is among `outcomes`. `StepResult`
+records each request with the outcome taken (`damage_effects`); each `DamageEvent` has the
+damage dealt (`amount`) and `assigned`; damage prevented to 0 makes no event; `apply_step`
+writes the shields' remainders into the state.
+
+Every answer is validated; an illegal one
 fails the step with `CombatError::IllegalAnswer { decision, reason }`.
 
 ## JSON format
@@ -150,13 +240,16 @@ A `State`:
 ```
 
 - `players` (seat/turn order): `id`, `team` (teammates share one; omitted: no team),
-  `life`, `poison`, `range_of_influence` (seats; omitted: unlimited).
+  `life`, `poison`, `range_of_influence` (seats; omitted: unlimited), `protection`.
 - `permanents`: `id`, `controller`, `owner`, `name`, `types` (`artifact`, `battle`,
   `creature`, `enchantment`, `kindred`, `land`, `planeswalker`), `subtypes`, `supertypes`,
   `colors` (`white` `blue` `black` `red` `green`), `power`, `toughness`, `loyalty`,
   `defense`, `damage` (marked), `deathtouch_damage`, `tapped`,
-  `controlled_since_turn_start` (default `true`), `protector` (battles), `abilities`. All but
-  `id` and `controller` default.
+  `controlled_since_turn_start` (default `true`), `protector` (battles), `goaded_by` (the
+  players who goaded it, 701.15; duplicates count once), `attacked_players_this_turn` (the
+  players it attacked in earlier combats this turn), `sector` (702.158b: `"alpha"`, `"beta"`,
+  `"gamma"`), `abilities`. All but `id` and
+  `controller` default.
 - `abilities`: strings for `flying`, `reach`, `menace`, `shadow`, `horsemanship`, `fear`,
   `intimidate`, `skulk`, `cant_be_blocked`, `cant_be_blocked_unless_all_block`,
   `must_be_blocked_if_able`, `all_able_must_block`, `can_block_any_number`, `cant_block`,
@@ -165,12 +258,50 @@ A `State`:
   `can_only_attack_alone`, `attacks_each_combat_if_able`, `haste`, `vigilance`, `banding`,
   `first_strike`, `double_strike`, `trample`, `trample_over_planeswalkers`, `deathtouch`,
   `lifelink`, `infect`, `wither`, `assigns_damage_equal_to_toughness`,
-  `assigns_no_combat_damage`, `may_assign_as_though_unblocked`; objects for
+  `assigns_no_combat_damage`, `may_assign_as_though_unblocked`,
+  `assigns_as_though_unblocked` (no choice: Outmaneuver, Predatory Focus once chosen),
+  `may_assign_to_defending_players_creature` (Cunning Giant); objects for
   `{"landwalk": filter}`, `{"protection": filter}`, `{"cant_be_blocked_except_by": filter}`,
   `{"cant_be_blocked_by": filter}`, `{"min_blockers": n}`, `{"max_blockers": n}`,
   `{"can_block_additional": n}`, `{"can_block_only": filter}`, `{"must_block_if_able":
   attacker_id}`, `{"block_cost": n}`, `{"attack_cost": n}`, `{"bands_with_other": filter}`,
-  `{"toxic": n}`. Repeat an ability for several instances.
+  `{"toxic": n}`, `{"block_cost_against": {"attackers": filter, "cost": cost}}` (Hipparion),
+  `{"blockers_pay": cost}` (on the attacker: Awesome Presence), `{"must_be_blocked_by":
+  {"filter": filter, "at_least": n, "at_most": n}}` (Slayer's Cleaver: `{"filter":
+  {"subtype": "Eldrazi"}}`; Gorm the Great: `{"at_least": 2}`; Nacatl War-Pride:
+  `{"at_most": 1}`; obeyed when the number of creatures declared to block it that match the
+  filter is within the bounds; `filter` defaults to `"any"`, `at_least` to 1), `{"attacks_if_able": targets}` ("attacks [targets] if able": one
+  requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
+  ("can't attack [targets]"; "can attack only X" is `{"not": X}`),
+  `"cant_attack_player_attacked_this_turn"` (Port Razer, Bloodthirster: reads
+  `attacked_players_this_turn`),
+  `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
+  Wall, Aether Web, Street Savvy), `{"can_block_as_though_had": {"ability": ability,
+  "attackers": filter}}` (Dragon Hunter: `{"ability": "reach", "attackers": {"subtype":
+  "Dragon"}}`; Heartwood Dryad), `"can_block_as_though_untapped"` (Masako's grant),
+  `{"attacks_if_another_attacks": filter}` (Ekundu Cyclops, "if a creature you control
+  attacks": `{"controlled_by": its controller}`, which only matters when a teammate's creatures
+  attack too, under shared team turns),
+  `{"cant_attack_unless_others_attack": {"filter": filter, "at_least": n}}` and
+  `{"cant_block_unless_others_block": {"filter": filter, "at_least": n}}` (Scarred Puma, Okk:
+  `{"power_greater_than": its power}`, Orcish Conscripts: `"at_least": 2`; `filter` defaults
+  to `"any"`, `at_least` to 1). Repeat an ability for several instances.
+- An `ability_ref` is an ability (`"shadow"`, `{"landwalk": {"subtype": "Swamp"}}`: exactly
+  that one) or a bare name (`"landwalk"`: every ability with that name).
+- Costs: a number is generic mana; otherwise `{"generic": n, "colored": [color, ...],
+  "phyrexian": [color, ...], "life": n, "sacrifice": [objects], "tap": [objects], "discard":
+  n, "other": [string]}` (every field optional), where objects are `{"count": n (default 1),
+  "filter": filter (default "any"), "not_declared": bool}` among the paying player's
+  permanents. An {X} in a combat cost already has its value (write it into `generic`).
+  `"attack_cost"` and `"block_cost"` abilities take a cost (Hollow Warrior: `{"tap":
+  [{"filter": {"type": "creature"}, "not_declared": true}]}`; Leviathan: `{"sacrifice":
+  [{"count": 2, "filter": {"subtype": "Island"}}]}`).
+- Targets (sets of players and permanents, absolute: write "you", "its owner", "the chosen
+  player" as ids): `"any"`, `"any_player"`, `{"player": p}`, `{"players": [p, ...]}`,
+  `{"player_other_than": [p, ...]}`, `{"permanent": id}`, `{"permanents": filter}`,
+  `{"any_of": [targets]}`, `{"not": targets}`. "You or a planeswalker you control" is
+  `{"any_of": [{"player": 2}, {"permanents": {"all": [{"type": "planeswalker"},
+  {"controlled_by": 2}]}}]}`.
 - Filters: `"any"`, `{"color": c}`, `"colorless"`, `{"type": t}`, `{"subtype": s}`,
   `{"supertype": s}`, `{"name": s}`, `{"has": ability_name}`, `{"power_at_least": n}`,
   `{"power_at_most": n}`, `{"power_greater_than": n}`, `{"toughness_at_least": n}`,
@@ -180,8 +311,46 @@ A `State`:
 - `effects` (from other permanents; all instances apply): `{"max_attackers": n}`,
   `{"max_blockers": n}`, `{"max_attackers_against": {"player": p, "max": n}}`,
   `{"cant_attack": filter}`, `{"cant_block": filter}`, `{"attack_cost": {"player": p,
-  "planeswalkers": bool, "amount": n}}`, `{"block_cost": {"amount": n}}`.
-- `options`: `attack_multiple_players`, `shared_team_turns`, `defending_player` (the
+  "planeswalkers": bool, "targets": targets, "creatures": filter, "amount": cost}}` (each of
+  `player`/`planeswalkers`, `targets` covers targets; with neither `player` nor `targets`, it
+  taxes attacking anything; `creatures` defaults to `"any"`), `{"block_cost": {"amount": cost,
+  "blockers": filter, "attackers": filter}}` (once per blocker matching `blockers` that blocks
+  an attacker matching `attackers`; both default to `"any"`),
+  `{"cant_attack_target": {"creatures": filter, "targets": targets}}` (Form of the Dragon,
+  Reverence, Chronomantic Escape), `{"attack_requirement": {"creatures": filter, "targets":
+  targets}}` (Taunt, Gideon Jura, Kardur: one requirement per matching creature an attacking
+  player controls; `"targets": "any"` is plain "attacks if able"), `{"player_must_attack":
+  {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
+  requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
+  one of the targets).
+- Effect `"blocked_only_within_sector"` (Space Beleren's +1: an attacker with a sector can be
+  blocked only by creatures in the same sector, 702.158e).
+- Effect `{"max_attackers_at": {"targets": targets, "max": n}}` ("no more than N creatures can attack
+  [targets]": Tomik gives each planeswalker one, `{"permanent": id}`; Mirri, Weatherlight
+  Duelist: you). "[Player or permanent] can't be attacked" is `cant_attack_target` with
+  `"creatures": "any"`.
+- Effect `{"attack_requirement_if": {"creatures": filter, "if_attacks": filter}}` (Viashino Bey:
+  `{"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [bey]}}`; War's Toll): each
+  matching creature of an attacking player attacks if able when another creature matching
+  `if_attacks` attacks.
+- Effect `{"assigns_attackers_damage": {"player": p}}` (Defensive Formation: `p` assigns the combat
+  damage of each creature attacking `p`, making every choice, trample's included).
+- Effects on damage: `{"prevent_damage": {"sources": filter, "to": targets}}` (Fog: `{}`),
+  `{"prevent_some_damage": {"sources": filter, "to": targets, "amount": n}}` (615.10),
+  `{"prevention_shield": {"to": target, "amount": n}}` (615.7; `target` is `{"player": p}`
+  or `{"permanent": id}`), `{"multiply_damage": {"sources": filter, "to": targets, "factor":
+  2}}`, `{"add_damage": {"sources": filter, "to": targets, "amount": 2}}` (Torbran),
+  `{"damage_cant_be_prevented": {"sources": filter}}`. `sources` defaults to `"any"`, `to` to
+  `"any"`. A player's `protection` is a list of filters (`["any"]`: from everything).
+- Effect `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
+  filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
+- Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
+  other than you if able" from a non-goad effect (Kardur, Maximum Carnage) is two
+  `attack_requirement` effects (`"any"`, `{"player_other_than": [you]}`) or the abilities
+  `"attacks_each_combat_if_able"` and `{"attacks_if_able": {"player_other_than": [you]}}`.
+- `options`: `attack_multiple_players`, `shared_team_turns`, `attack_left`, `attack_right`
+  (803.1: the only defending player is the neighbor in that direction, if an opponent),
+  `attack_adjacent_only` (809.3c), `defending_player` (the
   opponent chosen at the beginning of combat, 506.2a).
 
 Declarations:
@@ -192,6 +361,17 @@ Declarations:
  "bands": [], "max_payable": 2}
 {"player": 2, "blockers": [{"creature": 20, "attackers": [10]}], "max_payable": 0}
 ```
+
+Declarations may list `resources`, what paying players can pay with (508.1i-j, 509.1e-f):
+`[{"player": 1, "mana": [{"colors": ["blue"], "permanent": 30}, {"colors": [], "amount": 2}],
+"hand": 3, "other": ["return an enchantment you control to its owner's hand"]}]`. Each
+listed player's share of the total must be payable: mana symbols from distinct units of mana
+of an allowed color (no colors: colorless, generic only), each Phyrexian symbol with its
+color or 2 life, life up to their life total (119.4), sacrifices from distinct permanents they
+control, taps from distinct untapped permanents they control (not declared attackers without
+vigilance, 508.1f; not declared creatures for `not_declared`; not a `permanent` whose mana is
+used), discards up to `hand`, and each `other` cost listed among theirs. Players not listed
+aren't checked; `max_payable` (mana symbols) still applies to the whole total.
 
 A `Combat` (what `Combat::from_attack`/`add_blocks` build; write it directly for states
 where creatures entered attacking, were made blocked, etc.):
@@ -225,9 +405,11 @@ tagged, e.g. `{"violation": "landwalk", "attacker": 11, "blocker": 20, "land": 3
 
 ## Readings
 
-Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5 and 7
-are debatable (a reasonable judge could take the other reading, named in each); the others
-follow the text or a ruling closely, or are implementation notes (3, 10, 11).
+Places where the CR is silent or ambiguous, and the reading taken. Readings 1, 4, 5, 7, 24,
+29 and 34 are debatable, and 27 in one case (a reasonable judge could take the other reading,
+named in each); the others follow the text or a ruling closely, or are implementation notes
+(3, 10, 11). Readings 20-35 come from nversion-combat-3; reading 26 reverses this crate's
+earlier treatment of costs of {0}.
 
 1. **Costs and requirements (508.1d, 509.1c).** "That player is not required to pay that
    cost" is read cost by cost: the maximum number of obeyable requirements is computed over
@@ -250,9 +432,14 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
    "must be blocked if able" is one requirement per instance, obeyed by any one blocker
    (Gaea's Protector, Goldenhide Ox and Satyr Piper rulings agree).
 3. **Attack-search optimization.** The search over alternative attacks keeps, per creature,
-   one target from each class the group restrictions can tell apart (each player named by a
-   "no more than N can attack [player]" effect, and everything else): requirements here
-   only ask *whether* a creature attacks.
+   one target from each class of targets that nothing can tell apart: two targets are in one
+   class when every requirement's target set and every "no more than N creatures can attack
+   [targets]" set contains both or neither, and neither is the player of a "no more than N
+   creatures can attack [player]". What a creature may attack (restrictions on targets) and
+   what it costs are applied first, per creature. Swapping a creature's target for another in
+   its class changes no requirement's status and no restriction's verdict, so the maximum
+   stays exact; `tests/combat/search_exactness.rs` checks both searches against every
+   declaration on random states.
 4. **Bands and evasion (702.22h).** Evasion and blocker-count restrictions are checked
    against the declared pairs (blocker, the attacker it was declared to block); blocks then
    spread to the rest of the band. A band member that's blocked only through its band is not
@@ -323,6 +510,142 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     announcement is one decision, checked as a whole: a trampler may rely on the damage a
     teammate's creature assigns to the same blocker.
 
+20. **Goad (701.15b-d).** Each distinct player in `goaded_by` adds "attacks each combat if
+    able" and "attacks a player other than [that player] if able"; the second is obeyed only
+    by attacking a player, not a planeswalker or battle. So a creature goaded by some
+    opponents must attack an opponent who didn't goad it if able, one goaded by every
+    opponent must attack an opponent rather than a planeswalker, and one that can attack only
+    its goader or permanents attacks one of those (Jeering Homunculus and Disrupt Decorum
+    rulings). Follows the rulings.
+21. **"Attacks [player] if able"** is obeyed only by attacking that player, not a planeswalker
+    they control (Alluring Siren, Dulcet Sirens, Territorial Hellkite rulings); attacking
+    something else obeys it no more than not attacking, so when the player can't be attacked
+    (or only at a cost) the creature may attack elsewhere or not at all (Dulcet Sirens,
+    Gideon Jura rulings). Territorial Hellkite's rulings on costs match reading 1: a cost to
+    attack the chosen player excuses it, a cost to attack at all, once paid, doesn't. Follows
+    the rulings.
+22. **"Each opponent must attack [you or a planeswalker you control] with at least one
+    creature"** is one requirement per attacking player (Trove of Temptation rulings,
+    including Two-Headed Giant: each teammate separately), obeyed when any one creature
+    that player controls attacks one of the targets. Follows the rulings.
+
+23. **Blocking "as though" an attacker lacked an ability, or the blocker had one (509.1b,
+    609.4).** For that blocker and a matching attacker, every blocking restriction of the
+    pair (evasion, protection, "can't be blocked except by", "can block only") sees the
+    attacker without the ability's instances, or the blocker with the ability. So "as though
+    they didn't have shadow" stops a blocker that has shadow itself from blocking either kind
+    of creature (Aetherflame Wall and Aether Web rulings), while "as though it had shadow"
+    (Heartwood Dryad, no rulings) leaves a blocker with shadow able to block shadow creatures
+    only: its ability covers only attackers with shadow, so against the others its own
+    shadow still applies (702.28b). Count restrictions (menace, "except by N or more") are
+    not pair checks and aren't affected (no card has such an exception). Follows the text
+    and the rulings.
+
+24. **Requirements whose condition depends on the declaration (508.1d: "or that it attacks if
+    some condition is met").** "If [another creature] attacks, this creature attacks if
+    able" is judged on the declaration being checked (and on each alternative in the
+    search): it is disobeyed only when its condition holds there, the creature doesn't
+    attack, and the creature could have joined that declaration (it can attack some target
+    without a restriction on it alone, without a cost the checked declaration doesn't pay,
+    and with the group restrictions still met). Otherwise it is obeyed, and it always counts
+    toward the number obeyed. So nobody need attack, attacking with another creature brings
+    the Cyclops along, and a Cyclops that can't join (tapped, unpaid cost, "no more than one
+    creature can attack") neither forces nor forbids anything. A creature's own attack
+    doesn't meet its condition (Scarred Puma's ruling reads "also" as "other than itself").
+    Debatable: other readings count such a requirement only when its condition holds (then
+    declaring nothing would be illegal whenever the Cyclops and another creature could
+    attack together), or count it as obeyed whenever its condition fails, without the "could
+    have joined" test (then a Cyclops that can't attack would excuse a creature that must
+    attack from attacking, since attacking would disobey the Cyclops's requirement).
+25. **"Also attack(s)"/"also block(s)"** counts the other creatures in the same declaration
+    (for attacks the whole attacking player's or team's declaration, for blocks the declaring
+    player's, as in reading 12), matching the filter as they are when declared. Okk's
+    "greater power" is written with Okk's power as a number. Follows the text.
+
+26. **A cost of {0} is a cost (508.1d, 509.1c).** A tax or "unless its controller pays" that
+    comes to nothing still lists a cost the player may decline, so it excuses requirements
+    like any other cost (War Tax and War Cadence rulings: "a cost of zero is not
+    automatically paid"). Follows the rulings. (Before nversion-combat-3 this crate left
+    costs of zero out.)
+27. **Which costs are separate, and paying them.** Each instance of a creature's own cost,
+    each tax effect, and for blocks each cost keyed to an attacker (one per attacker for
+    Hipparion's kind, one per blocking creature for Awesome Presence's) is a separate cost, so
+    a requirement never obliges paying one the checked declaration doesn't pay (reading 1).
+    "For each blocking creature they control" (Heat Wave, War Cadence, Archangel of Tithes) is
+    once per blocker, however many attackers it blocks; "for each creature they control
+    that's blocking it" (Awesome Presence) once per blocker of that attacker (its ruling: in
+    Two-Headed Giant still once per creature). Payability (508.1i-j) treats costs as paid in
+    any order: a permanent may be tapped for a tap cost (or for mana) and then sacrificed,
+    but one permanent pays only one tap cost and a permanent tapped for a tap cost makes no
+    mana; each Phyrexian symbol is paid separately with mana or life (Norn's Annex rulings).
+    Follows the text; the payability model is simple by design (no mana abilities with
+    costs, no hybrid or snow mana). Debatable only for a Hipparion able to block several
+    creatures with power 3 or greater (no rulings; its text has no "for each"): the other
+    reading lets one {1} cover all of them.
+
+28. **"Must be blocked by [N / a quality] if able"** is one requirement per instance, obeyed
+    when the number of declared blockers of that attacker matching the filter is at least N
+    (and, for "exactly one", at most one). One Eldrazi obeys every Slayer's Cleaver on a
+    creature (its ruling); a creature with "must be blocked if able" and "by two or more"
+    (Gorm) that only one creature can block is blocked by that one (its ruling); a War-Pride
+    that can't be blocked by exactly one may be blocked by several or by none (its ruling),
+    since neither obeys the requirement. Follows the rulings.
+
+29. **Cunning Giant** assigns all of its combat damage to one creature its defending player
+    controls ("to a creature"), tapped or not, in combat or not, instead of its normal
+    assignment, whenever it's unblocked, even if what it attacked was removed from combat
+    (its defending player is still defined, 802.2a, 805.10e). Debatable (no rulings): the
+    other readings let it divide its damage among several such creatures, or apply 510.1b
+    first so that an unblocked creature attacking nothing assigns no damage at all.
+30. **Defensive Formation** covers creatures attacking its controller (not their planeswalkers
+    or battles: "attacking you"); that player makes every choice for them, including trample
+    and "as though it weren't blocked" (its ruling), and announces them with their own
+    blockers' assignments (510.1, in APNAP order). This ruling keeps trample for a defending
+    player who assigns an attacker's damage, which is the other reading of reading 7 for
+    banding; banding's text and rule (702.22j) are kept as reading 7 says. Follows the ruling.
+31. **"Assigns its combat damage as though it weren't blocked" without a choice** (Outmaneuver,
+    Predatory Focus once chosen) makes a blocked creature assign as an unblocked one: to the
+    planeswalker it attacks, not the player; even with no blockers left; nothing if it
+    attacks nothing; its blockers still deal their damage (Outmaneuver, Predatory Focus and
+    Indomitable Might rulings). Follows the rulings.
+
+32. **"Can't attack you"** stops attacks on that player only, not on their planeswalkers or
+    battles (Form of the Dragon, Reverence, Chronomantic Escape, Teferi's Moat, Personal
+    Decoy, Port Razer and Alexios rulings), and a restriction that starts applying after a
+    creature attacks doesn't remove it from combat (506.4a; The Aetherspark ruling). Follows
+    the rulings.
+
+33. **Multiplayer variants (803, 807, 809).** "Seated to their left" is the next player in the
+    state's seat (turn) order (103.1: turn order proceeds clockwise; 807.4c passes turn
+    markers to the left). Under attack left or right the neighbor in that direction is the
+    only defending player, and if it's a teammate nobody can be attacked (803.1a-b). Grand
+    Melee's several simultaneous turns don't share a combat: each active player's combat is
+    checked as its own state (807.4, 807.5 give each turn marker its own stack; 807 says
+    nothing else about combat). Not covered: 807.4h (players on either side of departed
+    players stay out of each other's range of influence until the next turn: the state has
+    no record of departed seats) and 804 (deploy creatures is an activated ability, not a
+    combat rule). Follows the text.
+
+34. **Applying several damage effects (616.1, 615.7).** Each source's damage to a recipient
+    is modified separately (Torbran ruling: 2 and 3 become 4 and 5; each source's damage is a
+    damage event of its own, 615.10). The chooser orders the effects that apply to each
+    source's damage independently, each applies once (614.5),
+    and once a piece of damage is 0 nothing more applies to it (614.7a; Torbran ruling: "If
+    all of the damage is prevented, Torbran's effect no longer applies"). A prevention
+    shield applies to every source's damage to its recipient: the chooser picks how much of
+    each it prevents, but a shield with something left at the end must have prevented all
+    the damage it was applied to (615.7: "Each 1 damage ... is prevented"; "chooses which
+    damage the shield prevents"); so a shield can't be partly saved, but can be used up for
+    nothing by applying it before a "prevent all" (616.1e lets any applicable effect be chosen
+    first). A shield reduced to 0 no longer applies.
+    Protection and "prevent all" effects each count as one effect. Debatable: the split of
+    a shield among simultaneous sources (the other reading lets the shield take sources one
+    whole source at a time); the rest follows the rules and the Furnace of Rath, Dictate of
+    the Twin Gods and Fiery Emancipation rulings.
+35. **Protection from a player (702.16k)** prevents damage from sources that player controls,
+    or owns and no other player controls. A source of combat damage is a permanent, which
+    some player controls, so that is exactly `{"controlled_by": p}`. Follows the text.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -341,7 +664,7 @@ Not covered: 508.2a and 509.3f (they're about when abilities trigger, out of sco
 ## Cards
 
 `tests/combat/cards.rs` models each card from its Oracle text and cites its combat rulings
-(70 ruling citations over 44 cards, a few of them in `tests/combat/damage.rs`). From the item's list: Lure, Gaea's Protector,
+(71 ruling citations over 44 cards, a few of them in `tests/combat/damage.rs`). From the item's list: Lure, Gaea's Protector,
 Propaganda, Ghostly Prison, Master of Cruelties, Archangel of Tithes, Crashing Boars,
 Crawlspace, Odric, Master Tactician, Tromokratis, Ensnaring Bridge, Two-Headed Sliver, Goblin
 War Drums, Brave the Sands, Mirri the Cursed, Benalish Hero, Shelkin Brownie are cited.
@@ -357,13 +680,33 @@ Kronch, Mogg Flunkies, Jackal Familiar, Gilt-Leaf Winnower, Thraben Foulbloods, 
 Ahead, Guul Draz Vampire, Farbog Revenant, Wei Strike Force, Merfolk Spy, Invasion of Azgol,
 Banding Sliver.
 
+nversion-combat-3 added 80 ruling citations over 50 cards (48 of them not cited before;
+Crawlspace and Fog Bank are cited again where their construct is tested), in the test files
+named by construct: `attack_targets.rs` (Alluring Siren, Dulcet Sirens, Territorial Hellkite,
+Jeering Homunculus, Disrupt Decorum, Kardur, Gideon Jura, Trove of Temptation, Seeker of
+Slaanesh), `attack_restrictions.rs` (Form of the Dragon, Reverence, Chronomantic Escape,
+Personal Decoy, The Aetherspark, Alexios, Crawlspace, Port Razer), `evasion_exceptions.rs`
+(Aetherflame Wall, Aether Web, Street Savvy, Lord Magnus, Staff of the Ages, Masako; Heartwood
+Dryad and Dragon Hunter have no rulings), `together.rs` (Viashino Bey, Scarred Puma; Ekundu
+Cyclops, War's Toll's combat half, Okk and Orcish Conscripts have none), `costs.rs` (Hollow
+Warrior, Exalted Dragon, Norn's Annex, Sivitri, War Tax, War Cadence, Awesome Presence,
+Onakke Oathkeeper),
+`block_requirements.rs` (Slayer's Cleaver, Ace's Baseball Bat, Gorm the Great, Nacatl
+War-Pride), `assigners.rs` (Defensive Formation, Outmaneuver, Predatory Focus, Indomitable
+Might, Siege Behemoth; Cunning Giant has none), `multiplayer_options.rs` (Mystic Barrier,
+Pramikon, Space Beleren) and `prevention.rs` (Fog Bank, Furnace of Rath, Dictate of the
+Twin Gods, Fiery Emancipation, Torbran, Gideon Jura).
+
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 115 tests): CR examples,
-attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
-trip. The last four tests of `damage.rs` come from the differential harness (below).
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 185 tests): CR examples,
+attackers, blockers and evasion, damage, banding, card rulings, the JSON format round
+trip (including every construct added in nversion-combat-3), one file per
+nversion-combat-3 construct (listed under Cards), and `search_exactness.rs`, which checks the
+two requirement searches against every declaration of random small states. The last four
+tests of `damage.rs` come from the differential harness (below).
 
-## Differential harness (nversion-combat-2)
+## Differential harness (nversion-combat-2, nversion-combat-3)
 
 `mtg-tools combat-diff` (`crates/mtg-tools/src/combat_diff/`) compares the engine's combat
 with this crate. The engine records each combat decision point in this crate's JSON
@@ -372,32 +715,56 @@ engine's declaration and its verdict on random declarations; the same for each d
 of blockers, with the combat; and each combat damage step as it begins (after the
 state-based actions of the step before), with the creatures the engine has assign damage,
 the damage assignment decisions it offered (the answers it accepts, enumerated on small
-cases), the damage it assigned and dealt, and the results. The harness checks the
-engine's declarations with `check_attackers`/`check_blockers` (with no `max_payable`: the
-engine checks payability apart), its verdict on each random declaration against `legal`,
+cases, with the damage already assigned in the step and the attackers still to assign),
+the damage it assigned and dealt, the prevention and replacement effects that applied to
+that damage, and the results. The harness checks the engine's declarations with
+`check_attackers`/`check_blockers` (with no `max_payable` and no `resources`: the engine
+checks payability apart), its verdict on each random declaration against `legal`,
 `has_first_strike_step` and `participants`, replays the engine's damage assignment as
-`Scripted` answers (one per announcement, built from the engine's per-creature choices),
-compares the damage dealt and, where no prevention, replacement or other rule changes the
-results, the life, poison, marked damage, loyalty, defense and -1/-1 counters; and on
-small cases the answers the engine accepts against `legal_assignments`. A state with a
-construct this crate can't express is skipped, counted by the first construct that stops
-it. Disagreements explained by a registered reading of the engine (`known.rs`) are counted
-apart, and only once the reading accounts for the whole difference: the zero-tax reading
-is re-checked by running this crate on the state with the reading applied (the creatures
-it excuses unable to attack or block), the banding trample reading only when the damage
-beyond the blockers follows lethal damage to each of them. Where nothing could change the
-damage, the engine must also deal exactly what it assigned.
+`Scripted` answers (one per announcement, built from the engine's per-creature choices)
+and compares the damage assigned; with the prevention and replacement effects the engine
+found applying (written as this crate's effects, only when every one is among those this
+crate models: protection, "prevent all", "prevent N", prevention shields, multiplying and
+adding damage, "can't be prevented"), the damage dealt must be one of `damage_choices`'
+outcomes (`Scripted.dealt`); then the life, poison, marked damage, loyalty, defense and
+-1/-1 counters, unless an effect on those results applies. Offers are compared with
+`legal_assignments`, also where other sources assign to the same permanents (the reference
+is asked the engine's question: the damage already assigned as `prior`, the attackers
+assigning after it in the same request), and the player the engine asks with the source's
+`chooser` (any player of that team under shared team turns). What the engine evaluated is
+written as fixed lists (`{"ids": [...]}` filters, the targets each creature may attack as
+`cant_attack_targets`, each requirement the engine lists as `attacks_if_able` /
+`attacks_if_another_attacks` / `player_must_attack`, except goad's, written as the
+creature's `goaded_by` so that this crate derives them (reading 20), each cost as an
+`attack_cost` or `block_cost` effect for exactly the creatures it applies to, each damage
+effect for exactly the sources and recipients the engine finds it applying to). So which
+targets each creature may attack, which cost to attack applies to which creature and target,
+and which prevention or replacement effect applies to which damage are the engine's
+verdicts, which the comparison takes as given: it checks what follows from them
+(requirements, the costs paid, the order and outcome of the effects), not them. A state with
+a construct this crate can't express is skipped, counted by the first construct that stops it
+(`--skip-cards` lists the cards behind each reason). Disagreements explained by a registered
+reading of the engine (`known.rs`) are counted apart, only once the reading accounts for the
+whole difference.
 
 ```sh
 cargo run --release -p mtg-tools -- combat-diff --scenarios          # this crate's test inputs, rebuilt with real cards (also a cargo test)
 cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --jobs 2
-MTG_COMBAT_SNAPSHOT=$PWD/target/csnap cargo test -p mtg-engine        # record the engine's tests
+cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --players 4 --mix requirements --brawl
+cargo run --release -p mtg-tools -- combat-diff --games 1000 --seed 1000 --2hg --mix requirements --brawl
+MTG_COMBAT_SNAPSHOT=$PWD/target/csnap cargo test --workspace         # record the engine's tests
 cargo run --release -p mtg-tools -- combat-diff --snapshots target/csnap
-# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known, --quiet
+# --show N, --dump DIR (each disagreeing record), --state FILE (re-run a dumped record), --show-known,
+# --skip-cards (the cards behind each skip reason), --quiet; games: --players N (free-for-all,
+# attack multiple players), --2hg, --mix requirements (requirement and multi-block cards),
+# --brawl (varied attack and block declarations), --turns T
 ```
 
 Where the engine's registered readings differ from this crate's: reading 7 (trample under
 702.22j) is `banding-assigner-may-trample-over` in `docs/interpretations/combat.md`
-(provisional), and reading 1 for blocks is `block-requirements-once-a-cost-is-paid`
-(provisional, the engine now agrees); a tax that comes to {0} is a cost to the engine
-(`combat-tax-of-zero-is-a-cost`, decided), while this crate leaves costs of zero out.
+(provisional); reading 6 for an attacker whose damage banding gives the defending player is
+`banded-attackers-damage-counts-for-trample` (provisional, the engine counts that damage for
+the attacking player's tramplers); reading 1 for blocks is
+`block-requirements-once-a-cost-is-paid` (provisional, the engine agrees); a tax that comes
+to {0} is a cost to the engine (`combat-tax-of-zero-is-a-cost`, decided), and since
+nversion-combat-3 this crate agrees (reading 26, from the War Tax and War Cadence rulings).

@@ -52,6 +52,22 @@ pub enum SpecialAction {
     Other { name: String, obj: Option<ObjectId> },
 }
 
+impl SpecialAction {
+    /// The object the special action names, if any.
+    pub fn object(&self) -> Option<ObjectId> {
+        match self {
+            SpecialAction::TurnFaceUp { obj: o }
+            | SpecialAction::Suspend { card: o }
+            | SpecialAction::Foretell { card: o }
+            | SpecialAction::Plot { card: o }
+            | SpecialAction::CompanionToHand { card: o }
+            | SpecialAction::Static { source: o, .. } => Some(*o),
+            SpecialAction::Other { obj, .. } => *obj,
+            SpecialAction::Offer { .. } | SpecialAction::RollPlanarDie => None,
+        }
+    }
+}
+
 /// A choice the engine needs a player to make.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Decision {
@@ -216,16 +232,7 @@ impl Action {
             Action::Pass | Action::Concede => true,
             Action::PlayLand { card } | Action::Cast { card, .. } => obj(card),
             Action::Activate { source, .. } => obj(source),
-            Action::Special(s) => match s {
-                SpecialAction::TurnFaceUp { obj: o }
-                | SpecialAction::Suspend { card: o }
-                | SpecialAction::Foretell { card: o }
-                | SpecialAction::Plot { card: o }
-                | SpecialAction::CompanionToHand { card: o }
-                | SpecialAction::Static { source: o, .. } => obj(o),
-                SpecialAction::Other { obj: o, .. } => o.as_ref().is_none_or(obj),
-                SpecialAction::Offer { .. } | SpecialAction::RollPlanarDie => true,
-            },
+            Action::Special(s) => s.object().as_ref().is_none_or(obj),
         }
     }
 }
