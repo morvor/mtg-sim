@@ -248,3 +248,21 @@ pub fn p0_next_main(t: &mut TestGame) {
     next_turn(t);
     t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
 }
+
+/// A Treasure token (CR 111.10a).
+pub const TREASURE: Tok = Tok {
+    name: "Treasure Token",
+    pt: None,
+    colors: &[],
+    types: &[CardType::Artifact],
+    subs: &["Treasure"],
+    kws: &[],
+    tapped: false,
+};
+
+/// A Food token (CR 111.10b).
+pub const FOOD: Tok = Tok {
+    name: "Food Token",
+    subs: &["Food"],
+    ..TREASURE
+};
