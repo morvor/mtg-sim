@@ -511,6 +511,13 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             .push("payment not compared: the totals disagree".into());
         return Ok(finish(rec, out));
     }
+    // A construct only the payment depends on (a triggered mana ability, paying life
+    // forbidden, mana spent as though it were mana of another color, ...): the total cost,
+    // the order of the reductions and the mana value were compared, the payment isn't.
+    if let Some(r) = rec["payment_skip"].as_str() {
+        out.partial.push(format!("payment not compared: {r}"));
+        return Ok(finish(rec, out));
+    }
     // Payability.
     let mut payable = false;
     let mut budget = false;

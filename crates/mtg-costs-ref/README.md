@@ -327,13 +327,18 @@ filters), and the alternative and additional costs become the card's own. The co
   Phyrexian symbol whose payment wasn't announced either way) must be one this crate
   reaches over the announcements the engine left open and every order of reductions
   (`all_spell_total_costs`, `all_ability_total_costs`);
+- the order of reductions: the engine doesn't ask (reading 1); it applies them in an order
+  that leaves the least to pay, so its total before the ways of paying hybrid and
+  Phyrexian symbols are announced, paid the cheapest way, must leave no more mana than the
+  cheapest total this crate reaches over every announcement and order;
 - the mana value on the stack;
 - payability: the engine's own check (optimistic by design: only "unpayable" for a cost
   this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment
   this crate could make is checked again with the engine's convoke, improvise and delve
   choices kept (the player's choices may leave the rest unpayable, CR 733.1);
-- the greatest X offered, where no cost change applies and nothing but mana bounded it:
-  one more must be unpayable;
+- the greatest X offered: X one more (recorded with the cost changes the engine applies at
+  that X) must be one this crate can't pay, unless the engine's own check of the targets,
+  the prohibitions and the text's bounds on X rules it out;
 - the engine's payment replayed through this crate's decisions (`pay` with a policy that
   answers as the engine paid, backtracking over choices the record doesn't pin down, then
   the answers found replayed as `Policy::Scripted`): legal, and the same mana abilities,

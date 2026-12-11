@@ -52,6 +52,9 @@ pub const EXPORT_PANICKED: &str = "export panicked";
 /// The most outputs one mana ability is exported with.
 const OUTPUT_CAP: usize = 64;
 
+/// A triggered mana ability (CR 605.1b, 605.4a) could add mana as the cost is paid.
+const TRIGGERED_MANA: &str = "triggered mana ability";
+
 #[derive(Default)]
 struct Recorder {
     records: Vec<J>,
@@ -814,7 +817,7 @@ fn export_permanent(
         let AbilityKind::Activated(act) = &a.kind else {
             if let AbilityKind::Triggered(t) = &a.kind {
                 if t.is_mana_ability {
-                    return Err("triggered mana ability".into());
+                    omitted.push(TRIGGERED_MANA.into());
                 }
             }
             continue;
@@ -917,7 +920,7 @@ fn export_resources(
             for a in &o.chars.abilities {
                 if let AbilityKind::Triggered(t) = &a.kind {
                     if t.is_mana_ability {
-                        return Err("triggered mana ability".into());
+                        omitted.push(TRIGGERED_MANA.into());
                     }
                 }
                 if let AbilityKind::Activated(act) = &a.kind {
@@ -983,7 +986,7 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         .iter()
         .any(|d| crate::ability::is_triggered_mana_ability(&d.trigger, &d.body))
     {
-        return Err("triggered mana ability".into());
+        return Err(TRIGGERED_MANA.into());
     }
     Ok(())
 }
@@ -1133,9 +1136,9 @@ pub(crate) fn cast_determined(
                 }
             }
         };
-        if let Err(e) = global_skips(g, p) {
-            note(Err(e));
-        }
+        // What stops only the comparison of the payment (the total cost, the mana value and
+        // the order of the reductions are still compared).
+        let mut pay_skip: Option<String> = global_skips(g, p).err();
         // What the reference doesn't model about the spell or the way it's cast.
         if chars.mana_cost.as_ref().is_some_and(|m| {
             m.symbols
@@ -1198,7 +1201,7 @@ pub(crate) fn cast_determined(
             ));
         }
         if !g.any_color_mana(p, id, false).is_empty() {
-            note(Err("mana spent as though it were mana of any color".into()));
+            pay_skip.get_or_insert("mana spent as though it were mana of any color".into());
         }
         if matches!(
             opt.face,
@@ -1394,8 +1397,13 @@ pub(crate) fn cast_determined(
                 .chain(own.iter())
                 .any(|c| c.parts.iter().any(crate::casting::cost_part_has_x))
         );
+        if omitted.iter().any(|o| o == TRIGGERED_MANA) {
+            pay_skip.get_or_insert(TRIGGERED_MANA.into());
+        }
         if let Some(s) = skip {
             rec["skip"] = json!(s);
+        } else if let Some(s) = pay_skip {
+            rec["payment_skip"] = json!(s);
         }
         Ok(rec)
     });
@@ -1438,9 +1446,7 @@ pub(crate) fn ability_determined(
                 }
             }
         };
-        if let Err(e) = global_skips(g, p) {
-            note(Err(e));
-        }
+        let mut pay_skip: Option<String> = global_skips(g, p).err();
         if !g.is_in_zone(src, Zone::Battlefield) {
             note(Err("an ability of a card not on the battlefield".into()));
         } else if g.obj(src).controller != p {
@@ -1450,7 +1456,7 @@ pub(crate) fn ability_determined(
             note(Err("alternative activation cost".into()));
         }
         if !g.ability_any_color_mana(p, src, act).is_empty() {
-            note(Err("mana spent as though it were mana of any color".into()));
+            pay_skip.get_or_insert("mana spent as though it were mana of any color".into());
         }
         // Keyword rules that change the cost (power-up, CR 702.193a).
         let mut kw_cost = act.cost.clone();
@@ -1526,8 +1532,13 @@ pub(crate) fn ability_determined(
             },
             "x_in_parts": act.cost.parts.iter().any(crate::casting::cost_part_has_x),
         });
+        if omitted.iter().any(|o| o == TRIGGERED_MANA) {
+            pay_skip.get_or_insert(TRIGGERED_MANA.into());
+        }
         if let Some(s) = skip {
             rec["skip"] = json!(s);
+        } else if let Some(s) = pay_skip {
+            rec["payment_skip"] = json!(s);
         }
         Ok(rec)
     });
