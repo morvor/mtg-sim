@@ -44,7 +44,9 @@ Two steps (run from the repository root):
         * in the living docs (LIVING_DOCS below) where the number follows "CR "/"rule ",
       or only in the PATHs given. Not rewritten (do them by hand): CLAUDE.md's engine map
       (bare section numbers), docs/RULING_DISCREPANCIES.md (it quotes archived CRs too),
-      reports and logs (docs/agents/, docs/MUTATION.md: history), generated files. Every rewrite is printed (file:line old -> new).
+      reports and logs (docs/agents/, docs/MUTATION.md: history), generated files, and
+      comments naming a rule by a bare number ("(734.1)") or a file name ("r733_..."):
+      grep the moved numbers in comments afterwards and fix those by hand. Every rewrite is printed (file:line old -> new).
 
       The rewrite is not idempotent (713.2 -> 714.2 -> 715.2 ...): run it once over the
       whole tree, and after that with --since REV, REV being the commit the tree was last
@@ -309,7 +311,7 @@ CITE = re.compile(r"(cr(?:_example)?!\s*\()([^)]*)(\))")
 COMMENT_LIST = re.compile(r"(?:\bCR|\b[Rr]ules?)\s+" + NUM + r"(?:(?:,\s*|\s*[–-]\s*|,?\s+(?:and|or)\s+|\s*/\s*)" + NUM + r")*")
 
 
-def rewrite_line(path, line, m, cited):
+def rewrite_line(path, line, m, cited, in_cite=False):
     def sub_nums(s):
         def f(x):
             cited.add(x.group(1))
@@ -317,6 +319,9 @@ def rewrite_line(path, line, m, cited):
         return NUMTOK.sub(f, s)
 
     if path.endswith(".rs"):
+        if in_cite:
+            # The continuation of a `cr!(` spread over several lines: its string literals.
+            line = re.sub(r'"(' + NUM + r')"', lambda y: '"' + sub_nums(y.group(1)) + '"', line)
         line2 = CITE.sub(lambda x: x.group(1) + re.sub(r'"(' + NUM + r')"',
                                                       lambda y: '"' + sub_nums(y.group(1)) + '"', x.group(2)) + x.group(3), line)
         # Comments: rule numbers after "CR"/"rule" (and lists of them).
@@ -352,13 +357,20 @@ def cmd_apply(a):
                 lines = f.read().split("\n")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        out, dirty = [], False
+        out, dirty, in_cite = [], False, False
         for i, line in enumerate(lines, 1):
+            was_in_cite = in_cite
+            if path.endswith(".rs"):
+                # A `cr!(` whose closing parenthesis is on a later line.
+                if in_cite:
+                    in_cite = ")" not in line
+                else:
+                    in_cite = bool(re.search(r"cr(?:_example)?!\s*\([^)]*$", line))
             if only is not None and i not in only[norm]:
                 out.append(line)
                 continue
             cited = set()
-            new = rewrite_line(path, line, m, cited)
+            new = rewrite_line(path, line, m, cited, was_in_cite)
             for r in cited & removed:
                 cited_removed.setdefault(r, []).append(f"{norm}:{i}")
             if new != line:
