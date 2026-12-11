@@ -308,18 +308,22 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
                 .map(|((_, t), n)| DamageAmount { to: *t, amount: *n })
                 .collect();
             if damage.is_empty() {
-                // "As though it weren't blocked" while attacking nothing: no damage (510.1b).
-                if o.as_though_unblocked_assigns_nothing {
+                // No damage: "as though it weren't blocked" while attacking nothing (510.1b),
+                // or blocked with no blockers left (510.1c). A forced source is left to the
+                // reference, which then reports the damage it deals.
+                if !o.forced() {
                     sources.push(SourceAssignment {
                         source: o.source,
-                        as_though_unblocked: true,
+                        as_though_unblocked: o.as_though_unblocked_assigns_nothing,
                         damage: vec![],
                     });
                 }
                 continue;
             }
             let as_though = o.as_though_unblocked.is_some_and(|t| {
-                damage.len() == 1 && damage[0].to == t && !o.blockers.is_empty()
+                damage.len() == 1
+                    && damage[0].to == t
+                    && (!o.blockers.is_empty() || !o.recipients.contains(&t))
             });
             sources.push(SourceAssignment {
                 source: o.source,
@@ -396,7 +400,12 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     Ok(())
 }
 
-fn compare_offer(state: &State, result: &StepResult, o: &J, out: &mut Outcome) -> Result<(), Failure> {
+fn compare_offer(
+    state: &State,
+    result: &StepResult,
+    o: &J,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
     let Some(creature) = o["creature"].as_u64().map(|x| x as u32) else {
         return Ok(());
     };
@@ -424,11 +433,13 @@ fn compare_offer(state: &State, result: &StepResult, o: &J, out: &mut Outcome) -
     let others = result.events.iter().any(|e| {
         e.source != creature && (recipients.contains(&e.to) || src.recipients.contains(&e.to))
     });
-    let shared = req.sources.iter().any(|o| {
-        o.source != creature && o.recipients.iter().any(|t| src.recipients.contains(t))
-    });
+    let shared = req
+        .sources
+        .iter()
+        .any(|o| o.source != creature && o.recipients.iter().any(|t| src.recipients.contains(t)));
     if others || shared || !req.prior.is_empty() {
-        out.partial.push("offer: interplay with other sources".into());
+        out.partial
+            .push("offer: interplay with other sources".into());
         return Ok(());
     }
     let mut single = req.clone();
@@ -436,7 +447,8 @@ fn compare_offer(state: &State, result: &StepResult, o: &J, out: &mut Outcome) -
     let legal = match legal_assignments(state, &single, 100_000) {
         Ok(v) => v,
         Err(_) => {
-            out.partial.push("offer: reference enumeration over its cap".into());
+            out.partial
+                .push("offer: reference enumeration over its cap".into());
             return Ok(());
         }
     };
@@ -515,7 +527,9 @@ fn compare_results(rec: &J, state: &State, result: &StepResult, out: &mut Outcom
     for e in &result.events {
         for r in &e.results {
             match r {
-                R::LifeLoss { player, amount } => *life.entry(*player).or_default() -= *amount as i64,
+                R::LifeLoss { player, amount } => {
+                    *life.entry(*player).or_default() -= *amount as i64
+                }
                 R::PoisonFromInfect { player, amount } | R::PoisonFromToxic { player, amount } => {
                     *poison.entry(*player).or_default() += *amount as i64
                 }
@@ -580,7 +594,12 @@ fn compare_results(rec: &J, state: &State, result: &StepResult, out: &mut Outcom
     for p in &state.players {
         let d = |f: &str| Some(get(after, "players", p.id, f)? - get(before, "players", p.id, f)?);
         diff("life change", p.id, d("life"), team_change(p));
-        diff("poison change", p.id, d("poison"), poison.get(&p.id).copied().unwrap_or(0));
+        diff(
+            "poison change",
+            p.id,
+            d("poison"),
+            poison.get(&p.id).copied().unwrap_or(0),
+        );
     }
     for x in &state.permanents {
         // A permanent that left the battlefield as the damage was dealt has no "after".
@@ -590,14 +609,32 @@ fn compare_results(rec: &J, state: &State, result: &StepResult, out: &mut Outcom
         let d = |f: &str| {
             Some(get(after, "permanents", x.id, f)? - get(before, "permanents", x.id, f)?)
         };
-        diff("damage marked", x.id, d("damage"), damage.get(&x.id).copied().unwrap_or(0));
-        diff("-1/-1 counters", x.id, d("minus_counters"), minus.get(&x.id).copied().unwrap_or(0));
+        diff(
+            "damage marked",
+            x.id,
+            d("damage"),
+            damage.get(&x.id).copied().unwrap_or(0),
+        );
+        diff(
+            "-1/-1 counters",
+            x.id,
+            d("minus_counters"),
+            minus.get(&x.id).copied().unwrap_or(0),
+        );
         if x.is(mtg_combat_ref::CardType::Planeswalker) {
-            let r = loyalty.get(&x.id).copied().unwrap_or(0).min(x.loyalty.max(0));
+            let r = loyalty
+                .get(&x.id)
+                .copied()
+                .unwrap_or(0)
+                .min(x.loyalty.max(0));
             diff("loyalty removed", x.id, d("loyalty").map(|v| -v), r);
         }
         if x.is(mtg_combat_ref::CardType::Battle) {
-            let r = defense.get(&x.id).copied().unwrap_or(0).min(x.defense.max(0));
+            let r = defense
+                .get(&x.id)
+                .copied()
+                .unwrap_or(0)
+                .min(x.defense.max(0));
             diff("defense removed", x.id, d("defense").map(|v| -v), r);
         }
         let ed = get(after, "permanents", x.id, "deathtouch_damage").map(|v| v != 0);
@@ -791,7 +828,9 @@ impl Tally {
             self.disagreed
         );
         if !self.readings.is_empty() {
-            println!("records with disagreements explained by registered readings or named limits:");
+            println!(
+                "records with disagreements explained by registered readings or named limits:"
+            );
             for (k, v) in &self.readings {
                 println!("  {v:>6}  {k}");
             }

@@ -407,9 +407,7 @@ fn source_options(
                     }
                 }
                 None => match removed_pw_defender {
-                    Some(d) if !in_game(&d) => {
-                        return Ok(Err(NoDamageReason::PlayerLeftTheGame))
-                    }
+                    Some(d) if !in_game(&d) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
                     Some(d) => o.recipients.push(d),
                     None => return Ok(Err(NoDamageReason::NotAttackingAnything)),
                 },
@@ -631,6 +629,17 @@ pub fn validate(
             }
             continue;
         }
+        // 510.1c: a blocked creature with no creatures blocking it any more assigns no
+        // combat damage unless it assigns as though it weren't blocked (a choice).
+        if o.recipients.is_empty() && !s.as_though_unblocked {
+            if !s.damage.is_empty() {
+                return Err(format!(
+                    "source {} has no creatures blocking it: it assigns no combat damage unless as though unblocked (510.1c)",
+                    o.source
+                ));
+            }
+            continue;
+        }
         let sum: u64 = s.damage.iter().map(|d| d.amount as u64).sum();
         if sum != o.amount as u64 {
             return Err(format!(
@@ -808,6 +817,14 @@ pub fn legal_assignments(
             opts.push(SourceAssignment {
                 source: o.source,
                 as_though_unblocked: true,
+                damage: vec![],
+            });
+        }
+        if o.recipients.is_empty() {
+            // Not assigning as though unblocked, with no creatures blocking it: nothing.
+            opts.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: false,
                 damage: vec![],
             });
         }

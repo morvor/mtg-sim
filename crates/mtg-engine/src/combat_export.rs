@@ -109,11 +109,9 @@ fn with_rec<R>(f: impl FnOnce(&mut Recorder) -> R) -> Option<R> {
         if b.is_none() {
             snapshot_dir()?;
             let name = std::thread::current().name().unwrap_or("").to_string();
-            let seed = name
-                .bytes()
-                .fold(0xcbf2_9ce4_8422_2325u64, |h, c| {
-                    (h ^ c as u64).wrapping_mul(0x100_0000_01b3)
-                });
+            let seed = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, c| {
+                (h ^ c as u64).wrapping_mul(0x100_0000_01b3)
+            });
             *b = Some(Recorder {
                 random: 6,
                 rng: seed | 1,
@@ -276,7 +274,10 @@ fn global_skips(g: &Game) -> Result<(), String> {
         return Err("limited range of influence".into());
     }
     if g.config.attack_side.is_some()
-        || matches!(g.config.variant, Variant::Emperor | Variant::AlternatingTeams)
+        || matches!(
+            g.config.variant,
+            Variant::Emperor | Variant::AlternatingTeams
+        )
     {
         return Err("attack left/right or a seating variant".into());
     }
@@ -378,7 +379,10 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
         m.insert("deathtouch_damage".into(), json!(true));
     }
     m.insert("tapped".into(), json!(o.tapped));
-    m.insert("controlled_since_turn_start".into(), json!(!o.summoning_sick));
+    m.insert(
+        "controlled_since_turn_start".into(),
+        json!(!o.summoning_sick),
+    );
     let mut abilities: Vec<J> = Vec::new();
     if o.is_creature() {
         for a in &c.abilities {
@@ -388,8 +392,7 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
                         && g.ability_functions(o, s.zone, s.is_cda)
                     {
                         abilities.push(json!("may_assign_as_though_unblocked"));
-                    } else if custom_combat_static(n) && g.ability_functions(o, s.zone, s.is_cda)
-                    {
+                    } else if custom_combat_static(n) && g.ability_functions(o, s.zone, s.is_cda) {
                         return Err(format!("custom static: {n}"));
                     }
                 }
@@ -543,7 +546,11 @@ fn restrictions(
         let ctx = Ctx::new(s, ctl);
         let applies = |id: ObjectId, f: &Filter| g.restriction_applies(id, f, &ctx, &locked);
         let to = |f: &Filter| -> Vec<ObjectId> {
-            creatures.iter().copied().filter(|c| applies(*c, f)).collect()
+            creatures
+                .iter()
+                .copied()
+                .filter(|c| applies(*c, f))
+                .collect()
         };
         let unmodeled = |what: &str, f: &Filter| -> Result<(), String> {
             if creatures.iter().any(|c| applies(*c, f)) {
@@ -553,8 +560,12 @@ fn restrictions(
             }
         };
         match &r {
-            Restriction::CantAttack(f) => to(f).into_iter().for_each(|c| add(c, json!("cant_attack"))),
-            Restriction::CantBlock(f) => to(f).into_iter().for_each(|c| add(c, json!("cant_block"))),
+            Restriction::CantAttack(f) => {
+                to(f).into_iter().for_each(|c| add(c, json!("cant_attack")))
+            }
+            Restriction::CantBlock(f) => {
+                to(f).into_iter().for_each(|c| add(c, json!("cant_block")))
+            }
             Restriction::CantAttackOrBlock(f) => to(f).into_iter().for_each(|c| {
                 add(c, json!("cant_attack"));
                 add(c, json!("cant_block"));
@@ -649,7 +660,10 @@ fn restrictions(
                 attackers: af,
             } => {
                 for b in to(blocker) {
-                    let only = creatures.iter().copied().filter(|a| g.matches(*a, af, &ctx));
+                    let only = creatures
+                        .iter()
+                        .copied()
+                        .filter(|a| g.matches(*a, af, &ctx));
                     add(b, json!({ "can_block_only": ids(only) }));
                 }
             }
@@ -759,7 +773,10 @@ fn restrictions(
                         .into_iter()
                         .for_each(|c| add(c, json!("may_assign_as_though_unblocked")));
                 } else {
-                    unmodeled("assigns combat damage as though unblocked (no choice)", what)?
+                    unmodeled(
+                        "assigns combat damage as though unblocked (no choice)",
+                        what,
+                    )?
                 }
             }
             Restriction::AttackOnlyWith { attackers, .. } => {
@@ -805,14 +822,14 @@ fn restrictions(
         // one it can't obey asks nothing; any other isn't expressible.
         for c in &creatures {
             let goaders = g.goaders(*c);
-            if !goaders.is_empty() {
-                // CR 701.15b: attacks each combat if able, and attacks a player other than
-                // the goading player if able.
+            // CR 701.15b-c: for each player who goaded it, it attacks each combat if able,
+            // and attacks a player other than that player if able.
+            for goader in goaders {
                 specific.push((*c, None));
                 let others: Vec<Entity> = targets
                     .iter()
                     .copied()
-                    .filter(|t| matches!(t, Entity::Player(p) if !goaders.contains(p)))
+                    .filter(|t| matches!(t, Entity::Player(p) if *p != goader))
                     .collect();
                 specific.push((*c, Some(others)));
             }
@@ -1364,7 +1381,13 @@ pub(crate) fn offer(
     } else {
         let mut out = Vec::new();
         let mut v = vec![0i64; n];
-        fn rec(i: usize, left: i64, v: &mut Vec<i64>, out: &mut Vec<J>, f: &dyn Fn(&[i64]) -> bool) {
+        fn rec(
+            i: usize,
+            left: i64,
+            v: &mut Vec<i64>,
+            out: &mut Vec<J>,
+            f: &dyn Fn(&[i64]) -> bool,
+        ) {
             if i + 1 == v.len() {
                 v[i] = left;
                 if f(v) {
@@ -1418,14 +1441,37 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
     if !recording() {
         return false;
     }
-    let add_counters = |target: Entity, kind: &str, n: u32, source: ObjectId| ReplEvent::AddCounters {
-        target,
-        kind: kind.into(),
-        n,
-        source: Some(source),
-        by: Some(g.obj(source).controller),
-        origin: crate::events::CounterOrigin::Damage,
-    };
+    // Rules and player effects that change results without being replacement effects:
+    // "your life total can't change", "you can't get poison counters", Deification's
+    // loyalty floor, "damage is dealt as though its source had infect", ...
+    let rules = crate::game_rules::active(g).any(|r| {
+        matches!(
+            r.rule,
+            GameRule::DamageAsThoughInfect(_)
+                | GameRule::CountersCantBeRemoved { .. }
+                | GameRule::DamageLeavesOneLoyalty(_)
+        )
+    });
+    let players = g.players.iter().any(|p| {
+        g.cant_gain_life(p.id)
+            || g.cant_lose_life(p.id)
+            || p.has_mod(|m| {
+                matches!(m, PlayerModification::Custom(n)
+                if n.contains("poison") || n.contains("life"))
+            })
+    });
+    if rules || players {
+        return true;
+    }
+    let add_counters =
+        |target: Entity, kind: &str, n: u32, source: ObjectId| ReplEvent::AddCounters {
+            target,
+            kind: kind.into(),
+            n,
+            source: Some(source),
+            by: Some(g.obj(source).controller),
+            origin: crate::events::CounterOrigin::Damage,
+        };
     assigned.iter().filter(|(_, _, n)| *n > 0).any(|(s, t, n)| {
         let mut evs = vec![ReplEvent::Damage {
             source: *s,

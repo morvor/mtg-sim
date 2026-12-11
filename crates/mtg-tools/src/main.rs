@@ -56,8 +56,8 @@
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
 
 mod arena;
-mod forge_compare;
 mod combat_diff;
+mod forge_compare;
 mod layers_diff;
 mod referent_sweep;
 mod structure_coverage;

@@ -34,7 +34,11 @@ fn loyalty(t: &mut TestGame, id: ObjectId, n: u32) {
 }
 
 fn damage_answer(t: &mut TestGame, p: PlayerId, v: &[i64]) {
-    t.answer(p, DecisionKind::Damage, mtg_engine::decision::Answer::Numbers(v.to_vec()));
+    t.answer(
+        p,
+        DecisionKind::Damage,
+        mtg_engine::decision::Answer::Numbers(v.to_vec()),
+    );
 }
 
 /// The scenarios: (label, builder). Each builder sets up the board and plays a combat.
@@ -274,14 +278,17 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             loyalty(t, pw, 2);
             t.attack(&[(a, o(pw))], &[]);
         }),
-        ("a planeswalker attacked by a creature without trample", |t| {
-            let a = t.battlefield(P0, "Hill Giant");
-            let b = t.battlefield(P0, "Grizzly Bears");
-            let pw = t.battlefield(P1, "Liliana of the Veil");
-            loyalty(t, pw, 3);
-            let x = t.battlefield(P1, "Llanowar Elves");
-            t.attack(&[(a, o(pw)), (b, o(pw))], &[(x, b)]);
-        }),
+        (
+            "a planeswalker attacked by a creature without trample",
+            |t| {
+                let a = t.battlefield(P0, "Hill Giant");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                let pw = t.battlefield(P1, "Liliana of the Veil");
+                loyalty(t, pw, 3);
+                let x = t.battlefield(P1, "Llanowar Elves");
+                t.attack(&[(a, o(pw)), (b, o(pw))], &[(x, b)]);
+            },
+        ),
         // cards.rs archangel_of_thune_lifelink_events; cr_examples 702.15e.
         ("two lifelinkers", |t| {
             let a = t.battlefield(P0, "Archangel of Thune");
@@ -377,15 +384,18 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.attack(&[(a, pl(P1))], &[(x, a), (y, a)]);
         }),
         // README reading 4: requirements on the declared pairs of a band only.
-        ("reading 4: a lured flyer in a band with Benalish Hero", |t| {
-            let a = t.battlefield(P0, "Benalish Hero");
-            let b = t.battlefield(P0, "Serra Angel");
-            let l = t.battlefield(P0, "Lure");
-            attach(t, l, b);
-            let _x = t.battlefield(P1, "Grizzly Bears");
-            t.answer_choose(P0, &[o(b)]);
-            t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
-        }),
+        (
+            "reading 4: a lured flyer in a band with Benalish Hero",
+            |t| {
+                let a = t.battlefield(P0, "Benalish Hero");
+                let b = t.battlefield(P0, "Serra Angel");
+                let l = t.battlefield(P0, "Lure");
+                attach(t, l, b);
+                let _x = t.battlefield(P1, "Grizzly Bears");
+                t.answer_choose(P0, &[o(b)]);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        ),
         ("reading 4: blocking the band through Benalish Hero", |t| {
             let a = t.battlefield(P0, "Benalish Hero");
             let b = t.battlefield(P0, "Serra Angel");
@@ -396,13 +406,16 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(x, a)]);
         }),
         // README reading 5: another creature's deathtouch damage makes the blocker lethal.
-        ("reading 5: deathtouch from another attacker and trample", |t| {
-            let a = t.battlefield(P0, "Vampire Nighthawk");
-            let b = t.battlefield(P0, "Ghor-Clan Rampager");
-            let x = t.battlefield(P1, "Palace Guard");
-            damage_answer(t, P0, &[0, 4]);
-            t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(x, a), (x, b)]);
-        }),
+        (
+            "reading 5: deathtouch from another attacker and trample",
+            |t| {
+                let a = t.battlefield(P0, "Vampire Nighthawk");
+                let b = t.battlefield(P0, "Ghor-Clan Rampager");
+                let x = t.battlefield(P1, "Palace Guard");
+                damage_answer(t, P0, &[0, 4]);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(x, a), (x, b)]);
+            },
+        ),
         // README reading 7: trample when the defending player assigns (banding blocker).
         ("reading 7: a trampler blocked by Benalish Hero", |t| {
             let a = t.battlefield(P0, "Ghor-Clan Rampager");

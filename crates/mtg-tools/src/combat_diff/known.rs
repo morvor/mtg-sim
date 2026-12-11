@@ -24,7 +24,10 @@ pub fn reading(rec: &J, state: &State, m: &Mismatch) -> Option<&'static str> {
 /// every creature of the reference's witness that the declaration doesn't use has a cost
 /// of zero to attack or block.
 fn zero_tax(rec: &J, state: &State, m: &Mismatch) -> bool {
-    let attack = matches!(m.field.as_str(), "declared attack" | "random attack legality");
+    let attack = matches!(
+        m.field.as_str(),
+        "declared attack" | "random attack legality"
+    );
     let block = matches!(m.field.as_str(), "declared block" | "random block legality");
     if !(attack || block) || m.engine.as_bool() == Some(false) || m.reference == J::Bool(true) {
         return false;
@@ -134,9 +137,15 @@ fn banding_trample(rec: &J, state: &State, m: &Mismatch) -> bool {
             };
             let t = &rest[j + "can't assign damage to ".len()..];
             let to = if let Some(x) = t.strip_prefix("Player(") {
-                x.split(')').next().and_then(|n| n.parse().ok()).map(Target::Player)
+                x.split(')')
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .map(Target::Player)
             } else if let Some(x) = t.strip_prefix("Permanent(") {
-                x.split(')').next().and_then(|n| n.parse().ok()).map(Target::Permanent)
+                x.split(')')
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .map(Target::Permanent)
             } else {
                 None
             };
