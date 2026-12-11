@@ -157,9 +157,10 @@ fn vg2d_bounce_self() {
                 let b = t.battlefield(P0, "Coral Merfolk");
                 let white = t.battlefield(P0, "Savannah Lions");
                 let theirs = t.battlefield(P1, "Grizzly Bears");
+                let exploration = t.battlefield(P0, "Exploration");
                 let (target, also) = if blue { (b, green) } else { (green, b) };
                 act(&mut t, P0, s, "green or blue", &[ob(target)]).expect("activating");
-                offers(&t, P0, &[target, also], &[white, theirs, s]);
+                offers(&t, P0, &[target, also], &[white, theirs, s, exploration]);
                 t.resolve_all();
                 in_hand_of(&t, s, P0);
                 in_hand_of(&t, target, owner(&t, target));
@@ -255,8 +256,9 @@ fn vg2d_bounce_later_and_put_onto_battlefield() {
             pay(&mut t, P0, "3");
             let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             act(&mut t, P0, s, "+2/+2", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[theirs]);
+            offers(&t, P0, &[bear], &[theirs, stone, s]);
             t.resolve_all();
             assert_eq!(t.pt(bear), (4, 4));
             t.advance_to(P0, Step::PostcombatMain);
@@ -354,6 +356,24 @@ fn vg2d_bounce_later_and_put_onto_battlefield() {
             run(&mut t, P0, s, "copy target", &[ob(bolt)]);
             kept(&t, &[bear]);
             lives(&t, &[20, 14]);
+            // A sorcery spell, with P0's creature spell (flash) above it: only the sorcery
+            // can be targeted.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Rootha, Mercurial Artist");
+            pay(&mut t, P0, "4R");
+            let axe = t.hand(P0, "Lava Axe");
+            let axe = t.cast_with(P0, axe, &[pl(P1)]).expect("P0's Lava Axe");
+            pay(&mut t, P0, "1G");
+            let viper = t.hand(P0, "Ambush Viper");
+            let viper = t.cast_with(P0, viper, &[]).expect("P0's Ambush Viper");
+            pay(&mut t, P0, "2");
+            t.answer_yes(P0, false);
+            act(&mut t, P0, s, "copy target", &[ob(axe)]).expect("activating");
+            let c = offered(&t, P0);
+            assert!(c.contains(&ob(axe)), "the sorcery spell");
+            assert!(!c.contains(&ob(viper)), "not a creature spell");
+            t.resolve_all();
+            lives(&t, &[20, 10]);
         }),
     ];
     run_rows(rows);
@@ -443,6 +463,14 @@ fn vg2d_return_a_land_costs() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Soratami Cloudskater");
             colorless(&mut t, 2);
+            // With no land of its own to return (P1's Island isn't P0's), it can't be paid.
+            let theirs_first = t.battlefield(P1, "Island");
+            t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                refused(&mut t, P0, s, "draw a card", &[]),
+                "no land P0 controls to return"
+            );
+            kept(&t, &[theirs_first]);
             let (own, stolen, bear, theirs) = land_cost(&mut t);
             let bolt = t.hand(P0, "Lightning Bolt");
             choose(&mut t, P0, &[stolen]);
@@ -462,9 +490,10 @@ fn vg2d_return_a_land_costs() {
             colorless(&mut t, 3);
             let (own, stolen, bear, theirs) = land_cost(&mut t);
             let their_bear = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             choose(&mut t, P0, &[stolen]);
             act(&mut t, P0, s, "gains shroud", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear, s], &[their_bear]);
+            offers(&t, P0, &[bear, s], &[their_bear, stone]);
             t.resolve_all();
             assert!(t.obj_now(bear).has_keyword(K::Shroud));
             assert!(!t.obj_now(their_bear).has_keyword(K::Shroud));
@@ -481,9 +510,11 @@ fn vg2d_return_a_land_costs() {
             let (own, stolen, bear, theirs) = land_cost(&mut t);
             let giant = t.battlefield(P0, "Hill Giant");
             let blocker = t.battlefield(P1, "Wall of Wood");
+            // An uncrewed Vehicle (printed 2/3) isn't a creature: no power (CR 208.3).
+            let skiff = t.battlefield(P0, "Sky Skiff");
             choose(&mut t, P0, &[stolen]);
             act(&mut t, P0, s, "can't be blocked", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[giant, s]);
+            offers(&t, P0, &[bear], &[giant, s, skiff]);
             t.resolve_all();
             paid_land(&t, own, stolen, bear, theirs);
             attacking(&mut t, &[bear, giant]);

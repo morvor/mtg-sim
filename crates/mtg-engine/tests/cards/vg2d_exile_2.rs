@@ -232,6 +232,21 @@ fn vg2d_exile_cards_from_graveyards() {
                 exiled(&t, *c);
             }
             in_yard(&t, cards[4], P1);
+            // Cards from two graveyards can't be chosen together.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Digsite Conservator");
+            let a = t.graveyard(P1, "Grizzly Bears");
+            let mine = t.graveyard(P0, "Lightning Bolt");
+            t.answer_targets(P0, &[ob(a), ob(mine)]);
+            let r = act(&mut t, P0, s, "up to four target cards", &[]);
+            t.clear_answers();
+            if r.is_ok() {
+                t.resolve_all();
+            }
+            assert!(
+                !(now_in(&t, a, Zone::Exile) && now_in(&t, mine, Zone::Exile)),
+                "a single graveyard"
+            );
         }),
         ("Remorseful Cleric", || {
             // "Sacrifice this creature: Exile target player's graveyard."
@@ -649,6 +664,7 @@ fn vg2d_exile_from_graveyard_costs() {
             let bear = t.graveyard(P0, "Grizzly Bears");
             let bolt = t.graveyard(P0, "Lightning Bolt");
             fill_yard(&mut t, P0, 4);
+            let giant = t.graveyard(P0, "Hill Giant");
             let theirs = t.graveyard(P1, "Grizzly Bears");
             run(&mut t, P0, s, "escape", &[]);
             assert!(t.obj_now(bear).has_keyword(KeywordKind::Escape));
@@ -668,7 +684,15 @@ fn vg2d_exile_from_graveyard_costs() {
                 .go();
             t.resolve_all();
             assert!(t.on_battlefield(bear), "cast with escape");
-            yards(&t, &[1, 1]);
+            yards(&t, &[2, 1]);
+            // Until end of turn: the next turn, the other creature card has no escape.
+            assert!(t.obj_now(giant).has_keyword(KeywordKind::Escape));
+            next_turn(&mut t);
+            t.g.recompute();
+            assert!(
+                !t.obj_now(giant).has_keyword(KeywordKind::Escape),
+                "until end of turn"
+            );
         }),
     ];
     run_rows(rows);

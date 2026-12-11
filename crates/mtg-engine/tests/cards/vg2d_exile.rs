@@ -213,13 +213,24 @@ fn vg2d_exile_target() {
             pay(&mut t, P0, "WB");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
+            // Another creature of P0's with six: not "from Karlov".
+            let other = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 6);
             assert!(
                 refused(&mut t, P0, s, "exile target creature", &[ob(bear)]),
-                "five counters"
+                "five counters on Karlov"
             );
             add_counters(&mut t, s, "+1/+1", 2);
-            exiles(&mut t, P0, s, "exile target creature", bear, &[s], &[stone]);
+            exiles(
+                &mut t,
+                P0,
+                s,
+                "exile target creature",
+                bear,
+                &[s, other],
+                &[stone],
+            );
             has_counters(&t, s, &[("+1/+1", 1)]);
+            has_counters(&t, other, &[("+1/+1", 6)]);
         }),
         ("Triad of Fates", || {
             // "{B}, {T}: Exile target creature that has a fate counter on it. Its
@@ -230,7 +241,16 @@ fn vg2d_exile_target() {
             let fated = owned_by(&mut t, P0, P1, "Grizzly Bears");
             add_counters(&mut t, fated, "fate", 1);
             let other = with_counters(&mut t, P1, "Grizzly Bears", "+1/+1", 1);
-            exiles(&mut t, P0, s, "draws two cards", fated, &[], &[other]);
+            let stone = with_counters(&mut t, P1, "Mind Stone", "fate", 1);
+            exiles(
+                &mut t,
+                P0,
+                s,
+                "draws two cards",
+                fated,
+                &[],
+                &[other, stone],
+            );
             hands(&t, &[0, 2]);
         }),
         ("Undead Slayer", || {
@@ -268,7 +288,17 @@ fn vg2d_exile_target() {
             let s = t.battlefield(P0, "The Wanderer");
             let angel = t.battlefield(P1, "Serra Angel");
             let giant = t.battlefield(P1, "Hill Giant");
-            exiles(&mut t, P0, s, "power 4 or greater", angel, &[], &[giant]);
+            // An uncrewed Vehicle (printed 4/3) isn't a creature: no power (CR 208.3).
+            let freighter = t.battlefield(P1, "Renegade Freighter");
+            exiles(
+                &mut t,
+                P0,
+                s,
+                "power 4 or greater",
+                angel,
+                &[],
+                &[giant, freighter],
+            );
             assert_eq!(t.counters(s, "loyalty"), 3, "5 - 2");
         }),
         ("Legacy Weapon", || {
@@ -481,6 +511,7 @@ fn vg2d_exile_and_return() {
             attach(&mut t, aura, bear);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let tok = token(&mut t, P0, "Hill Giant");
+            let stone = t.battlefield(P0, "Mind Stone");
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "exile another target", &[ob(bear)]),
@@ -488,7 +519,7 @@ fn vg2d_exile_and_return() {
             );
             p0_main(&mut t);
             act(&mut t, P0, s, "exile another target", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear, tok], &[s, theirs]);
+            offers(&t, P0, &[bear, tok], &[s, theirs, stone]);
             t.resolve_all();
             assert!(t.on_battlefield(bear), "returned");
             assert_eq!(t.obj_now(bear).controller, P1, "under its owner's control");
@@ -505,8 +536,9 @@ fn vg2d_exile_and_return() {
             pay(&mut t, P0, "3U");
             let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             act(&mut t, P0, s, "exile another target", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[s, theirs]);
+            offers(&t, P0, &[bear], &[s, theirs, stone]);
             let old_id = t.g.current(bear);
             t.resolve_all();
             assert!(t.on_battlefield(bear));
@@ -569,9 +601,10 @@ fn vg2d_exile_and_return() {
                 pay(&mut t, P0, "2");
                 let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
                 let theirs = t.battlefield(P1, "Grizzly Bears");
+                let stone = t.battlefield(P0, "Mind Stone");
                 t.answer_yes(P0, now);
                 act(&mut t, P0, s, "exile another target", &[ob(bear)]).expect("activating");
-                offers(&t, P0, &[bear], &[s, theirs]);
+                offers(&t, P0, &[bear], &[s, theirs, stone]);
                 t.resolve_all();
                 if now {
                     assert!(t.on_battlefield(bear), "returned at once");
@@ -635,6 +668,23 @@ fn vg2d_exile_and_return() {
             let bottom = bottom_n(&t, P0, 2);
             assert!(bottom.contains(&t.g.current(top[0])) && bottom.contains(&t.g.current(top[1])));
             assert!(!order_asked(&t, P0), "random order");
+            // A planeswalker card stops the reveal too.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Identity Echo");
+            pay(&mut t, P0, "3R");
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            let top = stack(&mut t, P0, &["Forest", "Vraska the Unseen", "Hill Giant"]);
+            run(
+                &mut t,
+                P0,
+                s,
+                "creature or planeswalker you control",
+                &[ob(bear)],
+            );
+            exiled(&t, bear);
+            assert!(t.on_battlefield(top[1]), "Vraska put onto the battlefield");
+            assert_eq!(t.zone(top[2]), Zone::Library(P0));
+            assert_eq!(bottom_n(&t, P0, 1), vec![t.g.current(top[0])]);
         }),
     ];
     run_rows(rows);

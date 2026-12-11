@@ -18,9 +18,14 @@ fn vg2d_exile_self_from_graveyard_counters() {
             // as a sorcery."
             let mut t = TestGame::new(2);
             let s = t.graveyard(P0, "Qarsi Revenant");
+            let on_bf = t.battlefield(P0, "Qarsi Revenant");
             pay(&mut t, P0, "2B");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let stone = t.battlefield(P0, "Mind Stone");
+            assert!(
+                refused(&mut t, P0, on_bf, "flying counter", &[ob(bear)]),
+                "it functions only in the graveyard (CR 113.6m)"
+            );
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "flying counter", &[ob(bear)]),
@@ -110,6 +115,7 @@ fn vg2d_exile_self_from_graveyard_counters() {
             pay(&mut t, P0, "1B");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "+1/+1 counter", &[ob(bear)]),
@@ -117,7 +123,7 @@ fn vg2d_exile_self_from_graveyard_counters() {
             );
             p0_main(&mut t);
             act(&mut t, P0, s, "+1/+1 counter", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[theirs]);
+            offers(&t, P0, &[bear], &[theirs, stone]);
             t.resolve_all();
             exiled(&t, s);
             has_counters(&t, bear, &[("+1/+1", 1)]);
@@ -258,6 +264,7 @@ fn vg2d_exile_self_from_graveyard_counters() {
             pay(&mut t, P0, "2U");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Grizzly Bears");
+            let stone = t.battlefield(P1, "Mind Stone");
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "stun counter", &[ob(bear)]),
@@ -265,7 +272,7 @@ fn vg2d_exile_self_from_graveyard_counters() {
             );
             p0_main(&mut t);
             act(&mut t, P0, s, "stun counter", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[mine]);
+            offers(&t, P0, &[bear], &[mine, stone]);
             t.resolve_all();
             exiled(&t, s);
             assert!(is_tapped(&t, bear));

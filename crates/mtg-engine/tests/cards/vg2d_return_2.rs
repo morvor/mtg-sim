@@ -38,6 +38,17 @@ fn vg2d_return_self_from_graveyard() {
             hit(&mut t, theirs, pl(P1), 1);
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             in_hand_of(&t, s, P0);
+            // "This turn": not the next turn.
+            let mut t = TestGame::new(2);
+            let s = t.graveyard(P0, "Skarrgan Firebird");
+            pay(&mut t, P0, "RRR");
+            let theirs = t.battlefield(P1, "Prodigal Sorcerer");
+            hit(&mut t, theirs, pl(P1), 1);
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "P1 was dealt damage last turn"
+            );
         }),
         ("Gollum the Abandoned", || {
             // "{2}, Sacrifice an artifact or creature: Return this card from your graveyard
@@ -126,6 +137,17 @@ fn vg2d_return_self_from_graveyard() {
             assert!(!t.on_battlefield(bear));
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             in_hand_of(&t, s, P0);
+            // "This turn": not the next turn.
+            let mut t = TestGame::new(2);
+            let s = t.graveyard(P0, "Repeating Barrage");
+            pay(&mut t, P0, "3RR");
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            attacking(&mut t, &[bear]);
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "P0 attacked last turn"
+            );
         }),
         ("Phantasmagorian", || {
             // "Discard three cards: Return this card from your graveyard to your hand."
@@ -279,6 +301,17 @@ fn vg2d_return_self_from_graveyard() {
             p0_main(&mut t);
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             in_hand_of(&t, s, P0);
+            // "This turn": not the next turn.
+            let mut t = TestGame::new(2);
+            let s = t.graveyard(P0, "Gutterbones");
+            pay(&mut t, P0, "1B");
+            let pinger = t.battlefield(P0, "Prodigal Sorcerer");
+            hit(&mut t, pinger, pl(P1), 1);
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "P1 lost life last turn"
+            );
         }),
         ("Blessed Ghoul", || {
             // "{2}{W/B}: Return this card from your graveyard to your hand."
@@ -354,6 +387,8 @@ fn vg2d_return_self_from_graveyard() {
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             chose_among(&t, a, &[a, b], &[spawn, crusher]);
             in_hand_of(&t, s, P0);
+            token_gone(&t, a);
+            token_gone(&t, b);
             kept(&t, &[spawn, crusher]);
         }),
         ("Brackish Trudge", || {
@@ -376,6 +411,17 @@ fn vg2d_return_self_from_graveyard() {
             t.g.flush_events();
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             in_hand_of(&t, s, P0);
+            // "This turn": not the next turn.
+            let mut t = TestGame::new(2);
+            let s = t.graveyard(P0, "Brackish Trudge");
+            pay(&mut t, P0, "1B");
+            t.g.gain_life(P0, 2);
+            t.g.flush_events();
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "P0 gained life last turn"
+            );
         }),
         ("Dread Wanderer", || {
             // "This creature enters tapped." / "{2}{B}: Return this card from your

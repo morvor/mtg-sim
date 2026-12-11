@@ -62,9 +62,9 @@ fn vg2d_exile_misc() {
         }),
         ("Ellie and Alan, Paleontologists", || {
             // "{T}, Exile a creature card from your graveyard: Discover X, where X is the
-            // mana value of the exiled card. Activate only as a sorcery." Gray Ogre (3):
-            // Hill Giant (4) and a Forest are passed over, Grizzly Bears put into P0's
-            // hand.
+            // mana value of the exiled card. Activate only as a sorcery." Gray Ogre (mana
+            // value 3, power 2): Hill Giant (4) and a Forest are passed over, the library's
+            // Gray Ogre (3, not the power 2) put into P0's hand.
             ruling!(
                 "Ellie and Alan, Paleontologists",
                 "The only optional part of the ability is whether you cast the exiled card or put it into your hand."
@@ -78,11 +78,7 @@ fn vg2d_exile_misc() {
                 "no creature card"
             );
             let ogre = t.graveyard(P0, "Gray Ogre");
-            let top = stack(
-                &mut t,
-                P0,
-                &["Hill Giant", "Forest", "Grizzly Bears", "Island"],
-            );
+            let top = stack(&mut t, P0, &["Hill Giant", "Forest", "Gray Ogre", "Island"]);
             p1_turn(&mut t);
             choose(&mut t, P0, &[ogre]);
             assert!(
@@ -103,11 +99,12 @@ fn vg2d_exile_misc() {
         }),
         ("Buried Treasure", || {
             // "{5}, Exile this card from your graveyard: Discover 5. Activate only as a
-            // sorcery." Craw Wurm (6) passed over; Hill Giant cast without paying.
+            // sorcery." Craw Wurm (6) passed over; Serra Angel (5: "5 or less") cast
+            // without paying.
             let mut t = TestGame::new(2);
             let s = t.graveyard(P0, "Buried Treasure");
             pay(&mut t, P0, "5");
-            let top = stack(&mut t, P0, &["Craw Wurm", "Hill Giant"]);
+            let top = stack(&mut t, P0, &["Craw Wurm", "Serra Angel"]);
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "discover 5", &[]),
@@ -119,7 +116,7 @@ fn vg2d_exile_misc() {
             exiled(&t, s);
             assert!(t.on_battlefield(top[1]), "cast");
             assert_eq!(bottom_n(&t, P0, 1), vec![t.g.current(top[0])]);
-            assert_eq!(untapped_lands(&t, P0), 0, "{{5}} paid, the Giant free");
+            assert_eq!(untapped_lands(&t, P0), 0, "{{5}} paid, the Angel free");
         }),
         ("Hanweir Battlements", || {
             // "{3}{R}{R}, {T}: If you both own and control this land and a creature named

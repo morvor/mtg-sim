@@ -562,9 +562,11 @@ fn vg2d_return_target_cards_with_riders() {
             let b = t.graveyard(P0, "Grizzly Bears");
             let stone = t.graveyard(P0, "Mind Stone");
             let theirs = t.graveyard(P1, "Hill Giant");
+            // Another Expedition of P0's with three: not "from this enchantment".
+            let other = with_counters(&mut t, P0, "Soul Stair Expedition", "quest", 3);
             assert!(
                 refused(&mut t, P0, s, "up to two", &[ob(a)]),
-                "two quest counters"
+                "two quest counters on this Expedition"
             );
             add_counters(&mut t, s, "quest", 1);
             t.answer_targets(P0, &[ob(a)]);
@@ -576,6 +578,7 @@ fn vg2d_return_target_cards_with_riders() {
             in_hand_of(&t, a, P0);
             in_yard(&t, b, P0);
             in_yard(&t, s, P0);
+            has_counters(&t, other, &[("quest", 3)]);
         }),
         ("Restoration Specialist", || {
             // "{W}, Sacrifice this creature: Return up to one target artifact card and up
@@ -591,6 +594,7 @@ fn vg2d_return_target_cards_with_riders() {
             let anthem = t.graveyard(P0, "Glorious Anthem");
             let bear = t.graveyard(P0, "Grizzly Bears");
             let theirs = t.graveyard(P1, "Mind Stone");
+            let their_anthem = t.graveyard(P1, "Glorious Anthem");
             act(
                 &mut t,
                 P0,
@@ -606,10 +610,12 @@ fn vg2d_return_target_cards_with_riders() {
             assert!(art.contains(&ob(stone)) && !art.contains(&ob(anthem)));
             assert!(!art.contains(&ob(bear)) && !art.contains(&ob(theirs)));
             assert!(ench.contains(&ob(anthem)) && !ench.contains(&ob(bear)));
+            assert!(!ench.contains(&ob(their_anthem)) && !ench.contains(&ob(stone)));
             t.resolve_all();
             in_hand_of(&t, stone, P0);
             in_hand_of(&t, anthem, P0);
             in_yard(&t, bear, P0);
+            in_yard(&t, their_anthem, P1);
             // No targets at all.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Restoration Specialist");
@@ -634,6 +640,8 @@ fn vg2d_return_target_cards_with_riders() {
             let land = t.graveyard(P0, "Forest");
             t.graveyard(P0, "Lightning Bolt");
             t.graveyard(P1, "Mind Stone");
+            let their_bear = t.graveyard(P1, "Grizzly Bears");
+            let their_land = t.graveyard(P1, "Forest");
             assert!(
                 refused(
                     &mut t,
@@ -659,10 +667,14 @@ fn vg2d_return_target_cards_with_riders() {
             assert_eq!((cmin, cmax, lmin, lmax), (0, 1, 0, 1), "up to one each");
             assert!(c.contains(&ob(bear)) && !c.contains(&ob(land)) && !c.contains(&ob(stone)));
             assert!(l.contains(&ob(land)) && !l.contains(&ob(bear)));
+            assert!(!c.contains(&ob(their_bear)), "P1's creature card");
+            assert!(!l.contains(&ob(their_land)), "P1's land card");
             t.resolve_all();
             in_hand_of(&t, bear, P0);
             in_hand_of(&t, land, P0);
             in_yard(&t, stone, P0);
+            in_yard(&t, their_bear, P1);
+            in_yard(&t, their_land, P1);
         }),
         ("Forcemage Advocate", || {
             // "{T}: Return target card from an opponent's graveyard to their hand. Put a
@@ -723,13 +735,22 @@ fn vg2d_return_target_cards_with_riders() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let land = t.graveyard(P0, "Forest");
             let bear_card = t.graveyard(P0, "Grizzly Bears");
+            let their_land = t.graveyard(P1, "Forest");
             assert!(
                 refused(&mut t, P0, s, "target land card", &[ob(land)]),
                 "two creatures"
             );
             let b = t.battlefield(P0, "Grizzly Bears");
             choose(&mut t, P0, &[s, a, b]);
-            returns(&mut t, P0, s, "target land card", land, &[], &[bear_card]);
+            returns(
+                &mut t,
+                P0,
+                s,
+                "target land card",
+                land,
+                &[],
+                &[bear_card, their_land],
+            );
             chose_among(&t, a, &[s, a, b], &[stone, theirs]);
             in_yard(&t, a, P0);
             in_yard(&t, b, P0);
@@ -859,6 +880,14 @@ fn vg2d_return_target_cards_with_riders() {
                 refused(&mut t, P0, s, "creature card", &[ob(other)]),
                 "only once each turn"
             );
+            // The next turn: not before it attacks that turn; then once again.
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "creature card", &[ob(other)]),
+                "it attacked last turn, not this turn"
+            );
+            attacking(&mut t, &[s]);
+            returns(&mut t, P0, s, "creature card", other, &[], &[stone, theirs]);
         }),
     ];
     run_rows(rows);

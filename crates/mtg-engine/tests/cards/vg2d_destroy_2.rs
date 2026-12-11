@@ -68,6 +68,8 @@ fn vg2d_destroy_target_restrictions() {
             let tapped = t.battlefield(P1, "Hill Giant");
             tap1(&mut t, tapped);
             let untapped = t.battlefield(P1, "Hill Giant");
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap1(&mut t, stone);
             destroys(
                 &mut t,
                 P0,
@@ -75,7 +77,7 @@ fn vg2d_destroy_target_restrictions() {
                 "destroy target tapped",
                 tapped,
                 &[],
-                &[untapped],
+                &[untapped, stone],
             );
         }),
         ("Chandler", || {
@@ -123,6 +125,7 @@ fn vg2d_destroy_target_restrictions() {
             let corpse = t.battlefield(P1, "Walking Corpse");
             let ogre = t.battlefield(P1, "Gray Ogre");
             let goblin = t.battlefield(P1, "Raging Goblin");
+            let stone = t.battlefield(P1, "Mind Stone");
             x_is(&mut t, P0, 2);
             destroys(
                 &mut t,
@@ -131,7 +134,7 @@ fn vg2d_destroy_target_restrictions() {
                 "mana value x",
                 bear,
                 &[],
-                &[corpse, ogre, goblin],
+                &[corpse, ogre, goblin, stone],
             );
             assert_eq!(untapped_lands(&t, P0), 0, "{{X}}{{X}}{{B}} with X = 2");
         }),
@@ -155,7 +158,9 @@ fn vg2d_destroy_target_restrictions() {
             pay(&mut t, P0, "5");
             let drake = t.battlefield(P1, "Wind Drake");
             let bear = t.battlefield(P1, "Coral Merfolk");
-            destroys(&mut t, P0, s, "with flying", drake, &[], &[bear]);
+            // An uncrewed Vehicle with flying isn't a creature.
+            let copter = t.battlefield(P1, "Smuggler's Copter");
+            destroys(&mut t, P0, s, "with flying", drake, &[], &[bear, copter]);
         }),
         ("Dauthi Cutthroat", || {
             // "{1}{B}, {T}: Destroy target creature with shadow."
@@ -172,7 +177,16 @@ fn vg2d_destroy_target_restrictions() {
             let s = t.battlefield(P0, "Spinal Villain");
             let drake = t.battlefield(P1, "Coral Merfolk");
             let bear = t.battlefield(P1, "Grizzly Bears");
-            destroys(&mut t, P0, s, "blue creature", drake, &[], &[bear]);
+            let shoreline = t.battlefield(P1, "Flooded Shoreline");
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "blue creature",
+                drake,
+                &[],
+                &[bear, shoreline],
+            );
         }),
         ("Dwarven Demolition Team", || {
             // "{T}: Destroy target Wall."
@@ -202,7 +216,17 @@ fn vg2d_destroy_target_restrictions() {
             let s = t.battlefield(P0, "Intrepid Hero");
             let angel = t.battlefield(P1, "Serra Angel");
             let giant = t.battlefield(P1, "Hill Giant");
-            destroys(&mut t, P0, s, "power 4 or greater", angel, &[], &[giant]);
+            // An uncrewed Vehicle (printed 4/3) isn't a creature: no power (CR 208.3).
+            let freighter = t.battlefield(P1, "Renegade Freighter");
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "power 4 or greater",
+                angel,
+                &[],
+                &[giant, freighter],
+            );
             // Its power drops to 3 before the ability resolves: it isn't destroyed.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Intrepid Hero");
@@ -242,7 +266,8 @@ fn vg2d_destroy_target_restrictions() {
             pay(&mut t, P0, "1BB");
             let target = t.battlefield(P1, "Grizzly Bears");
             let black = t.battlefield(P1, "Walking Corpse");
-            tap_all(&mut t, &[target, black]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap_all(&mut t, &[target, black, stone]);
             let untapped = t.battlefield(P1, "Grizzly Bears");
             destroys(
                 &mut t,
@@ -251,7 +276,7 @@ fn vg2d_destroy_target_restrictions() {
                 "tapped nonblack",
                 target,
                 &[],
-                &[black, untapped],
+                &[black, untapped, stone],
             );
         }),
         ("Vraska the Unseen", || {
@@ -290,6 +315,8 @@ fn vg2d_destroy_target_restrictions() {
             let tapped = t.battlefield(P1, "Hill Giant");
             tap1(&mut t, tapped);
             let untapped = t.battlefield(P1, "Hill Giant");
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap1(&mut t, stone);
             destroys(
                 &mut t,
                 P0,
@@ -297,7 +324,7 @@ fn vg2d_destroy_target_restrictions() {
                 "destroy target tapped",
                 tapped,
                 &[],
-                &[untapped],
+                &[untapped, stone],
             );
             assert_eq!(t.counters(s, "loyalty"), 4, "6 - 2");
         }),
@@ -363,7 +390,17 @@ fn vg2d_destroy_target_restrictions() {
             let tapped = t.battlefield(P1, "Hill Giant");
             tap1(&mut t, tapped);
             let idle = t.battlefield(P1, "Hill Giant");
-            destroys(&mut t, P0, s, "tapped or blocking", tapped, &[], &[idle]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap1(&mut t, stone);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "tapped or blocking",
+                tapped,
+                &[],
+                &[idle, stone],
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Tetsuo Umezawa");
             pay(&mut t, P0, "UBBR");
@@ -403,8 +440,11 @@ fn vg2d_destroy_target_restrictions() {
             pay(&mut t, P0, "WB");
             let a1 = t.battlefield(P1, "Hill Giant");
             let a2 = t.battlefield(P1, "Gray Ogre");
-            p0_blocks(&mut t, &[a1, a2], &[(s, a1)]);
-            destroys(&mut t, P0, s, "blocking or blocked", a1, &[], &[a2]);
+            let a3 = t.battlefield(P1, "Grizzly Bears");
+            let other = t.battlefield(P0, "Wall of Wood");
+            // a2 is blocked too, but not by Cromat; a3 isn't blocked.
+            p0_blocks(&mut t, &[a1, a2, a3], &[(s, a1), (other, a2)]);
+            destroys(&mut t, P0, s, "blocking or blocked", a1, &[], &[a2, a3]);
         }),
     ];
     run_rows(rows);
@@ -422,8 +462,19 @@ fn vg2d_destroy_damage_dealt() {
             let pinger = t.battlefield(P0, "Prodigal Sorcerer");
             let hurt = t.battlefield(P1, "Hill Giant");
             let fine = t.battlefield(P1, "Hill Giant");
+            // A planeswalker dealt damage this turn isn't a creature.
+            let walker = t.battlefield(P1, "Vraska the Unseen");
             hit(&mut t, pinger, ob(hurt), 1);
-            destroys(&mut t, P0, s, "dealt damage this turn", hurt, &[], &[fine]);
+            hit(&mut t, pinger, ob(walker), 1);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "dealt damage this turn",
+                hurt,
+                &[],
+                &[fine, walker],
+            );
             // Next turn, the damage was dealt last turn.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Ogre Siegebreaker");
@@ -444,9 +495,14 @@ fn vg2d_destroy_damage_dealt() {
             pay(&mut t, P0, "1WW");
             let mine = t.battlefield(P0, "Siege Mastodon");
             let hitter = t.battlefield(P1, "Grizzly Bears");
+            let earlier = t.battlefield(P1, "Grizzly Bears");
             let other = t.battlefield(P1, "Grizzly Bears");
             let idle = t.battlefield(P1, "Grizzly Bears");
+            // A noncreature source that dealt damage to P0.
+            let rod = t.battlefield(P1, "Mind Stone");
             hit(&mut t, hitter, pl(P0), 2);
+            hit(&mut t, earlier, pl(P0), 1);
+            hit(&mut t, rod, pl(P0), 1);
             hit(&mut t, other, ob(mine), 2);
             destroys(
                 &mut t,
@@ -454,10 +510,17 @@ fn vg2d_destroy_damage_dealt() {
                 s,
                 "dealt damage to you",
                 hitter,
-                &[],
-                &[other, idle],
+                &[earlier],
+                &[other, idle, rod],
             );
-            assert_eq!(t.life(P0), 18);
+            assert_eq!(t.life(P0), 16);
+            // Next turn, it dealt the damage last turn.
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "dealt damage to you", &[ob(earlier)]),
+                "it dealt damage to P0 last turn"
+            );
+            kept(&t, &[earlier]);
         }),
         ("Giltspire Avenger", || {
             // "{T}: Destroy target creature that dealt damage to you this turn."
@@ -465,9 +528,13 @@ fn vg2d_destroy_damage_dealt() {
             let s = t.battlefield(P0, "Giltspire Avenger");
             let mine = t.battlefield(P0, "Siege Mastodon");
             let hitter = t.battlefield(P1, "Hill Giant");
+            let earlier = t.battlefield(P1, "Hill Giant");
             let other = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P1, "Hill Giant");
+            let rod = t.battlefield(P1, "Mind Stone");
             hit(&mut t, hitter, pl(P0), 3);
+            hit(&mut t, earlier, pl(P0), 1);
+            hit(&mut t, rod, pl(P0), 1);
             hit(&mut t, other, ob(mine), 3);
             destroys(
                 &mut t,
@@ -475,9 +542,16 @@ fn vg2d_destroy_damage_dealt() {
                 s,
                 "dealt damage to you",
                 hitter,
-                &[],
-                &[other, idle],
+                &[earlier],
+                &[other, idle, rod],
             );
+            // Next turn, it dealt the damage last turn.
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "dealt damage to you", &[ob(earlier)]),
+                "it dealt damage to P0 last turn"
+            );
+            kept(&t, &[earlier]);
         }),
         ("Otherworldly Escort", || {
             // "{1}{W}, {T}, Remove a charge counter from this creature: Destroy target
@@ -486,17 +560,40 @@ fn vg2d_destroy_damage_dealt() {
             let s = t.battlefield(P0, "Otherworldly Escort");
             pay(&mut t, P0, "1W");
             let mine = t.battlefield(P0, "Siege Mastodon");
+            // Another permanent of P0's with a charge counter: not "from this creature".
+            let cannon = with_counters(&mut t, P0, "Lux Cannon", "charge", 1);
             let hitter = t.battlefield(P1, "Hill Giant");
+            let earlier = t.battlefield(P1, "Hill Giant");
             let other = t.battlefield(P1, "Hill Giant");
+            let rod = t.battlefield(P1, "Mind Stone");
             hit(&mut t, hitter, pl(P0), 3);
+            hit(&mut t, earlier, pl(P0), 1);
+            hit(&mut t, rod, pl(P0), 1);
             hit(&mut t, other, ob(mine), 3);
             assert!(
                 refused(&mut t, P0, s, "dealt damage to you", &[ob(hitter)]),
-                "no charge counter"
+                "no charge counter on the Escort"
             );
             add_counters(&mut t, s, "charge", 1);
-            destroys(&mut t, P0, s, "dealt damage to you", hitter, &[], &[other]);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "dealt damage to you",
+                hitter,
+                &[earlier],
+                &[other, rod],
+            );
             assert_eq!(t.counters(s, "charge"), 0);
+            has_counters(&t, cannon, &[("charge", 1)]);
+            // Next turn, it dealt the damage last turn.
+            p0_next_main(&mut t);
+            add_counters(&mut t, s, "charge", 1);
+            assert!(
+                refused(&mut t, P0, s, "dealt damage to you", &[ob(earlier)]),
+                "it dealt damage to P0 last turn"
+            );
+            kept(&t, &[earlier]);
         }),
     ];
     run_rows(rows);
@@ -533,8 +630,9 @@ fn vg2d_destroy_with_other_costs() {
             let mine = t.battlefield(P0, "Mind Stone");
             let target = t.battlefield(P1, "Hill Giant");
             let black = t.battlefield(P1, "Walking Corpse");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[fodder]);
-            destroys(&mut t, P0, s, "nonblack", target, &[], &[black]);
+            destroys(&mut t, P0, s, "nonblack", target, &[], &[black, stone]);
             chose_among(&t, fodder, &[fodder], &[mine, target, black]);
             in_yard(&t, fodder, P0);
         }),
@@ -547,8 +645,9 @@ fn vg2d_destroy_with_other_costs() {
             let mine = t.battlefield(P0, "Mind Stone");
             let drake = t.battlefield(P1, "Wind Drake");
             let merfolk = t.battlefield(P1, "Coral Merfolk");
+            let copter = t.battlefield(P1, "Smuggler's Copter");
             choose(&mut t, P0, &[fodder]);
-            destroys(&mut t, P0, s, "with flying", drake, &[], &[merfolk]);
+            destroys(&mut t, P0, s, "with flying", drake, &[], &[merfolk, copter]);
             chose_among(&t, fodder, &[fodder, s], &[mine, merfolk]);
             in_yard(&t, fodder, P0);
         }),
@@ -691,9 +790,11 @@ fn vg2d_destroy_with_other_costs() {
             let land = t.battlefield(P1, "Island");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let anthem = t.battlefield(P1, "Glorious Anthem");
+            // Another creature of P0's with +1/+1 counters: not "from this creature".
+            let other = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 2);
             assert!(
                 refused(&mut t, P0, s, "artifact or land", &[ob(stone)]),
-                "no counter"
+                "no counter on Stingmoggie"
             );
             add_counters(&mut t, s, "+1/+1", 3);
             destroys(
@@ -715,6 +816,7 @@ fn vg2d_destroy_with_other_costs() {
                 &[bear, anthem],
             );
             has_counters(&t, s, &[("+1/+1", 1)]);
+            has_counters(&t, other, &[("+1/+1", 2)]);
         }),
         ("Dust Bowl", || {
             // "{3}, {T}, Sacrifice a land: Destroy target nonbasic land."
@@ -725,8 +827,9 @@ fn vg2d_destroy_with_other_costs() {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let target = t.battlefield(P1, "Strip Mine");
             let basic = t.battlefield(P1, "Island");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[fodder]);
-            destroys(&mut t, P0, s, "nonbasic land", target, &[], &[basic]);
+            destroys(&mut t, P0, s, "nonbasic land", target, &[], &[basic, stone]);
             chose_among(&t, fodder, &[fodder], &[bear, basic]);
             in_yard(&t, fodder, P0);
         }),
@@ -777,6 +880,8 @@ fn vg2d_destroy_with_other_costs() {
             let bear = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
             add_counters(&mut t, s, "blood", 3);
+            // Another Font of P0's with four: not "from this enchantment".
+            let other = with_counters(&mut t, P0, "Font of Agonies", "blood", 4);
             assert!(
                 refused(&mut t, P0, s, "destroy target creature", &[ob(bear)]),
                 "three blood counters"
@@ -792,6 +897,7 @@ fn vg2d_destroy_with_other_costs() {
                 &[stone],
             );
             has_counters(&t, s, &[("blood", 1)]);
+            has_counters(&t, other, &[("blood", 4)]);
         }),
         ("Woodripper", || {
             // "{1}, Remove a fade counter from this creature: Destroy target artifact."
@@ -800,9 +906,11 @@ fn vg2d_destroy_with_other_costs() {
             pay(&mut t, P0, "1");
             let stone = t.battlefield(P1, "Mind Stone");
             let bear = t.battlefield(P1, "Grizzly Bears");
+            // Another creature of P0's with fade counters: not "from this creature".
+            let other = with_counters(&mut t, P0, "Woodripper", "fade", 2);
             assert!(
                 refused(&mut t, P0, s, "destroy target artifact", &[ob(stone)]),
-                "no fade counter"
+                "no fade counter on this Woodripper"
             );
             add_counters(&mut t, s, "fade", 2);
             destroys(
@@ -815,6 +923,7 @@ fn vg2d_destroy_with_other_costs() {
                 &[bear],
             );
             has_counters(&t, s, &[("fade", 1)]);
+            has_counters(&t, other, &[("fade", 2)]);
         }),
         ("Lux Cannon", || {
             // "{T}, Remove three charge counters from this artifact: Destroy target
@@ -824,6 +933,8 @@ fn vg2d_destroy_with_other_costs() {
             let land = t.battlefield(P1, "Forest");
             let bear = t.battlefield(P1, "Grizzly Bears");
             add_counters(&mut t, s, "charge", 2);
+            // Another Cannon of P0's with three: not "from this artifact".
+            let other = with_counters(&mut t, P0, "Lux Cannon", "charge", 3);
             assert!(
                 refused(&mut t, P0, s, "destroy target permanent", &[ob(land)]),
                 "two charge counters"
@@ -839,6 +950,7 @@ fn vg2d_destroy_with_other_costs() {
                 &[],
             );
             has_counters(&t, s, &[]);
+            has_counters(&t, other, &[("charge", 3)]);
             assert!(is_tapped(&t, s));
         }),
         ("Earthblighter", || {
@@ -880,8 +992,17 @@ fn vg2d_destroy_with_other_costs() {
                 "no creature"
             );
             let bear = t.battlefield(P0, "Grizzly Bears");
+            let their_stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[bear]);
-            destroys(&mut t, P0, s, "nonbasic land", target, &[], &[basic]);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "nonbasic land",
+                target,
+                &[],
+                &[basic, their_stone],
+            );
             chose_among(&t, bear, &[bear], &[mine]);
             in_yard(&t, bear, P0);
         }),
@@ -916,11 +1037,18 @@ fn vg2d_destroy_with_other_costs() {
             // "{2}{G}, Remove a +1/+1 counter from this creature: Destroy target artifact
             // or enchantment."
             let mut t = TestGame::new(2);
-            let s = with_counters(&mut t, P0, "Steelbane Hydra", "+1/+1", 3);
+            let s = t.battlefield(P0, "Steelbane Hydra");
             pay(&mut t, P0, "2G2G");
             let stone = t.battlefield(P1, "Mind Stone");
             let anthem = t.battlefield(P1, "Glorious Anthem");
             let bear = t.battlefield(P1, "Grizzly Bears");
+            // Another creature of P0's with +1/+1 counters: not "from this creature".
+            let other = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 2);
+            assert!(
+                refused(&mut t, P0, s, "destroy target artifact", &[ob(stone)]),
+                "no counter on the Hydra"
+            );
+            add_counters(&mut t, s, "+1/+1", 3);
             destroys(
                 &mut t,
                 P0,
@@ -940,6 +1068,7 @@ fn vg2d_destroy_with_other_costs() {
                 &[bear],
             );
             has_counters(&t, s, &[("+1/+1", 1)]);
+            has_counters(&t, other, &[("+1/+1", 2)]);
         }),
         ("Quagmire Druid", || {
             // "{G}, {T}, Sacrifice a creature: Destroy target enchantment."
@@ -996,6 +1125,9 @@ fn vg2d_destroy_with_other_costs() {
             let land = t.battlefield(P0, "Forest");
             let growth = t.battlefield(P0, "Wild Growth");
             attach(&mut t, growth, land);
+            // An Equipment attached to a creature P0 controls isn't an Aura.
+            let sword = t.battlefield(P0, "Bonesplitter");
+            attach(&mut t, sword, bear);
             destroys(
                 &mut t,
                 P0,
@@ -1003,19 +1135,26 @@ fn vg2d_destroy_with_other_costs() {
                 "attached to a creature you control",
                 aura,
                 &[],
-                &[their_aura, growth],
+                &[their_aura, growth, sword],
             );
         }),
         ("Shinewend", || {
             // "{1}{W}, Remove a +1/+1 counter from this creature: Destroy target
             // enchantment."
             let mut t = TestGame::new(2);
-            let s = with_counters(&mut t, P0, "Shinewend", "+1/+1", 2);
+            let s = t.battlefield(P0, "Shinewend");
             pay(&mut t, P0, "1W");
             let anthem = t.battlefield(P1, "Glorious Anthem");
             let stone = t.battlefield(P1, "Mind Stone");
+            let other = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 1);
+            assert!(
+                refused(&mut t, P0, s, "target enchantment", &[ob(anthem)]),
+                "no counter on Shinewend"
+            );
+            add_counters(&mut t, s, "+1/+1", 2);
             destroys(&mut t, P0, s, "target enchantment", anthem, &[], &[stone]);
             has_counters(&t, s, &[("+1/+1", 1)]);
+            has_counters(&t, other, &[("+1/+1", 1)]);
         }),
         ("Attrition", || {
             // "{B}, Sacrifice a creature: Destroy target nonblack creature."
@@ -1030,8 +1169,9 @@ fn vg2d_destroy_with_other_costs() {
                 "no creature to sacrifice"
             );
             let fodder = t.battlefield(P0, "Llanowar Elves");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[fodder]);
-            destroys(&mut t, P0, s, "nonblack", target, &[], &[black]);
+            destroys(&mut t, P0, s, "nonblack", target, &[], &[black, stone]);
             chose_among(&t, fodder, &[fodder], &[mine, black]);
             in_yard(&t, fodder, P0);
         }),
@@ -1099,14 +1239,23 @@ fn vg2d_destroy_timing_restrictions() {
             let x = t.battlefield(P1, "Hill Giant");
             let y = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P1, "Hill Giant");
-            tap_all(&mut t, &[x, y]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap_all(&mut t, &[x, y, stone]);
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, a1, "destroy target tapped", &[ob(x)]),
                 "not P0's turn"
             );
             p0_main(&mut t);
-            destroys(&mut t, P0, a1, "destroy target tapped", x, &[y], &[idle]);
+            destroys(
+                &mut t,
+                P0,
+                a1,
+                "destroy target tapped",
+                x,
+                &[y],
+                &[idle, stone],
+            );
             attacking(&mut t, &[att]);
             assert!(
                 refused(&mut t, P0, a2, "destroy target tapped", &[ob(y)]),
@@ -1127,7 +1276,8 @@ fn vg2d_destroy_timing_restrictions() {
             let target = t.battlefield(P1, "Grizzly Bears");
             let black = t.battlefield(P1, "Walking Corpse");
             let later = t.battlefield(P1, "Grizzly Bears");
-            tap_all(&mut t, &[target, black, later]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            tap_all(&mut t, &[target, black, later, stone]);
             let untapped = t.battlefield(P1, "Grizzly Bears");
             p1_turn(&mut t);
             assert!(
@@ -1142,7 +1292,7 @@ fn vg2d_destroy_timing_restrictions() {
                 "tapped nonblack",
                 target,
                 &[later],
-                &[black, untapped],
+                &[black, untapped, stone],
             );
             t.set_step(P0, Step::DeclareAttackers);
             assert!(
@@ -1211,6 +1361,20 @@ fn vg2d_destroy_timing_restrictions() {
                 "once each turn"
             );
             kept(&t, &[f2, a2]);
+            // P0's next upkeep: once again.
+            next_turn(&mut t);
+            upkeep_of(&mut t, P0);
+            choose(&mut t, P0, &[f2]);
+            destroys(
+                &mut t,
+                P0,
+                s,
+                "destroy target artifact",
+                a2,
+                &[mine],
+                &[bear],
+            );
+            in_yard(&t, f2, P0);
         }),
     ];
     run_rows(rows);

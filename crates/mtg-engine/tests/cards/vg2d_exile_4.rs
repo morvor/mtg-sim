@@ -106,14 +106,16 @@ fn vg2d_exile_top_and_play() {
             let mut t = TestGame::new(2);
             let s = back_face(&mut t, P0, "Gwen Stacy // Ghost-Spider");
             add_counters(&mut t, s, "+1/+1", 1);
+            let other = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 2);
             let top = stack(&mut t, P0, &["Forest"]);
             assert!(
                 refused(&mut t, P0, s, "exile the top card", &[]),
-                "one counter"
+                "one counter on Ghost-Spider"
             );
             add_counters(&mut t, s, "shield", 1);
             run(&mut t, P0, s, "exile the top card", &[]);
             has_counters(&t, s, &[]);
+            has_counters(&t, other, &[("+1/+1", 2)]);
             exiled(&t, top[0]);
             p0_next_main(&mut t);
             assert!(!plays(&mut t, P0, top[0]), "only that turn");
@@ -338,6 +340,10 @@ fn vg2d_exile_top_and_play() {
             run(&mut t, P0, s, "can't be blocked", &[]);
             attacking(&mut t, &[s]);
             assert!(!can_block(&mut t, wall, s));
+            // This turn only.
+            p0_next_main(&mut t);
+            attacking(&mut t, &[s]);
+            assert!(can_block(&mut t, wall, s), "this turn only");
         }),
         ("Jace Reawakened", || {
             // "+1: You may exile a nonland card with mana value 3 or less from your hand.
@@ -439,7 +445,7 @@ fn vg2d_exiled_with_linked() {
             let s = t.battlefield(P0, "Shell of the Last Kappa");
             pay(&mut t, P0, "3");
             pay(&mut t, P1, "R");
-            t.exile(P0, "Lightning Bolt");
+            let unlinked = t.exile(P0, "Lightning Bolt");
             let bolt = t.hand(P1, "Lightning Bolt");
             t.g.turn.priority = Some(P1);
             let bolt = t.cast_with(P1, bolt, &[pl(P0)]).expect("P1's Bolt at P0");
@@ -453,9 +459,11 @@ fn vg2d_exiled_with_linked() {
             choose(&mut t, P0, &[cb]);
             t.answer_targets(P0, &[pl(P1)]);
             run(&mut t, P0, s, "cast a spell from among", &[]);
+            chose_among(&t, cb, &[cb], &[unlinked]);
             in_yard(&t, s, P0);
             lives(&t, &[20, 17]);
             in_yard(&t, bolt, P1);
+            exiled(&t, unlinked);
             // Declined: nothing cast; the card stays exiled.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Shell of the Last Kappa");
@@ -470,6 +478,48 @@ fn vg2d_exiled_with_linked() {
             t.answer_yes(P0, false);
             run(&mut t, P0, s, "cast a spell from among", &[]);
             exiled(&t, bolt);
+            lives(&t, &[20, 20]);
+            // Only an instant or sorcery spell that targets P0: not one that targets P0's
+            // creature, nor an Aura spell that targets P0.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Shell of the Last Kappa");
+            pay(&mut t, P0, "3");
+            let mine = t.battlefield(P0, "Grizzly Bears");
+            p1_turn(&mut t);
+            pay(&mut t, P1, "1R");
+            let curse = t.hand(P1, "Curse of the Pierced Heart");
+            let curse = t.cast_with(P1, curse, &[pl(P0)]).expect("P1's Curse on P0");
+            pay(&mut t, P1, "R");
+            let at_bear = t.hand(P1, "Lightning Bolt");
+            let at_bear = t
+                .cast_with(P1, at_bear, &[ob(mine)])
+                .expect("P1's Bolt at the bear");
+            pay(&mut t, P1, "R");
+            let bolt = t.hand(P1, "Lightning Bolt");
+            let bolt = t.cast_with(P1, bolt, &[pl(P0)]).expect("P1's Bolt at P0");
+            act(&mut t, P0, s, "spell that targets you", &[ob(bolt)]).expect("activating");
+            let c = offered(&t, P0);
+            assert!(c.contains(&ob(bolt)), "an instant that targets P0");
+            assert!(!c.contains(&ob(at_bear)), "it targets a creature, not P0");
+            assert!(
+                !c.contains(&ob(curse)),
+                "an Aura spell isn't an instant or sorcery"
+            );
+            t.resolve_all();
+            exiled(&t, bolt);
+            assert_eq!(t.life(P0), 20);
+            // A sorcery spell that targets P0.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Shell of the Last Kappa");
+            pay(&mut t, P0, "3");
+            p1_turn(&mut t);
+            pay(&mut t, P1, "4R");
+            let axe = t.hand(P1, "Lava Axe");
+            let axe = t
+                .cast_with(P1, axe, &[pl(P0)])
+                .expect("P1's Lava Axe at P0");
+            run(&mut t, P0, s, "spell that targets you", &[ob(axe)]);
+            exiled(&t, axe);
             lives(&t, &[20, 20]);
         }),
         ("Gustha's Scepter", || {

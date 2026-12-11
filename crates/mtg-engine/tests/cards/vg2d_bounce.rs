@@ -54,6 +54,7 @@ fn vg2d_bounce_target() {
             let black = t.battlefield(P0, "Walking Corpse");
             let green = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Savannah Lions");
+            let anthem = t.battlefield(P0, "Glorious Anthem");
             bounces(
                 &mut t,
                 P0,
@@ -61,7 +62,7 @@ fn vg2d_bounce_target() {
                 "white or black",
                 white,
                 &[black],
-                &[green, theirs],
+                &[green, theirs, anthem],
             );
             bounces(
                 &mut t,
@@ -70,18 +71,27 @@ fn vg2d_bounce_target() {
                 "white or black",
                 black,
                 &[],
-                &[green, theirs],
+                &[green, theirs, anthem],
             );
         }),
         ("Quillmane Baku", || {
             // "{1}, {T}, Remove X ki counters from this creature: Return target creature
             // with mana value X or less to its owner's hand." X = 2.
             let mut t = TestGame::new(2);
-            let s = with_counters(&mut t, P0, "Quillmane Baku", "ki", 3);
+            let s = with_counters(&mut t, P0, "Quillmane Baku", "ki", 1);
             pay(&mut t, P0, "1");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let memnite = t.battlefield(P1, "Memnite");
             let ogre = t.battlefield(P1, "Gray Ogre");
+            let stone = t.battlefield(P1, "Mind Stone");
+            // Another Baku of P0's with three: not "from this creature".
+            let other = with_counters(&mut t, P0, "Quillmane Baku", "ki", 3);
+            x_is(&mut t, P0, 2);
+            assert!(
+                refused(&mut t, P0, s, "mana value x or less", &[ob(bear)]),
+                "one ki counter on this Baku"
+            );
+            add_counters(&mut t, s, "ki", 2);
             x_is(&mut t, P0, 2);
             bounces(
                 &mut t,
@@ -90,9 +100,10 @@ fn vg2d_bounce_target() {
                 "mana value x or less",
                 bear,
                 &[memnite],
-                &[ogre],
+                &[ogre, stone],
             );
             has_counters(&t, s, &[("ki", 1)]);
+            has_counters(&t, other, &[("ki", 3)]);
         }),
         ("Kami of Twisted Reflection", || {
             // "Sacrifice this creature: Return target creature you control to its owner's
@@ -101,7 +112,16 @@ fn vg2d_bounce_target() {
             let s = t.battlefield(P0, "Kami of Twisted Reflection");
             let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            bounces(&mut t, P0, s, "creature you control", bear, &[], &[theirs]);
+            let stone = t.battlefield(P0, "Mind Stone");
+            bounces(
+                &mut t,
+                P0,
+                s,
+                "creature you control",
+                bear,
+                &[],
+                &[theirs, stone],
+            );
             in_yard(&t, s, P0);
         }),
         ("Alexi, Zephyr Mage", || {
@@ -161,6 +181,7 @@ fn vg2d_bounce_target() {
             pay(&mut t, P0, "4W");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             bounces(
                 &mut t,
                 P0,
@@ -168,7 +189,7 @@ fn vg2d_bounce_target() {
                 "another target creature",
                 bear,
                 &[],
-                &[s, theirs],
+                &[s, theirs, stone],
             );
         }),
         ("Barrin, Master Wizard", || {
@@ -661,6 +682,7 @@ fn vg2d_bounce_timing_restrictions() {
             pay(&mut t, P0, "1W");
             let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "another target creature", &[ob(bear)]),
@@ -674,7 +696,7 @@ fn vg2d_bounce_timing_restrictions() {
                 "another target creature",
                 bear,
                 &[],
-                &[s, theirs],
+                &[s, theirs, stone],
             );
         }),
         ("Shi'ar Soldier", || {

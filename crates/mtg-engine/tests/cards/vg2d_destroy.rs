@@ -85,6 +85,7 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             let marked_one = with_counters(&mut t, P1, "Hill Giant", "-1/-1", 1);
             let plus = with_counters(&mut t, P1, "Hill Giant", "+1/+1", 1);
             let plain = t.battlefield(P1, "Hill Giant");
+            let stone = with_counters(&mut t, P1, "Mind Stone", "-1/-1", 1);
             destroys(
                 &mut t,
                 P0,
@@ -92,7 +93,7 @@ fn vg2d_destroy_target_with_self_sacrifice() {
                 "-1/-1 counter on it",
                 marked_one,
                 &[],
-                &[plus, plain],
+                &[plus, plain, stone],
             );
             in_yard(&t, s, P0);
         }),
@@ -340,7 +341,8 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             let s = t.battlefield(P0, "Fulminator Mage");
             let ruin = t.battlefield(P1, "Pendelhaven");
             let basic = t.battlefield(P1, "Forest");
-            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic, stone]);
         }),
         ("Nova Cleric", || {
             // "{2}{W}, {T}, Sacrifice this creature: Destroy all enchantments."
@@ -459,7 +461,8 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             let s = t.battlefield(P0, "Wasteland");
             let ruin = owned_by(&mut t, P1, P0, "Pendelhaven");
             let basic = t.battlefield(P1, "Forest");
-            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic, stone]);
         }),
         ("Encroaching Wastes", || {
             // "{4}, {T}, Sacrifice this land: Destroy target nonbasic land."
@@ -468,7 +471,8 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             pay(&mut t, P0, "4");
             let ruin = t.battlefield(P1, "Strip Mine");
             let basic = t.battlefield(P1, "Island");
-            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            destroys(&mut t, P0, s, "nonbasic land", ruin, &[], &[basic, stone]);
             in_yard(&t, s, P0);
         }),
         ("Skyshooter", || {
@@ -528,7 +532,8 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             let s = t.battlefield(P0, "Daraja Griffin");
             let zombie = t.battlefield(P1, "Walking Corpse");
             let bear = t.battlefield(P1, "Grizzly Bears");
-            destroys(&mut t, P0, s, "black creature", zombie, &[], &[bear]);
+            let gate = t.battlefield(P1, "Gate to Phyrexia");
+            destroys(&mut t, P0, s, "black creature", zombie, &[], &[bear, gate]);
         }),
         ("Elvish Hexhunter", || {
             // "{G/W}, {T}, Sacrifice this creature: Destroy target enchantment." The hybrid
@@ -570,7 +575,8 @@ fn vg2d_destroy_target_with_self_sacrifice() {
             pay(&mut t, P0, "B");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let zombie = t.battlefield(P1, "Walking Corpse");
-            destroys(&mut t, P0, s, "nonblack", bear, &[], &[zombie]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            destroys(&mut t, P0, s, "nonblack", bear, &[], &[zombie, stone]);
             in_yard(&t, s, P0);
         }),
         ("Lunatic Pandora", || {

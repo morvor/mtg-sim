@@ -22,9 +22,11 @@ fn vg2d_destroy_groups() {
             let mine = t.battlefield(P0, "Grizzly Bears");
             let theirs = owned_by(&mut t, P0, P1, "Hill Giant");
             let stone = t.battlefield(P1, "Mind Stone");
+            // A divinity counter on another permanent of P0's doesn't pay it.
+            let other = with_counters(&mut t, P0, "Mind Stone", "divinity", 1);
             assert!(
                 refused(&mut t, P0, s, "destroy all other", &[]),
-                "no divinity counter"
+                "no divinity counter on the Myojin"
             );
             add_counters(&mut t, s, "divinity", 1);
             run(&mut t, P0, s, "destroy all other", &[]);
@@ -32,6 +34,7 @@ fn vg2d_destroy_groups() {
             in_yard(&t, theirs, P0);
             kept(&t, &[s, stone]);
             has_counters(&t, s, &[]);
+            has_counters(&t, other, &[("divinity", 1)]);
         }),
         ("Myojin of Infinite Rage", || {
             // "Remove a divinity counter from Myojin of Infinite Rage: Destroy all lands."
@@ -42,16 +45,18 @@ fn vg2d_destroy_groups() {
             let ruin = t.battlefield(P1, "Strip Mine");
             let bear = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
+            let other = with_counters(&mut t, P0, "Mind Stone", "divinity", 1);
             assert!(
                 refused(&mut t, P0, s, "destroy all lands", &[]),
-                "no divinity counter"
+                "no divinity counter on the Myojin"
             );
             add_counters(&mut t, s, "divinity", 1);
             run(&mut t, P0, s, "destroy all lands", &[]);
             in_yard(&t, mine, P0);
             in_yard(&t, theirs, P1);
             in_yard(&t, ruin, P1);
-            kept(&t, &[s, bear, stone]);
+            kept(&t, &[s, bear, stone, other]);
+            has_counters(&t, other, &[("divinity", 1)]);
         }),
         ("Engineered Explosives", || {
             // "{2}, Sacrifice this artifact: Destroy each nonland permanent with mana value
@@ -356,6 +361,10 @@ fn vg2d_destroy_with_riders() {
             let mine = t.battlefield(P0, "Hill Giant");
             destroys(&mut t, P0, s, "artifact or creature", bear, &[mine], &[]);
             assert_eq!(t.obj_now(s).controller, P1);
+            // "(This effect lasts indefinitely.)"
+            p0_next_main(&mut t);
+            p0_next_main(&mut t);
+            assert_eq!(t.obj_now(s).controller, P1, "indefinitely");
         }),
         ("Goblin Tinkerer", || {
             // "{R}, {T}: Destroy target artifact. That artifact deals damage equal to its
@@ -441,6 +450,19 @@ fn vg2d_destroy_with_riders() {
             let bear = t.battlefield(P1, "Grizzly Bears");
             attacking(&mut t, &[ship]);
             destroys(&mut t, P0, s, "nonland permanent", bear, &[], &[]);
+            // The next turn, the Spacecraft attacked last turn: {6} again.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Thaumaton Torpedo");
+            let ship = t.battlefield(P0, "Exploration Broodship");
+            add_counters(&mut t, ship, "charge", 8);
+            pay(&mut t, P0, "3");
+            let bear = t.battlefield(P1, "Grizzly Bears");
+            attacking(&mut t, &[ship]);
+            p0_next_main(&mut t);
+            assert!(
+                refused(&mut t, P0, s, "nonland permanent", &[ob(bear)]),
+                "it attacked last turn"
+            );
             // Attacked with a creature that isn't a Spacecraft: still {6}.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Thaumaton Torpedo");
@@ -468,8 +490,9 @@ fn vg2d_destroy_later() {
             let s = t.battlefield(P0, "Mogg Cannon");
             let bear = owned_by(&mut t, P1, P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             act(&mut t, P0, s, "gains flying", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[theirs]);
+            offers(&t, P0, &[bear], &[theirs, stone, s]);
             t.resolve_all();
             assert_eq!(t.pt(bear), (3, 2));
             assert!(t.obj_now(bear).has_keyword(K::Flying));
@@ -488,9 +511,10 @@ fn vg2d_destroy_later() {
             pay(&mut t, P0, "2");
             let bear = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             x_is(&mut t, P0, 2);
             act(&mut t, P0, s, "+x/+x", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear], &[theirs]);
+            offers(&t, P0, &[bear], &[theirs, stone, s]);
             t.resolve_all();
             assert_eq!(t.pt(bear), (4, 4));
             t.advance_to(P0, Step::PostcombatMain);
@@ -517,6 +541,16 @@ fn vg2d_destroy_later() {
             kept(&t, &[s]);
             to_end_step(&mut t);
             in_yard(&t, s, P0);
+            // Once each turn, not once: with an indestructible counter it survives, and
+            // it can be activated again the next turn.
+            let mut t = TestGame::new(2);
+            let s = with_counters(&mut t, P0, "Crazed Armodon", "indestructible", 1);
+            pay(&mut t, P0, "GG");
+            run(&mut t, P0, s, "+3/+0", &[]);
+            p0_next_main(&mut t);
+            kept(&t, &[s]);
+            run(&mut t, P0, s, "+3/+0", &[]);
+            assert_eq!(t.pt(s), (6, 3), "once again the next turn");
         }),
         ("Simic Basilisk", || {
             // "{1}{G}: Until end of turn, target creature with a +1/+1 counter on it gains
@@ -527,9 +561,10 @@ fn vg2d_destroy_later() {
             pay(&mut t, P0, "1G");
             let bear = with_counters(&mut t, P0, "Grizzly Bears", "+1/+1", 1);
             let plain = t.battlefield(P0, "Hill Giant");
+            let stone = with_counters(&mut t, P0, "Mind Stone", "+1/+1", 1);
             let wall = t.battlefield(P1, "Wall of Stone");
             act(&mut t, P0, s, "end of combat", &[ob(bear)]).expect("activating");
-            offers(&t, P0, &[bear, s], &[plain]);
+            offers(&t, P0, &[bear, s], &[plain, stone]);
             t.resolve_all();
             declare(&mut t, &[(bear, pl(P1))]);
             block(&mut t, P1, &[(wall, bear)]);
@@ -599,6 +634,11 @@ fn vg2d_destroy_later() {
             hit(&mut t, s, ob(wall2), 1);
             t.resolve_all();
             kept(&t, &[wall2]);
+            // Once each turn, not once: again this turn.
+            pay(&mut t, P0, "2");
+            t.library_top(P0, "Island");
+            run(&mut t, P0, s, "reveal the top card", &[]);
+            assert!(revealed(&t, "Island"));
             // Not a land: nothing gained.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Cruel Deceiver");
@@ -680,6 +720,29 @@ fn vg2d_destroy_power_up() {
             kept(&t, &[s, bear, giant, memnite, ring]);
             pay(&mut t, P0, "CWUBRG");
             assert!(refused(&mut t, P0, s, "odd or even", &[]), "only once");
+            // Even chosen: mana value 0, 2 and 4 ("Zero is even").
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Thanos, the Mad Titan");
+            old(&mut t, s);
+            pay(&mut t, P0, "CWUBRG");
+            let goblin = t.battlefield(P1, "Raging Goblin");
+            let ogre = t.battlefield(P1, "Gray Ogre");
+            let bear = owned_by(&mut t, P0, P1, "Grizzly Bears");
+            let giant = t.battlefield(P0, "Hill Giant");
+            let memnite = t.battlefield(P1, "Memnite");
+            let stone = t.battlefield(P1, "Mind Stone");
+            option(&mut t, P0, 1);
+            run(&mut t, P0, s, "odd or even", &[]);
+            assert!(
+                last_options(&t)[1].to_lowercase().contains("even"),
+                "{:?}",
+                last_options(&t)
+            );
+            has_counters(&t, s, &[("+1/+1", 2)]);
+            in_yard(&t, bear, P0);
+            in_yard(&t, giant, P0);
+            in_yard(&t, memnite, P1);
+            kept(&t, &[s, goblin, ogre, stone]);
         }),
         ("She-Hulk, Jade Defender", || {
             // "Power-up — {4}{G}{G}: Destroy up to one target artifact or enchantment. Put
