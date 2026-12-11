@@ -1191,7 +1191,7 @@ impl Tx<'_> {
                 let ctx = Ctx::new(Some(id), o.controller);
                 let legal = match t {
                     Entity::Object(h) => {
-                        if g.obj(h).zone != Zone::Battlefield {
+                        if g.is_live(h) && g.obj(h).zone != Zone::Battlefield {
                             return Err("Aura attached to a card outside the battlefield".into());
                         }
                         crate::attach::enchant_filter(c).is_some_and(|f| g.matches(h, &f, &ctx))
@@ -1225,6 +1225,7 @@ impl Tx<'_> {
             if attachment_kinds == 1
                 && c.has_subtype("Equipment")
                 && !o.is_creature()
+                && g.is_live(h)
                 && g.obj(h).zone == Zone::Battlefield
                 && g.obj(h).is_creature()
                 && !crate::attach::legal_attachment(g, id, Entity::Object(h))
