@@ -70,7 +70,7 @@ effect and both sides could be run; "trivial": no effect on either side (not com
 | Source | Compared | Agree | Disagree (all at registered readings) | Trivial | Skipped |
 |---|---|---|---|---|---|
 | Scenarios (`scenarios`, 70 TestGame scenarios) | 82 | 78 | 4 | 67 | 20 |
-| Engine tests (`cargo test --workspace` with the log on) | TESTS_C | TESTS_A | TESTS_D | TESTS_T | TESTS_S |
+| Engine tests (`cargo test --workspace` with the log on) | 2007 | 1995 | 12 | 60,783 | 14,880 |
 | Corpus decks (`mtg-sim --deck corpus.txt --deck corpus.txt --cards compiled --games 200 --seed 11`) | 4233 | 4036 | 197 | 13423 | 1092 |
 | Random decks (`mtg-sim --random-decks --games 300 --seed 7`, groups with ≥ 2 effects applied) | 0 | 0 | 0 | 0 | 34 |
 
@@ -78,7 +78,15 @@ Skipped, by reason:
 - Scenarios: 18 destructions (compared as their zone change: our pipeline replaces a
   destruction apart from the zone change it becomes), 2 game over (CR 104.1: the
   reference stops; ours finishes the event).
-- Engine tests: TESTS_SKIPS
+- Engine tests (35,318 tests of the workspace passed with the log on): 8,592 for an
+  effect outside the corpus (1,780 distinct sources; the largest Lich's Mirror 1,026,
+  Solitary Confinement 201, Copy Enchantment 193, Sculpting Steel 174), 830 for a "can't"
+  effect outside the corpus (145 sources), 2,419 permanents entering as a copy from the
+  start and 495 token copies (their copied abilities aren't translated), 2,185
+  destructions (as above), 137 merged permanents (CR 730), 102 effects of a permanent that
+  entered or became a copy during the event, 78 limited range of influence (CR 801), 28
+  keyword-action events our pipeline replaces as such (Mill 16, Explore 3, Learn 3,
+  Planeswalk 2, Scry 2, Connive, Proliferate), 14 game over.
 - Corpus decks: 1078 destructions (as above), 14 "an effect of a permanent that entered
   or became a copy during the event" (the reference's input can't express an effect
   source that wasn't there when the event was proposed).
@@ -97,7 +105,10 @@ Disagreements of the final run by registered reading: corpus decks
 `damage-life-loss-per-source` 109, `dig-chosen-then-rest-separate-moves` 75,
 `replacing-instructions-run-as-the-effect-applies` 13; scenarios
 `dig-chosen-then-rest-separate-moves` 2, `replacing-instructions-run-as-the-effect-applies`
-2; engine tests TESTS_READINGS.
+2; engine tests `dig-chosen-then-rest-separate-moves` 8,
+`replacing-instructions-run-as-the-effect-applies` 2,
+`life-floor-counts-life-gained-in-the-same-damage-event` 1,
+`damage-counters-put-by-different-players-are-separate-events` 1.
 
 Before the fixes (the first full runs, Dec 11, an earlier log format):
 engine tests 2002 compared, 22 disagreeing; corpus decks (seed 11) 4233 compared, 199
@@ -133,7 +144,11 @@ recorded; Words of War's target not locked; an entering permanent's intrinsic co
 proposed after the move (register `entering-counters-one-event`) compared as missing;
 Clone's copy choice keyed too loosely; Laboratory Maniac's win read from the event instead
 of the game result; Ashiok's life payment (a custom outside the pipeline) left untranslated;
-the library snapshot too shallow for Thought Reflection with Underrealm Lich.
+the library snapshot too shallow for Thought Reflection with Underrealm Lich; an object two
+of a batch's objects became (Geralf's Messenger dying and returning with undying) named as
+the older one; a test's deliberately invalid answer (a Clone told to copy the Colossal
+Whale that's gone, `r_p004_returns`) replayed as given instead of as the engine's default;
+a Clone entering under Humility translated with its copy ability (CR 614.12).
 
 ## Debatable readings of the reference
 
@@ -166,7 +181,17 @@ destruction isn't a destruction "as the result of an effect" (shield counters); 
 counters a restriction blocks aren't modified or offered (614.17c). README readings 3 and 5
 and the shield counter note updated. Reference suite: 122 tests pass.
 
-Re-sweep of the cards the fixes affect: RESWEEP
+Re-sweep of the cards the fixes affect (the 16 cards whose Oracle text has "counters
+can't be put", "can't have ... counters put on" or "life total to less than": Ali from
+Cairo, Angel of Grace, Angel's Grace, Blightbeetle, Blossombind, Darksteel Angel,
+Elderscale Wurm, Fortune Thief, Melira's Keepers, Melira, Sylvok Outcast, Serra the
+Benevolent, Solemnity, Suncleanser, Sustaining Spirit, Tatterkite, Worship): `mtg-sim
+--every-card --threads 2 --names`: all 16 cast, 0 failures; then `mtg-tools verified
+--logs target/structlog --fuzz-from docs/verified-cards.tsv --report
+target/every-card-partial.tsv --write`, with the structure log of the final workspace test
+run. No card lost a tier; 1,010 cards rose from round-trip to verified, because the
+structure log now includes the tests merged from the base branch since the tier file was
+last regenerated (not this item's doing).
 
 ## Register entries
 

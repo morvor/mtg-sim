@@ -31,3 +31,20 @@ to run the harness nightly.
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (worker, Dec 11): done on `wip/nversion-replacement-2`, not landed; report
+docs/agents/reports/nversion-replacement-2.md. Opt-in pipeline log (`replace_log.rs`,
+`MTG_REPLACE_LOG`), harness crate `mtg-replace-compare` (README; `scripts/replace_compare.sh`;
+`cargo test -p mtg-replace-compare` checks every scenario). Final run: scenarios 82 compared
+(78 agree), engine tests 2007 (1995), corpus decks 4233 (4036), random decks 0 (34 groups
+with ≥ 2 effects, all outside the corpus); every remaining disagreement is at a registered
+reading. Our bugs fixed: "can't have counters" effects ordered among replacements and
+letting Hardened Scales/Doubling Season modify counters that can't be put (CR 614.17c);
+two such effects offered to order; life floors offered when they wouldn't apply. Reference
+bugs fixed: counters from noncombat wither doubled; devour sacrifices not simultaneous;
+shield counters against state-based destruction; blocked entering counters modified. Five
+provisional register entries (`dig-chosen-then-rest-separate-moves`,
+`replacing-instructions-run-as-the-effect-applies`,
+`life-floor-counts-life-gained-in-the-same-damage-event`,
+`first-draw-in-draw-step-is-a-card-drawn`, `damage-life-loss-per-source`) await the user.
+No yield row added (per the brief).
