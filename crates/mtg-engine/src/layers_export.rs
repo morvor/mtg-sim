@@ -533,6 +533,11 @@ impl Tx<'_> {
             let Affected::Objects(v) = &e.affected else {
                 continue;
             };
+            // A double-faced token copy's exceptions (CR 707.8a): exported as a copy effect
+            // with those exceptions (`resolved_effect`), so the reference applies 707.9d.
+            if crate::copy_rules::is_double_faced_token(g, id) {
+                continue;
+            }
             if !v.contains(&id) {
                 continue;
             }
@@ -704,6 +709,18 @@ impl Tx<'_> {
         match &a.kind {
             AbilityKind::Static(s) => {
                 if let Some(e) = self.static_effect(s, a, of)? {
+                    effects.push(e);
+                }
+            }
+            // Changeling is a characteristic-defining ability (CR 702.73a): this engine
+            // keeps its effect in a separate static ability beside the printed keyword
+            // (`oracle::keywords::compile_keyword`); the keyword carries it too, so the
+            // reference knows the keyword is that ability (a copy exception overriding
+            // subtypes doesn't copy it, CR 707.9d).
+            AbilityKind::Keyword(k) if k.kind == KeywordKind::Changeling => {
+                let cda = crate::kw::changeling::changeling_cda();
+                let d = AbilityDef::new(AbilityKind::Static(cda.clone()), a.text.clone());
+                if let Some(e) = self.static_effect(&cda, &d, of)? {
                     effects.push(e);
                 }
             }
@@ -2280,7 +2297,29 @@ impl Tx<'_> {
                 }
                 m.insert("mods".into(), J::Array(mods));
             }
-            Some(Layer1::Copiable(_)) => return Ok(None), // baked into `printed`
+            // A double-faced token created as a copy "except ..." (CR 707.8a): a copy of its
+            // own values with those exceptions, so the reference decides which of its
+            // characteristic-defining abilities the exceptions override (CR 707.9d).
+            Some(Layer1::Copiable(mods)) => {
+                let target = match &e.affected {
+                    Affected::Objects(v) => v.iter().copied().find(|o| {
+                        self.ids.contains(o) && crate::copy_rules::is_double_faced_token(g, *o)
+                    }),
+                    _ => None,
+                };
+                let Some(target) = target else {
+                    return Ok(None); // baked into `printed`
+                };
+                let mut v = g.obj(target).base.clone();
+                let ex = self.copy_exceptions(&mut v, mods, &ctx, src)?;
+                let mut copy = Map::new();
+                copy.insert("values".into(), self.chars(&v, target)?);
+                if !ex.is_empty() {
+                    copy.insert("except".into(), J::Object(ex));
+                }
+                m.insert("affects".into(), json!({ "objects": [oid(target)] }));
+                m.insert("mods".into(), json!([{ "copy": copy }]));
+            }
             Some(Layer1::Copy { values, exceptions }) => {
                 let Some(target) = (match &e.affected {
                     Affected::Objects(v) => v.iter().find(|o| self.ids.contains(o)).copied(),

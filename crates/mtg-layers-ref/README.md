@@ -606,14 +606,57 @@ Options: `--show N` (disagreements printed), `--dump DIR` (disagreeing states as
 `--dump-all` also the agreeing ones), `--state FILE` (re-run one dumped state), `--show-known`
 (print every disagreement a registered reading or a named harness limitation explains),
 `--quiet`. The run exits with status 1 on an unexplained disagreement or an error (the
-reference rejecting a state, or a panic in the engine or the export).
+reference rejecting a state, or a panic in the engine or the export). With
+`MTG_LAYERS_DETAIL=1` set, skip reasons carry the construct in full and the name of the
+object it's on (for finding the cards behind a reason; the counts then split finer).
+
+**What the export translates, and what it gives as engine-evaluated data** (nversion-layers-3).
+Constructs that depend on characteristics the layers change are translated into this crate's
+vocabulary, so this crate evaluates them as layers stand: power/toughness/mana-value
+comparisons (`compare`, base power and toughness for effects applying in layer 7c or later),
+"the greatest/least/total [stat] among", domain and other "among" counts, distinct names,
+sharing a creature type/color/card type, "modified", attachments (`attached_by`,
+`attached_to`), "has all activated abilities of" and "has [keyword] as long as ... has it",
+names (`named`, `same_name_as`, Spy Kit's all names), party size, bushido points, Duplicant's
+"last creature card exiled", "loses all abilities except mana abilities", "loses all land
+types", chosen-type replacements, static copy effects (with the engine's locked values, as
+for resolved copy effects, CR 707.2c), arithmetic (difference, product, max/min, division).
+What doesn't depend on characteristics is given as data the engine computed:
+- **constants**: numbers from history and players (life totals, hand sizes and their extremes
+  over players, events this turn or during a window, spells cast and permanents entered this
+  turn, players' counters, unspent mana, die results, noted numbers, commander casts, players
+  who lost), counters on objects picked without characteristics (the source, the attached
+  object, linked objects), the commander's mana value while no effect changes a mana cost,
+  and values over objects that are gone (their last known information doesn't change);
+- **per-object numbers** (`by_object`): such a number about the affected or tested object
+  ("for each time it attacked this turn", "for each +1/+1 counter on it");
+- **fixed object lists** (`ids`): filters about pairing (soulbond), what is attached to the
+  host, saddled, transformed, foretold, ring-bearer, cards exiled with an object (delve,
+  craft), counters put on this turn, attacking the enchanted player, history filters, and
+  selections of linked, noted or targeted objects (in their order, for "the last ... of");
+- **draft notes** (names and creature types noted for a card, CR 905.2b) as literals, while
+  no effect changes names or text.
+Each is faithful because nothing the layers change can change it. Copy exceptions that only
+remove the mana cost or add colors are applied to the copy's locked values as the engine
+applies them (not compared); "isn't a [creature type]" and "is a [type] instead" give the
+resulting card types and subtypes as a specific set of values (707.9b), so this crate drops
+the characteristic-defining abilities defining them (707.9d). Still skipped (each a reason
+in the output): whole features this crate doesn't model (stickers, Rooms, planes, schemes
+and vanguards, flip cards, prototype, limited range of influence, the deploy option, keyword
+text changes on spells), selections of objects the export doesn't include (the top card of a
+library), granted keywords computed per object for several objects at once (foretell's cost),
+activation terms and loyalty/keyword classes of "abilities of", draft-removed keywords,
+Snowblind's per-object "if", a constant condition on an object a text-changing effect can
+reach, and a few custom behaviors.
 
 ## Tests
 
 `cargo test -p mtg-layers-ref`. Every example of CR 613 and of 707 that concerns
 characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
-`cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`.
+`cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`, and
+`vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the
+rules and rulings it follows).
 
 CR 707 examples not tested, as they aren't about characteristics: 707.5 (Skyshroud Behemoth
 entering tapped with fade counters, Wall of Omens's trigger — the tests check only that the
