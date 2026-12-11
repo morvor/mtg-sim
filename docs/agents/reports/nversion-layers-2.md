@@ -233,5 +233,121 @@ vocabulary (P/T filters, max/min, domain) would raise coverage.
   other than P/T, name, colors, card types/subtypes/supertypes added, abilities and retained
   color are skipped.
 - Player effects (613.10) aren't compared.
-- `known.rs` recognizes the explained readings by heuristics on the state (documented in the
-  file); a new disagreement of the same shape on the same object would be counted as explained.
+- `known.rs` recognizes each explained difference by its exact shape (tightened by the
+  review, below); a new disagreement of exactly that shape would still be counted as
+  explained. `--show-known` prints every explained disagreement.
+
+## Review (Dec 11)
+
+**Checked.** Every disagreement's class against the CR text (613.1–613.9, 612.6, 205.1a, 205.3d,
+208.3, 305.6–305.7, 122.1b, 707.9, 801.10–801.11) and every ruling of every card on its board,
+of every date: Life and Limb (4, 2021-03-19), Blood Moon (4, 2020-08-07), Prismatic Omen (2,
+2008-05-01), Tropical Island (2, 2008-10-01), Gavony Township (none), Dryad Arbor (7), Lignify
+(12: 2007-10-01 ×7, 2009-10-01 ×2, 2024-06-07 ×3), Plains (none), Heliod, God of the Sun (12),
+Amorphous Axe (none), Opalescence (4), Humility (3), Craw Wurm (none), Diminish (2), Volrath's
+Shapeshifter (6), Verduran Enchantress (none), Dauntless Dourbark (2), Verdeloth the Ancient (7),
+Quicksilver Gargantuan (9), Mindlink Mech (7), Glasspool Mimic (17), Wall of Stolen Identity (11),
+Emissary of Soulfire (2), Pendelhaven (1), Nylea's Presence (3), Inkmoth Nexus (2), Demonic
+Ruckus (6), Goblin Skycutter (none), Ichormoon Gauntlet (1). Each fix broken on purpose: the five
+reference tests and the engine test each fail with their fix reverted. 613.8 has no examples in
+this CR, nor in the archived CRs of 2010–2024 (https://github.com/pit142857/mtg-cr); no register
+entry or test pins the old loop order (all 35,204 tests pass with the fix). The full-text rule's
+history from the archived CRs; the ormos mirror for Lignify's release notes. The export's
+translations of Glorious Anthem, Goblin King, Blood Moon, Urborg, Humility, Opalescence and Clone
+(read in `--dump-all` output: faithful), its skip reasons (constructs outside the reference's
+vocabulary or features it doesn't model; one guard, "constant condition under a text-changing
+effect", is board-wide and could be narrowed), the snapshot hook (inert without the variable: one
+`OnceLock` read, then return; `Game` derives `Clone`, so the r729 tests' `s.g.clone()` is the
+same game) and no card-name special case in engine code (card names only in comments).
+
+**Classes (final).** (i) engine bug: #7 (the old order applied Blood Moon, timestamp 2, before
+Life and Limb, timestamp 1, in one loop, against 613.8b's last sentence; which of the remaining
+two readings is right is provisional). (ii) reference bugs: #1–#5 (#3 was the reference's own
+reading 9, but 305.6 gives the intrinsic ability "even if the text box doesn't actually contain
+that text" and nothing deduplicates abilities; no ruling on it). (iii) readings: #6
+(`full-text-undefined-mana-cost`, decided by the user Nov 5, docs/agents/items/register-decisions-nov5b.md:
+"I accept all of these as recommended"; it covers exactly this board), #8 (the decided
+`subtype-gained-only-if-it-corresponds-as-the-effect-begins` says of static abilities "205.3d is
+applied to them continuously, as before"), README #2 and #5a (both implementations alike,
+provisional), #5b (= #7), #11 (alike, decided `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`;
+Heliod's ruling of 2020-01-24 now cited by its test). (iv) harness limits #9–#24.
+
+**Problems found and fixed.**
+- `known.rs` explained whole classes of real disagreements: any extra subtype on a noncreature
+  object counted as the subtype reading (the engine's old loop order, every basic land type on
+  Tropical Island, would have been explained away for its subtypes), any abilities difference of
+  equal counts under a resolved text change, any abilities or P/T difference on an object with a
+  `{"const": false}` anywhere in its abilities, any color difference on a Volrath's Shapeshifter
+  with a manaless card on top. Each now matches only the difference its reading or limitation
+  produces (extra creature types from a static ability on an object that is a creature at the end;
+  the Shapeshifter's own mana-cost colors; abilities or P/T bonuses of constant-false effects;
+  shared-text abilities of which the engine rewrote fewer); four tests feed doctored states the
+  old heuristics explained (three of them fail with the old `known.rs`). `--show-known` prints
+  every explained disagreement; `--state` prints them and fails on an unexplained one.
+- A panic while exporting or in the engine during a random game was counted as a skip, a stress
+  board failing to build or export too: now errors that fail the run.
+- Boards whose only static abilities modify P/T (anthems, lords, Equipment) and resolved P/T
+  switches were never compared; nor boards whose static abilities the layers removed (Volrath's
+  Shapeshifter replacing its own text, Humility with two Opalescences). Comparing them found two
+  more translation gaps, fixed: the limited range of influence option (CR 801.10, 801.11; skipped)
+  and keyword-derived abilities in exported values (a token made from a Bonesplitter's computed
+  characteristics had its Equip ability twice in the reference).
+- The harness's own boards were counted among the engine's test boards in (a).
+- Register: `dependency-loop-waits-as-a-whole` said "Life and Limb's and Blood Moon's rulings
+  describe the loop alone" (they don't mention each other) and named two Opalescences as a loop
+  (they don't depend on each other); the three provisional entries now quote every ruling bearing
+  on them with dates (Lignify's 2007 ruling on later creature-type effects agrees with
+  `dependent-effect-waits-without-jumping-ahead`'s Decision on its board; 611.3a added as the
+  basis of `started-effect-continues-after-its-condition-stops`'s alternative). The decided
+  `full-text-undefined-mana-cost` (status unchanged) now records that the rule postdates the
+  2004 rulings and the reference's reading as an alternative the user wasn't shown; the two
+  decided subtype entries list the tests that pin them.
+- Tests: the Blood Moon, Lignify and Heliod rulings the new tests exercise are cited.
+- `cr-coverage` counted the reference crate's `cr!` citations as engine coverage (none only
+  there today, 3041 rules either way); excluded.
+- Docs: the reference README points its debatable readings to the register; CLAUDE.md's engine
+  map names `layers_export.rs`; Lignify's log entry notes the ormos mirror has no Lorwyn release
+  notes either (its release notes begin with Theros, 2013; no 2007 article quotes the ruling).
+
+**The two ruling discrepancies.** Lignify (2007-10-01): holds, logged as misleading (open for
+review); `cargo test -p mtg-data` passes. Volrath's Shapeshifter (2004-10-04): not logged. The
+"full text" rule first appears in the Comprehensive Rules of 2009-07-08 (611.5, "... the text that
+represents its name, mana cost, expansion symbol, power, and toughness"; "color indicator" added
+2011-09-30, "expansion symbol" dropped 2013-07-11), five years after the ruling, and its words
+don't say what happens when the other card lacks one of those characteristics; Wizards kept the
+ruling through each change. The ruling fills that gap rather than contradicting a dated change,
+and the user's decision of Nov 5 settles the engine's behavior. The clean-room reference's reading
+(no mana cost) is recorded in that entry as an alternative, so the user can revisit it.
+
+**Final counts** (after the review's changes; the "agree" counts include explained states):
+
+| Source | Compared | Unexplained | Explained | Skipped |
+|---|---:|---:|---:|---:|
+| (a) final boards of `cargo test --workspace` (35,204 tests), the harness's own excluded | 17,417 | 0 | 3 (subtype reading 1, limits #20 and #24 one each) | 940 |
+| (b) 1000 random games, seeds 1000–1999, 2 jobs, 2 min 41 s | 111,237 | 0 | 0 | 89,587 |
+| (c) stress boards | 45 | 0 | 2 (`full-text-undefined-mana-cost`, subtype reading) | 0 |
+
+Skipped in (a), 940: named custom filters 105, "has all activated abilities of" 100, max values 63,
+stickers 43, custom values 40, Rooms 37, copy exceptions (no mana cost 35, loses all creature types
+34, set types 29, add colors 15, custom 5, every creature type 2), emblems 31, aggregate values 31,
+"has the keywords of" 22, "modified" 20, custom modifications 20, planechase 20, own-cost keywords
+17, command-zone cards 16, keyword X 16, limited range of influence 15, static copy effects 15,
+counters on another object 15, and smaller ones. In (b), 89,587: named custom filters 18,042, max
+7,376, "has all activated abilities of" 6,824, custom values 6,597, domain 5,662, aggregates 4,391,
+difference 4,254, counters on another object 3,750, distinct names 2,742, custom modifications
+2,731, shares a creature type 2,179, and smaller ones; no panic and no reference error.
+
+**Nightly.** Worth it for (b) and (c): about 3 minutes at 2 jobs, deterministic per seed, now with
+an exit status that means something (an unexplained disagreement, a reference error or a panic).
+Its value is regression detection: after the fixes the engine agrees on every compared state, and
+a change to `layers.rs` that breaks an ordering shows up within a night (the reverted loop fix makes
+the stress boards fail). (a) costs a full test run (about 8 minutes here with a warm build) and
+changes only as tests are added: weekly. The job isn't in `.github/workflows/nightly.yml` yet
+(ci-1's workflows landed while this item ran).
+
+**Remaining gaps.** As above (skips, constants evaluated at the end, copy-exception kinds, player
+effects), plus: the "constant condition under a text-changing effect" guard skips whole boards;
+a constant that is true at the end but was false when its effect would have started isn't
+recognized (it would show as unexplained, the safe side). The broken-build commits b127cbd
+(conflict markers in mtg-tools) and 1cac3e2 (their fix) stay in history: later merges sit on
+top, so rewriting them isn't trivially safe.
