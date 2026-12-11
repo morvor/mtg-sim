@@ -31,7 +31,11 @@ fn vg2d_exile_self_from_graveyard_counters() {
             offers(&t, P0, &[bear], &[stone]);
             exiled(&t, s);
             t.resolve_all();
-            has_counters(&t, bear, &[("deathtouch", 1), ("flying", 1), ("lifelink", 1)]);
+            has_counters(
+                &t,
+                bear,
+                &[("deathtouch", 1), ("flying", 1), ("lifelink", 1)],
+            );
             assert!(has_all(&t, bear, &[K::Flying, K::Deathtouch, K::Lifelink]));
         }),
         ("Sagu Pummeler", || {
@@ -161,7 +165,10 @@ fn vg2d_exile_self_from_graveyard_counters() {
             has_counters(&t, bear, &[("+1/+1", 2)]);
             assert!(t.obj_now(bear).has_keyword(K::Deathtouch));
             next_turn(&mut t);
-            assert!(!t.obj_now(bear).has_keyword(K::Deathtouch), "until end of turn");
+            assert!(
+                !t.obj_now(bear).has_keyword(K::Deathtouch),
+                "until end of turn"
+            );
             has_counters(&t, bear, &[("+1/+1", 2)]);
         }),
         ("Beetle, Legacy Criminal", || {
@@ -383,7 +390,11 @@ fn vg2d_exile_self_from_graveyard_other() {
             let mut t = TestGame::new(2);
             let s = t.graveyard(P0, "Morbius the Living Vampire");
             pay(&mut t, P0, "UB");
-            let top = stack(&mut t, P0, &["Lightning Bolt", "Forest", "Grizzly Bears", "Island"]);
+            let top = stack(
+                &mut t,
+                P0,
+                &["Lightning Bolt", "Forest", "Grizzly Bears", "Island"],
+            );
             choose(&mut t, P0, &[top[1]]);
             run(&mut t, P0, s, "top three", &[]);
             exiled(&t, s);
@@ -402,7 +413,10 @@ fn vg2d_exile_self_from_graveyard_other() {
             let s = t.graveyard(P0, "Ichor Drinker");
             pay(&mut t, P0, "B");
             p1_turn(&mut t);
-            assert!(refused(&mut t, P0, s, "incubate 2", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "incubate 2", &[]),
+                "only as a sorcery"
+            );
             p0_main(&mut t);
             run(&mut t, P0, s, "incubate 2", &[]);
             exiled(&t, s);
@@ -426,7 +440,10 @@ fn vg2d_exile_self_from_graveyard_other() {
             pay(&mut t, P0, "3B");
             let bear = t.battlefield(P0, "Grizzly Bears");
             p1_turn(&mut t);
-            assert!(refused(&mut t, P0, s, "the ring tempts you", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "the ring tempts you", &[]),
+                "only as a sorcery"
+            );
             p0_main(&mut t);
             run(&mut t, P0, s, "the ring tempts you", &[]);
             exiled(&t, s);
