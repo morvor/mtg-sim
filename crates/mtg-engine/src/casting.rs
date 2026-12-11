@@ -2255,6 +2255,7 @@ impl Game {
             // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
             // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
             // one isn't offered, and it's the default.
+            crate::costs_export::x_bound(max);
             let mut greatest = None;
             for n in (x_min..=max).rev() {
                 if !x_ok(n) {

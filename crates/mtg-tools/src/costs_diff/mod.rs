@@ -405,8 +405,19 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
     let subj = subject(rec).map_err(Failure::Error)?;
     let x_raw = rec["x"].as_u64().unwrap_or(0);
     let x = if x_in(&subj.costs) { x_raw } else { 0 };
+    let alt = subj
+        .card
+        .as_ref()
+        .is_some_and(|c| !c.alt_costs.is_empty())
+        .then_some(0);
+    let with_alt = |mut v: Vec<Announcement>| {
+        for a in &mut v {
+            a.alternative = alt;
+        }
+        v
+    };
     let anns = match announcements(&subj.costs, &rec["phyrexian"], x) {
-        Ok(a) => a,
+        Ok(a) => with_alt(a),
         Err(e) => return Err(Failure::Skip(e)),
     };
     let ekeys = match engine_keys(&rec["engine"]["total"]) {
@@ -485,27 +496,47 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
     let eng = &rec["engine"];
     let pay = &eng["payment"];
     let engine_paid = pay["ok"].as_bool().unwrap_or(false);
+    // Resources the reference doesn't model were left out (mana abilities, restricted mana):
+    // what the reference can pay the engine can, but not the other way round.
+    let omitted: Vec<&str> = rec["omitted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .collect();
+    let pool_omitted = omitted.iter().any(|o| o.contains("in the pool"));
     if !payable && budget {
         out.partial
             .push("payability: reference search budget".into());
     } else {
         if let Some(cp) = eng["can_pay"].as_bool() {
+            // The engine's check is optimistic by design (it may count a permanent both
+            // for mana and for improvise, and a casting it can't complete is reversed,
+            // CR 733.1): only a payable cost it calls unpayable disagrees.
             out.checks += 1;
-            if cp != payable {
+            if !cp && payable {
                 out.mismatches.push(Mismatch {
                     field: "payable".into(),
                     engine: json!(cp),
                     reference: json!(payable),
                     detail: format!(
-                        "the engine's can_pay_cost; total {}",
+                        "the engine's payability check; total {}",
                         ekeys.iter().map(Key::text).collect::<Vec<_>>().join(" | ")
                     ),
                 });
+            } else if cp && !payable && omitted.is_empty() {
+                out.partial.push(
+                    "payable: the engine's optimistic check says yes, the cost isn't payable"
+                        .into(),
+                );
             }
         }
         if !pay.is_null() {
             out.checks += 1;
-            if engine_paid && !payable {
+            if engine_paid && !payable && !omitted.is_empty() {
+                out.partial
+                    .push("paid: resources the reference doesn't model may have paid".into());
+            } else if engine_paid && !payable {
                 out.mismatches.push(Mismatch {
                     field: "paid".into(),
                     engine: json!("paid"),
@@ -513,21 +544,48 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
                     detail: String::new(),
                 });
             } else if !engine_paid && payable {
-                out.mismatches.push(Mismatch {
-                    field: "paid".into(),
-                    engine: json!(format!("failed: {}", pay["error"].as_str().unwrap_or(""))),
-                    reference: json!("payable"),
-                    detail: String::new(),
-                });
+                // The player's own choices (convoke, improvise, delve: what to tap or
+                // exile) may have left the rest unpayable: the engine then reverses the
+                // casting (CR 733.1). With those choices kept, is the rest payable?
+                let mut rest = false;
+                for (_, t) in &common {
+                    if payable_with_choices(&subj.game, t, pay) {
+                        rest = true;
+                        break;
+                    }
+                }
+                if rest {
+                    out.mismatches.push(Mismatch {
+                        field: "paid".into(),
+                        engine: json!(format!("failed: {}", pay["error"].as_str().unwrap_or(""))),
+                        reference: json!(
+                            "payable (with the engine's convoke, improvise and delve choices)"
+                        ),
+                        detail: String::new(),
+                    });
+                } else {
+                    out.partial.push(
+                        "paid: the player's convoke, improvise or delve choices left the cost unpayable"
+                            .into(),
+                    );
+                }
             }
         }
     }
     // The X offered (no cost change applies: the reference's cost at that X is known).
     if let Some(xo) = eng["x_offered"].as_array() {
         let max = xo.get(1).and_then(|v| v.as_i64()).unwrap_or(0);
+        let bound = xo.get(2).and_then(|v| v.as_i64());
         let simple = rec["effects"].as_array().is_none_or(|v| v.is_empty())
             && rec["minimum"].as_u64().unwrap_or(0) == 0
             && x_in(&subj.costs);
+        // X narrowed by the spell's targets, other costs or prohibitions (CR 601.2c, 601.2e):
+        // the reference doesn't model those.
+        if simple && bound.is_some_and(|b| b > max) {
+            out.partial
+                .push("X offered: narrowed by targets, other costs or prohibitions".into());
+        }
+        let simple = simple && bound.is_none_or(|b| b <= max);
         if simple && max >= 0 && max as u64 != x_raw {
             out.partial.push("X offered: another X announced".into());
         }
@@ -535,7 +593,9 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             // The engine paid for the X it offered as the greatest: one more must be
             // unpayable by the reference unless something else bounds X.
             let mut more_payable = false;
-            for a in announcements(&subj.costs, &rec["phyrexian"], x + 1).unwrap_or_default() {
+            for a in
+                with_alt(announcements(&subj.costs, &rec["phyrexian"], x + 1).unwrap_or_default())
+            {
                 if let Ok(ts) = subj.all_totals(&a) {
                     if ts.iter().any(|t| can_pay(&subj.game, t) == Ok(true)) {
                         more_payable = true;
@@ -579,7 +639,11 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
                     Err(ReplayFail::No(e)) => last = e,
                 }
             }
-            if !ok {
+            if !ok && pool_omitted {
+                out.checks -= 1;
+                out.partial
+                    .push("replay: restricted mana in the pool isn't modeled".into());
+            } else if !ok {
                 if over && last.is_empty() {
                     out.checks -= 1;
                     out.partial.push("replay: backtracking budget".into());
@@ -869,6 +933,51 @@ fn same_payment(game: &Game, shape: &PaymentShape, e: &EnginePay, rec: &J) -> Re
         return Err(format!("life: reference {ref_life}"));
     }
     Ok(())
+}
+
+/// Whether the total is payable with the engine's convoke, improvise and delve choices
+/// kept, everything else as the reference finds it.
+fn payable_with_choices(game: &Game, tc: &TotalCost, pay: &J) -> bool {
+    let e = engine_pay(pay);
+    let mut policy = Policy::Callback(Box::new(move |d: &Decision| {
+        let want = match &d.kind {
+            DecisionKind::Convoke { creature } | DecisionKind::Improvise { artifact: creature } => {
+                Some(e.otherwise.contains(&creature.0))
+            }
+            DecisionKind::Delve { card } => Some(e.graveyard_gone.contains(&card.0)),
+            _ => None,
+        };
+        let want = want?;
+        Some(
+            d.options
+                .iter()
+                .find(|o| {
+                    matches!(
+                        o,
+                        Choice::Convoke { .. } | Choice::Improvise { .. } | Choice::Delve(_)
+                    ) == want
+                })
+                .cloned()
+                .unwrap_or(Choice::Object(ObjId(u32::MAX))),
+        )
+    }));
+    let e = engine_pay(pay);
+    // (A decision with one option isn't asked: the payment must still match.)
+    match mtg_costs_ref::pay(game, tc, &mut policy) {
+        Ok(p) => {
+            let mut used: BTreeSet<u32> = p.shape.improvised.iter().map(|o| o.0).collect();
+            used.extend(p.shape.convoked.iter().map(|(o, _)| o.0));
+            let delved: BTreeSet<u32> = p.shape.delved.iter().map(|o| o.0).collect();
+            used == e.otherwise
+                && delved.is_subset(&e.graveyard_gone)
+                && (tc
+                    .other
+                    .iter()
+                    .any(|c| matches!(c, NonManaCost::ExileFromGraveyard { .. }))
+                    || delved == e.graveyard_gone)
+        }
+        Err(_) => false,
+    }
 }
 
 /// Replays the engine's payment through the reference's decisions, backtracking over the

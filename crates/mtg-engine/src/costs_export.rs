@@ -65,6 +65,9 @@ struct Recorder {
     own: Vec<Cost>,
     /// The values of X offered at the last announcement.
     x_offered: Option<(i64, i64)>,
+    /// The greatest X the mana available allows, before the engine checks the spell's
+    /// targets, other costs and prohibitions at each value.
+    x_bound: Option<i64>,
     /// Started by the snapshot variable (written when its `TestGame` is dropped).
     from_env: bool,
 }
@@ -238,6 +241,14 @@ pub(crate) fn keyword_reduction(name: &str, n: u32) {
     push_change(Ok(
         json!({"kind": "reduce_generic", "amount": n, "floor_one": false, "keyword": name}),
     ));
+}
+
+/// The greatest X the mana available allows (before targets and prohibitions narrow it).
+pub(crate) fn x_bound(max: i64) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| r.x_bound = Some(max));
 }
 
 /// The values of X the player was offered (CR 601.2b).
@@ -619,6 +630,7 @@ fn export_permanent(
     o: &GameObject,
     tags: &Tags,
     index: &mut BTreeMap<(ObjectId, u64), usize>,
+    omitted: &mut Vec<String>,
 ) -> Result<J, String> {
     let c = &o.chars;
     let mut abilities = Vec::new();
@@ -634,9 +646,15 @@ fn export_permanent(
         if !act.is_mana_ability {
             continue;
         }
-        if let Some(j) = mana_ability(g, o, a, act)? {
-            index.insert((o.id, a.uid), abilities.len());
-            abilities.push(j);
+        // A mana ability the reference can't model is left out: the reference then has
+        // fewer resources than the engine (what it can pay, the engine can).
+        match mana_ability(g, o, a, act) {
+            Ok(Some(j)) => {
+                index.insert((o.id, a.uid), abilities.len());
+                abilities.push(j);
+            }
+            Ok(None) => {}
+            Err(e) => omitted.push(e),
         }
     }
     let counters: Map<String, J> = o
@@ -667,7 +685,7 @@ fn export_permanent(
 
 fn pool_unit(g: &Game, m: &crate::mana::Mana) -> Result<J, String> {
     if m.restriction.is_some() || m.rider.is_some() {
-        return Err("mana with a spend restriction in the pool".into());
+        return Err("mana with a spend restriction or rider in the pool".into());
     }
     let source = m.source.map(|s| {
         let c = &g.obj(s).chars;
@@ -686,19 +704,20 @@ fn export_resources(
     p: PlayerId,
     tags: &Tags,
     index: &mut BTreeMap<(ObjectId, u64), usize>,
+    omitted: &mut Vec<String>,
 ) -> Result<(J, J), String> {
     let mut players = Vec::new();
     for pl in &g.players {
         let mine = pl.id == p;
-        let pool: Vec<J> = if mine {
-            pl.mana_pool
-                .mana
-                .iter()
-                .map(|m| pool_unit(g, m))
-                .collect::<Result<_, _>>()?
-        } else {
-            vec![]
-        };
+        let mut pool: Vec<J> = Vec::new();
+        if mine {
+            for m in &pl.mana_pool.mana {
+                match pool_unit(g, m) {
+                    Ok(j) => pool.push(j),
+                    Err(e) => omitted.push(e),
+                }
+            }
+        }
         players.push(json!({
             "id": pid(pl.id),
             "life": pl.life,
@@ -711,13 +730,20 @@ fn export_resources(
     let mut perms = Vec::new();
     for o in g.permanents() {
         if o.controller == p {
-            perms.push(export_permanent(g, p, o, tags, index)?);
+            perms.push(export_permanent(g, p, o, tags, index, omitted)?);
         } else {
-            // Another player's mana abilities the payer could activate aren't modeled.
+            // Another player's mana abilities the payer could activate aren't modeled, nor
+            // triggered mana abilities (CR 605.4a, "Whenever a player taps a land for
+            // mana, that player adds ...").
             for a in &o.chars.abilities {
+                if let AbilityKind::Triggered(t) = &a.kind {
+                    if t.is_mana_ability {
+                        return Err("triggered mana ability".into());
+                    }
+                }
                 if let AbilityKind::Activated(act) = &a.kind {
                     if act.is_mana_ability && (act.any_player || act.activator.is_some()) {
-                        return Err("another player's mana ability the payer may activate".into());
+                        omitted.push("another player's mana ability the payer may activate".into());
                     }
                 }
             }
@@ -733,6 +759,14 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     }
     if !crate::payment_rules::life_for_mana(g, p).is_empty() {
         return Err("life may pay mana symbols (K'rrik)".into());
+    }
+    // Triggered mana abilities of resolved spells ("Until end of turn, whenever a player
+    // taps an Island for mana, that player adds an additional {U}", CR 605.4a).
+    if g.delayed_triggers
+        .iter()
+        .any(|d| matches!(d.trigger, TriggerCond::TappedForMana { .. }))
+    {
+        return Err("triggered mana ability".into());
     }
     Ok(())
 }
@@ -811,12 +845,17 @@ fn begin_pending(g: &Game, p: PlayerId, rec: J, index: BTreeMap<(ObjectId, u64),
 }
 
 /// Takes what was captured for the total cost just determined.
-fn take_captured() -> (Vec<J>, Option<String>, Option<(i64, i64)>, Vec<Cost>) {
+fn take_captured() -> (
+    Vec<J>,
+    Option<String>,
+    Option<(i64, i64, Option<i64>)>,
+    Vec<Cost>,
+) {
     with_rec(|r| {
         (
             std::mem::take(&mut r.changes),
             r.change_skip.take(),
-            r.x_offered.take(),
+            r.x_offered.take().map(|(a, b)| (a, b, r.x_bound.take())),
             std::mem::take(&mut r.own),
         )
     })
@@ -896,6 +935,15 @@ pub(crate) fn cast_determined(
                 "reduction of an alternative cost or a cast during resolution".into(),
             ));
         }
+        if opt
+            .alt_cost
+            .as_ref()
+            .is_some_and(|c| c.parts.iter().any(crate::x_cost_filters::part_has_x_filter))
+        {
+            note(Err(
+                "an alternative cost naming an object with X (Blazing Shoal)".into(),
+            ));
+        }
         if matches!(opt.method, CastMethod::FaceDown(_)) {
             note(Err("face-down spell".into()));
         }
@@ -967,7 +1015,8 @@ pub(crate) fn cast_determined(
             announced.add(m);
         }
         let phyrexian = phyrexian_ways(g, id, &announced);
-        let (players, perms) = match export_resources(g, p, &tags, &mut index) {
+        let mut omitted = Vec::new();
+        let (players, perms) = match export_resources(g, p, &tags, &mut index, &mut omitted) {
             Ok(v) => v,
             Err(e) => {
                 note(Err(e));
@@ -1010,6 +1059,7 @@ pub(crate) fn cast_determined(
             "main_phase": g.turn.step.is_main(),
             "players": players,
             "permanents": perms,
+            "omitted": omitted,
             "spell": spell,
             "method": format!("{:?}", opt.method),
             "alt": alt,
@@ -1023,7 +1073,7 @@ pub(crate) fn cast_determined(
             "engine": {
                 "total": engine_total,
                 "mana_value": g.mana_value_of(id),
-                "x_offered": x_offered.map(|(a, b)| json!([a, b])),
+                "x_offered": x_offered.map(|(a, b, c)| json!([a, b, c])),
                 "can_pay": can_pay,
             },
         });
@@ -1110,7 +1160,8 @@ pub(crate) fn ability_determined(
         let total_spec = note(cost_spec(g, p, total, &ctx, &mut tags));
         let announced = act.cost.mana.clone().unwrap_or_default();
         let phyrexian = phyrexian_ways(g, stack_obj, &announced);
-        let (players, perms) = match export_resources(g, p, &tags, &mut index) {
+        let mut omitted = Vec::new();
+        let (players, perms) = match export_resources(g, p, &tags, &mut index, &mut omitted) {
             Ok(v) => v,
             Err(e) => {
                 note(Err(e));
@@ -1124,6 +1175,7 @@ pub(crate) fn ability_determined(
             "main_phase": g.turn.step.is_main(),
             "players": players,
             "permanents": perms,
+            "omitted": omitted,
             "source": oid(src),
             "source_name": g.obj(src).chars.name.as_str(),
             "base": base,
@@ -1135,7 +1187,7 @@ pub(crate) fn ability_determined(
             "total_spec": total_spec,
             "engine": {
                 "total": engine_total,
-                "x_offered": x_offered.map(|(a, b)| json!([a, b])),
+                "x_offered": x_offered.map(|(a, b, c)| json!([a, b, c])),
                 "can_pay": g.can_pay_cost(p, total, Some(src), &ctx),
             },
         });
