@@ -676,7 +676,7 @@ on:
   workflow_dispatch:
     inputs:
       replace_games:
-        description: Random-deck and corpus-deck games of scripts/replace_compare.sh (each)
+        description: Random-deck, corpus-biased random-deck and corpus-deck games of scripts/replace_compare.sh (each)
         type: number
         default: 300
 
