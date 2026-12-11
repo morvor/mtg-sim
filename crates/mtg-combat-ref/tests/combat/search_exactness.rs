@@ -214,7 +214,7 @@ fn brute_max(all: &[Seen], paid: &BTreeSet<(ObjectId, CostPart)>) -> u32 {
 
 #[test]
 fn attack_requirement_search_is_exact() {
-    cr!("508.1c", "508.1d", "701.15b", "802.3a");
+    cr!("508.1c", "508.1d");
     let mut rng = Rng(0x5EED_0001);
     let mut with_requirements = 0;
     for round in 0..120 {
@@ -392,7 +392,7 @@ fn random_block_state(rng: &mut Rng) -> State {
 
 #[test]
 fn block_requirement_search_is_exact() {
-    cr!("509.1b", "509.1c", "509.1d");
+    cr!("509.1b", "509.1c");
     let mut rng = Rng(0x5EED_0002);
     let mut with_requirements = 0;
     for round in 0..120 {
