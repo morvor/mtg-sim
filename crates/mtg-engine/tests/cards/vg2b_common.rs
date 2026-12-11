@@ -10,7 +10,7 @@
 
 #![allow(dead_code)]
 
-pub use super::structure_activated_2::shuffled;
+pub use super::structure_activated_2::{shuffled, untapped, with_p1p1};
 pub use super::vg1b_common::{last_offered, last_options};
 pub use super::vg2a_common::*;
 use mtg_engine::decision::Decision;
