@@ -261,7 +261,12 @@ pub fn doubling_season(
             id,
             controller,
             Pattern::PutCounters {
-                on: RecipientFilter::object(ObjFilter::any().controlled_by(PlayerRel::You)),
+                // "on a permanent you control": an entering permanent is one as it would
+                // exist on the battlefield (CR 614.12).
+                on: RecipientFilter::object(ObjFilter {
+                    zone: Some(Zone::Battlefield),
+                    ..ObjFilter::any().controlled_by(PlayerRel::You)
+                }),
                 counter: None,
                 effect_only: true,
             },

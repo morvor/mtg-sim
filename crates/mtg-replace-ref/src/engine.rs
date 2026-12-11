@@ -312,7 +312,9 @@ impl<'a> Engine<'a> {
                 controller: self.would_be_controller(z),
                 owner: o.owner,
                 token: o.token,
-                zone: z.from,
+                // As it would exist on the battlefield (CR 614.12): "a permanent you
+                // control" includes it. Where it comes from is the event's `from`.
+                zone: Zone::Battlefield,
                 cast: z.enter.cast,
                 tapped: z.enter.tapped,
                 counters: &z.enter.counters,
