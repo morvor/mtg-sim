@@ -266,6 +266,11 @@ impl Tx<'_> {
             // The deploy ability every creature has (CR 804.2): not modelled.
             return Err("deploy creatures option".into());
         }
+        if crate::multiplayer::range::option_used(g) {
+            // Spells and abilities affect only what is within their controller's range of
+            // influence and see only what is within it (CR 801.10, 801.11): not modelled.
+            return Err("limited range of influence".into());
+        }
         if !g.stickers.is_empty() {
             return Err("stickers".into());
         }
@@ -556,7 +561,8 @@ impl Tx<'_> {
         let sup: Vec<String> = c.supertypes.iter().map(supertype_name).collect();
         m.insert("supertypes".into(), json!(sup));
         let mut abilities = Vec::new();
-        for a in &c.abilities {
+        let derived = derived_ability_uids(c);
+        for a in c.abilities.iter().filter(|a| !derived.contains(&a.uid)) {
             abilities.push(self.ability(a, of, false)?);
         }
         m.insert("abilities".into(), J::Array(abilities));
@@ -1688,14 +1694,20 @@ pub fn observe(g: &Game, ids: &BTreeSet<ObjectId>) -> J {
     J::Object(out)
 }
 
-fn chars_observed(c: &Characteristics) -> Map<String, J> {
-    // Abilities the reference doesn't model: those keywords stand for, and a Siege's
-    // intrinsic ability (CR 310.12b).
-    let derived: BTreeSet<u64> = crate::keyword_impls::derived_by_keyword(c)
+/// The abilities of `c` the reference doesn't model as abilities of their own: those
+/// keywords stand for (exported with their keyword, [`Tx::ability`]), and a Siege's intrinsic
+/// ability (CR 310.12b). Characteristics computed by the engine have them alongside the
+/// keyword; values built from such characteristics (a token made with them) too.
+fn derived_ability_uids(c: &Characteristics) -> BTreeSet<u64> {
+    crate::keyword_impls::derived_by_keyword(c)
         .into_iter()
         .map(|(_, a)| a.uid)
         .chain(crate::battle::intrinsic_abilities(c).iter().map(|a| a.uid))
-        .collect();
+        .collect()
+}
+
+fn chars_observed(c: &Characteristics) -> Map<String, J> {
+    let derived = derived_ability_uids(c);
     let mut abilities: Vec<String> = c
         .abilities
         .iter()
