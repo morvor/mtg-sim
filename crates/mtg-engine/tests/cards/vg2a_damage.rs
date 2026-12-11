@@ -84,7 +84,10 @@ fn vg2a_damage_by_power() {
             let s = t.battlefield(P0, "Airdrop Condor");
             pay(&mut t, P0, "1R");
             t.battlefield(P0, "Hill Giant");
-            assert!(refused(&mut t, P0, s, "damage", &[Entity::Player(P1)]), "no Goblin");
+            assert!(
+                refused(&mut t, P0, s, "damage", &[Entity::Player(P1)]),
+                "no Goblin"
+            );
             let g = t.battlefield(P0, "Goblin Cavaliers");
             hit(&mut t, s, "damage", Entity::Player(P1), &[]);
             assert!(!t.on_battlefield(g));
@@ -96,15 +99,24 @@ fn vg2a_damage_by_power() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Freyalise Supplicant");
             t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Hill Giant");
             assert!(
                 refused(&mut t, P0, s, "damage", &[Entity::Player(P1)]),
-                "a green creature won't do"
+                "a green creature won't do, nor the opponent's red one"
             );
-            let r = t.battlefield(P0, "Onakke Ogre");
+            let r = t.battlefield(P0, "Hill Giant");
             t.answer_choose(P0, &[o(r)]);
             hit(&mut t, s, "damage", Entity::Player(P1), &[]);
             assert!(!t.on_battlefield(r));
-            assert_eq!(t.life(P1), 18, "half of 4, rounded down");
+            assert_eq!(t.life(P1), 19, "half of 3, rounded down");
+            // A white creature will do too.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Freyalise Supplicant");
+            let w = t.battlefield(P0, "Dromoka Warrior");
+            t.answer_choose(P0, &[o(w)]);
+            hit(&mut t, s, "damage", Entity::Player(P1), &[]);
+            assert!(!t.on_battlefield(w));
+            assert_eq!(t.life(P1), 19, "half of the white 3/1's 3");
         }),
         ("Jagged-Scar Archers", || {
             // "~'s power and toughness are each equal to the number of Elves you control.
@@ -124,7 +136,13 @@ fn vg2a_damage_by_power() {
             let s = t.battlefield(P0, "Sif's Spearmaster");
             add_counters(&mut t, s, "+1/+1", 2);
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "opponent", Entity::Player(P1), &[Entity::Player(P0), o(w)]);
+            hit(
+                &mut t,
+                s,
+                "opponent",
+                Entity::Player(P1),
+                &[Entity::Player(P0), o(w)],
+            );
             assert_eq!(t.life(P1), 17);
         }),
         ("Kiku, Night's Flower", || {
@@ -159,7 +177,7 @@ fn vg2a_damage_by_power() {
         ("Rust Harvester", || {
             // "{2}, {T}, Exile an artifact card from your graveyard: Put a +1/+1 counter on
             // this creature, then it deals damage equal to its power to any target." "It"
-            // is the Harvester, not the exiled card (regression: it used to be the card).
+            // is the Harvester, not the exiled card.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Rust Harvester");
             pay(&mut t, P0, "2");
@@ -167,7 +185,11 @@ fn vg2a_damage_by_power() {
             hit(&mut t, s, "damage", Entity::Player(P1), &[]);
             assert!(t.in_exile("Darksteel Colossus"));
             assert_eq!(t.pt(s), (2, 2));
-            assert_eq!(t.life(P1), 18, "the Harvester's power, 2 (not the Colossus's 11)");
+            assert_eq!(
+                t.life(P1),
+                18,
+                "the Harvester's power, 2 (not the Colossus's 11)"
+            );
         }),
     ];
     run_rows(rows);
@@ -197,7 +219,13 @@ fn vg2a_damage_fixed_and_counted() {
             pay(&mut t, P0, "1");
             let pw = t.battlefield(P1, "Garruk, Unleashed");
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "planeswalker", o(pw), &[o(w), Entity::Player(P1)]);
+            hit(
+                &mut t,
+                s,
+                "planeswalker",
+                o(pw),
+                &[o(w), Entity::Player(P1)],
+            );
             assert_eq!(t.counters(pw, "loyalty"), 3);
         }),
         ("Burning Palm Efreet", || {
@@ -224,7 +252,13 @@ fn vg2a_damage_fixed_and_counted() {
             t.battlefield(P1, "Walking Wall");
             t.battlefield(P0, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
-            hit(&mut t, s, "player or planeswalker", Entity::Player(P1), &[o(w)]);
+            hit(
+                &mut t,
+                s,
+                "player or planeswalker",
+                Entity::Player(P1),
+                &[o(w)],
+            );
             assert_eq!(t.life(P1), 18, "two creatures of yours with defender");
         }),
         ("Heartless Hidetsugu", || {
@@ -285,8 +319,14 @@ fn vg2a_damage_fixed_and_counted() {
             assert_eq!(t.named_on_battlefield("Mind Stone").len(), 1);
             assert_eq!(t.life(P0), 17, "three cards revealed");
             let lib = &t.g.player(P0).library;
-            let bottom: Vec<_> = lib[..2].iter().map(|id| t.g.obj(*id).chars.name.to_string()).collect();
-            assert!(bottom.contains(&"Forest".to_string()) && bottom.contains(&"Grizzly Bears".to_string()));
+            let bottom: Vec<_> = lib[..2]
+                .iter()
+                .map(|id| t.g.obj(*id).chars.name.to_string())
+                .collect();
+            assert!(
+                bottom.contains(&"Forest".to_string())
+                    && bottom.contains(&"Grizzly Bears".to_string())
+            );
         }),
         ("Doom Cannon", || {
             // "As ~ enters, choose a creature type. / {3}, {T}, Sacrifice a creature of the
@@ -299,7 +339,10 @@ fn vg2a_damage_fixed_and_counted() {
             t.resolve_all();
             pay(&mut t, P0, "3");
             t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "damage", &[Entity::Player(P1)]), "not a Goblin");
+            assert!(
+                refused(&mut t, P0, s, "damage", &[Entity::Player(P1)]),
+                "not a Goblin"
+            );
             let g = t.battlefield(P0, "Goblin Hero");
             hit(&mut t, s, "damage", Entity::Player(P1), &[]);
             assert!(!t.on_battlefield(g));
@@ -312,7 +355,10 @@ fn vg2a_damage_fixed_and_counted() {
             let s = t.battlefield(P0, "Hagi Mob");
             pay(&mut t, P0, "1R1R");
             let w = t.battlefield(P1, "Craw Wurm");
-            assert!(refused(&mut t, P0, s, "damage", &[o(w)]), "it hasn't attacked");
+            assert!(
+                refused(&mut t, P0, s, "damage", &[o(w)]),
+                "it hasn't attacked"
+            );
             attacking(&mut t, &[s]);
             hit(&mut t, s, "damage", o(w), &[]);
             assert_eq!(marked(&t, w), 1);

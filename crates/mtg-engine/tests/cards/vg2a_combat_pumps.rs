@@ -82,13 +82,21 @@ fn vg2a_attacking_and_blocking_targets() {
             // "Sacrifice a Forest: Target attacking creature gets -3/-0 until end of turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Elven Palisade");
-            let f = t.battlefield(P0, "Forest");
             let m = t.battlefield(P0, "Mountain");
+            t.battlefield(P1, "Forest");
             let g = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P1, "Craw Wurm");
             p0_blocks(&mut t, &[g], &[]);
+            assert!(
+                refused(&mut t, P0, s, "-3/-0", &[Entity::Object(g)]),
+                "no Forest of yours"
+            );
+            let f = t.battlefield(P0, "Forest");
             pump_target(&mut t, P0, s, "-3/-0", g, &[idle], (-3, 0), &[]);
-            assert!(!t.on_battlefield(f) && t.on_battlefield(m), "sacrificed the Forest");
+            assert!(
+                !t.on_battlefield(f) && t.on_battlefield(m),
+                "sacrificed the Forest"
+            );
             assert_eq!(t.life(P0), 20, "a 0/3 deals no damage");
         }),
         ("Elven Fortress", || {
@@ -179,7 +187,16 @@ fn vg2a_attacking_and_blocking_targets() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let idle = t.battlefield(P0, "Gutter Skulk");
             attacking(&mut t, &[r, b]);
-            pump_target(&mut t, P0, s, "deathtouch", r, &[b, idle], (0, 0), &[K::Deathtouch]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "deathtouch",
+                r,
+                &[b, idle],
+                (0, 0),
+                &[K::Deathtouch],
+            );
         }),
         ("Ulrich's Kindred", || {
             // "{3}{G}: Target attacking Wolf or Werewolf gains indestructible until end of
@@ -207,7 +224,7 @@ fn vg2a_attacking_and_blocking_targets() {
 
 #[test]
 fn vg2a_combat_only_activations() {
-    cr!("602.2", "602.5", "115.1", "506.2", "611.2a", "603.7c");
+    cr!("602.2", "602.5", "115.1", "506.2", "611.2a", "603.7a");
     let rows: &[Row] = &[
         ("Heart Wolf", || {
             // "{T}: Target Dwarf creature gets +2/+0 and gains first strike until end of
@@ -217,7 +234,10 @@ fn vg2a_combat_only_activations() {
             let s = t.battlefield(P0, "Heart Wolf");
             let d = t.battlefield(P0, "Dwarven Trader");
             let b = t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "dwarf", &[Entity::Object(d)]), "main phase");
+            assert!(
+                refused(&mut t, P0, s, "dwarf", &[Entity::Object(d)]),
+                "main phase"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             act(&mut t, P0, s, "dwarf", &[Entity::Object(d)]).unwrap();
             offers(&t, P0, &[d], &[b]);
@@ -226,7 +246,10 @@ fn vg2a_combat_only_activations() {
             assert!(t.obj_now(d).has_keyword(K::FirstStrike));
             t.g.destroy(d, None);
             t.resolve_all();
-            assert!(t.in_graveyard(P0, "Heart Wolf"), "sacrificed when the Dwarf left");
+            assert!(
+                t.in_graveyard(P0, "Heart Wolf"),
+                "sacrificed when the Dwarf left"
+            );
         }),
         ("Kjeldoran Guard", || {
             // "{T}: Target creature gets +1/+1 until end of turn. When that creature leaves
@@ -237,7 +260,10 @@ fn vg2a_combat_only_activations() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let snow = t.battlefield(P1, "Snow-Covered Forest");
             t.battlefield(P0, "Snow-Covered Island");
-            assert!(refused(&mut t, P0, s, "+1/+1", &[Entity::Object(b)]), "main phase");
+            assert!(
+                refused(&mut t, P0, s, "+1/+1", &[Entity::Object(b)]),
+                "main phase"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             assert!(
                 refused(&mut t, P0, s, "+1/+1", &[Entity::Object(b)]),
@@ -268,7 +294,10 @@ fn vg2a_combat_only_activations() {
             );
             t.battlefield(P1, "Snow-Covered Forest");
             t.set_step(P0, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "vigilance", &[Entity::Object(b)]), "main phase");
+            assert!(
+                refused(&mut t, P0, s, "vigilance", &[Entity::Object(b)]),
+                "main phase"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             pump_target(&mut t, P0, s, "vigilance", b, &[], (0, 0), &[K::Vigilance]);
         }),
@@ -375,11 +404,17 @@ fn vg2a_grants_with_riders() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Vitaspore Thallid");
             let g = t.battlefield_sick(P0, "Hill Giant");
-            assert!(refused(&mut t, P0, s, "haste", &[Entity::Object(g)]), "no Saproling");
+            assert!(
+                refused(&mut t, P0, s, "haste", &[Entity::Object(g)]),
+                "no Saproling"
+            );
             let sap = t.battlefield(P0, "Shroofus Sproutsire");
             let b = t.battlefield(P0, "Grizzly Bears");
             pump_target(&mut t, P0, s, "haste", g, &[], (0, 0), &[K::Haste]);
-            assert!(!t.on_battlefield(sap) && t.on_battlefield(b), "sacrificed the Saproling");
+            assert!(
+                !t.on_battlefield(sap) && t.on_battlefield(b),
+                "sacrificed the Saproling"
+            );
         }),
     ];
     run_rows(rows);

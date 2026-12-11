@@ -81,7 +81,10 @@ fn vg2a_tap_target() {
             pay(&mut t, P0, "1W1W");
             let w = t.battlefield(P1, "Craw Wurm");
             let w2 = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]), "not attacked");
+            assert!(
+                refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]),
+                "not attacked"
+            );
             attacking(&mut t, &[s]);
             taps(&mut t, s, "tap target", w, &[]);
             assert!(
@@ -141,7 +144,10 @@ fn vg2a_tap_target() {
             let w = t.battlefield(P1, "Craw Wurm");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Expedition Envoy");
-            assert!(refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]), "no Ally");
+            assert!(
+                refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]),
+                "no Ally"
+            );
             let a = t.battlefield(P0, "Expedition Envoy");
             taps(&mut t, s, "tap target", w, &[]);
             assert!(tapped(&t, a) && tapped(&t, s));
@@ -153,7 +159,10 @@ fn vg2a_tap_target() {
             let s = t.battlefield(P0, "Shacklegeist");
             let w = t.battlefield(P1, "Craw Wurm");
             let mine = t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]), "one Spirit");
+            assert!(
+                refused(&mut t, P0, s, "tap target", &[Entity::Object(w)]),
+                "one Spirit"
+            );
             let sp = t.battlefield(P0, "River Kaijin");
             taps(&mut t, s, "tap target", w, &[mine, s, sp]);
             assert!(tapped(&t, s) && tapped(&t, sp) && !tapped(&t, mine));
@@ -180,7 +189,10 @@ fn vg2a_tap_target() {
             t.lands(P0, "Island", 7);
             t.lands(P1, "Island", 1);
             let a = t.battlefield(P1, "Mind Stone");
-            assert!(refused(&mut t, P0, s, "eight", &[Entity::Object(a)]), "seven lands");
+            assert!(
+                refused(&mut t, P0, s, "eight", &[Entity::Object(a)]),
+                "seven lands"
+            );
             t.lands(P0, "Island", 1);
             taps(&mut t, s, "eight", a, &[]);
         }),
@@ -193,12 +205,14 @@ fn vg2a_tap_target() {
             let w = t.battlefield(P1, "Craw Wurm");
             let g = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P1, "Grizzly Bears");
+            let a = t.battlefield(P1, "Mind Stone");
             fill_yard(&mut t, P0, 6);
             fill_yard(&mut t, P1, 3);
             assert!(refused(&mut t, P0, s, "two target", &[]), "six cards");
             t.graveyard(P0, "Forest");
             t.answer_targets(P0, &[Entity::Object(w), Entity::Object(g)]);
             act(&mut t, P0, s, "two target", &[]).unwrap();
+            offers(&t, P0, &[w, g, idle], &[a]);
             t.resolve_all();
             assert!(tapped(&t, w) && tapped(&t, g) && !tapped(&t, idle));
         }),
@@ -227,7 +241,10 @@ fn vg2a_tap_target() {
             let c = t.battlefield(P1, "Grizzly Bears");
             let d = t.battlefield(P1, "Wind Drake");
             let e = t.battlefield(P1, "Savannah Lions");
-            t.answer_targets(P0, &[Entity::Object(a), Entity::Object(b), Entity::Object(c)]);
+            t.answer_targets(
+                P0,
+                &[Entity::Object(a), Entity::Object(b), Entity::Object(c)],
+            );
             act(&mut t, P0, s, "tap up to", &[]).unwrap();
             offers(&t, P0, &[a, b, c, e], &[d]);
             t.resolve_all();
@@ -242,11 +259,17 @@ fn vg2a_tap_target() {
             pay(&mut t, P0, "WUWU");
             let w = t.battlefield(P1, "Craw Wurm");
             let g = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, s, "forecast", &[Entity::Object(w)]), "main phase");
+            assert!(
+                refused(&mut t, P0, s, "forecast", &[Entity::Object(w)]),
+                "main phase"
+            );
             t.set_step(P0, Step::Upkeep);
             taps(&mut t, s, "forecast", w, &[]);
             assert!(t.in_hand(P0, "Plumes of Peace"), "revealed, kept");
-            assert!(refused(&mut t, P0, s, "forecast", &[Entity::Object(g)]), "once each turn");
+            assert!(
+                refused(&mut t, P0, s, "forecast", &[Entity::Object(g)]),
+                "once each turn"
+            );
         }),
         ("Piercing Rays", || {
             // "Forecast — {2}{W}, Reveal this card from your hand: Tap target untapped
@@ -300,7 +323,9 @@ fn vg2a_untap_target() {
             let s = t.battlefield(P0, "Deserted Temple");
             pay(&mut t, P0, "1");
             let l = t.battlefield(P1, "Forest");
-            untaps(&mut t, s, "untap target land", l, &[]);
+            let c = t.battlefield(P1, "Grizzly Bears");
+            t.g.tap(c);
+            untaps(&mut t, s, "untap target land", l, &[c]);
         }),
         ("Minamo, School at Water's Edge", || {
             // "{U}, {T}: Untap target legendary permanent."
@@ -375,7 +400,10 @@ fn vg2a_untap_target() {
             let c = t.battlefield(P0, "Grizzly Bears");
             t.g.tap(c);
             t.battlefield(P1, "Gideon, Martial Paragon");
-            assert!(refused(&mut t, P0, s, "gideon", &[Entity::Object(c)]), "theirs");
+            assert!(
+                refused(&mut t, P0, s, "gideon", &[Entity::Object(c)]),
+                "theirs"
+            );
             t.battlefield(P0, "Gideon, Martial Paragon");
             untaps(&mut t, s, "gideon", c, &[]);
         }),
@@ -389,7 +417,10 @@ fn vg2a_untap_target() {
             t.g.tap(other);
             t.g.tap(l);
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "untap target", &[Entity::Object(l)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "untap target", &[Entity::Object(l)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             untaps(&mut t, s, "untap target", l, &[other, s]);
         }),
@@ -397,16 +428,22 @@ fn vg2a_untap_target() {
             // "Tap two untapped artifacts you control: Untap target artifact."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Clock of Omens");
-            let a = t.battlefield(P0, "Ornithopter");
             let target = t.battlefield(P1, "Mind Stone");
             let c = t.battlefield(P1, "Grizzly Bears");
             t.g.tap(c);
             let theirs = t.battlefield(P1, "Sol Ring");
+            let mine = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                refused(&mut t, P0, s, "untap target", &[Entity::Object(target)]),
+                "one artifact of yours (the Clock itself)"
+            );
+            let a = t.battlefield(P0, "Ornithopter");
             let b = t.battlefield(P0, "Memnite");
             t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b)]);
             untaps(&mut t, s, "untap target", target, &[c]);
+            chose_among(&t, a, &[b, s], &[mine, theirs]);
             assert!(tapped(&t, a) && tapped(&t, b) && !tapped(&t, s));
-            assert!(!tapped(&t, theirs));
+            assert!(!tapped(&t, theirs) && !tapped(&t, mine));
         }),
         ("Tyvar, Jubilant Brawler", || {
             // "+1: Untap up to one target creature."
@@ -463,8 +500,18 @@ fn vg2a_untap_target() {
             fill_yard(&mut t, P0, 6);
             assert!(refused(&mut t, P0, s, "up to three", &[]), "six cards");
             t.graveyard(P0, "Forest");
-            t.answer_targets(P0, &[Entity::Object(l[0]), Entity::Object(l[1]), Entity::Object(l[2])]);
+            let c = t.battlefield(P0, "Grizzly Bears");
+            t.g.tap(c);
+            t.answer_targets(
+                P0,
+                &[
+                    Entity::Object(l[0]),
+                    Entity::Object(l[1]),
+                    Entity::Object(l[2]),
+                ],
+            );
             act(&mut t, P0, s, "up to three", &[]).unwrap();
+            offers(&t, P0, &l, &[c]);
             t.resolve_all();
             assert!(!tapped(&t, l[0]) && !tapped(&t, l[1]) && !tapped(&t, l[2]));
             assert!(tapped(&t, l[3]));
@@ -481,7 +528,13 @@ fn vg2a_untap_target() {
                 t.battlefield(P0, "Swamp"),
             ];
             tap_all(&mut t, &p);
-            t.answer_targets(P0, &p[..4].iter().map(|x| Entity::Object(*x)).collect::<Vec<_>>());
+            t.answer_targets(
+                P0,
+                &p[..4]
+                    .iter()
+                    .map(|x| Entity::Object(*x))
+                    .collect::<Vec<_>>(),
+            );
             act(&mut t, P0, s, "untap up to four", &[]).unwrap();
             t.resolve_all();
             assert!(p[..4].iter().all(|x| !tapped(&t, *x)));
@@ -496,7 +549,10 @@ fn vg2a_untap_target() {
             let i = t.battlefield(P0, "Island");
             tap_all(&mut t, &f);
             t.g.tap(i);
-            t.answer_targets(P0, &f.iter().map(|x| Entity::Object(*x)).collect::<Vec<_>>());
+            t.answer_targets(
+                P0,
+                &f.iter().map(|x| Entity::Object(*x)).collect::<Vec<_>>(),
+            );
             act(&mut t, P0, s, "untap up to four", &[]).unwrap();
             offers(&t, P0, &f, &[i]);
             t.resolve_all();
@@ -517,6 +573,10 @@ fn vg2a_untap_target() {
             let l = p[0];
             assert!(!tapped(&t, l));
             assert!(t.obj_now(l).is_creature() && t.obj_now(l).chars.has_subtype("Elemental"));
+            assert!(
+                t.obj_now(l).is(mtg_engine::types::CardType::Land),
+                "still a land"
+            );
             assert_eq!(t.pt(l), (8, 8));
             assert!(has_all(&t, l, &[K::Trample, K::Haste]));
             next_turn(&mut t);
@@ -528,7 +588,7 @@ fn vg2a_untap_target() {
 
 #[test]
 fn vg2a_tap_or_untap_and_groups() {
-    cr!("602.2", "115.1", "701.26a", "701.26b", "611.2c", "205.3m");
+    cr!("602.2", "115.1", "701.26a", "701.26b", "205.3m");
     let rows: &[Row] = &[
         ("Thassa's Ire", || {
             // "{3}{U}: You may tap or untap target creature."
@@ -551,7 +611,10 @@ fn vg2a_tap_or_untap_and_groups() {
             let a = t.battlefield(P1, "Mind Stone");
             let l = t.battlefield(P1, "Forest");
             set_energy(&mut t, P0, 1);
-            assert!(refused(&mut t, P0, s, "tap or untap", &[Entity::Object(a)]), "one energy");
+            assert!(
+                refused(&mut t, P0, s, "tap or untap", &[Entity::Object(a)]),
+                "one energy"
+            );
             set_energy(&mut t, P0, 2);
             option(&mut t, P0, 0);
             taps(&mut t, s, "tap or untap", a, &[l]);
@@ -576,7 +639,10 @@ fn vg2a_tap_or_untap_and_groups() {
             }
             t.battlefield(P1, "Snow-Covered Island");
             let w = t.battlefield(P1, "Craw Wurm");
-            assert!(refused(&mut t, P0, s, "tap or untap", &[Entity::Object(w)]), "three of yours");
+            assert!(
+                refused(&mut t, P0, s, "tap or untap", &[Entity::Object(w)]),
+                "three of yours"
+            );
             t.battlefield(P0, "Snow-Covered Forest");
             option(&mut t, P0, 0);
             taps(&mut t, s, "tap or untap", w, &[]);
@@ -631,13 +697,17 @@ fn vg2a_tap_or_untap_and_groups() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Kalonian Tusker");
             let g = t.battlefield(P0, "Hill Giant");
-            tap_all(&mut t, &[b, theirs, g]);
+            let their_bear = t.battlefield(P1, "Grizzly Bears");
+            tap_all(&mut t, &[b, theirs, g, their_bear]);
             let types = &mtg_engine::types::subtype_lists().creature;
             let bear = types.iter().position(|x| x == "Bear").unwrap();
             option(&mut t, P0, bear);
             act(&mut t, P0, s, "untap all", &[]).unwrap();
             t.resolve_all();
-            assert!(!tapped(&t, b), "a Bear");
+            assert!(
+                !tapped(&t, b) && !tapped(&t, their_bear),
+                "the Bears, anyone's"
+            );
             assert!(tapped(&t, theirs) && tapped(&t, g));
         }),
     ];
@@ -683,7 +753,10 @@ fn vg2a_untap_this_and_become_creature() {
             t.g.tap(s);
             assert!(refused(&mut t, P0, s, "untap", &[]), "main phase");
             t.set_step(P1, Step::Upkeep);
-            assert!(refused(&mut t, P0, s, "untap", &[]), "the opponent's upkeep");
+            assert!(
+                refused(&mut t, P0, s, "untap", &[]),
+                "the opponent's upkeep"
+            );
             t.set_step(P0, Step::Upkeep);
             act(&mut t, P0, s, "untap", &[]).unwrap();
             t.resolve_all();
@@ -770,7 +843,10 @@ fn vg2a_untap_this_and_become_creature() {
             let s = t.battlefield(P0, "Honeymoon Hearse");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "artifact creature", &[]), "one creature");
+            assert!(
+                refused(&mut t, P0, s, "artifact creature", &[]),
+                "one creature"
+            );
             let b2 = t.battlefield(P0, "Savannah Lions");
             assert!(!t.obj_now(s).is_creature());
             act(&mut t, P0, s, "artifact creature", &[]).unwrap();
@@ -792,7 +868,10 @@ fn vg2a_untap_this_and_become_creature() {
             let a = t.battlefield(P0, "Mind Stone");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Mind Stone");
-            assert!(refused(&mut t, P0, s, "two other", &[]), "one other artifact of yours");
+            assert!(
+                refused(&mut t, P0, s, "two other", &[]),
+                "one other artifact of yours"
+            );
             let a2 = t.battlefield(P0, "Sol Ring");
             act(&mut t, P0, s, "two other", &[]).unwrap();
             assert!(tapped(&t, a) && tapped(&t, a2) && !tapped(&t, s));
@@ -807,7 +886,10 @@ fn vg2a_untap_this_and_become_creature() {
             let s = t.graveyard(P0, "Purple Pentapus");
             pay(&mut t, P0, "2B");
             t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "return", &[]), "no creature of yours");
+            assert!(
+                refused(&mut t, P0, s, "return", &[]),
+                "no creature of yours"
+            );
             let b = t.battlefield(P0, "Grizzly Bears");
             act(&mut t, P0, s, "return", &[]).unwrap();
             assert!(tapped(&t, b));
@@ -821,10 +903,18 @@ fn vg2a_untap_this_and_become_creature() {
             // graveyard onto the battlefield under your control."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Gravespawn Sovereign");
-            let z: Vec<_> = (0..4).map(|_| t.battlefield(P0, "Walking Corpse")).collect();
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let mut z: Vec<_> = (0..3)
+                .map(|_| t.battlefield(P0, "Walking Corpse"))
+                .collect();
+            t.battlefield(P1, "Walking Corpse");
             let w = t.graveyard(P1, "Craw Wurm");
             let bolt = t.graveyard(P1, "Lightning Bolt");
-            let b = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                refused(&mut t, P0, s, "onto the battlefield", &[Entity::Object(w)]),
+                "four Zombies of yours (the Sovereign is one)"
+            );
+            z.push(t.battlefield(P0, "Walking Corpse"));
             act(&mut t, P0, s, "onto the battlefield", &[Entity::Object(w)]).unwrap();
             offers(&t, P0, &[w], &[bolt]);
             assert!(z.iter().all(|x| tapped(&t, *x)) && tapped(&t, s) && !tapped(&t, b));
@@ -843,9 +933,14 @@ fn vg2a_untap_this_and_become_creature() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Halo Fountain");
             pay(&mut t, P0, "WWWWW");
-            let c: Vec<_> = (0..15).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+            let c: Vec<_> = (0..15)
+                .map(|_| t.battlefield(P0, "Grizzly Bears"))
+                .collect();
             tap_all(&mut t, &c[..14]);
-            assert!(refused(&mut t, P0, s, "win", &[]), "fourteen tapped creatures");
+            assert!(
+                refused(&mut t, P0, s, "win", &[]),
+                "fourteen tapped creatures"
+            );
             t.g.tap(c[14]);
             act(&mut t, P0, s, "win", &[]).unwrap();
             assert!(c.iter().all(|x| !tapped(&t, *x)), "untapped as the cost");
@@ -922,7 +1017,10 @@ fn vg2a_tap_a_creature_to_venture() {
             pay(&mut t, P0, "4");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Jerrard of the Closed Fist");
-            assert!(refused(&mut t, P0, s, "venture", &[]), "no legendary creature of yours");
+            assert!(
+                refused(&mut t, P0, s, "venture", &[]),
+                "no legendary creature of yours"
+            );
             let j = t.battlefield(P0, "Jerrard of the Closed Fist");
             t.set_step(P0, Step::BeginningOfCombat);
             assert!(refused(&mut t, P0, s, "venture", &[]), "sorcery");
@@ -941,7 +1039,10 @@ fn vg2a_tap_a_creature_to_venture() {
             let s = t.battlefield(P0, "Ranger's Hawk");
             pay(&mut t, P0, "3");
             t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "venture", &[]), "no other creature of yours");
+            assert!(
+                refused(&mut t, P0, s, "venture", &[]),
+                "no other creature of yours"
+            );
             let b = t.battlefield(P0, "Grizzly Bears");
             option(&mut t, P0, 0);
             act(&mut t, P0, s, "venture", &[]).unwrap();

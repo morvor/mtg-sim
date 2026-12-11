@@ -11,7 +11,7 @@
 pub use super::structure_activated_2::{act, next_turn, target_choices};
 pub use super::structure_seed_common::{block, declare, go_to};
 pub use super::vg1a_common::*;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -25,6 +25,42 @@ pub fn offered(t: &TestGame, p: PlayerId) -> Vec<Entity> {
 /// The last target choice asked of `p` offered every one of `yes` and none of `no`.
 pub fn offers(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
     let c = offered(t, p);
+    for y in yes {
+        assert!(
+            c.contains(&Entity::Object(*y)),
+            "{} offered",
+            t.obj_now(*y).chars.name
+        );
+    }
+    for n in no {
+        assert!(
+            !c.contains(&Entity::Object(*n)),
+            "{} not offered",
+            t.obj_now(*n).chars.name
+        );
+    }
+}
+
+/// The candidates of the most recent choice among objects (a cost's sacrifice or tap
+/// choice, say) that offered `chosen`: what a scripted answer chose among.
+pub fn choice_offering(t: &TestGame, chosen: ObjectId) -> Vec<Entity> {
+    t.asked()
+        .into_iter()
+        .rev()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. }
+                if candidates.contains(&Entity::Object(chosen)) =>
+            {
+                Some(candidates)
+            }
+            _ => None,
+        })
+        .expect("a choice offering it")
+}
+
+/// The choice that offered `chosen` offered every one of `yes` and none of `no`.
+pub fn chose_among(t: &TestGame, chosen: ObjectId, yes: &[ObjectId], no: &[ObjectId]) {
+    let c = choice_offering(t, chosen);
     for y in yes {
         assert!(
             c.contains(&Entity::Object(*y)),

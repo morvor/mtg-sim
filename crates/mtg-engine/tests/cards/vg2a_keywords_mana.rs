@@ -54,6 +54,8 @@ fn vg2a_alternative_and_additional_cast_costs() {
             let h = t.graveyard(P0, "Lunar Hatchling");
             pay(&mut t, P0, "4GU");
             let extra = t.battlefield(P0, "Forest");
+            let art = t.battlefield(P0, "Mind Stone");
+            let theirs = t.battlefield(P1, "Forest");
             for _ in 0..4 {
                 t.graveyard(P0, "Doom Blade");
             }
@@ -66,8 +68,10 @@ fn vg2a_alternative_and_additional_cast_costs() {
             t.graveyard(P0, "Doom Blade");
             t.answer_choose(P0, &[Entity::Object(extra)]);
             t.cast(P0, h).method(kw(K::Escape)).go();
+            chose_among(&t, extra, &[], &[art, theirs]);
             assert_eq!(t.graveyard_size(P0), 0, "five exiled");
             assert!(!t.on_battlefield(extra), "a land exiled");
+            assert!(t.on_battlefield(art) && t.on_battlefield(theirs));
             assert_eq!(t.g.exile.len(), 6);
             assert_eq!(untapped_lands(&t, P0), 0);
             t.resolve_all();
@@ -89,7 +93,10 @@ fn vg2a_alternative_and_additional_cast_costs() {
             assert_eq!(untapped_lands(&t, P0), 0, "and {{2}}{{B}}");
             t.resolve_all();
             assert_eq!(t.named_on_battlefield("Shadowgrange Archfiend").len(), 1);
-            assert!(!t.on_battlefield(g) && t.on_battlefield(b), "the greatest power");
+            assert!(
+                !t.on_battlefield(g) && t.on_battlefield(b),
+                "the greatest power"
+            );
             assert_eq!(t.life(P0), 15, "gained 3");
         }),
         ("Sabin, Master Monk", || {
@@ -133,7 +140,11 @@ fn vg2a_alternative_and_additional_cast_costs() {
             assert!(t.in_graveyard(P0, "Grizzly Bears"), "discarded for squad");
             assert_eq!(untapped_lands(&t, P0), 0, "and paid {{1}}");
             t.resolve_all();
-            assert_eq!(t.named_on_battlefield("Thrill-Kill Disciple").len(), 2, "one copy");
+            assert_eq!(
+                t.named_on_battlefield("Thrill-Kill Disciple").len(),
+                2,
+                "one copy"
+            );
         }),
         ("Broodguard Elite", || {
             // "This creature enters with X +1/+1 counters on it. / When this creature leaves
@@ -152,7 +163,10 @@ fn vg2a_alternative_and_additional_cast_costs() {
             t.answer_targets(P0, &[Entity::Object(b)]);
             t.advance_to(P0, Step::End);
             t.resolve_all();
-            assert!(t.in_exile("Broodguard Elite"), "warp: exiled at the end step");
+            assert!(
+                t.in_exile("Broodguard Elite"),
+                "warp: exiled at the end step"
+            );
             assert_eq!(t.counters(b, "+1/+1"), 2, "its counters moved");
         }),
         ("Pinnacle Emissary", || {
@@ -176,7 +190,10 @@ fn vg2a_alternative_and_additional_cast_costs() {
             pay(&mut t, P0, "3W");
             let b = t.battlefield(P0, "Grizzly Bears");
             let f = t.hand(P0, "Foot Ninjas");
-            assert!(t.cast(P0, f).method(kw(K::Sneak)).try_go().is_err(), "main phase");
+            assert!(
+                t.cast(P0, f).method(kw(K::Sneak)).try_go().is_err(),
+                "main phase"
+            );
             t.clear_answers();
             blocked(&mut t, &[b], &[]);
             t.cast(P0, f).method(kw(K::Sneak)).go();
@@ -202,10 +219,14 @@ fn vg2a_alternative_and_additional_cast_costs() {
             t.cast(P0, might).target(b).target(b).go();
             assert!(t.obj_now(w).tapped, "tapped a white creature to splice");
             assert!(!t.obj_now(b).tapped);
+            chose_among(&t, w, &[], &[b]);
             t.resolve_all();
             assert_eq!(t.pt(b), (5, 4), "+2/+2 and +1/+0");
             assert!(t.obj_now(b).has_keyword(K::FirstStrike));
-            assert!(t.in_hand(P0, "Hundred-Talon Strike"), "the spliced card stays");
+            assert!(
+                t.in_hand(P0, "Hundred-Talon Strike"),
+                "the spliced card stays"
+            );
         }),
         ("Horobi's Whisper", || {
             // "If you control a Swamp, destroy target nonblack creature. / Splice onto
@@ -232,14 +253,15 @@ fn vg2a_alternative_and_additional_cast_costs() {
             // controller loses 3 life."
             let mut t = TestGame::new(2);
             pay(&mut t, P0, "2B");
+            let bears = t.battlefield(P0, "Grizzly Bears");
             let d = t.battlefield(P0, "Dalek Drone");
-            t.battlefield(P0, "Grizzly Bears");
             let a = t.battlefield(P1, "Hill Giant");
             let b = t.battlefield(P1, "Craw Wurm");
             let e = t.hand(P0, "Exterminate!");
             t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
             t.cast(P0, e).target(a).go();
             assert!(t.obj_now(d).tapped, "tapped the Dalek");
+            assert!(!t.obj_now(bears).tapped, "not a Dalek");
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[Entity::Object(b)]);
             t.resolve_all();
@@ -289,10 +311,14 @@ fn vg2a_upkeep_costs_and_entering() {
             t.answer_choose(P0, &[Entity::Object(l)]);
             t.resolve();
             assert!(t.on_battlefield(k) && !t.on_battlefield(l) && t.on_battlefield(l2));
+            chose_among(&t, l, &[l2], &[k]);
             next_upkeep(&mut t, P0);
             t.answer_yes(P0, true);
             t.resolve();
-            assert!(!t.on_battlefield(k), "two age counters, one land: sacrificed");
+            assert!(
+                !t.on_battlefield(k),
+                "two age counters, one land: sacrificed"
+            );
             assert!(t.on_battlefield(l2), "nothing paid partially");
         }),
         ("Skizzik Surger", || {
@@ -305,7 +331,12 @@ fn vg2a_upkeep_costs_and_entering() {
             t.answer_choose(P0, &[Entity::Object(l[0]), Entity::Object(l[1])]);
             t.resolve();
             assert!(t.on_battlefield(s));
-            assert_eq!(t.named_on_battlefield("Mountain").len(), 1, "sacrificed two");
+            chose_among(&t, l[0], &[l[1], l[2]], &[s]);
+            assert_eq!(
+                t.named_on_battlefield("Mountain").len(),
+                1,
+                "sacrificed two"
+            );
             // With one land, the echo cost can't be paid.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Skizzik Surger");
@@ -328,7 +359,10 @@ fn vg2a_upkeep_costs_and_entering() {
             t.answer_choose(P0, &[Entity::Object(l[0]), Entity::Object(l[1])]);
             t.resolve();
             let c = last_offered(&t);
-            assert!(!c.contains(&Entity::Object(b)), "devour land: not a creature");
+            assert!(
+                !c.contains(&Entity::Object(b)),
+                "devour land: not a creature"
+            );
             assert!(c.contains(&Entity::Object(l[2])));
             let id = t.named_on_battlefield("Famished Worldsire")[0];
             assert_eq!(t.counters(id, "+1/+1"), 6, "three for each of two lands");
@@ -349,7 +383,9 @@ fn vg2a_upkeep_costs_and_entering() {
             t.resolve_all();
             let offered = last_offered(&t);
             assert!(offered.contains(&Entity::Object(g)));
-            assert!(!offered.contains(&Entity::Object(b)) && !offered.contains(&Entity::Object(theirs)));
+            assert!(
+                !offered.contains(&Entity::Object(b)) && !offered.contains(&Entity::Object(theirs))
+            );
             assert!(!offered.contains(&Entity::Object(c)), "another");
             assert!(t.in_exile("Goblin Hero") && t.on_battlefield(c));
             t.g.destroy(c, None);
@@ -385,7 +421,11 @@ fn vg2a_upkeep_costs_and_entering() {
             t.cast(P0, beam).target(sc).go();
             offers(&t, P0, &[sc, c], &[a]);
             t.resolve_all();
-            assert_eq!(t.obj_now(sc).controller, P0, "a Spacecraft can be enchanted");
+            assert_eq!(
+                t.obj_now(sc).controller,
+                P0,
+                "a Spacecraft can be enchanted"
+            );
             assert!(t.obj_now(sc).tapped);
         }),
         ("Shredder's Armor", || {
@@ -406,7 +446,10 @@ fn vg2a_upkeep_costs_and_entering() {
             assert_eq!(t.pt(b), (4, 3));
             let g = t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Sol Ring");
-            assert!(refused(&mut t, P0, a, "equip", &[Entity::Object(g)]), "once each turn");
+            assert!(
+                refused(&mut t, P0, a, "equip", &[Entity::Object(g)]),
+                "once each turn"
+            );
         }),
     ];
     run_rows(rows);
@@ -427,10 +470,18 @@ fn vg2a_restricted_mana() {
             assert!(all_tapped(&t, &l) && t.obj_now(s).tapped);
             assert_eq!(pool_str(&t, P0), "R");
             t.hand(P0, "Raging Goblin");
-            assert!(!try_cast(&mut t, P0, "Raging Goblin", &[]), "not a creature spell");
+            assert!(
+                !try_cast(&mut t, P0, "Raging Goblin", &[]),
+                "not a creature spell"
+            );
             assert_eq!(pool_str(&t, P0), "R");
             t.hand(P0, "Lightning Bolt");
-            assert!(try_cast(&mut t, P0, "Lightning Bolt", &[Entity::Player(P1)]));
+            assert!(try_cast(
+                &mut t,
+                P0,
+                "Lightning Bolt",
+                &[Entity::Player(P1)]
+            ));
             assert_eq!(pool_total(&t, P0), 0);
         }),
         ("Gallifrey Council Chamber", || {
@@ -448,6 +499,28 @@ fn vg2a_restricted_mana() {
             t.hand(P0, "Time Beetle");
             assert!(try_cast(&mut t, P0, "Time Beetle", &[]), "an Alien");
             assert_eq!(pool_total(&t, P0), 0);
+            // The other half: an ability of an Alien, not of another creature.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Gallifrey Council Chamber");
+            t.battlefield(P0, "Wastes");
+            let dragon = t.battlefield(P0, "Shivan Dragon");
+            let alien = t.battlefield(P0, "Dimension X Pizzasaur");
+            color(&mut t, P0, ManaType::R);
+            act(&mut t, P0, s, "any color", &[]).unwrap();
+            assert_eq!(pool_str(&t, P0), "R");
+            assert!(
+                refused(&mut t, P0, dragon, "+1/+0", &[]),
+                "not an ability of a Time Lord or Alien"
+            );
+            assert_eq!(pool_str(&t, P0), "R");
+            act(&mut t, P0, alien, "gain 3 life", &[]).unwrap();
+            assert_eq!(
+                pool_total(&t, P0),
+                0,
+                "{{2}}: the Chamber's {{R}} and the Wastes"
+            );
+            t.resolve_all();
+            assert_eq!((t.life(P0), t.life(P1)), (23, 17));
         }),
     ];
     run_rows(rows);

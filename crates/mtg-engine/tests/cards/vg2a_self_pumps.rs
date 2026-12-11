@@ -9,6 +9,7 @@
 //! next end step, tap it). Each row checks the cost was paid, the effect, and its end
 //! (CR 602.2, 118.3, 611.2a, 514.2).
 
+use super::vg1b_common::last_offered;
 use super::vg2a_common::*;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::testing::*;
@@ -23,7 +24,10 @@ fn attacks_despite_defender(t: &mut TestGame, src: ObjectId, text: &str, d: (i32
     act(t, P0, src, text, &[]).expect("activating");
     t.resolve_all();
     assert_eq!(t.pt(src), (before.0 + d.0, before.1 + d.1));
-    assert!(t.g.can_attack(src), "can attack as though it didn't have defender");
+    assert!(
+        t.g.can_attack(src),
+        "can attack as though it didn't have defender"
+    );
 }
 
 #[test]
@@ -42,7 +46,10 @@ fn vg2a_self_pumps_with_keywords() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Glintwing Invoker");
             pay(&mut t, P0, "6U");
-            assert!(refused(&mut t, P0, s, "flying", &[]), "{{7}}{{U}} needs eight");
+            assert!(
+                refused(&mut t, P0, s, "flying", &[]),
+                "{{7}}{{U}} needs eight"
+            );
             pay(&mut t, P0, "1");
             pump_self(&mut t, s, "flying", (3, 3), &[K::Flying]);
         }),
@@ -236,7 +243,10 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Cutthroat Centurion");
             t.battlefield(P0, "Bitter Reunion");
-            assert!(refused(&mut t, P0, s, "+2/+2", &[]), "an enchantment won't do");
+            assert!(
+                refused(&mut t, P0, s, "+2/+2", &[]),
+                "an enchantment won't do"
+            );
             let a = t.battlefield(P0, "Mind Stone");
             t.battlefield(P0, "Grizzly Bears");
             t.answer_choose(P0, &[Entity::Object(a)]);
@@ -251,17 +261,30 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             // Activate only once each turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Fault Riders");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Mind Stone");
+            t.battlefield(P1, "Mountain");
+            assert!(
+                refused(&mut t, P0, s, "first strike", &[]),
+                "no land of yours"
+            );
             let l = t.battlefield(P0, "Mountain");
             t.battlefield(P0, "Mountain");
-            let l2 = t.battlefield(P0, "Grizzly Bears");
             t.answer_choose(P0, &[Entity::Object(l)]);
             act(&mut t, P0, s, "first strike", &[]).unwrap();
-            assert!(!t.on_battlefield(l) && t.on_battlefield(l2));
+            assert!(!t.on_battlefield(l) && t.on_battlefield(b));
             t.resolve_all();
             assert_eq!(t.pt(s), (4, 2));
             assert!(t.obj_now(s).has_keyword(K::FirstStrike));
-            assert_eq!(t.named_on_battlefield("Mountain").len(), 1, "sacrificed a land");
-            assert!(refused(&mut t, P0, s, "first strike", &[]), "once each turn");
+            assert_eq!(
+                t.named_on_battlefield("Mountain").len(),
+                2,
+                "sacrificed a land"
+            );
+            assert!(
+                refused(&mut t, P0, s, "first strike", &[]),
+                "once each turn"
+            );
         }),
         ("Thallid Devourer", || {
             // "Sacrifice a Saproling: ~ gets +1/+2 until end of turn."
@@ -290,9 +313,19 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let s = t.battlefield(P0, "Seething Pathblazer");
             let b = t.battlefield(P0, "Grizzly Bears");
             let e = t.battlefield(P0, "Water Elemental");
+            let theirs = t.battlefield(P1, "Water Elemental");
             t.answer_choose(P0, &[Entity::Object(e)]);
-            pump_self(&mut t, s, "first strike", (2, 0), &[K::FirstStrike]);
+            act(&mut t, P0, s, "first strike", &[]).unwrap();
+            let c = last_offered(&t);
+            assert!(c.contains(&Entity::Object(e)) && c.contains(&Entity::Object(s)));
+            assert!(!c.contains(&Entity::Object(b)) && !c.contains(&Entity::Object(theirs)));
             assert!(!t.on_battlefield(e) && t.on_battlefield(b));
+            t.resolve_all();
+            assert_eq!(t.pt(s), (4, 2));
+            assert!(t.obj_now(s).has_keyword(K::FirstStrike));
+            next_turn(&mut t);
+            assert_eq!(t.pt(s), (2, 2));
+            assert!(!t.obj_now(s).has_keyword(K::FirstStrike));
         }),
         ("Skophos Warleader", || {
             // "{R}, Sacrifice another creature or an enchantment: ~ gets +1/+0 and gains
@@ -301,7 +334,10 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let s = t.battlefield(P0, "Skophos Warleader");
             pay(&mut t, P0, "R");
             t.battlefield(P0, "Mind Stone");
-            assert!(refused(&mut t, P0, s, "menace", &[]), "an artifact won't do");
+            assert!(
+                refused(&mut t, P0, s, "menace", &[]),
+                "an artifact won't do"
+            );
             let e = t.battlefield(P0, "Bitter Reunion");
             pump_self(&mut t, s, "menace", (1, 0), &[K::Menace]);
             assert!(!t.on_battlefield(e), "sacrificed the enchantment");
@@ -312,6 +348,11 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Popular Egotist");
             pay(&mut t, P0, "1B");
+            t.battlefield(P0, "Mind Stone");
+            assert!(
+                refused(&mut t, P0, s, "indestructible", &[]),
+                "an artifact won't do, nor the Egotist itself"
+            );
             let b = t.battlefield(P0, "Grizzly Bears");
             act(&mut t, P0, s, "indestructible", &[]).unwrap();
             assert!(!t.on_battlefield(b));
@@ -328,7 +369,10 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let s = t.battlefield(P0, "Prosperity Tycoon");
             pay(&mut t, P0, "2");
             let b = t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "indestructible", &[]), "a nontoken won't do");
+            assert!(
+                refused(&mut t, P0, s, "indestructible", &[]),
+                "a nontoken won't do"
+            );
             let tok = token(&mut t, P0, "Grizzly Bears");
             act(&mut t, P0, s, "indestructible", &[]).unwrap();
             assert!(!t.on_battlefield(tok) && t.on_battlefield(b));
@@ -348,7 +392,10 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
                 .collect();
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Kithkin Shielddare");
-            assert!(refused(&mut t, P0, s, "flying", &[]), "two Kithkin of yours");
+            assert!(
+                refused(&mut t, P0, s, "flying", &[]),
+                "two Kithkin of yours"
+            );
             let k3 = t.battlefield(P0, "Burrenton Bombardier");
             pump_self(&mut t, s, "flying", (2, 0), &[K::Flying]);
             assert!(all_tapped(&t, &k) && t.obj_now(k3).tapped);
@@ -363,7 +410,10 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             t.battlefield(P0, "Mind Stone");
             assert!(refused(&mut t, P0, s, "flying", &[]), "two creatures");
             let b2 = t.battlefield(P0, "Savannah Lions");
-            t.answer_choose(P0, &[Entity::Object(s), Entity::Object(b), Entity::Object(b2)]);
+            t.answer_choose(
+                P0,
+                &[Entity::Object(s), Entity::Object(b), Entity::Object(b2)],
+            );
             pump_self(&mut t, s, "flying", (3, 0), &[K::Flying]);
             assert!(t.obj_now(b).tapped && t.obj_now(b2).tapped && t.obj_now(s).tapped);
         }),
@@ -372,12 +422,20 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             // is the sacrificed creature's power."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Atogatog");
-            t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Grizzly Bears");
             let a = t.battlefield(P0, "Thaumatog");
             add_counters(&mut t, a, "+1/+1", 2);
             t.answer_choose(P0, &[Entity::Object(a)]);
-            pump_self(&mut t, s, "+x/+x", (3, 3), &[]);
+            act(&mut t, P0, s, "+x/+x", &[]).unwrap();
+            // Atogs only (Atogatog is one too), not the Bears.
+            let c = last_offered(&t);
+            assert!(c.contains(&Entity::Object(a)) && c.contains(&Entity::Object(s)));
+            assert!(!c.contains(&Entity::Object(b)));
             assert!(!t.on_battlefield(a));
+            t.resolve_all();
+            assert_eq!(t.pt(s), (8, 8), "the sacrificed Atog's power, 3");
+            next_turn(&mut t);
+            assert_eq!(t.pt(s), (5, 5));
         }),
         ("Demon of Fate's Design", || {
             // "{2}{B}, Sacrifice another enchantment: ~ gets +X/+0 until end of turn, where
@@ -385,6 +443,11 @@ fn vg2a_self_pumps_with_sacrifice_and_tap_costs() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Demon of Fate's Design");
             pay(&mut t, P0, "2B");
+            t.battlefield(P0, "Mind Stone");
+            assert!(
+                refused(&mut t, P0, s, "+x/+0", &[]),
+                "the Demon is the only enchantment: another one is needed"
+            );
             let e = t.battlefield(P0, "Mardu Ascendancy");
             pump_self(&mut t, s, "+x/+0", (3, 0), &[]);
             assert!(!t.on_battlefield(e) && t.on_battlefield(s));
@@ -589,7 +652,10 @@ fn vg2a_self_pumps_with_riders() {
             // The total power drops to 6 before the ability resolves: it still does.
             t.g.destroy(b, None);
             t.resolve_all();
-            assert!(t.g.can_attack(s), "can attack as though it didn't have defender");
+            assert!(
+                t.g.can_attack(s),
+                "can attack as though it didn't have defender"
+            );
         }),
         ("Vectis Agents", || {
             // "{U}{B}: ~ gets -2/-0 until end of turn and can't be blocked this turn."
@@ -640,7 +706,10 @@ fn vg2a_self_pumps_with_riders() {
             let g = t.battlefield(P1, "Craw Wurm");
             assert!(refused(&mut t, P0, s, "+1/+0", &[]), "not blocked");
             attacking(&mut t, &[s]);
-            assert!(refused(&mut t, P0, s, "+1/+0", &[]), "attacking, not yet blocked");
+            assert!(
+                refused(&mut t, P0, s, "+1/+0", &[]),
+                "attacking, not yet blocked"
+            );
             t.clear_answers();
             block(&mut t, P1, &[(g, s)]);
             t.advance_to(P0, Step::DeclareBlockers);
@@ -704,7 +773,11 @@ fn vg2a_reveal_top_card_pumps() {
         let before = t.pt(s);
         act(&mut t, P0, s, "reveal", &[]).unwrap();
         t.resolve_all();
-        assert_eq!(t.pt(s), (before.0 + d.0, before.1 + d.1), "a land: the pump");
+        assert_eq!(
+            t.pt(s),
+            (before.0 + d.0, before.1 + d.1),
+            "a land: the pump"
+        );
         assert!(has_all(&t, s, kws));
         assert!(refused(&mut t, P0, s, "reveal", &[]), "once each turn");
         next_turn(&mut t);
@@ -752,4 +825,40 @@ fn vg2a_reveal_top_card_pumps() {
         }),
     ];
     run_rows(rows);
+}
+
+#[test]
+fn vg2a_ace_fights_with_itself_after_the_counter() {
+    // "Whenever Ace attacks, you may sacrifice an artifact. When you do, put a +1/+1
+    // counter on Ace, then it fights up to one target creature defending player
+    // controls." "It" is Ace, named just before (CR 608.2c): Ace fights even when no
+    // counter could be put on it. Regression (verified-gap-2 review): "it" compiled as
+    // whatever the counter instruction affected, so with Solemnity out, no fight.
+    cr!("603.12", "701.14a", "608.2c");
+    super::structure_seed_common::supported("Ace, Fearless Rebel");
+    for solemnity in [false, true] {
+        let mut t = TestGame::new(2);
+        let ace = t.battlefield(P0, "Ace, Fearless Rebel");
+        let thopter = t.battlefield(P0, "Ornithopter");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        if solemnity {
+            // "Counters can't be put on artifacts, creatures, enchantments, or lands."
+            t.battlefield(P1, "Solemnity");
+        }
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(thopter)]);
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        attacking(&mut t, &[ace]);
+        assert!(!t.on_battlefield(thopter), "sacrificed the artifact");
+        assert!(!t.on_battlefield(bears), "Ace fought the Bears");
+        if solemnity {
+            assert!(
+                !t.on_battlefield(ace),
+                "a 2/2 without its counter: both died"
+            );
+        } else {
+            assert_eq!(t.counters(ace, "+1/+1"), 1);
+            assert_eq!(t.obj_now(ace).damage, 2, "the 3/3 was dealt 2");
+        }
+    }
 }

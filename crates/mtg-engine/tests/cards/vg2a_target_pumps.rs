@@ -7,6 +7,7 @@
 //! checks a decoy the restriction excludes wasn't offered (CR 115.1, 602.2b), the cost,
 //! the pump and its end (CR 611.2a, 514.2).
 
+use super::vg1b_common::last_offered;
 use super::vg2a_common::*;
 use mtg_engine::keywords::KeywordKind as K;
 use mtg_engine::testing::*;
@@ -164,11 +165,19 @@ fn vg2a_target_pumps_by_type() {
             // "Sacrifice an Elemental: Target Giant creature gets +3/+1 until end of turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Hearthcage Giant");
-            let e = t.battlefield(P0, "Water Elemental");
             let g = t.battlefield(P1, "Obsidian Giant");
             let b = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Water Elemental");
+            assert!(
+                refused(&mut t, P0, s, "+3/+1", &[Entity::Object(g)]),
+                "no Elemental of yours"
+            );
+            let e = t.battlefield(P0, "Water Elemental");
             pump_target(&mut t, P0, s, "+3/+1", g, &[b], (3, 1), &[]);
-            assert!(!t.on_battlefield(e) && t.on_battlefield(b), "sacrificed the Elemental");
+            assert!(
+                !t.on_battlefield(e) && t.on_battlefield(b),
+                "sacrificed the Elemental"
+            );
         }),
         ("Streambed Aquitects", || {
             // "{T}: Target Merfolk creature gets +1/+1 and gains islandwalk until end of
@@ -177,9 +186,19 @@ fn vg2a_target_pumps_by_type() {
             let s = t.battlefield(P0, "Streambed Aquitects");
             let m = t.battlefield(P0, "Sworn Guardian");
             let b = t.battlefield(P0, "Grizzly Bears");
-            pump_target_and(&mut t, P0, s, "islandwalk", m, &[b], (1, 1), &[K::Landwalk], |t, m| {
-                assert_eq!(walks(t, m), vec!["islandwalk"]);
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "islandwalk",
+                m,
+                &[b],
+                (1, 1),
+                &[K::Landwalk],
+                |t, m| {
+                    assert_eq!(walks(t, m), vec!["islandwalk"]);
+                },
+            );
         }),
         ("Inside Source", || {
             // "{3}, {T}: Target Detective you control gets +2/+0 and gains vigilance until
@@ -187,14 +206,25 @@ fn vg2a_target_pumps_by_type() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Inside Source");
             pay(&mut t, P0, "3");
-            let d = t.battlefield(P0, "Sharp-Eyed Rookie");
-            let theirs = t.battlefield(P1, "Sharp-Eyed Rookie");
+            let d = t.battlefield(P0, "Vengeful Tracker");
+            let theirs = t.battlefield(P1, "Vengeful Tracker");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "+2/+0", &[Entity::Object(d)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "+2/+0", &[Entity::Object(d)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
-            // Sharp-Eyed Rookie has vigilance already: check the Detective gets +2/+0.
-            pump_target(&mut t, P0, s, "+2/+0", d, &[theirs, b], (2, 0), &[]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "+2/+0",
+                d,
+                &[theirs, b],
+                (2, 0),
+                &[K::Vigilance],
+            );
         }),
         ("Rockface Village", || {
             // "{R}, {T}: Target Lizard, Mouse, Otter, or Raccoon you control gets +1/+0 and
@@ -204,13 +234,27 @@ fn vg2a_target_pumps_by_type() {
             pay(&mut t, P0, "R");
             let liz = t.battlefield(P0, "Lagac Lizard");
             let rac = t.battlefield_sick(P0, "Scrapshooter");
+            let mouse = t.battlefield(P0, "Thistledown Players");
+            let otter = t.battlefield(P0, "Thieving Otter");
             let theirs = t.battlefield(P1, "Lagac Lizard");
             let b = t.battlefield(P0, "Grizzly Bears");
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "haste", &[Entity::Object(rac)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "haste", &[Entity::Object(rac)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
-            pump_target(&mut t, P0, s, "haste", rac, &[theirs, b], (1, 0), &[K::Haste]);
-            offers(&t, P0, &[liz, rac], &[]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "haste",
+                rac,
+                &[theirs, b],
+                (1, 0),
+                &[K::Haste],
+            );
+            offers(&t, P0, &[liz, rac, mouse, otter], &[]);
         }),
     ];
     run_rows(rows);
@@ -218,7 +262,7 @@ fn vg2a_target_pumps_by_type() {
 
 #[test]
 fn vg2a_target_pumps_by_color_and_quality() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "105.2", "208.1", "205.4a");
+    cr!("602.2", "115.1", "611.2a", "514.2", "105.2", "208.1", "205.4a", "608.2b");
     let rows: &[Row] = &[
         ("Spirit Weaver", || {
             // "{2}: Target green or blue creature gets +0/+1 until end of turn."
@@ -326,7 +370,11 @@ fn vg2a_target_pumps_by_color_and_quality() {
                 "1",
                 "+1/+2",
                 (P1, "Willow Elf"),
-                &[(P0, "Grizzly Bears"), (P0, "Storm Crow"), (P1, "Savannah Lions")],
+                &[
+                    (P0, "Grizzly Bears"),
+                    (P0, "Storm Crow"),
+                    (P1, "Savannah Lions"),
+                ],
                 (1, 2),
                 &[],
             );
@@ -343,6 +391,18 @@ fn vg2a_target_pumps_by_color_and_quality() {
                 &[],
             );
             assert!(t.obj_now(s).tapped);
+            // Being 1/1 is checked again as the ability resolves (CR 608.2b).
+            ruling!(
+                "Pendelhaven",
+                "The current power/toughness being 1/1 is a targeting requirement so it is checked when announcing and again right before resolving."
+            );
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Pendelhaven");
+            let e = t.battlefield(P0, "Willow Elf");
+            act(&mut t, P0, s, "+1/+2", &[Entity::Object(e)]).unwrap();
+            add_counters(&mut t, e, "+1/+1", 1);
+            t.resolve_all();
+            assert_eq!(t.pt(e), (2, 2), "a 2/2 now: the ability doesn't resolve");
         }),
         ("The Seedcore", || {
             // "Corrupted — {T}: Target 1/1 creature gets +2/+1 until end of turn. Activate
@@ -362,7 +422,8 @@ fn vg2a_target_pumps_by_color_and_quality() {
         }),
         ("Okina, Temple to the Grandfathers", || {
             // "{G}, {T}: Target legendary creature gets +1/+1 until end of turn."
-            pump(
+            // (Okina itself is legendary but no creature)
+            let (t, s, _) = pump(
                 "Okina, Temple to the Grandfathers",
                 "G",
                 "+1/+1",
@@ -371,10 +432,12 @@ fn vg2a_target_pumps_by_color_and_quality() {
                 (1, 1),
                 &[],
             );
+            offers(&t, P0, &[], &[s]);
         }),
         ("Sword of the Chosen", || {
             // "{T}: Target legendary creature gets +2/+2 until end of turn."
-            pump(
+            // (the Sword itself is legendary but no creature)
+            let (t, s, _) = pump(
                 "Sword of the Chosen",
                 "",
                 "+2/+2",
@@ -383,6 +446,8 @@ fn vg2a_target_pumps_by_color_and_quality() {
                 (2, 2),
                 &[],
             );
+            offers(&t, P0, &[], &[s]);
+            assert!(t.obj_now(s).tapped, "{{T}}");
         }),
         ("Disciple of Tevesh Szat", || {
             // "{T}: Target creature gets -1/-1 until end of turn."
@@ -402,7 +467,7 @@ fn vg2a_target_pumps_by_color_and_quality() {
 
 #[test]
 fn vg2a_target_pumps_you_control() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "109.5", "602.5d", "606.4", "115.4");
+    cr!("602.2", "115.1", "611.2a", "514.2", "109.5", "602.5d", "606.4", "115.6");
     let rows: &[Row] = &[
         ("Zookeeper Mechan", || {
             // "{6}{R}: Target creature you control gets +4/+0 until end of turn. Activate
@@ -413,7 +478,10 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "+4/+0", &[Entity::Object(b)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "+4/+0", &[Entity::Object(b)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             pump_target(&mut t, P0, s, "+4/+0", b, &[o], (4, 0), &[]);
         }),
@@ -425,7 +493,10 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "vigilance", &[Entity::Object(b)]), "your turn");
+            assert!(
+                refused(&mut t, P0, s, "vigilance", &[Entity::Object(b)]),
+                "your turn"
+            );
             t.set_step(P0, Step::PrecombatMain);
             pump_target(&mut t, P0, s, "vigilance", b, &[o], (1, 1), &[K::Vigilance]);
             assert!(t.obj_now(s).tapped);
@@ -438,11 +509,24 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield_sick(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             t.set_step(P0, Step::End);
-            assert!(refused(&mut t, P0, s, "haste", &[Entity::Object(b)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "haste", &[Entity::Object(b)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
-            pump_target_and(&mut t, P0, s, "haste", b, &[o], (1, 1), &[K::Haste], |t, b| {
-                assert!(t.g.can_attack(b));
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "haste",
+                b,
+                &[o],
+                (1, 1),
+                &[K::Haste],
+                |t, b| {
+                    assert!(t.g.can_attack(b));
+                },
+            );
         }),
         ("Osgir, the Reconstructor", || {
             // "{1}, Sacrifice an artifact: Target creature you control gets +2/+0 until
@@ -450,9 +534,14 @@ fn vg2a_target_pumps_you_control() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Osgir, the Reconstructor");
             pay(&mut t, P0, "1");
-            let a = t.battlefield(P0, "Mind Stone");
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
+            t.battlefield(P1, "Mind Stone");
+            assert!(
+                refused(&mut t, P0, s, "+2/+0", &[Entity::Object(b)]),
+                "no artifact of yours"
+            );
+            let a = t.battlefield(P0, "Mind Stone");
             pump_target(&mut t, P0, s, "+2/+0", b, &[o], (2, 0), &[]);
             assert!(!t.on_battlefield(a), "sacrificed the artifact");
         }),
@@ -464,7 +553,10 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "+2/+0", &[Entity::Object(b)]), "your turn");
+            assert!(
+                refused(&mut t, P0, s, "+2/+0", &[Entity::Object(b)]),
+                "your turn"
+            );
             t.set_step(P0, Step::DeclareAttackers);
             assert!(
                 refused(&mut t, P0, s, "+2/+0", &[Entity::Object(b)]),
@@ -519,9 +611,11 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P0, "Storm Crow");
+            let a = t.battlefield(P1, "Mind Stone");
             // One target slot of two targets: answered together.
             t.answer_targets(P0, &[Entity::Object(b), Entity::Object(o)]);
             act(&mut t, P0, s, "+2/+2", &[]).unwrap();
+            offers(&t, P0, &[b, o, idle], &[a]);
             assert!(!t.on_battlefield(s), "sacrificed");
             t.resolve_all();
             assert_eq!(t.pt(b), (4, 4));
@@ -542,7 +636,16 @@ fn vg2a_target_pumps_you_control() {
             x_is(&mut t, P0, 2);
             t.answer_choose(P0, &[Entity::Object(q1), Entity::Object(q2)]);
             act(&mut t, P0, s, "+x/-x", &[Entity::Object(w)]).unwrap();
-            assert!(!t.on_battlefield(q1) && !t.on_battlefield(q2), "two Squirrels");
+            // Squirrels only (Chatterfang is one too), not the Bears.
+            let c = last_offered(&t);
+            for q in [q1, q2, s] {
+                assert!(c.contains(&Entity::Object(q)), "a Squirrel offered");
+            }
+            assert!(!c.contains(&Entity::Object(b)) && !c.contains(&Entity::Object(w)));
+            assert!(
+                !t.on_battlefield(q1) && !t.on_battlefield(q2),
+                "two Squirrels"
+            );
             assert!(t.on_battlefield(b) && t.on_battlefield(s));
             t.resolve_all();
             assert_eq!(t.pt(w), (8, 2), "+2/-2");
@@ -597,6 +700,15 @@ fn vg2a_target_pumps_you_control() {
             let l = t.battlefield(P1, "Forest");
             pump_target(&mut t, P0, s, "+1:", b, &[l, s], (2, 0), &[]);
             assert_eq!(loyalty(&t, s), 5);
+            // "Up to one": with no target chosen it's still activated (CR 115.6).
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Sorin, Vampire Lord");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.answer_targets(P0, &[]);
+            act(&mut t, P0, s, "+1:", &[]).unwrap();
+            t.resolve_all();
+            assert_eq!(loyalty(&t, s), 5);
+            assert_eq!(t.pt(b), (2, 2), "no target, no pump");
         }),
         ("Samut, the Tested", || {
             // "+1: Up to one target creature gains double strike until end of turn."
@@ -616,8 +728,10 @@ fn vg2a_target_pumps_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             let idle = t.battlefield(P0, "Savannah Lions");
+            let a = t.battlefield(P1, "Mind Stone");
             t.answer_targets(P0, &[Entity::Object(b), Entity::Object(o)]);
             act(&mut t, P0, s, "+2/+2", &[]).unwrap();
+            offers(&t, P0, &[b, o, idle], &[a]);
             t.resolve_all();
             assert_eq!((t.pt(b), t.pt(o), t.pt(idle)), ((4, 4), (5, 5), (2, 1)));
             assert!(has_all(&t, b, &[K::Flying]) && has_all(&t, o, &[K::Flying]));
@@ -626,23 +740,35 @@ fn vg2a_target_pumps_you_control() {
             assert_eq!((t.pt(b), t.pt(o)), ((2, 2), (3, 3)));
             assert!(!t.obj_now(b).has_keyword(K::Flying));
         }),
-        ("Tovolar, Dire Overlord // Tovolar, the Midnight Scourge", || {
-            // Back face: "{X}{R}{G}: Target Wolf or Werewolf you control gets +X/+0 and
-            // gains trample until end of turn."
-            let mut t = TestGame::new(2);
-            let s = t.battlefield(P0, "Tovolar, Dire Overlord");
-            assert!(mtg_engine::dfc::transform_by_day_night(&mut t.g, s));
-            t.g.recompute();
-            assert_eq!(t.obj_now(s).chars.name, "Tovolar, the Midnight Scourge");
-            pay(&mut t, P0, "3RG");
-            let w = t.battlefield(P0, "Russet Wolves");
-            let ww = t.battlefield(P0, "Greater Werewolf");
-            let theirs = t.battlefield(P1, "Russet Wolves");
-            let b = t.battlefield(P0, "Grizzly Bears");
-            x_is(&mut t, P0, 3);
-            pump_target(&mut t, P0, s, "+x/+0", w, &[theirs, b], (3, 0), &[K::Trample]);
-            offers(&t, P0, &[w, ww, s], &[]);
-        }),
+        (
+            "Tovolar, Dire Overlord // Tovolar, the Midnight Scourge",
+            || {
+                // Back face: "{X}{R}{G}: Target Wolf or Werewolf you control gets +X/+0 and
+                // gains trample until end of turn."
+                let mut t = TestGame::new(2);
+                let s = t.battlefield(P0, "Tovolar, Dire Overlord");
+                assert!(mtg_engine::dfc::transform_by_day_night(&mut t.g, s));
+                t.g.recompute();
+                assert_eq!(t.obj_now(s).chars.name, "Tovolar, the Midnight Scourge");
+                pay(&mut t, P0, "3RG");
+                let w = t.battlefield(P0, "Russet Wolves");
+                let ww = t.battlefield(P0, "Greater Werewolf");
+                let theirs = t.battlefield(P1, "Russet Wolves");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                x_is(&mut t, P0, 3);
+                pump_target(
+                    &mut t,
+                    P0,
+                    s,
+                    "+x/+0",
+                    w,
+                    &[theirs, b],
+                    (3, 0),
+                    &[K::Trample],
+                );
+                offers(&t, P0, &[w, ww, s], &[]);
+            },
+        ),
     ];
     run_rows(rows);
 }

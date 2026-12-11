@@ -24,7 +24,7 @@ fn hit(t: &mut TestGame, src: ObjectId, text: &str, target: ObjectId, not: &[Obj
 
 #[test]
 fn vg2a_damage_to_attackers() {
-    cr!("602.2", "120.3", "115.1", "508.1", "506.3");
+    cr!("602.2", "120.3", "115.1", "508.1", "508.1k");
     let rows: &[Row] = &[
         ("Femeref Archers", || {
             // "{T}: ~ deals 4 damage to target attacking creature with flying."
@@ -198,7 +198,10 @@ fn vg2a_damage_to_attackers_or_blockers() {
             blocked(&mut t, &[s], &[(w, s)]);
             hit(&mut t, s, "2 damage", w, &[idle2]);
             assert_eq!(marked(&t, w), 2);
-            assert!(refused(&mut t, P0, s, "2 damage", &[o(w)]), "once each turn");
+            assert!(
+                refused(&mut t, P0, s, "2 damage", &[o(w)]),
+                "once each turn"
+            );
             let _ = idle;
         }),
         ("Brigid, Hero of Kinsbaile", || {

@@ -83,13 +83,17 @@ fn vg2a_put_from_hand_with_haste() {
             let b = t.hand(P0, "Grizzly Bears");
             let w = t.hand(P0, "Craw Wurm");
             let l = t.hand(P0, "Forest");
+            // Total 5 (3/2) is enough, 6 (3/3) isn't.
+            let five = t.hand(P0, "Barony Vampire");
+            let six = t.hand(P0, "Hill Giant");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[Entity::Object(b)]);
             act(&mut t, P0, s, "onto the battlefield", &[]).unwrap();
             t.resolve_all();
             let c = last_offered(&t);
-            assert!(c.contains(&Entity::Object(b)));
+            assert!(c.contains(&Entity::Object(b)) && c.contains(&Entity::Object(five)));
             assert!(!c.contains(&Entity::Object(w)) && !c.contains(&Entity::Object(l)));
+            assert!(!c.contains(&Entity::Object(six)));
             let bears = t.named_on_battlefield("Grizzly Bears")[0];
             assert!(t.obj_now(bears).has_keyword(K::Haste) && t.g.can_attack(bears));
             t.advance_to(P0, Step::End);
@@ -193,7 +197,10 @@ fn vg2a_misc_grants() {
             let s = t.battlefield(P0, "Timestream Navigator");
             pay(&mut t, P0, "2UU");
             t.g.players[1].has_citys_blessing = true;
-            assert!(refused(&mut t, P0, s, "extra turn", &[]), "only your blessing counts");
+            assert!(
+                refused(&mut t, P0, s, "extra turn", &[]),
+                "only your blessing counts"
+            );
             t.g.players[0].has_citys_blessing = true;
             act(&mut t, P0, s, "extra turn", &[]).unwrap();
             let lib = &t.g.player(P0).library;
@@ -222,7 +229,11 @@ fn vg2a_misc_grants() {
             assert_eq!(t.pt(o), (2, 2));
             let later = t.battlefield(P0, "Savannah Lions");
             next_turn(&mut t);
-            assert_eq!(t.pt(later), (5, 4), "an emblem lasts; it covers later creatures");
+            assert_eq!(
+                t.pt(later),
+                (5, 4),
+                "an emblem lasts; it covers later creatures"
+            );
         }),
         ("Dusk Legion Sergeant", || {
             // "{1}{B}, Sacrifice ~: Each nontoken Vampire creature you control gains
@@ -257,7 +268,10 @@ fn vg2a_misc_grants() {
             add_counters(&mut t, s, "+1/+1", 4);
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, s, "trample", &[]), "no creature with defender");
+            assert!(
+                refused(&mut t, P0, s, "trample", &[]),
+                "no creature with defender"
+            );
             let wall = t.battlefield(P0, "Walking Wall");
             act(&mut t, P0, s, "trample", &[]).unwrap();
             assert!(!t.on_battlefield(wall) && t.on_battlefield(b));

@@ -189,13 +189,18 @@ fn vg2a_target_keyword_grants_by_color() {
             );
         }),
         ("Forerunner of Slaughter", || {
-            // "{1}: Target colorless creature gains haste until end of turn."
+            // "{1}: Target colorless creature gains haste until end of turn." (a colorless
+            // artifact that isn't a creature is no target either)
             grant(
                 "Forerunner of Slaughter",
                 "1",
                 "haste",
                 (P0, "Ornithopter"),
-                &[(P0, "Grizzly Bears"), (P1, "Hill Giant")],
+                &[
+                    (P0, "Grizzly Bears"),
+                    (P1, "Hill Giant"),
+                    (P1, "Mind Stone"),
+                ],
                 &[K::Haste],
             );
         }),
@@ -205,7 +210,10 @@ fn vg2a_target_keyword_grants_by_color() {
 
 #[test]
 fn vg2a_target_keyword_grants_by_type() {
-    cr!("602.2", "115.1", "611.2a", "514.2", "205.3m", "205.4a", "602.5d", "702.36b", "702.14a");
+    cr!(
+        "602.2", "115.1", "611.2a", "514.2", "205.3m", "205.4a", "602.5d", "702.36b", "702.14a",
+        "107.4h"
+    );
     let rows: &[Row] = &[
         ("Shizo, Death's Storehouse", || {
             // "{B}, {T}: Target legendary creature gains fear until end of turn." Fear:
@@ -226,7 +234,8 @@ fn vg2a_target_keyword_grants_by_type() {
         }),
         ("Shinka, the Bloodsoaked Keep", || {
             // "{R}, {T}: Target legendary creature gains first strike until end of turn."
-            grant(
+            // (Shinka itself is legendary but no creature)
+            let (t, s, _) = grant(
                 "Shinka, the Bloodsoaked Keep",
                 "R",
                 "first strike",
@@ -234,6 +243,8 @@ fn vg2a_target_keyword_grants_by_type() {
                 &[(P0, "Grizzly Bears")],
                 &[K::FirstStrike],
             );
+            offers(&t, P0, &[], &[s]);
+            assert!(t.obj_now(s).tapped, "{{T}}");
         }),
         ("Daily Bugle Building", || {
             // "Smear Campaign — {1}, {T}: Target legendary creature gains menace until end
@@ -364,7 +375,7 @@ fn vg2a_target_keyword_grants_by_type() {
         }),
         ("Dwarven Pony", || {
             // "{1}{R}, {T}: Target Dwarf creature gains mountainwalk until end of turn."
-            grant_and(
+            let (t, s, _) = grant_and(
                 "Dwarven Pony",
                 "1R",
                 "mountainwalk",
@@ -373,17 +384,33 @@ fn vg2a_target_keyword_grants_by_type() {
                 &[K::Landwalk],
                 |t, c| assert_eq!(walks(t, c), vec!["mountainwalk"]),
             );
+            assert!(t.obj_now(s).tapped, "{{T}}");
         }),
         ("Ohran Yeti", || {
-            // "{2}{S}: Target snow creature gains first strike until end of turn."
+            // "{2}{S}: Target snow creature gains first strike until end of turn." {S} is
+            // one mana from a snow source (CR 107.4h): three Wastes can't pay it.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Ohran Yeti");
-            t.lands(P0, "Wastes", 2);
-            let snow = t.battlefield(P0, "Snow-Covered Forest");
+            t.lands(P0, "Wastes", 3);
             let b = t.battlefield(P0, "Grizzly Bears");
             let d = t.battlefield(P1, "Diamond Faerie");
-            pump_target(&mut t, P0, s, "first strike", d, &[b], (0, 0), &[K::FirstStrike]);
-            assert!(t.obj_now(snow).tapped, "{{S}} paid from a snow source");
+            assert!(
+                refused(&mut t, P0, s, "first strike", &[Entity::Object(d)]),
+                "no snow source"
+            );
+            let snow = t.battlefield(P0, "Snow-Covered Forest");
+            // The snow land is snow but no creature.
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "first strike",
+                d,
+                &[b, snow],
+                (0, 0),
+                &[K::FirstStrike],
+            );
+            assert!(t.obj_now(snow).tapped, "{{S}} paid from the snow source");
         }),
     ];
     run_rows(rows);
@@ -423,11 +450,24 @@ fn vg2a_target_keyword_grants_you_control() {
             let b = t.battlefield_sick(P0, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "haste", &[Entity::Object(b)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "haste", &[Entity::Object(b)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
-            pump_target_and(&mut t, P0, s, "haste", b, &[g], (0, 0), &[K::Haste], |t, b| {
-                assert!(t.g.can_attack(b), "haste lets it attack");
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "haste",
+                b,
+                &[g],
+                (0, 0),
+                &[K::Haste],
+                |t, b| {
+                    assert!(t.g.can_attack(b), "haste lets it attack");
+                },
+            );
             assert!(t.obj_now(s).tapped, "{{T}}");
         }),
         ("Necrogen Rotpriest", || {
@@ -439,7 +479,16 @@ fn vg2a_target_keyword_grants_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Bloodroot Apothecary");
             let mine = t.battlefield(P0, "Bloodroot Apothecary");
-            pump_target(&mut t, P0, s, "deathtouch", mine, &[b, theirs], (0, 0), &[K::Deathtouch]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "deathtouch",
+                mine,
+                &[b, theirs],
+                (0, 0),
+                &[K::Deathtouch],
+            );
         }),
         ("Sylvan Safekeeper", || {
             // "Sacrifice a land: Target creature you control gains shroud until end of
@@ -461,7 +510,16 @@ fn vg2a_target_keyword_grants_you_control() {
             let l = t.battlefield(P0, "Savannah Lions");
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Savannah Lions");
-            pump_target(&mut t, P0, s, "vigilance", l, &[s, b, o], (0, 0), &[K::Vigilance]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "vigilance",
+                l,
+                &[s, b, o],
+                (0, 0),
+                &[K::Vigilance],
+            );
             assert!(t.obj_now(s).tapped, "{{T}}");
         }),
         ("Paragon of Fierce Defiance", || {
@@ -484,7 +542,16 @@ fn vg2a_target_keyword_grants_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P0, "Hill Giant");
             let o = t.battlefield(P1, "Grizzly Bears");
-            pump_target(&mut t, P0, s, "trample", b, &[s, g, o], (0, 0), &[K::Trample]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "trample",
+                b,
+                &[s, g, o],
+                (0, 0),
+                &[K::Trample],
+            );
         }),
         ("Paragon of Open Graves", || {
             // "{2}{B}, {T}: Another target black creature you control gains deathtouch
@@ -495,7 +562,16 @@ fn vg2a_target_keyword_grants_you_control() {
             let z = t.battlefield(P0, "Walking Corpse");
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Walking Corpse");
-            pump_target(&mut t, P0, s, "deathtouch", z, &[s, b, o], (0, 0), &[K::Deathtouch]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "deathtouch",
+                z,
+                &[s, b, o],
+                (0, 0),
+                &[K::Deathtouch],
+            );
         }),
         ("The Destined Black Mage", || {
             // "{B}, {T}: Another target creature you control gains deathtouch until end of
@@ -505,7 +581,16 @@ fn vg2a_target_keyword_grants_you_control() {
             pay(&mut t, P0, "B");
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
-            pump_target(&mut t, P0, s, "deathtouch", b, &[s, o], (0, 0), &[K::Deathtouch]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "deathtouch",
+                b,
+                &[s, o],
+                (0, 0),
+                &[K::Deathtouch],
+            );
         }),
         ("Selfless Savior", || {
             // "Sacrifice ~: Another target creature you control gains indestructible until
@@ -542,12 +627,15 @@ fn vg2a_target_keyword_grants_you_control() {
             assert!(!t.obj_now(a).has_keyword(K::Indestructible));
         }),
         ("Torch Courier", || {
-            // "Sacrifice ~: Another target creature gains haste until end of turn."
+            // "Sacrifice ~: Another target creature gains haste until end of turn." (any
+            // other creature, the opponent's too)
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Torch Courier");
             let b = t.battlefield_sick(P0, "Grizzly Bears");
+            let o = t.battlefield(P1, "Hill Giant");
+            let a = t.battlefield(P1, "Mind Stone");
             act(&mut t, P0, s, "haste", &[Entity::Object(b)]).unwrap();
-            offers(&t, P0, &[b], &[s]);
+            offers(&t, P0, &[b, o], &[s, a]);
             assert!(t.in_graveyard(P0, "Torch Courier"));
             t.resolve_all();
             assert!(t.obj_now(b).has_keyword(K::Haste) && t.g.can_attack(b));
@@ -577,10 +665,20 @@ fn vg2a_target_keyword_grants_you_control() {
             // until end of turn."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Patriot, Shield Wielder");
-            pay(&mut t, P0, "2");
+            let l = pay(&mut t, P0, "2");
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
-            pump_target(&mut t, P0, s, "hexproof", b, &[s, o], (2, 0), &[K::Hexproof]);
+            pump_target(
+                &mut t,
+                P0,
+                s,
+                "hexproof",
+                b,
+                &[s, o],
+                (2, 0),
+                &[K::Hexproof],
+            );
+            assert!(all_tapped(&t, &l) && t.obj_now(s).tapped, "{{2}}, {{T}}");
         }),
         ("Eight-and-a-Half-Tails", || {
             // "{1}{W}: Target permanent you control gains protection from white until end
@@ -590,9 +688,19 @@ fn vg2a_target_keyword_grants_you_control() {
             pay(&mut t, P0, "1W");
             let r = t.battlefield(P0, "Mind Stone");
             let o = t.battlefield(P1, "Mind Stone");
-            pump_target_and(&mut t, P0, s, "protection from white", r, &[o], (0, 0), &[K::Protection], |t, r| {
-                protection(t, r, &["Savannah Lions"], &["Grizzly Bears"]);
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "protection from white",
+                r,
+                &[o],
+                (0, 0),
+                &[K::Protection],
+                |t, r| {
+                    protection(t, r, &["Savannah Lions"], &["Grizzly Bears"]);
+                },
+            );
         }),
         ("Armored Guardian", || {
             // "{1}{W}{W}: Target creature you control gains protection from the color of
@@ -603,9 +711,19 @@ fn vg2a_target_keyword_grants_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Hill Giant");
             color(&mut t, P0, ManaType::R);
-            pump_target_and(&mut t, P0, s, "protection", b, &[o], (0, 0), &[K::Protection], |t, b| {
-                protection(t, b, &["Hill Giant"], &["Walking Corpse", "Savannah Lions"]);
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "protection",
+                b,
+                &[o],
+                (0, 0),
+                &[K::Protection],
+                |t, b| {
+                    protection(t, b, &["Hill Giant"], &["Walking Corpse", "Savannah Lions"]);
+                },
+            );
         }),
         ("Moonlit Strider", || {
             // "Sacrifice ~: Target creature you control gains protection from the color of
@@ -633,9 +751,19 @@ fn vg2a_target_keyword_grants_you_control() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P1, "Sworn Guardian");
             color(&mut t, P0, ManaType::G);
-            pump_target_and(&mut t, P0, s, "protection", m, &[b, o], (0, 0), &[K::Protection], |t, m| {
-                protection(t, m, &["Grizzly Bears"], &["Hill Giant"]);
-            });
+            pump_target_and(
+                &mut t,
+                P0,
+                s,
+                "protection",
+                m,
+                &[b, o],
+                (0, 0),
+                &[K::Protection],
+                |t, m| {
+                    protection(t, m, &["Grizzly Bears"], &["Hill Giant"]);
+                },
+            );
         }),
         ("Alseid of Life's Bounty", || {
             // "{1}, Sacrifice ~: Target creature or enchantment you control gains
@@ -664,25 +792,27 @@ fn vg2a_target_keyword_grants_by_quality() {
     let rows: &[Row] = &[
         ("Beacon Behemoth", || {
             // "{1}: Target creature with power 5 or greater gains vigilance until end of
-            // turn."
-            grant(
+            // turn." Power exactly 5 is enough, 4 isn't.
+            let (t, s, _) = grant(
                 "Beacon Behemoth",
                 "1",
                 "vigilance",
-                (P1, "Craw Wurm"),
-                &[(P0, "Hill Giant"), (P0, "Grizzly Bears")],
+                (P1, "Spined Wurm"),
+                &[(P0, "Rumbling Baloth"), (P0, "Grizzly Bears")],
                 &[K::Vigilance],
             );
+            offers(&t, P0, &[s], &[]);
         }),
         ("Whalebone Glider", || {
             // "{2}, {T}: Target creature with power 3 or less gains flying until end of
             // turn."
+            // Power exactly 3 is a target, 4 isn't.
             grant(
                 "Whalebone Glider",
                 "2",
                 "flying",
                 (P0, "Hill Giant"),
-                &[(P1, "Craw Wurm")],
+                &[(P1, "Craw Wurm"), (P1, "Rumbling Baloth")],
                 &[K::Flying],
             );
         }),
@@ -707,7 +837,10 @@ fn vg2a_target_keyword_grants_by_quality() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let d = t.battlefield(P1, "Wind Drake");
             t.set_step(P0, Step::BeginningOfCombat);
-            assert!(refused(&mut t, P0, s, "flying", &[Entity::Object(b)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "flying", &[Entity::Object(b)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             pump_target(&mut t, P0, s, "flying", b, &[d, s], (0, 0), &[K::Flying]);
         }),
