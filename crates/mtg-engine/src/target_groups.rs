@@ -741,6 +741,17 @@ pub fn fit_together(
     kept.into_iter().filter_map(|e| e.object()).collect()
 }
 
+/// Puts the candidates of a choice of objects that must have the relationships `f`
+/// requires in the order [`fit_together`] lists them (by owner in APNAP order, then
+/// creation order), so that a default answer to the first question, which takes the first
+/// candidates listed, doesn't depend on seats (register
+/// `together-choice-completed-by-the-player`). Other choices keep the caller's order.
+pub fn order_together_candidates(g: &Game, f: &Filter, cands: &mut [ObjectId]) {
+    if !together_of(f).is_empty() {
+        g.sort_objects_apnap(cands);
+    }
+}
+
 /// Asks `p` to choose `min` to `max` of the candidates, which `f` describes; if `f`
 /// requires a relationship among the chosen objects, an answer without it is fitted to
 /// one that has it, `p` choosing again what completes it ([`fit_together`]; CR 601.2c-like
@@ -757,6 +768,8 @@ pub fn choose_together(
     max: u32,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
+    let mut cands = cands;
+    order_together_candidates(g, f, &mut cands);
     let picked = g.ask_objects(p, source, prompt, cands.clone(), min, max);
     fit_together(
         g,

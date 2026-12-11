@@ -1618,8 +1618,11 @@ impl Game {
         self.players[p.idx()].lands_played_this_turn += 1;
         // "The next creature card you play this turn ...": playing it uses that up.
         crate::next_spell::land_played(self, p, card);
-        // "Each land played this way enters tapped" (CR 614.1d).
-        let tapped = permission.is_some_and(|c| c.terms.lands_enter_tapped);
+        // "Each land played this way enters tapped": a replacement effect (CR 614.1d),
+        // ordered with the land's own (CR 616.1).
+        let tapped = permission
+            .filter(|c| c.terms.lands_enter_tapped)
+            .map(|c| crate::kw::play_permission_terms::lands_enter_tapped(self, card, c.source, p));
         crate::permissions::record_use(self, permission);
         self.play_grants.retain(|g| g.object != card);
         let new = self.move_object_ev(MoveEv {
@@ -1631,11 +1634,13 @@ impl Game {
             etb: EtbInfo {
                 controller: Some(p),
                 face: Some(face),
-                tapped,
                 ..Default::default()
             },
             source: None,
         });
+        if let Some(id) = tapped {
+            crate::kw::play_permission_terms::end_lands_enter_tapped(self, id);
+        }
         // A land whose own replacement puts it onto the battlefield in place of the move
         // ("If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the
         // battlefield.") was still played (CR 305.1, 701.18a): the permanent it became is

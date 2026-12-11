@@ -28,3 +28,10 @@ Report (docs/agents/reports/nversion-layers-1.md): what it covers, what it doesn
 
 Effort high; reviewer at max checks the clean-room rule and the rules reading. Parallel sessions: several (touches no
 engine file). Merge the branch before landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11, landed): done. `crates/mtg-layers-ref` with 110 tests; the review fixed
+10 defects in the reference (granted abilities taken as CDAs, a Volrath's Shapeshifter hang,
+707.9f judged on copied values instead of the resulting permanent, listed static effects'
+"you", hexproof variants in "can't have" and "has" filters, counters on noncreature cards,
+CDA criteria, plural text swaps, arithmetic overflow) and 19 tests' citations or setups. Readings 2, 5 and 11 are flagged debatable in the crate README.
+Report: docs/agents/reports/nversion-layers-1.md (Review section).

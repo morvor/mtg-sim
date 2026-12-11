@@ -18,7 +18,8 @@
 //! re-running it; with `--report FILE` as well, that report's results are merged over the
 //! carried-over ones, so a sweep of just some cards, `mtg-sim --every-card --names FILE`,
 //! updates those cards only), `--gain N` (print the N unexercised structures with the highest
-//! verified gain: the cards whose only failed check is that one structure).
+//! verified gain: the cards whose only failed check is that one structure), `--gain-tsv PATH`
+//! (with `--gain`: write every such structure, one line per card with its ability text).
 //!
 //! The regeneration recipe (about three hours, most of it the sweep, run in chunks):
 //!
@@ -281,6 +282,28 @@ pub fn render(rows: &[Row], inputs: &str, swept: &[String]) -> String {
     s
 }
 
+/// The `# Swept:` lines of a tier file written with `--fuzz-from`: those of the earlier
+/// file `old` (whose results for `carried` cards are carried over), then `new` (the line of
+/// the report merged now, if any). Only a line identical to `new` (the same report merged
+/// again) is dropped: an earlier partial sweep written to the same path (CLAUDE.md's recipe
+/// reuses `target/every-card-partial.tsv`) keeps its line, since the cards it swept and the
+/// new one didn't still carry its results.
+fn merged_swept_lines(old: &str, carried: usize, new: Option<String>) -> Vec<String> {
+    let mut swept: Vec<String> = old
+        .lines()
+        .filter_map(|l| l.strip_prefix(SWEPT))
+        .filter(|l| new.as_deref() != Some(*l))
+        .map(str::to_string)
+        .collect();
+    if swept.is_empty() {
+        swept.push(format!(
+            "{carried} cards carried over from an earlier tier file that doesn't record when they were swept"
+        ));
+    }
+    swept.extend(new);
+    swept
+}
+
 pub fn run(args: &[String], repo_root: PathBuf) {
     let root = repo_root.canonicalize().unwrap_or(repo_root);
     let mut logs = root.join("target/structlog");
@@ -290,6 +313,7 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     let mut card: Option<String> = None;
     let mut fuzz_from: Option<PathBuf> = None;
     let mut gain: Option<usize> = None;
+    let mut gain_tsv: Option<PathBuf> = None;
     let mut report_given = false;
     let mut i = 0;
     while i < args.len() {
@@ -331,6 +355,10 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                     eprintln!("--gain needs a number");
                     std::process::exit(2)
                 }));
+                i += 1;
+            }
+            "--gain-tsv" => {
+                gain_tsv = Some(PathBuf::from(value(i)));
                 i += 1;
             }
             other => {
@@ -403,6 +431,8 @@ pub fn run(args: &[String], repo_root: PathBuf) {
     let mut rows: Vec<Row> = Vec::new();
     // `--gain`: unexercised structure -> (its kind, the cards it alone keeps from verified).
     let mut gains: HashMap<u64, (&'static str, Vec<String>)> = HashMap::new();
+    // `--gain-tsv`: (structure, card) -> the ability's text.
+    let mut gain_texts: HashMap<(u64, String), String> = HashMap::new();
     let mut seen = BTreeSet::new();
     for c in mtg_data::cards().iter() {
         if !listed(c) || !seen.insert(c.name.clone()) {
@@ -427,7 +457,8 @@ pub fn run(args: &[String], repo_root: PathBuf) {
             && tier.failed.len() == 1
             && tier.failed[0].check == check::STRUCTURE
         {
-            if let Some((h, kind)) = unexercised_structure(&def, &exercised) {
+            if let Some((h, kind, text)) = unexercised_structure(&def, &exercised) {
+                gain_texts.insert((h, def.name.to_string()), text);
                 gains
                     .entry(h)
                     .or_insert((kind, vec![]))
@@ -473,6 +504,20 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                 shown.join(" | ")
             );
         }
+        if let Some(path) = &gain_tsv {
+            let mut tsv = String::from("gain\tstructure\tkind\tcard\ttext\n");
+            for (h, (kind, cards)) in &ranked {
+                for c in cards {
+                    let text = gain_texts.get(&(*h, c.clone())).map_or("", String::as_str);
+                    tsv.push_str(&format!(
+                        "{}\t{h:016x}\t{kind}\t{c}\t{}\n",
+                        cards.len(),
+                        text.replace(['\n', '\t'], " / ")
+                    ));
+                }
+            }
+            std::fs::write(path, tsv).expect("write --gain-tsv");
+        }
     }
     if let Some(path) = out {
         let sweep = match &fuzz_from {
@@ -499,36 +544,19 @@ pub fn run(args: &[String], repo_root: PathBuf) {
                 modified_date(&report)
             )
         };
-        let mut swept: Vec<String> = Vec::new();
-        match &fuzz_from {
-            Some(old) => {
-                let text = std::fs::read_to_string(old).unwrap_or_default();
-                // Merging the same report again replaces its earlier line.
-                let same_report = format!(
-                    "every-card report {} ",
-                    report.strip_prefix(&root).unwrap_or(&report).display()
-                );
-                swept.extend(
-                    text.lines()
-                        .filter_map(|l| l.strip_prefix(SWEPT))
-                        .filter(|l| merged == 0 || !l.contains(&same_report))
-                        .map(str::to_string),
-                );
-                if swept.is_empty() {
-                    swept.push(format!(
-                        "{} cards carried over from an earlier tier file that doesn't record when they were swept",
-                        fuzz.len() - merged
-                    ));
-                }
-                if merged > 0 {
-                    swept.push(report_line(
+        let swept = match &fuzz_from {
+            Some(old) => merged_swept_lines(
+                &std::fs::read_to_string(old).unwrap_or_default(),
+                fuzz.len() - merged,
+                (merged > 0).then(|| {
+                    report_line(
                         merged,
                         " (a partial sweep, merged over the carried-over results)",
-                    ));
-                }
-            }
-            None => swept.push(report_line(fuzz.len(), "")),
-        }
+                    )
+                }),
+            ),
+            None => vec![report_line(fuzz.len(), "")],
+        };
         std::fs::write(&path, render(&rows, &inputs, &swept)).expect("write the tier file");
         println!("wrote {}", path.display());
     }
@@ -607,23 +635,28 @@ fn evidence(
     }
 }
 
-/// The card's one unexercised ability structure, and its kind (for `--gain`).
+/// The card's unexercised ability structure, its kind and the ability's text (for
+/// `--gain`), when it has exactly one (a card with several gains from none of them alone).
 fn unexercised_structure(
     def: &CardDef,
     exercised: &HashMap<u64, Vec<(String, String)>>,
-) -> Option<(u64, &'static str)> {
+) -> Option<(u64, &'static str, String)> {
     let mut names: Vec<&str> = vec![def.name.as_str()];
     names.extend(def.faces.iter().map(|f| f.chars.name.as_str()));
-    def.faces
+    let mut unexercised = def
+        .faces
         .iter()
         .flat_map(|f| f.chars.abilities.iter())
         .map(|a| {
             (
                 structure::hash(&structure::fingerprint(a, &names)),
                 structure::kind_label(a),
+                a.text.clone(),
             )
         })
-        .find(|(h, _)| !exercised.contains_key(h))
+        .filter(|(h, _, _)| !exercised.contains_key(h));
+    let first = unexercised.next()?;
+    unexercised.all(|(h, _, _)| h == first.0).then_some(first)
 }
 
 /// Prints the count in each tier and how many cards fail each check.
@@ -654,6 +687,32 @@ fn check_name(c: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_sweep_to_the_same_report_path_keeps_the_earlier_sweeps_line() {
+        let part = |n: usize, date: &str| {
+            format!("{n} cards, every-card report target/every-card-partial.tsv written {date} (a partial sweep, merged over the carried-over results)")
+        };
+        let old = format!(
+            "# Inputs: x\n{SWEPT}32675 cards, every-card report target/every-card.tsv written 2026-12-10\n{SWEPT}{}\nname\ttier\tfailed\tnotes\n",
+            part(2424, "2026-12-11")
+        );
+        // Another partial sweep written to the same path: both sweeps' lines stay.
+        let lines = merged_swept_lines(&old, 32073, Some(part(3, "2026-12-11")));
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1], part(2424, "2026-12-11"));
+        assert_eq!(lines[2], part(3, "2026-12-11"));
+        // The same report merged again: its line isn't repeated.
+        let again = old.replace(&part(2424, "2026-12-11"), &part(3, "2026-12-11"));
+        let lines = merged_swept_lines(&again, 32073, Some(part(3, "2026-12-11")));
+        assert_eq!(lines.len(), 2);
+        // No line to carry over: say so.
+        let lines = merged_swept_lines("name\ttier\tfailed\tnotes\n", 10, None);
+        assert_eq!(
+            lines,
+            vec!["10 cards carried over from an earlier tier file that doesn't record when they were swept".to_string()]
+        );
+    }
 
     #[test]
     fn the_report_outcome_lines_parse() {

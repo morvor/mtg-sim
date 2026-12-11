@@ -145,12 +145,22 @@ def answer(req):
     return {"default": True}
 
 
+# The protocol versions this client understands (docs/AGENT_PROTOCOL.md, "Versioning").
+SUPPORTED_VERSIONS = {1}
+
+
 def main():
     for line in sys.stdin:
         line = line.strip()
         if not line:
             continue
         msg = json.loads(line)
+        if msg.get("version") not in SUPPORTED_VERSIONS:
+            # A new protocol version may have changed what this client relies on: stop
+            # rather than guess (the engine plays this seat's defaults from then on).
+            sys.stderr.write("random_client: unsupported protocol version %r\n"
+                             % msg.get("version"))
+            sys.exit(1)
         if msg.get("type") == "game_over":
             log("game over: %s" % json.dumps(msg.get("result")))
             break

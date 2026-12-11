@@ -3130,6 +3130,7 @@ impl Game {
                 // CR 723.4: a controlled player can't be made to choose cards from
                 // outside the game.
                 crate::player_control::visible_choices(self, p, &mut cands);
+                crate::target_groups::order_together_candidates(self, filter, &mut cands);
                 let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.

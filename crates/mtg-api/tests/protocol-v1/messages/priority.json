@@ -1,0 +1,172 @@
+{
+ "type": "decision",
+ "version": 1,
+ "id": 42,
+ "seat": 1,
+ "player": 1,
+ "kind": "priority",
+ "prompt": "You have priority: turn 3, P1's upkeep step; the stack is empty.",
+ "answer": {
+  "type": "choose_one"
+ },
+ "options": [
+  {
+   "index": 0,
+   "text": "Pass priority",
+   "action": {
+    "type": "pass"
+   }
+  },
+  {
+   "index": 1,
+   "text": "Cast Giant Growth #125 ({G})",
+   "action": {
+    "type": "cast",
+    "card": 125,
+    "method": "normal",
+    "mana_cost": "{G}"
+   }
+  },
+  {
+   "index": 2,
+   "text": "Activate mana ability of Forest #134: {T}: Add {G}.",
+   "action": {
+    "type": "mana_ability",
+    "source": 134,
+    "ability": 10
+   }
+  },
+  {
+   "index": 3,
+   "text": "Activate mana ability of Llanowar Elves #136: {T}: Add {G}.",
+   "action": {
+    "type": "mana_ability",
+    "source": 136,
+    "ability": 5
+   }
+  },
+  {
+   "index": 4,
+   "text": "Concede the game",
+   "action": {
+    "type": "concede"
+   }
+  }
+ ],
+ "events": [
+  {
+   "kind": "step",
+   "text": "cleanup step of P0's turn",
+   "players": [
+    0
+   ]
+  },
+  {
+   "kind": "turn",
+   "text": "Turn 3 began (P1's turn)",
+   "players": [
+    1
+   ]
+  },
+  {
+   "kind": "step",
+   "text": "upkeep step of P1's turn",
+   "players": [
+    1
+   ]
+  }
+ ],
+ "observation": {
+  "viewer": 1,
+  "turn": 3,
+  "active_player": 1,
+  "phase": "beginning",
+  "step": "upkeep",
+  "priority": 1,
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 20,
+    "hand_count": 6,
+    "library_count": 52,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "hand": [
+     {
+      "id": 121,
+      "zone": "hand",
+      "owner": 1,
+      "controller": 1,
+      "name": "Lightning Bolt",
+      "mana_cost": "{R}",
+      "mana_value": 1,
+      "colors": [
+       "red"
+      ],
+      "types": [
+       "instant"
+      ],
+      "text": "Lightning Bolt deals 3 damage to any target."
+     }
+    ],
+    "library_count": 53,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1
+   }
+  ],
+  "battlefield": [
+   {
+    "id": 136,
+    "zone": "battlefield",
+    "owner": 1,
+    "controller": 1,
+    "name": "Llanowar Elves",
+    "mana_cost": "{G}",
+    "mana_value": 1,
+    "colors": [
+     "green"
+    ],
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "Elf",
+     "Druid"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "text": "{T}: Add {G}."
+   },
+   {
+    "id": 138,
+    "zone": "battlefield",
+    "owner": 0,
+    "controller": 0,
+    "name": "Forest",
+    "supertypes": [
+     "basic"
+    ],
+    "types": [
+     "land"
+    ],
+    "subtypes": [
+     "Forest"
+    ],
+    "text": "({T}: Add {G}.)",
+    "tapped": true
+   }
+  ]
+ },
+ "attempt": 0
+}

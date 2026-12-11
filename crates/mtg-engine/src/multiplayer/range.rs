@@ -203,16 +203,22 @@ fn left_with_owner(g: &Game, id: ObjectId) -> bool {
 }
 
 /// Whether an object involved in a trigger event is within `p`'s range, using the game
-/// state before or after the event as appropriate (CR 801.7a): an object that left the
-/// battlefield by its controller as it last existed there, wherever it went (the command
-/// zone too, CR 903.9b, or out of the game with its owner); an object now on the
-/// battlefield or stack (or in the command zone) by its controller after the event; one
-/// that left the stack by its controller there (an ability, which has no owner, whether or
-/// not its last information is given); otherwise by its owner.
+/// state before or after the event as appropriate (CR 801.7a). With its last known
+/// information `lki` (given for an ability that looks back in time at it, CR 603.10a), as
+/// it last existed: a permanent that left the battlefield by its controller there, wherever
+/// it went (the command zone too, CR 903.9b, or out of the game with its owner); a card
+/// that left a graveyard by its owner (CR 108.4a), even if it went onto the battlefield or
+/// the stack under another player's control. Otherwise after the event: an object now on
+/// the battlefield or stack (or in the command zone) by its controller; one that left the
+/// stack by its controller there (an ability, which has no owner, whether or not its last
+/// information is given); otherwise by its owner.
 fn event_object_in_range(g: &Game, p: PlayerId, id: ObjectId, lki: Option<ObjectId>) -> bool {
     let last = lki.and_then(|l| g.try_obj(l));
     if let Some(l) = last.filter(|l| l.id != id && l.zone == Zone::Battlefield) {
         return was_in_range(g, p, l.controller);
+    }
+    if let Some(l) = last.filter(|l| l.id != id && matches!(l.zone, Zone::Graveyard(_))) {
+        return was_in_range(g, p, l.owner);
     }
     if left_with_owner(g, id) {
         return was_in_range(g, p, g.obj(id).controller);
@@ -242,8 +248,12 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
             return false;
         }
     }
+    // The event's object as the trigger condition saw it: where it went, for an ability that
+    // doesn't look back in time ("put into a graveyard from anywhere", never a
+    // leaves-the-battlefield ability, CR 603.6c, 603.10), else as it last existed.
     if let Some(o) = info.object {
-        if !event_object_in_range(g, controller, o, info.lki) {
+        let lki = info.lki.filter(|_| !info.seen_in_new_zone.contains(&o));
+        if !event_object_in_range(g, controller, o, lki) {
             return false;
         }
     } else if let Some(l) = info.lki {
@@ -259,13 +269,20 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
     // The objects of a "one or more" batch, each judged as the event's own object is: in a
     // batch of zone changes (whose events record last known information), with the object
     // it was before the event, so a creature that died is judged as it last existed on the
-    // battlefield, not as the card in its owner's graveyard (CR 801.7a).
+    // battlefield, not as the card in its owner's graveyard (CR 801.7a); for an ability that
+    // doesn't look back ("one or more land cards are put into your graveyard from
+    // anywhere"), where it went. Each object as its own event was matched, so a batch whose
+    // events matched alternatives of both kinds judges each one its own way.
     let zone_changes = info.lki.is_some();
     for o in &info.objects {
         let Some(x) = g.try_obj(*o) else {
             continue;
         };
-        let before = if zone_changes { x.prev } else { None };
+        let before = if zone_changes && !info.seen_in_new_zone.contains(o) {
+            x.prev
+        } else {
+            None
+        };
         if !event_object_in_range(g, controller, *o, before) {
             return false;
         }
