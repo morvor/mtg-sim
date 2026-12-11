@@ -478,10 +478,13 @@ fn heat_wave() {
     let chk = check_block(&s, &c, &block(&[(20, &[10, 11])]));
     assert!(chk.legal, "{:?}", chk.violations);
     assert_eq!(chk.total, Cost::life(1));
-    assert!(has_violation(
-        &check_block(&s, &c, &block(&[(21, &[10])])),
-        |v| matches!(v, Violation::CantBlockByEffect { creature: 21, .. })
-    ));
+    // A blue creature can't block them at all, and wouldn't be taxed if it could.
+    let blue = check_block(&s, &c, &block(&[(20, &[10]), (21, &[11])]));
+    assert!(has_violation(&blue, |v| matches!(
+        v,
+        Violation::CantBlockByEffect { creature: 21, .. }
+    )));
+    assert_eq!(blue.total, Cost::life(1));
     s.player_mut(P2).unwrap().life = 0;
     let mut d = block(&[(20, &[10])]);
     d.resources = vec![res(P2, &[])];
@@ -535,4 +538,76 @@ fn colored_mana_and_taps() {
     assert!(unpayable(&check_attack(&s, &d)));
     add(&mut s, [land(32, P1, &["Plains"])]);
     assert!(check_attack(&s, &d).legal);
+
+    // A creature that attacks is tapped (508.1f) before costs are paid: without vigilance it
+    // makes no mana for them.
+    cr!("508.1f");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2).with(Ability::AttackCost(Cost::generic(1))),
+            creature(12, P1, 1, 1),
+        ],
+    );
+    let mut d = attack_p2(&[10, 12]);
+    d.resources = vec![Resources {
+        player: P1,
+        mana: vec![src(&[Color::Green], 12)],
+        hand: 0,
+        other: vec![],
+    }];
+    assert!(unpayable(&check_attack(&s, &d)));
+    s.permanent_mut(12)
+        .unwrap()
+        .abilities
+        .push(Ability::Vigilance);
+    assert!(check_attack(&s, &d).legal);
+}
+
+/// Onakke Oathkeeper: "Creatures can't attack planeswalkers you control unless their controller
+/// pays {1} for each creature they control that's attacking a planeswalker you control." A tax
+/// on a set of targets: attacking its controller, or a teammate's planeswalker, is free.
+#[test]
+fn onakke_oathkeeper() {
+    ruling!(
+        "Onakke Oathkeeper",
+        "In a Two-Headed Giant game, creatures can attack planeswalkers your teammate controls without requiring a mana payment."
+    );
+    cr!("508.1h", "805.10b");
+    let mut s = game();
+    s.players = vec![player(P1), player(P2), player(P3), player(P4)];
+    for (i, t) in [1, 1, 2, 2].into_iter().enumerate() {
+        s.players[i].team = Some(t);
+    }
+    s.options.shared_team_turns = true;
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2),
+            creature(11, P2, 2, 2),
+            planeswalker(43, P3, 3),
+            planeswalker(44, P4, 3),
+        ],
+    );
+    s.effects.push(Effect::AttackCost {
+        player: None,
+        planeswalkers: false,
+        targets: Some(Targets::Permanents(Filter::All(vec![
+            Filter::Type(CardType::Planeswalker),
+            Filter::ControlledBy(P3),
+        ]))),
+        creatures: Filter::Any,
+        amount: Cost::generic(1),
+    });
+    let chk = check_attack(&s, &attack(&[(10, pm(43)), (11, pm(44))]));
+    assert!(chk.legal, "{:?}", chk.violations);
+    assert_eq!(
+        chk.costs
+            .iter()
+            .map(|c| (c.creature, c.player, c.target))
+            .collect::<Vec<_>>(),
+        vec![(10, P1, Some(pm(43)))]
+    );
+    assert_eq!(check_attack(&s, &attack(&[(10, pl(P3))])).total_cost, 0);
 }

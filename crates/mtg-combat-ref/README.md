@@ -680,7 +680,7 @@ Kronch, Mogg Flunkies, Jackal Familiar, Gilt-Leaf Winnower, Thraben Foulbloods, 
 Ahead, Guul Draz Vampire, Farbog Revenant, Wei Strike Force, Merfolk Spy, Invasion of Azgol,
 Banding Sliver.
 
-nversion-combat-3 added 79 ruling citations over 49 cards (47 of them not cited before;
+nversion-combat-3 added 80 ruling citations over 50 cards (48 of them not cited before;
 Crawlspace and Fog Bank are cited again where their construct is tested), in the test files
 named by construct: `attack_targets.rs` (Alluring Siren, Dulcet Sirens, Territorial Hellkite,
 Jeering Homunculus, Disrupt Decorum, Kardur, Gideon Jura, Trove of Temptation, Seeker of
@@ -689,7 +689,8 @@ Personal Decoy, The Aetherspark, Alexios, Crawlspace, Port Razer), `evasion_exce
 (Aetherflame Wall, Aether Web, Street Savvy, Lord Magnus, Staff of the Ages, Masako; Heartwood
 Dryad and Dragon Hunter have no rulings), `together.rs` (Viashino Bey, Scarred Puma; Ekundu
 Cyclops, War's Toll's combat half, Okk and Orcish Conscripts have none), `costs.rs` (Hollow
-Warrior, Exalted Dragon, Norn's Annex, Sivitri, War Tax, War Cadence, Awesome Presence),
+Warrior, Exalted Dragon, Norn's Annex, Sivitri, War Tax, War Cadence, Awesome Presence,
+Onakke Oathkeeper),
 `block_requirements.rs` (Slayer's Cleaver, Ace's Baseball Bat, Gorm the Great, Nacatl
 War-Pride), `assigners.rs` (Defensive Formation, Outmaneuver, Predatory Focus, Indomitable
 Might, Siege Behemoth; Cunning Giant has none), `multiplayer_options.rs` (Mystic Barrier,
@@ -698,7 +699,7 @@ Twin Gods, Fiery Emancipation, Torbran, Gideon Jura).
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 184 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 185 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, the JSON format round
 trip (including every construct added in nversion-combat-3), one file per
 nversion-combat-3 construct (listed under Cards), and `search_exactness.rs`, which checks the
