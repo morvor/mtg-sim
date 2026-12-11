@@ -1521,6 +1521,14 @@ impl Renderer<'_> {
                     noun => format!("the player who controls the most {noun}"),
                 }
             }
+            // "each other player": other than the player just named (Zenith Chronicler's
+            // caster, Oft-Nabbed Goat's owner).
+            PlayerRef::Each(pf @ PlayerFilter::Not(x))
+                if matches!(x.as_ref(), PlayerFilter::Ref(_)) =>
+            {
+                let n = self.player_filter_noun(pf, Num::One);
+                format!("{{alt:each other player|each {n}}}")
+            }
             PlayerRef::Each(pf) => {
                 let n = self.player_filter_noun(pf, Num::One);
                 format!("each {n}")
