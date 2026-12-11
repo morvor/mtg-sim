@@ -40,7 +40,7 @@ fn blocked(t: &mut TestGame, attacker: ObjectId, blocker: ObjectId) {
 
 #[test]
 fn counter_target_spell_of_a_kind() {
-    cr!("701.6a", "115.1", "105.2c");
+    cr!("701.6a", "115.1", "105.2b");
     // Neutralizing Blast: "Counter target multicolored spell." / Envelop: "Counter target
     // sorcery spell."
     rows(
