@@ -846,6 +846,8 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                 super::patterns::oracle_hardening_referents::note_player_mention(a, b);
                 // "put a +1/+1 counter on ~ and it deals 1 damage to each opponent".
                 super::patterns::oracle_hardening_referents::note_object_last(Some(a), c, b);
+                // "untap ~ and it gets +1/+1 until end of turn".
+                super::patterns::oracle_hardening_referents::note_self_then_it(a, c, b);
                 // The second half may modify the first ("exile it, then return it").
                 if matches!(sep, ", then " | " and then ")
                     && crate::oracle_ext::apply_followup_ext(c, &mut ea, b)
