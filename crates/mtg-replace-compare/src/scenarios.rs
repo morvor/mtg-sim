@@ -4,6 +4,10 @@
 //! records are compared like any other.
 
 use mtg_engine::decision::Answer;
+use mtg_engine::ability::LibraryPosition;
+use mtg_engine::events::MoveCause;
+use mtg_engine::object::Zone;
+use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -56,6 +60,28 @@ fn o(id: ObjectId) -> Entity {
 
 fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
+}
+
+/// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
+/// there by `by` under `controller`'s control (`None`: the default).
+fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller: Option<PlayerId>) {
+    let moves = objs
+        .iter()
+        .map(|o| MoveEv {
+            obj: *o,
+            to: Zone::Battlefield,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Effect,
+            by: Some(by),
+            etb: EtbInfo {
+                controller,
+                ..Default::default()
+            },
+            source: None,
+        })
+        .collect();
+    t.g.move_objects(moves);
+    t.settle();
 }
 
 /// Answers the next choice among replacement effects (CR 616.1) with option `index`.
@@ -722,6 +748,66 @@ pub fn all() -> Vec<Scenario> {
                 let b = t.battlefield(P0, "Memnite");
                 t.answer_choose(P0, &[o(a), o(b)]);
                 cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "two_devourers_entering_together",
+            mirrors: "cr614::r614_13b_creatures_entering_together_cant_share_a_devoured_creature (reading 3)",
+            run: |t| {
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Memnite");
+                let e1 = t.graveyard(P0, "Thunder-Thrash Elder");
+                let e2 = t.graveyard(P0, "Thunder-Thrash Elder");
+                t.answer_choose(P0, &[o(a)]);
+                t.answer_choose(P0, &[o(b)]);
+                enter_together(t, &[e1, e2], P0, None);
+            },
+        },
+        Scenario {
+            name: "kalitas_and_soul_warden_dying_together",
+            mirrors: "reading 3: a replacement's sequence and the step's other events",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P0, "Soul Warden");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "land_equilibrium_first_then_heart",
+            mirrors: "cards_enter::land_equilibrium_and_the_lands_own_replacement (reading 12)",
+            run: |t| {
+                t.battlefield(P0, "Land Equilibrium");
+                t.lands(P0, "Plains", 2);
+                let f = t.battlefield(P1, "Forest");
+                t.lands(P1, "Plains", 1);
+                t.set_step(P1, Step::PrecombatMain);
+                let h = t.hand(P1, "Heart of Yavimaya");
+                pick(t, P1, 0);
+                t.answer_choose(P1, &[o(f)]);
+                let _ = t.play_land(P1, h);
+            },
+        },
+        Scenario {
+            name: "breeding_pool_entering_under_another_players_control",
+            mirrors: "cards_enter::breeding_pool_paid_by_the_player_who_will_control_it (reading 7)",
+            run: |t| {
+                let b = t.graveyard(P1, "Breeding Pool");
+                t.answer_yes(P0, true);
+                t.answer_yes(P1, true);
+                enter_together(t, &[b], P0, Some(P0));
+            },
+        },
+        Scenario {
+            name: "notion_thief_after_a_draw_from_an_empty_library",
+            mirrors: "cards_draw::notion_thief_first_draw_in_their_draw_step (reading 13)",
+            run: |t| {
+                t.battlefield(P0, "Notion Thief");
+                t.battlefield(P1, "Platinum Angel");
+                t.g.players[1].library.clear();
+                t.advance_to(P1, Step::Draw);
+                cast(t, P1, "Opt", "Island", 1, &[]);
             },
         },
         Scenario {

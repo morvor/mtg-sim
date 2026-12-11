@@ -176,6 +176,101 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
     })
 }
 
+/// `n` with the objects our engine made of the event's objects (CR 400.7) named as the
+/// objects they came from (the reference keeps one id).
+fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
+    let id = |o: u32| back.get(&o).copied().unwrap_or(o);
+    let ent = |s: String| match s.strip_prefix('#').and_then(|x| x.parse::<u32>().ok()) {
+        Some(o) => format!("#{}", id(o)),
+        None => s,
+    };
+    match n {
+        N::Move {
+            obj,
+            to,
+            tapped,
+            counters,
+            controller,
+            copy_of,
+            back: b,
+        } => N::Move {
+            obj: id(obj),
+            to,
+            tapped,
+            counters,
+            controller,
+            copy_of: copy_of.map(id),
+            back: b,
+        },
+        N::Damage {
+            source,
+            to,
+            amount,
+            combat,
+        } => N::Damage {
+            source: id(source),
+            to: ent(to),
+            amount,
+            combat,
+        },
+        N::Counters { on, kind, n } => N::Counters {
+            on: ent(on),
+            kind,
+            n,
+        },
+        other => other,
+    }
+}
+
+/// Ours: the counters a permanent enters with are put by their own events as it enters
+/// (`entering-counters-one-event`); the reference has them in the zone change. The
+/// counter events on a permanent that entered become its zone change's counters.
+fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
+    let entered: Vec<u32> = v
+        .iter()
+        .filter_map(|n| match n {
+            N::Move { obj, to, .. } if to == "battlefield" => Some(*obj),
+            _ => None,
+        })
+        .collect();
+    let mut put: BTreeMap<u32, BTreeMap<String, u32>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for n in v {
+        match &n {
+            N::Counters { on, kind, n: k } => {
+                let id = on.strip_prefix('#').and_then(|x| x.parse::<u32>().ok());
+                match id.filter(|i| entered.contains(i)) {
+                    Some(i) => *put.entry(i).or_default().entry(kind.clone()).or_default() += k,
+                    None => out.push(n),
+                }
+            }
+            _ => out.push(n),
+        }
+    }
+    out.into_iter()
+        .map(|n| match n {
+            N::Move {
+                obj,
+                to,
+                tapped,
+                controller,
+                copy_of,
+                back,
+                ..
+            } if to == "battlefield" => N::Move {
+                obj,
+                to,
+                tapped,
+                counters: put.remove(&obj).map(|m| m.into_iter().collect()).unwrap_or_default(),
+                controller,
+                copy_of,
+                back,
+            },
+            other => other,
+        })
+        .collect()
+}
+
 trait Pipe: Sized {
     fn pipe<R>(self, f: impl FnOnce(Self) -> R) -> R {
         f(self)
@@ -306,6 +401,21 @@ enum Pick {
     ShieldOrder(Vec<u32>),
 }
 
+/// Whether a decision of ours is one a replacement or prevention effect offered: made in
+/// the pipeline's own steps, or with no source, or with a source whose effects the
+/// reference has, or about an object the group's events move.
+fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
+    let Some(src) = body.get("source").and_then(|s| s.as_u64()) else {
+        return true;
+    };
+    let src = src as u32;
+    t.input.effects.iter().any(|e| e.source == Some(src))
+        || g.primary.iter().any(|r| match &r.event {
+            EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => *obj == src,
+            _ => false,
+        })
+}
+
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>) {
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
     let mut k = 0;
@@ -322,6 +432,9 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                 .and_then(|m| m.values().next().cloned())
                 .unwrap_or_default();
             let ans = &d.answer;
+            if !relevant(g, t, &body) {
+                continue;
+            }
             match kind.as_deref() {
                 Some("ChooseReplacement") => {
                     if let Some(s) = asked.get(k) {
@@ -613,6 +726,9 @@ fn end_state_theirs(s: &r::GameState) -> (Vec<(u32, i64)>, Vec<String>) {
 
 /// Compares one group. `after`: our game after the batch and what followed from it.
 pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
+    let back: BTreeMap<u32, u32> = after
+        .map(|a| a.renamed.iter().map(|(o, n)| (*n, *o)).collect())
+        .unwrap_or_default();
     let mut c = Comparison {
         label: g.label.clone(),
         status: Status::Trivial,
@@ -627,7 +743,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         theirs: vec![],
         input: None,
     };
-    let mut t = match translate::translate(g) {
+    let mut t = match translate::translate(g, &back) {
         Ok(t) => t,
         Err(e) => {
             c.status = Status::Skipped(e);
@@ -664,7 +780,14 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             return c;
         }
     }
-    let (pool, offered) = picks(g, &t);
+    let (mut pool, offered) = picks(g, &t);
+    for p in pool.iter_mut() {
+        if let Pick::Objects(os) = p {
+            for o in os.iter_mut() {
+                *o = back.get(o).copied().unwrap_or(*o);
+            }
+        }
+    }
     let out = replay(&mut t.input, &pool);
     c.ref_applied = out
         .applications
@@ -702,6 +825,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .flatten()
         .filter_map(|e| theirs(e, &t.input.state))
         .collect();
+    let ours_v: Vec<N> = merge_entering_counters(
+        ours_v
+            .into_iter()
+            .map(|n| back_to_original(n, &back))
+            .collect(),
+    );
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();
     if g.steps().next().is_none() && out.applications.is_empty() && out.ignored.is_empty() {
@@ -776,7 +905,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 .filter(|v| !v.is_empty())
                 .collect()
         };
-        let ours_seq = seq(ours_groups);
+        let ours_seq = seq(ours_groups
+            .into_iter()
+            .map(|v| v.into_iter().map(|n| back_to_original(n, &back)).collect())
+            .collect());
         let theirs_seq = seq(out
             .groups
             .iter()

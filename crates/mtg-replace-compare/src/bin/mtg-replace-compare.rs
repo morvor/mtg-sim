@@ -73,6 +73,11 @@ fn main() {
                 .position(|a| a == "--card")
                 .and_then(|i| args.get(i + 1))
                 .cloned();
+            let label = args
+                .iter()
+                .position(|a| a == "--label")
+                .and_then(|i| args.get(i + 1))
+                .cloned();
             let mut sum = Summary::default();
             let mut below = 0usize;
             let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -93,7 +98,10 @@ fn main() {
                 for r in recs {
                     by_label.entry(r.label.clone()).or_default().push(r);
                 }
-                for recs in by_label.values() {
+                for (l, recs) in &by_label {
+                    if label.as_ref().is_some_and(|x| !l.contains(x.as_str())) {
+                        continue;
+                    }
                     let afters = translate::afters(recs);
                     for g in translate::groups(recs) {
                         if g.applied_count() < min_applied {

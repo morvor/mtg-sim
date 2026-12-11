@@ -2517,6 +2517,7 @@ impl Game {
         // events of the earlier kinds of each creation, and what they became.
         type CreationKey = (PlayerId, Option<ObjectId>, usize);
         let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
+        let log = crate::replace_log::batch_begin();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
@@ -2573,8 +2574,11 @@ impl Game {
             }
             made_by.extend(crate::for_each_events::credit(&parts, moves.len() - start));
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let entered = self.enter_tokens(moves);
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
         self.recompute();
         for (i, new) in made_by.into_iter().zip(entered) {
             if let Some(id) = new {

@@ -84,6 +84,9 @@ pub fn afters(records: &[Record]) -> BTreeMap<(String, u64), &Record> {
 pub struct KeyMap {
     /// Our candidate key prefix ("static:<obj>:" or "instance:<id>").
     pub key: String,
+    /// The card whose ability it is: our candidate's text starts with its name
+    /// ("" for a resolved effect).
+    pub name: String,
     pub hint: String,
     pub effect: r::EffectId,
 }
@@ -103,6 +106,7 @@ impl Translated {
             .iter()
             .find(|k| {
                 (c.key == k.key || (k.key.ends_with(':') && c.key.starts_with(&k.key)))
+                    && text.starts_with(&k.name.to_lowercase())
                     && text.contains(&k.hint)
             })
             .map(|k| k.effect)
@@ -247,6 +251,9 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
                 zone(to),
                 if token_entry {
                     Cause::TokenCreation
+                } else if c == "Destroy" && source.is_none() {
+                    // Lethal damage or deathtouch (CR 704.5g–h): no spell or ability.
+                    Cause::StateBasedDestroy
                 } else {
                     cause(c)
                 },
@@ -334,7 +341,10 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             },
             by_effect: true,
         },
-        EvSnap::Destroy { obj, .. } => Event::destroy(*obj),
+        EvSnap::Destroy { obj, source, .. } => match source {
+            Some(_) => Event::destroy(*obj),
+            None => Event::destroy_sba(*obj),
+        },
         EvSnap::LoseGame { player } => Event::LoseGame {
             player: *player as u32,
         },
@@ -436,11 +446,23 @@ fn instance_effect(i: &InstanceSnap, id: r::EffectId) -> Option<Effect> {
                         to: Zone::Hand,
                     }),
                 }],
-                "Words of War" => vec![Template::Damage {
-                    source: r::ObjExpr::Source,
-                    to: r::RecipientExpr::ChooseAny,
-                    amount: AmountExpr::Fixed(2),
-                }],
+                // Our engine has the target chosen as the ability is activated (register
+                // `words-target-on-activation`): it's locked in the effect.
+                "Words of War" => {
+                    let sel = i.def.to_string();
+                    let player = regex_num(&sel, "\"Players\":{\"Player\":");
+                    let object = regex_num(&sel, "\"Objects\":[");
+                    let to = match (player, object) {
+                        (Some(p), _) => r::RecipientExpr::Player(PlayerExpr::Is(p)),
+                        (None, Some(o)) => r::RecipientExpr::Object(r::ObjExpr::Is(o)),
+                        (None, None) => return None,
+                    };
+                    vec![Template::Damage {
+                        source: r::ObjExpr::Source,
+                        to,
+                        amount: AmountExpr::Fixed(2),
+                    }]
+                }
                 "Words of Waste" => vec![Template::ForEach {
                     players: r::PlayersExpr::EachOpponent,
                     template: Box::new(Template::Discard {
@@ -493,6 +515,13 @@ fn instance_effect(i: &InstanceSnap, id: r::EffectId) -> Option<Effect> {
     Some(e)
 }
 
+/// The number right after `prefix` in `s`.
+fn regex_num(s: &str, prefix: &str) -> Option<u32> {
+    let i = s.find(prefix)? + prefix.len();
+    let digits: String = s[i..].chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok()
+}
+
 /// The first object id a locked filter names (`{"Is": n}`, `{"Object": n}`).
 fn locked_object(v: &serde_json::Value) -> Option<u32> {
     match v {
@@ -510,8 +539,62 @@ fn locked_object(v: &serde_json::Value) -> Option<u32> {
 }
 
 /// Builds the reference's input for a group (without the policy, see `compare`).
-pub fn translate(g: &Group) -> Result<Translated, Skip> {
+pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Skip> {
     let first = g.primary[0];
+    if first.state.limited_range {
+        return Err("limited range of influence (CR 801; not in the reference)".into());
+    }
+    if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
+        return Err("a merged permanent (CR 730; not in the reference)".into());
+    }
+    if g.primary.iter().any(|r| {
+        matches!(
+            r.event,
+            EvSnap::CreateTokens {
+                copy_of: Some(_),
+                ..
+            }
+        )
+    }) {
+        return Err(
+            "token copies (the reference makes its own tokens; their copied abilities aren't translated)"
+                .into(),
+        );
+    }
+    if g.primary.iter().any(|r| {
+        matches!(
+            r.event,
+            EvSnap::Move {
+                copy_of: Some(_),
+                ..
+            }
+        )
+    }) {
+        return Err(
+            "entering as a copy from the start (a token copy: its copied abilities aren't translated)"
+                .into(),
+        );
+    }
+    // A "can't" effect the corpus doesn't translate that's about this kind of event.
+    let kind_words: &[&str] = match &first.event {
+        EvSnap::Draw { .. } => &["Draw"],
+        EvSnap::AddCounters { .. } => &["Counter"],
+        EvSnap::Move { .. } | EvSnap::Destroy { .. } => {
+            &["Enter", "Graveyard", "Exile", "Leave", "Destroy", "Sacrifice", "Zone"]
+        }
+        EvSnap::Damage { .. } => &["Damage", "Prevent"],
+        EvSnap::GainLife { .. } | EvSnap::LoseLife { .. } => &["Life"],
+        EvSnap::LoseGame { .. } => &["Lose", "Win"],
+        _ => &[],
+    };
+    if let Some(r) = first.restrictions.iter().find(|r| {
+        !corpus::is_corpus(&r.source_name) && {
+            let j = r.restriction.to_string();
+            kind_words.iter().any(|w| j.contains(w))
+        }
+    }) {
+        return Err(format!("untranslated restriction: {}", r.source_name));
+    }
     // The game as the first event was proposed, with the objects the later events of the
     // step name.
     let mut objects: Vec<r::Object> = Vec::new();
@@ -533,13 +616,46 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
             library: p.library.clone(),
             lost: p.lost,
             won: p.won,
+            cant_win: p.cant_win,
             cards_drawn_this_step: p.drawn_in_draw_step,
             ..Default::default()
         })
         .collect();
     let mut steps = Vec::new();
     for rec in &g.primary {
-        steps.push(event(&rec.event, rec)?);
+        let mut ev = event(&rec.event, rec)?;
+        // The counters a permanent enters with: our engine proposes them, its own
+        // (loyalty, defense, lore) included, as one event per kind as it enters (register
+        // `entering-counters-one-event`); the reference gives them in the zone change.
+        if let Event::ZoneChange(z) = &mut ev {
+            if z.to == Zone::Battlefield {
+                let proposed: Vec<(String, u32)> = g
+                    .later
+                    .iter()
+                    .filter_map(|r| match &r.event {
+                        EvSnap::AddCounters {
+                            target: EntSnap::Object(t),
+                            kind,
+                            n,
+                            origin,
+                            ..
+                        } if origin == "Effect"
+                            && back.get(t).copied().unwrap_or(*t) == z.object =>
+                        {
+                            Some((kind.clone(), *n))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if !proposed.is_empty() {
+                    z.enter.counters.clear();
+                    for (k, n) in proposed {
+                        *z.enter.counters.entry(k).or_default() += n;
+                    }
+                }
+            }
+        }
+        steps.push(ev);
     }
     let mut next: r::EffectId = 0;
     let mut effects: Vec<Effect> = Vec::new();
@@ -559,6 +675,7 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
                 Kind::Effect(e) => {
                     keymap.push(KeyMap {
                         key: key.clone(),
+                        name: name.to_string(),
                         hint: ce.hint.to_string(),
                         effect: e.id,
                     });
@@ -569,6 +686,7 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
                     // the event: its candidates map to the restriction (effect 0).
                     keymap.push(KeyMap {
                         key: key.clone(),
+                        name: name.to_string(),
                         hint: ce.hint.to_string(),
                         effect: 0,
                     });
@@ -664,6 +782,7 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
             .named(&e.name);
             keymap.push(KeyMap {
                 key,
+                name: e.name.clone(),
                 hint: "enters tapped".into(),
                 effect: next,
             });
@@ -680,6 +799,7 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
             }
             keymap.push(KeyMap {
                 key: format!("instance:{}", i.id),
+                name: String::new(),
                 hint: String::new(),
                 effect: e.id,
             });

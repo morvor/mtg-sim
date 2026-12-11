@@ -1,0 +1,142 @@
+//! What our engine does at the readings the clean-room reference `mtg-replace-ref` marks
+//! debatable (crates/mtg-replace-ref/README.md, "Readings where the rules leave room"),
+//! and at the disagreements the comparison harness `mtg-replace-compare` found
+//! (nversion-replacement-2; report docs/agents/reports/nversion-replacement-2.md).
+
+use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+/// P1 (two lands: a Forest and a Plains) plays Heart of Yavimaya against P0's Land
+/// Equilibrium (P0 has two lands), applying first the effect at `first` of the order
+/// offered (Land Equilibrium's first). Returns the game, Heart's card and the Forest.
+fn heart_against_land_equilibrium(first: usize) -> (TestGame, ObjectId, ObjectId) {
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Land Equilibrium");
+    t.lands(P0, "Plains", 2);
+    let forest = t.battlefield(P1, "Forest");
+    t.lands(P1, "Plains", 1);
+    t.set_step(P1, Step::PrecombatMain);
+    let heart = t.hand(P1, "Heart of Yavimaya");
+    t.answer(P1, DecisionKind::Replacement, Answer::Index(first));
+    t.answer_choose(P1, &[Entity::Object(forest)]);
+    t.play_land(P1, heart).expect("play Heart of Yavimaya");
+    t.resolve_all();
+    (t, heart, forest)
+}
+
+#[test]
+fn land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_sacrifice() {
+    // Reference reading 12 ("a cost paid while a permanent enters comes first"): the same.
+    cr!("616.1", "616.1f", "614.12");
+    ruling!(
+        "Land Equilibrium",
+        "If a land that would enter has its own \"If [this land] would enter\" replacement effect, the player who will control that land chooses which replacement effect to apply. After applying one, if the other one would still be applicable, it's then applied."
+    );
+    ruling!(
+        "Heart of Yavimaya",
+        "You have to sacrifice a forest before this card is put onto the battlefield"
+    );
+    // Heart's effect first: the Forest is sacrificed as it applies, and P1 then controls
+    // fewer lands than P0 (one Plains), so Land Equilibrium no longer applies.
+    let (t, heart, forest) = heart_against_land_equilibrium(1);
+    assert!(!t.g.is_live(forest));
+    assert!(t.on_battlefield(t.g.current(heart)));
+    assert_eq!(
+        t.g.permanents().filter(|o| o.controller == P1).count(),
+        2,
+        "Heart and the Plains: nothing sacrificed for Land Equilibrium"
+    );
+    // Land Equilibrium's first: P1 still controls two lands, so it applies; then Heart's
+    // effect (the Forest), then the sacrifice Land Equilibrium left for after the land
+    // entered.
+    let (t, _, forest) = heart_against_land_equilibrium(0);
+    assert!(!t.g.is_live(forest));
+    assert_eq!(t.g.permanents().filter(|o| o.controller == P1).count(), 1);
+}
+
+#[test]
+fn mox_diamond_enters_when_rest_in_peace_exiles_the_discarded_land() {
+    // Reference reading 4 ("if you do" after a cost replaced in part): the same.
+    cr!("614.1a", "614.6", "701.9a");
+    ruling!(
+        "Mox Diamond",
+        "If you don't discard a land card, Mox Diamond never enters."
+    );
+    ruling!(
+        "Rest in Peace",
+        "If a card is discarded while Rest in Peace is on the battlefield, abilities that function when a card is discarded (such as madness) still work, even though that card never reaches a graveyard."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Rest in Peace");
+    let forest = t.hand(P0, "Forest");
+    t.lands(P0, "Island", 2);
+    let mox = t.hand(P0, "Mox Diamond");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(forest)]);
+    t.cast(P0, mox).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(mox)));
+    assert_eq!(t.zone(t.g.current(forest)), Zone::Exile);
+}
+
+#[test]
+fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_graveyard() {
+    cr!("608.2c", "608.2e", "614.11");
+    interp!("dig-chosen-then-rest-separate-moves");
+    ruling!(
+        "Underrealm Lich",
+        "you'll look at the top three cards of your library, put one into your hand, put the other two into your graveyard"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Underrealm Lich");
+    let top: Vec<ObjectId> = t.g.players[0].library.iter().rev().take(3).copied().collect();
+    t.answer_choose(P0, &[Entity::Object(top[0])]);
+    // The replacement log records, for the draw Underrealm Lich replaces, the zone changes
+    // its instruction makes and the simultaneous batch each one belongs to.
+    let (_, recs) = mtg_engine::replace_log::capture("lich", || t.g.draw_cards(P0, 1));
+    let rec = recs
+        .iter()
+        .find(|r| matches!(r.event, mtg_engine::replace_log::EvSnap::Draw { .. }))
+        .expect("the draw was offered to the pipeline");
+    let batch_of = |to: &str| -> Vec<Option<u64>> {
+        rec.nested
+            .iter()
+            .filter(|n| matches!(&n.event, mtg_engine::replace_log::EvSnap::Move { to: z, .. } if z == to))
+            .map(|n| n.batch)
+            .collect()
+    };
+    let (hand, graveyard) = (batch_of("hand"), batch_of("graveyard"));
+    assert_eq!((hand.len(), graveyard.len()), (1, 2), "{:?}", rec.nested);
+    assert_eq!(graveyard[0], graveyard[1], "the rest move together");
+    assert_ne!(hand[0], graveyard[0], "the chosen card moves first, on its own");
+    assert_eq!(t.hand_size(P0), 1);
+    assert_eq!(t.graveyard_size(P0), 2);
+}
+
+#[test]
+fn kalitas_token_isnt_seen_entering_by_a_creature_dying_at_the_same_time() {
+    cr!("614.6", "603.6a", "603.10");
+    ruling!(
+        "Kalitas, Traitor of Ghet",
+        "If Kalitas dies at the same time as creatures your opponents control, those creature cards will be exiled and you'll get that many Zombies."
+    );
+    // Day of Judgment destroys Kalitas, Soul Warden ("Whenever another creature enters,
+    // you gain 1 life.") and an opponent's Grizzly Bears at the same time; Kalitas's
+    // effect replaces the Bears dying with "exile that card and create a 2/2 black Zombie
+    // creature token". The modified event happens instead of the Bears dying, at the same
+    // time as the other creatures die (CR 614.6): Soul Warden isn't on the battlefield
+    // after it to see the Zombie enter (CR 603.6a, 603.10).
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Kalitas, Traitor of Ghet");
+    t.battlefield(P0, "Soul Warden");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Plains", 4);
+    let doj = t.hand(P0, "Day of Judgment");
+    t.cast(P0, doj).go();
+    t.resolve_all();
+    assert_eq!(t.zone(t.g.current(bears)), Zone::Exile);
+    assert_eq!(t.named_on_battlefield("Zombie Token").len(), 1, "{}", t.dump_log());
+    assert_eq!(t.life(P0), 20, "{}", t.dump_log());
+}

@@ -32,6 +32,7 @@ pub const LOG_ENV: &str = "MTG_REPLACE_LOG";
 
 /// One event offered to the replacement pipeline, with what happened to it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Record {
     /// The test (thread name) or capture label.
     pub label: String,
@@ -63,10 +64,16 @@ pub struct Record {
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
+    /// In an "after" record: the objects the batch's events named and each object they
+    /// became since (CR 400.7), (named id, later id).
+    pub renamed: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StateSnap {
+    /// The game uses limited ranges of influence (CR 801).
+    pub limited_range: bool,
     pub turn: u32,
     pub active: u8,
     pub step: String,
@@ -75,6 +82,7 @@ pub struct StateSnap {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PlayerSnap {
     pub id: u8,
     pub life: i32,
@@ -85,9 +93,12 @@ pub struct PlayerSnap {
     pub drawn_in_draw_step: u32,
     pub lost: bool,
     pub won: bool,
+    /// An effect says this player can't win the game (CR 104.3f, 101.2).
+    pub cant_win: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ObjSnap {
     pub id: u32,
     pub name: String,
@@ -112,10 +123,13 @@ pub struct ObjSnap {
     pub cast: bool,
     /// The object an Aura or Equipment is attached to.
     pub attached_to: Option<u32>,
+    /// A merged permanent (CR 730).
+    pub merged: bool,
 }
 
 /// A static ability generating a replacement effect.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StaticSnap {
     pub source: u32,
     pub source_name: String,
@@ -128,6 +142,7 @@ pub struct StaticSnap {
 
 /// A replacement effect created by a resolved spell or ability (a shield, "this turn").
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct InstanceSnap {
     pub id: u32,
     pub source: Option<u32>,
@@ -142,6 +157,7 @@ pub struct InstanceSnap {
 
 /// A "can't" effect from a static ability or a resolved spell or ability.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RestrictionSnap {
     pub source: Option<u32>,
     pub source_name: String,
@@ -151,6 +167,7 @@ pub struct RestrictionSnap {
 
 /// A candidate effect at one step of the pipeline.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CandSnap {
     /// "static:<obj>:<uid>", "instance:<id>" or "player:<p>:<uid>".
     pub key: String,
@@ -163,6 +180,7 @@ pub struct CandSnap {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct StepSnap {
     /// Nesting depth of the pipeline call (0: the record's own event).
     pub depth: u32,
@@ -186,6 +204,7 @@ pub struct DecisionSnap {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct NestedSnap {
     /// The simultaneous batch it belongs to (`None`: alone).
     pub batch: Option<u64>,
@@ -300,6 +319,8 @@ struct State {
     nested_batch: Option<u64>,
     /// Batches one of whose events was logged (until what follows from them is done).
     logged_batches: Vec<u64>,
+    /// The objects the events logged since the batch began name.
+    batch_objects: Vec<u32>,
     /// Decisions made in a batch before its first event was offered (a shield split).
     pending: Vec<DecisionSnap>,
     label: Option<String>,
@@ -376,8 +397,11 @@ fn emit(rec: Record) {
     }
 }
 
-/// What [`begin`] opened.
-pub enum Token {
+/// What [`begin`] opened; [`end`] closes it. Dropped without [`end`] (a panic unwinding
+/// through the pipeline), it closes the record unfinished, so the log goes on cleanly.
+pub struct Token(TokenKind);
+
+enum TokenKind {
     /// Nothing is logged.
     Off,
     /// A record (the outermost pipeline call).
@@ -386,12 +410,52 @@ pub enum Token {
     Nested(usize),
 }
 
+impl Drop for Token {
+    fn drop(&mut self) {
+        match self.0 {
+            TokenKind::Off => {}
+            TokenKind::Nested(_) => STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.depth = s.depth.saturating_sub(1);
+            }),
+            TokenKind::Record => STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.open = None;
+                s.depth = 0;
+            }),
+        }
+    }
+}
+
+/// A new game begins: what a game that ended in a panic left open is dropped.
+pub fn new_game() {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.open.is_none() {
+            s.batch = None;
+            s.followup = None;
+            s.performed = false;
+            s.nested_batch = None;
+            s.pending.clear();
+            s.logged_batches.clear();
+            s.batch_objects.clear();
+        }
+    });
+}
+
 /// What [`batch_begin`] opened.
 pub enum BatchMark {
     /// A batch of its own: the enclosing batch and followup.
     Top(Option<u64>, Option<u64>),
     /// A batch inside a record (a replacement's own instruction): the enclosing one.
     Nested(Option<u64>),
+}
+
+fn prev_is_top_level(m: &BatchMark) -> bool {
+    matches!(m, BatchMark::Top(None, None))
 }
 
 /// A simultaneous batch begins (`Game::move_objects`, `Game::deal_damage_batch`,
@@ -410,6 +474,9 @@ pub fn batch_begin() -> Option<BatchMark> {
         let prev = BatchMark::Top(s.batch.replace(id), s.followup);
         if s.followup.is_none() {
             s.pending.clear();
+            if prev_is_top_level(&prev) {
+                s.batch_objects.clear();
+            }
         }
         Some(prev)
     })
@@ -464,13 +531,29 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
         if outer.is_none() {
             let logged = cur.is_some_and(|c| s.logged_batches.contains(&c));
             s.logged_batches.clear();
-            cur.filter(|_| logged).map(|c| (c, s.label.clone()))
+            let objs = std::mem::take(&mut s.batch_objects);
+            cur.filter(|_| logged).map(|c| (c, s.label.clone(), objs))
         } else {
             None
         }
     });
-    if let Some((batch, label)) = done {
+    if let Some((batch, label, objs)) = done {
+        // Each object the batch's events named, and every object it became since.
+        let mut renamed = Vec::new();
+        for o in objs {
+            let mut x = ObjectId(o);
+            let mut steps = 0;
+            while let Some(n) = g.objects.get(x.0 as usize).and_then(|ob| ob.next) {
+                renamed.push((o, n.0));
+                x = n;
+                steps += 1;
+                if steps > 64 {
+                    break;
+                }
+            }
+        }
         let rec = Record {
+            renamed,
             label: label.unwrap_or_else(|| {
                 std::thread::current()
                     .name()
@@ -489,10 +572,15 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
 /// An event is offered to the pipeline.
 pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
     if !enabled() {
-        return Token::Off;
+        return Token(TokenKind::Off);
     }
     let nested = STATE.with(|s| {
         let mut s = s.borrow_mut();
+        for o in ev_objects(ev) {
+            if !s.batch_objects.contains(&o.0) {
+                s.batch_objects.push(o.0);
+            }
+        }
         if s.open.is_some() {
             s.depth += 1;
             let depth = s.depth;
@@ -510,7 +598,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         }
     });
     if let Some(i) = nested {
-        return Token::Nested(i);
+        return Token(TokenKind::Nested(i));
     }
     // Within a batch (or what follows from it) one of whose events was logged, every event
     // is: an effect used up meanwhile mustn't hide the rest of it.
@@ -521,13 +609,16 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .flatten()
             .any(|b| s.logged_batches.contains(&b))
     });
+    // A permanent entering may bring its own replacement effects ("as this enters").
+    let entering = matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
     if !in_batch
+        && !entering
         && g.statics.replacements.is_empty()
         && g.replacements.is_empty()
         && g.statics.restrictions.is_empty()
         && g.rule_effects.is_empty()
     {
-        return Token::Off;
+        return Token(TokenKind::Off);
     }
     if g.dirty {
         g.recompute();
@@ -625,26 +716,31 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         }
         s.open = Some(rec);
     });
-    Token::Record
+    Token(TokenKind::Record)
 }
 
 /// The pipeline is done with the event [`begin`] opened: `out` happen.
-pub fn end(g: &Game, tok: Token, out: &[ReplEvent]) {
-    match tok {
-        Token::Off => {}
-        Token::Nested(i) => STATE.with(|s| {
+pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
+    let kind = std::mem::replace(&mut tok.0, TokenKind::Off);
+    match kind {
+        TokenKind::Off => {}
+        TokenKind::Nested(i) => STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.depth = s.depth.saturating_sub(1);
             if let Some(n) = s.open.as_mut().and_then(|r| r.nested.get_mut(i)) {
                 n.results = out.iter().map(|e| ev_snap(g, e)).collect();
             }
         }),
-        Token::Record => {
+        TokenKind::Record => {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
                 rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                let winners: Vec<PlayerId> = match &g.result {
+                    Some(crate::game::GameResult::Win(w)) => w.clone(),
+                    _ => vec![],
+                };
                 for (p, before) in g.players.iter().zip(&rec.state.players) {
-                    if p.has_won && !before.won {
+                    if (p.has_won || winners.contains(&p.id)) && !before.won {
                         rec.won.push(p.id.0);
                     }
                     if p.has_lost && !before.lost {
@@ -788,6 +884,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             Some(Entity::Object(x)) => Some(x.0),
             _ => None,
         },
+        merged: !o.merged_with.is_empty(),
     }
 }
 
@@ -821,6 +918,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
         add(id);
     }
     StateSnap {
+        limited_range: g.config.range_of_influence.is_some() || !g.config.player_ranges.is_empty(),
         turn: g.turn.number,
         active: g.turn.active.0,
         step: format!("{:?}", g.turn.step),
@@ -844,6 +942,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
                 ),
                 lost: p.has_lost,
                 won: p.has_won,
+                cant_win: g.cant_win_game(p.id),
             })
             .collect(),
         objects: ids.into_iter().map(|id| obj_snap(g, id)).collect(),

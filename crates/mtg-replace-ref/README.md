@@ -169,9 +169,12 @@ cards that are entering aren't milled or exiled (614.13c).
    sacrifices, Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of
    Yavimaya, Lotus Vale and Sheltered Valley): its cost happens, then it enters, after
    the permanents entering at the same time without one, and such permanents one after
-   another. This deviates from Thunder-Thrash Elder's ruling that, when two creatures
-   with devour enter together, "All creatures devoured this way are sacrificed at the
-   same time".
+   another. The exception, following Thunder-Thrash Elder's ruling that, when two
+   creatures with devour enter together, "All creatures devoured this way are
+   sacrificed at the same time": the objects that permanents entering at the same time
+   move as they enter ("as enters" choices of objects: devour's sacrifices, Sutured
+   Ghoul's exile) move at the same time, then those permanents enter together (until
+   nversion-replacement-2 each moved in a step of its own).
 4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
    even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
    payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
@@ -180,10 +183,13 @@ cards that are entering aren't milled or exiled (614.13c).
    sacrifices it and goes to the graveyard). An optional cost that can't be paid in full
    can't be chosen (608.2d).
 5. **Counters from damage and "if an effect would put counters"** (614.16). -1/-1 and
-   poison counters that are the result of combat damage aren't put "by an effect"
-   (Doubling Season doesn't double them); those from noncombat damage (dealt by a
-   resolving spell or ability) are. Wordings without "an effect" (Hardened Scales,
-   Vizier of Remedies) see both.
+   poison counters that are the result of damage aren't put "by an effect", whether the
+   damage is combat damage or dealt by a resolving spell or ability (Doubling Season
+   doubles neither): Selesnya Loft Gardens' ruling (2012-06-01), on the same wording,
+   "Any -1/-1 counters that are placed on a creature because of wither or infect are
+   also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
+   see both. (Until nversion-replacement-2 the reference doubled those of noncombat
+   damage; the ruling was found by the comparison.)
 6. **Damage results are aggregated.** The life loss of one player from damage dealt at
    the same time is one event; so are the -1/-1 counters on one creature (as Vizier of
    Remedies' ruling requires), the damage marked on one creature, and the life a
@@ -247,9 +253,11 @@ Finks modeled without rulings).
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- Shield counters' "destroyed as the result of an effect" is approximated by
-  `cause: destroy` (state-based destruction by lethal damage should be given as
-  `destroy` too, so it is not distinguished).
+- Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
+  destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
+  (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so
+  a shield counter doesn't stop it (Protection Magic's ruling). (Until
+  nversion-replacement-2 the two weren't distinguished.)
 - A card put into a library goes on top (no shuffling or positions).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you

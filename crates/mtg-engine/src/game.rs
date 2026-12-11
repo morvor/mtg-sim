@@ -955,6 +955,7 @@ impl Game {
     ) -> Game {
         let n = decks.len();
         assert!(n >= 1, "a game needs at least one player");
+        crate::replace_log::new_game();
         let mut agents = agents;
         while agents.len() < n {
             agents.push(Box::new(PassiveAgent));

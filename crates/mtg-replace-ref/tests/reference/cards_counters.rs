@@ -184,9 +184,14 @@ fn doubling_season_extra_tokens_share_the_specification() {
 #[test]
 fn doubling_season_and_counters_from_wither_damage() {
     cr!("614.16", "120.3d", "120.4c");
-    // README reading 5: -1/-1 counters that are the result of combat damage aren't put
-    // "by an effect", so Doubling Season doesn't double them; those that are the result
-    // of damage a resolving spell or ability deals (a fight) are.
+    ruling!(
+        "Selesnya Loft Gardens",
+        "Any -1/-1 counters that are placed on a creature because of wither or infect are also not doubled."
+    );
+    // README reading 5: -1/-1 counters that are the result of damage aren't put "by an
+    // effect", so Doubling Season ("If an effect would put one or more counters ...", the
+    // wording of Selesnya Loft Gardens) doubles neither those of combat damage nor those
+    // of damage a resolving spell or ability deals (a fight).
     let mut s = S::new(2);
     doubling_season(&mut s, 1, 20, P0);
     s.creature(10, P0, "Big", 9, 9);
@@ -195,7 +200,7 @@ fn doubling_season_and_counters_from_wither_damage() {
     s.step(vec![Event::combat_damage(30, Target::Object(10), 2)]);
     s.step(vec![Event::damage(30, Target::Object(10), 1)]);
     let out = s.run();
-    assert_eq!(counters(&out, 10, "-1/-1"), 2 + 2);
+    assert_eq!(counters(&out, 10, "-1/-1"), 2 + 1);
 }
 
 #[test]
