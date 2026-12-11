@@ -62,10 +62,33 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 fn a_registered_reading_shows_as_a_disagreement() {
     // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
     // the reference moves them together.
-    let st = statuses("underrealm_lich_draw");
+    let s = scenarios::all()
+        .into_iter()
+        .find(|s| s.name == "underrealm_lich_draw")
+        .unwrap();
+    let cs = compare_records(&scenarios::run(&s));
     assert!(
-        st.iter().any(|s| matches!(s, Status::Disagree(f)
-            if f.iter().any(|x| x.kind == "grouping"))),
-        "{st:?}"
+        cs.iter().any(|c| matches!(&c.status, Status::Disagree(f)
+            if f.iter().any(|x| x.kind == "grouping"))
+            && c.reading == Some("dig-chosen-then-rest-separate-moves")),
+        "{:?}",
+        cs.iter().map(|c| &c.status).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn every_scenario_disagreement_is_at_a_registered_reading() {
+    // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
+    // a reading to register.
+    let mut untriaged = Vec::new();
+    for s in scenarios::all() {
+        for c in compare_records(&scenarios::run(&s)) {
+            if let Status::Disagree(f) = &c.status {
+                if c.reading.is_none() {
+                    untriaged.push(format!("{}: {f:?}", c.label));
+                }
+            }
+        }
+    }
+    assert!(untriaged.is_empty(), "{untriaged:#?}");
 }

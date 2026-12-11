@@ -29,6 +29,8 @@ pub fn compare_records(records: &[Record]) -> Vec<Comparison> {
 pub struct Summary {
     pub agree: usize,
     pub disagree: usize,
+    /// Disagreements a registered reading explains, by register entry.
+    pub readings: BTreeMap<String, usize>,
     pub trivial: usize,
     pub skipped: BTreeMap<String, usize>,
 }
@@ -37,7 +39,12 @@ impl Summary {
     pub fn add(&mut self, c: &Comparison) {
         match &c.status {
             Status::Agree => self.agree += 1,
-            Status::Disagree(_) => self.disagree += 1,
+            Status::Disagree(_) => {
+                self.disagree += 1;
+                if let Some(id) = c.reading {
+                    *self.readings.entry(id.to_string()).or_insert(0) += 1;
+                }
+            }
             Status::Trivial => self.trivial += 1,
             Status::Skipped(r) => *self.skipped.entry(r.clone()).or_insert(0) += 1,
         }
@@ -52,6 +59,15 @@ impl Summary {
             self.trivial,
             skipped
         );
+        let registered: usize = self.readings.values().sum();
+        println!(
+            "  disagreements: {} at registered readings, {} to triage",
+            registered,
+            self.disagree - registered
+        );
+        for (r, n) in &self.readings {
+            println!("  reading {n:6}  {r}");
+        }
         let mut v: Vec<(&String, &usize)> = self.skipped.iter().collect();
         v.sort_by(|a, b| b.1.cmp(a.1));
         for (r, n) in v.iter().take(40) {

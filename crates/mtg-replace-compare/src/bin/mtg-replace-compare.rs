@@ -5,7 +5,11 @@ use mtg_replace_compare::*;
 
 fn show(c: &compare::Comparison, verbose: bool) {
     if let Status::Disagree(f) = &c.status {
-        println!("--- DISAGREE {} [{}]", c.label, c.cards.join(", "));
+        let reading = c
+            .reading
+            .map(|id| format!(" (registered reading {id})"))
+            .unwrap_or_default();
+        println!("--- DISAGREE{reading} {} [{}]", c.label, c.cards.join(", "));
         for x in f {
             println!("    {}: {}", x.kind, x.detail);
         }

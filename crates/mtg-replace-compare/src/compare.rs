@@ -414,6 +414,85 @@ pub struct Comparison {
     pub theirs: Vec<N>,
     /// The reference input (with the policy replaying our choices), for reproducing.
     pub input: Option<r::Input>,
+    /// For a disagreement: the interpretation register entry that explains it (a reading
+    /// where the two sides knowingly differ), if it is one of those.
+    pub reading: Option<&'static str>,
+}
+
+/// Disagreements that come from a corpus card at a reading registered in
+/// `docs/interpretations/replacement-prevention.md`, where the reference reads the rules
+/// the other way: the order of the simultaneous groups differs, nothing else (the card,
+/// the register entry).
+const GROUPING_READINGS: &[(&str, &str)] = &[
+    // The chosen card is put into the hand, then the rest are put into the graveyard.
+    ("Underrealm Lich", "dig-chosen-then-rest-separate-moves"),
+    // The exile and the token happen as the effect applies, before the other events.
+    (
+        "Kalitas, Traitor of Ghet",
+        "replacing-instructions-run-as-the-effect-applies",
+    ),
+];
+
+/// The life a player loses from damage, by player: (total, number of events).
+fn life_lost(v: &[N]) -> BTreeMap<u32, (u32, usize)> {
+    let mut m: BTreeMap<u32, (u32, usize)> = BTreeMap::new();
+    for n in v {
+        if let N::LoseLife { player, amount } = n {
+            let e = m.entry(*player).or_default();
+            e.0 += amount;
+            e.1 += 1;
+        }
+    }
+    m
+}
+
+/// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`,
+/// and `damage-life-loss-per-source`: ours has a life loss event for each source's
+/// damage, the reference one for each player, with the same totals; and so it offers an
+/// order among the same effects once for each).
+fn registered_reading(
+    findings: &[Finding],
+    ours: &[N],
+    theirs: &[N],
+    our_offered: &[(u32, Vec<r::EffectId>)],
+    ref_offered: &[(u32, Vec<r::EffectId>)],
+    ref_applied: &[String],
+) -> Option<&'static str> {
+    let others = |n: &&N| !matches!(n, N::LoseLife { .. });
+    let (a, b) = multiset_diff(
+        &ours.iter().filter(others).cloned().collect::<Vec<_>>(),
+        &theirs.iter().filter(others).cloned().collect::<Vec<_>>(),
+    );
+    let (lo, lt) = (life_lost(ours), life_lost(theirs));
+    let same_totals = a.is_empty()
+        && b.is_empty()
+        && lo.len() == lt.len()
+        && lo
+            .iter()
+            .all(|(p, (n, _))| lt.get(p).is_some_and(|(m, _)| m == n));
+    let per_source = same_totals && lo.iter().any(|(p, (_, k))| lt[p].1 < *k);
+    let dedup = |v: &[(u32, Vec<r::EffectId>)]| {
+        let mut v = v.to_vec();
+        v.dedup();
+        v
+    };
+    let offered_per_event =
+        dedup(our_offered) == dedup(ref_offered) && our_offered.len() > ref_offered.len();
+    let per_source_ok = findings.iter().all(|f| match f.kind.as_str() {
+        "events" => per_source,
+        "decision" => f.detail.starts_with("choices among effects") && offered_per_event,
+        _ => false,
+    });
+    if per_source_ok && (per_source || offered_per_event) {
+        return Some("damage-life-loss-per-source");
+    }
+    if findings.len() == 1 && findings[0].kind == "grouping" {
+        return GROUPING_READINGS
+            .iter()
+            .find(|(card, _)| ref_applied.iter().any(|a| a.starts_with(card)))
+            .map(|(_, id)| *id);
+    }
+    None
 }
 
 /// A choice of ours, to replay into the reference.
@@ -800,6 +879,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         ours: vec![],
         theirs: vec![],
         input: None,
+        reading: None,
     };
     let mut t = match translate::translate(g, &back) {
         Ok(t) => t,
@@ -1148,6 +1228,16 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         let _ = (op, tp);
     }
     c.input = Some(t.input.clone());
+    if !findings.is_empty() {
+        c.reading = registered_reading(
+            &findings,
+            &ours_v,
+            &theirs_v,
+            &our_offered,
+            &ref_offered,
+            &c.ref_applied,
+        );
+    }
     c.status = if findings.is_empty() {
         Status::Agree
     } else {
