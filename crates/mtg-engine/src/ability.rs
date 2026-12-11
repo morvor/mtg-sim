@@ -1425,6 +1425,13 @@ pub enum PlayerRef {
     Owner,
     /// "that player" in the context of a "for each player" loop.
     Iterated,
+    /// The trigger grammar's mark that a trigger condition names no single player ("that
+    /// player" and "they" in the body have no antecedent): several events with different
+    /// players ("Whenever a source an opponent controls deals damage to you or a permanent
+    /// you control"), or an event with none. Only a parser's working value: a compiled
+    /// ability containing it isn't understood (`oracle_hardening_referents::has_no_referent`)
+    /// and stays unsupported. It names no player.
+    NoSinglePlayer,
     /// The opponent chosen by "choose an opponent".
     ChosenOpponent,
     /// The monarch / initiative holder etc.

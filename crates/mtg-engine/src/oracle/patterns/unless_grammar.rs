@@ -532,7 +532,7 @@ fn pronoun_player(eff: &str, b: &mut Builder, first_new: usize) -> Option<Player
 /// The single player (other than you) the clause `eff` names as its subject, if it names
 /// no new target: "that source's controller loses 2 life unless they pay {1}" (Elesh Norn):
 /// "they" is that source's controller, whatever player the trigger condition is about (a
-/// trigger with several events has none, `PlayerRef::Iterated`).
+/// trigger with several events has none, `PlayerRef::NoSinglePlayer`).
 fn subject_player(eff: &str, b: &mut Builder) -> Option<PlayerRef> {
     if eff.starts_with("you ") {
         return None;
@@ -553,7 +553,8 @@ fn subject_player(eff: &str, b: &mut Builder) -> Option<PlayerRef> {
         | PlayerRef::EachOpponent
         | PlayerRef::EachOtherPlayer
         | PlayerRef::Each(_)
-        | PlayerRef::Iterated => None,
+        | PlayerRef::Iterated
+        | PlayerRef::NoSinglePlayer => None,
         who => Some(who),
     }
 }

@@ -33,7 +33,7 @@
 //! | beginning of a step | `~` | the active player |
 //!
 //! When several conditions have different referents, "it"/"that player" are marked
-//! unknown (`Sel::None` / `PlayerRef::Iterated`) and bodies using them are rejected.
+//! unknown (`Sel::None` / `PlayerRef::NoSinglePlayer`) and bodies using them are rejected.
 
 use crate::ability::*;
 use crate::oracle::patterns::TriggerPattern;
@@ -203,7 +203,7 @@ fn merge(parts: Vec<Parsed>) -> Parsed {
     {
         PlayerRef::ControllerOf(Box::new(Sel::TriggerLki))
     } else {
-        PlayerRef::Iterated
+        PlayerRef::NoSinglePlayer
     };
     let conds: Vec<TriggerCond> = parts.into_iter().map(|p| p.0).collect();
     (TriggerCond::AnyOf(conds), it, player)
@@ -2153,7 +2153,7 @@ fn parse_damage_verb<'a>(s: &'a str, subj: &Subject) -> Option<(Parsed, &'a str)
                 } else {
                     Sel::TriggerOtherObject
                 },
-                PlayerRef::Iterated,
+                PlayerRef::NoSinglePlayer,
             ),
             rest,
         ));
@@ -2172,7 +2172,7 @@ fn parse_damage_verb<'a>(s: &'a str, subj: &Subject) -> Option<(Parsed, &'a str)
             Sel::TriggerObject,
             PlayerRef::ControllerOf(Box::new(Sel::TriggerObject)),
         ),
-        (DamageRecipient::Object(_), false) => (cond, Sel::None, PlayerRef::Iterated),
+        (DamageRecipient::Object(_), false) => (cond, Sel::None, PlayerRef::NoSinglePlayer),
         // "Whenever a source an opponent controls deals damage to you, that player
         // sacrifices a permanent" (Michiko Konda, Truth Seeker): "that player" is the
         // opponent, the source's controller, not you (as for "one or more creatures an

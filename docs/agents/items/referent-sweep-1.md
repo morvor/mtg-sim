@@ -31,3 +31,16 @@ narrow dynamic Forge Phase 2 (replacement ordering, simultaneous-trigger order, 
 Effort high; every fix and every "correct" verdict on a flagged row reviewed at max. Check EVERY ruling of the cards
 involved before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the
 branch before landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. Report `docs/agents/reports/referent-sweep-1.md` (Review section).
+The trigger grammar's "no single player" mark is `PlayerRef::NoSinglePlayer`, rejected in any
+compiled ability by `has_no_referent` (whole-pool AST byte-identical with and without the change,
+rebuilt by the review: no card changed, none became unsupported). `mtg-tools referent-sweep`: 13,848
+rows over the five classes, 270 flagged, all correct; the review re-read every flagged row, all
+other and activator rows, every payer row whose subject isn't "you" (713), 80 + 40 + 40 random
+unflagged anaphor, payer and zone rows and 250 zone rows accepted by a CR 113.6 exception, and
+scanned the whole pool for the antecedent of every triggered "that player / they" (1,721
+abilities by trigger event), delayed triggers' event references (137) and the loop's player
+outside a loop (none): no misreading, no compiler fix, no register entry, no tier change. Test
+errors 1 (the payer test only checked that its texts compile; it now pins the payer). Phase 2:
+not against Forge; a clean-room reference for simultaneous-trigger order is the remaining gap.
