@@ -1377,7 +1377,13 @@ impl Game {
     /// from being cast: as the spell it is (its mana value includes X, CR 202.3e, 601.3a),
     /// and as the card `card` in the zone it's cast from with that X ("Players can't cast
     /// spells from graveyards" applies to a spell with {X} proposed from a graveyard).
-    fn proposed_cast_prohibited(&self, p: PlayerId, card: ObjectId, id: ObjectId, x: i64) -> bool {
+    pub(crate) fn proposed_cast_prohibited(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        id: ObjectId,
+        x: i64,
+    ) -> bool {
         let proposed = &self.obj(id).chars;
         let mut from_zone = proposed.clone();
         if let Some(m) = from_zone.mana_cost.as_mut() {
@@ -1391,7 +1397,12 @@ impl Game {
     /// value is announced (CR 107.3a), then gives it back the X it had: its mana value
     /// includes that X (CR 202.3e), for the cost changes and prohibitions that look at it
     /// (CR 601.2e, 601.2f).
-    fn with_spell_x<R>(&mut self, id: ObjectId, x: i64, f: impl FnOnce(&Game) -> R) -> R {
+    pub(crate) fn with_spell_x<R>(
+        &mut self,
+        id: ObjectId,
+        x: i64,
+        f: impl FnOnce(&Game) -> R,
+    ) -> R {
         let old = self.objects[id.0 as usize]
             .stack
             .as_mut()
@@ -2179,15 +2190,18 @@ impl Game {
                 // value is judged with the spell having it as its X (`with_spell_x`), and
                 // since a change can apply only from some mana value on ("Creature spells
                 // you cast with mana value 6 or greater cost {2} less"), a value may be
-                // covered when a smaller one isn't: every one is looked at.
+                // covered when a smaller one isn't: every one is looked at. So can convoke,
+                // improvise and delve, which help pay the total cost determined with X
+                // (CR 702.51a, 702.126a, 702.66a; Chord of Calling's ruling: "first choose
+                // the value for X ... Then you can tap creatures you control to help pay
+                // that cost"): the mana counted is what they leave to pay.
                 let avail = self.max_mana_available(p) as i64;
                 let mut m = avail;
                 for n in avail + 1..=avail + 64 {
                     let total = self.with_spell_x(id, n, |g| {
-                        g.total_cost_with(p, id, &chars, opt, n as u32, &extra)
-                            .mana
-                            .as_ref()
-                            .map_or(0, |m| m.mana_value()) as i64
+                        let mut c = g.total_cost_with(p, id, &chars, opt, n as u32, &extra);
+                        crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
+                        c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64
                     });
                     if total <= avail {
                         m = n;
@@ -2259,7 +2273,6 @@ impl Game {
             // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
             // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
             // one isn't offered, and it's the default.
-            crate::costs_export::x_bound(max);
             let mut greatest = None;
             for n in (x_min..=max).rev() {
                 if !x_ok(n) {
@@ -2288,7 +2301,15 @@ impl Game {
             }
             // (A value the alternative cost can't be paid with isn't a legal choice, nor is
             // one the spell's text forbids: "X can't be 0", CR 107.3a.)
-            crate::costs_export::x_offered(x_min, max);
+            // The differential harness's record (`costs_export.rs`; off unless enabled).
+            crate::costs_export::x_offered(crate::costs_export::XFor::Spell(id), x_min, max);
+            if crate::costs_export::recording() {
+                let n = max + 1;
+                let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c);
+                crate::costs_export::x_next_spell(
+                    self, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
+                );
+            }
             let answer = self.ask(
                 p,
                 Decision::ChooseX {
@@ -2449,6 +2470,7 @@ impl Game {
             .then_some(chars.mana_cost.clone())
             .flatten();
         crate::cast_rules::use_spend_permission(self, p, id, mana_cost.as_ref(), &mut total);
+        crate::costs_export::total_open(&total);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
         // The differential harness's record (`costs_export.rs`; off unless enabled).
@@ -3402,6 +3424,23 @@ impl Game {
         let mut x = 0i64;
         if has_x {
             let mut max = crate::activation_costs::x_bound(self, p, act);
+            // Cost reductions, and paying mana otherwise ("you may tap an untapped creature
+            // you control rather than pay that mana"), can let X exceed the mana available
+            // (Training Grounds' ruling: "If you control Training Grounds and you activate
+            // the ability with X equal to 5, you'll have to pay only {3}{B}{B}"): the
+            // greatest X whose total cost the mana available could still cover is offered
+            // too (looked for up to 64 more), as for a spell's X (`default-numbers`).
+            if paid_cost.mana.as_ref().is_some_and(|m| m.has_x()) {
+                let avail = self.max_mana_available(p) as i64;
+                for n in avail + 1..=avail + 64 {
+                    let mut c =
+                        self.ability_total_cost_with(p, src, a, act, None, n as u32, alt.as_ref());
+                    crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut c);
+                    if c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64 <= avail {
+                        max = max.max(n);
+                    }
+                }
+            }
             let rules = crate::payment_rules::ability_rules(act);
             if let Some(cap) = crate::payment_rules::x_maximum(self, &rules, &ctx) {
                 max = max.min(cap);
@@ -3463,7 +3502,28 @@ impl Game {
             } else {
                 max
             };
-            crate::costs_export::x_offered(min, max);
+            // The differential harness's record (`costs_export.rs`; off unless enabled).
+            crate::costs_export::x_offered(
+                crate::costs_export::XFor::Ability(src, a.uid),
+                min,
+                max,
+            );
+            if crate::costs_export::recording() {
+                let n = max + 1;
+                let allowed = holds(self, n)
+                    && crate::payment_rules::x_maximum(self, &rules, &ctx).is_none_or(|c| n <= c);
+                crate::costs_export::x_next_ability(
+                    self,
+                    p,
+                    src,
+                    a,
+                    act,
+                    alt.as_ref(),
+                    &ctx,
+                    n,
+                    allowed,
+                );
+            }
             x = match self.ask(
                 p,
                 Decision::ChooseX {
@@ -3637,6 +3697,7 @@ impl Game {
         let (mut cost, x_left) =
             self.ability_total_cost_and_x(p, src, a, act, Some(id), x as u32, alt.as_ref());
         crate::costs_export::end_total();
+        crate::costs_export::total_open(&cost);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);
         // The differential harness's record (`costs_export.rs`; off unless enabled).

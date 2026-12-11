@@ -89,6 +89,16 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let d = t.hand(P0, "Divination");
             cast(t, P0, d, &[]);
         }),
+        // Trinisphere's ruling: "apply any cost reductions. Finally, apply Trinisphere's
+        // effect": Divination {2}{U} reduced to {1}{U}, then raised to {2}{U}.
+        ("Trinisphere and Goblin Electromancer on Divination", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Trinisphere");
+            t.battlefield(P0, "Goblin Electromancer");
+            t.lands(P0, "Island", 3);
+            let d = t.hand(P0, "Divination");
+            cast(t, P0, d, &[]);
+        }),
         // Goblin Electromancer's reduction can't reduce colored mana.
         ("Goblin Electromancer on a Lightning Bolt", |t| {
             main_phase(t, P0);
@@ -563,6 +573,54 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
                 let _ = t.cast(P0, c).x(6).try_go();
             },
         ),
+        // Reading 1 again: Khalni Hydra's own "{G} less for each green creature you control"
+        // spills too (its ruling: an additional generic cost is reduced, "the amount of
+        // green mana" first). Morophon first: {1}{G}x8 -> {1}{G}x7 -> {0}; Khalni first:
+        // {1} (review of nversion-costs-2).
+        ("Morophon, Sphere of Resistance and Khalni Hydra", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Sphere of Resistance");
+            for _ in 0..8 {
+                t.battlefield(P0, "Grizzly Bears");
+            }
+            choose_creature_type(t, P0, "Hydra");
+            t.enter(P0, "Morophon, the Boundless");
+            let c = t.hand(P0, "Khalni Hydra");
+            cast(t, P0, c, &[]);
+        }),
+        // The greatest X offered counts what convoke, improvise and delve could pay (their
+        // rulings: X is chosen first, then they help pay the total cost).
+        ("Chord of Calling's X with convoke", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Forest", 3);
+            for _ in 0..4 {
+                t.battlefield(P0, "Grizzly Bears");
+            }
+            let c = t.hand(P0, "Chord of Calling");
+            cast(t, P0, c, &[]);
+        }),
+        ("Whir of Invention's X with improvise", |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Island", 4);
+            for _ in 0..4 {
+                t.battlefield(P0, "Ornithopter");
+            }
+            t.library_top(P0, "Memnite");
+            let c = t.hand(P0, "Whir of Invention");
+            cast(t, P0, c, &[]);
+        }),
+        ("Logic Knot's X with delve", |t| {
+            main_phase(t, P1);
+            t.lands(P1, "Mountain", 1);
+            let bolt = t.hand(P1, "Lightning Bolt");
+            let spell = t.cast(P1, bolt).target(P0).go();
+            t.lands(P0, "Island", 2);
+            for _ in 0..5 {
+                t.graveyard(P0, "Grizzly Bears");
+            }
+            let c = t.hand(P0, "Logic Knot");
+            cast(t, P0, c, &[o(spell)]);
+        }),
     ]
 }
 

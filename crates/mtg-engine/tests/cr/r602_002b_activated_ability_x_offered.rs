@@ -82,9 +82,7 @@ fn chthonian_nightmare_is_offered_x_up_to_the_energy_it_could_pay() {
     let nightmare = t.battlefield(P0, "Chthonian Nightmare");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let crusher = t.graveyard(P0, "Ulamog's Crusher");
-    t.g.players[0]
-        .counters
-        .insert(counters::ENERGY.into(), 10);
+    t.g.players[0].counters.insert(counters::ENERGY.into(), 10);
     t.answer(P0, DecisionKind::X, Answer::Number(8));
     t.activate(P0, nightmare, 0, &[Entity::Object(crusher)])
         .expect("X = 8: the Crusher is a target and the energy pays for it");
@@ -94,4 +92,33 @@ fn chthonian_nightmare_is_offered_x_up_to_the_energy_it_could_pay() {
     assert!(t.on_battlefield(crusher), "the Crusher returned");
     assert!(!t.on_battlefield(bears), "the Bears were sacrificed");
     assert_eq!(t.zone(nightmare), mtg_engine::object::Zone::Hand(P0));
+}
+
+/// Training Grounds ("Activated abilities of creatures you control cost {2} less to
+/// activate. This effect can't reduce the mana in that cost to less than one mana.") and
+/// Crimson Hellkite's "{X}, {T}: This creature deals X damage to target creature. Spend only
+/// red mana on X.": with three Mountains, X = 5 costs {3}. The values offered reach it, as a
+/// spell's X counts its cost reductions (`default-numbers`); before the review of work item
+/// nversion-costs-2 they stopped at the mana available, 3 (found by the costs reference's
+/// check of X + 1).
+#[test]
+fn an_abilitys_x_offered_counts_its_cost_reductions() {
+    cr!("602.2b", "107.3a", "601.2f");
+    interp!("default-numbers");
+    ruling!(
+        "Training Grounds",
+        "If you control Training Grounds and you activate the ability with X equal to 5, you'll have to pay only {3}{B}{B}. This is true even if the ability states that {X} must be paid with a certain color of mana, as Crimson Hellkite's ability does."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Training Grounds");
+    let kite = t.battlefield(P0, "Crimson Hellkite");
+    let dreadmaw = t.battlefield(P1, "Colossal Dreadmaw");
+    t.lands(P0, "Mountain", 3);
+    t.answer(P0, DecisionKind::X, Answer::Number(5));
+    t.activate(P0, kite, 0, &[Entity::Object(dreadmaw)])
+        .expect("activate Crimson Hellkite");
+    assert_eq!(offered_x_max(&t), Some(5));
+    t.resolve_all();
+    assert_eq!(t.obj(dreadmaw).damage, 5);
 }

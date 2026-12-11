@@ -1,8 +1,9 @@
 //! CR 601.2f: "If multiple cost reductions apply, the player may apply them in any order."
 //! A reduction that "reduces only the amount of colored mana you pay" (Morophon) and one
-//! whose colored symbols spill into generic mana (Aang, Master of Elements) don't commute:
-//! the player can make the spell cost the least by applying Morophon's first (the costs
-//! reference's reading 1, work item nversion-costs-2).
+//! whose colored symbols spill into generic mana (Aang, Master of Elements; Khalni Hydra's
+//! "{G} less for each green creature you control") don't commute: the player can make the
+//! spell cost the least by applying Morophon's first (the costs reference's reading 1, work
+//! item nversion-costs-2 and its review).
 
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
@@ -41,8 +42,10 @@ fn krasis_for(morophon_first: bool, mana: u32) -> bool {
     let k = t.hand(P0, "Hydroid Krasis");
     t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, mana);
     match t.cast(P0, k).x(6).try_go() {
-        Ok(s) => t.obj(s).stack.as_ref().and_then(|si| si.x) == Some(6)
-            && t.g.player(P0).mana_pool.total() == 0,
+        Ok(s) => {
+            t.obj(s).stack.as_ref().and_then(|si| si.x) == Some(6)
+                && t.g.player(P0).mana_pool.total() == 0
+        }
         Err(_) => false,
     }
 }
@@ -102,4 +105,42 @@ fn a_floor_of_one_mana_applies_first() {
             "Tough Cookie's ability should cost {{0}} (Heartstone first: {heartstone_first})"
         );
     }
+}
+
+/// Khalni Hydra ({G}{G}{G}{G}{G}{G}{G}{G}, "This spell costs {G} less to cast for each green
+/// creature you control") with eight green creatures, the opponent's Sphere of Resistance
+/// ("Spells cost {1} more to cast.") and Morophon naming Hydra. Whether P0 casts it with
+/// `mana` colorless mana, spending all of it.
+fn khalni_for(mana: u32) -> bool {
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P1, "Sphere of Resistance");
+    for _ in 0..8 {
+        t.battlefield(P0, "Grizzly Bears");
+    }
+    choose_creature_type(&mut t, P0, "Hydra");
+    t.enter(P0, "Morophon, the Boundless");
+    let k = t.hand(P0, "Khalni Hydra");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, mana);
+    t.cast(P0, k).try_go().is_ok() && t.g.player(P0).mana_pool.total() == 0
+}
+
+#[test]
+fn a_reduction_by_one_color_for_each_spills_after_a_colored_only_one() {
+    cr!("601.2f", "118.7c");
+    interp!("cost-reductions-in-the-cheapest-order");
+    ruling!(
+        "Khalni Hydra",
+        "the Hydra's ability will reduce it too. It'll reduce the amount of green mana you need to spend first, though."
+    );
+    ruling!(
+        "Sphere of Resistance",
+        "It affects all players, including you."
+    );
+    // {1}{G}x8: Morophon takes a {G} ({1}{G}x7), then Khalni's eight {G} take the seven
+    // and the eighth reduces the Sphere's {1}: {0}. Khalni's own reduction first (it's
+    // found first, as the spell's own) would take the eight {G} and leave {1}, Morophon,
+    // colored mana only, then reducing nothing.
+    assert!(khalni_for(0), "Khalni Hydra should cost {{0}}");
+    assert!(!khalni_for(1), "nothing left to spend the mana on");
 }

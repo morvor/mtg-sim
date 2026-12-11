@@ -63,11 +63,15 @@ struct Recorder {
     change_skip: Option<String>,
     /// The spell's own additional costs added to its total cost.
     own: Vec<Cost>,
-    /// The values of X offered at the last announcement.
-    x_offered: Option<(i64, i64)>,
-    /// The greatest X the mana available allows, before the engine checks the spell's
-    /// targets, other costs and prohibitions at each value.
-    x_bound: Option<i64>,
+    /// The values of X offered at the last announcement, with the spell or ability they
+    /// were offered for (a casting reversed before its total cost was determined leaves
+    /// them behind: they're taken only by the record of the same spell or ability).
+    x_offered: Option<(XFor, i64, i64)>,
+    /// X one more than the greatest offered (`x_next_spell`, `x_next_ability`).
+    x_next: Option<J>,
+    /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
+    /// announced (CR 118.13a, `choose_payment_ways_for`).
+    total_open: Option<Cost>,
     /// Started by the snapshot variable (written when its `TestGame` is dropped).
     from_env: bool,
 }
@@ -84,6 +88,14 @@ struct Pending {
     activated: Vec<(ObjectId, u64, Vec<ManaType>)>,
     /// Mana abilities of the payer's permanents: (source, uid) → index in the record.
     ability_index: BTreeMap<(ObjectId, u64), usize>,
+}
+
+/// What a value of X was offered for: the spell on the stack, or the source and ability
+/// activated.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum XFor {
+    Spell(ObjectId),
+    Ability(ObjectId, u64),
 }
 
 thread_local! {
@@ -163,6 +175,7 @@ pub(crate) fn begin_total() {
         r.changes.clear();
         r.own.clear();
         r.change_skip = None;
+        r.total_open = None;
     });
     CAPTURE.with(|c| c.set(true));
 }
@@ -170,6 +183,22 @@ pub(crate) fn begin_total() {
 /// Stops capturing.
 pub(crate) fn end_total() {
     CAPTURE.with(|c| c.set(false));
+}
+
+/// The total cost just determined, before the ways of paying its hybrid and Phyrexian
+/// symbols are announced (CR 118.13a): the order of the reductions is compared on it.
+pub(crate) fn total_open(total: &Cost) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| r.total_open = Some(total.clone()));
+}
+
+fn take_total_open(g: &Game, ctx: &Ctx) -> J {
+    with_rec(|r| r.total_open.take())
+        .flatten()
+        .and_then(|t| total_json(g, &t, ctx).ok())
+        .unwrap_or(J::Null)
 }
 
 fn push_change(j: Result<J, String>) {
@@ -243,20 +272,128 @@ pub(crate) fn keyword_reduction(name: &str, n: u32) {
     ));
 }
 
-/// The greatest X the mana available allows (before targets and prohibitions narrow it).
-pub(crate) fn x_bound(max: i64) {
+/// The values of X the player was offered (CR 601.2b) for `what`.
+pub(crate) fn x_offered(what: XFor, min: i64, max: i64) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.x_bound = Some(max));
+    with_rec(|r| {
+        r.x_offered = Some((what, min, max));
+        r.x_next = None;
+    });
 }
 
-/// The values of X the player was offered (CR 601.2b).
-pub(crate) fn x_offered(min: i64, max: i64) {
+/// The changes captured since [`begin_total`] (and the spell's own additional costs), taken.
+fn take_changes() -> (Vec<J>, Option<String>) {
+    with_rec(|r| {
+        r.own.clear();
+        (std::mem::take(&mut r.changes), r.change_skip.take())
+    })
+    .unwrap_or_default()
+}
+
+/// The minimum total mana a spell's total cost is raised to (Trinisphere, CR 601.2f): the
+/// effects' own amount (the reference raises the total cost to it).
+fn minimum_of(g: &Game, p: PlayerId, id: ObjectId, chars: &crate::object::Characteristics) -> u64 {
+    crate::cast_rules::minimum_spell_cost(g, p, id, chars, false) as u64
+}
+
+/// X one more than the greatest offered for the spell `id` (`n`, CR 601.2b;
+/// `default-numbers`), for the harness's check that a greater X couldn't be paid: whether
+/// anything but its cost rules it out (`allowed`: the text's bounds, checked by the caster;
+/// here the alternative cost's parts described with X, the targets and the prohibitions,
+/// as `cast_inner` checks each value), whether the engine's own check finds its cost
+/// payable, and the cost changes of its total cost (captured as for the final total).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn x_next_spell(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    id: ObjectId,
+    chars: &crate::object::Characteristics,
+    opt: &CastOption,
+    extra: &Cost,
+    cast: &crate::object::CastInfo,
+    n: i64,
+    allowed: bool,
+) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.x_offered = Some((min, max)));
+    let j = g.with_spell_x(id, n, |g| {
+        guarded(|| {
+            let alt_ok = match &opt.alt_cost {
+                Some(c) if crate::x_cost_filters::payable_x_values(g, p, Some(id), c).is_some() => {
+                    crate::x_cost_filters::payable_with_x(g, p, Some(id), c, n)
+                }
+                _ => true,
+            };
+            let other_ok = allowed
+                && alt_ok
+                && crate::default_x::spell_x_targets_possible(g, p, id, cast, n)
+                && !g.proposed_cast_prohibited(p, card, id, n);
+            let cost_payable =
+                crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
+            begin_total();
+            let _ = g.total_cost_with(p, id, chars, opt, n as u32, extra);
+            end_total();
+            let (effects, skip) = take_changes();
+            Ok(json!({
+                "x": n,
+                "other_ok": other_ok,
+                "cost_payable": cost_payable,
+                "effects": effects,
+                "minimum": minimum_of(g, p, id, chars),
+                "skip": skip,
+            }))
+        })
+    });
+    let j = j.unwrap_or_else(|e| json!({"x": n, "skip": e}));
+    with_rec(|r| r.x_next = Some(j));
+}
+
+/// [`x_next_spell`] for an activated ability's X (`allowed`: the text's bounds and
+/// conditions on X), its total cost determined as `activate_inner` does before the targets
+/// are chosen.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn x_next_ability(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+    act: &ActivatedAbility,
+    alt: Option<&Cost>,
+    ctx: &Ctx,
+    n: i64,
+    allowed: bool,
+) {
+    if !recording() {
+        return;
+    }
+    let j = guarded(|| {
+        begin_total();
+        let mut cost = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
+        end_total();
+        let (effects, skip) = take_changes();
+        crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut cost);
+        let mut c = ctx.clone();
+        c.x = n as i32;
+        c.x_defined = true;
+        c.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+        c.ability_uid = a.uid;
+        let chars = g.obj(src).chars.clone();
+        let cost_payable = g.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, &c);
+        Ok(json!({
+            "x": n,
+            "other_ok": allowed,
+            "cost_payable": cost_payable,
+            "effects": effects,
+            "minimum": 0,
+            "skip": skip,
+        }))
+    });
+    let j = j.unwrap_or_else(|e| json!({"x": n, "skip": e}));
+    with_rec(|r| r.x_next = Some(j));
 }
 
 // ---------------------------------------------------------------------------
@@ -924,19 +1061,31 @@ fn begin_pending(g: &Game, p: PlayerId, rec: J, index: BTreeMap<(ObjectId, u64),
     });
 }
 
-/// Takes what was captured for the total cost just determined.
-fn take_captured() -> (
+/// What was captured for the total cost just determined, and the values of X offered for
+/// `what` (with X one more than the greatest).
+type Captured = (
     Vec<J>,
     Option<String>,
-    Option<(i64, i64, Option<i64>)>,
+    Option<(i64, i64)>,
     Vec<Cost>,
-) {
+    Option<J>,
+);
+
+/// Takes what was captured for the total cost of `what` just determined.
+fn take_captured(what: XFor) -> Captured {
     with_rec(|r| {
+        let offered = r.x_offered.take();
+        let next = r.x_next.take();
+        let (x_offered, x_next) = match offered {
+            Some((w, a, b)) if w == what => (Some((a, b)), next),
+            _ => (None, None),
+        };
         (
             std::mem::take(&mut r.changes),
             r.change_skip.take(),
-            r.x_offered.take().map(|(a, b)| (a, b, r.x_bound.take())),
+            x_offered,
             std::mem::take(&mut r.own),
+            x_next,
         )
     })
     .unwrap_or_default()
@@ -965,7 +1114,7 @@ pub(crate) fn cast_determined(
     if !recording() {
         return;
     }
-    let (changes, change_skip, x_offered, own) = take_captured();
+    let (changes, change_skip, x_offered, own, x_next) = take_captured(XFor::Spell(id));
     let mut index = BTreeMap::new();
     let rec = guarded(|| {
         let mut ctx = Ctx::new(Some(id), p);
@@ -1001,6 +1150,8 @@ pub(crate) fn cast_determined(
         // The changes the way it's cast brings: generic increases and reductions applied
         // with the others (`total_cost_and_x`).
         let mut changes = changes;
+        // (The same for X one more than offered, `x_next`.)
+        let mut way: Vec<J> = Vec::new();
         if let Some(c) = &opt.permission {
             if c.terms.cost_increase_each.is_some()
                 || c.terms.cost_increase_unless_targets.is_some()
@@ -1012,7 +1163,7 @@ pub(crate) fn cast_determined(
                 note(Err("cost terms of a permission to cast".into()));
             }
             if c.terms.cost_increase > 0 {
-                changes.push(json!({"kind": "increase", "cost": {"mana": format!("{{{}}}", c.terms.cost_increase)}}));
+                way.push(json!({"kind": "increase", "cost": {"mana": format!("{{{}}}", c.terms.cost_increase)}}));
             }
         } else if crate::kw::play_permission_terms::cost_increase(g, id) > 0 {
             note(Err("cost terms of a permission to play".into()));
@@ -1028,8 +1179,15 @@ pub(crate) fn cast_determined(
                 0
             };
         if less > 0 {
-            changes.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
+            way.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
         }
+        changes.extend(way.iter().cloned());
+        let x_next = x_next.map(|mut j| {
+            if let Some(e) = j["effects"].as_array_mut() {
+                e.extend(way.iter().cloned());
+            }
+            j
+        });
         if opt
             .alt_cost
             .as_ref()
@@ -1119,6 +1277,7 @@ pub(crate) fn cast_determined(
             .map(|c| note(cost_spec(g, p, c, &ctx, &mut tags)))
             .collect();
         let engine_total = note(total_json(g, total, &ctx));
+        let engine_total_open = take_total_open(g, &ctx);
         // The parts of the total cost may take other objects than the parts announced
         // (an increase that adds a sacrifice): tag them too (the tags of the total's parts
         // are those the harness uses for the payment).
@@ -1175,14 +1334,7 @@ pub(crate) fn cast_determined(
                 (J::Null, J::Null)
             }
         };
-        let minimum = {
-            let mut c = Cost {
-                mana: Some(ManaCost::default()),
-                parts: vec![],
-            };
-            crate::cast_rules::raise_to_minimum(g, p, id, chars, false, &mut c);
-            c.mana.map_or(0, |m| m.mana_value())
-        };
+        let minimum = minimum_of(g, p, id, chars);
         let spell = json!({
             "id": oid(id),
             "name": chars.name.as_str(),
@@ -1226,11 +1378,22 @@ pub(crate) fn cast_determined(
             "total_spec": total_spec,
             "engine": {
                 "total": engine_total,
+                "total_open": engine_total_open,
                 "mana_value": g.mana_value_of(id),
-                "x_offered": x_offered.map(|(a, b, c)| json!([a, b, c])),
+                "x_offered": x_offered.map(|(a, b)| json!([a, b])),
+                "x_next": x_next,
                 "can_pay": can_pay,
             },
         });
+        // A part other than mana that uses X ("pay X life", "discard X cards"): its amount
+        // in the record is the X announced, so X + 1 isn't checked.
+        rec["x_in_parts"] = json!(
+            [Some(extra), opt.alt_cost.as_ref(), opt.extra_cost.as_ref()]
+                .into_iter()
+                .flatten()
+                .chain(own.iter())
+                .any(|c| c.parts.iter().any(crate::casting::cost_part_has_x))
+        );
         if let Some(s) = skip {
             rec["skip"] = json!(s);
         }
@@ -1256,7 +1419,7 @@ pub(crate) fn ability_determined(
     if !recording() {
         return;
     }
-    let (changes, change_skip, x_offered, _own) = take_captured();
+    let (changes, change_skip, x_offered, _own, x_next) = take_captured(XFor::Ability(src, a.uid));
     let mut index = BTreeMap::new();
     let rec = guarded(|| {
         let mut ctx = Ctx::new(Some(src), p);
@@ -1325,6 +1488,7 @@ pub(crate) fn ability_determined(
         }
         let base = note(cost_spec(g, p, &act.cost, &ctx, &mut tags));
         let engine_total = note(total_json(g, total, &ctx));
+        let engine_total_open = take_total_open(g, &ctx);
         let total_spec = note(cost_spec(g, p, total, &ctx, &mut tags));
         let announced = act.cost.mana.clone().unwrap_or_default();
         let phyrexian = phyrexian_ways(g, stack_obj, &announced);
@@ -1355,9 +1519,12 @@ pub(crate) fn ability_determined(
             "total_spec": total_spec,
             "engine": {
                 "total": engine_total,
-                "x_offered": x_offered.map(|(a, b, c)| json!([a, b, c])),
+                "total_open": engine_total_open,
+                "x_offered": x_offered.map(|(a, b)| json!([a, b])),
+                "x_next": x_next,
                 "can_pay": g.can_pay_cost(p, total, Some(src), &ctx),
             },
+            "x_in_parts": act.cost.parts.iter().any(crate::casting::cost_part_has_x),
         });
         if let Some(s) = skip {
             rec["skip"] = json!(s);

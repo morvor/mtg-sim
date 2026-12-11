@@ -11,9 +11,15 @@
 //!   total the reference reaches from the same base, additional costs, X and cost changes,
 //!   over the announcements of hybrid and Phyrexian symbols the engine's leave open and
 //!   every order of reductions (`all_spell_total_costs` / `all_ability_total_costs`);
+//! - **order of reductions**: the engine's total before the ways of paying its hybrid and
+//!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
+//!   the cheapest total the reference reaches (CR 601.2f,
+//!   `cost-reductions-in-the-cheapest-order`);
 //! - **mana value** of the spell on the stack (CR 202.3, 202.3e);
-//! - **X offered**: the greatest X the engine offered must be payable by the reference
-//!   (when no cost change applies, so the reference's cost at that X is known);
+//! - **X offered**: X one more than the greatest the engine offered must be one the
+//!   reference can't pay, unless the engine's own check of the targets, prohibitions and
+//!   the text rules it out (its total cost from the cost changes the engine applied at that
+//!   X, recorded with it);
 //! - **payability**: the engine's verdict (`can_pay_cost`) and whether it paid, against the
 //!   reference's `can_pay`;
 //! - **payment replay**: the engine's payment (mana abilities activated with the mana
@@ -59,6 +65,20 @@ pub struct Outcome {
     /// Checks not made within the record, by reason.
     pub partial: Vec<String>,
     pub checks: usize,
+    /// The checks made, by kind.
+    pub by_kind: BTreeMap<&'static str, usize>,
+}
+
+impl Outcome {
+    fn check(&mut self, kind: &'static str) {
+        self.checks += 1;
+        *self.by_kind.entry(kind).or_default() += 1;
+    }
+
+    fn uncheck(&mut self, kind: &'static str) {
+        self.checks -= 1;
+        *self.by_kind.entry(kind).or_default() -= 1;
+    }
 }
 
 pub enum Failure {
@@ -442,7 +462,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         }
     }
     let rkeys: BTreeSet<Key> = reached.iter().map(|(_, t)| ref_key(t)).collect();
-    out.checks += 1;
+    out.check("total cost");
     let missing: Vec<&Key> = ekeys.iter().filter(|k| !rkeys.contains(k)).collect();
     if !missing.is_empty() {
         out.mismatches.push(Mismatch {
@@ -459,10 +479,18 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             ),
         });
     }
+    // The order of the reductions (CR 601.2f: "the player may apply them in any order";
+    // `cost-reductions-in-the-cheapest-order`): the total the engine determined, before the
+    // ways of paying its hybrid and Phyrexian symbols were announced (118.13a), leaves no
+    // more mana to pay, paid the cheapest way, than the cheapest total the reference
+    // reaches over every announcement and order.
+    if missing.is_empty() {
+        order_check(rec, &subj, &anns, &rkeys, x, &mut out)?;
+    }
     // Mana value on the stack.
     if let (Some(a), Some(ev)) = (anns.first(), rec["engine"]["mana_value"].as_u64()) {
         if let Some(rv) = subj.mana_value(a) {
-            out.checks += 1;
+            out.check("mana value");
             if rv != ev {
                 out.mismatches.push(Mismatch {
                     field: "mana value".into(),
@@ -525,7 +553,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             // The engine's check is optimistic by design (it may count a permanent both
             // for mana and for improvise, and a casting it can't complete is reversed,
             // CR 733.1): only a payable cost it calls unpayable disagrees.
-            out.checks += 1;
+            out.check("payable");
             if !cp && payable && widened {
                 out.partial
                     .push("payable: graveyard-exile candidates widened".into());
@@ -547,7 +575,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             }
         }
         if !pay.is_null() {
-            out.checks += 1;
+            out.check("paid");
             if engine_paid && !payable && otherwise_ability {
                 out.partial
                     .push("paid: in part otherwise than with mana (activation)".into());
@@ -597,53 +625,9 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             }
         }
     }
-    // The X offered (no cost change applies: the reference's cost at that X is known).
-    if let Some(xo) = eng["x_offered"].as_array() {
-        let max = xo.get(1).and_then(|v| v.as_i64()).unwrap_or(0);
-        let bound = xo.get(2).and_then(|v| v.as_i64());
-        let simple = rec["effects"].as_array().is_none_or(|v| v.is_empty())
-            && rec["minimum"].as_u64().unwrap_or(0) == 0
-            && x_in(&subj.costs);
-        // X narrowed by the spell's targets, other costs or prohibitions (CR 601.2c, 601.2e):
-        // the reference doesn't model those.
-        if simple && bound.is_some_and(|b| b > max) {
-            out.partial
-                .push("X offered: narrowed by targets, other costs or prohibitions".into());
-        }
-        let capped = rec["x_capped"].as_bool().unwrap_or(false);
-        if simple && (bound.is_none() || capped) {
-            out.partial
-                .push("X offered: bounded by the text or not recorded".into());
-        }
-        let simple = simple && !capped && bound.is_some_and(|b| b <= max);
-        if simple && max >= 0 && max as u64 != x_raw {
-            out.partial.push("X offered: another X announced".into());
-        }
-        if simple && max >= 0 && max as u64 == x_raw && engine_paid {
-            // The engine paid for the X it offered as the greatest: one more must be
-            // unpayable by the reference unless something else bounds X.
-            let mut more_payable = false;
-            for a in
-                with_alt(announcements(&subj.costs, &rec["phyrexian"], x + 1).unwrap_or_default())
-            {
-                if let Ok(ts) = subj.all_totals(&a) {
-                    if ts.iter().any(|t| can_pay(&subj.game, t) == Ok(true)) {
-                        more_payable = true;
-                        break;
-                    }
-                }
-            }
-            out.checks += 1;
-            if more_payable {
-                out.mismatches.push(Mismatch {
-                    field: "greatest X offered".into(),
-                    engine: json!(max),
-                    reference: json!(format!("X = {} is payable too", max + 1)),
-                    detail: String::new(),
-                });
-            }
-        }
-    }
+    // The greatest X offered (CR 601.2b; `default-numbers`: the values offered stop only
+    // where the cost can't be paid, or the targets, prohibitions or text rule X out).
+    x_next_check(rec, &mut out)?;
     // The payment replay.
     if engine_paid && payable {
         if pay["unknown_mana_ability"].as_bool().unwrap_or(false) {
@@ -655,7 +639,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
             out.partial
                 .push("replay: paid otherwise than with mana (activation)".into());
         } else {
-            out.checks += 1;
+            out.check("payment replay");
             let mut last = String::new();
             let mut ok = false;
             let mut over = false;
@@ -670,12 +654,12 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
                 }
             }
             if !ok && pool_omitted {
-                out.checks -= 1;
+                out.uncheck("payment replay");
                 out.partial
                     .push("replay: restricted mana in the pool isn't modeled".into());
             } else if !ok {
                 if over && last.is_empty() {
-                    out.checks -= 1;
+                    out.uncheck("payment replay");
                     out.partial.push("replay: backtracking budget".into());
                 } else {
                     out.mismatches.push(Mismatch {
@@ -689,6 +673,192 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         }
     }
     Ok(finish(rec, out))
+}
+
+/// The cheapest order of the reductions (see `compare`).
+fn order_check(
+    rec: &J,
+    subj: &Subject,
+    anns: &[Announcement],
+    rkeys: &BTreeSet<Key>,
+    x: u64,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
+    let open = &rec["engine"]["total_open"];
+    if open.is_null() {
+        out.partial
+            .push("order of reductions: total before the announcements not recorded".into());
+        return Ok(());
+    }
+    let Ok(ekeys) = engine_keys(open) else {
+        out.partial
+            .push("order of reductions: too many ways to pay the engine's total".into());
+        return Ok(());
+    };
+    let mana = |k: &Key| {
+        k.generic
+            .saturating_add(k.snow)
+            .saturating_add(k.colorless)
+            .saturating_add(k.colored.iter().sum::<u64>())
+    };
+    // The reference's totals with the Phyrexian symbols' ways open too.
+    let all_auto = rec["phyrexian"]
+        .as_array()
+        .is_none_or(|v| v.iter().all(|w| w["way"] == "auto"));
+    let mut open_keys: BTreeSet<Key> = BTreeSet::new();
+    if all_auto {
+        open_keys = rkeys.clone();
+    } else {
+        let mut ways = rec["phyrexian"].clone();
+        for w in ways.as_array_mut().into_iter().flatten() {
+            w["way"] = json!("auto");
+        }
+        let alt = anns.first().and_then(|a| a.alternative);
+        let Ok(all) = announcements(&subj.costs, &ways, x) else {
+            out.partial
+                .push("order of reductions: too many announcements".into());
+            return Ok(());
+        };
+        for mut a in all {
+            a.alternative = alt;
+            match subj.all_totals(&a) {
+                Ok(ts) => open_keys.extend(ts.iter().map(ref_key)),
+                Err(CostError::Overflow) => {}
+                Err(e) => return Err(Failure::Error(format!("reference cost error: {e:?}"))),
+            }
+        }
+    }
+    if ekeys.iter().chain(open_keys.iter()).any(|k| k.unpayable) {
+        return Ok(());
+    }
+    let (Some(e), Some(r)) = (
+        ekeys.iter().min_by_key(|k| mana(k)),
+        open_keys.iter().min_by_key(|k| mana(k)),
+    ) else {
+        return Ok(());
+    };
+    out.check("order of reductions");
+    if mana(e) > mana(r) {
+        out.mismatches.push(Mismatch {
+            field: "total cost: order of reductions".into(),
+            engine: json!(ekeys.iter().map(Key::text).collect::<Vec<_>>()),
+            reference: json!(open_keys.iter().map(Key::text).collect::<Vec<_>>()),
+            detail: format!(
+                "the engine's total, paid the cheapest way, leaves {} ({} mana); an order of the reductions leaves {} ({} mana)",
+                e.text(),
+                mana(e),
+                r.text(),
+                mana(r)
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// X one more than the greatest the engine offered (`engine.x_next`, recorded with the
+/// cost changes of its total cost): when the reference can pay its total cost, nothing but
+/// its cost may have ruled it out (the engine's own check of the targets, prohibitions and
+/// the text's bounds says whether something else did).
+fn x_next_check(rec: &J, out: &mut Outcome) -> Result<(), Failure> {
+    let eng = &rec["engine"];
+    if eng["x_offered"].is_null() {
+        return Ok(());
+    }
+    let next = &eng["x_next"];
+    if next.is_null() {
+        out.partial.push("X offered: X + 1 not recorded".into());
+        return Ok(());
+    }
+    if let Some(e) = next["skip"].as_str() {
+        out.partial
+            .push(format!("X offered: a cost change at X + 1: {e}"));
+        return Ok(());
+    }
+    if rec["x_in_parts"].as_bool().unwrap_or(true) {
+        out.partial
+            .push("X offered: X in a cost part other than mana".into());
+        return Ok(());
+    }
+    if rec["graveyard_widened"].as_bool().unwrap_or(false) {
+        out.partial
+            .push("X offered: graveyard-exile candidates widened".into());
+        return Ok(());
+    }
+    let n = next["x"].as_u64().unwrap_or(0);
+    let mut r = rec.clone();
+    r["x"] = json!(n);
+    r["effects"] = next["effects"].clone();
+    r["minimum"] = next["minimum"].clone();
+    // The ways to pay its Phyrexian symbols would be announced for it (CR 601.2b): any.
+    for w in r["phyrexian"].as_array_mut().into_iter().flatten() {
+        w["way"] = json!("auto");
+    }
+    let subj = subject(&r).map_err(Failure::Error)?;
+    if !x_in(&subj.costs) {
+        return Ok(());
+    }
+    let alt = subj
+        .card
+        .as_ref()
+        .is_some_and(|c| !c.alt_costs.is_empty())
+        .then_some(0);
+    let anns = match announcements(&subj.costs, &r["phyrexian"], n) {
+        Ok(v) => v,
+        Err(e) => {
+            out.partial.push(format!("X offered: {e}"));
+            return Ok(());
+        }
+    };
+    let mut payable = false;
+    let mut budget = false;
+    'outer: for mut a in anns {
+        a.alternative = alt;
+        let Ok(ts) = subj.all_totals(&a) else {
+            continue;
+        };
+        for t in ts {
+            match can_pay(&subj.game, &t) {
+                Ok(true) => {
+                    payable = true;
+                    break 'outer;
+                }
+                Ok(false) => {}
+                Err(PayError::Budget) => budget = true,
+                Err(e) => return Err(Failure::Error(format!("reference pay error: {e:?}"))),
+            }
+        }
+    }
+    if !payable && budget {
+        out.partial
+            .push("X offered: reference search budget".into());
+        return Ok(());
+    }
+    out.check("greatest X offered");
+    if payable {
+        if next["other_ok"].as_bool().unwrap_or(false) {
+            let max = eng["x_offered"][1].as_i64().unwrap_or(0);
+            out.mismatches.push(Mismatch {
+                field: "greatest X offered".into(),
+                engine: json!(max),
+                reference: json!(format!("X = {n} is payable too")),
+                detail: format!(
+                    "the engine's own check of X = {n}'s cost: {}",
+                    if next["cost_payable"].as_bool().unwrap_or(false) {
+                        "payable"
+                    } else {
+                        "unpayable"
+                    }
+                ),
+            });
+        } else {
+            out.uncheck("greatest X offered");
+            out.partial.push(
+                "X offered: X + 1 payable, ruled out by the targets, a prohibition or the text"
+                    .into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn finish(rec: &J, mut out: Outcome) -> Outcome {
@@ -1111,6 +1281,7 @@ pub fn describe(label: &str, rec: &J, outcome: &Outcome) -> String {
 pub struct Tally {
     pub compared: BTreeMap<String, usize>,
     pub checks: usize,
+    pub by_kind: BTreeMap<String, usize>,
     pub agreed: usize,
     pub disagreed: usize,
     pub skipped: BTreeMap<String, usize>,
@@ -1159,6 +1330,9 @@ impl Tally {
             Ok(out) => {
                 *self.compared.entry(kind.clone()).or_default() += 1;
                 self.checks += out.checks;
+                for (k, v) in &out.by_kind {
+                    *self.by_kind.entry(k.to_string()).or_default() += v;
+                }
                 for p in &out.partial {
                     *self.partial.entry(format!("{kind}: {p}")).or_default() += 1;
                 }
@@ -1203,6 +1377,9 @@ impl Tally {
             *self.compared.entry(k).or_default() += v;
         }
         self.checks += o.checks;
+        for (k, v) in o.by_kind {
+            *self.by_kind.entry(k).or_default() += v;
+        }
         self.agreed += o.agreed;
         self.disagreed += o.disagreed;
         for (k, v) in o.skipped {
@@ -1250,6 +1427,14 @@ impl Tally {
             self.checks,
             self.agreed,
             self.disagreed
+        );
+        println!(
+            "checks by kind: {}",
+            self.by_kind
+                .iter()
+                .map(|(k, v)| format!("{k} {v}"))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         if !self.readings.is_empty() {
             println!("records with disagreements explained by registered readings:");
