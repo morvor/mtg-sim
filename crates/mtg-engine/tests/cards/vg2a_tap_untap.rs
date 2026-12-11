@@ -889,3 +889,63 @@ fn vg2a_tap_and_lock() {
     ];
     run_rows(rows);
 }
+
+/// P0 owns Tomb of Annihilation outside the game (the dungeon to venture into).
+fn with_tomb() -> TestGame {
+    let mut t = TestGame::new(2);
+    t.custom(
+        P0,
+        (*card("Tomb of Annihilation")).clone(),
+        mtg_engine::object::Zone::Outside(P0),
+    );
+    t
+}
+
+/// P0's venture marker: the dungeon's name and the room.
+fn marker(t: &TestGame) -> Option<(String, usize)> {
+    mtg_engine::dungeons::marker(&t.g, P0).map(|(d, r)| (t.obj_now(d).chars.name.to_string(), r))
+}
+
+#[test]
+fn vg2a_tap_a_creature_to_venture() {
+    cr!("602.2", "602.5d", "701.49a", "118.3");
+    let rows: &[Row] = &[
+        ("Dungeon Descent", || {
+            // "{4}, {T}, Tap an untapped legendary creature you control: Venture into the
+            // dungeon. Activate only as a sorcery."
+            let mut t = with_tomb();
+            let s = t.battlefield(P0, "Dungeon Descent");
+            pay(&mut t, P0, "4");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Jerrard of the Closed Fist");
+            assert!(refused(&mut t, P0, s, "venture", &[]), "no legendary creature of yours");
+            let j = t.battlefield(P0, "Jerrard of the Closed Fist");
+            t.set_step(P0, Step::BeginningOfCombat);
+            assert!(refused(&mut t, P0, s, "venture", &[]), "sorcery");
+            t.set_step(P0, Step::PrecombatMain);
+            option(&mut t, P0, 0);
+            act(&mut t, P0, s, "venture", &[]).unwrap();
+            assert!(tapped(&t, j) && tapped(&t, s) && !tapped(&t, b));
+            t.resolve_all();
+            assert_eq!(marker(&t), Some(("Tomb of Annihilation".to_string(), 0)));
+            assert_eq!((t.life(P0), t.life(P1)), (19, 19), "Trapped Entry");
+        }),
+        ("Ranger's Hawk", || {
+            // "{3}, {T}, Tap another untapped creature you control: Venture into the
+            // dungeon. Activate only as a sorcery."
+            let mut t = with_tomb();
+            let s = t.battlefield(P0, "Ranger's Hawk");
+            pay(&mut t, P0, "3");
+            t.battlefield(P1, "Grizzly Bears");
+            assert!(refused(&mut t, P0, s, "venture", &[]), "no other creature of yours");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            option(&mut t, P0, 0);
+            act(&mut t, P0, s, "venture", &[]).unwrap();
+            assert!(tapped(&t, b) && tapped(&t, s));
+            t.resolve_all();
+            assert_eq!(marker(&t), Some(("Tomb of Annihilation".to_string(), 0)));
+            assert_eq!(t.life(P1), 19);
+        }),
+    ];
+    run_rows(rows);
+}

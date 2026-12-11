@@ -686,6 +686,18 @@ fn vg2a_target_keyword_grants_by_quality() {
                 &[K::Flying],
             );
         }),
+        ("Cave People", || {
+            // "{1}{R}{R}, {T}: Target creature gains mountainwalk until end of turn."
+            grant_and(
+                "Cave People",
+                "1RR",
+                "mountainwalk",
+                (P1, "Grizzly Bears"),
+                &[(P1, "Mind Stone")],
+                &[K::Landwalk],
+                |t, c| assert_eq!(walks(t, c), vec!["mountainwalk"]),
+            );
+        }),
         ("High-Flying Ace", || {
             // "{3}{W}: Target creature without flying gains flying until end of turn.
             // Activate only as a sorcery."
