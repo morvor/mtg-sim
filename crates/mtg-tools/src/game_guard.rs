@@ -19,8 +19,9 @@
 //! hangs met so far (docs/agents/items/mana-solver-x-color-hang.md) were inside one call.
 //!
 //! The test-only variable [`HANG_SEED_ENV`] (a comma-separated list of game seeds) makes
-//! those games sleep until the guard gives up on them, to check this machinery from the
-//! command line; the unit tests below use [`hang_for_test`] instead.
+//! those games sleep at their first decision until the guard gives up on them, then unwind
+//! as a slow game does, to check this machinery from the command line; the unit tests below
+//! use [`hang_for_test`] instead.
 
 use mtg_engine::decision::{Agent, Answer, Decision};
 use mtg_engine::game::Game;
@@ -54,6 +55,9 @@ pub fn limit_from_args(args: &[String]) -> Duration {
 #[derive(Default)]
 pub struct Progress {
     stop: AtomicBool,
+    /// Test-only ([`HANG_SEED_ENV`]): the game sleeps at its first checkpoint until the
+    /// guard gives up on it.
+    hang: bool,
     last: Mutex<Option<Seen>>,
 }
 
@@ -74,7 +78,6 @@ impl Progress {
     /// Called by the game's agents at each decision: notes where the game is, and unwinds
     /// the game once the guard gave up on it.
     pub fn see(&self, g: &Game, p: PlayerId) {
-        self.check();
         // Plain values only (formatted when reported): this runs at every decision.
         if let Ok(mut last) = self.last.try_lock() {
             let n = last.map_or(0, |l| l.decisions);
@@ -86,10 +89,17 @@ impl Progress {
                 actions: g.actions_taken,
             });
         }
+        self.checkpoint();
     }
 
     /// Unwinds the game if the guard gave up on it (for a game that is slow, not stuck).
-    pub fn check(&self) {
+    pub fn checkpoint(&self) {
+        if self.hang {
+            // Test-only: a game that never finishes, until the guard gives up on it.
+            while !self.stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         if self.stop.load(Ordering::Relaxed) {
             std::panic::resume_unwind(Box::new(Stopped));
         }
@@ -179,7 +189,8 @@ impl Reporting<'_> {
                 );
                 println!(
                     "HANG: game {seed} still running after {secs} s (last seen: {at}); left \
-                     running, the run goes on. Reproduce: {replay}"
+                     behind (stopped at its next decision, if it makes one), the run goes on. \
+                     Reproduce: {replay}"
                 );
                 if let Some(dir) = self.dump {
                     let _ = std::fs::create_dir_all(dir);
@@ -262,7 +273,13 @@ fn play<T: Send + 'static>(
     game: Arc<dyn Fn(u64, Arc<Progress>) -> T + Send + Sync>,
 ) -> Result<T, Failed> {
     let (tx, rx) = mpsc::channel();
-    let progress = Arc::new(Progress::default());
+    let progress = Arc::new(Progress {
+        hang: hang_seeds()
+            .lock()
+            .map(|v| v.contains(&seed))
+            .unwrap_or(false),
+        ..Default::default()
+    });
     let p2 = progress.clone();
     let mut b = std::thread::Builder::new();
     if let Some(s) = stack {
@@ -277,17 +294,6 @@ fn play<T: Send + 'static>(
             }
         }
         let _leaving = Leaving;
-        let hang = hang_seeds()
-            .lock()
-            .map(|v| v.contains(&seed))
-            .unwrap_or(false);
-        if hang {
-            // Test-only: a game that never finishes, until the guard gives up on it.
-            while !p2.stop.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            return;
-        }
         // The guard's own unwinding (Stopped) ends here; a result nobody waits for any
         // more is dropped.
         if let Ok(r) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| game(seed, p2))) {
@@ -324,10 +330,12 @@ mod tests {
         let limit = Duration::from_millis(500);
         let game: Arc<dyn Fn(u64, Arc<Progress>) -> u64 + Send + Sync> =
             Arc::new(move |s, progress| {
+                // A decision (the test switch makes SEED + 1 sleep at it).
+                progress.checkpoint();
                 if s == SEED + 3 {
                     // Slow, but making decisions: stopped at the first one after the limit.
                     loop {
-                        progress.check();
+                        progress.checkpoint();
                         std::thread::sleep(Duration::from_millis(10));
                     }
                 }

@@ -241,14 +241,20 @@ jobs:
         working-directory: fuzz
         # In fork mode libFuzzer exits with its last job's status, so a crash just before a
         # target's time is up would stop the loop: every target runs, then the step fails
-        # if a run failed or left an input in artifacts/.
+        # if a run failed or left an input in artifacts/. libFuzzer first replays the whole
+        # corpus, within the target's minutes: a cached corpus is cut to its newest inputs
+        # (target:seconds:inputs) so the replay takes about a third of them at most.
         run: |
           failed=0
-          for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+          for t in oracle:900:10000 protocol:1200:2000 game:1500:2500 game_fast:2400:8000; do
+            keep=${t##*:}
+            t=${t%:*}
             secs=${t#*:}
             t=${t%:*}
             mkdir -p "corpus/$t"
-            echo "$t: $(find "corpus/$t" -type f | wc -l) corpus inputs to start from"
+            find "corpus/$t" -type f -printf '%T@ %p\n' | sort -rn | tail -n +"$((keep + 1))" \
+              | cut -d' ' -f2- | xargs -r rm -f
+            echo "$t: $(find "corpus/$t" -type f | wc -l) corpus inputs to start from (at most $keep)"
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
             cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "$seeds" -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
