@@ -5,6 +5,7 @@
 //! the sacrificed permanent ..." (Reweave).
 
 use crate::basic_effects_common::*;
+use mtg_engine::events::Event;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -184,18 +185,20 @@ fn indomitable_creativity_one_player_reveals_twice_then_shuffles_the_rest_once()
     assert_supported("Indomitable Creativity");
     // Two of P0's permanents are destroyed: P0 reveals until an artifact or creature card
     // twice. The lands above Sol Ring are revealed by both loops (CR 701.20c), stay in the
-    // library until the shuffle, and then become new objects once each (CR 701.20d).
+    // library until P0's one shuffle ("Those players ..., then shuffle"), and then become
+    // new objects once each (CR 701.20d).
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Ornithopter");
     let b = t.battlefield(P0, "Hill Giant");
     let wurm = t.library_top(P0, "Craw Wurm");
-    t.library_top(P0, "Grizzly Bears");
-    t.library_top(P0, "Forest");
-    t.library_top(P0, "Sol Ring");
-    t.library_top(P0, "Island");
-    t.library_top(P0, "Mountain");
+    let bears_card = t.library_top(P0, "Grizzly Bears");
+    let forest = t.library_top(P0, "Forest");
+    let ring_card = t.library_top(P0, "Sol Ring");
+    let island = t.library_top(P0, "Island");
+    let mountain = t.library_top(P0, "Mountain");
     t.lands(P0, "Mountain", 5);
     let c = t.hand(P0, "Indomitable Creativity");
+    let from = t.g.turn_events.len();
     t.answer(P0, DecisionKind::X, decision::Answer::Number(2));
     t.cast(P0, c)
         .x(2)
@@ -208,18 +211,53 @@ fn indomitable_creativity_one_player_reveals_twice_then_shuffles_the_rest_once()
     let bears = t.named_on_battlefield("Grizzly Bears");
     assert_eq!((ring.len(), bears.len()), (1, 1), "{}", t.dump_log());
     assert_eq!(t.obj_now(bears[0]).controller, P0);
+    // The second loop revealed the Mountain and the Island again; the Craw Wurm, below the
+    // Grizzly Bears, was never revealed.
+    let events = &t.g.turn_events[from..];
+    let reveals = |card: ObjectId| {
+        events
+            .iter()
+            .filter(|e| {
+                matches!(e, Event::Custom { name, player, obj, .. }
+                    if name == mtg_engine::reveal::REVEALED
+                        && *player == Some(P0)
+                        && *obj == Some(card))
+            })
+            .count()
+    };
+    assert_eq!(
+        [mountain, island, ring_card, forest, bears_card, wurm].map(reveals),
+        [2, 2, 1, 1, 1, 0],
+        "{}",
+        t.dump_log()
+    );
+    // P0 shuffles once, however many of their permanents were destroyed; P1 doesn't.
+    let shuffles = |p: PlayerId| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Shuffled { player } if *player == p))
+            .count()
+    };
+    assert_eq!((shuffles(P0), shuffles(P1)), (1, 0));
     // The rest were shuffled back: Mountain, Island, Forest, and the unrevealed Craw Wurm
     // (beside the test library's fillers).
-    let mut names: Vec<String> =
-        t.g.player(P0)
-            .library
-            .iter()
-            .map(|o| t.g.obj(*o).name().to_string())
-            .filter(|n| n != "Filler")
-            .collect();
+    let library = &t.g.player(P0).library;
+    let mut names: Vec<String> = library
+        .iter()
+        .map(|o| t.g.obj(*o).name().to_string())
+        .filter(|n| n != "Filler")
+        .collect();
     names.sort();
     assert_eq!(names, ["Craw Wurm", "Forest", "Island", "Mountain"]);
-    assert_eq!(t.zone(t.g.current(wurm)), Zone::Library(P0));
+    // Each revealed card became one new object, the one in the library (CR 701.20d); the
+    // Craw Wurm, never revealed, is the same object.
+    for card in [mountain, island, forest] {
+        let now = t.g.current(card);
+        assert_ne!(now, card);
+        assert!(library.contains(&now), "{} #{}", t.g.obj(now).name(), now.0);
+    }
+    assert_eq!(t.g.current(wurm), wurm);
+    assert!(library.contains(&wurm));
     zone_lists_agree(&t);
 }
 
