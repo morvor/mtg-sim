@@ -56,7 +56,8 @@ a loop `Iterated` names no one, so a pronoun bound to the mark compiled and sile
   another reading rather than refuse) is deliberately not extended: the final rejection covers
   every path, and extending it would change readings in patterns that never saw the mark.
 
-**Whole-pool AST diff** (dump at 2693f21, dump with the change, same base): **0 faces change; no
+**Whole-pool AST diff** (dump at 2693f21, dump with the change, same base; repeated on the branch
+merged with origin at e9da20d, with and without the change's engine edits): **0 faces change; no
 card's compiled abilities change and no card becomes unsupported.** After the Elesh Norn fix of
 forge-compare-2 no compiled ability held the mark any more; the change closes the class for
 future patterns rather than fixing a current card. (The sweep's `iterated` check confirms it: no
@@ -293,7 +294,7 @@ few dozen interaction boards, not over the pool.
 
 ## Build and tests
 
-`cargo build --workspace --all-targets`: no warnings. `cargo test --workspace`: see the final
-message of the implementer (branch merged with origin at e9da20d). `mtg-tools` unit tests: 2 new
+`cargo build --workspace --all-targets`: no warnings. `cargo test --workspace` on the branch merged
+with origin at e9da20d: 35,301 passed, 0 failed. `mtg-tools` unit tests: 2 new
 (`nearest_player_skips_you_as_a_relation`, `rows_of_real_cards`: Zenith Chronicler's "each other
 player", Say Its Name's graveyard zone and Elesh Norn's payer are read as correct).
