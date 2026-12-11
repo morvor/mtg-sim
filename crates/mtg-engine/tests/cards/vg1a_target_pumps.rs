@@ -530,3 +530,544 @@ fn vg1a_target_creature_pumps() {
     ];
     run_rows(rows);
 }
+
+/// Queues `p`'s choice of X.
+fn x(t: &mut TestGame, p: PlayerId, n: i64) {
+    t.answer(p, DecisionKind::X, mtg_engine::decision::Answer::Number(n));
+}
+
+/// Fills `p`'s graveyard with `n` cards (for threshold).
+fn yard(t: &mut TestGame, p: PlayerId, n: usize) {
+    for _ in 0..n {
+        t.graveyard(p, "Doom Blade");
+    }
+}
+
+#[test]
+fn vg1a_target_creature_pumps_2() {
+    cr!("602.2", "115.1", "611.2a", "514.2", "602.5b", "107.3a", "606.3");
+    let rows: &[Row] = &[
+        ("Vivien, Nature's Avenger", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Vivien, Nature's Avenger");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                act(&mut t, P0, s, "-6:", &[Entity::Object(b)]).is_err(),
+                "loyalty 3"
+            );
+            t.clear_answers();
+            add_counters(&mut t, s, "loyalty", 4);
+            target_effect(&mut t, P0, s, "-6:", b, (10, 10), &[K::Trample]);
+            assert_eq!(t.counters(s, "loyalty"), 1);
+        }),
+        ("The Royal Scions", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "The Royal Scions");
+            on_bears(&mut t, s, "+2/+0", (2, 0), &[K::FirstStrike, K::Trample]);
+            assert_eq!(t.counters(s, "loyalty"), 6);
+        }),
+        ("Slayers' Stronghold", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Slayers' Stronghold");
+            pay(&mut t, P0, "RW");
+            on_bears(&mut t, s, "+2/+0", (2, 0), &[K::Vigilance, K::Haste]);
+        }),
+        ("Agent of Shauku", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Agent of Shauku");
+            pay(&mut t, P0, "1B");
+            let l = t.battlefield(P0, "Forest");
+            t.answer_choose(P0, &[Entity::Object(l)]);
+            on_bears(&mut t, s, "+2/+0", (2, 0), &[]);
+            assert!(!t.on_battlefield(l));
+        }),
+        ("Budoka Pupil // Ichiga, Who Topples Oaks", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Budoka Pupil");
+            assert!(mtg_engine::flip::flip(&mut t.g, s));
+            t.g.recompute();
+            add_counters(&mut t, s, "ki", 2);
+            on_wurm(&mut t, s, "+2/+2", (2, 2), &[]);
+            assert_eq!(t.counters(s, "ki"), 1);
+        }),
+        ("Elven Lyre", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Elven Lyre");
+            pay(&mut t, P0, "1");
+            on_bears(&mut t, s, "+2/+2", (2, 2), &[]);
+            assert!(t.in_graveyard(P0, "Elven Lyre"));
+        }),
+        ("Coral Helm", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Coral Helm");
+            pay(&mut t, P0, "3");
+            t.hand(P0, "Forest");
+            on_bears(&mut t, s, "+2/+2", (2, 2), &[]);
+            assert!(t.in_graveyard(P0, "Forest") && t.hand_size(P0) == 0);
+        }),
+        ("Deepwood Drummer", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Deepwood Drummer");
+            pay(&mut t, P0, "G");
+            t.hand(P0, "Forest");
+            on_bears(&mut t, s, "+2/+2", (2, 2), &[]);
+            assert!(t.in_graveyard(P0, "Forest"));
+        }),
+        ("Predation Steward", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Predation Steward");
+            add_counters(&mut t, s, "oil", 2);
+            pay(&mut t, P0, "2G");
+            on_bears(&mut t, s, "+2/+2", (2, 2), &[]);
+            assert_eq!(t.counters(s, "oil"), 1);
+        }),
+        ("Stern Marshal", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Stern Marshal");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.set_step(P0, Step::DeclareAttackers);
+            assert!(
+                act(&mut t, P0, s, "+2/+2", &[Entity::Object(b)]).is_err(),
+                "after attackers are declared"
+            );
+            t.clear_answers();
+            t.set_step(P0, Step::BeginningOfCombat);
+            target_effect(&mut t, P0, s, "+2/+2", b, (2, 2), &[]);
+        }),
+        ("Drooling Groodion", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Drooling Groodion");
+            pay(&mut t, P0, "2BG");
+            let fodder = t.battlefield(P0, "Elvish Mystic");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let w = t.battlefield(P1, "Craw Wurm");
+            t.answer_choose(P0, &[Entity::Object(fodder)]);
+            act(
+                &mut t,
+                P0,
+                s,
+                "+2/+2",
+                &[Entity::Object(b), Entity::Object(w)],
+            )
+            .unwrap();
+            assert!(!t.on_battlefield(fodder));
+            t.resolve_all();
+            assert_eq!(t.pt(b), (4, 4));
+            assert_eq!(t.pt(w), (4, 2), "another target creature gets -2/-2");
+            next_turn(&mut t);
+            assert_eq!((t.pt(b), t.pt(w)), ((2, 2), (6, 4)));
+        }),
+        ("Kjeldoran Elite Guard", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Kjeldoran Elite Guard");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                act(&mut t, P0, s, "+2/+2", &[Entity::Object(b)]).is_err(),
+                "not in combat"
+            );
+            t.clear_answers();
+            t.set_step(P0, Step::BeginningOfCombat);
+            act(&mut t, P0, s, "+2/+2", &[Entity::Object(b)]).unwrap();
+            creatures_offered(&t, P0, b);
+            t.resolve_all();
+            assert_eq!(t.pt(b), (4, 4));
+            // When that creature leaves the battlefield this turn, sacrifice the Guard.
+            t.lands(P1, "Swamp", 2);
+            let db = t.hand(P1, "Doom Blade");
+            t.cast(P1, db).target(b).go();
+            t.resolve_all();
+            assert!(!t.on_battlefield(b));
+            assert!(t.in_graveyard(P0, "Kjeldoran Elite Guard"));
+        }),
+        ("Trigon of Rage", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Trigon of Rage");
+            pay(&mut t, P0, "2");
+            assert!(
+                act(&mut t, P0, s, "+3/+0", &[]).is_err(),
+                "no charge counter"
+            );
+            t.clear_answers();
+            add_counters(&mut t, s, "charge", 1);
+            on_bears(&mut t, s, "+3/+0", (3, 0), &[]);
+            assert_eq!(t.counters(s, "charge"), 0);
+        }),
+        ("Ironhoof Boar", || {
+            let mut t = TestGame::new(2);
+            let s = t.hand(P0, "Ironhoof Boar");
+            pay(&mut t, P0, "1R");
+            on_bears(&mut t, s, "+3/+1", (3, 1), &[K::Trample]);
+            assert!(t.in_graveyard(P0, "Ironhoof Boar"));
+        }),
+        ("Elspeth, Knight-Errant", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Elspeth, Knight-Errant");
+            on_bears(&mut t, s, "+3/+3", (3, 3), &[K::Flying]);
+            assert_eq!(t.counters(s, "loyalty"), 5);
+        }),
+        ("Llanowar Augur", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Llanowar Augur");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                act(&mut t, P0, s, "+3/+3", &[Entity::Object(b)]).is_err(),
+                "not upkeep"
+            );
+            t.clear_answers();
+            t.set_step(P0, Step::Upkeep);
+            target_effect(&mut t, P0, s, "+3/+3", b, (3, 3), &[K::Trample]);
+            assert!(t.in_graveyard(P0, "Llanowar Augur"));
+        }),
+        ("Ambush Commander", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Ambush Commander");
+            pay(&mut t, P0, "1G");
+            let e = t.battlefield(P0, "Elvish Mystic");
+            t.answer_choose(P0, &[Entity::Object(e)]);
+            on_wurm(&mut t, s, "+3/+3", (3, 3), &[]);
+            assert!(!t.on_battlefield(e) && t.on_battlefield(s));
+        }),
+        ("Centaur Garden", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Centaur Garden");
+            pay(&mut t, P0, "G");
+            yard(&mut t, P0, 6);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            assert!(
+                act(&mut t, P0, s, "+3/+3", &[Entity::Object(b)]).is_err(),
+                "six cards"
+            );
+            t.clear_answers();
+            yard(&mut t, P0, 1);
+            target_effect(&mut t, P0, s, "+3/+3", b, (3, 3), &[]);
+            assert!(t.in_graveyard(P0, "Centaur Garden"));
+        }),
+        ("Seedcradle Witch", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Seedcradle Witch");
+            pay(&mut t, P0, "2GW");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.g.tap(b);
+            act(&mut t, P0, s, "+3/+3", &[Entity::Object(b)]).unwrap();
+            t.resolve_all();
+            assert_eq!(t.pt(b), (5, 5));
+            assert!(!t.obj_now(b).tapped, "untap that creature");
+        }),
+        ("Ghost-Lit Nourisher", || {
+            let mut t = TestGame::new(2);
+            let s = t.hand(P0, "Ghost-Lit Nourisher");
+            pay(&mut t, P0, "3G");
+            on_bears(&mut t, s, "+4/+4", (4, 4), &[]);
+            assert!(t.in_graveyard(P0, "Ghost-Lit Nourisher"));
+        }),
+        ("Ixalli's Keeper", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Ixalli's Keeper");
+            pay(&mut t, P0, "7G");
+            on_bears(&mut t, s, "+5/+5", (5, 5), &[K::Trample]);
+            assert!(t.in_graveyard(P0, "Ixalli's Keeper"));
+        }),
+        ("Nissa, Genesis Mage", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Nissa, Genesis Mage");
+            on_bears(&mut t, s, "+5/+5", (5, 5), &[]);
+            assert_eq!(t.counters(s, "loyalty"), 2);
+        }),
+        ("Kessig Wolf Run", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Kessig Wolf Run");
+            let l = pay(&mut t, P0, "2RG");
+            x(&mut t, P0, 2);
+            on_bears(&mut t, s, "+x/+0", (2, 0), &[K::Trample]);
+            assert!(all_tapped(&t, &l));
+        }),
+        ("Wine of Blood and Iron", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Wine of Blood and Iron");
+            pay(&mut t, P0, "4");
+            on_wurm(&mut t, s, "+x/+0", (6, 0), &[]);
+            assert!(
+                t.in_graveyard(P0, "Wine of Blood and Iron"),
+                "sacrificed at end step"
+            );
+        }),
+        ("Pia, Determined Rebuilder", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Pia, Determined Rebuilder");
+            pay(&mut t, P0, "5R");
+            t.battlefield(P0, "Ornithopter");
+            t.battlefield(P0, "Mind Stone");
+            t.battlefield(P1, "Memnite");
+            on_bears(&mut t, s, "+x/+0", (2, 0), &[]);
+        }),
+        ("Cackling Witch", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cackling Witch");
+            pay(&mut t, P0, "3B");
+            t.hand(P0, "Forest");
+            x(&mut t, P0, 3);
+            on_bears(&mut t, s, "+x/+0", (3, 0), &[]);
+            assert!(t.in_graveyard(P0, "Forest"));
+        }),
+        ("Secluded Starforge", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Secluded Starforge");
+            pay(&mut t, P0, "2");
+            let a = t.battlefield(P0, "Ornithopter");
+            let b2 = t.battlefield(P0, "Memnite");
+            x(&mut t, P0, 2);
+            t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b2)]);
+            on_bears(&mut t, s, "+x/+0", (2, 0), &[]);
+            assert!(t.obj_now(a).tapped && t.obj_now(b2).tapped);
+        }),
+        ("Basilisk Gate", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Basilisk Gate");
+            pay(&mut t, P0, "2");
+            t.battlefield(P0, "Azorius Guildgate");
+            t.battlefield(P1, "Gruul Guildgate");
+            on_bears(&mut t, s, "+x/+x", (2, 2), &[]);
+        }),
+        ("Viridian Lorebearers", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Viridian Lorebearers");
+            pay(&mut t, P0, "3G");
+            t.battlefield(P1, "Ornithopter");
+            t.battlefield(P1, "Mind Stone");
+            t.battlefield(P0, "Memnite");
+            on_bears(&mut t, s, "+x/+x", (2, 2), &[]);
+        }),
+        ("War Dance", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "War Dance");
+            add_counters(&mut t, s, "verse", 3);
+            on_bears(&mut t, s, "+x/+x", (3, 3), &[]);
+            assert!(t.in_graveyard(P0, "War Dance"));
+        }),
+        ("Auriok Bladewarden", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Auriok Bladewarden");
+            add_counters(&mut t, s, "+1/+1", 1);
+            on_bears(&mut t, s, "+x/+x", (2, 2), &[]);
+        }),
+        ("Ghosts of the Damned", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Ghosts of the Damned");
+            on_wurm(&mut t, s, "-1/-0", (-1, 0), &[]);
+        }),
+        ("Kuro, Pitlord", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Kuro, Pitlord");
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert_eq!(t.life(P0), 19);
+        }),
+        ("Deathspore Thallid", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Deathspore Thallid");
+            t.lands(P0, "Forest", 2);
+            let m = t.hand(P0, "Saproling Migration");
+            t.answer(
+                P0,
+                DecisionKind::OptionalCost,
+                mtg_engine::decision::Answer::Bool(false),
+            );
+            t.cast(P0, m).go();
+            t.resolve_all();
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert_eq!(
+                super::structure_seed_common::count_subtype(&t, P0, "Saproling"),
+                1
+            );
+        }),
+        ("Phyrexian Plaguelord", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Phyrexian Plaguelord");
+            let e = t.battlefield(P0, "Elvish Mystic");
+            t.answer_choose(P0, &[Entity::Object(e)]);
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert!(!t.on_battlefield(e) && t.on_battlefield(s));
+        }),
+        ("Scuttling Death", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Scuttling Death");
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert!(t.in_graveyard(P0, "Scuttling Death"));
+        }),
+        ("Korozda Gorgon", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Korozda Gorgon");
+            pay(&mut t, P0, "2");
+            let e = t.battlefield(P0, "Elvish Mystic");
+            add_counters(&mut t, e, "+1/+1", 1);
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert_eq!(t.counters(e, "+1/+1"), 0);
+        }),
+        ("Drakestown Forgotten", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Drakestown Forgotten");
+            add_counters(&mut t, s, "+1/+1", 2);
+            pay(&mut t, P0, "2B");
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert_eq!(t.counters(s, "+1/+1"), 1);
+        }),
+        ("Nim Replica", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Nim Replica");
+            pay(&mut t, P0, "2B");
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert!(t.in_graveyard(P0, "Nim Replica"));
+        }),
+        ("Plague Witch", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Plague Witch");
+            pay(&mut t, P0, "B");
+            t.hand(P0, "Forest");
+            on_wurm(&mut t, s, "-1/-1", (-1, -1), &[]);
+            assert!(t.in_graveyard(P0, "Forest"));
+        }),
+        ("Cabal Trainee", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cabal Trainee");
+            on_wurm(&mut t, s, "-2/-0", (-2, 0), &[]);
+            assert!(t.in_graveyard(P0, "Cabal Trainee"));
+        }),
+        ("Merrow Grimeblotter", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Merrow Grimeblotter");
+            t.g.tap(s);
+            pay(&mut t, P0, "1B");
+            on_wurm(&mut t, s, "-2/-0", (-2, 0), &[]);
+        }),
+        ("Harvester of Misery", || {
+            let mut t = TestGame::new(2);
+            let s = t.hand(P0, "Harvester of Misery");
+            pay(&mut t, P0, "1B");
+            on_wurm(&mut t, s, "-2/-2", (-2, -2), &[]);
+            assert!(t.in_graveyard(P0, "Harvester of Misery"));
+        }),
+        ("Cabal Patriarch", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cabal Patriarch");
+            pay(&mut t, P0, "2B");
+            t.graveyard(P0, "Doom Blade");
+            let w = t.battlefield(P1, "Craw Wurm");
+            assert!(
+                act(&mut t, P0, s, "exile a creature card", &[Entity::Object(w)]).is_err(),
+                "no creature card in your graveyard"
+            );
+            t.clear_answers();
+            t.graveyard(P0, "Grizzly Bears");
+            target_effect(&mut t, P0, s, "exile a creature card", w, (-2, -2), &[]);
+            assert!(t.in_exile("Grizzly Bears"));
+        }),
+        ("Rakdos Guildmage", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Rakdos Guildmage");
+            pay(&mut t, P0, "3B");
+            t.hand(P0, "Forest");
+            on_wurm(&mut t, s, "-2/-2", (-2, -2), &[]);
+            assert!(t.in_graveyard(P0, "Forest"));
+        }),
+        ("Gnarlbark Elm", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Gnarlbark Elm");
+            add_counters(&mut t, s, "-1/-1", 2);
+            pay(&mut t, P0, "2B");
+            on_wurm(&mut t, s, "-2/-2", (-2, -2), &[]);
+            assert_eq!(t.counters(s, "-1/-1"), 0);
+            assert_eq!(t.pt(s), (3, 4));
+        }),
+        ("Cabal Torturer", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cabal Torturer");
+            pay(&mut t, P0, "3BB");
+            yard(&mut t, P0, 7);
+            on_wurm(&mut t, s, "seven or more", (-2, -2), &[]);
+        }),
+        ("Cabal Pit", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Cabal Pit");
+            pay(&mut t, P0, "B");
+            yard(&mut t, P0, 7);
+            on_wurm(&mut t, s, "-2/-2", (-2, -2), &[]);
+            assert!(t.in_graveyard(P0, "Cabal Pit"));
+        }),
+        ("Bog Naughty", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Bog Naughty");
+            pay(&mut t, P0, "2B");
+            let f = t.battlefield(P0, "Vegetation Abomination");
+            on_wurm(&mut t, s, "-3/-3", (-3, -3), &[]);
+            assert!(!t.on_battlefield(f), "sacrificed a Food");
+        }),
+        ("Bloodtallow Candle", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Bloodtallow Candle");
+            pay(&mut t, P0, "6");
+            let w = t.battlefield(P1, "Craw Wurm");
+            act(&mut t, P0, s, "-5/-5", &[Entity::Object(w)]).unwrap();
+            creatures_offered(&t, P0, w);
+            assert!(t.in_graveyard(P0, "Bloodtallow Candle"));
+            t.resolve_all();
+            assert!(t.in_graveyard(P1, "Craw Wurm"), "-5/-5 kills a 6/4");
+        }),
+        ("Belbe's Armor", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Belbe's Armor");
+            pay(&mut t, P0, "2");
+            x(&mut t, P0, 2);
+            on_wurm(&mut t, s, "-x/+x", (-2, 2), &[]);
+        }),
+        ("Bloodthirsty Ogre", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Bloodthirsty Ogre");
+            add_counters(&mut t, s, "devotion", 2);
+            let w = t.battlefield(P1, "Craw Wurm");
+            assert!(
+                act(&mut t, P0, s, "-x/-x", &[Entity::Object(w)]).is_err(),
+                "no Demon"
+            );
+            t.clear_answers();
+            t.battlefield(P0, "Kuro, Pitlord");
+            target_effect(&mut t, P0, s, "-x/-x", w, (-2, -2), &[]);
+        }),
+        ("Skullmane Baku", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Skullmane Baku");
+            add_counters(&mut t, s, "ki", 3);
+            pay(&mut t, P0, "1");
+            x(&mut t, P0, 2);
+            on_wurm(&mut t, s, "-x/-x", (-2, -2), &[]);
+            assert_eq!(t.counters(s, "ki"), 1);
+        }),
+        ("Infused Arrows", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Infused Arrows");
+            add_counters(&mut t, s, "charge", 3);
+            x(&mut t, P0, 3);
+            on_wurm(&mut t, s, "-x/-x", (-3, -3), &[]);
+            assert_eq!(t.counters(s, "charge"), 0);
+        }),
+        ("Necropolis Fiend", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Necropolis Fiend");
+            pay(&mut t, P0, "2");
+            yard(&mut t, P0, 3);
+            x(&mut t, P0, 2);
+            on_wurm(&mut t, s, "-x/-x", (-2, -2), &[]);
+            assert_eq!(t.graveyard_size(P0), 1, "exiled two");
+        }),
+        ("Grim Hireling", || {
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Grim Hireling");
+            pay(&mut t, P0, "B");
+            let a = t.battlefield(P0, "Glittering Stockpile");
+            let b2 = t.battlefield(P0, "Glittering Stockpile");
+            x(&mut t, P0, 2);
+            t.answer_choose(P0, &[Entity::Object(a), Entity::Object(b2)]);
+            on_wurm(&mut t, s, "-x/-x", (-2, -2), &[]);
+            assert!(!t.on_battlefield(a) && !t.on_battlefield(b2));
+        }),
+    ];
+    run_rows(rows);
+}
