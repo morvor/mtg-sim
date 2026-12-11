@@ -300,3 +300,48 @@ fn seating_options_costs_and_damage_answers_in_json() {
         }]
     );
 }
+
+/// The cost vocabulary written before nversion-combat-3 (numbers for costs, a tax naming a
+/// player) still parses, as the same costs.
+#[test]
+fn earlier_cost_json_still_parses() {
+    let effects: Vec<Effect> = serde_json::from_str(
+        r#"[{"attack_cost": {"player": 2, "planeswalkers": true, "amount": 2}},
+            {"attack_cost": {"player": 3, "amount": 1}},
+            {"block_cost": {"amount": 1}}]"#,
+    )
+    .unwrap();
+    assert_eq!(
+        effects,
+        vec![
+            Effect::AttackCost {
+                player: Some(2),
+                planeswalkers: true,
+                targets: None,
+                creatures: Filter::Any,
+                amount: Cost::generic(2),
+            },
+            Effect::AttackCost {
+                player: Some(3),
+                planeswalkers: false,
+                targets: None,
+                creatures: Filter::Any,
+                amount: Cost::generic(1),
+            },
+            Effect::BlockCost {
+                amount: Cost::generic(1),
+                blockers: Filter::Any,
+                attackers: Filter::Any,
+            },
+        ]
+    );
+    let abilities: Vec<Ability> =
+        serde_json::from_str(r#"[{"attack_cost": 3}, {"block_cost": 0}]"#).unwrap();
+    assert_eq!(
+        abilities,
+        vec![
+            Ability::AttackCost(Cost::generic(3)),
+            Ability::BlockCost(Cost::generic(0))
+        ]
+    );
+}
