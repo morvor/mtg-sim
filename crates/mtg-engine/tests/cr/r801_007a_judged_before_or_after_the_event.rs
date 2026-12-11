@@ -152,11 +152,11 @@ fn a_card_leaving_a_graveyard_is_judged_as_it_last_existed_there() {
     // Different ranges (CR 801.2a): P0 has range 1, P2 range 2 at a table of five, so P2
     // can affect P0 while being out of P0's range. P2 casts Reanimate ("Put target creature
     // card from a graveyard onto the battlefield under your control. You lose life equal to
-    // its mana value.") on a Grizzly Bears in P0's graveyard. P0's Desecrated Tomb ("Whenever
-    // one or more creature cards leave your graveyard, create a 1/1 black Bat creature
-    // token with flying.") looks back (CR 603.10a): the card left P0's graveyard, within
-    // P0's range, though the permanent it became is P2's. Until work item register-sweep-7
-    // it was judged as that permanent, and the ability didn't trigger.
+    // that card's mana value.") on a Grizzly Bears in P0's graveyard. P0's Desecrated Tomb
+    // ("Whenever one or more creature cards leave your graveyard, create a 1/1 black Bat
+    // creature token with flying.") looks back (CR 603.10a): the card left P0's graveyard,
+    // within P0's range, though the permanent it became is P2's. Until work item
+    // register-sweep-7 it was judged as that permanent, and the ability didn't trigger.
     let mut t = TestGame::with_config(
         5,
         GameConfig {
@@ -178,4 +178,53 @@ fn a_card_leaving_a_graveyard_is_judged_as_it_last_existed_there() {
     let bats: Vec<ObjectId> = t.named_on_battlefield("Bat Token");
     assert_eq!(bats.len(), 1, "{}", t.dump_log());
     assert_eq!(t.g.obj(bats[0]).controller, P0);
+}
+
+#[test]
+fn a_batch_judges_each_object_as_its_own_event_was_matched_ranar() {
+    cr!("801.7", "801.7a", "603.10", "603.10a", "603.2c");
+    ruling!(
+        "Ranar the Ever-Watchful",
+        "Ranar's triggered ability triggers only once for each time you exile cards from your hand or permanents from the battlefield, no matter how many objects were exiled at the same time."
+    );
+    supported("Ranar the Ever-Watchful");
+    supported("Lich's Mastery");
+    // P0's Ranar the Ever-Watchful ("Whenever one or more cards are put into exile from your
+    // hand or a spell or ability you control exiles one or more permanents from the
+    // battlefield, create a 1/1 white Spirit creature token with flying.") and Lich's
+    // Mastery ("Whenever you lose life, for each 1 life you lost, exile a permanent you
+    // control or a card from your hand or graveyard."), range 1 at a table of five. P0
+    // controls a Grizzly Bears that P2 (out of P0's range) owns, and loses 2 life: Lich's
+    // Mastery's ability exiles a Lightning Bolt from P0's hand and the Bears at once, in the
+    // order chosen. The card from the hand is judged where it went (its alternative doesn't
+    // look back), P0's; the Bears left the battlefield and are judged as they last existed
+    // (CR 603.10a), P0's. The event is within P0's range, so Ranar triggers, once, whichever
+    // moved first. (Found by the review of work item register-sweep-7: as first written,
+    // its fix judged a batch's objects all as the batch's first event was matched, so with
+    // the card first the Bears were judged in their owner's exile, out of range, and Ranar
+    // didn't trigger.)
+    for hand_first in [true, false] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Lich's Mastery");
+        t.battlefield(P0, "Ranar the Ever-Watchful");
+        let bears = t.battlefield(P2, "Grizzly Bears");
+        given_by_p1(&mut t, bears, P0);
+        let bolt = t.hand(P0, "Lightning Bolt");
+        let order = if hand_first {
+            [Entity::Object(bolt), Entity::Object(bears)]
+        } else {
+            [Entity::Object(bears), Entity::Object(bolt)]
+        };
+        t.answer_choose(P0, &order);
+        t.g.lose_life(P0, 2);
+        t.settle();
+        t.resolve_all();
+        assert!(t.in_exile("Lightning Bolt") && t.in_exile("Grizzly Bears"));
+        assert_eq!(
+            t.named_on_battlefield("Spirit Token").len(),
+            1,
+            "hand first: {hand_first}: {}",
+            t.dump_log()
+        );
+    }
 }

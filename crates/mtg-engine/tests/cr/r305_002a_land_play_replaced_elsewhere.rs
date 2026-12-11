@@ -43,7 +43,7 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
     // graveyard. The land play counts (no other land can be played this turn), but neither
     // City of Traitors nor Horn of Greed triggers.
     for land in ["Heart of Yavimaya", "Lotus Vale"] {
-        let (t, card, city) = play(land, |t| {
+        let (mut t, card, city) = play(land, |t| {
             let city = t.named_on_battlefield("City of Traitors")[0];
             assert!(t.g.tap(city));
         });
@@ -51,6 +51,8 @@ fn a_land_played_that_its_own_replacement_puts_into_the_graveyard_isnt_announced
         assert_eq!(t.g.players[0].lands_played_this_turn, 1, "{land}");
         assert!(t.on_battlefield(city), "{land}: City of Traitors didn't trigger");
         assert_eq!(t.hand_size(P0), 0, "{land}: Horn of Greed didn't trigger");
+        let forest = t.hand(P0, "Forest");
+        assert!(t.play_land(P0, forest).is_err(), "{land}: the turn's land play is used");
     }
 }
 
@@ -66,7 +68,7 @@ fn a_land_played_into_containment_priests_exile_is_announced() {
     // creature would enter and it wasn't cast, exile it instead.") on the battlefield: the
     // land play's move is sent to exile. The land play counts, and it's announced: City of
     // Traitors is sacrificed and Horn of Greed draws P0 a card.
-    let (t, card, city) = play("Dryad Arbor", |t| {
+    let (mut t, card, city) = play("Dryad Arbor", |t| {
         t.battlefield(P1, "Containment Priest");
     });
     assert_eq!(t.zone(t.g.current(card)), Zone::Exile);
@@ -74,4 +76,6 @@ fn a_land_played_into_containment_priests_exile_is_announced() {
     assert!(t.in_graveyard(P0, "City of Traitors"), "{}", t.dump_log());
     assert!(!t.on_battlefield(city));
     assert_eq!(t.hand_size(P0), 1, "Horn of Greed drew the Island");
+    let island = t.g.find_in_zone(Zone::Hand(P0), "Island")[0];
+    assert!(t.play_land(P0, island).is_err(), "the turn's land play is used");
 }

@@ -144,6 +144,8 @@ pub fn triggered_by_batch(
                     }
                 }
             }
+            // Each object as its own event was matched (CR 603.10, 801.7a).
+            info.seen_in_new_zone = crate::triggers::seen_in_new_zones(&grp);
             // An intervening "if" is checked for each group it would trigger for (CR 603.4:
             // "The ability triggers only if it is; otherwise it does nothing."), against the
             // game immediately before the events when it looks back in time (CR 603.10,

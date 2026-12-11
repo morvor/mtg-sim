@@ -251,8 +251,8 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
     // The event's object as the trigger condition saw it: where it went, for an ability that
     // doesn't look back in time ("put into a graveyard from anywhere", never a
     // leaves-the-battlefield ability, CR 603.6c, 603.10), else as it last existed.
-    let lki = info.lki.filter(|_| !info.seen_in_new_zone);
     if let Some(o) = info.object {
+        let lki = info.lki.filter(|_| !info.seen_in_new_zone.contains(&o));
         if !event_object_in_range(g, controller, o, lki) {
             return false;
         }
@@ -271,13 +271,18 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
     // it was before the event, so a creature that died is judged as it last existed on the
     // battlefield, not as the card in its owner's graveyard (CR 801.7a); for an ability that
     // doesn't look back ("one or more land cards are put into your graveyard from
-    // anywhere"), where it went.
-    let zone_changes = lki.is_some();
+    // anywhere"), where it went. Each object as its own event was matched, so a batch whose
+    // events matched alternatives of both kinds judges each one its own way.
+    let zone_changes = info.lki.is_some();
     for o in &info.objects {
         let Some(x) = g.try_obj(*o) else {
             continue;
         };
-        let before = if zone_changes { x.prev } else { None };
+        let before = if zone_changes && !info.seen_in_new_zone.contains(o) {
+            x.prev
+        } else {
+            None
+        };
         if !event_object_in_range(g, controller, *o, before) {
             return false;
         }

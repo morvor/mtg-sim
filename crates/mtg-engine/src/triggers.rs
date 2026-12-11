@@ -352,7 +352,7 @@ impl Game {
         let o = i.object?;
         let last = i
             .lki
-            .filter(|_| !i.seen_in_new_zone)
+            .filter(|_| !i.seen_in_new_zone.contains(&o))
             .and_then(|l| self.try_obj(l))
             .filter(|l| l.id != o && l.zone == Zone::Battlefield);
         Some(last.map_or(self.obj(o).controller, |l| l.controller))
@@ -780,6 +780,9 @@ impl Game {
                             }
                         }
                     }
+                    // Each object as its own event was matched: where it went, or as it last
+                    // existed (CR 603.10, 801.7a).
+                    info.seen_in_new_zone = seen_in_new_zones(&g);
                     let mut ctx = base.clone();
                     ctx.event = Some(info.clone());
                     if batch_cond.is_some_and(|c| !self.eval_cond(c, &ctx)) {
@@ -1639,7 +1642,7 @@ impl Game {
                         cause: Some(*cause),
                         // An ability that doesn't look back saw the object where it went
                         // (CR 603.10): a range of influence judges it there (CR 801.7a).
-                        seen_in_new_zone: check == *new,
+                        seen_in_new_zone: if check == *new { vec![*new] } else { vec![] },
                         ..Default::default()
                     })
                 } else {
@@ -3250,6 +3253,19 @@ fn battlefield_before(g: &Game, events: &[Event]) -> Option<Arc<Vec<ObjectId>>> 
     }
     out.extend(left);
     Some(Arc::new(out))
+}
+
+/// The objects of a "one or more" batch's matched events (`events`, a group) that their
+/// trigger conditions saw in the zones they moved to (`EventInfo::seen_in_new_zone`), each
+/// once: the batch judges each object as its own event was matched (CR 603.10, 801.7a).
+pub(crate) fn seen_in_new_zones(events: &[EventInfo]) -> Vec<ObjectId> {
+    let mut out: Vec<ObjectId> = Vec::new();
+    for o in events.iter().flat_map(|i| i.seen_in_new_zone.iter()) {
+        if !out.contains(o) {
+            out.push(*o);
+        }
+    }
+    out
 }
 
 /// The intervening "if" of a delayed triggered ability (CR 603.4, 603.7): its trigger
