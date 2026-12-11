@@ -376,7 +376,11 @@ enum RMod {
     },
     Control(PlayerId),
     TextSwap(Word, Word),
-    FullText(Characteristics),
+    /// The full text of object `of` (its copiable values, CR 612.6).
+    FullText {
+        of: String,
+        vals: Characteristics,
+    },
     SetName(String),
     AddTypes {
         card_types: Vec<CardType>,
@@ -460,6 +464,15 @@ fn ability_name_matches(ability: &str, removed: &str) -> bool {
     let r = removed.to_ascii_lowercase();
     // CR 702.11e: losing hexproof loses every "hexproof from [quality]".
     a == r || (r == "hexproof" && a.starts_with("hexproof from"))
+}
+
+/// Whether an ability's effect is from a characteristic-defining ability. CR 604.3a(2) and
+/// (4): only an ability printed on the object, given to a token by the effect that created
+/// it, or acquired through a copy or text-changing effect can be one; an ability granted by
+/// another effect (layer 6) never is, whatever it says (CR 613.6's Svogthos example applies
+/// such a granted "power and toughness are each equal to" ability in layer 7b).
+fn is_cda(ab: &AbInst, spec: &EffectSpec) -> bool {
+    spec.cda && !matches!(ab.origin, Origin::Granted { .. })
 }
 
 fn default_zones(cda: bool) -> Vec<Zone> {
@@ -791,10 +804,14 @@ fn apply_exceptions(
     }
     v.abilities.extend(ex.add_abilities.iter().cloned());
     let mut retain: Vec<CharKind> = ex.retain.clone();
-    // CR 707.9f: whether a conditional exception applies is decided from the result of the
-    // copy effect without that exception.
+    // CR 707.9f: whether a conditional exception applies is decided from the resulting
+    // permanent without that exception: as decided when the effect began (see
+    // `decide_conditional_exceptions`), else from the copied values with the other exceptions.
     if let Some(cond) = &ex.if_card_type {
-        if v.card_types.contains(&cond.card_type) {
+        if cond
+            .decided
+            .unwrap_or_else(|| v.card_types.contains(&cond.card_type))
+        {
             let (v2, r2) = apply_exceptions(work, ctx, v, &cond.then);
             v = v2;
             retain.extend(r2);
@@ -902,7 +919,7 @@ impl<'a> Engine<'a> {
             Value::Sum(vs) => vs
                 .iter()
                 .map(|v| Self::eval_value(work, ctx, target, v))
-                .sum(),
+                .fold(0i64, |a, b| a.saturating_add(b)),
         }
     }
 
@@ -931,13 +948,14 @@ impl<'a> Engine<'a> {
         let o = &work.objs[oi];
         let ab = o.ch.abilities.get(ai)?;
         let spec = ab.ability.effects.get(si)?;
-        if o.phased_out && !(spec.cda && spec.affects == Affects::Source) {
+        let cda = is_cda(ab, spec);
+        if o.phased_out && !(cda && spec.affects == Affects::Source) {
             return None;
         }
         let zones = spec
             .functions_in
             .clone()
-            .unwrap_or_else(|| default_zones(spec.cda));
+            .unwrap_or_else(|| default_zones(cda));
         if !zones.contains(&o.zone) {
             return None;
         }
@@ -966,7 +984,7 @@ impl<'a> Engine<'a> {
                 format!("{}:{}", o.id, ab.ability.name)
             },
             ts,
-            cda: spec.cda,
+            cda,
             source: Some(oi),
             fixed_controller: None,
             origin: EffOrigin::Ability {
@@ -1022,7 +1040,12 @@ impl<'a> Engine<'a> {
             },
             cda: le.cda,
             source: le.source.as_deref().and_then(|s| work.idx(s)),
-            fixed_controller: Some(le.controller),
+            // A static ability's "you" is its source's controller as it now stands (reading
+            // 21); a resolved effect's is the controller of the spell or ability (611.2c).
+            fixed_controller: match (le.kind, &le.source) {
+                (EffectKind::Static, Some(_)) => None,
+                _ => Some(le.controller),
+            },
             origin: EffOrigin::Listed(i),
             affects: le.affects.clone(),
             mods: le.mods.clone(),
@@ -1049,8 +1072,8 @@ impl<'a> Engine<'a> {
                     Layer::L7c => {
                         if let Some((p, t)) = pt_counter(&c.kind) {
                             vec![Modification::ModifyPt {
-                                power: Value::Fixed(p * c.count),
-                                toughness: Value::Fixed(t * c.count),
+                                power: Value::Fixed(p.saturating_mul(c.count)),
+                                toughness: Value::Fixed(t.saturating_mul(c.count)),
                             }]
                         } else if c.kind.eq_ignore_ascii_case("hone")
                             && o.ch.has_subtype("Equipment")
@@ -1099,7 +1122,7 @@ impl<'a> Engine<'a> {
         for (oi, o) in work.objs.iter().enumerate() {
             for (ai, ab) in o.ch.abilities.iter().enumerate() {
                 for (si, spec) in ab.ability.effects.iter().enumerate() {
-                    if !has_layer(&spec.mods, spec.cda, layer) {
+                    if !has_layer(&spec.mods, is_cda(ab, spec), layer) {
                         continue;
                     }
                     let key = format!("{}/{}", ab.key, si);
@@ -1263,9 +1286,12 @@ impl<'a> Engine<'a> {
             M::FullText { of, plus_abilities } => match work.idx(of) {
                 Some(i) => {
                     let o = &work.objs[i];
-                    let mut v = o.copiable.clone().unwrap_or_else(|| o.ch.to_model());
-                    v.abilities.extend(plus_abilities.iter().cloned());
-                    RMod::FullText(v)
+                    let mut vals = o.copiable.clone().unwrap_or_else(|| o.ch.to_model());
+                    vals.abilities.extend(plus_abilities.iter().cloned());
+                    RMod::FullText {
+                        of: of.clone(),
+                        vals,
+                    }
                 }
                 None => RMod::Noop,
             },
@@ -1412,11 +1438,40 @@ impl<'a> Engine<'a> {
 
     fn run_layer(&mut self, work: &mut Work, layer: Layer) {
         let mut applied: HashSet<String> = HashSet::new();
-        for _ in 0..100_000 {
+        // Each effect applies once per layer, but applying a copy, "full text" or
+        // ability-granting effect can create abilities (and so effects) that didn't exist
+        // before. A pathological input could do that without end (abilities that copy or
+        // grant themselves); the budget keeps the computation bounded and the trace says so.
+        let budget = 256
+            + 16 * (work.objs.len()
+                + self.listed.len()
+                + work
+                    .objs
+                    .iter()
+                    .map(|o| {
+                        o.counters.len()
+                            + o.ch
+                                .abilities
+                                .iter()
+                                .map(|a| a.ability.effects.len())
+                                .sum::<usize>()
+                    })
+                    .sum::<usize>());
+        let mut steps = 0;
+        loop {
             let cands = self.collect(work, layer, &applied);
             if cands.is_empty() {
                 break;
             }
+            if steps == budget {
+                self.trace.push(TraceStep {
+                    layer: layer.label().to_string(),
+                    effect: "(stopped: effects keep re-creating themselves)".to_string(),
+                    objects: Vec::new(),
+                });
+                break;
+            }
+            steps += 1;
             // CR 613.3: characteristic-defining abilities first.
             let group: Vec<Eff> = if cands.iter().any(|e| e.cda) {
                 cands.into_iter().filter(|e| e.cda).collect()
@@ -1630,8 +1685,12 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
                 }
             }
         }
-        RMod::FullText(v) => {
-            let new = Chars::from_model(v, &format!("{}|full:{}", o.id, ekey));
+        RMod::FullText { of, vals } => {
+            // The abilities' identities depend only on the object whose text is taken, not on
+            // the effect applying it: a Volrath's Shapeshifter whose top graveyard card is
+            // another one gains the same "full text" ability again, and that ability's effect
+            // must count as already applied rather than as a new effect each time.
+            let new = Chars::from_model(vals, &format!("{}|full:{}", o.id, of));
             ch.name = new.name;
             ch.mana_cost = new.mana_cost;
             ch.color_indicator = new.color_indicator;
@@ -1720,8 +1779,9 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
         RMod::AddColors(cs) => ch.colors.extend(cs.iter().copied()),
         RMod::AddAbilities(abs) => {
             for (i, a) in abs.iter().enumerate() {
-                // CR 113.11: can't gain an ability it "can't have".
-                if o.cant_have.contains(&a.name.to_ascii_lowercase()) {
+                // CR 113.11: can't gain an ability it "can't have" (702.11e: "hexproof from
+                // [quality]" is a hexproof ability).
+                if o.cant_have.iter().any(|n| ability_name_matches(&a.name, n)) {
                     continue;
                 }
                 let key = format!("{}|g:{}#{}", o.id, ekey, i);
@@ -1761,8 +1821,8 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
             }
         }
         RMod::ModifyPt(dp, dt) => {
-            ch.power = Some(ch.power.unwrap_or(0) + dp);
-            ch.toughness = Some(ch.toughness.unwrap_or(0) + dt);
+            ch.power = Some(ch.power.unwrap_or(0).saturating_add(*dp));
+            ch.toughness = Some(ch.toughness.unwrap_or(0).saturating_add(*dt));
         }
         RMod::Switch => std::mem::swap(&mut ch.power, &mut ch.toughness),
     }
@@ -1874,9 +1934,10 @@ fn run(state: &GameState) -> (Work, Vec<TraceStep>, BTreeMap<PlayerId, Vec<Strin
 /// fixed list and a copy effect's `source` by the values it read.
 fn lock_resolved_sets(state: &GameState) -> GameState {
     let needs_copy_lock = |e: &ContinuousEffect| {
-        e.mods
-            .iter()
-            .any(|m| matches!(m, Modification::Copy(c) if c.values.is_none() && c.source.is_some()))
+        e.mods.iter().any(|m| {
+            matches!(m, Modification::Copy(c)
+                if (c.values.is_none() && c.source.is_some()) || undecided(c))
+        })
     };
     let mut st = state.clone();
     let mut order: Vec<usize> = st
@@ -1925,8 +1986,82 @@ fn lock_resolved_sets(state: &GameState) -> GameState {
                 }
             }
         }
+        decide_conditional_exceptions(&prefix, &mut st.effects[i]);
     }
     st
+}
+
+fn undecided(c: &CopySpec) -> bool {
+    c.except
+        .if_card_type
+        .as_ref()
+        .is_some_and(|x| x.decided.is_none())
+}
+
+/// CR 707.9f: "To determine whether such an exception applies, consider what the resulting
+/// permanent's characteristics would be if the copy effect were applied without that
+/// exception, taking into account any other exceptions that effect includes." For a resolved
+/// copy effect that's decided once, when it begins: the game is computed with the effects
+/// that began earlier plus this one without its undecided conditional exceptions, and each
+/// affected object's resulting card types decide (Moritte of the Frost copying an
+/// enchantment while Opalescence is on the battlefield is a creature, so it has changeling;
+/// copying a God whose own copied ability keeps it from being a creature, it doesn't). When
+/// the affected objects disagree the decision is left to the copied values.
+fn decide_conditional_exceptions(prefix: &GameState, e: &mut ContinuousEffect) {
+    if !e
+        .mods
+        .iter()
+        .any(|m| matches!(m, Modification::Copy(c) if undecided(c)))
+    {
+        return;
+    }
+    let targets: Vec<ObjectId> = match &e.affects {
+        Affects::Objects(ids) => ids.clone(),
+        Affects::Source => e.source.iter().cloned().collect(),
+        Affects::Attached => {
+            let source = e
+                .source
+                .as_deref()
+                .and_then(|s| prefix.objects.iter().find(|o| o.id == s));
+            source
+                .and_then(|o| o.attached_to.clone())
+                .into_iter()
+                .collect()
+        }
+        _ => return,
+    };
+    let mut without = e.clone();
+    for m in &mut without.mods {
+        if let Modification::Copy(c) = m {
+            if undecided(c) {
+                c.except.if_card_type = None;
+            }
+        }
+    }
+    let mut probe = prefix.clone();
+    probe.effects.push(without);
+    let (work, _, _) = run(&probe);
+    let resulting: Vec<&ObjW> = targets
+        .iter()
+        .filter_map(|id| work.idx(id))
+        .map(|i| &work.objs[i])
+        .filter(|o| !o.phased_out)
+        .collect();
+    for m in &mut e.mods {
+        if let Modification::Copy(c) = m {
+            if let Some(cond) = c.except.if_card_type.as_mut() {
+                if cond.decided.is_none() {
+                    let answers: BTreeSet<bool> = resulting
+                        .iter()
+                        .map(|o| o.ch.card_types.contains(&cond.card_type))
+                        .collect();
+                    if answers.len() == 1 {
+                        cond.decided = answers.into_iter().next();
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Computes every object's characteristics (CR 613) and the players' abilities (613.10).
@@ -1955,7 +2090,7 @@ pub(crate) fn compute_state(state: &GameState) -> ComputedState {
                     .iter()
                     .filter(|c| c.kind.eq_ignore_ascii_case(kind))
                     .map(|c| c.count)
-                    .sum()
+                    .fold(0i64, |a, b| a.saturating_add(b))
             };
             let on_bf = o.zone == Zone::Battlefield;
             ComputedObject {

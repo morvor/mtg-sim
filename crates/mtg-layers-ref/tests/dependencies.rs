@@ -73,7 +73,7 @@ fn magus_of_the_moon_keeps_working_without_its_abilities() {
         "Magus of the Moon",
         "They gain the land type Mountain and gain the ability"
     );
-    cr!("613.1d", "613.1f", "613.6");
+    cr!("613.1d", "613.1f");
     for (magus_ts, humility_ts) in [(1, 2), (2, 1)] {
         let out = run(
             vec![
@@ -425,9 +425,11 @@ fn player_effects_come_after_objects() {
 #[test]
 fn effects_in_a_loop_wait_for_an_effect_outside_it() {
     cr!("613.8b", "613.8c");
-    // Life and Limb and Blood Moon depend on each other; both also depend on an earlier
-    // resolved effect turning the Island into a Forest land... applied first, whatever its
-    // timestamp.
+    // Life and Limb and Blood Moon depend on each other; Life and Limb also depends on a
+    // later resolved effect making Ruins a Forest (it changes what Life and Limb applies to).
+    // The loop waits for that effect as a whole: it applies first, though its timestamp is
+    // the latest, and Blood Moon (which depends on nothing outside the loop) waits with Life
+    // and Limb rather than applying before it.
     let mut sap = perm("sap", 5, saproling_token());
     sap.token = true;
     let out = run(

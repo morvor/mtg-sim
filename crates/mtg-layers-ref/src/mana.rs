@@ -52,7 +52,7 @@ pub fn colors(cost: &str) -> Vec<Color> {
 
 /// The mana value of a mana cost, with X as 0 (CR 202.3, 202.3e–g).
 pub fn mana_value(cost: &str) -> i64 {
-    let mut total = 0;
+    let mut total: i64 = 0;
     for sym in symbols(cost) {
         let parts: Vec<&str> = sym.split('/').collect();
         let mut best = 0;
@@ -69,7 +69,7 @@ pub fn mana_value(cost: &str) -> i64 {
             };
             best = best.max(v);
         }
-        total += best;
+        total = total.saturating_add(best);
     }
     total
 }

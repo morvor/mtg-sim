@@ -3,7 +3,7 @@
 
 mod common;
 use common::*;
-use mtg_data::{cr, cr_example};
+use mtg_data::{cr, cr_example, ruling};
 
 #[test]
 fn clone_of_animated_chimeric_staff_is_just_an_artifact() {
@@ -218,10 +218,9 @@ fn unstable_shapeshifter_keeps_giant_growth() {
 
 #[test]
 fn clone_of_skyshroud_behemoth_has_its_entering_abilities() {
-    cr_example!("707.5", "skyshroud behemoth reads");
-    cr!("707.5");
-    // Only the characteristics part is modelled: the Clone has the copied abilities (which
-    // then make it enter tapped with fade counters; that's not part of the layer system).
+    cr!("707.2a");
+    // 707.5's Skyshroud Behemoth example is about entering (tapped, with fade counters),
+    // which this crate doesn't model; only the copied abilities that would do it are checked.
     let out = run(
         vec![
             perm("behemoth", 1, skyshroud_behemoth()),
@@ -245,8 +244,8 @@ fn clone_of_skyshroud_behemoth_has_its_entering_abilities() {
 
 #[test]
 fn clone_of_wall_of_omens_has_its_trigger() {
-    cr_example!("707.5", "wall of omens reads");
-    cr!("707.5");
+    // 707.5's Wall of Omens example (the trigger) isn't modelled; only the copied ability is.
+    cr!("707.2a");
     let out = run(
         vec![
             perm("wall", 1, wall_of_omens()),
@@ -443,6 +442,74 @@ fn moritte_copying_an_animated_land_doesnt_get_changeling() {
 }
 
 #[test]
+fn moritte_is_judged_on_the_resulting_permanent() {
+    ruling!("Moritte of the Frost", "Use the characteristics of Moritte as it enters the battlefield, not of the copied permanent");
+    cr!("707.9f", "611.3c", "613.1d");
+    // "Consider what the resulting permanent's characteristics would be": copying a non-Aura
+    // enchantment while Opalescence is on the battlefield, Moritte is a creature, so it has
+    // changeling...
+    let out = run(
+        vec![
+            perm("opal", 1, opalescence()),
+            perm("worship", 2, worship()),
+            perm("moritte", 10, moritte()),
+        ],
+        vec![copy_eff(
+            "m-copy",
+            10,
+            "moritte",
+            "worship",
+            moritte_exceptions(),
+        )],
+    );
+    let m = out.o("moritte");
+    assert!(m.is(Creature) && m.is(Enchantment));
+    assert!(m.has_ability("Changeling"));
+    assert_eq!(m.name.as_deref(), Some("Worship"));
+    // ...while copying a God whose (copied) ability keeps it from being a creature, it isn't
+    // one, so it doesn't.
+    let god = |id: &str, ts: u64| {
+        perm(
+            id,
+            ts,
+            Characteristics::creature("Heliod, God of the Sun", "{3}{W}", &["God"], 5, 6)
+                .with_types(&[Enchantment, Creature])
+                .with_supertypes(&[Legendary])
+                .with_ability(kw("Indestructible"))
+                .with_ability(Ability::static_(
+                    "As long as your devotion to white is less than five, Heliod isn't a creature.",
+                    EffectSpec::new(
+                        Affects::Source,
+                        vec![Modification::RemoveCardTypes(vec![Creature])],
+                    )
+                    .when(Condition::Const(true)),
+                )),
+        )
+    };
+    let out = run(
+        vec![god("heliod", 1), perm("moritte", 10, moritte())],
+        vec![copy_eff(
+            "m-copy",
+            10,
+            "moritte",
+            "heliod",
+            moritte_exceptions(),
+        )],
+    );
+    let m = out.o("moritte");
+    assert_eq!(m.card_types, vec![Enchantment]);
+    assert!(!m.has_ability("Changeling"));
+    // A decision given by the caller is used as is.
+    let mut decided = moritte_exceptions();
+    decided.if_card_type.as_mut().unwrap().decided = Some(true);
+    let out = run(
+        vec![god("heliod", 1), perm("moritte", 10, moritte())],
+        vec![copy_eff("m-copy", 10, "moritte", "heliod", decided)],
+    );
+    assert!(out.o("moritte").has_ability("Changeling"));
+}
+
+#[test]
 fn fork_copy_of_emerald_charm_is_red() {
     cr_example!("707.10", "a player casts fork, targeting an emerald charm");
     cr!("707.10", "707.9b");
@@ -474,7 +541,7 @@ fn fork_copy_of_emerald_charm_is_red() {
 
 #[test]
 fn copy_values_are_fixed_when_the_copy_effect_begins() {
-    cr!("707.2b", "707.2c");
+    cr!("707.2b");
     // Clone copies the Doppelganger while it's a Runeclaw Bear; the Doppelganger later
     // becomes a copy of Craw Wurm. The Clone stays a Runeclaw Bear.
     let out = run(

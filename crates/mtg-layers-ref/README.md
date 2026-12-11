@@ -66,16 +66,17 @@ triggered abilities are opaque named tokens. Because effects hang off abilities,
 ability copies its effect (with the copy as source), changing its text changes the effect,
 and removing it stops the effect.
 
-**`EffectSpec`**: `cda` (characteristic-defining, 604.3), `affects`, optional `condition`
-("as long as ..."), optional `functions_in` (zones; default battlefield, or every zone for a
-CDA), `mods`.
+**`EffectSpec`**: `cda` (characteristic-defining, 604.3; ignored on an ability granted by an
+effect, which is never one, 604.3a(2), (4)), `affects`, optional `condition` ("as long as
+..."), optional `functions_in` (zones; default battlefield, or every zone for a CDA), `mods`.
 
 **`ContinuousEffect`** (top-level `effects`, typically from resolved spells/abilities):
 `id`, optional `source`, `controller`, `timestamp` (613.7b), informational `duration`, `kind`
 (`resolved` — default — or `static` with an optional `source_ability` name it depends on),
 `cda`, `affects`, `mods`. Every listed effect is active; the caller drops expired ones.
 
-**`Affects`**: `"source"`, `"attached"` (the object the source is attached to),
+**`Affects`**: `"source"`, `"attached"` (the object the source is attached to now; for a
+`resolved` effect whose source has moved since, give `objects`),
 `{"objects": [ids]}`, `{"matching": {"filter": F, "zones": [..]}}` (default zones:
 battlefield; every zone for a CDA), `{"players": "all"|"you"|"opponents"|{"players": [..]}}`.
 For a static ability `matching` is re-evaluated whenever the effect applies (611.3a). For a
@@ -100,7 +101,7 @@ sequence" is expressed (611.2c); see reading 15.
 
 | Layer | Modifications |
 |---|---|
-| 1a | `{"copy": {"source": id, "values": Characteristics?, "except": {...}}}` — exceptions: `set` (specific values, 707.9b), `add_types` ("in addition", 707.9b), `add_abilities` (707.9a), `retain` (not copied, 707.9c: `name`, `mana_cost`, `colors`, `card_types`, `subtypes`, `supertypes`, `abilities`, `power`, `toughness`, `loyalty`), `if_card_type: {card_type, then}` (707.9f) |
+| 1a | `{"copy": {"source": id, "values": Characteristics?, "except": {...}}}` — exceptions: `set` (specific values, 707.9b), `add_types` ("in addition", 707.9b), `add_abilities` (707.9a), `retain` (not copied, 707.9c: `name`, `mana_cost`, `colors`, `card_types`, `subtypes`, `supertypes`, `abilities`, `power`, `toughness`, `loyalty`), `if_card_type: {card_type, then, decided?}` (707.9f; `decided` fixes whether it holds, see reading 16) |
 | 1b | (face-down status, a rule: 708.2) |
 | 2 | `{"control": P}` |
 | 3 | `{"text_swap": {"from": W, "to": W}}` with `W` = `{"color": ..}` or `{"subtype": ..}`; `{"full_text": {"of": id, "plus_abilities": [..]}}` (612.6); `{"set_name": ..}` (612.8) |
@@ -308,7 +309,8 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 ## What it covers
 
 - All layers and sublayers, in order (613.1, 613.2, 613.4); CDAs first within layers 2–6 and
-  as sublayer 7a (613.3, 613.4a); timestamp order (613.7, 613.7a–c, 613.7n); dependencies
+  as sublayer 7a (613.3, 613.4a), an ability granted by an effect never being one (604.3a);
+  timestamp order (613.7, 613.7a–c, 613.7n); dependencies
   with loops (613.8a–c); effects that started applying continue in later layers to the same
   objects even if their ability is lost (613.6 — the Humility/Opalescence interactions);
   player-affecting effects last (613.10).
@@ -316,8 +318,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   beginning at a point in a sequence (by timestamp).
 - Copy effects (707.2–707.4, 707.9a–d, 707.9f): copiable values including other copy effects,
   face-down status and the flip status of the copy (707.3, 710); exceptions; CDAs not
-  copied with overridden characteristics (707.9d); locked values for resolved copy effects
-  (707.2b); copiable values reported per object (613.2c).
+  copied with overridden characteristics (707.9d); conditional exceptions judged on the
+  resulting permanent (707.9f); locked values for resolved copy effects (707.2b); copiable
+  values reported per object (613.2c).
 - Face-down (708.2, 708.2a, 708.8, 708.10), flip cards (710.1c, 710.2), phasing (702.26b,
   702.26e).
 - Control-changing (layer 2) feeding later "you control" filters.
@@ -337,7 +340,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 
 - 613.11 (rules-modifying effects: hand size, attack requirements, cost changes) and
   replacement/prevention effects; how objects enter the battlefield (611.2e, 611.3c, 707.5
-  entering abilities, 707.9e, 707.9g) — the caller gives the resulting state.
+  entering abilities, 707.9e, 707.9g) — the caller gives the resulting state. "As ... enters"
+  and "as ... is turned face up" abilities that set power and toughness (613.2a): give the
+  values in `printed` (they are copiable values) or as a `copy` effect with `values`.
 - Durations (611.2a–b): every listed effect is active. 611.2d (X fixed on resolution): give the
   number. 611.2f (next-spell effects), 611.3d.
 - Merged permanents (613.2a mutate, 730), stickers (612.9, 613.7k), planes/schemes/vanguards/
@@ -348,7 +353,11 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 - Copies of spells' choices (707.10), name tracking (707.11), 707.12–707.14.
 - APNAP ordering of simultaneous timestamps (613.7m): give distinct timestamps.
 - Static copy effects' "values when it first started applying" (707.2c): a static copy
-  effect copies the source's current values.
+  effect copies the source's current values unless the caller gives `values`; its 707.9f
+  conditions are judged on the copied values unless the caller gives `decided`.
+- Inputs that re-create effects without end (an ability that copies the object it's on,
+  forever re-created): each layer has an iteration budget proportional to the input; when
+  it runs out the layer stops and the trace has a `(stopped: ...)` step.
 - Abilities are opaque except for the continuous effects they generate; "protection", "can't
   be blocked" and other qualities (113.12) are just names.
 
@@ -359,13 +368,17 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    that point of the layer computation), the source is phased in and in a zone where the
    ability functions, and its condition holds — re-checked after every effect applied (613.8c).
    So an ability removed in layer 4 (305.7) or 6 never applies in a later layer unless its
-   effect already started (reading 2).
+   effect already started (reading 2). An ability granted by an effect is never
+   characteristic-defining, whatever its `cda` flag says (604.3a(2), (4); the Svogthos example
+   of 613.6 applies its granted "power and toughness are each equal to" in 7b).
 2. **613.6 continuation.** An effect (static or resolved) that has applied in some layer keeps
    applying in each of its later layers, to the set of objects fixed when it first applied in
    this computation, even if its ability is removed or its condition stops holding meanwhile.
    Its modifications are read from the ability if still present (so layer-3 text changes
    count), otherwise as they were. This gives the Humility/Opalescence rulings (2006 and
-   2009) and Magus of the Moon's.
+   2009). (Magus of the Moon's ruling follows from layer order alone: its effect is all in
+   layer 4.) "Even if its condition stops holding" goes beyond 613.6's words ("even if the
+   ability generating the effect is removed"): debatable, rarely reachable.
 3. **Abilities granted in layer 6** generate effects in layer 6 itself (they appear as soon as
    the granting effect has applied, 613.8c) and in layer 7, but not in layers 1–5, which are
    finished. Layers are applied once, in order; 613.8 dependencies are only within a layer.
@@ -381,17 +394,27 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    applied among those that may apply now. An effect may apply now unless it — or another
    effect in the same dependency loop (strongly connected component) — depends on a remaining
    effect outside that loop. Within a loop dependencies are ignored (timestamp order), but the
-   loop as a whole waits for the outside effects its members depend on. Without loops this is
-   the same as "waits until just after the effects it depends on".
+   loop as a whole waits for the outside effects its members depend on. Debatable on two
+   counts: (a) "waits to apply until just after all of those effects have been applied" is
+   read as "not before them", so a dependent effect with a later timestamp than an
+   independent one still applies after it (C at 2, B at 3, A at 5 depending on C: C, B, A);
+   the other reading applies a dependent effect immediately after the last effect it depends
+   on, ahead of independent effects with earlier timestamps (C, A, B), which matters when A
+   and B are independent but order-sensitive (613.9). (b) A loop member's dependency on an
+   effect outside the loop isn't "ignored" by 613.8b's last sentence here (test
+   `effects_in_a_loop_wait_for_an_effect_outside_it`).
 6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
    timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
    object's own abilities' effects precede granted ones when the first part ties; then rank;
    then input order). When the object gets a new timestamp the relative order is preserved,
    as 613.7a requires (Rune of Flight example). If a granted ability's effect and the object's
    own tie on the first part (object timestamp later than the grant), the own one is earlier.
+   Abilities an object has through a copy effect, including one the copy effect adds
+   (707.9a), are its own (copiable values, not "created" by an effect): their effects have
+   the object's timestamp, and becoming a copy gives no new timestamp (613.7d–g).
 7. **Simultaneous timestamps.** An object's own static ability precedes a resolved effect with
-   the same timestamp (613.7n); otherwise ties break by input order. APNAP (613.7m) is the
-   caller's job.
+   the same timestamp (613.7n); remaining ties break by position in the input (listed effects
+   by index, abilities by object and ability index). APNAP (613.7m) is the caller's job.
 8. **Counters** are not effects but are applied as one in their sublayer, with their
    timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
    zone, 122.1a), keyword counters as a layer-6 grant, hone counters in 7c on the equipped
@@ -410,6 +433,11 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     another effect later in the same layer gives the card type back; a subtype added to an
     object without the matching card type is not gained; "every creature type" is dropped
     with the creature/kindred type. Subtypes outside the CR 205.3 lists are never dropped.
+    Debatable: 205.1a says such subtypes are removed "for the entire time the object's card
+    type is removed", which can also be read as restoring them when the card type is back by
+    the end of layer 4 (a God that isn't a creature, then made one by Opalescence, would be a
+    God again). A consequence of this reading: changeling (a CDA, applied first in layer 4)
+    gives nothing to an object that only a later layer-4 effect makes a creature.
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
@@ -434,8 +462,15 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     is when the copy effect is applied in 1a, and are not part of "what the effect does" for
     dependencies. 707.9d removes the CDAs defining any characteristic that is retained or given
     a specific value, and the color indicator when color is; "in addition" type exceptions
-    remove nothing. 707.9f conditions are evaluated on the result with every other exception
-    applied.
+    remove nothing. A 707.9f condition ("if it's a creature") is decided once, when the copy
+    effect begins, on "the resulting permanent's characteristics": for a `resolved` copy
+    effect the reference computes the game with the effects that began earlier plus this copy
+    effect without the conditional exception, and looks at the affected object's resulting
+    card types — other effects (Opalescence) and the copy's own copied static abilities (a
+    God's "isn't a creature") included (Moritte ruling: "Use the characteristics of Moritte as
+    it enters the battlefield"). If several affected objects disagree, or for a static
+    ability's copy effect, the copied values with the other exceptions decide; a caller can
+    fix the decision with `decided`. Only a top-level `if_card_type` is decided this way.
 17. **Flip status** is applied after all copy effects (end of 1a, before face-down), so a
     copy effect copies both halves and the copy uses its own flip status (707.3 example,
     Vesuvan Doppelganger ruling). **Face-down status** applies only to permanents and spells
@@ -446,12 +481,16 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 19. **Power/toughness output.** A noncreature permanent has none (208.3) even if an effect
     modified it (208.3a: the effect exists and would apply if it became a creature); a creature
     with no value has 0 (208.5); a noncreature card elsewhere keeps its printed values.
-20. **Player effects** (613.10) are applied in timestamp order only, from static abilities
-    whose source still has the ability once all object characteristics are known (a Leyline
-    animated by Opalescence and stripped by Humility gives nothing); no dependencies among
-    them are evaluated.
+20. **Player effects** (613.10) are applied in timestamp order, from static abilities whose
+    source still has the ability once all object characteristics are known (a Leyline
+    animated by Opalescence and stripped by Humility gives nothing); 613.6's continuation
+    doesn't extend to them. 613.10 refers to 613.8 too, but in this model no player effect
+    can depend on another: their existence and the players they affect follow from object
+    characteristics, which are final by then.
 21. **"You"** for a static ability is its source's controller at the moment of evaluation
     (after layer 2 has applied, for later layers); off the battlefield and stack, its owner.
+    The same holds for a `static` effect listed in `effects` with a `source` (its
+    `controller` field is then ignored); for a `resolved` effect, "you" is its `controller`.
 22. **Within one effect**, the modifications of one layer apply in the listed order
     (Darksteel Mutation: loses all other abilities, then has indestructible), and all values
     for all affected objects are determined before any object is changed.
@@ -460,11 +499,17 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 
 - Volrath's Shapeshifter (2004): "If the top card in the graveyard has any other undefined
   characteristics, then those characteristics are not acquired and the shapeshifter uses the
-  characteristic from its own card." Not cited: it predates 612.6's "full text" wording and
-  its meaning for a card with no mana cost/name is unclear; this crate takes the full text.
+  characteristic from its own card." Not cited, and not followed: 612.6 says the full text
+  changes the text representing the name, mana cost, color indicator, power and toughness,
+  with no exception for a characteristic the card lacks, so this crate takes the full text
+  (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
+  A ruling/CR tension for the harness to know about.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
-  the example doesn't fit; the general point is covered by other Lignify rulings.
+  the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
+  has such an ability); the general point is covered by other Lignify rulings.
+- Arcane Adaptation's rulings are about replacement effects as creatures enter and about
+  choosing the type, which this crate doesn't model; its test checks its Oracle text's reach.
 - Starfield of Nyx has no ruling about the layer system; its test cites CR 613.8 only.
 - The work item names "Mirrorweb": no such card exists; Mirrorweave's rulings are used.
 - No ruling was found to contradict the CR or Oracle text.
@@ -476,7 +521,8 @@ characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
 `cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`.
 
-CR 707 examples not tested, as they aren't about characteristics: 707.8a (tokens copying
-double-faced permanents), 707.9e (Altered Ego counters), the Fling and Dawnglow Infusion
-examples of 707.10 (costs paid), 707.10e (Frontline Heroism targets), 707.11 (name tracking).
-707.5's examples are tested only for the copied abilities.
+CR 707 examples not tested, as they aren't about characteristics: 707.5 (Skyshroud Behemoth
+entering tapped with fade counters, Wall of Omens's trigger — the tests check only that the
+copy has those abilities, citing 707.2a), 707.8a (tokens copying double-faced permanents),
+707.9e (Altered Ego counters), the Fling and Dawnglow Infusion examples of 707.10 (costs paid),
+707.10e (Frontline Heroism targets), 707.11 (name tracking).

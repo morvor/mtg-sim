@@ -361,6 +361,7 @@ pub fn moritte_exceptions() -> CopyExceptions {
                 add_abilities: vec![changeling()],
                 ..Default::default()
             },
+            decided: None,
         })),
         ..Default::default()
     }
@@ -554,6 +555,17 @@ pub fn maskwood_nexus() -> Characteristics {
         .with_ability(kw(
             "{3}, {T}: Create a 2/2 blue Shapeshifter creature token with changeling.",
         ))
+}
+
+/// The token Maskwood Nexus's activated ability creates: "a 2/2 blue Shapeshifter creature
+/// token with changeling".
+pub fn maskwood_token(id: &str, ts: u64) -> Object {
+    let mut c = Characteristics::creature("Shapeshifter Token", "", &["Shapeshifter"], 2, 2)
+        .with_ability(changeling());
+    c.colors = Some(vec![Blue]);
+    let mut o = perm(id, ts, c);
+    o.token = true;
+    o
 }
 
 pub fn painters_servant() -> Characteristics {

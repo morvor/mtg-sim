@@ -220,7 +220,7 @@ fn darksteel_mutation_power_toughness() {
 #[test]
 fn darksteel_mutation_abilities() {
     ruling!("Darksteel Mutation", "Darksteel Mutation causes the enchanted creature to lose all abilities except indestructible at the time it becomes enchanted. Any abilities the creature gains after that point will work normally");
-    cr!("613.1f", "613.7e");
+    cr!("613.1f", "613.7a");
     let out = run(
         vec![perm("angel", 1, serra_angel()), mutation_on("angel", 10)],
         vec![
@@ -418,6 +418,35 @@ fn a_copy_of_volraths_shapeshifter_has_the_shapeshifting_ability() {
     assert_eq!(c.name.as_deref(), Some("Craw Wurm"));
 }
 
+#[test]
+fn volraths_shapeshifter_with_another_on_top_of_the_graveyard() {
+    ruling!(
+        "Volrath's Shapeshifter",
+        "this card keeps the granted ability in addition to those from the card being copied"
+    );
+    cr!("612.6", "613.1c");
+    // The full text of the other Shapeshifter includes the "full text" ability itself; having
+    // it again changes nothing, and the computation doesn't keep re-applying it.
+    let out = run(
+        vec![
+            perm("vs", 1, volraths_shapeshifter("top")),
+            card_in("top", Zone::Graveyard, volraths_shapeshifter("top")),
+        ],
+        vec![],
+    );
+    let v = out.o("vs");
+    assert_eq!(v.name.as_deref(), Some("Volrath's Shapeshifter"));
+    assert_eq!(v.pt(), Some((0, 1)));
+    assert_eq!(
+        v.ability_names()
+            .iter()
+            .filter(|n| **n == "{2}: Discard a card.")
+            .count(),
+        2
+    );
+    assert!(out.applied_in("3").len() <= 2);
+}
+
 // ----- Ensoul Artifact, March of the Machines, Chimeric Staff -----
 
 #[test]
@@ -558,10 +587,10 @@ fn conspiracy_does_not_change_text() {
 
 #[test]
 fn arcane_adaptation_applies_to_cards_and_spells() {
-    ruling!("Arcane Adaptation", "Replacement effects that modify creatures of a certain type as they enter the battlefield will apply after you apply Arcane Adaptation’s effect");
-    cr!("611.3c", "613.1d");
-    // The layer-system part of the ruling: a creature spell you control already has the
-    // chosen type (so it enters with it), as do your creature cards elsewhere.
+    cr!("613.1d", "611.3a");
+    // Its Oracle text's reach: creatures you control, creature spells you control and
+    // creature cards you own elsewhere (its rulings are about replacement effects and
+    // choosing the type, which this crate doesn't model).
     let mut opp_bear = perm("opp-bear", 4, grizzly_bears());
     opp_bear.owner = 1;
     let mut opp_hand = card_in("opp-hand", Zone::Hand, grizzly_bears());
@@ -786,6 +815,23 @@ fn vesuvan_doppelganger_rulings() {
     assert_eq!(v.mana_cost.as_deref(), Some("{4}{G}{G}"));
     assert_eq!(v.colors, vec![Blue]);
     assert!(!v.has_subtype("Shapeshifter") && v.has_subtype("Wurm"));
+    // A Clone copying the Doppelganger: a Craw Wurm, blue, with the upkeep ability.
+    let out = run(
+        vec![
+            perm("wurm", 1, craw_wurm()),
+            perm("vesuvan", 5, vesuvan_doppelganger()),
+            perm("clone", 8, clone_card()),
+        ],
+        vec![
+            copy_eff("v-copy", 5, "vesuvan", "wurm", vesuvan_exceptions()),
+            copy_eff("c-copy", 8, "clone", "vesuvan", CopyExceptions::default()),
+        ],
+    );
+    let c = out.o("clone");
+    assert_eq!(c.name.as_deref(), Some("Craw Wurm"));
+    assert_eq!(c.colors, vec![Blue]);
+    assert_eq!(c.pt(), Some((6, 4)));
+    assert_eq!(c.ability_names(), vec![VESUVAN_TRIGGER]);
 }
 
 #[test]
@@ -1067,16 +1113,19 @@ fn lignify_rulings() {
     );
     ruling!("Lignify", "If a previous effect switched the creature's power and toughness, that effect still applies");
     ruling!("Lignify", "Any abilities granted to the creature after Lignify entered the battlefield will work normally");
-    cr!("613.3", "613.1f", "613.4d");
+    cr!("613.3", "613.1f", "613.4d", "613.7f");
     let colorful = Characteristics::creature("Colorful", "{4}", &["Shapeshifter"], 3, 3)
         .with_ability(changeling())
         .with_ability(Ability::static_(
             "This creature is all colors.",
             EffectSpec::cda(vec![Modification::set_colors(&Color::ALL)]),
         ));
+    // The creature turned face up after Lignify became attached, so its timestamp is the
+    // later one (613.7f): changeling still applies before Lignify's "is a Treefolk" because
+    // characteristic-defining abilities apply first (613.3).
     let out = run(
         vec![
-            perm("c", 1, colorful),
+            perm("c", 20, colorful),
             perm("lignify", 10, lignify()).attached_to("c"),
         ],
         vec![
@@ -1108,7 +1157,7 @@ fn turn_to_frog_rulings() {
     ruling!("Turn to Frog", "The creature will lose all other colors and creature types, but it will retain any other card types");
     ruling!("Turn to Frog", "If the affected creature gains an ability after Turn to Frog resolves, it will keep that ability");
     ruling!("Turn to Frog", "The way continuous effects work, the God’s type-changing ability is applied before the effect that removes that ability is applied");
-    cr!("613.1d", "613.1f", "613.6");
+    cr!("613.1d", "613.1f");
     let frog = |ts: u64, target: &str| {
         eff(
             "frog",
@@ -1182,7 +1231,7 @@ fn colossus_hammer_rulings() {
         "Colossus Hammer",
         "that condition becoming true will not cause that creature to gain flying"
     );
-    cr!("613.7", "613.7e");
+    cr!("613.7", "613.7a");
     let out = run(
         vec![
             perm("bear", 1, grizzly_bears()),

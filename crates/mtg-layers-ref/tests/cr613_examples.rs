@@ -15,7 +15,7 @@ fn test_creature(id: &str, p: i64, t: i64) -> Object {
 #[test]
 fn switch_after_modify_then_more_modify() {
     cr_example!("613.4d", "its actual power and toughness is 4/6");
-    cr!("613.4c", "613.4d", "613.7b");
+    cr!("613.4c", "613.4d");
     let base = vec![
         eff("plus01", 10, &["c"], vec![Modification::modify_pt(0, 1)]),
         eff("switch", 11, &["c"], vec![Modification::SwitchPt]),
@@ -231,6 +231,42 @@ fn noncreature_artifacts_become_2_2_artifact_creatures() {
     assert_eq!(out.o("ring").pt(), Some((2, 2)));
     assert_eq!(out.o("jugg").pt(), Some((5, 3)));
     assert_eq!(out.o("bear").pt(), Some((2, 2)));
+    // The same effect from a static ability: its affected set isn't locked in (611.3a), yet
+    // once its layer-4 part has applied, its 7b part applies to those same permanents. Its
+    // description ("noncreature artifacts") no longer matches any of them in layer 7b.
+    let out = run(
+        vec![
+            perm(
+                "animator",
+                1,
+                Characteristics::card("Animator", "{3}", &[Enchantment]).with_ability(
+                    Ability::static_(
+                        "All noncreature artifacts are 2/2 artifact creatures.",
+                        EffectSpec::new(
+                            Affects::matching(Filter::and(vec![
+                                is(Artifact),
+                                Filter::not(creatures()),
+                            ])),
+                            vec![
+                                Modification::add_types(&[Artifact, Creature], &[]),
+                                Modification::set_pt(2, 2),
+                            ],
+                        ),
+                    ),
+                ),
+            ),
+            perm("ring", 2, sol_ring()),
+            perm("jugg", 3, juggernaut()),
+        ],
+        vec![],
+    );
+    assert!(out.o("ring").is(Creature));
+    assert_eq!(out.o("ring").pt(), Some((2, 2)));
+    assert_eq!(out.o("jugg").pt(), Some((5, 3)));
+    assert_eq!(
+        out.applied_in("7b"),
+        vec!["animator:All noncreature artifacts are 2/2 artifact creatures."]
+    );
 }
 
 #[test]
@@ -239,7 +275,7 @@ fn svogthos_becomes_plant_zombie() {
         "613.6",
         "svogthos, the restless tomb, is on the battlefield"
     );
-    cr!("613.6", "613.7a", "613.4b", "613.4c", "205.1b");
+    cr!("613.6", "613.7a", "613.4b", "613.4c", "205.1b", "604.3a");
     let graveyard = |n: usize| -> Vec<Object> {
         (0..n)
             .map(|i| card_in(&format!("dead{i}"), Zone::Graveyard, grizzly_bears()))
@@ -311,9 +347,22 @@ fn svogthos_becomes_plant_zombie() {
     assert_eq!(run(fewer, effects.clone()).o("svog").pt(), Some((10, 10)));
 
     // The first effect applied again (a new timestamp).
-    let mut again = effects;
+    let mut again = effects.clone();
     again.push(land_creature_33("first-again", 13));
-    assert_eq!(run(objs, again).o("svog").pt(), Some((4, 4)));
+    assert_eq!(run(objs.clone(), again).o("svog").pt(), Some((4, 4)));
+
+    // The granted ability defines power and toughness, but an ability granted by an effect
+    // (here one Svogthos grants itself) is never characteristic-defining (604.3a(2), (4)):
+    // flagged as one, it still applies in layer 7b, not 7a.
+    let mut flagged = effects;
+    if let Modification::AddAbilities(abs) = &mut flagged[2].mods[3] {
+        abs[0].effects[0].cda = true;
+    } else {
+        panic!("the Svogthos effect grants an ability");
+    }
+    let out = run(objs, flagged);
+    assert_eq!(out.o("svog").pt(), Some((11, 11)));
+    assert!(out.applied_in("7a").is_empty());
 }
 
 #[test]
