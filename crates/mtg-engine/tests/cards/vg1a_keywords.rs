@@ -70,6 +70,15 @@ fn ward_cost(card: &str, short: fn(&mut TestGame), enough: fn(&mut TestGame), pa
     assert_eq!(t.obj_now(w).damage, 0, "{card}: the Shock was countered");
     assert_eq!(t.zone(shock), Zone::Graveyard(P1));
     assert!(t.on_battlefield(w));
+    // No part of a cost that can't be paid in full is paid.
+    assert!(t.g.exile.is_empty(), "{card}: nothing exiled");
+    assert!(
+        t.g.battlefield.iter().all(|id| {
+            let o = t.obj_now(*id);
+            o.controller != P1 || !o.tapped || o.chars.name.as_str() == "Mountain"
+        }),
+        "{card}: nothing tapped but the Shock's Mountain"
+    );
     t.clear_answers();
     // P0's own Shock isn't affected by ward.
     t.lands(P0, "Mountain", 1);
