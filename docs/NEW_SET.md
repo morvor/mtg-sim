@@ -11,22 +11,28 @@ scripts/new-set.sh --data-dir /tmp/new   # new data elsewhere (the tools get MTG
 scripts/new-set.sh --help                # every option
 ```
 
+The download overwrites the data files, which are tracked by git: the script stops if
+the data directory has uncommitted changes (`--force` overwrites them; `--offline`
+reports on them as they are).
+
 ## Steps
 
 1. **Previous data.** `data/oracle_cards.jsonl.gz`, `data/comprehensive-rules.txt` and
    `docs/verified-cards.tsv` as of `--base` (default `HEAD`; `--prev-data DIR` takes the
    two data files from a directory instead).
 2. **Download** (skipped with `--offline` / `--skip-download`, which only refreshes the
-   manifests' sizes and hashes):
+   manifests' sizes and hashes, rewriting a manifest only when one of its files changed):
    * Scryfall: the bulk-data list (`https://api.scryfall.com/bulk-data`) gives the
      download URL of `oracle_cards` and `rulings`. Each JSON array is rewritten as one
      object per line, gzipped without a timestamp, into `data/<name>.jsonl.gz`, and
      `data/manifest.json` records `updated_at`, `size`, `sha256`, `fetched_at`, the source
-     URL and the entry count.
+     URL and the entry count. Every file is downloaded and converted in
+     `target/new-set/download/` first, and moved into `data/` only once all of them are
+     in: a failed download leaves `data/` as it was.
    * Oracle tags: the documented bulk-data types don't include tags (the current file came
-     from elsewhere, see `data/manifest.json`). If the bulk-data list has a type containing
-     `tag`, it's downloaded the same way; otherwise `data/oracle_tags.jsonl.gz` is kept and
-     the script says so. Refreshing tags is then manual: the file is one
+     from elsewhere, see `data/manifest.json`). If the bulk-data list has a type
+     `oracle_tags` (or one naming both "oracle" and "tag"), it's downloaded the same way;
+     otherwise `data/oracle_tags.jsonl.gz` is kept and the script says so. Refreshing tags is then manual: the file is one
      Scryfall tag object per line (`{"object":"tag","label":…,"type":"oracle",
      "taggings":[{"oracle_id":…,"weight":…}],…}`, `crates/mtg-data/src/tags.rs`); replace
      it and run with `--offline`.
@@ -50,7 +56,9 @@ scripts/new-set.sh --help                # every option
 7. **Sweep the new cards**: `mtg-sim --every-card --names target/new-set/new-cards.txt`
    (`--threads N`, default 3; `--no-sweep` skips it), then `verified --fuzz-from <previous
    tiers> --report <that sweep>` merges the new cards' results over the carried-over
-   ones: `target/new-set/verified-cards.tsv`.
+   ones: `target/new-set/verified-cards.tsv`. Failing games are what the sweep is for
+   (exit code 1: noted, and the tiers record them); a sweep that stops early on hung
+   games (exit code 2) or crashes stops the script, since its report misses cards.
 8. **Report**, `target/new-set/REPORT.md`:
    * the number of cards per tier before (the committed `docs/verified-cards.tsv`) and
      after;

@@ -3,15 +3,20 @@
 
 Standard library only. Subcommands:
 
-  download-scryfall DATA_DIR   Scryfall bulk data (oracle cards, rulings, oracle tags if
+  download-scryfall DATA_DIR TMP_DIR
+                               Scryfall bulk data (oracle cards, rulings, oracle tags if
                                the bulk-data list has them) into DATA_DIR as .jsonl.gz,
-                               updating DATA_DIR/manifest.json.
-  download-cr DATA_DIR [URL]   The Comprehensive Rules text into
+                               updating DATA_DIR/manifest.json. Each file is downloaded
+                               and converted in TMP_DIR first; DATA_DIR is written only
+                               once all of them are in.
+  download-cr DATA_DIR TMP_DIR [URL]
+                               The Comprehensive Rules text into
                                DATA_DIR/comprehensive-rules.txt (URL, or the .txt link of
                                https://magic.wizards.com/en/rules), updating
                                DATA_DIR/rules-manifest.json.
   manifest DATA_DIR            Recompute sizes and sha256 in both manifests for files
-                               replaced by hand (--offline).
+                               replaced by hand (--offline); a manifest is rewritten only
+                               when a file changed.
   new-names PREV.jsonl.gz NEW.jsonl.gz OUT
                                Card names in NEW but not in PREV (one per line).
   cr-diff PREV.txt NEW.txt OUT.json
@@ -29,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import urllib.request
 
@@ -103,20 +109,28 @@ def write_manifest(path, m):
         f.write("\n")
 
 
-def download_scryfall(data_dir):
+def oracle_tag_type(entries):
+    """The bulk-data type holding Scryfall's oracle tags, if the list has one (not art or
+    other tags: those aren't what data/oracle_tags.jsonl.gz holds)."""
+    if "oracle_tags" in entries:
+        return "oracle_tags"
+    return next((t for t in entries if "oracle" in t and "tag" in t), None)
+
+
+def download_scryfall(data_dir, tmpdir):
     listing = json.loads(fetch_text(BULK_API))
     entries = {e["type"]: e for e in listing.get("data", [])}
     wanted = dict(SCRYFALL_FILES)
-    tag_types = [t for t in entries if "tag" in t]
-    if tag_types:
-        wanted[tag_types[0]] = "oracle_tags"
+    tag_type = oracle_tag_type(entries)
+    if tag_type:
+        wanted[tag_type] = "oracle_tags"
     else:
         print("note: the Scryfall bulk-data list has no oracle tags; data/oracle_tags.jsonl.gz "
               "is kept as it is (refresh it by hand, docs/NEW_SET.md)")
-    manifest_path = os.path.join(data_dir, "manifest.json")
-    manifest = read_manifest(manifest_path)
-    tmpdir = os.path.join(data_dir, ".download")
     os.makedirs(tmpdir, exist_ok=True)
+    # Download and convert every file before touching data_dir: a failed download leaves
+    # the data as it was, not half new.
+    staged = []
     for kind, name in wanted.items():
         e = entries.get(kind)
         if not e:
@@ -125,11 +139,17 @@ def download_scryfall(data_dir):
         print(f"downloading {kind} ({e.get('size', '?')} bytes, updated {e.get('updated_at')})")
         fetch(e["download_uri"], raw)
         items = load_json_file(raw)
-        if not isinstance(items, list):
-            sys.exit(f"error: {kind}: expected a JSON array")
-        dest = os.path.join(data_dir, f"{name}.jsonl.gz")
-        write_jsonl_gz(items, dest)
+        if not isinstance(items, list) or not items:
+            sys.exit(f"error: {kind}: expected a non-empty JSON array")
+        path = os.path.join(tmpdir, f"{name}.jsonl.gz")
+        write_jsonl_gz(items, path)
         os.remove(raw)
+        staged.append((name, e, path, len(items)))
+    manifest_path = os.path.join(data_dir, "manifest.json")
+    manifest = read_manifest(manifest_path)
+    for name, e, path, count in staged:
+        dest = os.path.join(data_dir, f"{name}.jsonl.gz")
+        shutil.move(path, dest)
         manifest[name] = {
             "updated_at": e.get("updated_at"),
             "size": os.path.getsize(dest),
@@ -137,10 +157,9 @@ def download_scryfall(data_dir):
             "file": f"data/{name}.jsonl.gz",
             "fetched_at": now(),
             "source_url": e["download_uri"],
-            "count": len(items),
+            "count": count,
         }
-        print(f"  wrote {dest}: {len(items)} entries")
-    os.rmdir(tmpdir)
+        print(f"  wrote {dest}: {count} entries")
     write_manifest(manifest_path, manifest)
 
 
@@ -165,11 +184,12 @@ def effective_date(text):
     return f"{m.group(3)}-{MONTHS[m.group(1)]:02d}-{int(m.group(2)):02d}"
 
 
-def download_cr(data_dir, url=None):
+def download_cr(data_dir, tmpdir, url=None):
     url = url or cr_url_from_rules_page()
     print(f"downloading the Comprehensive Rules from {url}")
     dest = os.path.join(data_dir, "comprehensive-rules.txt")
-    tmp = dest + ".download"
+    os.makedirs(tmpdir, exist_ok=True)
+    tmp = os.path.join(tmpdir, "comprehensive-rules.txt.download")
     fetch(url, tmp)
     with open(tmp, "rb") as f:
         raw = f.read()
@@ -195,9 +215,11 @@ def download_cr(data_dir, url=None):
 
 
 def refresh_manifests(data_dir):
-    """Sizes and hashes of files replaced by hand."""
+    """Sizes and hashes of files replaced by hand (a manifest whose files are unchanged
+    is left as it is)."""
     mpath = os.path.join(data_dir, "manifest.json")
     m = read_manifest(mpath)
+    changed = False
     for name in ["oracle_cards", "rulings", "oracle_tags"]:
         p = os.path.join(data_dir, f"{name}.jsonl.gz")
         if not os.path.exists(p):
@@ -206,9 +228,11 @@ def refresh_manifests(data_dir):
         size, digest = os.path.getsize(p), sha256(p)
         if e.get("sha256") != digest:
             print(f"manifest: {name} changed")
+            changed = True
             e.update(size=size, sha256=digest, file=f"data/{name}.jsonl.gz",
                      fetched_at=e.get("fetched_at", "unknown (replaced by hand)"))
-    write_manifest(mpath, m)
+    if changed:
+        write_manifest(mpath, m)
     rpath = os.path.join(data_dir, "rules-manifest.json")
     r = read_manifest(rpath)
     p = os.path.join(data_dir, "comprehensive-rules.txt")
@@ -220,7 +244,7 @@ def refresh_manifests(data_dir):
                 date = effective_date(f.read())
             r.update(size=os.path.getsize(p), sha256=digest,
                      file="data/comprehensive-rules.txt", effective_date=date)
-        write_manifest(rpath, r)
+            write_manifest(rpath, r)
 
 
 def card_names(path):

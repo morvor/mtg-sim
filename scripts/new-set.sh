@@ -10,6 +10,8 @@
 # Options:
 #   --offline, --skip-download  Don't download; use the data files as they are (the
 #                               manifests' sizes and hashes are refreshed).
+#   --force                     Download into a data directory with uncommitted changes
+#                               (they're overwritten; without it the script stops).
 #   --no-cr                     Don't download the CR (keep the current one).
 #   --cr-url URL                The CR text to download (default: the newest .txt link
 #                               on https://magic.wizards.com/en/rules).
@@ -24,32 +26,38 @@
 #   --threads N                 Threads of the every-card sweep (default 3).
 #   --no-sweep                  Skip the sweep of the new cards (their tiers stop below
 #                               verified).
-#   --out DIR                   Report directory (default target/new-set).
+#   --out DIR                   Report directory (default target/new-set). Relative paths
+#                               are relative to the current directory.
 # Exit codes: 0 report written, 2 usage, 3 download failed, 4 a build or tool failed.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-cd "$ROOT" || exit 2
-OFFLINE=0 CR=1 CR_URL="" DATA="$ROOT/data" BASE=HEAD PREV="" LOGS="$ROOT/target/structlog"
+OFFLINE=0 FORCE=0 CR=1 CR_URL="" DATA="$ROOT/data" BASE=HEAD PREV="" LOGS="$ROOT/target/structlog"
 THREADS=3 SWEEP=1 OUT="$ROOT/target/new-set"
 usage() { sed -n '2,/^# Exit codes/p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+# An option's value ($2 of "$@" at the option), or a usage error if it has none.
+value() { [[ $# -ge 2 && -n "$2" ]] || { echo "$1 needs a value"; exit 2; }; }
+# A path made absolute against the current directory (it may not exist yet).
+abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --offline|--skip-download) OFFLINE=1 ;;
+    --force) FORCE=1 ;;
     --no-cr) CR=0 ;;
-    --cr-url) CR_URL=$2; shift ;;
-    --data-dir) DATA=$(cd "$2" && pwd) || exit 2; shift ;;
-    --base) BASE=$2; shift ;;
-    --prev-data) PREV=$(cd "$2" && pwd) || exit 2; shift ;;
-    --logs) LOGS=$2; shift ;;
-    --threads) THREADS=$2; shift ;;
+    --cr-url) value "$@"; CR_URL=$2; shift ;;
+    --data-dir) value "$@"; DATA=$(cd "$2" && pwd) || exit 2; shift ;;
+    --base) value "$@"; BASE=$2; shift ;;
+    --prev-data) value "$@"; PREV=$(cd "$2" && pwd) || exit 2; shift ;;
+    --logs) value "$@"; LOGS=$(abs "$2"); shift ;;
+    --threads) value "$@"; THREADS=$2; shift ;;
     --no-sweep) SWEEP=0 ;;
-    --out) OUT=$2; shift ;;
+    --out) value "$@"; OUT=$(abs "$2"); shift ;;
     -h|--help) usage ;;
     *) echo "unknown option $1"; usage ;;
   esac
   shift
 done
+cd "$ROOT" || exit 2
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 mkdir -p "$OUT/prev" || exit 2
 OUT=$(cd "$OUT" && pwd)
@@ -70,11 +78,19 @@ fi
 git show "$BASE:docs/verified-cards.tsv" > "$OUT/prev/verified-cards.tsv" || exit 2
 
 if [[ $OFFLINE == 0 ]]; then
+  # The data files are tracked: changes not committed yet would be lost.
+  if [[ $FORCE == 0 && -n "$(git status --porcelain -- "$DATA" 2>/dev/null)" ]]; then
+    echo "ERROR: $DATA has uncommitted changes, which the download would overwrite:"
+    git status --short -- "$DATA"
+    echo "commit or stash them, report on them as they are with --offline, or pass --force."
+    exit 2
+  fi
+  # Downloads go to $OUT/download first; data/ is only written once every file is in.
   step "downloading the Scryfall bulk data into $DATA"
-  $PY download-scryfall "$DATA" || { echo "download failed"; exit 3; }
+  $PY download-scryfall "$DATA" "$OUT/download" || { echo "download failed"; exit 3; }
   if [[ $CR == 1 ]]; then
     step "downloading the Comprehensive Rules"
-    $PY download-cr "$DATA" $CR_URL || { echo "download failed"; exit 3; }
+    $PY download-cr "$DATA" "$OUT/download" ${CR_URL:+"$CR_URL"} || { echo "download failed"; exit 3; }
   fi
 else
   step "offline: using the files in $DATA"
@@ -113,8 +129,15 @@ FINAL="$OUT/tiers-unswept.tsv"
 if [[ $SWEEP == 1 && -s "$OUT/new-cards.txt" ]]; then
   step "every-card sweep of the new cards ($THREADS threads)"
   "$SIM" --every-card --threads "$THREADS" --names "$OUT/new-cards.txt" \
-    --report "$OUT/every-card-new.tsv" > "$OUT/every-card-new.log" 2>&1 \
-    || echo "warning: the sweep reported failures (see $OUT/every-card-new.log)"
+    --report "$OUT/every-card-new.tsv" > "$OUT/every-card-new.log" 2>&1
+  code=$?
+  # 1: some games failed, which the tiers record; anything else (stopped early on hung
+  # games, a crash): the report doesn't cover every new card.
+  case $code in
+    0) ;;
+    1) echo "note: some games of the new cards failed (see $OUT/every-card-new.log)" ;;
+    *) fail "the sweep (exit $code: see $OUT/every-card-new.log)" ;;
+  esac
   "$TOOLS" verified --logs "$LOGS" --fuzz-from "$OUT/prev/verified-cards.tsv" \
     --report "$OUT/every-card-new.tsv" --out "$OUT/verified-cards.tsv" \
     > "$OUT/verified.log" 2>&1 || fail "verified (see $OUT/verified.log)"
