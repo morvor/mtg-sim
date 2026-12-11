@@ -1,0 +1,47 @@
+//! The JSON input format (for nversion-replacement-2's harness): a minimal hand-written
+//! input relying on defaults.
+
+use crate::common::*;
+
+const RIP: &str = r#"{
+  "state": {
+    "players": [{"id": 0, "life": 20}, {"id": 1, "life": 20}],
+    "objects": [
+      {"id": 10, "owner": 1, "controller": 1, "chars": {"name": "Bear", "types": ["creature"]}},
+      {"id": 20, "owner": 0, "controller": 0, "chars": {"name": "Rest in Peace", "types": ["enchantment"]}},
+      {"id": 21, "owner": 1, "controller": 1, "chars": {"name": "Shuffler", "types": ["enchantment"]}}
+    ]
+  },
+  "effects": [
+    {"id": 1, "source": 20, "controller": 0, "origin": {"kind": "static"},
+     "pattern": {"kind": "zone_change", "to": ["graveyard"]},
+     "action": {"kind": "change_destination", "to": "exile"}},
+    {"id": 2, "source": 21, "controller": 1, "origin": {"kind": "static"},
+     "pattern": {"kind": "zone_change", "to": ["graveyard"]},
+     "action": {"kind": "change_destination", "to": "library"}}
+  ],
+  "steps": [[{"kind": "zone_change", "object": 10, "from": "battlefield", "to": "graveyard", "cause": "destroy"}]],
+  "policy": {"scripted": [{"value": {"effect": 2}}]}
+}"#;
+
+#[test]
+fn json_input_and_output() {
+    cr!("616.1", "616.1e");
+    let out: serde_json::Value = serde_json::from_str(&run_json(RIP).unwrap()).unwrap();
+    assert_eq!(out["decisions"][0]["chooser"], 1);
+    assert_eq!(
+        out["decisions"][0]["options"],
+        serde_json::json!([{"effect": 1}, {"effect": 2}])
+    );
+    assert_eq!(out["decisions"][0]["chosen"], serde_json::json!([1]));
+    assert_eq!(out["groups"][0][0]["to"], "library");
+    assert_eq!(out["applications"][0]["rule"], "616.1e");
+    // And the typed form agrees.
+    let input: Input = serde_json::from_str(RIP).unwrap();
+    assert_eq!(zone_of(&run(&input), 10), Zone::Library);
+}
+
+#[test]
+fn json_rejects_unknown_shapes() {
+    assert!(run_json(r#"{"steps": [[{"kind": "no_such_event"}]]}"#).is_err());
+}

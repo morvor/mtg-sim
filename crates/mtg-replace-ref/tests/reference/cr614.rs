@@ -786,3 +786,94 @@ fn r614_17c_an_event_that_cant_happen_is_modified_only_by_self_replacements() {
     assert_eq!(out.state.player(P0).unwrap().library.len(), 3);
     assert_eq!(out.ignored.len(), 1);
 }
+
+#[test]
+fn r122_1_counters_that_create_replacement_effects() {
+    cr!("122.1c", "122.1d", "122.1h", "615.1a");
+    let mut s = S::new(2);
+    // Stun: "If a permanent with a stun counter on it would become untapped, instead
+    // remove a stun counter from it."
+    s.creature(10, P0, "Stunned", 2, 2);
+    s.obj(10).tapped = true;
+    s.obj(10).counters.insert("stun".into(), 1);
+    s.eff(Effect::self_ability(
+        1,
+        10,
+        P0,
+        Pattern::Untap {
+            object: ObjFilter {
+                has_counter: Some("stun".into()),
+                ..ObjFilter::this()
+            },
+        },
+        Action::ReplaceWith {
+            events: vec![Template::RemoveCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: "stun".into(),
+                amount: AmountExpr::Fixed(1),
+            }],
+        },
+    ));
+    // Finality: "If this permanent would be put into a graveyard from the battlefield,
+    // exile it instead."
+    s.creature(11, P0, "Final", 2, 2);
+    s.eff(Effect::self_ability(
+        2,
+        11,
+        P0,
+        Pattern::dies(ObjFilter::this()),
+        exile_instead(),
+    ));
+    // Shield: "If this permanent would be destroyed as the result of an effect, instead
+    // remove a shield counter from it" and "If damage would be dealt to this permanent,
+    // prevent that damage and remove a shield counter from it."
+    s.creature(12, P0, "Shielded", 2, 2);
+    s.obj(12).counters.insert("shield".into(), 2);
+    let remove = vec![Template::RemoveCounters {
+        on: RecipientExpr::Object(ObjExpr::Is(12)),
+        counter: "shield".into(),
+        amount: AmountExpr::Fixed(1),
+    }];
+    s.eff(Effect::self_ability(
+        3,
+        12,
+        P0,
+        Pattern::destroyed(ObjFilter {
+            has_counter: Some("shield".into()),
+            ..ObjFilter::this()
+        }),
+        Action::ReplaceWith {
+            events: remove.clone(),
+        },
+    ));
+    s.eff(Effect::self_ability(
+        4,
+        12,
+        P0,
+        Pattern::damage(
+            ObjFilter::any(),
+            RecipientFilter::object(ObjFilter {
+                has_counter: Some("shield".into()),
+                ..ObjFilter::this()
+            }),
+        ),
+        Action::Prevent {
+            amount: PreventAmount::All,
+            then: remove,
+        },
+    ));
+    s.creature(30, P1, "Hitter", 3, 3);
+    s.step(vec![Event::Untap { object: 10 }]);
+    s.step(vec![Event::Untap { object: 10 }]);
+    s.step(vec![Event::dies_sba(11)]);
+    s.step(vec![Event::destroy(12)]);
+    s.step(vec![Event::damage(30, Target::Object(12), 3)]);
+    // No counters left: destroyed by an effect, nothing replaces it.
+    s.step(vec![Event::destroy(12)]);
+    let out = s.run();
+    assert!(!out.state.obj(10).unwrap().tapped);
+    assert_eq!(out.state.obj(10).unwrap().counters["stun"], 0);
+    assert_eq!(zone_of(&out, 11), Zone::Exile);
+    assert_eq!(zone_of(&out, 12), Zone::Graveyard);
+    assert!(damage_dealt(&out).is_empty());
+}

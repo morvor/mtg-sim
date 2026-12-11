@@ -41,6 +41,8 @@ pub struct ObjFilter {
     pub cast: Option<bool>,
     pub tapped: Option<bool>,
     pub zone: Option<Zone>,
+    /// It has at least one counter of this kind.
+    pub has_counter: Option<String>,
 }
 
 /// A damage recipient or counter holder: a player matching `player`, or an object
@@ -185,6 +187,8 @@ pub enum PlayerExpr {
     You,
     /// The player the replaced event affects (CR 616.1: the player who chooses).
     EventPlayer,
+    /// The player putting the replaced zone change's object somewhere (its `by`).
+    Mover,
     /// The player bound by an enclosing `for_each`.
     Each,
     Is(PlayerId),
@@ -263,6 +267,11 @@ pub enum Template {
         amount: AmountExpr,
     },
     PutCounters {
+        on: RecipientExpr,
+        counter: String,
+        amount: AmountExpr,
+    },
+    RemoveCounters {
         on: RecipientExpr,
         counter: String,
         amount: AmountExpr,

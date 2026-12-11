@@ -29,7 +29,8 @@ pub enum Cause {
     Sacrifice,
     Discard,
     Mill,
-    /// A state-based action (lethal damage, 0 toughness, legend rule ...).
+    /// A state-based action that isn't a destruction (0 toughness, legend rule ...).
+    /// Destruction by lethal damage or deathtouch (CR 704.5g–h) is `destroy`.
     StateBased,
     /// A spell or permanent spell resolving (to the battlefield or the graveyard).
     Resolve,

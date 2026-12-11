@@ -199,6 +199,7 @@ struct View<'s> {
     zone: Zone,
     cast: bool,
     tapped: bool,
+    counters: &'s BTreeMap<String, u32>,
 }
 
 fn rel_matches(rel: PlayerRel, p: PlayerId, you: PlayerId) -> bool {
@@ -230,6 +231,9 @@ fn filter_matches(f: &ObjFilter, v: &View, cx: Ctx) -> bool {
         && (!f.other || cx.this != Some(v.id))
         && f.cast.is_none_or(|x| x == v.cast)
         && f.tapped.is_none_or(|x| x == v.tapped)
+        && f.has_counter
+            .as_ref()
+            .is_none_or(|k| v.counters.get(k).copied().unwrap_or(0) > 0)
         && f.zone.is_none_or(|z| z == v.zone)
 }
 
@@ -247,6 +251,7 @@ impl<'a> Engine<'a> {
             zone: o.zone,
             cast: false,
             tapped: o.tapped,
+            counters: &o.counters,
         })
     }
 
@@ -304,6 +309,7 @@ impl<'a> Engine<'a> {
                 zone: z.from,
                 cast: z.enter.cast,
                 tapped: z.enter.tapped,
+                counters: &z.enter.counters,
             };
             return Some(f(&v));
         }
@@ -1465,6 +1471,10 @@ impl<'a> Engine<'a> {
         match e {
             PlayerExpr::You => cx.you,
             PlayerExpr::EventPlayer => self.affected_player(ev),
+            PlayerExpr::Mover => match ev {
+                Event::ZoneChange(z) => z.by.unwrap_or_else(|| self.affected_player(ev)),
+                _ => self.affected_player(ev),
+            },
             PlayerExpr::Each => bind.unwrap_or(cx.you),
             PlayerExpr::Is(p) => p,
         }
@@ -1556,6 +1566,18 @@ impl<'a> Engine<'a> {
                     counter: counter.clone(),
                     amount: amt(self, *amount),
                     by_effect: true,
+                }],
+                None => vec![],
+            },
+            Template::RemoveCounters {
+                on,
+                counter,
+                amount,
+            } => match self.recipient_expr(*on, cx, ev, bind) {
+                Some(r) => vec![Event::RemoveCounters {
+                    target: r,
+                    counter: counter.clone(),
+                    amount: amt(self, *amount),
                 }],
                 None => vec![],
             },
@@ -2150,6 +2172,7 @@ impl<'a> Engine<'a> {
                 zone: Zone::Battlefield,
                 cast: z.enter.cast,
                 tapped: z.enter.tapped,
+                counters: &z.enter.counters,
             };
             if on
                 .object
