@@ -55,7 +55,10 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `legend_rule_doesnt_apply`, `cant_lose`, `opponents_cant_win` (never read: no
   state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
   (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
-  only, not of emblems).
+  only, not of emblems), `regenerate { affects }` ("If this creature would be destroyed,
+  regenerate it": each destruction of a permanent `affects` matches is replaced, 701.19b,
+  without using a shield; "can't be regenerated" wins, 701.19c; the `regenerated` event
+  says which static did it in `by_static`).
 - **Triggered abilities** the loop detects itself: `dies` (700.4: any permanent put into a
   graveyard from the battlefield — as first written, only creatures; the differential
   harness found it with a Rat Aura and Hungry Lynx's "Whenever a Rat dies"),
@@ -143,10 +146,11 @@ first listed option, and records `{ decision, answer, fallback }`:
 | `protector { player, battle, options }` → `player` | 704.5x, 704.5y | first in seat order (`players`) |
 | `sector { player, object }` → `sector` | 704.5u | alpha |
 | `commander_to_command_zone { player, object }` → `yes` | 704.6d | yes |
+| `regeneration_replacement { player, object }` → `yes` | 616.1, 701.19 (a static "regenerate it" and a shield both apply: yes = the static, the shield stays) | yes |
 | `trigger_order { player, part, triggers }` → `order` | 603.3b, 805.7 | listed order (the first goes on the stack first, so the last listed ends on top) |
 
 `Scripted` answers decisions in the order they are asked, which is: each player in APNAP
-order makes their legend-rule, Role, protector and commander choices (101.4); then the
+order makes their legend-rule, Role, protector, commander and regeneration choices (101.4); then the
 sector choices (704.5u's order); later, at each trigger placement, each player in APNAP
 order, part 1 then part 2. The world rule involves no choice (704.5k decides ties: all go),
 so it has no decision point.
@@ -164,7 +168,7 @@ State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, 
 y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 704.7 (one regeneration
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
-regeneration (701.19a, b, c), protection and Auras/Equipment (702.16c, d, j, k), Equipment
+regeneration (701.19a, b, c: shields and static "regenerate it" abilities, with 616.1), protection and Auras/Equipment (702.16c, d, j, k), Equipment
 and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d), Roles (303.7a),
 battles (310.7–310.12), Sagas (714.2b, d, e, 714.4), dungeons (309.6), speed (702.179a),
 space sculptor (702.158c).
@@ -369,6 +373,14 @@ have controllers), 201.2a (objects with no name share no name).
     graveyard in that event still does. For input events, objects their zone changes created
     (by `new_id`) are left out of the look-back state.
 
+29. **Static regeneration** (701.19b) is a replacement effect applied when the destruction
+    would happen, so it is evaluated on the state before the check (its source being
+    destroyed in the same check still regenerates the others). With a regeneration shield
+    also applicable, the permanent's controller chooses (616.1, 616.1e) in their place in
+    APNAP order; the first listed answer is the static ability, which keeps the shield
+    (Mossbridge Troll ruling: "It retains that shield even if it's used"). Several static
+    sources applying are one choice (the result is the same).
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -432,4 +444,5 @@ Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_
 card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state triggers with
 general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities, once each
 turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
-(`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`).
+(`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`); static regeneration
+(`tests/r701_19b_static_regeneration.rs`).
