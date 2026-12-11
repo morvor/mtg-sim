@@ -4,6 +4,7 @@
 //!                [--only G] [--max-turns N] [--max-actions N] [--slow SECS]
 //!                [--timeout SECS] [--check N] [--log] [--agent SEAT=KIND]...
 //!                [--transcript FILE] [--auto-pass] [--cards TIER] [--tiers FILE]
+//!                [--random-pool FILE]
 //!
 //! A deck file lists "4 Lightning Bolt" lines; the cards after a "Sideboard" line are the
 //! player's sideboard, from which a companion may be revealed as the game starts.
@@ -14,7 +15,9 @@
 //! the process exits with status 1 at the end. A game still going after `--slow` seconds
 //! (random agents can pile up effects) is stopped and reported as slow. A game in which no
 //! decision was made for `--timeout` seconds is reported as a hang and ends the run with
-//! status 2.
+//! status 2. `--random-pool FILE` draws the random decks' spells only from the cards FILE
+//! names (one per line), e.g. the cards with replacement or prevention effects that
+//! `mtg-replace-compare pool` writes.
 //!
 //! `--cards verified|round-trip|compiled` (strict mode, `strict.rs`) sets the lowest card
 //! tier a deck may hold (`docs/verified-cards.tsv`, or `--tiers FILE`): `verified` by
@@ -53,7 +56,7 @@ mod properties;
 mod runner;
 mod strict;
 
-use decks::{default_deck, load_deck, random_deck, DeckList};
+use decks::{default_deck, load_deck, random_deck_from, DeckList};
 use mtg_engine::*;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -94,6 +97,8 @@ fn main() {
     let mut timeout = 60u64;
     let mut check: Option<u32> = None;
     let mut log = false;
+    let mut random_pool: Option<std::collections::HashSet<String>> = None;
+    let mut random_pool_file: Option<String> = None;
     let mut specs: Vec<AgentSpec> = Vec::new();
     let mut external = ExternalSettings::default();
     let mut slow_set = false;
@@ -142,6 +147,19 @@ fn main() {
             "--auto-pass" => {
                 external.auto_pass = true;
                 i -= 1;
+            }
+            "--random-pool" => {
+                let f = value(i, "--random-pool");
+                let text =
+                    std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("can't read {f}: {e}"));
+                random_pool = Some(
+                    text.lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                        .map(String::from)
+                        .collect(),
+                );
+                random_pool_file = Some(f);
             }
             "--random-decks" => {
                 random = true;
@@ -205,7 +223,11 @@ fn main() {
         let decks: Vec<DeckList> = (0..players)
             .map(|p| match fixed.get(p) {
                 Some(d) => d.clone(),
-                None if random => random_deck(&mut deck_rng, random_bar.map(|b| (&table, b))),
+                None if random => random_deck_from(
+                    &mut deck_rng,
+                    random_bar.map(|b| (&table, b)),
+                    random_pool.as_ref(),
+                ),
                 None => default.clone(),
             })
             .collect();
@@ -217,7 +239,14 @@ fn main() {
         };
         let repro = format!(
             "mtg-sim --seed {seed} --only {gi} --players {players}{}{}{}{} --max-turns {max_turns} --log",
-            if random { " --random-decks" } else { "" },
+            if random {
+                match &random_pool_file {
+                    Some(f) => format!(" --random-decks --random-pool {f}"),
+                    None => " --random-decks".to_string(),
+                }
+            } else {
+                String::new()
+            },
             strict.repro_args(),
             deck_files
                 .iter()

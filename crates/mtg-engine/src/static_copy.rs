@@ -43,6 +43,40 @@ fn copied(g: &Game, of: &Sel, ctx: &Ctx) -> Option<ObjectId> {
     }
 }
 
+/// The copiable values a static copy effect of `source` copies now (as locked in when it
+/// first applied, or the copied object's current ones), with the object copied: for the
+/// layer export (`layers_export.rs`).
+pub(crate) fn values_for(
+    g: &Game,
+    source: ObjectId,
+    ctx: &Ctx,
+) -> Option<(Arc<Characteristics>, ObjectId)> {
+    let o = g.obj(source);
+    for a in &o.chars.abilities {
+        let AbilityKind::Static(s) = &a.kind else {
+            continue;
+        };
+        let StaticEffect::Continuous { mods, .. } = &s.effect else {
+            continue;
+        };
+        for m in mods {
+            if let Modification::CopyOf(of) = m {
+                let mut c = ctx.clone();
+                c.link = a.link;
+                let src = copied(g, of, &c)?;
+                let v = g
+                    .linked_notes
+                    .copy_values
+                    .get(&(source, src))
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(g.obj(src).copiable.clone()));
+                return Some((v, src));
+            }
+        }
+    }
+    None
+}
+
 /// The static copy effects of the permanents in `live` that apply now, locking in the
 /// copiable values of what each copies the first time it applies.
 pub(crate) fn collect(g: &mut Game, live: &[ObjectId]) -> Vec<StaticCopy> {

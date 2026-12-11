@@ -360,12 +360,26 @@ fn p_equal_to_result(l: &str, b: &mut Builder) -> Option<Effect> {
     for (rewritten, value) in candidates {
         let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
         if let Some(e) = parse_clause(&rewritten, b) {
-            return Some(Effect::seq(vec![Effect::SetX { value }, e]));
+            return Some(set_x_after_roll(value, e));
         }
         b.targets.truncate(saved.0);
         (b.it, b.it_player) = (saved.1, saved.2);
     }
     None
+}
+
+/// X set to `value` for `e`: before it, or, when the clause itself rolls ("roll a d4 and
+/// create a number of Treasure tokens equal to the result"), right after its last roll,
+/// since the result is that roll's (CR 706.4).
+fn set_x_after_roll(value: Value, e: Effect) -> Effect {
+    if let Effect::Seq(mut v) = e {
+        if let Some(i) = v.iter().rposition(|x| matches!(x, Effect::RollDice(_))) {
+            v.insert(i + 1, Effect::SetX { value });
+            return Effect::Seq(v);
+        }
+        return Effect::seq(vec![Effect::SetX { value }, Effect::Seq(v)]);
+    }
+    Effect::seq(vec![Effect::SetX { value }, e])
 }
 
 inventory::submit! { EffectPattern { name: "r706 equal to the result", priority: 0, parse: p_equal_to_result } }

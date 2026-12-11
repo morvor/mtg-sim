@@ -67,7 +67,7 @@ tiers.
 | Game flow | `start.rs`, `opening_hand.rs`, `mulligan.rs` (103), `game_end.rs` (104), `restart.rs` (727), `turn_structure.rs` (500–505), `untap_choice.rs`, `untap_limits.rs` (502.3), `end_turn.rs` (724), `player_control.rs` (723), `subgame.rs` (729), `library.rs`, `choices.rs` |
 | Formats and variants | `deck.rs` (100.2), `match_play.rs` (100.6), `ante.rs` (407), `multiplayer/` (800–811), `teams.rs` (805), `casual.rs` (900–905), `planechase.rs` (901), `commander_rules.rs` (903), `draft.rs` (905), `variants.rs` |
 | Extension points | `custom.rs` (named custom behaviors), `oracle_ext.rs` (pattern registry dispatch) |
-| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>` |
+| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>`; `combat_export.rs`: combat decision points (declarations, damage steps) in the clean-room combat reference's JSON (`crates/mtg-combat-ref`) with what the engine decided, for `mtg-tools combat-diff` (`MTG_COMBAT_SNAPSHOT=<dir>` records the engine's tests); `settle_export.rs`: the settle loop recorded step by step in the clean-room settle reference's JSON (`crates/mtg-settle-ref`), for `mtg-tools settle-diff`; every settle writes its record with `MTG_SETTLE_SNAPSHOT=<dir>` |
 
 Key invariants:
 - Every zone change creates a new `ObjectId` (CR 400.7); the old object keeps its last
@@ -182,6 +182,9 @@ scripts/new-set.sh
 scripts/new-set.sh --offline
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
+cargo run --release -p mtg-tools -- combat-diff --scenarios --games 50 --jobs 2   # combat vs the clean-room reference crates/mtg-combat-ref (its README: how to run)
+cargo run --release -p mtg-tools -- settle-diff --stress --games 50 --jobs 2   # state-based actions and trigger stacking vs crates/mtg-settle-ref (its README: how to run)
+MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run

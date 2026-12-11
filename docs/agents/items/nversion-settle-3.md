@@ -1,0 +1,27 @@
+# nversion-settle-3: close the settle comparison's gaps, and the Aboleth Spawn engine gap
+
+WHY: nversion-settle-2 (dbac7c6; docs/agents/reports/nversion-settle-2.md, "Remaining gaps") compared 52,707 settle
+loops with the clean-room reference (crates/mtg-settle-ref) and its review found 2 engine bugs in the cases the
+harness couldn't reach. 2,222 whole loops in the test suite weren't compared (untranslated abilities 1,271, mostly
+Urza's-block enchantments 1,005), and ~750 steps were skipped.
+
+## Work
+1. ENGINE GAP first: the engine sees an ability that triggers on another ability triggering (Aboleth Spawn, Strict
+   Proctor, Historian's Boon, Firebender Ascension) as that ability is put on the stack or removed, not as it triggers;
+   one never put on the stack because its controller left the game (800.4d) triggers nothing, where by 603.2 an
+   opponent's Aboleth Spawn could still copy it. Fix it with last known information for a trigger that never reached
+   the stack (a hook, not a special case), with a regression test on real cards in a multiplayer game citing 603.2,
+   800.4d and every ruling of the cards involved that bears on it; `--names` re-sweep of the affected cards.
+2. Widen the reference (clean-room rules: the reference's code reads only the CR, the rulings and Oracle text — never
+   crates/mtg-engine/src, other *-ref crates, docs/interpretations or engine reports; its tests cite the CR/rulings)
+   and the translation, by class not by card, largest first: the untranslated trigger kinds that stop whole loops
+   (the Urza's-block enchantments' kind, batches "one or more ... die", intervening "if" clauses given as values,
+   "dealt damage by ~ this turn", graveyard abilities, more state-trigger conditions), then skipped steps (static
+   regeneration, additional-trigger effects other than Teysa's, loss replacements other than Lich's Mirror's, bestowed
+   Auras and Auras on cards in graveyards, limited range of influence).
+3. Triage every new disagreement as nversion-settle-2 did: our bug (regression test on real cards, `--names` re-sweep
+   with --threads 2), reference bug (test), reading (cite a decided entry or register provisional with every ruling of
+   the cards quoted verbatim with dates), harness limit.
+Report: loops/steps compared and skipped per reason before and after, disagreements by class, bugs fixed, entries.
+Effort high; every classification as our bug or a reading reviewed at max. Merge the branch before landing.
+`cargo test --workspace` passes; yield row; notify.

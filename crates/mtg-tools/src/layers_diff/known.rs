@@ -7,6 +7,13 @@
 //! limitation produces, not by the board alone, so another disagreement on the same object
 //! (another field, or the same field differing in another way) stays unexplained.
 //! `mtg-tools layers-diff --show-known` prints every explained disagreement for audit.
+//!
+//! nversion-layers-3 removed the explanation "condition given as a constant evaluated at
+//! the end" (abilities or P/T bonuses of effects whose condition the export gave as a
+//! `false` constant): once the condition it was written for (Conditional Aerialist's "a
+//! creature with power 4 or greater") was translated, it explained nothing real, and it
+//! had hidden a translation bug of that round (a granted blitz built without its cost, so
+//! its "blitz cost was paid" condition read false). Such a difference is now unexplained.
 
 use super::Mismatch;
 use mtg_layers_ref::ComputedState;
@@ -102,9 +109,6 @@ pub fn reading(state: &J, computed: &ComputedState, m: &Mismatch) -> Option<&'st
     if text_shared_by_abilities(state, o, m) {
         return Some("harness: text shared by abilities compiled from one sentence");
     }
-    if condition_constant_at_the_end(state, m) {
-        return Some("harness: condition given as a constant evaluated at the end");
-    }
     if subtype_given_before_the_card_type(state, computed, o, m) {
         return Some("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
     }
@@ -185,59 +189,6 @@ fn text_changed(state: &J, id: &str) -> bool {
                 .as_array()
                 .is_some_and(|v| v.iter().any(|x| x.as_str() == Some(id)))
     })
-}
-
-/// Harness limitation: a condition the reference can't evaluate is given as a constant this
-/// engine evaluates on the final characteristics; one that held as its effect started and
-/// stopped holding later in the computation (reading 2, register
-/// `started-effect-continues-after-its-condition-stops`) reads false at the end, so the
-/// engine has what that effect gives and the reference doesn't. Recognized when the engine
-/// has more and the difference is exactly what effects with a `false` constant condition
-/// give: abilities they add, or a power/toughness bonus that some of their fixed P/T
-/// modifications add up to.
-fn condition_constant_at_the_end(state: &J, m: &Mismatch) -> bool {
-    let effects: Vec<&J> = static_effects(state, false)
-        .into_iter()
-        .filter(|e| e["condition"] == serde_json::json!({ "const": false }))
-        .collect();
-    if effects.is_empty() {
-        return false;
-    }
-    let mods = || {
-        effects
-            .iter()
-            .flat_map(|e| e["mods"].as_array().into_iter().flatten())
-    };
-    match m.field.as_str() {
-        "abilities" => {
-            let (engine_only, reference_only) = differences(&list(&m.engine), &list(&m.reference));
-            let granted: Vec<String> = mods()
-                .flat_map(|x| x["add_abilities"].as_array().into_iter().flatten())
-                .filter_map(|a| a["name"].as_str().map(str::to_lowercase))
-                .collect();
-            reference_only.is_empty()
-                && !engine_only.is_empty()
-                && engine_only.iter().all(|n| granted.contains(n))
-        }
-        "power" | "toughness" => {
-            let (Some(e), Some(r)) = (m.engine.as_i64(), m.reference.as_i64()) else {
-                return false;
-            };
-            let bonuses: Vec<i64> = mods()
-                .filter_map(|x| x["modify_pt"][m.field.as_str()].as_i64())
-                .collect();
-            // Some nonempty subset of the bonuses adds up to the difference.
-            let n = bonuses.len().min(12);
-            (1u32..1 << n).any(|mask| {
-                (0..n)
-                    .filter(|i| mask & (1 << i) != 0)
-                    .map(|i| bonuses[i])
-                    .sum::<i64>()
-                    == e - r
-            })
-        }
-        _ => false,
-    }
 }
 
 /// A static ability's creature types (or every creature type) given to an object while it
@@ -384,6 +335,43 @@ mod tests {
         let out = compare(&state, &observed).unwrap();
         assert!(out.known.is_empty(), "{:?}", out.known);
         assert_eq!(out.mismatches.len(), 1);
+    }
+
+    /// What an effect with a `false` constant condition gives, which the engine has and the
+    /// reference doesn't, isn't explained away (it was, as "condition given as a constant
+    /// evaluated at the end", until nversion-layers-3's review).
+    #[test]
+    fn abilities_of_an_effect_with_a_false_constant_condition_are_not_explained() {
+        let (mut state, mut observed) = board("Necrotic Ooze and Mirror Box");
+        let bear = id_named(&observed, "Grizzly Bears");
+        let o = state["objects"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|o| o["id"] == bear.as_str())
+            .unwrap();
+        o["printed"]["abilities"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "name": "As long as it's your turn, this creature has flying.",
+                "effects": [{
+                    "affects": "source",
+                    "condition": { "const": false },
+                    "mods": [{ "add_abilities": [{ "name": "Flying" }] }]
+                }]
+            }));
+        let abilities = observed[&bear]["abilities"].as_array_mut().unwrap();
+        abilities.push(json!(
+            "As long as it's your turn, this creature has flying."
+        ));
+        abilities.push(json!("Flying"));
+        let out = compare(&state, &observed).unwrap();
+        assert!(out.known.is_empty(), "{:?}", out.known);
+        assert!(out
+            .mismatches
+            .iter()
+            .any(|m| m.object == bear && m.field == "abilities"));
     }
 
     /// Heliod with every creature type is explained; an extra noncreature subtype isn't.

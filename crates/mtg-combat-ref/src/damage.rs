@@ -109,12 +109,20 @@ pub struct SourceOptions {
     /// "as though it weren't blocked": all damage may instead go to this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_though_unblocked: Option<Target>,
+    /// "as though it weren't blocked" while it's attacking nothing (the planeswalker or
+    /// battle it attacked was removed from combat, 506.4c): an unblocked creature attacking
+    /// nothing assigns no combat damage (510.1b), so it may instead assign none (an answer
+    /// with `as_though_unblocked` and no damage).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_though_unblocked_assigns_nothing: bool,
 }
 
 impl SourceOptions {
     /// Whether there is exactly one possible assignment.
     pub fn forced(&self) -> bool {
-        self.recipients.len() == 1 && self.as_though_unblocked.is_none()
+        self.recipients.len() == 1
+            && self.as_though_unblocked.is_none()
+            && !self.as_though_unblocked_assigns_nothing
     }
 }
 
@@ -211,6 +219,9 @@ pub enum NoDamageReason {
     NoBlockers,
     /// 510.1d: blocking, but no creatures it blocks remain.
     BlockingNothing,
+    /// 800.4e: unblocked, attacking a player who has left the game (not among the state's
+    /// players): combat damage isn't assigned to that player.
+    PlayerLeftTheGame,
 }
 
 /// A creature that assigns no combat damage this step.
@@ -349,6 +360,12 @@ fn source_options(
         over_planeswalker: None,
         deathtouch: p.deathtouch(),
         as_though_unblocked: None,
+        as_though_unblocked_assigns_nothing: false,
+    };
+    // 800.4e: combat damage isn't assigned to a player who has left the game.
+    let in_game = |t: &Target| match t {
+        Target::Player(pl) => state.player(*pl).is_some(),
+        Target::Permanent(_) => true,
     };
     if let Some(a) = combat.attacker(id) {
         let top = p.trample_over_planeswalkers();
@@ -381,6 +398,7 @@ fn source_options(
         if !combat.is_blocked(id) {
             let mut o = base;
             match a.target {
+                Some(t) if !in_game(&t) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
                 Some(t) => {
                     o.recipients.push(t);
                     if let Some(op) = over(a.target) {
@@ -389,6 +407,7 @@ fn source_options(
                     }
                 }
                 None => match removed_pw_defender {
+                    Some(d) if !in_game(&d) => return Ok(Err(NoDamageReason::PlayerLeftTheGame)),
                     Some(d) => o.recipients.push(d),
                     None => return Ok(Err(NoDamageReason::NotAttackingAnything)),
                 },
@@ -398,7 +417,12 @@ fn source_options(
         let mut o = base;
         o.blockers = blockers.clone();
         if p.has_ability(&Ability::MayAssignAsThoughUnblocked) {
-            o.as_though_unblocked = a.target;
+            match a.target.or(removed_pw_defender) {
+                Some(t) if in_game(&t) => o.as_though_unblocked = Some(t),
+                // As an unblocked creature it would assign no combat damage (510.1b,
+                // 800.4e).
+                _ => o.as_though_unblocked_assigns_nothing = true,
+            }
         }
         if let Some(b) = banding_member(state, &blockers) {
             // 702.22j: the defending player divides it among the creatures blocking it. The
@@ -412,17 +436,24 @@ fn source_options(
         } else {
             o.recipients = blockers.iter().map(|b| Target::Permanent(*b)).collect();
             if trample {
+                // An attacked planeswalker that is also one of its blockers (a creature
+                // planeswalker) is one recipient.
+                let push = |o: &mut SourceOptions, t: Target| {
+                    if in_game(&t) && !o.recipients.contains(&t) {
+                        o.recipients.push(t);
+                    }
+                };
                 match a.target {
                     Some(t) => {
-                        o.recipients.push(t);
+                        push(&mut o, t);
                         if let Some(op) = over(a.target) {
-                            o.recipients.push(Target::Player(op.controller));
+                            push(&mut o, Target::Player(op.controller));
                             o.over_planeswalker = Some(op);
                         }
                     }
                     None => {
                         if let Some(d) = removed_pw_defender {
-                            o.recipients.push(d);
+                            push(&mut o, d);
                         }
                     }
                 }
@@ -582,6 +613,33 @@ pub fn validate(
     let full = complete(request, answer)?;
     let t = totals(state, request.prior.iter().chain(full.sources.iter()));
     for (o, s) in request.sources.iter().zip(full.sources.iter()) {
+        if s.as_though_unblocked && o.as_though_unblocked.is_none() {
+            if !o.as_though_unblocked_assigns_nothing {
+                return Err(format!(
+                    "source {} can't assign damage as though it weren't blocked",
+                    o.source
+                ));
+            }
+            // 510.1b: unblocked and attacking nothing, it assigns no combat damage.
+            if !s.damage.is_empty() {
+                return Err(format!(
+                    "source {} assigning as though unblocked while attacking nothing assigns no damage (510.1b)",
+                    o.source
+                ));
+            }
+            continue;
+        }
+        // 510.1c: a blocked creature with no creatures blocking it any more assigns no
+        // combat damage unless it assigns as though it weren't blocked (a choice).
+        if o.recipients.is_empty() && !s.as_though_unblocked {
+            if !s.damage.is_empty() {
+                return Err(format!(
+                    "source {} has no creatures blocking it: it assigns no combat damage unless as though unblocked (510.1c)",
+                    o.source
+                ));
+            }
+            continue;
+        }
         let sum: u64 = s.damage.iter().map(|d| d.amount as u64).sum();
         if sum != o.amount as u64 {
             return Err(format!(
@@ -754,6 +812,20 @@ pub fn legal_assignments(
                     to: t,
                     amount: o.amount,
                 }],
+            });
+        } else if o.as_though_unblocked_assigns_nothing {
+            opts.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: true,
+                damage: vec![],
+            });
+        }
+        if o.recipients.is_empty() {
+            // Not assigning as though unblocked, with no creatures blocking it: nothing.
+            opts.push(SourceAssignment {
+                source: o.source,
+                as_though_unblocked: false,
+                damage: vec![],
             });
         }
         size = size.saturating_mul(opts.len() as u128);

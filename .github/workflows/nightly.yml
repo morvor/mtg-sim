@@ -19,6 +19,14 @@ on:
         description: Random games compared with the layers reference (mtg-tools layers-diff --games N)
         type: number
         default: 1000
+      combat_games:
+        description: Random games compared with the combat reference (mtg-tools combat-diff --games N)
+        type: number
+        default: 1000
+      settle_games:
+        description: Random games compared with the settle reference (mtg-tools settle-diff --games N)
+        type: number
+        default: 300
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -102,6 +110,83 @@ jobs:
         with:
           name: layers-diff
           path: target/layers-diff
+
+  combat-diff:
+    name: combat against the reference
+    # docs/agents/reports/nversion-combat-2.md: the engine's combat (CR 506-511) compared with
+    # the clean-room reference crates/mtg-combat-ref on the reference's own scenarios built
+    # with real cards, and at every declaration of attackers and blockers and every combat
+    # damage step of random combat-heavy games, deterministic per seed. Exits 1 on a
+    # disagreement no registered reading or named harness limit explains, or an error (a
+    # panic of the engine, the export or the reference); the disagreeing records are uploaded
+    # as `combat-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools combat-diff
+        # Game i is the one of seed S + i: S is the run number times a million, as for
+        # layers-diff. The summary names an example record ("seed N record I") of each kind
+        # of disagreement.
+        env:
+          GAMES: ${{ inputs.combat_games || 1000 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          cargo run --release -p mtg-tools -- combat-diff --scenarios --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/combat-diff || {
+            echo "::error::combat-diff disagreed with the reference. Reproduce locally: cargo run --release -p mtg-tools -- combat-diff --games 1 --seed N for a game named in the summary (seed N record I), or --scenarios; or --state FILE for a record of the combat-diff artifact."
+            exit 1
+          }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: combat-diff
+          path: target/combat-diff
+
+  settle-diff:
+    name: state-based actions and triggers against the reference
+    # docs/agents/reports/nversion-settle-2.md: the engine's settle loop (state-based actions,
+    # CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) compared with the
+    # clean-room reference crates/mtg-settle-ref on its stress boards built with real cards,
+    # and at every settle loop that did something in random games (two-player, Free-for-All,
+    # Two-Headed Giant, Commander, Archenemy and Planechase, rotating with the seed),
+    # deterministic per seed.
+    # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
+    # error (a reference error, or a panic of the engine or the comparison); the disagreeing
+    # records are uploaded as `settle-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools settle-diff
+        # Game i is the one of seed S + i (its variant chosen by its seed): S is the run number
+        # times a million, as for layers-diff. The summary names an example settle loop
+        # ("seed N <variant> turn T settle I") of each kind of disagreement.
+        env:
+          GAMES: ${{ inputs.settle_games || 300 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          cargo run --release -p mtg-tools -- settle-diff --stress --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/settle-diff || {
+            echo "::error::settle-diff disagreed with the reference, or an error. Reproduce locally: cargo run --release -p mtg-tools -- settle-diff --games 1 --seed N for a game named in the summary (seed N <variant> turn T settle I), or --stress; or --record FILE for a record of the settle-diff artifact."
+            exit 1
+          }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settle-diff
+          path: target/settle-diff
+          if-no-files-found: ignore
 
   fuzz:
     name: coverage-guided fuzzing

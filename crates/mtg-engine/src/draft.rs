@@ -990,6 +990,21 @@ fn source_name(g: &Game, ctx: &Ctx) -> Option<SmolStr> {
         .map(|o| o.chars.name.clone())
 }
 
+/// The card names and creature types the controller noted for cards with the source's
+/// name (CR 905.2b), as [`NOTED_NAME`] and [`NOTED_TYPE`] read them.
+pub fn noted_names_and_types(g: &Game, ctx: &Ctx) -> (Vec<SmolStr>, Vec<SmolStr>) {
+    let Some(src) = source_name(g, ctx) else {
+        return (vec![], vec![]);
+    };
+    let mut names = Vec::new();
+    let mut types = Vec::new();
+    for n in notes_for(g, ctx.controller, &src) {
+        names.extend(n.noted_name.clone());
+        types.extend(n.noted_types.iter().cloned());
+    }
+    (names, types)
+}
+
 /// The notes `p` made for cards named `name` (CR 905.2b).
 fn notes_for<'a>(g: &'a Game, p: PlayerId, name: &'a str) -> impl Iterator<Item = &'a DraftNote> {
     g.start

@@ -1,7 +1,7 @@
 //! CR 704: each state-based action the model expresses, and the examples of rule 704.
 mod common;
 use common::*;
-use mtg_data::{cr, cr_example};
+use mtg_data::{cr, cr_example, ruling};
 
 #[test]
 fn r704_3_all_applicable_actions_are_one_event_then_the_check_repeats() {
@@ -422,6 +422,16 @@ fn r704_5m_auras_attached_illegally_or_to_nothing() {
 #[test]
 fn r704_5m_an_aura_creature_becomes_unattached_and_goes_to_the_graveyard() {
     cr!("704.5m", "704.5p", "303.4d");
+    // Two checks: unattached, then put into the graveyard as an Aura attached to nothing
+    // (nversion-settle-2 found the reference doing both in one check).
+    ruling!(
+        "Mycosynth Lattice",
+        "It’s unattached the next time state-based actions are checked, and then immediately put into its owner’s graveyard as a second state-based action."
+    );
+    ruling!(
+        "Encroaching Mycosynth",
+        "It's unattached the next time state-based actions are checked, and then immediately put into its owner's graveyard as a second state-based action."
+    );
     let mut s = game(2);
     s.objects.push(creature(1, "Bear", P1, 2, 2));
     let mut a = aura(
@@ -435,7 +445,8 @@ fn r704_5m_an_aura_creature_becomes_unattached_and_goes_to_the_graveyard() {
     a.toughness = 3;
     s.objects.push(a);
     let r = run(&mut s);
-    assert_eq!(rules(&checks(&r)[0]), vec!["704.5p", "704.5m"]);
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5p"]);
+    assert_eq!(rules(&checks(&r)[1]), vec!["704.5m"]);
     assert_eq!(zone(&s, "Animated Aura"), Zone::Graveyard);
 }
 

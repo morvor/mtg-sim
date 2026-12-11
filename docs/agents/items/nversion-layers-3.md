@@ -24,3 +24,16 @@ Report: skip counts before/after per reason, disagreements by class, bugs fixed,
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. The export translates what nversion-layers-2 skipped into ~25 new reference
+constructs (`crates/mtg-layers-ref/tests/vocabulary.rs`, README readings 23–29) and engine-evaluated data where the
+layers can't change it. Skips: (a) 940 → 263 test boards, (b) 89,587 → 3,489 states of the same 1000 games, (c) 0;
+0 unexplained everywhere (also 1,000 more games the review played). No engine bug. Harness bugs: three of the
+implementer's (Henzie's granted blitz, changeling's CDA, a double-faced token copy's exceptions) and one the review's
+games found (a static copy effect's abilities translated for Metamorphic Alteration instead of the creature), all
+fixed; the review also stopped evaluating abilities granted to several objects in the granting object's context,
+skipped fixed lists that depend on characteristics and mana values the reference doesn't model, removed known.rs's
+constant-condition explanation (it had hidden the Henzie bug), fixed a reference bug (base power of a creature
+without one after layer 7b) and six reference tests a mutant passed. Register: provisional
+`copy-exception-adding-a-color-copies-color-defining-abilities` (an engine reading the harness can't compare).
+Report: docs/agents/reports/nversion-layers-3.md (Review).

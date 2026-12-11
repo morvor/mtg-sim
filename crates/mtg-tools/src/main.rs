@@ -48,14 +48,22 @@
 //! * `layers-diff [--snapshots DIR] [--stress] [--games N] [--state FILE]` — differential
 //!   test of the layer system against the clean-room reference `mtg-layers-ref` (see
 //!   `layers_diff/mod.rs`).
+//! * `combat-diff [--snapshots DIR] [--scenarios] [--games N] [--state FILE]` — differential
+//!   test of combat (declarations, damage) against the clean-room reference
+//!   `mtg-combat-ref` (see `combat_diff/mod.rs`).
+//! * `settle-diff [--snapshots DIR] [--stress] [--games N] [--record FILE]` — differential
+//!   test of state-based actions and trigger stacking against `mtg-settle-ref` (see
+//!   `settle_diff/mod.rs`).
 //! * `referent-sweep [--dump-ast OUT.jsonl] [--report OUT.tsv] [--summary]` — every player
 //!   and zone referent of every compiled ability with the Oracle phrase it came from, the
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
 
 mod arena;
+mod combat_diff;
 mod forge_compare;
 mod layers_diff;
 mod referent_sweep;
+mod settle_diff;
 mod structure_coverage;
 mod verified;
 
@@ -1431,9 +1439,11 @@ fn main() {
         Some("forge-compare") => forge_compare::run(&args[1..]),
         Some("arena-replay") => arena::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
+        Some("combat-diff") => combat_diff::run(&args[1..]),
+        Some("settle-diff") => settle_diff::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|settle-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

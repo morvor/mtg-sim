@@ -329,6 +329,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mtg-costs-ref"
+version = "0.1.0"
+dependencies = [
+ "mtg-data",
+]
+
+[[package]]
 name = "mtg-data"
 version = "0.1.0"
 dependencies = [
@@ -419,9 +426,11 @@ dependencies = [
 name = "mtg-tools"
 version = "0.1.0"
 dependencies = [
+ "mtg-combat-ref",
  "mtg-data",
  "mtg-engine",
  "mtg-layers-ref",
+ "mtg-settle-ref",
  "rand",
  "rand_chacha",
  "regex",

@@ -398,8 +398,15 @@ fn find_attachments(state: &State, plan: &mut Plan) {
     for o in state.objects.iter().filter(|o| on_battlefield(o)) {
         let is_aura = has_subtype(o, "Aura");
         let is_equipment = has_subtype(o, "Equipment") || has_subtype(o, "Fortification");
-        // 704.5m: Auras.
-        if is_aura && !aura_attachment_legal(state, o) {
+        // 704.5m: Auras. An attached Aura that's also a creature or a battle becomes
+        // unattached first (704.5p below); the next check puts it into its owner's
+        // graveyard as an Aura attached to nothing (303.4d "becomes unattached, then is put
+        // into its owner's graveyard"; the Mycosynth Lattice and Encroaching Mycosynth
+        // rulings: "It's unattached the next time state-based actions are checked, and then
+        // immediately put into its owner's graveyard as a second state-based action").
+        let aura_creature_attached = o.attached_to.is_some()
+            && (has_type(o, CardType::Creature) || has_type(o, CardType::Battle));
+        if is_aura && !aura_creature_attached && !aura_attachment_legal(state, o) {
             plan.remove(o.id, "704.5m");
         }
         if o.attached_to.is_none() {

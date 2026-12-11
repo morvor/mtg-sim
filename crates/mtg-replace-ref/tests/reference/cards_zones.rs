@@ -461,3 +461,94 @@ fn kalitas_sacrificed_at_the_same_time() {
         .count();
     assert_eq!(zombies, 1);
 }
+
+/// Lich's Mirror: "If you would lose the game, instead shuffle your hand, your graveyard,
+/// and all permanents you own into your library, then draw seven cards and your life
+/// total becomes 20."
+fn lich_s_mirror(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
+    s.bf(id, controller, chars("Lich's Mirror", &[Artifact]));
+    s.eff(Effect::static_ability(
+        eff,
+        id,
+        controller,
+        Pattern::LoseGame {
+            player: PlayerRel::You,
+        },
+        Action::ReplaceWith {
+            events: vec![
+                Template::MoveAll {
+                    player: PlayerExpr::You,
+                    zones: vec![Zone::Hand, Zone::Graveyard, Zone::Battlefield],
+                    to: Zone::Library,
+                },
+                Template::Draw {
+                    player: PlayerExpr::You,
+                    count: AmountExpr::Fixed(7),
+                },
+                Template::SetLife {
+                    player: PlayerExpr::You,
+                    amount: AmountExpr::Fixed(20),
+                },
+            ],
+        },
+    ));
+}
+
+#[test]
+fn lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life() {
+    cr!("614.1a", "614.6", "119.5", "121.2");
+    ruling!(
+        "Lich's Mirror",
+        "Lich's Mirror shuffles permanents you own into your library, regardless of who controls them."
+    );
+    ruling!(
+        "Lich's Mirror",
+        "Lich's Mirror doesn't affect spells on the stack, cards that have been exiled, or permanents you control but don't own."
+    );
+    ruling!(
+        "Lich's Mirror",
+        "For your life total to become 20, you actually gain or lose the necessary amount of life. Keep in mind that you may have a negative life total when this happens. For example, if your life total is -4 when you would lose the game, Lich's Mirror's effect will cause you to gain 24 life."
+    );
+    let mut s = S::new(2);
+    s.player(P0).life = -4;
+    lich_s_mirror(&mut s, 1, 20, P0);
+    s.library(P0, 100, 10);
+    s.add(30, P0, Zone::Hand, chars("In Hand", &[Instant]));
+    s.add(31, P0, Zone::Graveyard, chars("In Graveyard", &[Sorcery]));
+    s.add(32, P0, Zone::Exile, chars("Exiled", &[Sorcery]));
+    s.add(33, P0, Zone::Stack, chars("On the Stack", &[Instant]));
+    // A permanent P0 owns that P1 controls, and one P0 controls that P1 owns.
+    s.creature(34, P0, "Owned", 2, 2);
+    s.obj(34).controller = Some(P1);
+    s.creature(35, P1, "Borrowed", 2, 2);
+    s.obj(35).controller = Some(P0);
+    s.step(vec![Event::LoseGame { player: P0 }]);
+    let out = s.run();
+    assert!(!out.state.player(P0).unwrap().lost);
+    for id in [20, 30, 31, 34] {
+        assert_ne!(zone_of(&out, id), Zone::Graveyard, "#{id} left its zone");
+        assert!(
+            [Zone::Library, Zone::Hand].contains(&zone_of(&out, id)),
+            "#{id} was put into the library (and may have been drawn)"
+        );
+    }
+    assert_eq!(zone_of(&out, 32), Zone::Exile);
+    assert_eq!(zone_of(&out, 33), Zone::Stack);
+    assert_eq!(zone_of(&out, 35), Zone::Battlefield);
+    let draws = out
+        .groups
+        .iter()
+        .flatten()
+        .filter(|e| matches!(e, Event::Draw { player: P0, .. }))
+        .count();
+    assert_eq!(draws, 7);
+    assert_eq!(life(&out, P0), 20);
+    assert!(out.groups.iter().flatten().any(|e| matches!(
+        e,
+        Event::GainLife {
+            player: P0,
+            amount: 24,
+            ..
+        }
+    )));
+}

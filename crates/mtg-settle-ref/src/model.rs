@@ -438,8 +438,9 @@ impl Default for TriggeredAbility {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TriggerEvent {
-    /// "When/Whenever [filter] dies": put into a graveyard from the battlefield while a
-    /// creature (CR 700.4). Looks back in time (CR 603.10a).
+    /// "When/Whenever [filter] dies": put into a graveyard from the battlefield (CR 700.4;
+    /// any permanent: a noncreature Rat dies for "whenever a Rat dies"). Looks back in time
+    /// (CR 603.10a).
     Dies { filter: Filter },
     /// "When/Whenever [filter] is put into a graveyard from the battlefield" (603.10a).
     PutIntoGraveyardFromBattlefield { filter: Filter },
