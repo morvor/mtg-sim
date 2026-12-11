@@ -57,12 +57,10 @@ fn a_regeneration_shield_is_applied_before_kalitas_without_a_choice() {
     // offered the order (CR 616.1 would let them choose).
     assert!(t.on_battlefield(bears));
     assert_eq!(t.zone(bears), Zone::Battlefield);
-    assert_eq!(
-        t.g.permanents()
-            .filter(|o| o.controller == P0 && o.id != kalitas)
-            .count(),
-        0,
+    assert!(
+        t.named_on_battlefield("Zombie").is_empty(),
         "no Zombie token"
     );
+    assert!(t.on_battlefield(kalitas));
     assert_eq!(replacement_choices(&t, P1), 0);
 }

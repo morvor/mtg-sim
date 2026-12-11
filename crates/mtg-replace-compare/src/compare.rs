@@ -1113,6 +1113,24 @@ fn replay(input: &mut r::Input, pool: &[Pick]) -> r::Outcome {
         for d in &out.decisions {
             match answer_for(d, pool, &mut used) {
                 Some(a) => next.push(a),
+                // A choice among effects ours didn't offer: the order our pipeline applies
+                // them in (registered: a destruction's effects before the zone change's,
+                // `destruction-replacements-before-zone-change-replacements`; "enters
+                // with" effects before those modifying the number of counters,
+                // `entering-counter-modifiers-after-enters-with`).
+                None if d.kind == DecisionKind::ApplyEffect => {
+                    let kinds = DestructionEffects::of(input);
+                    let first = |set: &[r::EffectId]| {
+                        d.options.iter().position(
+                            |o| matches!(o, OptionValue::Effect(e) if set.contains(e)),
+                        )
+                    };
+                    let i = first(&kinds.destroy)
+                        .or_else(|| first(&kinds.enters_with))
+                        .or_else(|| d.chosen.first().copied())
+                        .unwrap_or(0);
+                    next.push(Answer::Index(i))
+                }
                 None => next.push(Answer::Index(d.chosen.first().copied().unwrap_or(0))),
             }
         }

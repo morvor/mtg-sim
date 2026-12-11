@@ -743,6 +743,13 @@ fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
         ChoiceKind::Opponent => ChoiceSet::Opponent,
         ChoiceKind::OneOf(v) | ChoiceKind::Word(v) => ChoiceSet::Labels(v.clone()),
         ChoiceKind::BasicLandType => words(&["Plains", "Island", "Swamp", "Mountain", "Forest"]),
+        // The card types (CR 300.1).
+        ChoiceKind::CardType => ChoiceSet::Labels(
+            ACardType::ALL
+                .iter()
+                .map(|t| t.word().to_string())
+                .collect(),
+        ),
         // The creature types (CR 205.3m), as the game's data lists them.
         ChoiceKind::CreatureType => {
             ChoiceSet::Labels(mtg_engine::types::subtype_lists().creature.clone())
@@ -994,14 +1001,8 @@ pub fn restriction(r: &ab::Restriction, cx: &Cx, locked: Option<&[u32]>) -> Opti
         R::CantWinGame(p) => Pattern::WinGame {
             player: player_filter(p)?,
         },
-        R::CantEnter(f) | R::CantEnterBattlefield(f) => Pattern::enters(filter(f, cx, true)?),
-        R::CantEnterFrom { what, zones: zs } => Pattern::ZoneChange {
-            object: filter(what, cx, false)?,
-            from: zs.iter().map(|z| zone(*z)).collect::<Option<_>>()?,
-            to: vec![Zone::Battlefield],
-            causes: vec![],
-            by: None,
-        },
+        // ("Can't enter the battlefield", CR 614.17d, isn't in the reference's model: it's
+        // checked against the permanent as replacement effects have it enter.)
         R::CantBeSacrificed(f) => Pattern::ZoneChange {
             object: filter(f, cx, false)?,
             from: vec![Zone::Battlefield],
