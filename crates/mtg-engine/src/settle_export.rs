@@ -318,8 +318,10 @@ fn pre_of(g: &Game) -> Pre {
     let mut pre = Pre::default();
     for id in g.live_objects() {
         let o = g.obj(id);
-        // Libraries and prepared copies aren't exported (see `export`).
+        // Libraries, abilities on the stack and prepared copies aren't exported (see
+        // `export`).
         if matches!(o.zone, Zone::Library(_))
+            || o.kind == ObjKind::StackAbility
             || (o.zone == Zone::Exile && crate::designations::is_prepared_copy(g, id))
         {
             continue;
@@ -874,7 +876,7 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         "two_headed_giant": two_headed,
         "shared_team_turns": g.uses_shared_team_turns(),
         "commander": g.config.variant == Variant::Commander,
-        "archenemy": g.config.variant == Variant::Archenemy,
+        "archenemy": g.config.variant == Variant::Archenemy || g.config.archenemy,
         "planechase": g.config.variant == Variant::Planechase || g.config.planechase,
     });
     let cleanup = g.turn.step == Step::Cleanup && g.turn.stage != Stage::Priority;
@@ -1068,7 +1070,9 @@ impl Tx<'_> {
                         _ => continue,
                     };
                     if on_bf {
-                        let lab = label(a);
+                        // Named as the keyword (the instance a granting effect gives may be
+                        // worded "undying"; the waiting ability is named "Undying").
+                        let lab = k.kind.name().to_string();
                         triggers.push(json!({"label": lab, "event": {"kind": "dies", "filter": {"this": true, "without_counter": counter}}}));
                         self.translated.push((id, lab));
                     }
@@ -1226,7 +1230,10 @@ impl Tx<'_> {
                 && !crate::attach::legal_attachment(g, id, Entity::Object(h))
                 && !crate::kw::protection::prevents_attachment(g, h, id)
             {
-                return Err("Equipment attached to a creature its own restriction excludes".into());
+                return Err(format!(
+                    "Equipment attached to a creature its own restriction excludes ({})",
+                    c.name
+                ));
             }
         }
         if has_kw(o, KeywordKind::Reconfigure) {

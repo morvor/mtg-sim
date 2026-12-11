@@ -219,12 +219,14 @@ fn trig_of_json(t: &J) -> Trig {
     (
         t["source"].as_u64().unwrap_or(0) as u32,
         t["controller"].as_u64().unwrap_or(0) as u32,
-        t["label"].as_str().unwrap_or("").to_string(),
+        t["label"].as_str().unwrap_or("").to_lowercase(),
     )
 }
 
+/// Labels are compared without case (a granted keyword's text may be "undying" where the
+/// waiting ability's name is "Undying").
 fn trig_of(t: &PendingTrigger) -> Trig {
-    (t.source, t.controller, t.label.clone())
+    (t.source, t.controller, t.label.to_lowercase())
 }
 
 fn translated_set(state: &J) -> BTreeSet<(u32, String)> {
@@ -232,7 +234,12 @@ fn translated_set(state: &J) -> BTreeSet<(u32, String)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|x| Some((x.get(0)?.as_u64()? as u32, x.get(1)?.as_str()?.to_string())))
+        .filter_map(|x| {
+            Some((
+                x.get(0)?.as_u64()? as u32,
+                x.get(1)?.as_str()?.to_lowercase(),
+            ))
+        })
         .collect()
 }
 
@@ -463,8 +470,18 @@ pub fn compare_record(rec: &J) -> Outcome {
                             reference: json!(ra),
                         });
                     }
-                    // Triggers are compared when the engine's next state shows them.
+                    // Triggers are compared when the engine's next state shows them. Those
+                    // of a player who left the game in this check aren't (800.4d: neither
+                    // side puts them on the stack; the engine doesn't keep them waiting).
                     if performed && next_top.is_some() {
+                        let gone: BTreeSet<u32> = st
+                            .players
+                            .iter()
+                            .filter(|p| p.left_game)
+                            .map(|p| p.id)
+                            .collect();
+                        trig_ref.retain(|t| !gone.contains(&t.1));
+                        engine_new.retain(|t| !gone.contains(&t.1));
                         let et = sorted(&engine_new);
                         let rt = sorted(&trig_ref);
                         if et != rt {
@@ -738,8 +755,21 @@ fn whole_loop(
                         ));
                     }
                     if a["a"] == "move" {
+                        // "^<old>": the object an earlier move of this check made from <old>.
+                        let object = match a["object"].as_str().and_then(|x| x.strip_prefix('^')) {
+                            Some(old) => {
+                                let old: u32 = old.parse().unwrap_or(0);
+                                engine_moves
+                                    .iter()
+                                    .rev()
+                                    .find(|(o, _, _)| *o == old)
+                                    .map(|(_, n, _)| *n)
+                                    .unwrap_or(0)
+                            }
+                            None => a["object"].as_u64().unwrap_or(0) as u32,
+                        };
                         engine_moves.push((
-                            a["object"].as_u64().unwrap_or(0) as u32,
+                            object,
                             a["new"].as_u64().unwrap_or(u64::MAX) as u32,
                             a["to"].as_str().unwrap_or("").to_string(),
                         ));
@@ -871,7 +901,11 @@ fn whole_loop(
     // Abilities put on the stack, in order.
     let mut ref_placed: Vec<Trig> = Vec::new();
     for item in st.stack.iter().skip(stack0) {
-        let tr = (mapped(item.source), item.controller, item.label.clone());
+        let tr = (
+            mapped(item.source),
+            item.controller,
+            item.label.to_lowercase(),
+        );
         if let Some(x) = removed_all.iter().position(|r| *r == tr) {
             removed_all.remove(x);
             continue;

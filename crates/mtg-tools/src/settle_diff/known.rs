@@ -260,39 +260,42 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     let multi = multi_attachment_ids(rec);
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
-        let why: Option<&'static str> =
-            if lose_replacement_in(rec) && library_instead_of_graveyard(&m) {
-                Some(LICHS_MIRROR_CHOICE)
-            } else if counters_on_leaving_explains(&m) {
-                Some(COUNTERS_ON_LEAVING)
-            } else if extra_on_leaving(&m, "sector") {
-                Some(SECTOR_ON_LEAVING)
-            } else if !multi.is_empty() && only_about(&m, &multi) {
-                Some(AURA_EQUIPMENT)
-            } else if destroy_repl
-                && matches!(
-                    m.field.as_str(),
-                    "actions" | "triggered" | "stack order" | "final zones"
-                )
-            {
-                Some(ZONE_REPLACEMENT)
-            } else if zr && zone_replacement_explains(&m) {
-                Some(ZONE_REPLACEMENT)
-            } else if redirect
-                && matches!(m.field.as_str(), "triggered" | "stack order")
-                && engine_subset(&m)
-            {
-                Some(ZONE_REPLACEMENT)
-            } else if umbra
-                && matches!(
-                    m.field.as_str(),
-                    "actions" | "triggered" | "stack order" | "final zones"
-                )
-            {
-                Some(UMBRA_ARMOR)
-            } else {
-                None
-            };
+        let lichs = lose_replacement_in(rec);
+        let why: Option<&'static str> = if lichs
+            && (library_instead_of_graveyard(&m)
+                || (matches!(m.field.as_str(), "triggered" | "stack order") && engine_subset(&m)))
+        {
+            Some(LICHS_MIRROR_CHOICE)
+        } else if counters_on_leaving_explains(&m) {
+            Some(COUNTERS_ON_LEAVING)
+        } else if extra_on_leaving(&m, "sector") {
+            Some(SECTOR_ON_LEAVING)
+        } else if !multi.is_empty() && only_about(&m, &multi) {
+            Some(AURA_EQUIPMENT)
+        } else if destroy_repl
+            && matches!(
+                m.field.as_str(),
+                "actions" | "triggered" | "stack order" | "final zones"
+            )
+        {
+            Some(ZONE_REPLACEMENT)
+        } else if zr && zone_replacement_explains(&m) {
+            Some(ZONE_REPLACEMENT)
+        } else if redirect
+            && matches!(m.field.as_str(), "triggered" | "stack order")
+            && engine_subset(&m)
+        {
+            Some(ZONE_REPLACEMENT)
+        } else if umbra
+            && matches!(
+                m.field.as_str(),
+                "actions" | "triggered" | "stack order" | "final zones"
+            )
+        {
+            Some(UMBRA_ARMOR)
+        } else {
+            None
+        };
         match why {
             Some(w) => out.known.push((m, w)),
             None => out.mismatches.push(m),
