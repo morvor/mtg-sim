@@ -1131,7 +1131,7 @@ impl Game {
                     source: Some(obj),
                     link: 0,
                     controller,
-                    class: 4,
+                    class: 5,
                     text,
                     def,
                     instance: None,
@@ -1163,7 +1163,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: o.owner,
-                    class: 4,
+                    class: 5,
                     text: "Commander: put into command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1191,7 +1191,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: self.obj(m.obj).owner,
-                    class: 4,
+                    class: 5,
                     text: "Attraction: put into the command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1231,7 +1231,7 @@ impl Game {
                         source: s.holder.object(),
                         link: 0,
                         controller: s.controller,
-                        class: 4,
+                        class: 5,
                         text: s.text,
                         def: ReplacementDef {
                             event: ReplacementEvent::Damage {
@@ -3030,29 +3030,40 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
         return 0;
     }
+    // "Counters can't be put on ..." / "can't get counters" (modeled as an effect that
+    // prevents the event): a "can't" effect, not a replacement effect (CR 614.17). An event
+    // that can't happen can be replaced only by a self-replacement effect (CR 614.17c), so
+    // it applies before any other effect, which doesn't get to modify the event, and no
+    // choice among them is offered.
+    if matches!(ev, ReplEvent::AddCounters { .. })
+        && matches!(d.action, ReplacementAction::Prevent)
+        && !d.optional
+    {
+        return 1;
+    }
     // An effect that changes under whose control tokens would be created applies before
     // the effects that modify how they're created (Divine Visitation's rulings).
     if matches!(ev, ReplEvent::CreateTokens { .. })
         && matches!(d.action, ReplacementAction::EnterUnderControl(_))
     {
-        return 1;
+        return 2;
     }
     if let ReplEvent::Move(m) = ev {
         if m.to == Zone::Battlefield {
             match &d.action {
-                ReplacementAction::EnterUnderControl(_) => return 1,
-                ReplacementAction::EnterAsCopy { .. } => return 2,
+                ReplacementAction::EnterUnderControl(_) => return 2,
+                ReplacementAction::EnterAsCopy { .. } => return 3,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).
                 ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
-                    return 2
+                    return 3
                 }
-                ReplacementAction::EnterTransformed => return 3,
+                ReplacementAction::EnterTransformed => return 4,
                 _ => {}
             }
         }
     }
-    4
+    5
 }
 
 fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {

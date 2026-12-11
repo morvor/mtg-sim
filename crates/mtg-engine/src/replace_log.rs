@@ -189,7 +189,8 @@ pub struct CandSnap {
     pub source: Option<u32>,
     pub controller: u8,
     pub text: String,
-    /// CR 616.1a–e class (0 = self-replacement ... 4 = other).
+    /// CR 616.1a–e class (0 = self-replacement, 1 = a "can't" effect, CR 614.17c, 2–4 =
+    /// CR 616.1b–d, 5 = any other).
     pub class: u8,
     pub optional: bool,
 }
