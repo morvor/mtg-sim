@@ -371,7 +371,8 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    So an ability removed in layer 4 (305.7) or 6 never applies in a later layer unless its
    effect already started (reading 2). An ability granted by an effect is never
    characteristic-defining, whatever its `cda` flag says (604.3a(2), (4); the Svogthos example
-   of 613.6 applies its granted "power and toughness are each equal to" in 7b).
+   of 613.6 applies its granted "power and toughness are each equal to" in 7b), nor is one
+   that affects other objects or applies only under a condition (604.3a(3), (5)).
 2. **613.6 continuation.** An effect (static or resolved) that has applied in some layer keeps
    applying in each of its later layers, to the set of objects fixed when it first applied in
    this computation, even if its ability is removed or its condition stops holding meanwhile.
