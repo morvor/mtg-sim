@@ -373,6 +373,7 @@ dependencies = [
  "mtg-data",
  "mtg-engine",
  "regex",
+ "serde",
  "serde_json",
 ]
 

@@ -60,3 +60,27 @@ fn planar_nexus_has_every_nonbasic_land_type_in_the_comprehensive_rules() {
         assert!(!has_subtype(&mut t, nexus, st), "{st}");
     }
 }
+
+#[test]
+fn planar_nexus_is_every_nonbasic_land_type_in_every_zone() {
+    cr!("604.3", "604.3a", "113.6a");
+    // "This land is every nonbasic land type." defines its subtypes, is printed on the
+    // card, affects nothing else and isn't conditional: a characteristic-defining ability
+    // (CR 604.3a), which functions in all zones (CR 604.3). So it's a Gate card in the
+    // library, and Gatecreeper Vine ("you may search your library for a basic land card or
+    // a Gate card, reveal it, put it into your hand, then shuffle") finds it.
+    supported("Planar Nexus");
+    supported("Gatecreeper Vine");
+    let mut t = TestGame::new(2);
+    let nexus = t.library_top(P0, "Planar Nexus");
+    for st in ["Gate", "Desert", "Cave", "Urza's"] {
+        assert!(has_subtype(&mut t, nexus, st), "{st} in the library");
+    }
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(nexus)]);
+    t.enter(P0, "Gatecreeper Vine");
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Planar Nexus"), "{}", t.dump_log());
+    let nexus = t.g.current(nexus);
+    assert!(has_subtype(&mut t, nexus, "Gate"), "in the hand");
+}

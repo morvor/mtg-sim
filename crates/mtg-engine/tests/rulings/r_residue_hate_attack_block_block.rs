@@ -297,6 +297,42 @@ fn neyith_target_with_menace_needs_two_blockers() {
     assert!(legal_blocks(&mut t, &[(wall, brute), (elves, brute)]));
 }
 
+#[test]
+fn neyith_requirement_lasts_only_this_combat() {
+    cr!("509.1c", "611.2a");
+    // "That creature must be blocked this combat if able.": not in an additional combat
+    // phase of the same turn (forge-compare-1: Forge's requirement lasts the turn).
+    supported("Relentless Assault");
+    let mut t = TestGame::new(2);
+    // Llanowar Elves (1/1, 2/1 doubled) and Wall of Wood (0/3) both survive the block.
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    let wall = t.battlefield(P1, "Wall of Wood");
+    neyith_targets(&mut t, elves, &[elves]);
+    assert!(!legal_blocks(&mut t, &[]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, elves)]),
+    );
+    t.advance_to(P0, Step::PostcombatMain);
+    t.resolve_all();
+    // Relentless Assault: "Untap all creatures that attacked this turn. After this main
+    // phase, there is an additional combat phase followed by an additional main phase."
+    t.lands(P0, "Mountain", 4);
+    cast_card(&mut t, P0, "Relentless Assault", &[]).unwrap();
+    t.resolve_all();
+    // Neyith triggers again; P0 doesn't pay this time.
+    t.answer_yes(P0, false);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(t.g.turn.combat_phases, 2);
+    assert!(t.on_battlefield(wall) && t.on_battlefield(elves));
+    attacks(&mut t, &[(elves, Entity::Player(P1))]);
+    assert!(attacking(&t, elves));
+    assert!(legal_blocks(&mut t, &[]), "{}", t.dump_log());
+    assert!(legal_blocks(&mut t, &[(wall, elves)]));
+}
+
 // ---------------------------------------------------------------------------
 // Other block punishers
 // ---------------------------------------------------------------------------

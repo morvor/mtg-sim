@@ -604,6 +604,14 @@ impl Game {
         // Players who lose at the same time lose simultaneously (CR 104.4a, 704.3); "can't
         // lose" effects apply (CR 101.2).
         self.lose_game_simultaneously(&losers);
+        // What the replacement effects applied to this event left for after it ("When it
+        // regenerates this way, ..."), now that it's done (register `rider-order`), even
+        // when no zone change ran them: a permanent regenerating alone, or along with one
+        // its umbra armor saved, whose Aura's destruction leaves them waiting for this
+        // event (`Game::rider_scope`).
+        if self.result.is_none() {
+            self.run_post_replacement_effects();
+        }
         self.recompute();
         true
     }

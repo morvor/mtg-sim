@@ -106,6 +106,8 @@ impl Game {
             return Err(Illegal("not a cost over a set".into()));
         };
         let filter = filter.clone();
+        let mut cands = cands;
+        crate::target_groups::order_together_candidates(self, &filter, &mut cands);
         let prompt = if exile {
             "Choose cards to exile (cost)"
         } else {
