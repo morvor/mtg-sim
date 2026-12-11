@@ -34,6 +34,27 @@ pub fn is_opponent(state: &State, a: PlayerId, b: PlayerId) -> bool {
     !same_team(state, a, b)
 }
 
+/// `other` is within `of`'s range of influence (CR 801.2, 801.2b; no limit unless `of` has
+/// a `range`).
+pub fn player_in_range(state: &State, of: PlayerId, other: PlayerId) -> bool {
+    of == other
+        || match player(state, of).and_then(|p| p.range.as_ref()) {
+            None => true,
+            Some(r) => r.contains(&other),
+        }
+}
+
+/// Object `o` is within `of`'s range of influence (CR 801.2d): its controller is (for a
+/// card that has no controller, its owner, 108.4a), or it is a battle protected by a player
+/// who is.
+pub fn object_in_range(state: &State, of: PlayerId, o: &Object) -> bool {
+    player_in_range(state, of, controller_of(o))
+        || (has_type(o, CardType::Battle)
+            && o.protector
+                .map(|p| player_in_range(state, of, p))
+                .unwrap_or(false))
+}
+
 /// The shared team turns option is used (CR 805.1: always in Two-Headed Giant).
 pub fn shared_team_turns(state: &State) -> bool {
     state.variant.shared_team_turns || state.variant.two_headed_giant
@@ -368,6 +389,7 @@ pub fn toughness(state: &State, o: &Object) -> i64 {
         } = &s.effect
         {
             if on_battlefield(o)
+                && object_in_range(state, src.controller, o)
                 && filter_matches_pt(state, affects, o, src.controller, src.id, false)
             {
                 t += dt;
@@ -385,6 +407,7 @@ pub fn power(state: &State, o: &Object) -> i64 {
         } = &s.effect
         {
             if on_battlefield(o)
+                && object_in_range(state, src.controller, o)
                 && filter_matches_pt(state, affects, o, src.controller, src.id, false)
             {
                 p += dp;

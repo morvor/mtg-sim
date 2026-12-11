@@ -98,6 +98,24 @@ pub fn ability_functions(src: &Object, ab: &TriggeredAbility) -> bool {
     })
 }
 
+/// Plane and phenomenon cards are exempt from the limited range of influence option, except
+/// in Grand Melee (CR 801.18).
+fn range_exempt(state: &State, src: &Object) -> bool {
+    !state.variant.grand_melee
+        && src.zone == Zone::Command
+        && (has_type(src, CardType::Plane) || has_type(src, CardType::Phenomenon))
+}
+
+/// Object `o` (as it was involved in the trigger event) is within the range of influence of
+/// the controller of `src` (CR 801.7, 801.7a: the event must happen entirely within it).
+fn sees(state: &State, src: &Object, o: &Object) -> bool {
+    range_exempt(state, src) || object_in_range(state, controller_of(src), o)
+}
+
+fn sees_player(state: &State, src: &Object, p: PlayerId) -> bool {
+    range_exempt(state, src) || player_in_range(state, controller_of(src), p)
+}
+
 /// The ability can trigger now: its intervening "if" holds (603.4, as given), it hasn't
 /// already triggered this turn if it triggers only once each turn, and, for "during your
 /// turn", its controller is the active player.
@@ -169,7 +187,9 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                         .filter(|a| can_trigger(lookback, src, a))
                     {
                         if let TriggerEvent::PlayerLosesGame { player: rel } = ab.event {
-                            if rel_matches(lookback, rel, controller_of(src), *player) {
+                            if rel_matches(lookback, rel, controller_of(src), *player)
+                                && sees_player(lookback, src, *player)
+                            {
                                 let mut t = pending(src, ab);
                                 t.about_player = Some(*player);
                                 push_times(&mut out, t, trigger_times(lookback, src, &[]));
@@ -189,7 +209,10 @@ pub fn detect(lookback: &State, current: &State, events: &[Event]) -> Vec<Pendin
                         .iter()
                         .filter(|a| can_trigger(lookback, src, a))
                     {
-                        if matches!(ab.event, TriggerEvent::BecomesUnattached) {
+                        let from_seen = obj(lookback, *from)
+                            .map(|o| sees(lookback, src, o))
+                            .unwrap_or(true);
+                        if matches!(ab.event, TriggerEvent::BecomesUnattached) && from_seen {
                             let mut t = pending(src, ab);
                             t.about_object = Some(*from);
                             push_times(&mut out, t, trigger_times(lookback, src, &[]));
@@ -274,7 +297,8 @@ fn one_or_more(lookback: &State, events: &[Event], out: &mut Vec<PendingTrigger>
                         LeaveKind::LeavesBattlefield => true,
                         LeaveKind::LeavesWithoutDying => !dies,
                     };
-                    how && filter_matches(lookback, filter, lki, controller_of(src), src.id)
+                    how && sees(lookback, src, lki)
+                        && filter_matches(lookback, filter, lki, controller_of(src), src.id)
                 })
                 .collect();
             let Some((first, _, _)) = matching.first() else {
@@ -373,7 +397,9 @@ fn left_battlefield(
                 }
                 _ => false,
             };
-            if !matched {
+            // 801.7, 801.7a: the leaving permanent, as it last existed, must be within the
+            // range of influence of the ability's controller.
+            if !matched || !sees(lookback, src, lki) {
                 continue;
             }
             // The permanent leaving is the trigger event of dies, put-into-a-graveyard and
@@ -406,6 +432,11 @@ fn left_attached(
     let Some(src) = obj(lookback, object).filter(|o| functioning(o)) else {
         return;
     };
+    if let Some(f) = obj(lookback, from) {
+        if !sees(lookback, src, f) {
+            return;
+        }
+    }
     for ab in src
         .triggers
         .iter()
@@ -434,7 +465,9 @@ pub fn on_triggering(current: &State, triggered: &[PendingTrigger]) -> Vec<Pendi
         for src in current.objects.iter() {
             for ab in src.triggers.iter().filter(|a| can_trigger(current, src, a)) {
                 if let TriggerEvent::FinalChapterTriggers { controller } = ab.event {
-                    if rel_matches(current, controller, controller_of(src), t.controller) {
+                    if rel_matches(current, controller, controller_of(src), t.controller)
+                        && sees_player(current, src, t.controller)
+                    {
                         let mut m = pending(src, ab);
                         m.on_ability_triggering = true;
                         m.about_object = Some(t.source);
@@ -490,6 +523,7 @@ pub fn state_condition_holds(state: &State, condition: &StateCondition, src: &Ob
             .filter(|o| {
                 on_battlefield(o)
                     && controller.map(|c| o.controller == c).unwrap_or(true)
+                    && sees(state, src, o)
                     && filter_matches(state, filter, o, you, src.id)
             })
             .count() as i64
@@ -540,7 +574,11 @@ pub fn state_condition_holds(state: &State, condition: &StateCondition, src: &Ob
             let mut who = state
                 .players
                 .iter()
-                .filter(|p| !p.left_game && rel_matches(state, *players, you, p.id))
+                .filter(|p| {
+                    !p.left_game
+                        && rel_matches(state, *players, you, p.id)
+                        && sees_player(state, src, p.id)
+                })
                 .map(|p| p.id);
             if *all {
                 who.all(ok)

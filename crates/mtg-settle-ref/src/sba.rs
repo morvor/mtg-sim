@@ -201,6 +201,26 @@ fn find_losses(state: &State, plan: &mut Plan) {
     }
     // "Can't lose the game" (Platinum Angel; with 810.8a for teams).
     plan.losses.retain(|p, _| !cant_lose(state, *p));
+    // 809.5b: a team loses if its emperor loses — unless the emperor's loss is replaced
+    // (reading 35).
+    if state.variant.emperor {
+        let emperors: Vec<PlayerId> = plan
+            .losses
+            .keys()
+            .copied()
+            .filter(|p| player(state, *p).map(|x| x.emperor).unwrap_or(false))
+            .filter(|p| loss_options(state, &[*p]).is_empty())
+            .collect();
+        for e in emperors {
+            for mate in state.players.iter().filter(|m| !m.left_game) {
+                if mate.id != e && same_team(state, e, mate.id) && !cant_lose(state, mate.id) {
+                    plan.losses
+                        .entry(mate.id)
+                        .or_insert_with(|| vec![LossReason::Emperor]);
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -251,7 +271,8 @@ fn legend_rule_applies(state: &State, o: &Object) -> bool {
         .iter()
         .any(|(src, s)| match &s.effect {
             StaticEffect::LegendRuleDoesntApply { affects } => {
-                filter_matches(state, affects, o, src.controller, src.id)
+                object_in_range(state, src.controller, o)
+                    && filter_matches(state, affects, o, src.controller, src.id)
             }
             _ => false,
         })
@@ -316,9 +337,18 @@ fn find_world_rule(state: &State, plan: &mut Plan) {
             o.world_since
         }
     };
-    let newest = worlds.iter().map(|o| since(o)).max().unwrap_or(0);
-    let tied = worlds.iter().filter(|o| since(o) == newest).count();
-    for o in worlds {
+    for o in &worlds {
+        // 801.12: the rule applies to a permanent only if other world permanents are within
+        // its controller's range of influence; it compares it with those.
+        let near: Vec<&&Object> = worlds
+            .iter()
+            .filter(|w| w.id == o.id || object_in_range(state, o.controller, w))
+            .collect();
+        if near.len() < 2 {
+            continue;
+        }
+        let newest = near.iter().map(|w| since(w)).max().unwrap_or(0);
+        let tied = near.iter().filter(|w| since(w) == newest).count();
         // Keep the one that has had the supertype for the shortest time; on a tie, none.
         if since(o) != newest || tied > 1 {
             plan.remove(o.id, "704.5k");
@@ -340,9 +370,20 @@ fn protected_from(state: &State, prots: &[Protection], attached: &Object) -> boo
     })
 }
 
-/// Can `aura` legally be attached where it is (CR 303.4c, 303.4d, 310.10, 702.16c)?
+/// Can `aura` legally be attached where it is (CR 303.4c, 303.4d, 310.10, 702.16c, 801.8)?
 pub fn aura_attachment_legal(state: &State, aura: &Object) -> bool {
     if has_type(aura, CardType::Creature) || has_type(aura, CardType::Battle) {
+        return false;
+    }
+    // 801.8: not an object or player outside its controller's range of influence.
+    let in_range = match aura.attached_to {
+        Some(Attachment::Object(t)) => obj(state, t)
+            .map(|o| object_in_range(state, aura.controller, o))
+            .unwrap_or(true),
+        Some(Attachment::Player(p)) => player_in_range(state, aura.controller, p),
+        None => true,
+    };
+    if !in_range {
         return false;
     }
     let Some(enchant) = &aura.enchant else {
@@ -408,6 +449,10 @@ pub fn equipment_attachment_legal(state: &State, eq: &Object) -> bool {
     let Some(target) = obj(state, t).filter(|o| on_battlefield(o)) else {
         return false;
     };
+    // 801.9: not an object outside its controller's range of influence.
+    if !object_in_range(state, eq.controller, target) {
+        return false;
+    }
     if protected_from(state, &target.protections, eq) {
         return false;
     }
@@ -615,10 +660,11 @@ fn find_battle_defense(state: &State, plan: &mut Plan) {
 /// controller's opponents; for a battle with no battle type, its controller; for any other
 /// battle type (none exist, CR 205.3q), any player.
 fn protector_candidates(state: &State, battle: &Object) -> Vec<PlayerId> {
+    // 801.5a: a player chooses a player within their range of influence.
     let in_game: Vec<PlayerId> = state
         .players
         .iter()
-        .filter(|p| !p.left_game)
+        .filter(|p| !p.left_game && player_in_range(state, battle.controller, p.id))
         .map(|p| p.id)
         .collect();
     if has_subtype(battle, "Siege") {
@@ -875,7 +921,8 @@ pub fn static_regeneration(state: &State, o: &Object) -> Option<ObjId> {
         .into_iter()
         .find_map(|(src, s)| match &s.effect {
             StaticEffect::Regenerate { affects }
-                if filter_matches(state, affects, o, src.controller, src.id) =>
+                if object_in_range(state, src.controller, o)
+                    && filter_matches(state, affects, o, src.controller, src.id) =>
             {
                 Some(src.id)
             }
@@ -1060,7 +1107,7 @@ fn perform_loss_instruction(
                     // Phased-out permanents are treated as though they don't exist (702.26b).
                     o.owner == p
                         && !o.entered_zone_since_last_check
-                        && ((*permanents && on_battlefield(o))
+                        && ((*permanents && on_battlefield(o) && object_in_range(state, p, o))
                             || (*hand && o.zone == Zone::Hand)
                             || (*graveyard && o.zone == Zone::Graveyard))
                 })
@@ -1220,6 +1267,7 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
             Some(LossReason::TeamZeroLife) => "704.6a",
             Some(LossReason::TeamPoison) => "704.6b",
             Some(LossReason::CommanderDamage) => "704.6c",
+            Some(LossReason::Emperor) => "809.5b",
             _ => "810.8a",
         };
         push(&mut out, rule, Event::PlayerLost { player: p, reasons });

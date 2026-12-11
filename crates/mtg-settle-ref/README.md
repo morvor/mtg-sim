@@ -27,14 +27,17 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 ## The model (`src/model.rs`)
 
 - **State**: players in turn order; the active player; who would receive priority; variant
-  flags (Two-Headed Giant, shared team turns, Commander, Archenemy, Planechase); 2HG team
+  flags (Two-Headed Giant, shared team turns, Commander, Archenemy, Planechase, Emperor,
+  Grand Melee); 2HG team
   totals; objects; the
   stack (bottom first); triggered abilities waiting to be put on the stack; input events not
   yet checked for triggers; whether this is a cleanup step; the next fresh object id; the
   outcome once the game is over.
 - **Player**: life, poison, "attempted to draw from an empty library since the last check",
   team, left the game / lost, speed, commander damage by commander, protections (for Auras
-  on players), planar controller.
+  on players), planar controller, starting life, one-shot loss replacements, `range` (the
+  players within their range of influence, 801, as determined when the turn began; absent:
+  no limit), `emperor` (809).
 - **Object**: name, owner, controller, *default controller* (who controls it with no
   control-changing effect; the owner unless set — set it to the caster for a spell cast by
   a non-owner), zone, token / card copy / spell copy, phased out, tapped, card types,
@@ -237,6 +240,13 @@ of the equipped creature, of emblems); "dealt damage by this /
 equipped creature this turn" (400.7: by object identity); triggered abilities that
 function from a graveyard (113.6b, 113.6m, 108.4a, with 603.10a's look back).
 
+Limited range of influence (801): 801.2, 801.2b, 801.2d (objects and battles in range),
+801.5a (protectors chosen in range), 801.7, 801.7a (trigger events within range, looking
+back), 801.8 (Auras), 801.9 (Equipment, Fortifications), 801.10 (`modify_pt`, legend-rule
+exemptions, static regeneration, Lich's Mirror's shuffle affect only objects in range),
+801.11 (state triggers see only players and objects in range), 801.12 (world rule), 801.18
+(planes and phenomena exempt except in Grand Melee, 807.2a); Emperor 809.5b, 104.3i.
+
 End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
 (including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
 (poison), 903.10a, 800.4a (owned objects leave, control effects end, stack objects not
@@ -270,9 +280,14 @@ have controllers), 201.2a (objects with no name share no name).
   `pending_triggers`). 603.2h ("Do this only once each
   turn", Rinoa, Angel Wing) restricts what the ability does as it resolves and whether it
   triggers after it has done it: give the second part as `intervening_if: false`.
-- 104.4b loops (the loop stops with an error after 10,000 iterations), limited range of
-  influence (801), Emperor, 800.4b, c, e–i, k, m, p; 805.2's primary player (see
-  "Decisions").
+- 104.4b loops (the loop stops with an error after 10,000 iterations), 800.4b, c, e–i, k,
+  m, p; 805.2's primary player (see "Decisions"). Of limited range of influence: attacks,
+  targets, activation and choices other than protectors (801.3–801.6), replacement and
+  prevention effects other than Lich's Mirror-style shuffles and static regeneration
+  (801.13), winning, draws and loops (801.14–801.16, 104.3h, 104.4e, f), range limits on
+  additional-trigger statics and on "can't lose" (a player's own: always in range);
+  Grand Melee's turn markers and several stacks (807.4, 807.5); Emperor wins and draws by
+  effects (809.5a, c).
 - 702.158b (sectors are lost when no player controls a space sculptor permanent — not a
   state-based action); planeswalking itself (704.6f moves the phenomenon and records the
   planeswalk); 704.6e beyond setting the scheme aside.
@@ -473,6 +488,26 @@ have controllers), 201.2a (objects with no name share no name).
     one an Aura is attached to or a `specific` enchant names, so a card that left the
     graveyard leaves its Aura attached to nothing, never to a new object with a recycled id.
 
+35. **Range of influence** (801): an object is within a player's range if its controller is
+    (a card with no controller: its owner, 108.4a) or it is a battle protected by a player
+    who is (801.2d). Ranges are the caller's, fixed for the turn (801.2c, 807.4h: players
+    leaving don't change them). A trigger event involving an object that left the
+    battlefield happens within range if the object as it last existed was (801.7a); a
+    "one or more" ability counts only the matching objects within range (801.11: it doesn't
+    see the others) and triggers if any; a player losing must be within range; "becomes
+    unattached" needs the object it was attached to within range ("entirely within",
+    801.7). State-trigger conditions read only players and permanents within range (801.11:
+    "an opponent has 10 or less life" ignores opponents out of range; "no creatures on the
+    battlefield" ignores creatures out of range). Static effects affect only objects within
+    their controller's range (801.10). The world rule compares each world permanent with
+    the world permanents within its controller's range (801.12), which needn't be
+    symmetric. A protector is chosen among players in range (801.5a); if none can be, the
+    battle is put into the graveyard (704.5x, 310.11).
+36. **Emperor** (809.5b): when an emperor loses the game, every teammate still in the game
+    loses in the same check (reason `emperor`, rule `809.5b`), except a teammate who can't
+    lose the game; a teammate's own loss replacement applies to their loss. An emperor
+    whose loss is replaced doesn't lose, so the team doesn't either.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -540,4 +575,5 @@ turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
 (`tests/r701_19b_static_regeneration.rs`); additional triggers
 (`tests/cr603_2d_additional_triggers.rs`); loss replacements
 (`tests/r104_3_loss_replacements.rs`); bestow (`tests/k702_103_bestow.rs`); Auras on cards in graveyards
-(`tests/r303_4_auras_on_cards.rs`).
+(`tests/r303_4_auras_on_cards.rs`); range of influence and Emperor
+(`tests/r801_range_of_influence.rs`).

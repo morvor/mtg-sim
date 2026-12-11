@@ -64,6 +64,12 @@ pub struct Variant {
     pub archenemy: bool,
     /// CR 901: 704.6f.
     pub planechase: bool,
+    /// CR 809, Emperor: a team loses the game if its emperor loses (809.5b); uses limited
+    /// range of influence (give each player's `range`).
+    pub emperor: bool,
+    /// CR 807, Grand Melee: uses limited range of influence (807.2a, give `range`); planes
+    /// and phenomena aren't exempt from it (801.18). Several stacks (807.5) aren't modeled.
+    pub grand_melee: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -94,6 +100,12 @@ pub struct Player {
     /// life total becomes equal to your starting life total". In Two-Headed Giant the team's
     /// is used instead: 30 (103.4a).
     pub starting_life: i64,
+    /// The limited range of influence option (CR 801): the players within this player's
+    /// range of influence, as determined when the turn began (801.2c). `None`: no limit.
+    /// The player is always within their own range (801.2b), listed or not.
+    pub range: Option<Vec<PlayerId>>,
+    /// The emperor of their team in an Emperor game (CR 809.2, 809.5).
+    pub emperor: bool,
     /// One-shot "the next time you would lose the game this turn, instead ..." effects
     /// applying to this player (Stunning Reversal, Nira, Hellkite Duelist): each is used up
     /// when it replaces a loss (the caller drops them when the turn ends).
@@ -188,6 +200,8 @@ impl Default for Player {
             protections: Vec::new(),
             planar_controller: false,
             starting_life: 20,
+            range: None,
+            emperor: false,
             loss_replacements: Vec::new(),
         }
     }
@@ -908,6 +922,8 @@ pub enum LossReason {
     CommanderDamage,
     /// CR 810.8a: a teammate lost.
     Teammate,
+    /// CR 809.5b: the team's emperor lost.
+    Emperor,
 }
 
 /// Something that happened. The loop produces these (each tagged with the rule that did
