@@ -705,6 +705,13 @@ fn vg2b_discard_cost_effects() {
             attacking(&mut t, &[b, other]);
             t.resolve_all();
             hands(&t, &[1, 0]);
+            // "This turn": attacking again on P0's next turn draws nothing more (only the
+            // draw step's card).
+            t.advance_to(P0, Step::PrecombatMain);
+            hands(&t, &[2, 1]);
+            attacking(&mut t, &[b]);
+            t.resolve_all();
+            hands(&t, &[2, 1]);
             // P1's creature, goaded on P1's turn, has to attack and attacks P0: not one of
             // P0's opponents, so no card. It stays goaded until P0's next turn.
             let mut t = TestGame::new(2);
