@@ -32,6 +32,11 @@ fn a_dependency_loop_waits_for_an_effect_outside_it_as_a_whole() {
     // whole, then applies in timestamp order: Omen, Life and Limb, Blood Moon.
     cr!("613.8a", "613.8b", "613.8c", "305.7");
     interp!("dependency-loop-waits-as-a-whole");
+    // Blood Moon, last in the loop's timestamp order, takes the other land types away.
+    ruling!(
+        "Blood Moon",
+        "Nonbasic lands will lose any other land types and abilities they had."
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Life and Limb");
     t.battlefield(P0, "Blood Moon");
@@ -62,6 +67,11 @@ fn a_dependent_effect_waits_but_doesnt_jump_ahead_of_an_earlier_independent_one(
     // apply), then Life and Limb: the Arbor is a Treefolk Saproling.
     cr!("613.7", "613.8b", "613.8c");
     interp!("dependent-effect-waits-without-jumping-ahead");
+    // Life and Limb's creature type, from an effect with a later timestamp than Lignify's.
+    ruling!(
+        "Lignify",
+        "Lignify overwrites previous effects that changed the enchanted creature's creature types. Any such effects that apply after Lignify enters will work normally."
+    );
     let mut t = TestGame::new(2);
     let arbor = t.battlefield(P0, "Dryad Arbor");
     t.battlefield(P0, "Prismatic Omen");
@@ -110,6 +120,10 @@ fn a_god_that_stopped_being_a_creature_is_no_god_once_opalescence_animates_it() 
     // it; Opalescence, later, makes it a creature again, but the God type stays removed.
     cr!("205.1a", "613.1d", "613.7");
     interp!("subtypes-removed-with-a-card-type-stay-removed-once-it-returns");
+    ruling!(
+        "Heliod, God of the Sun",
+        "If a God stops being a creature, it loses the type creature and the creature type God."
+    );
     let mut t = TestGame::new(2);
     let heliod = t.battlefield(P0, "Heliod, God of the Sun");
     t.battlefield(P0, "Opalescence");
