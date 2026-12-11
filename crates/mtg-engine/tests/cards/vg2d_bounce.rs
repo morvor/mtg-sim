@@ -605,7 +605,7 @@ fn targetable_player(t: &TestGame) -> bool {
 
 #[test]
 fn vg2d_bounce_timing_restrictions() {
-    cr!("602.2", "602.5", "400.7");
+    cr!("602.2", "602.5", "400.7", "704.5m");
     let rows: &[Row] = &[
         ("Coastal Wizard", || {
             // "{T}: Return this creature and another target creature to their owners'

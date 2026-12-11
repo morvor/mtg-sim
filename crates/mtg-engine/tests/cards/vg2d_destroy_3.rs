@@ -306,7 +306,7 @@ fn vg2d_destroy_groups() {
 
 #[test]
 fn vg2d_destroy_with_riders() {
-    cr!("602.2", "701.8a", "701.26a");
+    cr!("602.2", "701.8a", "701.26b");
     let rows: &[Row] = &[
         ("Helldozer", || {
             // "{B}{B}{B}, {T}: Destroy target land. If that land was nonbasic, untap this
@@ -459,7 +459,7 @@ fn vg2d_destroy_with_riders() {
 
 #[test]
 fn vg2d_destroy_later() {
-    cr!("602.2", "603.7a", "701.8a", "513.1a", "611.2a");
+    cr!("602.2", "603.7a", "701.8a", "611.2a");
     let rows: &[Row] = &[
         ("Mogg Cannon", || {
             // "{T}: Target creature you control gets +1/+0 and gains flying until end of

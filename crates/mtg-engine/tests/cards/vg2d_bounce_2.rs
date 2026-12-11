@@ -343,6 +343,17 @@ fn vg2d_bounce_later_and_put_onto_battlefield() {
             t.resolve_all();
             in_yard(&t, bear, P1);
             lives(&t, &[17, 17]);
+            // Declining: the copy keeps its target.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Rootha, Mercurial Artist");
+            pay(&mut t, P0, "2R");
+            let bear = t.battlefield(P1, "Grizzly Bears");
+            let bolt = t.hand(P0, "Lightning Bolt");
+            let bolt = t.cast_with(P0, bolt, &[pl(P1)]).expect("P0's Bolt");
+            t.answer_yes(P0, false);
+            run(&mut t, P0, s, "copy target", &[ob(bolt)]);
+            kept(&t, &[bear]);
+            lives(&t, &[20, 14]);
         }),
     ];
     run_rows(rows);

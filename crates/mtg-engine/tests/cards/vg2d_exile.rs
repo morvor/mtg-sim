@@ -314,7 +314,7 @@ fn vg2d_exile_target() {
 
 #[test]
 fn vg2d_exile_enchanted_and_groups() {
-    cr!("602.2", "406.2", "704.5m");
+    cr!("602.2", "406.2");
     let rows: &[Row] = &[
         ("Choking Restraints", || {
             // "{3}{W}{W}, Sacrifice this Aura: Exile enchanted creature."
@@ -458,7 +458,7 @@ fn vg2d_exile_enchanted_and_groups() {
 
 #[test]
 fn vg2d_exile_and_return() {
-    cr!("602.2", "400.7", "603.7a", "110.2");
+    cr!("602.2", "400.7", "603.7a", "110.2", "704.5m");
     let rows: &[Row] = &[
         ("Lilysplash Mentor", || {
             // "{1}{G}{U}: Exile another target creature you control, then return it to the
