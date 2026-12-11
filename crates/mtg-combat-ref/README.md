@@ -698,7 +698,7 @@ Twin Gods, Fiery Emancipation, Torbran, Gideon Jura).
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 183 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 184 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, the JSON format round
 trip (including every construct added in nversion-combat-3), one file per
 nversion-combat-3 construct (listed under Cards), and `search_exactness.rs`, which checks the

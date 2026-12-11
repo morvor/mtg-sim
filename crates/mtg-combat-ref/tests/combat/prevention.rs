@@ -119,6 +119,66 @@ fn protection_prevents_damage() {
     assert_eq!(choices(&r).len(), 2);
 }
 
+/// Protection prevents only damage from sources with its quality (702.16e); Daunting Defender's
+/// "if a source would deal damage to a Cleric creature you control, prevent 1 of that damage"
+/// applies to each source's damage separately (615.10); "can't be prevented" covers only the
+/// sources it names (615.12).
+#[test]
+fn prevention_by_quality_and_by_amount() {
+    cr!("702.16e", "615.10", "615.12");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3).color(Color::Red),
+            creature(11, P1, 3, 3).color(Color::Green),
+            creature(12, P1, 3, 3).color(Color::Green),
+            creature(20, P2, 1, 20)
+                .sub("Cleric")
+                .with(Ability::Protection(Filter::Color(Color::Red)))
+                .with(Ability::CanBlockAdditional(2)),
+        ],
+    );
+    s.effects.push(Effect::PreventSomeDamage {
+        sources: Filter::Any,
+        to: Targets::Permanents(Filter::All(vec![
+            Filter::Subtype("Cleric".into()),
+            Filter::ControlledBy(P2),
+        ])),
+        amount: 1,
+    });
+    let c = combat(
+        &s,
+        &attack_p2(&[10, 11, 12]),
+        &block(&[(20, &[10, 11, 12])]),
+    );
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(
+        [10, 11, 12].map(|a| dealt(&r, a, pm(20))),
+        [0, 2, 2],
+        "{:?}",
+        r.events
+    );
+    s.effects.push(Effect::DamageCantBePrevented {
+        sources: Filter::Ids(vec![10]),
+    });
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!([10, 11, 12].map(|a| dealt(&r, a, pm(20))), [3, 2, 2]);
+    // A player's protection from a quality, likewise.
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3).color(Color::Red),
+            creature(11, P1, 3, 3).color(Color::Green),
+        ],
+    );
+    s.players[1].protection = vec![Filter::Color(Color::Red)];
+    let c = combat(&s, &attack_p2(&[10, 11]), &block(&[]));
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!((dealt(&r, 10, pl(P2)), dealt(&r, 11, pl(P2))), (0, 3));
+}
+
 /// Fog ("Prevent all combat damage that would be dealt this turn") and Fog Bank ("Prevent all
 /// combat damage that would be dealt to and dealt by this creature"): the trample check
 /// ignores the prevention, the damage is then prevented.
