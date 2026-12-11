@@ -269,3 +269,57 @@ pub const FOOD: Tok = Tok {
     subs: &["Food"],
     ..TREASURE
 };
+
+/// Each target choice asked of `p` so far, in order: its candidates and how many targets
+/// it lets be chosen, (min, max) ("up to two" is (0, 2)).
+pub fn target_asks(t: &TestGame, p: PlayerId) -> Vec<(Vec<Entity>, u32, u32)> {
+    use mtg_engine::decision::Decision;
+    t.asked()
+        .into_iter()
+        .filter_map(|(q, d)| match d {
+            Decision::ChooseTargets {
+                candidates,
+                min,
+                max,
+                ..
+            } if q == p => Some((candidates, min, max)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The zone `id` was moved to from the battlefield this turn, if it was (CR 400.7: the
+/// zone-change event of the object it was).
+pub fn left_to(t: &TestGame, id: ObjectId) -> Option<mtg_engine::object::Zone> {
+    use mtg_engine::events::Event;
+    use mtg_engine::object::Zone;
+    t.g.turn_events.iter().find_map(|e| match e {
+        Event::ZoneChange { old, from, to, .. } if *old == id && *from == Zone::Battlefield => {
+            Some(to.clone())
+        }
+        _ => None,
+    })
+}
+
+/// Activates `vehicle`'s crew ability for `p`, choosing `crew` to tap for its cost, and
+/// resolves it; whether it could be activated. (Its text is just "Crew N", which other
+/// abilities' texts may contain.)
+pub fn crew_with(t: &mut TestGame, p: PlayerId, vehicle: ObjectId, crew: &[ObjectId]) -> bool {
+    use mtg_engine::ability::AbilityKind;
+    t.g.recompute();
+    let i = t
+        .obj_now(vehicle)
+        .chars
+        .abilities
+        .iter()
+        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+        .position(|a| a.text.to_lowercase().starts_with("crew"))
+        .expect("a crew ability");
+    choose(t, p, crew);
+    let r = t.activate(p, vehicle, i, &[]);
+    t.clear_answers();
+    if r.is_ok() {
+        t.resolve_all();
+    }
+    r.is_ok()
+}

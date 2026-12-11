@@ -160,7 +160,7 @@ fn vg2c_tokens_3() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Myojin of Blooming Dawn");
             t.lands(P0, "Plains", 2);
-            t.lands(P1, "Plains", 3);
+            t.lands(P1, "Plains", 5);
             assert!(
                 refused(&mut t, P0, s, "for each permanent", &[]),
                 "no indestructible counter"
@@ -295,6 +295,11 @@ fn vg2c_tokens_3() {
             // its power were 2 greater.""
             let mut t = TestGame::new(2);
             let s = with_counters(&mut t, P0, "Reckoner Bankbuster", "charge", 2);
+            let gob = t.battlefield(P0, "Raging Goblin");
+            assert!(
+                !crew_with(&mut t, P0, s, &[gob]),
+                "a 1/1 alone doesn't crew 3"
+            );
             pay(&mut t, P0, "2");
             run(&mut t, P0, s, "draw a card", &[]);
             hands(&t, &[1, 0]);
@@ -323,6 +328,10 @@ fn vg2c_tokens_3() {
                 refused(&mut t, P0, s, "draw a card", &[]),
                 "no charge counter"
             );
+            // The 1/1 Pilot crews as though its power were 3: alone, it crews 3.
+            assert!(crew_with(&mut t, P0, s, &[pilot]), "the Pilot crews 3");
+            assert!(is_tapped(&t, pilot) && !is_tapped(&t, gob));
+            assert!(t.obj_now(s).chars.is_creature());
         }),
         ("Cradle of the Accursed", || {
             // "{3}, {T}, Sacrifice this land: Create a 2/2 black Zombie creature token.
@@ -442,6 +451,8 @@ fn vg2c_tokens_3() {
             let s = t.hand(P0, "Pride of the Clouds");
             pay(&mut t, P0, "2WU2WU");
             assert!(refused(&mut t, P0, s, "bird", &[]), "not in your upkeep");
+            upkeep_of(&mut t, P1);
+            assert!(refused(&mut t, P0, s, "bird", &[]), "an opponent's upkeep");
             upkeep_of(&mut t, P0);
             run(&mut t, P0, s, "bird", &[]);
             assert!(now_in(&t, s, Zone::Hand(P0)), "revealed, it stays in hand");

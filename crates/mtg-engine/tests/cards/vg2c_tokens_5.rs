@@ -197,10 +197,11 @@ fn vg2c_tokens_6() {
             let three = t.graveyard(P0, "Centaur Courser");
             let land = t.graveyard(P0, "Forest");
             let spell = t.graveyard(P0, "Mind Rot");
+            let cs = t.graveyard(P0, "Counterspell");
             let theirs = t.graveyard(P1, "Grizzly Bears");
             x_is(&mut t, P0, 2);
             run(&mut t, P0, s, "-x:", &[ob(c)]);
-            offers(&t, P0, &[c], &[three, land, spell, theirs]);
+            offers(&t, P0, &[c], &[three, land, spell, cs, theirs]);
             assert!(now_in(&t, c, Zone::Exile));
             assert_eq!(t.counters(s, "loyalty"), 3);
             made1(
@@ -209,6 +210,23 @@ fn vg2c_tokens_6() {
                 &Tok {
                     name: "Grizzly Bears",
                     ..creature("", (2, 2), &[Green], &["Bear"], &[])
+                },
+            );
+            // X = 0: a nonland permanent card, not a land card (also mana value 0).
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Tamiyo, Compleated Sage");
+            let orn = t.graveyard(P0, "Ornithopter");
+            let land = t.graveyard(P0, "Forest");
+            x_is(&mut t, P0, 0);
+            run(&mut t, P0, s, "-x:", &[ob(orn)]);
+            offers(&t, P0, &[orn], &[land]);
+            assert_eq!(t.counters(s, "loyalty"), 5);
+            made1(
+                &t,
+                P0,
+                &Tok {
+                    name: "Ornithopter",
+                    ..art_creature("", (0, 2), &["Thopter"], &[K::Flying])
                 },
             );
         }),
@@ -471,6 +489,12 @@ fn vg2c_tokens_6() {
             // greater.""
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Shorikai, Genesis Engine");
+            let bank = t.battlefield(P0, "Reckoner Bankbuster");
+            let gob = t.battlefield(P0, "Raging Goblin");
+            assert!(
+                !crew_with(&mut t, P0, bank, &[gob]),
+                "a 1/1 alone doesn't crew 3"
+            );
             pay(&mut t, P0, "1");
             let c = t.hand(P0, "Shock");
             choose(&mut t, P0, &[c]);
@@ -485,6 +509,10 @@ fn vg2c_tokens_6() {
             assert!(t.obj_now(tok).chars.abilities.iter().any(|a| a
                 .text
                 .contains("crews Vehicles as though its power were 2 greater")));
+            // The 1/1 Pilot crews as though its power were 3: alone, it crews 3.
+            assert!(crew_with(&mut t, P0, bank, &[tok]), "the Pilot crews 3");
+            assert!(is_tapped(&t, tok) && !is_tapped(&t, gob));
+            assert!(t.obj_now(bank).chars.is_creature());
         }),
         ("Quest for the Gravelord", || {
             // "Remove three quest counters from this enchantment and sacrifice it: Create a

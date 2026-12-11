@@ -21,9 +21,10 @@ fn vg2c_counters_3() {
             add_counters(&mut t, s, "charge", 3);
             let a = t.battlefield(P1, "Craw Wurm");
             let idle = t.battlefield(P1, "Hill Giant");
-            p0_blocks(&mut t, &[a], &[]);
+            let blk = t.battlefield(P0, "Hill Giant");
+            p0_blocks(&mut t, &[a], &[(blk, a)]);
             run(&mut t, P0, s, "attacking or blocking", &[ob(a)]);
-            offers(&t, P0, &[a], &[idle]);
+            offers(&t, P0, &[a, blk], &[idle, s]);
             assert_eq!(marked(&t, a), 2, "two +1/+1 counters");
         }),
         ("Mindwarper", || {
@@ -122,7 +123,13 @@ fn vg2c_counters_3() {
             let hand = in_hand(
                 &mut t,
                 P0,
-                &["Grizzly Bears", "Hill Giant", "Shock", "Raging Goblin"],
+                &[
+                    "Grizzly Bears",
+                    "Hill Giant",
+                    "Shock",
+                    "Raging Goblin",
+                    "Counterspell",
+                ],
             );
             x_is(&mut t, P0, 2);
             t.answer_yes(P0, true);
@@ -146,13 +153,14 @@ fn vg2c_counters_3() {
             // where X is that creature's mana value."
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Living Armor");
-            let g = t.battlefield(P0, "Hill Giant");
+            let g = t.battlefield(P0, "Craw Wurm");
             let art = t.battlefield(P0, "Bonesplitter");
             run(&mut t, P0, s, "+0/+1", &[ob(g)]);
             offers(&t, P0, &[g], &[art]);
             assert!(!t.on_battlefield(s));
-            has_counters(&t, g, &[("+0/+1", 4)]);
-            assert_eq!(t.pt(g), (3, 7));
+            // Craw Wurm's mana value is 6 (Living Armor's is 4).
+            has_counters(&t, g, &[("+0/+1", 6)]);
+            assert_eq!(t.pt(g), (6, 10));
         }),
         ("Bloated Processor", || {
             // "Sacrifice another Phyrexian: Put a +1/+1 counter on this creature."
@@ -199,6 +207,13 @@ fn vg2c_counters_3() {
             let s = t.battlefield(P0, "Mountain Titan");
             pay(&mut t, P0, "1RR");
             run(&mut t, P0, s, "black spell", &[]);
+            no_counters(&t, &[s]);
+            // A black spell an opponent casts doesn't count.
+            t.lands(P1, "Swamp", 1);
+            let wurm = t.battlefield(P0, "Craw Wurm");
+            let theirs = t.hand(P1, "Disfigure");
+            t.cast(P1, theirs).target(wurm).go();
+            t.resolve_all();
             no_counters(&t, &[s]);
             t.lands(P0, "Swamp", 1);
             let c = t.hand(P0, "Disfigure");
@@ -434,6 +449,16 @@ fn vg2c_counters_3() {
             run(&mut t, P0, s, "+1/+1", &[ob(c)]);
             offers(&t, P0, &[c], &[art]);
             has_counters(&t, c, &[("+1/+1", 1)]);
+            // A sorcery spell counts too.
+            let mut t = TestGame::new(2);
+            let c = t.battlefield(P1, "Hill Giant");
+            pay(&mut t, P0, "2B");
+            let rot = t.hand(P0, "Mind Rot");
+            t.cast(P0, rot).target(pl(P1)).go();
+            t.resolve_all();
+            let s = t.battlefield(P0, "Hall of Oracles");
+            run(&mut t, P0, s, "+1/+1", &[ob(c)]);
+            has_counters(&t, c, &[("+1/+1", 1)]);
         }),
         ("Benevolent Hydra", || {
             // "{T}, Remove a +1/+1 counter from this creature: Put a +1/+1 counter on
@@ -525,7 +550,7 @@ fn vg2c_counters_3() {
 
 #[test]
 fn vg2c_counters_3b() {
-    cr!("602.2", "122.1", "118.3");
+    cr!("602.2", "122.1", "118.3", "115.6");
     let rows: &[Row] = &[
         ("Boom Scholar", || {
             // "Exhaust — {4}{R}{G}: Creatures and Vehicles you control gain trample until
@@ -565,9 +590,10 @@ fn vg2c_counters_3b() {
             add_counters(&mut t, s, "+1/+1", 1);
             let a = t.battlefield(P1, "Craw Wurm");
             let idle = t.battlefield(P1, "Hill Giant");
-            p0_blocks(&mut t, &[a], &[]);
+            let blk = t.battlefield(P0, "Hill Giant");
+            p0_blocks(&mut t, &[a], &[(blk, a)]);
             run(&mut t, P0, s, "attacking or blocking", &[ob(a)]);
-            offers(&t, P0, &[a], &[idle]);
+            offers(&t, P0, &[a, blk], &[idle, s]);
             assert_eq!(marked(&t, a), 2, "two age counters");
         }),
         ("Daring Mechanic", || {
@@ -641,6 +667,17 @@ fn vg2c_counters_3b() {
                 "until end of turn"
             );
             has_counters(&t, cat, &[("+1/+1", 1)]);
+            // An opponent's attacking creature isn't one you control.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Ingenious Leonin");
+            pay(&mut t, P0, "3W");
+            let theirs = t.battlefield(P1, "Oreskos Swiftclaw");
+            p0_blocks(&mut t, &[theirs], &[]);
+            assert!(
+                refused(&mut t, P0, s, "attacking creature", &[ob(theirs)]),
+                "an opponent's attacking creature"
+            );
+            no_counters(&t, &[theirs]);
         }),
         ("Grasping Shadows // Shadows' Lair", || {
             // Shadows' Lair: "{B}, {T}, Remove a dread counter from this land: You draw a
@@ -734,6 +771,7 @@ fn vg2c_counters_3b() {
             let s = t.battlefield(P0, "Everything Pizza");
             pay(&mut t, P0, "2WUBRG");
             let c = t.battlefield(P0, "Grizzly Bears");
+            let art = t.battlefield(P1, "Bonesplitter");
             in_hand(&mut t, P1, &["Shock", "Opt"]);
             in_hand(&mut t, P0, &["Shock"]);
             t.answer_targets(P0, &[pl(P0)]);
@@ -744,6 +782,24 @@ fn vg2c_counters_3b() {
             hands(&t, &[2, 1]);
             has_counters(&t, c, &[("+1/+1", 3)]);
             assert!(!t.on_battlefield(s));
+            let asks = target_asks(&t, P0);
+            assert_eq!(asks.len(), 3);
+            assert!(
+                asks[2].0.contains(&ob(c)) && !asks[2].0.contains(&ob(art)),
+                "up to one target creature"
+            );
+            assert_eq!((asks[2].1, asks[2].2), (0, 1), "up to one");
+            // Up to one: none.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Everything Pizza");
+            pay(&mut t, P0, "2WUBRG");
+            let c = t.battlefield(P0, "Grizzly Bears");
+            t.answer_targets(P0, &[pl(P0)]);
+            t.answer_targets(P0, &[pl(P1)]);
+            t.answer_targets(P0, &[]);
+            run(&mut t, P0, s, "gains 3 life and draws", &[]);
+            lives(&t, &[23, 17]);
+            no_counters(&t, &[c]);
         }),
         ("Bloodtracker", || {
             // "{B}, Pay 2 life: Put a +1/+1 counter on this creature."

@@ -204,8 +204,9 @@ fn vg2c_tokens_creatures() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Skirk Ridge Exhumer");
             pay(&mut t, P0, "B");
-            t.hand(P0, "Shock");
+            let card = t.hand(P0, "Shock");
             run(&mut t, P0, s, "festering goblin", &[]);
+            assert!(now_in(&t, card, Zone::Graveyard(P0)), "discarded");
             let tok = made1(
                 &t,
                 P0,
@@ -218,9 +219,11 @@ fn vg2c_tokens_creatures() {
                 ),
             );
             let g = t.battlefield(P1, "Hill Giant");
+            let art = t.battlefield(P1, "Bonesplitter");
             t.answer_targets(P0, &[ob(g)]);
             t.g.destroy(tok, None);
             t.resolve_all();
+            offers(&t, P0, &[g], &[art]);
             assert_eq!(t.pt(g), (2, 2), "its dies trigger");
             next_turn(&mut t);
             assert_eq!(t.pt(g), (3, 3), "until end of turn");
@@ -249,21 +252,26 @@ fn vg2c_tokens_creatures() {
         ("Vivien, Monsters' Advocate", || {
             // "+1: Create a 3/3 green Beast creature token. Put your choice of a reach
             // counter, a vigilance counter, or a trample counter on it."
-            let mut t = TestGame::new(2);
-            let s = t.battlefield(P0, "Vivien, Monsters' Advocate");
-            option(&mut t, P0, 1);
-            run(&mut t, P0, s, "+1:", &[]);
-            let opts = last_options(&t).join(" ").to_lowercase();
-            assert!(
-                opts.contains("reach") && opts.contains("vigilance") && opts.contains("trample")
-            );
-            let tok = made1(
-                &t,
-                P0,
-                &creature("Beast Token", (3, 3), &[Green], &["Beast"], &[K::Vigilance]),
-            );
-            has_counters(&t, tok, &[("vigilance", 1)]);
-            assert_eq!(t.counters(s, "loyalty"), 4);
+            for (i, kind) in ["reach", "vigilance", "trample"].into_iter().enumerate() {
+                let kws: &'static [K] = match i {
+                    0 => &[K::Reach],
+                    1 => &[K::Vigilance],
+                    _ => &[K::Trample],
+                };
+                let mut t = TestGame::new(2);
+                let s = t.battlefield(P0, "Vivien, Monsters' Advocate");
+                option(&mut t, P0, i);
+                run(&mut t, P0, s, "+1:", &[]);
+                let opts = last_options(&t);
+                assert!(opts[i].to_lowercase().contains(kind), "{opts:?}");
+                let tok = made1(
+                    &t,
+                    P0,
+                    &creature("Beast Token", (3, 3), &[Green], &["Beast"], kws),
+                );
+                has_counters(&t, tok, &[(kind, 1)]);
+                assert_eq!(t.counters(s, "loyalty"), 4);
+            }
         }),
         ("Steward of Solidarity", || {
             // "{T}, Exert this creature: Create a 1/1 white Warrior creature token with

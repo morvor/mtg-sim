@@ -15,7 +15,7 @@ use Color::{Black, Blue, Green, Red, White};
 
 #[test]
 fn vg2c_tokens_5() {
-    cr!("602.2", "111.1", "111.4", "111.10a");
+    cr!("602.2", "111.1", "111.4", "111.10a", "115.6", "726.2");
     let rows: &[Row] = &[
         ("Homarid Spawning Bed", || {
             // "{1}{U}{U}, Sacrifice a blue creature: Create X 1/1 blue Camarid creature
@@ -26,7 +26,8 @@ fn vg2c_tokens_5() {
             let green = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Coral Commando");
             assert!(refused(&mut t, P0, s, "camarid", &[]), "no blue creature");
-            let blue = t.battlefield(P0, "Coral Commando");
+            // Horned Turtle: mana value 3, power 1, toughness 4.
+            let blue = t.battlefield(P0, "Horned Turtle");
             choose(&mut t, P0, &[blue]);
             run(&mut t, P0, s, "camarid", &[]);
             chose_among(&t, blue, &[blue], &[green, theirs]);
@@ -191,16 +192,25 @@ fn vg2c_tokens_5() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Dungeoneer's Pack");
             pay(&mut t, P0, "2");
+            let top = stack(&mut t, P0, &["Shock", "Plains"]);
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "initiative", &[]),
                 "only as a sorcery"
             );
             p0_main(&mut t);
+            choose(&mut t, P0, &[top[1]]);
             run(&mut t, P0, s, "initiative", &[]);
             assert_eq!(t.g.initiative, Some(P0));
+            // Taking the initiative ventures into Undercity (CR 726.2): its first room,
+            // Secret Entrance, puts a basic land card from the library into the hand.
+            let at = mtg_engine::dungeons::marker(&t.g, P0)
+                .map(|(d, r)| (t.obj_now(d).chars.name.to_string(), r));
+            assert_eq!(at, Some(("Undercity".to_string(), 0)));
+            assert!(now_in(&t, top[0], Zone::Hand(P0)), "the card drawn");
+            assert!(now_in(&t, top[1], Zone::Hand(P0)), "Secret Entrance's land");
             lives(&t, &[23, 20]);
-            hands(&t, &[1, 0]);
+            hands(&t, &[2, 0]);
             let tok = made1(&t, P0, &TREASURE);
             treasure_works(&mut t, P0, tok);
         }),
@@ -216,6 +226,7 @@ fn vg2c_tokens_5() {
             let s = t.battlefield(P0, "Path to the World Tree");
             pay(&mut t, P0, "2WUBRG");
             let g = t.battlefield(P1, "Hill Giant");
+            let art = t.battlefield(P1, "Bonesplitter");
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_targets(P0, &[ob(g)]);
             run(&mut t, P0, s, "bear", &[]);
@@ -224,6 +235,12 @@ fn vg2c_tokens_5() {
                 first.contains(&pl(P1)) && !first.contains(&pl(P0)),
                 "target opponent"
             );
+            let asks = target_asks(&t, P0);
+            assert!(
+                asks[1].0.contains(&ob(g)) && !asks[1].0.contains(&ob(art)),
+                "up to one target creature"
+            );
+            assert_eq!((asks[1].1, asks[1].2), (0, 1), "up to one");
             lives(&t, &[22, 18]);
             hands(&t, &[2, 0]);
             assert_eq!(marked(&t, g), 2);
@@ -292,6 +309,7 @@ fn vg2c_tokens_5() {
             let c = t.graveyard(P1, "Grizzly Bears");
             let big = t.graveyard(P0, "Hill Giant");
             let shock = t.graveyard(P0, "Mind Rot");
+            let cs = t.graveyard(P1, "Counterspell");
             p1_turn(&mut t);
             x_is(&mut t, P0, 2);
             assert!(
@@ -301,7 +319,7 @@ fn vg2c_tokens_5() {
             p0_main(&mut t);
             x_is(&mut t, P0, 2);
             run(&mut t, P0, s, "fractal", &[ob(c)]);
-            offers(&t, P0, &[c], &[big, shock]);
+            offers(&t, P0, &[c], &[big, shock, cs]);
             assert!(now_in(&t, c, Zone::Exile));
             let tok = made1(
                 &t,

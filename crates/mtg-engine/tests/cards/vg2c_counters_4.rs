@@ -239,11 +239,11 @@ fn vg2c_counters_4() {
             let mut t = TestGame::new(2);
             let s = with_counters(&mut t, P0, "Academy Elite", "+1/+1", 2);
             pay(&mut t, P0, "2U");
-            let c = t.hand(P0, "Shock");
-            choose(&mut t, P0, &[c]);
+            let c = t.library_top(P0, "Shock");
             run(&mut t, P0, s, "then discard", &[]);
+            // Draw, then discard: from an empty hand, the card drawn is discarded.
             assert!(now_in(&t, c, Zone::Graveyard(P0)));
-            hands(&t, &[1, 0]);
+            hands(&t, &[0, 0]);
             has_counters(&t, s, &[("+1/+1", 1)]);
         }),
         ("Iron Fist, Hero for Hire", || {

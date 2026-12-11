@@ -59,10 +59,13 @@ fn vg2c_tokens_7() {
                 ),
             );
             let c = t.battlefield(P1, "Hill Giant");
+            let art = t.battlefield(P1, "Bonesplitter");
             p0_next_main(&mut t);
             pay(&mut t, P0, "W");
             run(&mut t, P0, tok, "tap target creature", &[ob(c)]);
+            offers(&t, P0, &[c], &[art]);
             assert!(is_tapped(&t, c));
+            assert!(!is_tapped(&t, art));
         }),
         ("Hiveheart Shaman", || {
             // "{5}{G}: Create a 1/1 green Insect creature token. Put X +1/+1 counters on
@@ -338,6 +341,7 @@ fn vg2c_tokens_7() {
             let s = t.hand(P0, "Sokenzan, Crucible of Defiance");
             t.battlefield(P0, "Ant-Man, Scott Lang");
             t.battlefield(P1, "Ant-Man, Scott Lang");
+            t.battlefield(P1, "The Whizzer, Classic Speedster");
             t.battlefield(P0, "Grizzly Bears");
             pay(&mut t, P0, "1R");
             assert!(
@@ -399,14 +403,15 @@ fn vg2c_tokens_7() {
             pay(&mut t, P0, "B");
             let art = t.battlefield(P0, "Bonesplitter");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            let c = t.battlefield(P0, "Hill Giant");
+            // Elvish Ranger: power 4 (Gisa's is 3; the Ranger's mana value is 3).
+            let c = t.battlefield(P0, "Elvish Ranger");
             choose(&mut t, P0, &[c]);
             run(&mut t, P0, s, "zombie", &[]);
             chose_among(&t, c, &[c], &[s, art, theirs]);
             made(
                 &t,
                 P0,
-                3,
+                4,
                 &creature("Zombie Token", (2, 2), &[Black], &["Zombie"], &[]),
             );
         }),
@@ -640,4 +645,19 @@ fn vg2c_the_result_is_read_after_the_roll() {
     assert_eq!(rolls.len(), 1);
     assert!((1..=6).contains(&rolls[0]));
     has_counters(&t, s, &[("+1/+1", 1 + rolls[0])]);
+    // "At the beginning of your end step, roll a six-sided die and remove a number of
+    // +1/+1 counters from this creature equal to the result."
+    add_counters(&mut t, s, "+1/+1", 6);
+    go_to(&mut t, Step::End);
+    t.resolve_all();
+    let rolls: Vec<u32> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::DieRolled { result, .. } => Some(*result),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(rolls.len(), 2);
+    has_counters(&t, s, &[("+1/+1", 7 + rolls[0] - rolls[1])]);
 }

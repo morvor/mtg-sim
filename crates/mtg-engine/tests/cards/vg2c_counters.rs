@@ -135,16 +135,19 @@ fn vg2c_counters_on_itself_2() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Warden of the First Tree");
             t.lands(P0, "Plains", 18);
+            // A counter put on before its base power and toughness become 3/3 still
+            // applies ("no matter when they started to take effect").
+            add_counters(&mut t, s, "+1/+1", 1);
             run(&mut t, P0, s, "becomes a human warrior with", &[]);
-            assert_eq!(t.pt(s), (3, 3));
+            assert_eq!(t.pt(s), (4, 4));
             run(&mut t, P0, s, "is a spirit", &[]);
-            no_counters(&t, &[s]);
-            assert_eq!(t.pt(s), (3, 3), "a Warrior but not a Spirit: nothing");
+            has_counters(&t, s, &[("+1/+1", 1)]);
+            assert_eq!(t.pt(s), (4, 4), "a Warrior but not a Spirit: nothing");
             run(&mut t, P0, s, "is a warrior", &[]);
             assert!(t.obj_now(s).chars.has_subtype("Spirit"));
             run(&mut t, P0, s, "is a spirit", &[]);
-            has_counters(&t, s, &[("+1/+1", 5)]);
-            assert_eq!(t.pt(s), (8, 8));
+            has_counters(&t, s, &[("+1/+1", 6)]);
+            assert_eq!(t.pt(s), (9, 9));
         }),
         ("Krenko, Baron of Tin Street", || {
             // "{T}, Sacrifice an artifact: Put a +1/+1 counter on each Goblin you control."
@@ -224,6 +227,7 @@ fn vg2c_counters_on_itself_2() {
             assert!(t.on_battlefield(ls[2]) && t.on_battlefield(ring));
             has_counters(&t, s, &[("+1/+1", 2)]);
             assert_eq!(t.pt(s), (4, 4));
+            assert!(is_tapped(&t, s));
         }),
         ("Amok", || {
             // "{1}, Discard a card at random: Put a +1/+1 counter on target creature."
@@ -525,7 +529,9 @@ fn vg2c_remove_counter_costs() {
                 refused(&mut t, P0, s, "return target", &[ob(c3)]),
                 "one counter"
             );
-            add_counters(&mut t, s, "+1/+1", 1);
+            // "Two counters" of any kinds (not a +1/+1 counter: it and the -1/-1 counter
+            // would be removed as a state-based action, CR 704.5q).
+            add_counters(&mut t, s, "charge", 1);
             p1_turn(&mut t);
             assert!(
                 refused(&mut t, P0, s, "return target", &[ob(c3)]),
@@ -558,6 +564,7 @@ fn vg2c_remove_counter_costs() {
             assert_eq!(t.pt(g), (2, 2));
             has_counters(&t, s, &[("charge", 2)]);
             no_counters(&t, &[ring]);
+            assert!(is_tapped(&t, s));
         }),
         ("Hoarder's Overflow", || {
             // "{1}{R}, Sacrifice this enchantment: Discard your hand, then draw cards equal

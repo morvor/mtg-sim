@@ -13,7 +13,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2c_counters_misc() {
-    cr!("602.2", "122.1", "118.3");
+    cr!("602.2", "122.1", "118.3", "701.27a");
     let rows: &[Row] = &[
         ("Uchbenbak, the Great Mistake", || {
             // "Descend 8 — {4}{U}{B}: Return this card from your graveyard to the
@@ -116,6 +116,26 @@ fn vg2c_counters_misc() {
             run(&mut t, P0, s, "power-up", &[]);
             assert!(now_in(&t, top[0], Zone::Library(P0)));
             assert!(t.named_on_battlefield("Ant-Man, Scott Lang").is_empty());
+            // "If it's a double-faced card, you may transform it": Neglected Heirloom
+            // (whose back face is Ashmouth Blade), transformed or not.
+            for yes in [true, false] {
+                let mut t = TestGame::new(2);
+                let s = t.battlefield(P0, "Nick Fury, Agent of S.H.I.E.L.D.");
+                old(&mut t, s);
+                pay(&mut t, P0, "WUBRG");
+                let top = stack(&mut t, P0, &["Neglected Heirloom", "Grizzly Bears"]);
+                choose(&mut t, P0, &[top[0]]);
+                t.answer_yes(P0, yes);
+                run(&mut t, P0, s, "power-up", &[]);
+                let h = t.g.current(top[0]);
+                assert!(t.on_battlefield(h));
+                let want = if yes {
+                    "Ashmouth Blade"
+                } else {
+                    "Neglected Heirloom"
+                };
+                assert_eq!(t.obj_now(h).chars.name.as_str(), want, "transformed: {yes}");
+            }
         }),
         ("Invasion Submersible", || {
             // "Exhaust — Waterbend {3}: This Vehicle becomes an artifact creature. Put
@@ -214,6 +234,12 @@ fn vg2c_counters_misc() {
             let s = t.graveyard(P0, "Grim Repriser");
             pay(&mut t, P0, "BRRR");
             assert!(refused(&mut t, P0, s, "finality", &[]), "no damage yet");
+            // Combat damage dealt to the opponent isn't noncombat damage.
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            attacking(&mut t, &[bear]);
+            go_to(&mut t, Step::PostcombatMain);
+            lives(&t, &[20, 18]);
+            assert!(refused(&mut t, P0, s, "finality", &[]), "combat damage");
             let shock = t.hand(P0, "Shock");
             t.cast(P0, shock).target(pl(P0)).go();
             t.resolve_all();
@@ -676,11 +702,25 @@ fn vg2c_counters_on_groups_and_targets() {
             no_counters(&t, &[c, theirs]);
             assert!(has_none(&t, c, &[K::Vigilance, K::Lifelink]));
             assert!(!t.on_battlefield(s));
+            let asks = target_asks(&t, P0);
+            assert_eq!((asks[0].1, asks[0].2), (0, 2), "up to two");
             next_turn(&mut t);
             assert!(
                 has_none(&t, a, &[K::Vigilance, K::Lifelink]),
                 "until end of turn"
             );
+            // One target is enough.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Bretagard Stronghold");
+            pay(&mut t, P0, "GWW");
+            let a = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Hill Giant");
+            t.answer_targets(P0, &[ob(a)]);
+            run(&mut t, P0, s, "up to two", &[]);
+            has_counters(&t, a, &[("+1/+1", 1)]);
+            assert!(has_all(&t, a, &[K::Vigilance, K::Lifelink]));
+            no_counters(&t, &[b]);
+            assert!(has_none(&t, b, &[K::Vigilance, K::Lifelink]));
         }),
         ("Edgar, Moonlit Sovereign", || {
             // "{4}{G}: Put a +1/+1 counter on each creature you control with a +1/+1
@@ -735,7 +775,7 @@ fn vg2c_counters_on_groups_and_targets() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Myojin of Seeing Winds");
             t.lands(P0, "Island", 2);
-            t.lands(P1, "Island", 3);
+            t.lands(P1, "Island", 5);
             assert!(
                 refused(&mut t, P0, s, "for each permanent", &[]),
                 "no divinity counter"
@@ -877,9 +917,11 @@ fn vg2c_counters_on_targets_2() {
                 "their upkeep"
             );
             t.set_step(P0, Step::Upkeep);
+            let their_art = t.battlefield(P1, "Bonesplitter");
             choose(&mut t, P0, &[art]);
             run(&mut t, P0, s, "+1/+1", &[ob(theirs)]);
             chose_among(&t, art, &[art], &[bear, s]);
+            offers(&t, P0, &[theirs, bear, s], &[their_art, art]);
             has_counters(&t, theirs, &[("+1/+1", 1)]);
             assert!(!t.on_battlefield(art));
             no_counters(&t, &[bear]);
@@ -1057,9 +1099,21 @@ fn vg2c_counters_on_targets_2() {
             assert!(now_in(&t, s, Zone::Graveyard(P0)), "discarded as a cost");
             t.resolve_all();
             offers(&t, P0, &[a, b, c], &[theirs]);
+            let asks = target_asks(&t, P0);
+            assert_eq!((asks[0].1, asks[0].2), (0, 2), "up to two");
             has_counters(&t, a, &[("+1/+1", 1)]);
             has_counters(&t, b, &[("+1/+1", 1)]);
             no_counters(&t, &[c, theirs]);
+            // One target is enough.
+            let mut t = TestGame::new(2);
+            let s = t.hand(P0, "Jukai Preserver");
+            pay(&mut t, P0, "2G");
+            let a = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Hill Giant");
+            t.answer_targets(P0, &[ob(a)]);
+            run(&mut t, P0, s, "up to two", &[]);
+            has_counters(&t, a, &[("+1/+1", 1)]);
+            no_counters(&t, &[b]);
         }),
         ("Farid, Enterprising Salvager", || {
             // "{1}{R}, Sacrifice an artifact: Choose one — • Put a +1/+1 counter on Farid.
@@ -1081,6 +1135,7 @@ fn vg2c_counters_on_targets_2() {
             t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
             choose(&mut t, P0, &[arts[1]]);
             run(&mut t, P0, s, "choose one", &[ob(theirs)]);
+            offers(&t, P0, &[theirs, bear, s], &[arts[2]]);
             assert_eq!(t.obj_now(theirs).goaded_by, vec![P0]);
             has_counters(&t, s, &[("+1/+1", 1)]);
             let c = t.hand(P0, "Shock");

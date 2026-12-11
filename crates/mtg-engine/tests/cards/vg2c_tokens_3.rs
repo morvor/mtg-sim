@@ -15,7 +15,7 @@ use Color::{Black, Green, Red, White};
 
 #[test]
 fn vg2c_tokens_4() {
-    cr!("602.2", "111.1", "111.4");
+    cr!("602.2", "111.1", "111.4", "701.21a");
     let rows: &[Row] = &[
         ("Instrument of the Bards", || {
             // "{3}{G}, {T}: Search your library for a creature card with mana value equal
@@ -34,6 +34,7 @@ fn vg2c_tokens_4() {
                         "Ant-Man, Scott Lang",
                         "Hill Giant",
                         "Shock",
+                        "Counterspell",
                     ],
                 );
                 choose(&mut t, P0, &[lib[pick]]);
@@ -152,7 +153,8 @@ fn vg2c_tokens_4() {
             go_to(&mut t, Step::End);
             t.resolve_all();
             assert!(
-                ts.iter().all(|x| !t.on_battlefield(*x)),
+                ts.iter()
+                    .all(|x| matches!(left_to(&t, *x), Some(Zone::Graveyard(P0)))),
                 "sacrificed at the next end step"
             );
         }),
@@ -178,7 +180,8 @@ fn vg2c_tokens_4() {
             go_to(&mut t, Step::End);
             t.resolve_all();
             assert!(
-                ts.iter().all(|x| !t.on_battlefield(*x)),
+                ts.iter()
+                    .all(|x| matches!(left_to(&t, *x), Some(Zone::Exile))),
                 "exiled at the next end step"
             );
         }),
