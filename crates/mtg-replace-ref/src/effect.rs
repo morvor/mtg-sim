@@ -766,7 +766,18 @@ impl Pattern {
             by: None,
         }
     }
+    /// "Would be destroyed": by an effect or by a state-based action (CR 701.8, 704.5g–h).
     pub fn destroyed(object: ObjFilter) -> Pattern {
+        Pattern::ZoneChange {
+            object,
+            from: vec![Zone::Battlefield],
+            to: vec![],
+            causes: vec![Cause::Destroy, Cause::StateBasedDestroy],
+            by: None,
+        }
+    }
+    /// "Would be destroyed as the result of an effect" (CR 122.1c: shield counters).
+    pub fn destroyed_by_effect(object: ObjFilter) -> Pattern {
         Pattern::ZoneChange {
             object,
             from: vec![Zone::Battlefield],

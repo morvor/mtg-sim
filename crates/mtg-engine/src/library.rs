@@ -406,6 +406,13 @@ pub fn reveal_until(
         }
         revealed.push(c);
     }
+    // "Reveal cards from the top of your library until you reveal ...": the cards are
+    // revealed (CR 701.20a) while the effect needs them. ("Exile cards ... until you
+    // exile ..." below doesn't reveal them.)
+    if !(found_to.zone == ZoneKind::Exile && rest_to.zone == ZoneKind::Exile) {
+        let shown: Vec<ObjectId> = revealed.iter().copied().chain(found).collect();
+        crate::reveal::reveal_in(g, p, &shown, Some(&*ctx));
+    }
     // "Exile cards from the top of your library until you exile ...": the cards are
     // exiled one at a time, in order, each its own event (Laelia, the Blade Reforged's
     // rulings: "that player exiles those cards one at a time").

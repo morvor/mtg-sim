@@ -13,6 +13,7 @@ use mtg_engine::*;
 #[test]
 fn worship_counts_the_life_a_lifelink_blocker_gains_in_the_same_damage_event() {
     cr!("120.4d", "120.3f", "702.15b", "614.1a");
+    interp!("life-floor-counts-life-gained-in-the-same-damage-event");
     ruling!(
         "Worship",
         "It reduces your life total to 1, not the damage to 1."

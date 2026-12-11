@@ -150,6 +150,7 @@ pub mod properties;
 pub mod radiation;
 pub mod relational;
 pub mod repeat_process;
+pub mod replace_log;
 pub mod replacement;
 pub mod resolve;
 pub mod restart;
