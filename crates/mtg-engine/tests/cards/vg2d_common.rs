@@ -242,3 +242,11 @@ pub fn act_nth(
         .expect("no such ability");
     t.activate(p, src, i, targets)
 }
+
+/// Adds `n` colorless mana to P0's pool (to pay generic costs without lands).
+pub fn colorless(t: &mut TestGame, n: usize) {
+    use mtg_engine::mana::{Mana, ManaType};
+    for _ in 0..n {
+        t.g.player_mut(P0).mana_pool.add(Mana::new(ManaType::C));
+    }
+}
