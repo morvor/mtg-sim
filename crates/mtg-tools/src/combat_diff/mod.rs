@@ -308,6 +308,14 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
                 .map(|((_, t), n)| DamageAmount { to: *t, amount: *n })
                 .collect();
             if damage.is_empty() {
+                // "As though it weren't blocked" while attacking nothing: no damage (510.1b).
+                if o.as_though_unblocked_assigns_nothing {
+                    sources.push(SourceAssignment {
+                        source: o.source,
+                        as_though_unblocked: true,
+                        damage: vec![],
+                    });
+                }
                 continue;
             }
             let as_though = o.as_though_unblocked.is_some_and(|t| {
@@ -375,6 +383,7 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     // Results, unless prevention or a replacement changed the damage.
     let dealt = by_pair(&rec["dealt"]);
     if rec["prevented"].as_bool() == Some(true)
+        || rec["replaceable"].as_bool() == Some(true)
         || rec["assignment_modified"].as_bool() == Some(true)
         || rec["dealt"].is_null()
         || dealt != engine
@@ -415,7 +424,10 @@ fn compare_offer(state: &State, result: &StepResult, o: &J, out: &mut Outcome) -
     let others = result.events.iter().any(|e| {
         e.source != creature && (recipients.contains(&e.to) || src.recipients.contains(&e.to))
     });
-    if others || !req.prior.is_empty() || req.sources.len() > 1 {
+    let shared = req.sources.iter().any(|o| {
+        o.source != creature && o.recipients.iter().any(|t| src.recipients.contains(t))
+    });
+    if others || shared || !req.prior.is_empty() {
         out.partial.push("offer: interplay with other sources".into());
         return Ok(());
     }
@@ -554,9 +566,20 @@ fn compare_results(rec: &J, state: &State, result: &StepResult, out: &mut Outcom
         }
     };
     out.checks += 1;
+    // Two-Headed Giant: each team has one shared life total (810.9), which the reference
+    // doesn't model: a member's life changes by the team's total change.
+    let shared = rec["shared_life"].as_bool() == Some(true);
+    let team_change = |p: &mtg_combat_ref::Player| -> i64 {
+        state
+            .players
+            .iter()
+            .filter(|q| q.id == p.id || (shared && q.team.is_some() && q.team == p.team))
+            .map(|q| life.get(&q.id).copied().unwrap_or(0))
+            .sum()
+    };
     for p in &state.players {
         let d = |f: &str| Some(get(after, "players", p.id, f)? - get(before, "players", p.id, f)?);
-        diff("life change", p.id, d("life"), life.get(&p.id).copied().unwrap_or(0));
+        diff("life change", p.id, d("life"), team_change(p));
         diff("poison change", p.id, d("poison"), poison.get(&p.id).copied().unwrap_or(0));
     }
     for x in &state.permanents {

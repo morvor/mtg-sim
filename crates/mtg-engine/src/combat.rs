@@ -2364,20 +2364,51 @@ pub fn best_blocks(
     options: &[(ObjectId, Vec<ObjectId>)],
     reqs: &[BlockRequirement],
 ) -> (u32, Vec<(ObjectId, ObjectId)>) {
+    best_blocks_paying(g, options, reqs, &[])
+}
+
+/// A creature declared as a blocker for a cost (CR 509.1d), as [`best_blocks_paying`]
+/// counts it: the attackers it blocks in the declaration.
+type PaidBlock = (ObjectId, Vec<ObjectId>);
+
+/// [`best_blocks`], with each creature of `paid` also free to block whatever needs no cost
+/// beyond the costs it pays in the declaration (its costs to block at all, and those keyed
+/// to the attackers it blocks): a player isn't required to pay a cost to block (CR 509.1c),
+/// but a cost paid doesn't excuse the creature from its requirements (Lure ruling: "it
+/// doesn't block if that cost isn't paid"), as for attacks
+/// (`attack-requirements-once-a-cost-is-paid`).
+fn best_blocks_paying(
+    g: &Game,
+    options: &[(ObjectId, Vec<ObjectId>)],
+    reqs: &[BlockRequirement],
+    paid: &[PaidBlock],
+) -> (u32, Vec<(ObjectId, ObjectId)>) {
     let rules = block_rules(g, options);
     // Per blocker, the sets of attackers it could block (not counting creatures that can
-    // block only by paying a cost, CR 509.1c).
+    // block only by paying a cost, CR 509.1c, unless the declaration pays it).
     let choices: Vec<(ObjectId, Vec<Vec<ObjectId>>)> = options
         .iter()
         .map(|(b, atts)| {
             let mut sets: Vec<Vec<ObjectId>> = Vec::new();
+            let paying = paid.iter().find(|(x, _)| x == b);
+            let paid_cost = paying.map(|(_, blocked)| block_cost_for(g, *b, blocked));
             // Attackers it can block only by paying a cost aren't required blocks either.
             let atts: Vec<ObjectId> = atts
                 .iter()
                 .copied()
-                .filter(|a| block_cost_for(g, *b, &[*a]).is_none())
+                .filter(|a| match (&paying, &paid_cost) {
+                    (Some((_, blocked)), Some(cost)) => {
+                        let mut with: Vec<ObjectId> = blocked.clone();
+                        if !with.contains(a) {
+                            with.push(*a);
+                        }
+                        // No cost beyond what it pays (`Cost` compared by its value).
+                        format!("{:?}", block_cost_for(g, *b, &with)) == format!("{cost:?}")
+                    }
+                    _ => block_cost_for(g, *b, &[*a]).is_none(),
+                })
                 .collect();
-            if required_block_cost(g, *b).is_none() {
+            if required_block_cost(g, *b).is_none() || paying.is_some() {
                 let max = rules
                     .max_blocks
                     .get(b)
@@ -2757,8 +2788,7 @@ pub fn block_declaration_legal(
 ) -> bool {
     let reqs = block_requirements(g, options);
     let (max, _) = best_blocks(g, options, &reqs);
-    let rules = block_rules(g, options);
-    block_restrictions_ok(g, &rules, options, decl) && obeyed_block_requirements(&reqs, decl) >= max
+    block_declaration_legal_with(g, options, decl, &reqs, max)
 }
 
 /// [`block_declaration_legal`] with the requirements and their maximum already known.
@@ -2770,7 +2800,27 @@ pub(crate) fn block_declaration_legal_with(
     max: u32,
 ) -> bool {
     let rules = block_rules(g, options);
-    block_restrictions_ok(g, &rules, options, decl) && obeyed_block_requirements(reqs, decl) >= max
+    if !block_restrictions_ok(g, &rules, options, decl) {
+        return false;
+    }
+    let obeyed = obeyed_block_requirements(reqs, decl);
+    if obeyed < max {
+        return false;
+    }
+    // A player isn't required to pay a cost to obey a requirement (CR 509.1c), so `max`
+    // counts only blocks needing no cost. A declaration that pays costs to block must also
+    // obey as many requirements as it could paying only those costs: a creature blocking
+    // for a cost blocks as its requirements say (Lure: "it doesn't block if that cost isn't
+    // paid"), unless that needs another cost too.
+    let mut paid: Vec<PaidBlock> = Vec::new();
+    for (b, a) in decl {
+        match paid.iter_mut().find(|(x, _)| x == b) {
+            Some((_, v)) => v.push(*a),
+            None => paid.push((*b, vec![*a])),
+        }
+    }
+    paid.retain(|(b, blocked)| block_cost_for(g, *b, blocked).is_some());
+    paid.is_empty() || reqs.is_empty() || obeyed >= best_blocks_paying(g, options, reqs, &paid).0
 }
 
 /// Declare blockers step turn-based action (CR 509.1).
@@ -2823,7 +2873,6 @@ pub fn declare_blockers_step(g: &mut Game) {
         }
         let reqs = block_requirements(g, &options);
         let (max, best) = best_blocks(g, &options, &reqs);
-        let rules = block_rules(g, &options);
         let record = crate::combat_export::block_begins(g, &group, &options, &reqs, max);
         let mut proposals = 0;
         let blocks = loop {
@@ -2835,8 +2884,7 @@ pub fn declare_blockers_step(g: &mut Game) {
                 },
             ) {
                 Answer::Blockers(v)
-                    if block_restrictions_ok(g, &rules, &options, &v)
-                        && obeyed_block_requirements(&reqs, &v) >= max
+                    if block_declaration_legal_with(g, &options, &v, &reqs, max)
                         && block_costs_by_player(g, &v).iter().all(|(p, c)| {
                             g.can_pay_cost(
                                 *p,
@@ -3081,11 +3129,12 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
     let assigned = recording.then(|| assignments.clone());
     crate::keyword_impls::before_combat_damage(g, &mut assignments);
     let modified = recording && assigned.as_ref() != Some(&assignments);
+    let replaceable = crate::combat_export::results_replaceable(g, &assignments);
     let first_event = g.events.len();
     let dealt = recording.then(|| assignments.clone());
     g.deal_damage_batch(assignments, true);
     if let Some(a) = dealt {
-        crate::combat_export::damage_done(g, &a, modified, first_event);
+        crate::combat_export::damage_done(g, &a, modified, replaceable, first_event);
     }
 }
 

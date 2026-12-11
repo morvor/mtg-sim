@@ -262,6 +262,16 @@ fn export_state_inner(g: &Game) -> Result<J, String> {
 }
 
 fn global_skips(g: &Game) -> Result<(), String> {
+    // A test that jumps steps (`TestGame::set_step`) can leave an earlier combat's
+    // creatures in combat and declare them again; no game reaches that.
+    if let Some(c) = &g.combat {
+        let mut seen = BTreeSet::new();
+        if c.attackers.iter().any(|a| !seen.insert(a.id))
+            || c.blockers.iter().any(|b| !seen.insert(b.id))
+        {
+            return Err("a creature listed twice in combat (a test jumped steps)".into());
+        }
+    }
     if crate::multiplayer::range::option_used(g) {
         return Err("limited range of influence".into());
     }
@@ -514,6 +524,12 @@ fn restrictions(
     };
     // Abilities read from the engine's own per-creature answers.
     for c in &creatures {
+        // The Ring's "Your Ring-bearer ... can't be blocked by creatures with greater power."
+        if crate::kwa::ring::has_ring_evasion(g, *c) {
+            let p = g.obj(*c).power();
+            let by = creatures.iter().copied().filter(|b| g.obj(*b).power() > p);
+            add(*c, json!({ "cant_be_blocked_by": ids(by) }));
+        }
         match g.max_blocks(*c) {
             None => add(*c, json!("can_block_any_number")),
             Some(n) if n > 1 => add(*c, json!({ "can_block_additional": n - 1 })),
@@ -1307,6 +1323,7 @@ pub(crate) fn damage_begins(g: &Game, first_strike_step: bool, deals: &[ObjectId
             "state": s,
             "combat": export_combat(g),
             "step": step,
+            "shared_life": crate::life_totals::shares_team_life(g),
             "before": results(g),
             "engine_deals": deals
                 .iter()
@@ -1393,9 +1410,57 @@ fn results(g: &Game) -> J {
     })
 }
 
+/// Whether a replacement or prevention effect could change the damage of `assigned` or
+/// its results (CR 120.3, 614, 615): a damage event, the life loss, poison and -1/-1
+/// counters it causes, and lifelink's life gain. The harness then doesn't compare results.
+pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]) -> bool {
+    use crate::replacement::ReplEvent;
+    if !recording() {
+        return false;
+    }
+    let add_counters = |target: Entity, kind: &str, n: u32, source: ObjectId| ReplEvent::AddCounters {
+        target,
+        kind: kind.into(),
+        n,
+        source: Some(source),
+        by: Some(g.obj(source).controller),
+        origin: crate::events::CounterOrigin::Damage,
+    };
+    assigned.iter().filter(|(_, _, n)| *n > 0).any(|(s, t, n)| {
+        let mut evs = vec![ReplEvent::Damage {
+            source: *s,
+            target: *t,
+            amount: *n,
+            combat: true,
+        }];
+        match t {
+            Entity::Player(p) => {
+                evs.push(ReplEvent::LoseLife {
+                    player: *p,
+                    amount: *n,
+                    from_damage: true,
+                });
+                evs.push(add_counters(*t, counters::POISON, *n, *s));
+            }
+            Entity::Object(_) => evs.push(add_counters(*t, counters::MINUS1, *n, *s)),
+        }
+        evs.push(ReplEvent::GainLife {
+            player: g.obj(*s).controller,
+            amount: *n,
+        });
+        evs.iter().any(|e| g.has_replacement_for(e))
+    })
+}
+
 /// The damage of a combat damage step is assigned (`assigned`, CR 510.1) and dealt:
 /// `first_event` is where this step's events start in `g.events`.
-pub(crate) fn damage_done(g: &Game, assigned: &[(ObjectId, Entity, u32)], modified: bool, first_event: usize) {
+pub(crate) fn damage_done(
+    g: &Game,
+    assigned: &[(ObjectId, Entity, u32)],
+    modified: bool,
+    replaceable: bool,
+    first_event: usize,
+) {
     if !recording() {
         return;
     }
@@ -1439,6 +1504,7 @@ pub(crate) fn damage_done(g: &Game, assigned: &[(ObjectId, Entity, u32)], modifi
                 rec["life_gained"] = J::Array(gained);
             }
             rec["prevented"] = json!(prevented);
+            rec["replaceable"] = json!(replaceable);
             rec["after"] = after;
         }
         r.records.push(rec);
