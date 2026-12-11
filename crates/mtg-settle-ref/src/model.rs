@@ -274,6 +274,11 @@ pub struct Filter {
     /// `Some(true)`: its controller is its owner; `Some(false)`: a player other than its
     /// owner controls it (Bronze Bombshell).
     pub controlled_by_owner: Option<bool>,
+    /// `Some(true)`: an attacking creature ("attacking creatures you control"); read from
+    /// last known information for leaves-the-battlefield abilities (603.10a).
+    pub attacking: Option<bool>,
+    /// `Some(true)`: a blocking creature.
+    pub blocking: Option<bool>,
 }
 
 /// An inclusive range of numbers; a missing bound is open. `{}` matches everything.
@@ -482,6 +487,15 @@ pub struct TriggeredAbility {
     /// The value of an intervening "if" clause at the time of the trigger event, supplied by
     /// the caller (CR 603.4). `false`: the ability doesn't trigger.
     pub intervening_if: bool,
+    /// "This ability triggers only once each turn" (Xander's Wake, Vraan): it doesn't
+    /// trigger while `triggered_this_turn`, triggers at most once per detection, and the
+    /// loop sets `triggered_this_turn` when it triggers (reading 26).
+    pub once_each_turn: bool,
+    /// The caller's (and the loop's) record that the ability triggered this turn.
+    pub triggered_this_turn: bool,
+    /// "... during your turn" (Oni-Cult Anvil): triggers only while the source's controller
+    /// is the active player.
+    pub during_your_turn: bool,
 }
 
 impl Default for TriggeredAbility {
@@ -492,6 +506,9 @@ impl Default for TriggeredAbility {
                 filter: Filter::default(),
             },
             intervening_if: true,
+            once_each_turn: false,
+            triggered_this_turn: false,
+            during_your_turn: false,
         }
     }
 }
@@ -508,6 +525,14 @@ pub enum TriggerEvent {
     /// "When/Whenever [filter] leaves the battlefield" (CR 603.6c, 603.10a), including a
     /// phased-in permanent leaving the game with its owner.
     LeavesBattlefield { filter: Filter },
+    /// "Whenever [filter] leaves the battlefield without dying" (to any zone other than a
+    /// graveyard, or out of the game with its owner; Taeko): looks back in time (603.10a).
+    LeavesWithoutDying { filter: Filter },
+    /// "Whenever one or more [filter] die / are put into a graveyard from the battlefield /
+    /// leave the battlefield [without dying]": triggers once for each event in which at
+    /// least one matching object did so, however many (CR 603.2c; reading 25). Looks back in
+    /// time (603.10a).
+    OneOrMore { what: LeaveKind, filter: Filter },
     /// "Whenever a player sacrifices [filter]" (CR 603.10a; 701.21).
     Sacrificed { filter: Filter },
     /// "Whenever [rel] player loses the game" (CR 603.10f).
@@ -522,6 +547,20 @@ pub enum TriggerEvent {
     FinalChapterTriggers { controller: Rel },
     /// A state trigger (CR 603.8).
     State { condition: StateCondition },
+}
+
+/// How a permanent left the battlefield, for [`TriggerEvent::OneOrMore`].
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LeaveKind {
+    /// Put into a graveyard from the battlefield (CR 700.4).
+    Dies,
+    /// Same as `dies`, for "are put into a graveyard from the battlefield".
+    PutIntoGraveyard,
+    /// Any zone change from the battlefield, or leaving the game with its owner (603.6c).
+    LeavesBattlefield,
+    /// Leaving the battlefield other than to a graveyard.
+    LeavesWithoutDying,
 }
 
 /// State-trigger conditions, relative to the ability's controller ("you"). A state trigger

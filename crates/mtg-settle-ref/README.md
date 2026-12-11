@@ -58,11 +58,19 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 - **Triggered abilities** the loop detects itself: `dies` (700.4: any permanent put into a
   graveyard from the battlefield — as first written, only creatures; the differential
   harness found it with a Rat Aura and Hungry Lynx's "Whenever a Rat dies"),
-  `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `sacrificed`,
+  `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `leaves_without_dying`
+  (to a zone other than a graveyard, or out of the game with its owner), `one_or_more
+  { what, filter }` ("whenever one or more [filter] die / are put into a graveyard from
+  the battlefield / leave the battlefield [without dying]": `what` is `dies`,
+  `put_into_graveyard`, `leaves_battlefield` or `leaves_without_dying`; once per event in
+  which at least one matching object did so, 603.2c), `sacrificed`,
   `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
   battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
   (an ability triggering on another ability triggering: 603.3b's second part), `state`
-  (603.8, see below). Each has an `intervening_if` boolean supplied by the caller (603.4).
+  (603.8, see below). Each has an `intervening_if` boolean supplied by the caller (603.4),
+  and optionally `once_each_turn` ("This ability triggers only once each turn"; with
+  `triggered_this_turn`, which the caller gives and the loop sets when it triggers) and
+  `during_your_turn` (triggers only while its controller is the active player).
 - **State-trigger conditions** (`StateCondition`, relative to the ability's controller):
   `you_control_no { filter }`, `no_cards_in_hand`, `life_at_most { life }` (the first
   forms); `player { players: Rel, all, predicate }` — a player quantifier (`"you"`,
@@ -80,7 +88,9 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   last known information), `with_counter` (a kind), `counter_count { kind, at_least,
   at_most }`, `power` / `toughness` ranges `{ at_least, at_most }` (after counters and
   `modify_pt`), `keywords` (all of, compared without case with the object's caller-given
-  `keywords`), `controlled_by_owner` (`false`: a player other than its owner controls it).
+  `keywords`), `controlled_by_owner` (`false`: a player other than its owner controls it),
+  `attacking` / `blocking` (combat status; from last known information for leaves-the-
+  battlefield abilities, 603.10a).
 - **Events** (`Event`): what the loop performed, each tagged with the rule that performed it
   (`Performed { rule, event }`), and the input kinds `zone_change`, `left_game_with_owner`,
   `unattached`, `player_lost`, `lore_counters_added` the caller can pass in `state.events`.
@@ -159,7 +169,9 @@ APNAP by team, each team orders all its players' abilities), 603.3a (controller)
 (intervening if as given), 603.6c, 603.10a, c, f (look back), 603.8 (state triggers, also
 in the state the loop starts from; they don't retrigger while waiting or on the stack;
 player quantifiers, permanent counts, power, toughness, counters, keywords and control of
-the source), 810.9a (life in state triggers).
+the source), 810.9a (life in state triggers); "one or more" abilities once per event
+(603.2c with 704.3: one check is one event; 800.4a's two steps are two more), with 603.2d
+(one additional instance per event in which a creature died).
 
 End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
 (including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
@@ -188,7 +200,9 @@ have controllers), 201.2a (objects with no name share no name).
 - Resolving anything; damage and life changes; modes and targets as abilities are put on
   the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
   "becomes" triggers and every other trigger event the list above doesn't name (pass them as
-  `pending_triggers`); 603.2d beyond creatures dying.
+  `pending_triggers`); 603.2d beyond creatures dying. 603.2h ("Do this only once each
+  turn", Rinoa, Angel Wing) restricts what the ability does as it resolves and whether it
+  triggers after it has done it: give the second part as `intervening_if: false`.
 - 104.4b loops (the loop stops with an error after 10,000 iterations), limited range of
   influence (801), Emperor, 800.4b, c, e–i, k, m, p; 805.2's primary player (see
   "Decisions").
@@ -246,7 +260,8 @@ have controllers), 201.2a (objects with no name share no name).
     spell copies they control on the stack cease to exist; everything they still control is
     exiled). A spell whose card leaves the game leaves the stack with it. Leaving happens
     immediately after the check that made them lose; its leaves-the-battlefield triggers
-    look back to the state just before leaving.
+    look back to the state just before leaving (or, for the exile of what they still
+    control, just before that exile: reading 25).
 11. **APNAP without an active player** (800.4j): when the active player has left, APNAP
     order starts from the next player in turn order. Priority goes to the player who would
     have received it or, if they left, the next player in turn order still in the game
@@ -305,6 +320,24 @@ have controllers), 201.2a (objects with no name share no name).
     (`modify_pt`'s `affects`, "as long as you control a creature with power 4 or greater")
     they are the values after counters only, so that power isn't computed from itself
     (layer dependencies, 613.8, aren't modeled).
+
+25. **What is one event for "one or more" abilities** (603.2c): everything one check of
+    state-based actions performs is one event (704.3: "performs all applicable state-based
+    actions simultaneously as a single event"). Players leaving the game because of it
+    (800.4a, not a state-based action) are further events: the leaving players' owned
+    objects leaving the game, control effects ending and their stack objects ceasing are
+    one, and "then" the objects they still control being exiled another, each with its own
+    look-back state (a source that left with its owner doesn't see the exile). Input events
+    (`state.events`) are taken as one event: pass what one event did. With 603.2d
+    (Teysa Karlov), a "one or more" ability triggers one additional time per event in
+    which at least one of the matching objects is a creature that died, not one per
+    creature. In the listing order (reading 13), an event's "one or more" abilities come
+    after the abilities its single objects triggered.
+26. **"This ability triggers only once each turn"**: at most one instance per turn, also
+    with 603.2d additional-trigger effects (the ability states it triggers only once).
+    After it triggers, the loop records `triggered_this_turn` on the ability of the source
+    if the source is still the same object (400.7); a source that left the battlefield is a
+    new object with a new ability.
 
 ## Differential harness
 
@@ -367,4 +400,5 @@ disagreement or an error.
 four examples, 810.8a's Transcendence example, 2HG and shared team turns, Commander,
 Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_loop.rs`);
 card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state triggers with
-general conditions (`tests/cr603_8_state_triggers.rs`).
+general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities, once each
+turn and events (`tests/cr603_2c_one_or_more.rs`).

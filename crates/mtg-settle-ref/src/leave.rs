@@ -3,13 +3,13 @@
 
 use crate::model::*;
 use crate::query::*;
-use crate::sba::move_object;
+use crate::sba::{move_object, Batch};
 use std::collections::BTreeSet;
 
 /// `losers` lost the game simultaneously (their `PlayerLost` events are already performed).
 /// Decide whether the game ends; otherwise they leave the game (CR 104.5, 800.4a). Returns
-/// what leaving performed.
-pub fn players_lose(state: &mut State, losers: &[PlayerId]) -> Vec<Performed> {
+/// what leaving performed, as the events it is made of (see [`leave_game`]).
+pub fn players_lose(state: &mut State, losers: &[PlayerId]) -> Vec<Batch> {
     let losers: BTreeSet<PlayerId> = losers.iter().copied().collect();
     for p in &mut state.players {
         if losers.contains(&p.id) {
@@ -60,8 +60,12 @@ pub fn players_lose(state: &mut State, losers: &[PlayerId]) -> Vec<Performed> {
     leave_game(state, &losers)
 }
 
-/// CR 800.4a for every player in `leavers` at once.
-pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Performed> {
+/// CR 800.4a for every player in `leavers` at once. Returns two events (reading 25), each with
+/// the state just before it: the players leaving, with everything they own leaving the game,
+/// control effects ending and their stack objects ceasing to exist; "then" the objects they
+/// still control being exiled (omitted if there are none).
+pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Batch> {
+    let lookback = state.clone();
     let mut out = Vec::new();
     let push = |out: &mut Vec<Performed>, event: Event| {
         out.push(Performed {
@@ -146,6 +150,11 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Perfor
             i += 1;
         }
     }
+    let mut batches = vec![Batch {
+        lookback,
+        performed: std::mem::take(&mut out),
+    }];
+    let lookback = state.clone();
     // 3. Objects they still control are exiled. Only permanents and spells have controllers
     // (108.4): cards they own in the ante zone stay there (800.4n).
     let still: Vec<ObjId> = state
@@ -162,7 +171,13 @@ pub fn leave_game(state: &mut State, leavers: &BTreeSet<PlayerId>) -> Vec<Perfor
             push(&mut out, e);
         }
     }
-    out
+    if !out.is_empty() {
+        batches.push(Batch {
+            lookback,
+            performed: out,
+        });
+    }
+    batches
 }
 
 /// The object has a controller: it is a permanent or a spell (CR 108.4). Cards in other

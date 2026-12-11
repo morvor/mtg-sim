@@ -228,6 +228,16 @@ fn filter_matches_pt(
     {
         return false;
     }
+    if let Some(a) = filter.attacking {
+        if o.combat.attacking != a {
+            return false;
+        }
+    }
+    if let Some(b) = filter.blocking {
+        if o.combat.blocking != b {
+            return false;
+        }
+    }
     if let Some(by_owner) = filter.controlled_by_owner {
         if (o.controller == o.owner) != by_owner {
             return false;

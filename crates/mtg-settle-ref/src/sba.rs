@@ -98,14 +98,11 @@ pub fn check(
         performed,
     }];
     if !losers.is_empty() {
-        let lookback = state.clone();
-        let performed = leave::players_lose(state, &losers);
-        if !performed.is_empty() {
-            batches.push(Batch {
-                lookback,
-                performed,
-            });
-        }
+        batches.extend(
+            leave::players_lose(state, &losers)
+                .into_iter()
+                .filter(|b| !b.performed.is_empty()),
+        );
     }
     batches
 }
