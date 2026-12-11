@@ -39,7 +39,11 @@
 //!   [--fuzz-from TIERS] [--gain N] [--card NAME]` — every card's tier (unsupported < compiled < round-trip < verified)
 //!   and the checks it fails, into `docs/verified-cards.tsv` (see `verified.rs` for the
 //!   regeneration recipe).
+//! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
+//!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
+//!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
 
+mod arena;
 mod structure_coverage;
 mod verified;
 
@@ -1402,8 +1406,9 @@ fn main() {
         Some("interpretations") => interpretations(&args[1..]),
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
+        Some("arena-replay") => arena::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

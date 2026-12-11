@@ -321,6 +321,11 @@ impl TestGame {
     pub fn command(&mut self, p: PlayerId, name: &str) -> ObjectId {
         self.place(p, card(name), Zone::Command)
     }
+    /// Places a card definition directly in a zone (on the battlefield: under `p`'s
+    /// control, not summoning sick, with no ETB triggers), e.g. to rebuild a recorded state.
+    pub fn place_def(&mut self, p: PlayerId, def: Arc<CardDef>, zone: Zone) -> ObjectId {
+        self.place(p, def, zone)
+    }
     /// Places a custom card definition.
     pub fn custom(&mut self, p: PlayerId, def: CardDef, zone: Zone) -> ObjectId {
         self.place(p, Arc::new(def), zone)
