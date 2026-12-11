@@ -1,0 +1,41 @@
+# The cargo-fuzz (libFuzzer, nightly) project: thin targets over crates/mtg-fuzz. Its own
+# workspace, so the stable workspace build never touches it. See crates/mtg-fuzz/README.md.
+[package]
+name = "mtg-fuzz-targets"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mtg-fuzz = { path = "../crates/mtg-fuzz" }
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = "line-tables-only"
+
+[[bin]]
+name = "game"
+path = "fuzz_targets/game.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "protocol"
+path = "fuzz_targets/protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "oracle"
+path = "fuzz_targets/oracle.rs"
+test = false
+doc = false
+bench = false

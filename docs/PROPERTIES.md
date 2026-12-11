@@ -62,6 +62,12 @@ priority decision also the canonical state (turn, step, priority, each player's 
 counters, zones, mana pool, and every object on the battlefield, on the stack, in exile and
 in the command zone with its status, counters, damage, timestamp and characteristics).
 
+Coverage-guided fuzzing (`crates/mtg-fuzz`, its README) checks properties 1–4 per game too:
+its `game` target drives the same agents from the fuzzer's bytes (`GameSetup::choice_bytes`)
+with malformed answers mixed in (`GameSetup::invalid_rate`, which the engine must replace with
+its defaults), and checks rollback identity, determinism, a snapshot or seat symmetry,
+whichever the input's header picks.
+
 ## 1. Seat symmetry
 
 **Rules basis.** CR 101.4 (APNAP order: the active player, then the others in turn order),

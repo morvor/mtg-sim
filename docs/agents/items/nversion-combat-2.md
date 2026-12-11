@@ -1,0 +1,34 @@
+# nversion-combat-2: compare our combat with the clean-room combat reference
+
+WHY (user approved #4, Dec 10): nversion-combat-1 (d551daf) built `crates/mtg-combat-ref`, a reference for CR
+506–511 and the combat keywords written from the rules alone (report: docs/agents/reports/nversion-combat-1.md; its
+19 readings, 4 marked debatable: crates/mtg-combat-ref/README.md). This item compares it with crates/mtg-engine's
+combat.rs. Unlike nversion-combat-1, this item reads both. Same method as nversion-layers-2 (2b953bf): a harness that
+exports engine states, a `mtg-tools combat-diff` command, explained/unexplained/skipped counts by reason.
+
+## Work
+Follow the report's "nversion-combat-2 needs":
+1. Export engine state into the reference's JSON (granted abilities mapped to its Ability/Effect values; states with
+   unmodeled abilities, or large boards with requirements, skipped and counted by reason); export Combat including
+   attacked planeswalkers/battles and their controllers.
+2. Declarations: the engine's legality of random attack/block declarations vs the reference's `legal`, and every
+   declaration the engine's agents choose must be legal and obey the maximum number of requirements
+   (`max_obeyable`, with the reference's witness when it disagrees).
+3. Damage: replay the engine's damage choices as `Policy::Scripted` (one assignment per player — per team under shared
+   turns — per step in APNAP order); compare results before prevention/replacement; re-export between the
+   first-strike and regular damage steps (after SBAs).
+4. Scenarios: our engine's combat tests (snapshot at declarations and damage), the reference's own test inputs built
+   with TestGame where possible, and `mtg-sim --random-decks` games restricted to combat-heavy cards.
+5. Triage every disagreement against the CR text and every ruling of the cards involved: our bug (fix with a
+   regression test on real cards citing the rule; re-sweep the cards with `--names`), reference bug (fix in the
+   reference with its tests), or a reading where the two differ (cite the register entry if ours is registered —
+   e.g. requirement-search-budget, decided by the user; if not, register it provisional with both readings). The
+   reference's debatable readings (1, 4, 5, 7) get that treatment explicitly.
+6. Add the outdated Banding Sliver ruling ("damage assignment order", superseded by CR 510.1c/d) to
+   docs/RULING_DISCREPANCIES.md if not already there.
+Report: states compared and skipped (by reason), disagreements by class, bugs fixed, entries registered, and whether
+to run `combat-diff` nightly (time per 1,000 games).
+
+Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
+before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
+landing. `cargo test --workspace` passes; yield row; notify the coordinator.
