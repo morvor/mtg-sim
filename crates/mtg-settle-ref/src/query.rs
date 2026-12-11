@@ -483,14 +483,28 @@ pub fn source_of_pending_trigger(
         })
 }
 
-/// One more than the largest object id in use (by an object, or as the source or subject of
+/// One more than the largest object id in use (by an object, named by an object's
+/// attachment, enchant ability or damage record, or as the source or subject of
 /// an ability on the stack or waiting, which may name an object that no longer exists), or
 /// `state.next_id` if larger.
 pub fn fresh_id(state: &mut State) -> ObjId {
     let max = state
         .objects
         .iter()
-        .flat_map(|o| std::iter::once(o.id).chain(o.damaged_by_this_turn.iter().copied()))
+        .flat_map(|o| {
+            let attached = match o.attached_to {
+                Some(Attachment::Object(t)) => Some(t),
+                _ => None,
+            };
+            let specific = match &o.enchant {
+                Some(Enchant::Specific { object, .. }) => Some(*object),
+                _ => None,
+            };
+            std::iter::once(o.id)
+                .chain(o.damaged_by_this_turn.iter().copied())
+                .chain(attached)
+                .chain(specific)
+        })
         .chain(state.stack.iter().map(|s| s.source))
         .chain(
             state

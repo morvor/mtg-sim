@@ -42,7 +42,11 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   model's `modify_pt` statics**, counters by kind (`+1/+1`, `-1/-1`, `loyalty`, `defense`,
   `lore`, ...), damage, the objects that dealt it damage this turn, deathtouch damage since
   the last check, keywords (caller-given), indestructible, regeneration
-  shields, can't be regenerated, what it's attached to, an Aura's enchant restriction,
+  shields, can't be regenerated, what it's attached to, an Aura's enchant restriction
+  (`Enchant`, externally tagged: `{"permanent": filter}`, `{"player": rel}`,
+  `{"card_in_zone": {zone, filter}}` — "enchant creature card in a graveyard", Animate Dead;
+  protection of the card doesn't count there — and `{"specific": {object, filter}}` —
+  "enchant creature put onto the battlefield with this Aura", only that object),
   reconfigure, protections, timestamp, when it got the world supertype, "can't have more
   than N counters", dungeon venture marker on the bottommost room, battle protector, combat
   status (attacking, blocking, battle being attacked), space sculptor and sector, start
@@ -212,7 +216,8 @@ y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 702.103f (be
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
 regeneration (701.19a, b, c: shields and static "regenerate it" abilities, with 616.1), protection and Auras/Equipment (702.16c, d, j, k), Equipment
-and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d), Roles (303.7a),
+and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d; also Auras attached
+to cards in a graveyard, which a zone change leaves attached to nothing, 400.7), Roles (303.7a),
 battles (310.7–310.12), Sagas (714.2b, d, e, 714.4), dungeons (309.6), speed (702.179a),
 space sculptor (702.158c).
 
@@ -257,8 +262,8 @@ have controllers), 201.2a (objects with no name share no name).
 - Static abilities that function from zones other than the battlefield (and the command
   zone for emblems, schemes, planes and phenomena); triggered abilities whose trigger
   condition is their own card being put into a zone "from anywhere" (113.6k) or that trigger
-  on events this model doesn't detect (pass them as `pending_triggers`). Auras that enchant something other than a permanent or a player
-  (a card in a graveyard). Objects with two or more names (201.2a; `name` is one string).
+  on events this model doesn't detect (pass them as `pending_triggers`). Objects with two
+  or more names (201.2a; `name` is one string).
 - Resolving anything; damage and life changes; modes and targets as abilities are put on
   the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
   "becomes" triggers and every other trigger event the list above doesn't name (pass them as
@@ -464,6 +469,10 @@ have controllers), 201.2a (objects with no name share no name).
     Becoming a creature isn't entering the battlefield: it keeps its id, counters, damage
     and tapped status.
 
+34. **Ids that attachments and enchant abilities name** count as in use: a fresh id is never
+    one an Aura is attached to or a `specific` enchant names, so a card that left the
+    graveyard leaves its Aura attached to nothing, never to a new object with a recycled id.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -530,4 +539,5 @@ turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
 (`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`); static regeneration
 (`tests/r701_19b_static_regeneration.rs`); additional triggers
 (`tests/cr603_2d_additional_triggers.rs`); loss replacements
-(`tests/r104_3_loss_replacements.rs`); bestow (`tests/k702_103_bestow.rs`).
+(`tests/r104_3_loss_replacements.rs`); bestow (`tests/k702_103_bestow.rs`); Auras on cards in graveyards
+(`tests/r303_4_auras_on_cards.rs`).

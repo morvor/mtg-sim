@@ -300,6 +300,14 @@ pub enum Enchant {
     Permanent(Filter),
     /// "Enchant player" / "Enchant opponent": relative to the Aura's controller.
     Player(Rel),
+    /// "Enchant creature card in a graveyard" (Animate Dead, Dance of the Dead): a card in
+    /// `zone` matching the filter. Protection and similar abilities of the card don't
+    /// function there (Animate Dead ruling).
+    CardInZone { zone: Zone, filter: Filter },
+    /// "Enchant creature put onto the battlefield with this Aura" (Animate Dead after its
+    /// trigger; Necromancy): only the permanent `object` (by id, CR 400.7), matching the
+    /// filter.
+    Specific { object: ObjId, filter: Filter },
 }
 
 /// A player relative to "you" (the controller of the ability or Aura in question).

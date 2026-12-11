@@ -362,6 +362,29 @@ pub fn aura_attachment_legal(state: &State, aura: &Object) -> bool {
                 _ => false,
             }
         }
+        (Some(Attachment::Object(t)), Enchant::CardInZone { zone, filter }) => {
+            // A card in another zone is a new object once it moves (400.7): attached to an
+            // id no longer there, the Aura is attached to nothing.
+            *zone != Zone::Battlefield
+                && match obj(state, t) {
+                    Some(card) => {
+                        card.zone == *zone
+                            && filter_matches(state, filter, card, aura.controller, aura.id)
+                    }
+                    None => false,
+                }
+        }
+        (Some(Attachment::Object(t)), Enchant::Specific { object, filter }) => {
+            t == *object
+                && t != aura.id
+                && match obj(state, t) {
+                    Some(target) if on_battlefield(target) => {
+                        filter_matches(state, filter, target, aura.controller, aura.id)
+                            && !protected_from(state, &target.protections, aura)
+                    }
+                    _ => false,
+                }
+        }
         (Some(Attachment::Player(p)), Enchant::Player(rel)) => match player(state, p) {
             Some(pl) if !pl.left_game => {
                 rel_matches(state, *rel, aura.controller, p)
