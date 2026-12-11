@@ -9,6 +9,7 @@
 
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A zone as Arena sends it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -141,8 +142,11 @@ pub struct ArenaState {
     /// Seat → the player's JSON (`lifeTotal`, ...).
     pub players: BTreeMap<u32, Value>,
     pub zones: BTreeMap<u32, ArenaZone>,
-    pub objects: BTreeMap<u32, Value>,
-    pub persistent: BTreeMap<u32, Annotation>,
+    /// Object records and persistent annotations are shared between the states kept for
+    /// each message (`Arc`): a message changes few of them, and a deep copy of every
+    /// object per message would take hundreds of megabytes for one long log.
+    pub objects: BTreeMap<u32, Arc<Value>>,
+    pub persistent: BTreeMap<u32, Arc<Annotation>>,
     /// A message has had `persistentAnnotations`. Older logs don't: each message's
     /// `annotations` repeat the effects in force, so until one does, the effect-like ones
     /// of the last message with annotations stand in for the persistent ones.
@@ -257,7 +261,7 @@ impl ArenaState {
         }
         for o in gsm["gameObjects"].as_array().into_iter().flatten() {
             if let Some(id) = o.get("instanceId").and_then(Value::as_u64) {
-                self.objects.insert(id as u32, o.clone());
+                self.objects.insert(id as u32, Arc::new(o.clone()));
             }
         }
         for a in gsm["annotations"].as_array().into_iter().flatten() {
@@ -298,7 +302,7 @@ impl ArenaState {
                     .iter()
                     .map(Annotation::from_json)
                     .filter(Annotation::legacy_persistent)
-                    .map(|a| (a.id, a))
+                    .map(|a| (a.id, Arc::new(a)))
                     .collect();
             }
         }
@@ -308,7 +312,7 @@ impl ArenaState {
             .flatten()
         {
             let a = Annotation::from_json(a);
-            self.persistent.insert(a.id, a);
+            self.persistent.insert(a.id, Arc::new(a));
         }
         for id in gsm["diffDeletedPersistentAnnotationIds"]
             .as_array()
@@ -399,5 +403,21 @@ pub mod obj {
     }
     pub fn flag(o: &Value, k: &str) -> bool {
         o.get(k).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// The largest magnitude of a game number (life, power, damage, a count of counters,
+    /// a turn number) taken from a record. Records are untrusted input: a larger number
+    /// is clamped to it, so that nothing built from a record can overflow our engine's
+    /// arithmetic.
+    pub const LIMIT: i64 = 1_000_000;
+
+    /// A signed game number from a record, clamped to [`LIMIT`].
+    pub fn num(x: i64) -> i32 {
+        x.clamp(-LIMIT, LIMIT) as i32
+    }
+
+    /// A count (damage, counters, life gained) from a record, clamped to `0..=LIMIT`.
+    pub fn count(x: i64) -> u32 {
+        x.clamp(0, LIMIT) as u32
     }
 }

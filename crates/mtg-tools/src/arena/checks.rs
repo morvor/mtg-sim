@@ -3,7 +3,7 @@
 
 use super::build::{self, arena_chars, our_chars, seat_player, Built, Placed};
 use super::cards::CardMap;
-use super::state::{Annotation, ArenaState};
+use super::state::{obj, Annotation, ArenaState};
 use mtg_engine::decision::{Action, Agent, Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::game::Game;
@@ -361,7 +361,7 @@ pub fn combat_check_with(
             if let (Some(src), Some(e)) =
                 (a.affector.and_then(|s| b.ours.get(&s)), to_entity(&b, *r))
             {
-                plan.entry(*src).or_default().push((e, n.max(0) as u32));
+                plan.entry(*src).or_default().push((e, obj::count(n)));
             }
         }
     }
@@ -392,7 +392,7 @@ pub fn combat_check_with(
             if let (Some(s), Some(e)) = (b.ours.get(src), to_entity(&b, *x)) {
                 plan.entry(*s)
                     .or_default()
-                    .push((e, (after - before).max(0) as u32));
+                    .push((e, obj::count(after.saturating_sub(before))));
             }
         }
     }

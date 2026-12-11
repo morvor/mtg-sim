@@ -195,11 +195,11 @@ fn proxy_def(o: &Value) -> Arc<CardDef> {
         }
     }
     if ch.card_types.contains(CardType::Creature) {
-        ch.power = Some(obj::stat(o, "power").unwrap_or(0) as i32);
-        ch.toughness = Some(obj::stat(o, "toughness").unwrap_or(0) as i32);
+        ch.power = Some(obj::num(obj::stat(o, "power").unwrap_or(0)));
+        ch.toughness = Some(obj::num(obj::stat(o, "toughness").unwrap_or(0)));
     }
     if let Some(l) = obj::stat(o, "loyalty") {
-        ch.loyalty = Some(l as i32);
+        ch.loyalty = Some(obj::num(l));
     }
     Arc::new(CardDef::custom(ch))
 }
@@ -241,16 +241,33 @@ pub fn real_card(name: &str) -> Result<Arc<CardDef>, Reason> {
     }
     // A choice made as it entered (a color, a creature type, a card name, ...) that a
     // placed card wouldn't have.
-    let text = def
+    if def
         .faces
         .iter()
-        .map(|f| f.chars.rules_text.to_lowercase())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if text.contains("as ") && text.contains(" enters") && text.contains("choose") {
+        .any(|f| choice_as_it_enters(&f.chars.rules_text))
+    {
         return Err("choice made as it entered".into());
     }
     Ok(def)
+}
+
+/// Whether a card's text makes a lasting choice as it enters ("As this creature enters,
+/// choose a color", "... an opponent chooses ...", "secretly choose ...") or lets it
+/// enter as a copy of something: a card placed on our battlefield wouldn't have made it.
+/// A choice that leaves nothing behind (paying life or revealing a card so as not to
+/// enter tapped) doesn't count, nor does a modal "When this enters, choose one".
+pub fn choice_as_it_enters(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.split(['\n', '.']).any(|s| {
+        let s = s.trim_start_matches([' ', '(', '\u{2022}']);
+        (s.starts_with("as ")
+            && s.contains(" enters")
+            && ["choose", "choice", "secretly", "vote", "note"]
+                .iter()
+                .any(|w| s.contains(w)))
+            || s.contains("enter as a copy")
+            || s.contains("enters as a copy")
+    })
 }
 
 /// The one kind of counter a card's text puts on or removes from something ("revival
@@ -481,7 +498,12 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTre
                 };
                 if pt_only(&a.types) {
                     if !uncertain.contains_key(x) {
-                        uncertain.insert(*x, "P/T effect from a source we don't have".into());
+                        let why = if resolved {
+                            "P/T effect of a resolved spell or ability"
+                        } else {
+                            "P/T effect from a source we don't have"
+                        };
+                        uncertain.insert(*x, why.into());
                     }
                 } else {
                     let reason = format!(
@@ -501,11 +523,26 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> (BTreeMap<u32, Placed>, BTre
     (placed, uncertain)
 }
 
+/// The most objects a zone we place (library, hand, graveyard, exile, battlefield) may
+/// hold for the state to be built: far more than a game has (a 250-card deck, a board of
+/// tokens), and few enough that a malformed record can't make building take hours (each
+/// object placed recomputes the game). Zones we don't place (Arena's limbo, which keeps
+/// every id an object left behind) aren't limited.
+pub const MAX_ZONE: usize = 1000;
+
 /// Builds our game from Arena's state at the given step. `None` with a reason when the
 /// state can't be built (not a two-player game, no active player, ...).
 pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
     if s.players.len() != 2 || !s.players.keys().all(|k| matches!(k, 1 | 2)) {
         return Err("not a two-player game with seats 1 and 2".into());
+    }
+    if s.zones.values().any(|z| {
+        matches!(
+            z.kind.as_str(),
+            "Library" | "Hand" | "Graveyard" | "Exile" | "Battlefield"
+        ) && z.objects.len() > MAX_ZONE
+    }) {
+        return Err(format!("a zone with more than {MAX_ZONE} objects"));
     }
     let active = s
         .turn
@@ -516,13 +553,14 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
     let (placed, uncertain_pt) = classify(s, cards);
     let mut t = TestGame::new(2);
     t.g.logging = false;
-    t.g.turn.number = s.turn.turn_number.max(1);
+    let turn = s.turn.turn_number.clamp(1, obj::LIMIT as u32);
+    t.g.turn.number = turn;
     for seat in [1u32, 2] {
         let p = seat_player(seat).unwrap();
         if let Some(l) = s.life(seat) {
-            t.g.players[p.idx()].life = l as i32;
+            t.g.players[p.idx()].life = obj::num(l);
         }
-        t.g.players[p.idx()].turns_taken = (s.turn.turn_number / 2).max(1);
+        t.g.players[p.idx()].turns_taken = (turn / 2).max(1);
     }
     let mut ours: HashMap<u32, ObjectId> = HashMap::new();
     // Libraries and hands: as many fillers as Arena has cards there.
@@ -594,13 +632,12 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
             ob.kind = ObjKind::Token;
         }
         ob.tapped = obj::flag(o, "isTapped");
-        ob.damage = obj::u(o, "damage").unwrap_or(0);
+        ob.damage = obj::count(o.get("damage").and_then(Value::as_i64).unwrap_or(0));
         ob.summoning_sick = obj::flag(o, "hasSummoningSickness");
         ob.counters.clear();
         if let Some(l) = obj::stat(o, "loyalty") {
             if ob.chars.is(CardType::Planeswalker) || ob.base.is(CardType::Planeswalker) {
-                ob.counters
-                    .insert(counters::LOYALTY.into(), l.max(0) as u32);
+                ob.counters.insert(counters::LOYALTY.into(), obj::count(l));
             }
         }
         ours.insert(*id, x);
@@ -608,7 +645,7 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
     // Counters and attachments, from the persistent annotations.
     for a in s.persistent.values() {
         if a.is("Counter") {
-            let n = a.int("count").unwrap_or(0).max(0) as u32;
+            let n = obj::count(a.int("count").unwrap_or(0));
             for x in &a.affected {
                 let (Some(our), Some(p)) = (ours.get(x), placed.get(x)) else {
                     continue;
@@ -628,7 +665,7 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
         if a.is("ClassLevel") {
             if let (Some(x), Some(l)) = (a.affected.first(), a.int("Level")) {
                 if let (Some(our), true) = (ours.get(x), placed.contains_key(x)) {
-                    t.g.objects[our.0 as usize].class_level = l.max(1) as u32;
+                    t.g.objects[our.0 as usize].class_level = obj::count(l).max(1);
                 }
             }
         }
@@ -636,6 +673,11 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
             let (Some(src), Some(host)) = (a.affector, a.affected.first()) else {
                 continue;
             };
+            // Nothing is attached to itself (CR 301.5c, 303.4d); a record saying so is
+            // malformed.
+            if src == *host {
+                continue;
+            }
             let (Some(src_o), true) = (ours.get(&src).copied(), placed.contains_key(&src)) else {
                 continue;
             };

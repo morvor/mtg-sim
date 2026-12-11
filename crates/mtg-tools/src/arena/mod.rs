@@ -1,7 +1,7 @@
 //! `arena-replay`: compares our engine with MTG Arena's game rules engine on recorded games.
 //!
 //! ```text
-//! mtg-tools arena-replay <log or replay json>... [--grp-map FILE]... [--verbose]
+//! mtg-tools arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]
 //! ```
 //!
 //! A record (an Arena client log, or a 17lands replay export) is one player's view of
@@ -132,10 +132,9 @@ pub struct GameReport {
 }
 
 /// One GRE state message with the state after it.
-struct Step<'a> {
+struct Step {
     post: ArenaState,
     anns: Vec<Annotation>,
-    _raw: &'a Value,
     new_game: bool,
     gap: bool,
     full: bool,
@@ -167,6 +166,33 @@ fn board_signature(s: &ArenaState) -> String {
     out
 }
 
+/// Runs one check. A panic (of our engine on a state it doesn't expect, or of this tool on
+/// a malformed record) is reported as a divergence to look into instead of ending the run.
+fn guarded(check: impl FnOnce() -> Outcome) -> Outcome {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(check)) {
+        Ok(o) => o,
+        Err(e) => {
+            let msg = e
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| e.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "(no message)".into());
+            Outcome::Diverged {
+                compared: 0,
+                diffs: vec![format!("the check panicked: {msg}")],
+            }
+        }
+    }
+}
+
+/// What a record says of itself, for each of its games.
+struct RecordFacts {
+    /// Objects carry abilities and colors (not a sanitized capture).
+    complete: bool,
+    synthetic: bool,
+    every_state: bool,
+}
+
 /// [`replay`]; with `every_state`, the static check also runs at every later state with a
 /// new board, an empty stack and nobody in combat ("static+").
 pub fn replay_with(
@@ -175,7 +201,22 @@ pub fn replay_with(
     base: Option<&CardMap>,
     every_state: bool,
 ) -> Vec<GameReport> {
-    // States after each state message, in order.
+    // A record whose objects never carry abilities or colors has been cut down (a
+    // sanitized capture): proxies, tokens and colors can't be judged from it.
+    let objs = record_objects(rec);
+    let facts = RecordFacts {
+        complete: objs
+            .iter()
+            .any(|o| o.get("uniqueAbilities").is_some() || o.get("abilities").is_some())
+            && objs.iter().any(|o| o.get("color").is_some()),
+        synthetic: rec.synthetic,
+        every_state,
+    };
+    drop(objs);
+    let mut games: Vec<GameReport> = Vec::new();
+    let mut match_ids: Vec<String> = Vec::new();
+    // The states after each state message of the game being read, in order: one game at a
+    // time, as a long log holds thousands of states.
     let mut steps: Vec<Step> = Vec::new();
     let mut client_counts: Vec<BTreeMap<String, usize>> = Vec::new();
     let mut state = ArenaState::default();
@@ -187,6 +228,17 @@ pub fn replay_with(
                     continue;
                 };
                 let a = state.apply(gsm);
+                if a.new_game && !steps.is_empty() {
+                    games.push(replay_game(
+                        &steps,
+                        &client_counts,
+                        &mut match_ids,
+                        cards,
+                        &facts,
+                    ));
+                    steps.clear();
+                    client_counts.clear();
+                }
                 let anns = gsm["annotations"]
                     .as_array()
                     .into_iter()
@@ -196,8 +248,7 @@ pub fn replay_with(
                 steps.push(Step {
                     post: state.clone(),
                     anns,
-                    _raw: gsm,
-                    new_game: a.new_game || steps.is_empty(),
+                    new_game: steps.is_empty(),
                     gap: a.gap,
                     full: a.full,
                 });
@@ -213,15 +264,43 @@ pub fn replay_with(
             }
         }
     }
-    // A record whose objects never carry abilities or colors has been cut down (a
-    // sanitized capture): proxies, tokens and colors can't be judged from it.
-    let objs = record_objects(rec);
-    let complete = objs
-        .iter()
-        .any(|o| o.get("uniqueAbilities").is_some() || o.get("abilities").is_some())
-        && objs.iter().any(|o| o.get("color").is_some());
-    let mut games: Vec<GameReport> = Vec::new();
-    let mut match_ids: Vec<String> = Vec::new();
+    if !steps.is_empty() {
+        games.push(replay_game(
+            &steps,
+            &client_counts,
+            &mut match_ids,
+            cards,
+            &facts,
+        ));
+    }
+    for g in &mut games {
+        g.coverage = coverage(&g.card_ids, cards);
+        g.coverage_base = base.map(|b| coverage(&g.card_ids, b));
+    }
+    games
+}
+
+/// Checks one game: `steps` are its states, the first starting it.
+fn replay_game(
+    steps: &[Step],
+    client_counts: &[BTreeMap<String, usize>],
+    match_ids: &mut Vec<String>,
+    cards: &CardMap,
+    facts: &RecordFacts,
+) -> GameReport {
+    let first = &steps[0].post;
+    let mid = first.match_id.clone().unwrap_or_default();
+    let k = match match_ids.iter().position(|m| *m == mid) {
+        Some(k) => k,
+        None => {
+            match_ids.push(mid);
+            match_ids.len() - 1
+        }
+    };
+    let mut g = GameReport {
+        label: format!("match {} game {}", k + 1, first.game_number),
+        ..Default::default()
+    };
     let mut checked_turns: BTreeSet<u32> = BTreeSet::new();
     let mut last_board = String::new();
     // Life gained and lost by each seat so far this turn.
@@ -229,22 +308,6 @@ pub fn replay_with(
     let empty = ArenaState::default();
     for i in 0..steps.len() {
         let st = &steps[i];
-        if st.new_game {
-            checked_turns.clear();
-            let mid = st.post.match_id.clone().unwrap_or_default();
-            let k = match match_ids.iter().position(|m| *m == mid) {
-                Some(k) => k,
-                None => {
-                    match_ids.push(mid);
-                    match_ids.len() - 1
-                }
-            };
-            games.push(GameReport {
-                label: format!("match {} game {}", k + 1, st.post.game_number),
-                ..Default::default()
-            });
-        }
-        let g = games.last_mut().unwrap();
         let nc: usize = client_counts[i].values().sum();
         g.messages += 1 + nc;
         g.client_messages += nc;
@@ -279,18 +342,17 @@ pub fn replay_with(
             for seat in [1u32, 2] {
                 if let (Some(a), Some(b)) = (pre.life(seat), st.post.life(seat)) {
                     let e = life_turn.1.entry(seat).or_default();
-                    if b > a {
-                        e.0 += (b - a) as u32;
-                    } else if a > b {
-                        e.1 += (a - b) as u32;
-                    }
+                    let gained = b.saturating_sub(a).max(0);
+                    let lost = a.saturating_sub(b).max(0);
+                    e.0 = obj::count(i64::from(e.0).saturating_add(gained));
+                    e.1 = obj::count(i64::from(e.1).saturating_add(lost));
                 }
             }
         }
-        if !complete || rec.synthetic || st.post.incomplete {
-            let why = if rec.synthetic {
+        if !facts.complete || facts.synthetic || st.post.incomplete {
+            let why = if facts.synthetic {
                 "synthetic record"
-            } else if !complete {
+            } else if !facts.complete {
                 "record without object abilities or colors (sanitized)"
             } else {
                 "messages missing since the last full state"
@@ -312,9 +374,22 @@ pub fn replay_with(
             && !st.anns.iter().any(|a| a.is("ResolutionStart"))
         {
             checked_turns.insert(tn);
-            let (placed, _) = build::classify(&st.post, cards);
-            for p in placed.values() {
+            let (placed, uncertain) = build::classify(&st.post, cards);
+            for (id, p) in &placed {
                 let k = match p {
+                    // Real, but not compared (or not all of it): say so, so that the
+                    // number of real permanents doesn't overstate what was compared.
+                    build::Placed::Real { .. } if p.derived() => {
+                        "real, not compared (token copy or token from Arena's characteristics)"
+                            .to_string()
+                    }
+                    build::Placed::Real { name, .. } if uncertain.contains_key(id) => {
+                        let r = &uncertain[id];
+                        *g.proxy_details
+                            .entry(format!("{name}: P/T not compared: {r}"))
+                            .or_default() += 1;
+                        format!("real, P/T not compared: {r}")
+                    }
                     build::Placed::Real { .. } => "real".to_string(),
                     build::Placed::Proxy { reason } => {
                         *g.proxy_details.entry(reason.clone()).or_default() += 1;
@@ -323,7 +398,7 @@ pub fn replay_with(
                 };
                 *g.proxies.entry(k).or_default() += 1;
             }
-            let o = checks::static_check(&st.post, cards);
+            let o = guarded(|| checks::static_check(&st.post, cards));
             if let Outcome::Diverged { diffs, .. } = &o {
                 g.divergences.push(Divergence {
                     check: "static",
@@ -334,7 +409,7 @@ pub fn replay_with(
             }
             g.static_checks.add(&o);
             last_board = board_signature(&st.post);
-        } else if every_state && tn > 0 && st.post.ids_in("Stack").is_empty() {
+        } else if facts.every_state && tn > 0 && st.post.ids_in("Stack").is_empty() {
             let in_combat = st.post.battlefield().iter().any(|id| {
                 let o = &st.post.objects[id];
                 o.get("attackState").and_then(Value::as_str) == Some("AttackState_Attacking")
@@ -343,7 +418,7 @@ pub fn replay_with(
             let sig = board_signature(&st.post);
             if !in_combat && sig != last_board {
                 last_board = sig;
-                let o = checks::static_check(&st.post, cards);
+                let o = guarded(|| checks::static_check(&st.post, cards));
                 if let Outcome::Diverged { diffs, .. } = &o {
                     g.divergences.push(Divergence {
                         check: "static+",
@@ -388,7 +463,7 @@ pub fn replay_with(
                 life_history: life_before,
             };
             let mut features = Vec::new();
-            let o = checks::combat_check_with(&d, cards, &mut features);
+            let o = guarded(|| checks::combat_check_with(&d, cards, &mut features));
             if !matches!(o, Outcome::Skipped(_)) {
                 for f in features {
                     *g.combat_features.entry(f).or_default() += 1;
@@ -405,11 +480,7 @@ pub fn replay_with(
             g.combat_checks.add(&o);
         }
     }
-    for g in &mut games {
-        g.coverage = coverage(&g.card_ids, cards);
-        g.coverage_base = base.map(|b| coverage(&g.card_ids, b));
-    }
-    games
+    g
 }
 
 /// Mapping coverage of a game's card and token ids.
@@ -452,37 +523,46 @@ fn record_objects(rec: &log::Record) -> Vec<&Value> {
     out
 }
 
-pub fn run(args: &[String]) {
-    let mut files: Vec<PathBuf> = Vec::new();
-    let mut maps: Vec<PathBuf> = Vec::new();
-    let mut verbose = false;
-    let mut every = false;
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--grp-map" => {
-                i += 1;
-                maps.push(PathBuf::from(&args[i]));
-            }
-            "--verbose" | "-v" => verbose = true,
-            "--every-state" => every = true,
-            a => files.push(PathBuf::from(a)),
+/// The command line.
+#[derive(Debug, Default, PartialEq)]
+pub struct Args {
+    pub files: Vec<PathBuf>,
+    pub maps: Vec<PathBuf>,
+    pub verbose: bool,
+    pub every_state: bool,
+}
+
+/// Parses the command line; `None` when it isn't valid (no record, an unknown option,
+/// `--grp-map` without a file).
+pub fn parse_args(args: &[String]) -> Option<Args> {
+    let mut out = Args::default();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--grp-map" => out.maps.push(PathBuf::from(it.next()?)),
+            "--verbose" | "-v" => out.verbose = true,
+            "--every-state" => out.every_state = true,
+            a if a.starts_with("--") => return None,
+            a => out.files.push(PathBuf::from(a)),
         }
-        i += 1;
     }
-    if files.is_empty() {
+    (!out.files.is_empty()).then_some(out)
+}
+
+pub fn run(args: &[String]) {
+    let Some(Args {
+        files,
+        maps,
+        verbose,
+        every_state: every,
+    }) = parse_args(args)
+    else {
         eprintln!(
-            "usage: mtg-tools arena-replay <log or replay json>... [--grp-map FILE]... [--verbose]"
+            "usage: mtg-tools arena-replay <log or replay json>... [--grp-map FILE]... \
+             [--every-state] [--verbose]"
         );
         std::process::exit(2);
-    }
-    let mut records = Vec::new();
-    for f in &files {
-        match log::read(f) {
-            Ok(r) => records.push((f.clone(), r)),
-            Err(e) => eprintln!("{}: {e}", f.display()),
-        }
-    }
+    };
     let mut cards = CardMap::with_scryfall();
     for m in &maps {
         match cards.load_extra(m) {
@@ -495,15 +575,33 @@ pub fn run(args: &[String]) {
     } else {
         Some(CardMap::with_scryfall())
     };
-    for (_, r) in &records {
-        let objs = record_objects(r);
-        cards.learn(&objs);
-        if let Some(b) = base.as_mut() {
-            b.learn(&objs);
+    // Two passes, with one record in memory at a time (a parsed log takes some twenty
+    // times its size): the first learns title ids from every record, the second replays
+    // each record.
+    let mut readable = Vec::new();
+    for f in &files {
+        match log::read(f) {
+            Ok(r) => {
+                let objs = record_objects(&r);
+                cards.learn(&objs);
+                if let Some(b) = base.as_mut() {
+                    b.learn(&objs);
+                }
+                readable.push(f);
+            }
+            Err(e) => eprintln!("{}: {e}", f.display()),
         }
     }
     let mut total = GameReport::default();
-    for (f, rec) in &records {
+    for f in readable {
+        let rec = match log::read(f) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}: {e}", f.display());
+                continue;
+            }
+        };
+        let rec = &rec;
         let name = f
             .file_name()
             .map(|n| n.to_string_lossy().to_string())

@@ -96,8 +96,16 @@ fn json_start(line: &str) -> Option<usize> {
     None
 }
 
+/// The deepest nesting a JSON value read from a record may have: serde_json's own limit,
+/// so a deeper value couldn't be parsed anyway.
+const MAX_DEPTH: usize = 128;
+
 /// The end (exclusive byte offset) of the balanced JSON object or array starting at
-/// `start` in `s`, minding strings and escapes.
+/// `start` in `s`, minding strings and escapes. `None` when there is none, or when what
+/// follows can't be a JSON value: nested deeper than [`MAX_DEPTH`], or a string running
+/// over a line break (JSON strings can't hold one). Those two limits keep reading a
+/// malformed record (a line of `{` after another) from scanning the rest of the file
+/// from every line.
 pub fn balanced_end(s: &str, start: usize) -> Option<usize> {
     let b = s.as_bytes();
     let mut depth = 0usize;
@@ -107,6 +115,9 @@ pub fn balanced_end(s: &str, start: usize) -> Option<usize> {
     while i < b.len() {
         let c = b[i];
         if in_str {
+            if c == b'\n' || c == b'\r' {
+                return None;
+            }
             if esc {
                 esc = false;
             } else if c == b'\\' {
@@ -117,7 +128,12 @@ pub fn balanced_end(s: &str, start: usize) -> Option<usize> {
         } else {
             match c {
                 b'"' => in_str = true,
-                b'{' | b'[' => depth += 1,
+                b'{' | b'[' => {
+                    depth += 1;
+                    if depth > MAX_DEPTH {
+                        return None;
+                    }
+                }
                 b'}' | b']' => {
                     depth = depth.checked_sub(1)?;
                     if depth == 0 {

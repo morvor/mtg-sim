@@ -4,7 +4,7 @@
 use super::cards::{basic_land, CardMap, Via};
 use super::checks::{self, DamageStep, Outcome};
 use super::log::{self, Item};
-use super::state::{Annotation, ArenaState};
+use super::state::{Annotation, ArenaState, ArenaZone};
 use super::*;
 use serde_json::{json, Value};
 
@@ -210,7 +210,7 @@ fn grp_maps_and_inferred_ids() {
     // Object 102's id isn't mapped, but its title id is the mapped object 100's.
     let rec = log::parse(SYNTHETIC_LOG);
     let (st, _) = states(&rec);
-    let objs: Vec<&Value> = st[0].objects.values().collect();
+    let objs: Vec<&Value> = st[0].objects.values().map(|o| &**o).collect();
     m.learn(&objs);
     assert_eq!(
         m.resolve(&st[0].objects[&102]),
@@ -235,7 +235,7 @@ fn static_check_compares_characteristics() {
     }
     // Arena saying 4/3 is a divergence.
     let mut s = st[0].clone();
-    s.objects.get_mut(&100).unwrap()["power"] = json!({"value": 4});
+    std::sync::Arc::make_mut(s.objects.get_mut(&100).unwrap())["power"] = json!({"value": 4});
     match checks::static_check(&s, &m) {
         Outcome::Diverged { diffs, .. } => {
             assert_eq!(diffs, vec!["Grizzly Bears: P/T Arena 4/3 ours 3/3"])
@@ -303,4 +303,216 @@ fn replay_reports_per_game() {
     assert!(rec.synthetic);
     let g = &replay(&rec, &m, None)[0];
     assert_eq!(g.static_checks.run + g.combat_checks.run, 0);
+}
+
+#[test]
+fn command_line() {
+    let args = |s: &str| -> Vec<String> { s.split_whitespace().map(String::from).collect() };
+    let a = parse_args(&args("a.log --grp-map m.tsv b.json --every-state -v")).unwrap();
+    assert_eq!(a.files.len(), 2);
+    assert_eq!(a.maps, vec![std::path::PathBuf::from("m.tsv")]);
+    assert!(a.every_state && a.verbose);
+    // `--grp-map` without its file, an unknown option, no record: usage, not a panic.
+    assert_eq!(parse_args(&args("a.log --grp-map")), None);
+    assert_eq!(parse_args(&args("a.log --every_state")), None);
+    assert_eq!(parse_args(&args("--every-state")), None);
+}
+
+#[test]
+fn malformed_json_is_read_in_linear_time() {
+    // Nesting deeper than serde_json reads, and a string across a line break, aren't JSON
+    // values: the scan stops there instead of at the end of the file.
+    let nested = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
+    assert_eq!(log::balanced_end(&nested(128), 0), Some(256));
+    assert!(log::balanced_end(&nested(129), 0).is_none());
+    assert!(log::balanced_end("{\"a\n\": 1}", 0).is_none());
+    let s = "{\"a\n{\"b\": 1}\n";
+    assert!(log::balanced_end(s, 0).is_none());
+    assert_eq!(log::balanced_end(s, 4), Some(12));
+    // Every line opening a value that never closes: each is unreadable, none rescans the
+    // rest of the file (this took minutes on a large file).
+    let rec = log::parse(&"{\n".repeat(20_000));
+    assert_eq!(rec.bad_json, 20_000);
+    assert!(rec.items.is_empty());
+}
+
+#[test]
+fn numbers_from_a_record_are_clamped() {
+    use super::state::obj;
+    assert_eq!(obj::num(i64::MAX), obj::LIMIT as i32);
+    assert_eq!(obj::num(i64::MIN), -(obj::LIMIT as i32));
+    assert_eq!(obj::count(-5), 0);
+    assert_eq!(obj::count(1 << 40), obj::LIMIT as u32);
+    // Life totals swinging by more than an i64 holds, through the per-turn tally (an
+    // overflow panicked here in a build with overflow checks).
+    let mut text = SYNTHETIC_LOG.to_string();
+    for (i, life) in [i64::MIN, i64::MAX, i64::MIN, i64::MAX].iter().enumerate() {
+        text.push_str(&format!(
+            "{{\"greToClientEvent\":{{\"greToClientMessages\":[{{\"type\":\"GREMessageType_GameStateMessage\",\"gameStateMessage\":{{\"type\":\"GameStateType_Diff\",\"gameStateId\":{},\"prevGameStateId\":{},\"players\":[{{\"systemSeatNumber\":1,\"lifeTotal\":{life}}}]}}}}]}}}}\n",
+            4 + i,
+            3 + i
+        ));
+    }
+    let rec = log::parse(&text);
+    let games = replay(&rec, &learned(&rec), None);
+    assert_eq!(games[0].snapshots, 7);
+}
+
+#[test]
+fn implausible_states_are_skipped_not_built() {
+    let rec = log::parse(SYNTHETIC_LOG);
+    let (st, _) = states(&rec);
+    let m = learned(&rec);
+    // A library listing more objects than any game has: building it would place each
+    // one (and recompute the game each time).
+    let mut s = st[0].clone();
+    s.zones.get_mut(&32).unwrap().objects = (10_000..10_000 + 1_001).collect();
+    match checks::static_check(&s, &m) {
+        Outcome::Skipped(r) => assert_eq!(r, "a zone with more than 1000 objects"),
+        o => panic!("{o:?}"),
+    }
+    // Arena's limbo (the ids objects left behind, which grows all game) isn't placed, so
+    // it isn't limited.
+    let mut s = st[0].clone();
+    s.zones.insert(
+        40,
+        ArenaZone {
+            id: 40,
+            kind: "Limbo".into(),
+            owner: None,
+            objects: (20_000..22_000).collect(),
+        },
+    );
+    assert!(matches!(
+        checks::static_check(&s, &m),
+        Outcome::Passed { .. }
+    ));
+    // An object attached to itself (CR 303.4d, 301.5c) isn't attached.
+    let mut s = st[0].clone();
+    s.persistent.insert(
+        77,
+        std::sync::Arc::new(Annotation {
+            id: 77,
+            types: vec!["Attachment".into()],
+            affector: Some(100),
+            affected: vec![100],
+            ..Default::default()
+        }),
+    );
+    let b = build::build(&s, &m).unwrap();
+    assert_eq!(b.t.g.obj(b.ours[&100]).attached_to, None);
+}
+
+#[test]
+fn a_panicking_check_is_reported() {
+    let o = guarded(|| panic!("boom"));
+    match o {
+        Outcome::Diverged { diffs, .. } => assert_eq!(diffs, vec!["the check panicked: boom"]),
+        o => panic!("{o:?}"),
+    }
+}
+
+#[test]
+fn choices_made_as_a_card_enters() {
+    use build::choice_as_it_enters as choice;
+    assert!(choice("As this artifact enters, choose a color.\nCreatures you control of the chosen color get +1/+0."));
+    assert!(choice(
+        "Flying\nAs this creature enters, an opponent chooses a creature type."
+    ));
+    assert!(choice(
+        "You may have this creature enter as a copy of any creature on the battlefield."
+    ));
+    // Not a lasting choice, or not one made as it enters.
+    assert!(!choice(
+        "As this land enters, you may pay 2 life. If you don't, it enters tapped."
+    ));
+    assert!(!choice(
+        "This creature has haste.\nWhen this creature enters, choose one —\n• Draw a card."
+    ));
+    assert!(!choice("Whenever this creature enters or attacks, it deals 3 damage divided as you choose among one, two, or three targets."));
+    assert!(!choice(
+        "(As this Saga enters and after your draw step, add a lore counter.)"
+    ));
+}
+
+#[test]
+fn power_toughness_from_effects_we_lack_isnt_compared() {
+    let rec = log::parse(SYNTHETIC_LOG);
+    let (st, _) = states(&rec);
+    // Arena says the Grizzly Bears (object 100, a +1/+1 counter) is 4/3, because of a
+    // +1/+0 effect from `affector`.
+    let with_effect = |affector: u32, details: BTreeMap<String, Vec<Value>>| {
+        let mut s = st[0].clone();
+        std::sync::Arc::make_mut(s.objects.get_mut(&100).unwrap())["power"] = json!({"value": 4});
+        s.persistent.insert(
+            78,
+            std::sync::Arc::new(Annotation {
+                id: 78,
+                types: vec!["ModifiedPower".into(), "LayeredEffect".into()],
+                affector: Some(affector),
+                affected: vec![100],
+                details,
+            }),
+        );
+        s
+    };
+    let cards_for = |s: &ArenaState| {
+        let mut m = synthetic_cards();
+        let objs: Vec<&Value> = s.objects.values().map(|o| &**o).collect();
+        m.learn(&objs);
+        m
+    };
+    // From a permanent we don't reproduce (object 102 made unmapped), or made by a resolved
+    // ability (Arena names the ability): we don't have the effect, so the P/T isn't compared.
+    let mut s = with_effect(102, BTreeMap::new());
+    std::sync::Arc::make_mut(s.objects.get_mut(&102).unwrap())["name"] = json!(9999);
+    let m = cards_for(&s);
+    let (_, uncertain) = build::classify(&s, &m);
+    assert_eq!(uncertain[&100], "P/T effect from a source we don't have");
+    assert!(matches!(
+        checks::static_check(&s, &m),
+        Outcome::Passed { .. }
+    ));
+    let detail = BTreeMap::from([("sourceAbilityGRPID".to_string(), vec![json!(1234)])]);
+    let s = with_effect(102, detail);
+    let m = cards_for(&s);
+    let (_, uncertain) = build::classify(&s, &m);
+    assert_eq!(uncertain[&100], "P/T effect of a resolved spell or ability");
+    assert!(matches!(
+        checks::static_check(&s, &m),
+        Outcome::Passed { .. }
+    ));
+    // From a real permanent's static ability (object 102 is a Grizzly Bears by its title
+    // id): the effect would be ours, so it is compared, and 4/3 diverges from our 3/3.
+    let s = with_effect(102, BTreeMap::new());
+    let m = cards_for(&s);
+    assert!(build::classify(&s, &m).1.is_empty());
+    match checks::static_check(&s, &m) {
+        Outcome::Diverged { diffs, .. } => {
+            assert_eq!(diffs, vec!["Grizzly Bears: P/T Arena 4/3 ours 3/3"])
+        }
+        o => panic!("{o:?}"),
+    }
+}
+
+#[test]
+fn games_are_replayed_one_at_a_time() {
+    // The synthetic game, then a second game of another match.
+    let second = SYNTHETIC_LOG
+        .replace("\"m-1\"", "\"m-2\"")
+        .replace("\"turnNumber\": 3", "\"turnNumber\": 5")
+        .replace("\"turnNumber\":3", "\"turnNumber\":5");
+    let text = format!("{SYNTHETIC_LOG}{}", second.split_once('\n').unwrap().1);
+    let rec = log::parse(&text);
+    let m = learned(&rec);
+    let games = replay(&rec, &m, None);
+    assert_eq!(games.len(), 2);
+    assert_eq!(games[0].label, "match 1 game 1");
+    assert_eq!(games[1].label, "match 2 game 1");
+    for g in &games {
+        assert_eq!(g.snapshots, 3);
+        assert_eq!(g.static_checks.passed, 1, "{:?}", g.static_checks);
+        assert_eq!(g.combat_checks.passed, 1, "{:?}", g.combat_checks);
+    }
+    assert_eq!(games[1].turns, 5);
 }
