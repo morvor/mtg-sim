@@ -45,3 +45,38 @@ fn json_input_and_output() {
 fn json_rejects_unknown_shapes() {
     assert!(run_json(r#"{"steps": [[{"kind": "no_such_event"}]]}"#).is_err());
 }
+
+#[test]
+fn json_omitted_filters_match_anything() {
+    cr!("615.1a");
+    // A prevention effect whose pattern names neither a source nor a recipient applies
+    // to any damage; one naming only a player recipient doesn't apply to creatures.
+    let input = |recipient: &str| {
+        format!(
+            r#"{{
+  "state": {{
+    "players": [{{"id": 0, "life": 20}}, {{"id": 1, "life": 20}}],
+    "objects": [
+      {{"id": 10, "owner": 1, "chars": {{"name": "Hitter", "types": ["creature"]}}}},
+      {{"id": 11, "owner": 0, "chars": {{"name": "Blocker", "types": ["creature"]}}}}
+    ]
+  }},
+  "effects": [
+    {{"id": 1, "controller": 0, "origin": {{"kind": "resolved"}},
+     "pattern": {{"kind": "damage"{recipient}}},
+     "action": {{"kind": "prevent", "amount": "all"}}}}
+  ],
+  "steps": [[
+    {{"kind": "damage", "source": 10, "recipient": {{"player": 0}}, "amount": 2}},
+    {{"kind": "damage", "source": 10, "recipient": {{"object": 11}}, "amount": 3}}
+  ]]
+}}"#
+        )
+    };
+    let all: Input = serde_json::from_str(&input("")).unwrap();
+    let out = run(&all);
+    assert!(damage_dealt(&out).is_empty());
+    assert_eq!(out.prevented[0].amount, 5);
+    let you: Input = serde_json::from_str(&input(r#", "recipient": {"player": "you"}"#)).unwrap();
+    assert_eq!(damage_dealt(&run(&you)), vec![(10, Target::Object(11), 3)]);
+}

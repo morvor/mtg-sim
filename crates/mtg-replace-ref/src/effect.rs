@@ -46,7 +46,8 @@ pub struct ObjFilter {
 }
 
 /// A damage recipient or counter holder: a player matching `player`, or an object
-/// matching `object`.
+/// matching `object` (a side left out matches nothing: `{"player": "you"}` is only
+/// you; a pattern that leaves the whole filter out matches anything).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecipientFilter {
@@ -79,7 +80,8 @@ pub enum Pattern {
     Damage {
         #[serde(default)]
         source: ObjFilter,
-        #[serde(default)]
+        /// Left out: any player or object.
+        #[serde(default = "RecipientFilter::any")]
         recipient: RecipientFilter,
         #[serde(default)]
         combat: Option<bool>,
@@ -101,7 +103,8 @@ pub enum Pattern {
     /// Counters being put on a player or object, including counters a permanent would
     /// enter with (CR 122.6).
     PutCounters {
-        #[serde(default)]
+        /// Left out: any player or object.
+        #[serde(default = "RecipientFilter::any")]
         on: RecipientFilter,
         #[serde(default)]
         counter: Option<String>,
