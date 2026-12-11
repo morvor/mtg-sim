@@ -77,7 +77,15 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `life_became`, `poison_counters_lost`, `cards_drawn`, zone changes. A transformed
   permanent that leaves the battlefield turns its front face up (712.8a).
 - **Faces** (`Face`: name, types, supertypes, subtypes, colors, power, toughness, loyalty,
-  keywords, enchant, statics, triggers): an object's `other_face`.
+  keywords, enchant, statics, triggers): an object's `other_face` (double-faced cards), and
+  `bestow_creature`.
+- **Bestow** (702.103): an object with `bestowed: true` is a bestowed Aura (its
+  characteristics are the Aura's); `bestow_creature` is the enchantment creature it becomes
+  when it ceases to be bestowed (without it: the Aura subtype and the enchant ability go,
+  the creature type comes). Attached to an illegal object or player, or to nothing, it
+  becomes unattached and ceases to be bestowed instead of going to the graveyard (702.103f;
+  events `unattached` and `ceased_to_be_bestowed`, rule `702.103f`), staying the same object.
+  A bestowed Aura that changes zones isn't bestowed in its new zone.
 - **Additional triggers** (`additional_trigger`, 603.2d): "If [cause] causes a triggered
   ability of [abilities_of] to trigger, that ability triggers an additional time". `cause`
   (`TriggerCause`): `any` (default), `dying { filter }` (Drivnod: creatures),
@@ -200,7 +208,7 @@ the team may interleave (805.7); it is asked of the team's first player in APNAP
 ## Coverage
 
 State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, u, v, w, x,
-y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 704.7 (one regeneration
+y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 702.103f (bestow); 704.7 (one regeneration
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
 regeneration (701.19a, b, c: shields and static "regenerate it" abilities, with 616.1), protection and Auras/Equipment (702.16c, d, j, k), Equipment
@@ -448,6 +456,14 @@ have controllers), 201.2a (objects with no name share no name).
     controller ("you"). The others don't apply to this loss (704.7: one replacement per
     loss), and a one-shot effect not chosen stays for the next loss.
 
+33. **Bestow** (702.103f): the unattachment of a bestowed Aura is done as part of a check of
+    state-based actions, where 704.5m would have put it into the graveyard — so in the
+    check after the one that put the enchanted creature into a graveyard (Boon Satyr,
+    Nighthowler rulings: it "remains on the battlefield"). A bestowed Aura given attached to
+    nothing (702.103g: it phased in unattached) also ceases to be bestowed in the next check.
+    Becoming a creature isn't entering the battlefield: it keeps its id, counters, damage
+    and tapped status.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -514,4 +530,4 @@ turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
 (`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`); static regeneration
 (`tests/r701_19b_static_regeneration.rs`); additional triggers
 (`tests/cr603_2d_additional_triggers.rs`); loss replacements
-(`tests/r104_3_loss_replacements.rs`).
+(`tests/r104_3_loss_replacements.rs`); bestow (`tests/k702_103_bestow.rs`).

@@ -513,8 +513,15 @@ pub struct Object {
     pub entered_zone_since_last_check: bool,
     /// A scheme card (CR 904): face up, ongoing via `supertypes`.
     pub face_up: bool,
-    /// A double-faced card's other face (or a bestowed Aura's creature form, `bestowed`).
+    /// A double-faced card's other face.
     pub other_face: Option<Box<Face>>,
+    /// A bestowed Aura (CR 702.103b): the object's characteristics are the Aura's, and
+    /// `bestow_creature` (if given) what it is once it ceases to be bestowed.
+    pub bestowed: bool,
+    /// The characteristics of a bestowed Aura's card as the enchantment creature it is when
+    /// not bestowed (702.103e-g). Without it, ceasing to be bestowed removes the Aura
+    /// subtype and the enchant ability and adds the creature type.
+    pub bestow_creature: Option<Box<Face>>,
     /// A double-faced permanent with its back face up (CR 701.27g).
     pub transformed: bool,
     pub statics: Vec<StaticAbility>,
@@ -955,6 +962,9 @@ pub enum Event {
         #[serde(default)]
         effect: Option<usize>,
     },
+    /// A bestowed Aura ceased to be bestowed (CR 702.103f) and is now an enchantment
+    /// creature.
+    CeasedToBeBestowed { object: ObjId },
     /// A player's poison counters were removed (a loss replacement).
     PoisonCountersLost { player: PlayerId },
     /// A loss replacement told a player to draw cards (not performed by the model).

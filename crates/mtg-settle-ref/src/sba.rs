@@ -409,6 +409,12 @@ fn find_attachments(state: &State, plan: &mut Plan) {
         // immediately put into its owner's graveyard as a second state-based action").
         let aura_creature_attached = o.attached_to.is_some()
             && (has_type(o, CardType::Creature) || has_type(o, CardType::Battle));
+        // 702.103f, an exception to 704.5m: a bestowed Aura attached to an illegal object or
+        // player (or to nothing) becomes unattached and ceases to be bestowed.
+        if is_aura && o.bestowed && !aura_attachment_legal(state, o) {
+            plan.unattach.insert(o.id, "702.103f");
+            continue;
+        }
         if is_aura && !aura_creature_attached && !aura_attachment_legal(state, o) {
             plan.remove(o.id, "704.5m");
         }
@@ -906,9 +912,13 @@ pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> 
     let o = obj_mut(state, id)?;
     let lki = Box::new(o.clone());
     let from = o.zone;
-    // A transformed permanent leaving the battlefield has its front face elsewhere (712.8a).
+    // A transformed permanent leaving the battlefield has its front face elsewhere (712.8a);
+    // a bestowed Aura that changes zones is a new object, not bestowed (702.103b, 400.7).
     if o.transformed {
         turn_over(o);
+    }
+    if o.bestowed {
+        cease_to_be_bestowed(o);
     }
     o.id = new_id;
     o.zone = to;
@@ -1072,6 +1082,39 @@ fn perform_loss_instruction(
     }
 }
 
+/// A bestowed Aura ceases to be bestowed (CR 702.103e-g): the effect making it an Aura ends;
+/// it has its creature characteristics (`bestow_creature`, or the Aura's without the Aura
+/// subtype and enchant ability, plus the creature type).
+pub fn cease_to_be_bestowed(o: &mut Object) {
+    if !o.bestowed {
+        return;
+    }
+    o.bestowed = false;
+    match o.bestow_creature.take() {
+        Some(f) => {
+            let f = *f;
+            o.name = f.name;
+            o.card_types = f.card_types;
+            o.supertypes = f.supertypes;
+            o.subtypes = f.subtypes;
+            o.colors = f.colors;
+            o.power = f.power;
+            o.toughness = f.toughness;
+            o.keywords = f.keywords;
+            o.enchant = f.enchant;
+            o.statics = f.statics;
+            o.triggers = f.triggers;
+        }
+        None => {
+            o.subtypes.retain(|s| s != "Aura");
+            o.enchant = None;
+            if !o.card_types.contains(&CardType::Creature) {
+                o.card_types.push(CardType::Creature);
+            }
+        }
+    }
+}
+
 /// Turn a double-faced object over (CR 701.27a, 712.14a): its other face becomes its
 /// characteristics, and its current ones the other face. A planeswalker face gets its
 /// printed loyalty in loyalty counters (306.5b) — it is entering the battlefield.
@@ -1179,7 +1222,7 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
         }
     }
 
-    // Unattaching (704.5n, 704.5p).
+    // Unattaching (704.5n, 704.5p, 702.103f).
     for (id, rule) in &plan.unattach {
         if let Some(o) = obj_mut(state, *id) {
             let lki = lki_of(*id).unwrap_or_else(|| Box::new(o.clone()));
@@ -1193,6 +1236,10 @@ fn perform(state: &mut State, plan: Plan) -> (Vec<Performed>, Vec<PlayerId>) {
                         lki,
                     },
                 );
+            }
+            if o.bestowed {
+                cease_to_be_bestowed(o);
+                push(&mut out, rule, Event::CeasedToBeBestowed { object: *id });
             }
         }
     }
