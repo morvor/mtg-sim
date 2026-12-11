@@ -133,9 +133,10 @@ implementer, 8 added in review).
 
 ## Review
 
-**Clean room: compliant.** The branch's diff against the PR branch touches only
+**Clean room: compliant.** The implementer's five commits touch only
 `crates/mtg-combat-ref/**`, the root `Cargo.toml` (one workspace member added), `Cargo.lock`
-(the new package only) and this report (plus the yield row). The crate depends on `serde`
+(the new package only) and this report; the review added the yield row and the item file's
+STATUS paragraph. The crate depends on `serde`
 and `serde_json`, with `mtg-data` as a dev-dependency for the citation macros; nothing
 imports `mtg-engine`, `mtg-layers-ref`, `mtg-replace-ref` or `mtg-api`. No identifier,
 comment or file name refers to engine types, files or functions; the names `Decision`,
