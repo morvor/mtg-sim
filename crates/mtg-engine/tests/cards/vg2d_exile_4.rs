@@ -98,7 +98,7 @@ fn vg2d_exile_top_and_play() {
             p0_next_main(&mut t);
             assert!(!plays(&mut t, P0, top[0]), "it ended");
         }),
-        ("Ghost-Spider", || {
+        ("Gwen Stacy // Ghost-Spider", || {
             // "Remove two counters from Ghost-Spider: Exile the top card of your library.
             // You may play that card this turn." Any two counters.
             let mut t = TestGame::new(2);
