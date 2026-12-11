@@ -402,7 +402,7 @@ fn pre_of(g: &Game) -> Pre {
     pre.loss_effects = g
         .replacements
         .iter()
-        .filter(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)))
+        .filter(|r| matches!(r.def.event, ReplacementEvent::LoseGame(_)) && r.uses != Some(0))
         .map(|r| (r.id, r.controller))
         .collect();
     pre.players = g
@@ -537,8 +537,14 @@ fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
     }
     // One-shot loss replacements used up (for the decision's replay; not compared).
     for (rid, p) in &pre.loss_effects {
-        if !g.replacements.iter().any(|r| r.id == *rid) {
-            out.push(json!({"a": "loss_effect_used", "player": p.0, "label": format!("effect {rid}")}));
+        if !g
+            .replacements
+            .iter()
+            .any(|r| r.id == *rid && r.uses != Some(0))
+        {
+            out.push(
+                json!({"a": "loss_effect_used", "player": p.0, "label": format!("effect {rid}")}),
+            );
         }
     }
     // Regenerations (CR 701.19): by a shield (one used up) or by a static ability.
@@ -885,10 +891,14 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         }
         let ins = loss_instructions(d)
             .map_err(|w| format!("replacement effect on losing the game: {w}"))?;
-        lose_replacements.insert(*src, json!({"kind": "loss_replacement", "instructions": ins}));
+        lose_replacements.insert(
+            *src,
+            json!({"kind": "loss_replacement", "instructions": ins}),
+        );
     }
     for r in &g.replacements {
-        if !matches!(r.def.event, ReplacementEvent::LoseGame(_)) {
+        // (A used-up one stays listed with no uses left.)
+        if !matches!(r.def.event, ReplacementEvent::LoseGame(_)) || r.uses == Some(0) {
             continue;
         }
         if r.uses != Some(1) {
@@ -1276,10 +1286,9 @@ impl Tx<'_> {
                         statics.push(json!({"effect": {"kind": "dying_triggers_additional_time"}}));
                     } else if !additional_irrelevant(cause.as_deref()) {
                         let ctx = Ctx::new(Some(id), o.controller);
-                        let j = with_choices(g, &ctx, || {
-                            additional_trigger(sources, cause.as_deref())
-                        })
-                        .map_err(|w| format!("other additional-trigger effect: {w}"))?;
+                        let j =
+                            with_choices(g, &ctx, || additional_trigger(sources, cause.as_deref()))
+                                .map_err(|w| format!("other additional-trigger effect: {w}"))?;
                         statics.push(json!({ "effect": j }));
                     }
                 }
@@ -1675,6 +1684,9 @@ fn additional_trigger(sources: &Filter, cause: Option<&TriggerCond>) -> Result<J
         }
         // Causes that never occur in the settle loop.
         Some(c) if outside_the_loop(c) => json!({"kind": "inert", "event": variant_name(c)}),
+        Some(TriggerCond::AnyOf(v)) if !v.is_empty() && v.iter().all(outside_the_loop) => {
+            json!({"kind": "inert", "event": "several events outside the loop"})
+        }
         Some(c) => return Err(variant_name(c)),
     };
     let abilities_of = match sources {
@@ -1684,7 +1696,9 @@ fn additional_trigger(sources: &Filter, cause: Option<&TriggerCond>) -> Result<J
                 && v.iter().all(|x| {
                     matches!(
                         x,
-                        Filter::AttachedToSource | Filter::Type(CardType::Creature) | Filter::Permanent
+                        Filter::AttachedToSource
+                            | Filter::Type(CardType::Creature)
+                            | Filter::Permanent
                     )
                 }) =>
         {
@@ -1699,6 +1713,9 @@ fn additional_trigger(sources: &Filter, cause: Option<&TriggerCond>) -> Result<J
         {
             json!({"kind": "this_or_your_emblems"})
         }
+        // "This permanent's triggered abilities" (it's controlled by the static's
+        // controller).
+        Filter::Source => json!({"kind": "permanents", "filter": {"this": true}}),
         f => json!({"kind": "permanents", "filter": filter_why(&yours_only(f)?)?}),
     };
     Ok(json!({"kind": "additional_trigger", "cause": cause, "abilities_of": abilities_of}))
@@ -1826,10 +1843,8 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> Result<(), String> {
         }
         // "A legendary permanent or an artifact": at least one of these too.
         Filter::Or(v) if !v.is_empty() => {
-            let parts: Result<Vec<J>, String> = v
-                .iter()
-                .map(|x| filter_why(x).map(J::Object))
-                .collect();
+            let parts: Result<Vec<J>, String> =
+                v.iter().map(|x| filter_why(x).map(J::Object)).collect();
             set(m, "any_of", J::Array(parts?))
         }
         Filter::Type(t) => match card_type(*t) {
@@ -1848,6 +1863,16 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> Result<(), String> {
             None => Err(format!("supertype {s:?}")),
         },
         Filter::Color(c) => push(m, "colors", json!(color(*c))),
+        // Colorless: none of the five colors.
+        Filter::Colorless => {
+            let e = m.entry("not_colors").or_insert(json!([]));
+            if let J::Array(a) = e {
+                for c in ["white", "blue", "black", "red", "green"] {
+                    a.push(json!(c));
+                }
+            }
+            Ok(())
+        }
         Filter::Not(inner) => match inner.as_ref() {
             Filter::Color(c) => {
                 let e = m.entry("not_colors").or_insert(json!([]));
@@ -1921,10 +1946,11 @@ fn add_filter(f: &Filter, m: &mut Map<String, J>) -> Result<(), String> {
 /// Whether a condition reads the trigger event or the ability's own context (what
 /// triggered it, values it recorded): it can't be given as one value for the state.
 fn about_the_event<T: std::fmt::Debug>(c: &T) -> bool {
-    let d = format!("{c:?}");
+    // Named custom conditions are opaque ("the event's player is the chosen player").
+    let d = format!("{c:?}").to_lowercase();
     [
-        "Trigger", "Event", "Var(", "Prev", "Linked", "Noted", "Chose", "Cost", "WasCast",
-        "CastFrom", "Mover", "Lki",
+        "trigger", "event", "var(", "prev", "linked", "noted", "chose", "cost", "wascast",
+        "castfrom", "mover", "lki", "custom(",
     ]
     .iter()
     .any(|w| d.contains(w))
@@ -2012,6 +2038,7 @@ fn outside_the_loop(t: &TriggerCond) -> bool {
             | TriggerCond::Cycled { .. }
             | TriggerCond::LandPlayed { .. }
             | TriggerCond::TurnedFaceUp(_)
+            | TriggerCond::SpellCopied { .. }
     )
 }
 
@@ -2244,9 +2271,9 @@ fn state_condition(c: &Condition) -> Result<J, String> {
         Condition::Exists(f) => battlefield_count(f, Some(1), None),
         Condition::Not(inner) => match inner.as_ref() {
             Condition::Exists(f) => battlefield_count(f, None, Some(0)),
-            Condition::SelMatches(Sel::This, Filter::HasCounter(Some(k))) => Ok(
-                json!({"kind": "this", "filter": {"without_counter": k.to_string()}}),
-            ),
+            Condition::SelMatches(Sel::This, Filter::HasCounter(Some(k))) => {
+                Ok(json!({"kind": "this", "filter": {"without_counter": k.to_string()}}))
+            }
             other => Err(format!("state: not {}", variant_name(other))),
         },
         Condition::Compare(Value::Count(f), cmp, Value::Const(n)) => {
@@ -2257,7 +2284,9 @@ fn state_condition(c: &Condition) -> Result<J, String> {
             if matches!(s.as_ref(), Sel::This) =>
         {
             let (lo, hi) = range_of(*cmp, *n as i64).ok_or("state: \"not equal\"")?;
-            Ok(json!({"kind": "this", "filter": {"counter_count": {"kind": k.to_string(), "at_least": lo, "at_most": hi}}}))
+            Ok(
+                json!({"kind": "this", "filter": {"counter_count": {"kind": k.to_string(), "at_least": lo, "at_most": hi}}}),
+            )
         }
         Condition::SelMatches(Sel::This, f) => {
             let m = filter_why(f)?;

@@ -198,30 +198,44 @@ impl KeywordRules for Bestow {
     }
 
     /// CR 702.103f–g: a bestowed Aura that's unattached, or attached to an illegal object
-    /// or player, becomes unattached and ceases to be bestowed (after the check's zone
-    /// changes: a creature dying in the same check dies with the Aura's effects, CR 704.8).
-    fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
-        let bestowed: Vec<ObjectId> = g
+    /// or player, becomes unattached and ceases to be bestowed, as an exception to 704.5m:
+    /// the check finds the Auras that rule would put into the graveyard, in the game state
+    /// as the check begins (CR 704.3), so an Aura whose creature dies in a check is
+    /// unattached by the next one (Boon Satyr's ruling: it "remains on the battlefield as an
+    /// enchantment creature").
+    fn state_based_actions(&self, g: &mut Game) -> bool {
+        let found: Vec<ObjectId> = g
             .battlefield
             .iter()
             .copied()
             .filter(|id| !g.obj(*id).phased_out && is_bestowed(g, *id))
-            .collect();
-        let mut performed = false;
-        for id in bestowed {
-            let o = g.obj(id);
-            let legal = match o.attached_to {
-                None => false,
-                Some(t) => {
-                    !o.is_creature()
-                        && !o.is(CardType::Battle)
-                        && crate::attach::legal_attachment(g, id, t)
+            .filter(|id| {
+                let o = g.obj(*id);
+                match o.attached_to {
+                    None => true,
+                    Some(t) => {
+                        o.is_creature()
+                            || o.is(CardType::Battle)
+                            || !crate::attach::legal_attachment(g, *id, t)
+                    }
                 }
-            };
-            if legal {
+            })
+            .collect();
+        let performed = !found.is_empty();
+        g.zones.sba_unbestow = found;
+        performed
+    }
+
+    /// Performs what [`Self::state_based_actions`] found, after the check's zone changes:
+    /// a creature dying in the same check dies with the Aura's effects (CR 704.8).
+    fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
+        let found = std::mem::take(&mut g.zones.sba_unbestow);
+        let mut performed = false;
+        for id in found {
+            if !g.is_live(id) || g.obj(id).zone != Zone::Battlefield || !is_bestowed(g, id) {
                 continue;
             }
-            if o.attached_to.is_some() {
+            if g.obj(id).attached_to.is_some() {
                 g.unattach(id);
             }
             cease_to_be_bestowed(g, id);

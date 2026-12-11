@@ -6,6 +6,7 @@
 
 use super::{Mismatch, Outcome};
 use serde_json::Value as J;
+use std::collections::BTreeSet;
 
 /// A replacement effect moved a permanent elsewhere than its owner's graveyard (Rest in
 /// Peace, "if it would die, exile it instead", umbra armor): the reference models no
@@ -277,14 +278,75 @@ fn counters_on_leaving_explains(m: &Mismatch) -> bool {
 pub const LICHS_MIRROR_CHOICE: &str =
     "harness: Lich's Mirror's graveyard-or-library choice (not a decision of the reference)";
 
+/// Whether a state of the loop has a loss replacement that shuffles permanents into the
+/// library (Lich's Mirror).
 fn lose_replacement_in(rec: &J) -> bool {
     rec["steps"].as_array().into_iter().flatten().any(|s| {
         s["state"]["objects"]
             .as_array()
             .into_iter()
             .flatten()
-            .any(|o| o["statics"].to_string().contains("lose_replacement"))
+            .any(|o| {
+                let st = o["statics"].to_string();
+                st.contains("lose_replacement")
+                    || (st.contains("loss_replacement") && st.contains("shuffle_into_library"))
+            })
     })
+}
+
+/// Exquisite Archangel's ruling (2017-02-09): "If Exquisite Archangel is dealt lethal damage
+/// at the same time that you're dealt damage that brings your life total to 0 or less, its
+/// effect applies and your life total becomes equal to your starting life total. You choose
+/// whether Exquisite Archangel is moved to exile or to your graveyard." The engine asks; the
+/// reference always takes the graveyard (its README, "Not covered", and reading 31).
+pub const EXILE_SOURCE_CHOICE: &str =
+    "harness: a loss replacement's \"exile this\" or the graveyard (Exquisite Archangel's choice, not a decision of the reference)";
+
+/// The sources of loss replacements that exile themselves (ids as strings).
+fn exiling_loss_sources(rec: &J) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for s in rec["steps"].as_array().into_iter().flatten() {
+        for o in s["state"]["objects"].as_array().into_iter().flatten() {
+            let st = o["statics"].to_string();
+            if st.contains("loss_replacement") && st.contains("exile_source") {
+                out.insert(super::s(&o["id"]));
+            }
+        }
+    }
+    out
+}
+
+/// The engine exiled one of `ids` where the reference put it into a graveyard; nothing
+/// else differs.
+fn exile_instead_of_graveyard(m: &Mismatch, ids: &BTreeSet<String>) -> bool {
+    let obj = |a: &str| a.split(' ').nth(1).map(String::from).unwrap_or_default();
+    match m.field.as_str() {
+        "actions" => {
+            let e = strings(&m.engine);
+            let r = strings(&m.reference);
+            let de: Vec<&String> = e.iter().filter(|a| !r.contains(a)).collect();
+            let dr: Vec<&String> = r.iter().filter(|a| !e.contains(a)).collect();
+            !de.is_empty()
+                && de.len() == dr.len()
+                && de
+                    .iter()
+                    .all(|a| a.ends_with("-> exile") && ids.contains(&obj(a)))
+                && dr.iter().all(|a| {
+                    a.ends_with("-> graveyard")
+                        && de
+                            .iter()
+                            .any(|x| without_destination(x) == without_destination(a))
+                })
+        }
+        "final zones" => m.engine.as_object().is_some_and(|e| {
+            e.iter().all(|(k, z)| {
+                ids.contains(k)
+                    && z == "exile"
+                    && m.reference.get(k).is_some_and(|r| r == "graveyard")
+            })
+        }),
+        _ => false,
+    }
 }
 
 /// The engine moved to a library what the reference put into a graveyard; nothing else
@@ -324,6 +386,12 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     let destroy_repl = flag_in(rec, "destroy_replacements");
     let multi = multi_attachment_ids(rec);
     let lichs = lose_replacement_in(rec);
+    let exiling = exiling_loss_sources(rec);
+    let exiled_instead = !exiling.is_empty()
+        && out
+            .mismatches
+            .iter()
+            .any(|m| exile_instead_of_graveyard(m, &exiling));
     let repl_ids = replacement_ids(rec);
     let moves = |m: &Mismatch| matches!(m.field.as_str(), "actions" | "final zones");
     let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
@@ -342,6 +410,10 @@ pub fn explain(rec: &J, out: &mut Outcome) {
                 || (lichs_moved && triggers(&m) && engine_subset(&m)))
         {
             Some(LICHS_MIRROR_CHOICE)
+        } else if exile_instead_of_graveyard(&m, &exiling)
+            || (exiled_instead && triggers(&m) && engine_subset(&m))
+        {
+            Some(EXILE_SOURCE_CHOICE)
         } else if counters_on_leaving_explains(&m) {
             Some(COUNTERS_ON_LEAVING)
         } else if extra_on_leaving(&m, "sector") {
