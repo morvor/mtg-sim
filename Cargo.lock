@@ -392,6 +392,9 @@ version = "0.1.0"
 dependencies = [
  "mtg-data",
  "mtg-engine",
+ "mtg-layers-ref",
+ "rand",
+ "rand_chacha",
  "regex",
  "serde",
  "serde_json",

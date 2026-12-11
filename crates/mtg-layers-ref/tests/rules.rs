@@ -756,3 +756,78 @@ fn loyalty_and_defense_on_the_battlefield_are_counters() {
     assert_eq!(out.o("battle").defense, Some(2));
     assert_eq!(out.o("battle2").defense, Some(4));
 }
+
+/// Found by the differential harness (nversion-layers-2): an effect whose ability-adding
+/// part is given as two modifications ("Enchanted creature gets +1/+1 and has menace and
+/// trample", Demonic Ruckus) added only the first: the second's abilities had the same keys.
+#[test]
+fn each_ability_adding_part_of_one_effect_adds_its_abilities() {
+    cr!("613.1f");
+    let out = run(
+        vec![perm("bear", 1, grizzly_bears())],
+        vec![eff(
+            "ruckus",
+            2,
+            &["bear"],
+            vec![
+                Modification::modify_pt(1, 1),
+                Modification::AddAbilities(vec![kw("Menace")]),
+                Modification::AddAbilities(vec![kw("Trample")]),
+            ],
+        )],
+    );
+    let b = out.o("bear");
+    assert!(
+        b.has_ability("Menace") && b.has_ability("Trample"),
+        "{:?}",
+        b.ability_names()
+    );
+    assert_eq!(b.pt(), Some((3, 3)));
+}
+
+/// Found by the differential harness (nversion-layers-2): two keyword counters of one kind
+/// gave one instance of the keyword.
+#[test]
+fn each_keyword_counter_is_an_instance_of_its_keyword() {
+    cr!("122.1b", "613.1f");
+    ruling!(
+        "Emissary of Soulfire",
+        "A creature with multiple exalted counters will have that many instances of exalted."
+    );
+    let out = run(
+        vec![perm("bear", 1, grizzly_bears()).with_counter("exalted", 2)],
+        vec![],
+    );
+    let names = out.o("bear").ability_names();
+    assert_eq!(
+        names.iter().filter(|n| **n == "Exalted").count(),
+        2,
+        "{names:?}"
+    );
+}
+
+/// Found by the differential harness (nversion-layers-2): a land with its own "{T}: Add {G}."
+/// that gains the Forest type didn't get the Forest's intrinsic ability too.
+#[test]
+fn a_land_gaining_a_basic_type_gets_its_intrinsic_ability_beside_an_identical_own_one() {
+    cr!("305.6");
+    let pendelhaven = Characteristics::card("Pendelhaven", "", &[Land])
+        .with_supertypes(&[Supertype::Legendary])
+        .with_ability(kw("{T}: Add {G}."))
+        .with_ability(kw("{T}: Target 1/1 creature gets +1/+2 until end of turn."));
+    let out = run(
+        vec![perm("p", 1, pendelhaven)],
+        vec![eff(
+            "nylea",
+            2,
+            &["p"],
+            vec![Modification::add_types(&[], &["Forest"])],
+        )],
+    );
+    let names = out.o("p").ability_names();
+    assert_eq!(
+        names.iter().filter(|n| **n == "{T}: Add {G}.").count(),
+        2,
+        "{names:?}"
+    );
+}

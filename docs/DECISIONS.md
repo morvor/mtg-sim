@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (123): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (10): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (89): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (66): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (69): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (81): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (82): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (10): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-288 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 66 provisional, 0 needing a source line.
+291 register entries: 123 decided by the user, 10 by the sources, 89 by the coordinator or a worker (0 of them naming no decider), 69 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -620,6 +620,15 @@ Awaiting the user.
 - **`entering-counters-after-what-the-effect-says-it-is`**: The counters a permanent enters with are later than the effect saying what it "is" as it enters (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#entering-counters-after-what-the-effect-says-it-is-the-counters-a-permanent-enters-with-are-later-than-the-effect-saying-what-it-is-as-it-enters))
   - Question: An effect puts a permanent onto the battlefield with a keyword counter and says what it is or doesn't have ("with a flying counter on it; it loses flying", a 611.2e effect). Both apply as it enters; no rule orders the effect's timestamp against the counter's (613.7m orders objects, 613.7n a static ability against the resolving effect). …
   - Reading proposed: The counters it enters with are later (`perform_move` creates the 611.2e effect, then puts the counters on, each kind with its own timestamp), so the keyword counter's ability survives the effect; the permanent as it would exist on the battlefield (`with_hypothetical_entry`) has them in the same order, so replacement effects checking it see the same permanent (614.12).
+- **`dependency-loop-waits-as-a-whole`**: A dependency loop waits for the effects outside it that any of its members depends on, then applies in timestamp order (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#dependency-loop-waits-as-a-whole-a-dependency-loop-waits-for-the-effects-outside-it-that-any-of-its-members-depends-on-then-applies-in-timestamp-order))
+  - Question: Effects in a dependency loop are applied in timestamp order, but a member of the loop also depends on an effect outside the loop. Life and Limb (timestamp 1) and Blood Moon (2) depend on each other when a nonbasic Forest (Tropical Island) and a Saproling that isn't a land are on the battlefield; Life and Limb also depends on Prismatic Omen (3), which makes its controller's Gavony Township a Forest. …
+  - Reading proposed: The loop waits as a whole: no member applies before every effect outside the loop that any member depends on has applied; then the members apply in timestamp order. Prismatic Omen, then Life and Limb, then Blood Moon: Gavony Township ends a 1/1 Saproling creature land that is a Mountain and no other land type.
+- **`dependent-effect-waits-without-jumping-ahead`**: An effect that waited for the effects it depends on applies in timestamp order with the rest, not immediately after them (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#dependent-effect-waits-without-jumping-ahead-an-effect-that-waited-for-the-effects-it-depends-on-applies-in-timestamp-order-with-the-rest-not-immediately-after-them))
+  - Question: Effect A (timestamp 5) depends on C (2); B (3) is independent of both but doesn't commute with A. After C applies, does A apply "just after" it, ahead of B, or does B (the earliest effect free to apply) go first? …
+  - Reading proposed: At each step the earliest-timestamp effect that may apply now (whose effects it depends on have all applied) applies (613.8c re-evaluates after each one): C, B, A. Lignify replaces the Arbor's creature types with Treefolk, then Life and Limb adds Saproling: the Arbor is a Treefolk Saproling.
+- **`started-effect-continues-after-its-condition-stops`**: A static ability's effect that started to apply keeps applying in later layers when its condition stops holding during the computation (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#started-effect-continues-after-its-condition-stops-a-static-abilitys-effect-that-started-to-apply-keeps-applying-in-later-layers-when-its-condition-stops-holding-during-the-computation))
+  - Question: A static ability "as long as [condition], [effect]" has parts in two layers; its condition holds when its first part applies, and an effect in a layer in between makes it false (an ability-granting part in layer 6, the condition on a creature's power, which a base-power-setting effect changes in layer 7b, and a P/T-modifying part in 7c). …
+  - Reading proposed: Yes: once the effect has started to apply it continues in its later layers to the same objects, whatever its condition then says (as for an ability removed during the computation). A custom creature with "As long as you control a creature with power 4 or greater, this creature gets +1/+1 and has flying." beside a Craw Wurm that Diminish made 1/1 has flying (layer 6, the Wurm's power still 6) and gets +1/+1 (layer 7c).
 - **`deathtouch-lethal-for-excess-by-damage-dealt`**: A deathtouch source makes 1 damage lethal for excess damage by the damage it deals, not what it was assigned (interpretation, [combat](interpretations/combat.md#deathtouch-lethal-for-excess-by-damage-dealt-a-deathtouch-source-makes-1-damage-lethal-for-excess-damage-by-the-damage-it-deals-not-what-it-was-assigned))
   - Question: A deathtouch creature's combat damage assigned to a creature is reduced to 0 (Lashknife Barrier's "it deals that much damage minus 1 to that creature instead") or dealt to something else instead (Lancers en-Kor's "The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead"), while another source deals the creature damage at the same time. …
   - Reading proposed: By the damage dealt. 1 damage is lethal for a creature for excess damage when a source with deathtouch deals it damage at the same time (`excess_damage::thresholds_before` reads the damage events as they are once replaced): deathtouch damage reduced to 0 isn't dealt (120.8) and redirected deathtouch damage is dealt to its new recipient, so neither makes 1 lethal for the creature it was assigned to, and deathtouch damage redirected to a creature does make 1 lethal for that creature.
@@ -860,8 +869,8 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | inconsistent | 6 | 0 | 0 | 1 | 7 |
 | outdated | 41 | 0 | 0 | 0 | 41 |
 | narrower than stated | 4 | 0 | 0 | 0 | 4 |
-| misleading | 0 | 1 | 0 | 0 | 1 |
-| all | 78 | 2 | 0 | 1 | 81 |
+| misleading | 1 | 1 | 0 | 0 | 2 |
+| all | 79 | 2 | 0 | 1 | 82 |
 
 ### Template error (10)
 
@@ -973,11 +982,12 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Valki, God of Lies: "you can't attack with him" after he becomes a copy](RULING_DISCREPANCIES.md#valki-god-of-lies-you-cant-attack-with-him-after-he-becomes-a-copy) | open for review | Valki, God of Lies // Tibalt, Cosmic Impostor | 2021-02-05 |
 | [The Phasing of Zhalfir: "while the Saga is on the battlefield" for "for as long as you control this Saga"](RULING_DISCREPANCIES.md#the-phasing-of-zhalfir-while-the-saga-is-on-the-battlefield-for-for-as-long-as-you-control-this-saga) | open for review | The Phasing of Zhalfir | 2022-09-09 |
 
-### Misleading (1)
+### Misleading (2)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
 | [Grudge Keeper: "only if they voted for none of those choices" when the opponent has several votes too](RULING_DISCREPANCIES.md#grudge-keeper-only-if-they-voted-for-none-of-those-choices-when-the-opponent-has-several-votes-too) | decided | Grudge Keeper | 2014-05-29 |
+| [Lignify: "such as the one on Verduran Enchantress", a creature with no static ability](RULING_DISCREPANCIES.md#lignify-such-as-the-one-on-verduran-enchantress-a-creature-with-no-static-ability) | open for review | Lignify | 2007-10-01 |
 
 ## Policies the user set
 

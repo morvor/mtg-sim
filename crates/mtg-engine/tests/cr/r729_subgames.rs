@@ -55,7 +55,7 @@ fn start_subgame(t: &mut TestGame) -> (TestGame, Vec<(ObjectId, ObjectId)>) {
 }
 
 fn end_subgame(t: &mut TestGame, s: TestGame, outside: Vec<(ObjectId, ObjectId)>) {
-    subgame::finish(&mut t.g, Subgame { game: s.g, outside });
+    subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
 }
 
 #[test]
@@ -708,7 +708,7 @@ fn restarting_a_subgame_doesnt_affect_the_main_game() {
     // The restarted subgame is the subgame: its winner is the subgame's winner.
     s.g.lose_game(P1);
     assert_eq!(s.g.result, Some(GameResult::Win(vec![P0])));
-    let result = subgame::finish(&mut t.g, Subgame { game: s.g, outside });
+    let result = subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
     assert_eq!(subgame::winners(&result), vec![P0]);
     assert_eq!(t.library_size(P0), 30 + 1);
 }

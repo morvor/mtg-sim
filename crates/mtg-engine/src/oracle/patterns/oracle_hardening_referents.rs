@@ -143,6 +143,23 @@ pub fn note_object_last(prev: Option<&str>, sentence: &str, b: &mut Builder) {
     }
 }
 
+/// "Reveal the top card of your library. If it's a land card, untap ~ and it gets +1/+1
+/// until end of turn." (Harsh Deceiver), "Exile an artifact card from your graveyard: Put
+/// a +1/+1 counter on ~, then it deals damage equal to its power to any target" (Rust
+/// Harvester): when the first half of a clause ends by naming ~ and the second half's
+/// subject is "it", that "it" is ~, the nearest antecedent, whatever an earlier sentence
+/// or a cost made "it" refer to (a card revealed or exiled).
+pub fn note_self_then_it(first: &str, second: &str, b: &mut Builder) {
+    let first = first.trim().trim_end_matches('.').trim_end();
+    if first.ends_with(" ~")
+        && !first.contains(" or ~")
+        && !first.to_lowercase().ends_with(" other than ~")
+        && second.trim_start().starts_with("it ")
+    {
+        b.it = Sel::This;
+    }
+}
+
 /// "Whenever you cast a spell, put a verse counter on ~, then it deals damage equal to
 /// the number of verse counters on it ...", "... put a collection counter on ~. Then if
 /// there are three or more collection counters on it, sacrifice it.": once an instruction
