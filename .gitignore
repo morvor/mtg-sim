@@ -9,3 +9,4 @@ __pycache__/
 /fuzz/coverage/
 /fuzz/fuzz-*.log
 /fuzz/logs/
+/fuzz/artifacts-old/
