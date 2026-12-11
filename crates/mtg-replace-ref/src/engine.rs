@@ -1484,6 +1484,10 @@ impl<'a> Engine<'a> {
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
                     Event::CreateTokens { count, .. } => *count = f(*count),
+                    // "If you would gain life, you gain twice that much life instead."
+                    Event::GainLife { amount, .. } | Event::LoseLife { amount, .. } => {
+                        *amount = f(*amount)
+                    }
                     Event::ZoneChange(z) => {
                         for (k, n) in z.enter.counters.iter_mut() {
                             if kind.as_ref().is_none_or(|c| c == k) && *n > 0 {
@@ -1821,6 +1825,38 @@ impl<'a> Engine<'a> {
             Template::WinGame { player } => vec![Event::WinGame {
                 player: pl(self, *player),
             }],
+            Template::SetLife { player, amount } => {
+                // CR 119.5: the necessary amount of life is gained or lost.
+                let who = pl(self, *player);
+                let now = self.state.player(who).map_or(0, |x| x.life);
+                let to = i64::from(amt(self, *amount));
+                match to - now {
+                    0 => vec![],
+                    d if d > 0 => vec![Event::GainLife {
+                        player: who,
+                        amount: d as u32,
+                        source: eff.source,
+                    }],
+                    d => vec![Event::LoseLife {
+                        player: who,
+                        amount: (-d) as u32,
+                        from_damage: false,
+                    }],
+                }
+            }
+            Template::MoveAll { player, zones, to } => {
+                let who = pl(self, *player);
+                self.state
+                    .objects
+                    .iter()
+                    .filter(|o| o.owner == who && zones.contains(&o.zone) && o.zone != *to)
+                    .map(|o| {
+                        let mut z = ZoneChange::new(o.id, o.zone, *to, Cause::Effect);
+                        z.by = Some(who);
+                        Event::ZoneChange(z)
+                    })
+                    .collect()
+            }
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state

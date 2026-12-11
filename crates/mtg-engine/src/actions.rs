@@ -1693,7 +1693,7 @@ impl Game {
     }
 
     /// Keys of all regeneration replacement effects (shields and static regeneration).
-    fn regeneration_keys(&self) -> Vec<ReplKey> {
+    pub(crate) fn regeneration_keys(&self) -> Vec<ReplKey> {
         let regen = |d: &ReplacementDef| matches!(d.action, ReplacementAction::Regenerate);
         let mut keys: Vec<ReplKey> = self
             .replacements

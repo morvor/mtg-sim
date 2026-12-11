@@ -312,6 +312,20 @@ pub enum Template {
     WinGame {
         player: PlayerExpr,
     },
+    /// "Your life total becomes N": the player gains or loses the necessary amount of
+    /// life (CR 119.5); nothing if it's already N.
+    SetLife {
+        player: PlayerExpr,
+        amount: AmountExpr,
+    },
+    /// Every object the player owns in `zones` (on the battlefield: every permanent they
+    /// own, whoever controls it) is put into `to` at the same time ("shuffle your hand,
+    /// your graveyard, and all permanents you own into your library", Lich's Mirror).
+    MoveAll {
+        player: PlayerExpr,
+        zones: Vec<Zone>,
+        to: Zone,
+    },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
         players: PlayersExpr,
@@ -442,7 +456,7 @@ pub enum Action {
     LifeFloor {
         floor: i64,
     },
-    /// Counters or tokens: `count * multiply + add` (never below 0).
+    /// Counters, tokens, or life gained or lost: `count * multiply + add` (never below 0).
     ModifyCount {
         multiply: u32,
         add: i64,

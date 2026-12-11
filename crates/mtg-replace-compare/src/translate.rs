@@ -341,10 +341,22 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             },
             by_effect: true,
         },
-        EvSnap::Destroy { obj, source, .. } => match source {
-            Some(_) => Event::destroy(*obj),
-            None => Event::destroy_sba(*obj),
-        },
+        EvSnap::Destroy {
+            obj,
+            source,
+            cant_regenerate,
+            ..
+        } => {
+            let mut e = match source {
+                Some(_) => Event::destroy(*obj),
+                None => Event::destroy_sba(*obj),
+            };
+            if let Event::ZoneChange(z) = &mut e {
+                z.cant_be_regenerated = *cant_regenerate;
+                z.produced_by = *source;
+            }
+            e
+        }
         EvSnap::LoseGame { player } => Event::LoseGame {
             player: *player as u32,
         },
@@ -550,33 +562,38 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
         return Err("a merged permanent (CR 730; not in the reference)".into());
     }
-    if g.primary.iter().any(|r| {
-        matches!(
-            r.event,
+    // Copies (CR 707): what the copy enters with comes from the copied object's abilities,
+    // which are translated when it's a permanent (its "this permanent ..." effects apply to
+    // whatever has its abilities, 614.12); a permanent entering as a copy of something
+    // else has its own (copied) abilities logged. A token copy of something else isn't
+    // compared: the reference makes its own tokens.
+    let on_bf = |x: u32| {
+        first
+            .state
+            .objects
+            .iter()
+            .any(|o| o.id == x && o.zone == "battlefield")
+    };
+    for rec in &g.primary {
+        match &rec.event {
             EvSnap::CreateTokens {
-                copy_of: Some(_),
-                ..
+                copy_of: Some(x), ..
+            } if !on_bf(*x) => {
+                return Err(
+                    "token copies of an object that isn't a permanent (their copied abilities aren't translated)"
+                        .into(),
+                )
             }
-        )
-    }) {
-        return Err(
-            "token copies (the reference makes its own tokens; their copied abilities aren't translated)"
-                .into(),
-        );
-    }
-    if g.primary.iter().any(|r| {
-        matches!(
-            r.event,
             EvSnap::Move {
-                copy_of: Some(_),
-                ..
+                copy_of: Some(x), ..
+            } if !on_bf(*x) && rec.entering.as_ref().is_none_or(|e| e.repls.is_empty() && !e.texts.is_empty()) => {
+                return Err(
+                    "entering as a copy of an object that isn't a permanent (its copied abilities aren't logged)"
+                        .into(),
+                )
             }
-        )
-    }) {
-        return Err(
-            "entering as a copy from the start (a token copy: its copied abilities aren't translated)"
-                .into(),
-        );
+            _ => {}
+        }
     }
     // A "can't" effect the corpus doesn't translate that's about this kind of event.
     let kind_words: &[&str] = match &first.event {
@@ -596,12 +613,47 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         EvSnap::LoseGame { .. } => &["Lose", "Win"],
         _ => &[],
     };
-    if let Some(r) = first.restrictions.iter().find(|r| {
-        !corpus::is_corpus(&r.source_name) && {
-            let j = r.restriction.to_string();
-            kind_words.iter().any(|w| j.contains(w))
+    // Those outside the corpus are translated by their shape (`ast::restriction`) when the
+    // log says where they come from.
+    let mut shape_restrictions: Vec<(&RestrictionSnap, Pattern)> = Vec::new();
+    let mut untranslated: Option<&RestrictionSnap> = None;
+    for r in &first.restrictions {
+        if corpus::is_corpus(&r.source_name) {
+            continue;
         }
-    }) {
+        let shaped = match r.kind.as_str() {
+            "static" | "rule" => serde_json::from_value::<mtg_engine::ability::Restriction>(
+                r.restriction.clone(),
+            )
+            .ok()
+            .and_then(|x| {
+                let src = r.source.unwrap_or(0);
+                let attached = first
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == src)
+                    .and_then(|o| o.attached_to);
+                crate::ast::restriction(
+                    &x,
+                    &crate::ast::Cx { src, attached },
+                    r.objects.as_deref(),
+                )
+            }),
+            _ => None,
+        };
+        match shaped {
+            Some(crate::ast::Cant::Pattern(p)) => shape_restrictions.push((r, p)),
+            Some(crate::ast::Cant::Elsewhere) => {}
+            None => {
+                let j = r.restriction.to_string();
+                if untranslated.is_none() && kind_words.iter().any(|w| j.contains(w)) {
+                    untranslated = Some(r);
+                }
+            }
+        }
+    }
+    if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
     }
     // The game as the first event was proposed, with the objects the later events of the
@@ -926,7 +978,13 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             continue;
         }
         // Its own abilities by their definitions' shape (`ast`): those that affect only
-        // itself apply as it enters (CR 614.12); a conditional one isn't translated.
+        // itself apply as it enters (CR 614.12); a conditional one isn't translated. (A
+        // copy of a permanent has that permanent's, given above.)
+        let copy_of_permanent = matches!(&rec.event, EvSnap::Move { copy_of: Some(x), .. }
+            if first.state.objects.iter().any(|o| o.id == *x && o.zone == "battlefield"));
+        if copy_of_permanent {
+            continue;
+        }
         if !e.repls.is_empty() {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
             let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
@@ -1042,6 +1100,74 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 effect: e.id,
             });
             effects.push(e);
+        }
+    }
+    // Named custom replacement effects ours implements outside the ability language.
+    for c in &first.customs {
+        if c.name == mtg_engine::kw::pay_life_exile_instead::PAY_LIFE_EXILE_INSTEAD {
+            // "If you would pay life while your library has at least that many cards in
+            // it, exile that many cards from the top of your library instead." (Ashiok,
+            // Wicked Manipulator.) Ours applies it outside the pipeline (no candidate).
+            next += 1;
+            let ts = first
+                .state
+                .objects
+                .iter()
+                .find(|o| o.id == c.source)
+                .map_or(0, |o| o.timestamp);
+            effects.push(
+                Effect::static_ability(
+                    next,
+                    c.source,
+                    c.controller as u32,
+                    Pattern::PayLife {
+                        player: PlayerRel::You,
+                    },
+                    Action::ReplaceWith {
+                        events: vec![Template::ExileTop {
+                            player: PlayerExpr::You,
+                            count: AmountExpr::EventAmount,
+                        }],
+                    },
+                )
+                .when(r::Condition::YourLibraryAtLeastEventAmount)
+                .at(ts)
+                .named(&c.source_name),
+            );
+            cards.push(c.source_name.clone());
+        }
+    }
+    for (r, pattern) in shape_restrictions {
+        next += 1;
+        restrictions.push(r::Restriction {
+            id: next,
+            name: r.source_name.clone(),
+            source: r.source,
+            controller: r.controller as u32,
+            origin: if r.kind == "rule" {
+                Origin::Resolved
+            } else {
+                Origin::Static {
+                    self_only: false,
+                    zones: vec![first
+                        .state
+                        .objects
+                        .iter()
+                        .find(|o| Some(o.id) == r.source)
+                        .map_or(Zone::Battlefield, |o| zone(&o.zone))],
+                }
+            },
+            pattern,
+        });
+        // (Our pipeline may offer a "can't" effect among the others: its candidates map
+        // to the restriction, effect 0, after every exact key.)
+        if let Some(src) = r.source {
+            keymap.push(KeyMap {
+                key: format!("static:{src}:"),
+                name: String::new(),
+                hint: String::new(),
+                effect: 0,
+            });
         }
     }
     let _ = (Origin::Resolved,);

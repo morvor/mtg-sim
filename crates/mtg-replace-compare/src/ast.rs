@@ -11,12 +11,13 @@
 //! costs, "as enters" choices, conditions); this module covers the rest.
 
 use mtg_engine::ability::{
-    self as ab, Destination, Effect as AEffect, Filter, PlayerFilter, PlayerRef,
+    self as ab, ChoiceKind, Destination, Effect as AEffect, Filter, PlayerFilter, PlayerRef,
     ReplacementAction, ReplacementDef, ReplacementEvent, Sel, StepKind, Value, ZoneKind,
 };
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
-    Action, AmountExpr, CardType, Chars, Color, Effect, EffectId, ObjExpr, ObjFilter, Origin,
+    Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
+    Origin,
     Pattern, PlayerExpr, PlayerRel, PreventAmount, RecipientExpr, RecipientFilter, Step, Template,
     TokenSpec, Zone,
 };
@@ -394,13 +395,6 @@ fn fixed(v: &Value) -> Option<u32> {
     v.as_const().and_then(|n| u32::try_from(n).ok())
 }
 
-fn player_expr(p: &PlayerRef) -> Option<PlayerExpr> {
-    Some(match p {
-        PlayerRef::You => PlayerExpr::You,
-        PlayerRef::Player(p) => PlayerExpr::Is(p.0 as u32),
-        _ => return None,
-    })
-}
 
 /// "It": the object the replaced event is about.
 fn is_event_object(s: &Sel) -> bool {
@@ -409,55 +403,165 @@ fn is_event_object(s: &Sel) -> bool {
 
 /// The instructions an effect performs instead of (or after) the event, in order.
 pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
-    Some(match e {
-        AEffect::Noop => vec![],
-        AEffect::Seq(v) => {
+    let mut env = Env {
+        you: PlayerExpr::You,
+        vars: vec![],
+    };
+    env.templates(e)
+}
+
+/// What the instructions' words refer to: "you" (the effect's controller, or the event's
+/// player inside "that player [does ...]"), and the numbers stored earlier ("that many").
+struct Env {
+    you: PlayerExpr,
+    vars: Vec<(ab::Var, AmountExpr)>,
+}
+
+impl Env {
+    fn player(&self, p: &PlayerRef) -> Option<PlayerExpr> {
+        Some(match p {
+            PlayerRef::You => self.you,
+            PlayerRef::TriggerPlayer => PlayerExpr::EventPlayer,
+            PlayerRef::Player(p) => PlayerExpr::Is(p.0 as u32),
+            _ => return None,
+        })
+    }
+
+    fn amount(&self, v: &Value) -> Option<AmountExpr> {
+        Some(match v {
+            Value::EventAmount => AmountExpr::EventAmount,
+            Value::Var(x) => self.vars.iter().find(|(k, _)| k == x)?.1,
+            _ => AmountExpr::Fixed(fixed(v)?),
+        })
+    }
+
+    fn templates(&mut self, e: &AEffect) -> Option<Vec<Template>> {
+        Some(match e {
+            AEffect::Noop => vec![],
+            AEffect::Seq(v) => {
+                let mut out = vec![];
+                for x in v {
+                    out.extend(self.templates(x)?);
+                }
+                out
+            }
+            AEffect::StoreValue { var, value } => {
+                let a = self.amount(value)?;
+                self.vars.push((*var, a));
+                vec![]
+            }
+            // "That player [does ...]": "you" in it is the event's player.
+            AEffect::AsPlayer {
+                who: PlayerRef::TriggerPlayer,
+                effect,
+            } => {
+                let outer = std::mem::replace(&mut self.you, PlayerExpr::EventPlayer);
+                let out = self.templates(effect);
+                self.you = outer;
+                out?
+            }
+            AEffect::Draw { who, n } => vec![Template::Draw {
+                player: self.player(who)?,
+                count: self.amount(n)?,
+            }],
+            AEffect::GainLife { who, n } => vec![Template::GainLife {
+                player: self.player(who)?,
+                amount: self.amount(n)?,
+            }],
+            AEffect::LoseLife { who, n } => vec![Template::LoseLife {
+                player: self.player(who)?,
+                amount: self.amount(n)?,
+            }],
+            AEffect::Exile {
+                what, face_down: false, ..
+            } if is_event_object(what) => vec![Template::MoveEventObject { to: Zone::Exile }],
+            AEffect::Exile {
+                what: Sel::TopOfLibrary(p, n),
+                face_down: false,
+                ..
+            } => vec![Template::ExileTop {
+                player: self.player(p)?,
+                count: self.amount(n)?,
+            }],
+            AEffect::Move { what, to } if is_event_object(what) && simple(to) => {
+                vec![Template::MoveEventObject { to: zone(to.zone)? }]
+            }
+            AEffect::RemoveCounters {
+                what: Sel::This,
+                kind: Some(k),
+                n,
+            } => vec![Template::RemoveCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: k.to_string(),
+                amount: self.amount(n)?,
+            }],
+            AEffect::AddCounters {
+                what: Sel::This,
+                kind,
+                n,
+            } => vec![Template::PutCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: kind.to_string(),
+                amount: self.amount(n)?,
+            }],
+            AEffect::SetLife { who, n } => vec![Template::SetLife {
+                player: self.player(who)?,
+                amount: self.amount(n)?,
+            }],
+            // "Shuffle your hand, your graveyard, and all permanents you own into your
+            // library": every object its player owns in those zones.
+            AEffect::ShuffleIntoLibrary {
+                what,
+                library: PlayerRef::You,
+            } => vec![Template::MoveAll {
+                player: self.you,
+                zones: owned_zones(what)?,
+                to: Zone::Library,
+            }],
+            AEffect::CreateToken {
+                spec,
+                count,
+                controller,
+                tapped: false,
+                attacking: false,
+            } if spec.abilities.is_empty() => vec![Template::CreateTokens {
+                controller: self.player(controller)?,
+                count: self.amount(count)?,
+                token: token_spec(spec)?,
+            }],
+            _ => return None,
+        })
+    }
+}
+
+/// The zones of "[all the cards in] your hand, your graveyard, all permanents you own":
+/// a union of "every object you own in [a zone]" (`None` for anything else).
+fn owned_zones(s: &Sel) -> Option<Vec<Zone>> {
+    let one = |f: &Filter| -> Option<Zone> {
+        let Filter::And(v) = f else { return None };
+        let mut z = None;
+        let mut owned = false;
+        for x in v {
+            match x {
+                Filter::OwnedBy(ab::PlayerRel::You) => owned = true,
+                Filter::InZone(k) => z = Some(zone(*k)?),
+                Filter::Permanent => z = Some(Zone::Battlefield),
+                _ => return None,
+            }
+        }
+        z.filter(|_| owned)
+    };
+    match s {
+        Sel::All(f) => Some(vec![one(f)?]),
+        Sel::Union(v) => {
             let mut out = vec![];
             for x in v {
-                out.extend(templates(x)?);
+                out.extend(owned_zones(x)?);
             }
-            out
+            Some(out)
         }
-        AEffect::Draw { who, n } => vec![Template::Draw {
-            player: player_expr(who)?,
-            count: AmountExpr::Fixed(fixed(n)?),
-        }],
-        AEffect::GainLife { who, n } => vec![Template::GainLife {
-            player: player_expr(who)?,
-            amount: AmountExpr::Fixed(fixed(n)?),
-        }],
-        AEffect::LoseLife { who, n } => vec![Template::LoseLife {
-            player: player_expr(who)?,
-            amount: AmountExpr::Fixed(fixed(n)?),
-        }],
-        AEffect::Exile { what, face_down: false, .. } if is_event_object(what) => {
-            vec![Template::MoveEventObject { to: Zone::Exile }]
-        }
-        AEffect::Move { what, to } if is_event_object(what) && simple(to) => {
-            vec![Template::MoveEventObject { to: zone(to.zone)? }]
-        }
-        AEffect::RemoveCounters {
-            what: Sel::This,
-            kind: Some(k),
-            n,
-        } => vec![Template::RemoveCounters {
-            on: RecipientExpr::Object(ObjExpr::Source),
-            counter: k.to_string(),
-            amount: AmountExpr::Fixed(fixed(n)?),
-        }],
-        AEffect::CreateToken {
-            spec,
-            count,
-            controller,
-            tapped: false,
-            attacking: false,
-        } if spec.abilities.is_empty() => vec![Template::CreateTokens {
-            controller: player_expr(controller)?,
-            count: AmountExpr::Fixed(fixed(count)?),
-            token: token_spec(spec)?,
-        }],
-        _ => return None,
-    })
+        _ => None,
+    }
 }
 
 fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
@@ -496,10 +600,17 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
         pat,
         Pattern::PutCounters { .. } | Pattern::CreateTokens { .. }
     ) || matches!(pat, Pattern::ZoneChange { to, .. } if to == &[Zone::Battlefield]);
+    let life = matches!(pat, Pattern::GainLife { .. } | Pattern::LoseLife { .. });
     let mut shield = None;
     let act = match a {
         ReplacementAction::EnterTapped => Action::EnterTapped { tapped: true },
         ReplacementAction::EnterUntapped => Action::EnterTapped { tapped: false },
+        // ("For each kind of counter on ~, ... a counter of that kind": not a kind.)
+        ReplacementAction::EnterWithCounters(k, _)
+            if k.as_str() == mtg_engine::ability::EACH_KIND_ON_SOURCE =>
+        {
+            return None
+        }
         ReplacementAction::EnterWithCounters(k, v) => Action::EnterWithCounters {
             counter: k.to_string(),
             amount: fixed(v)?,
@@ -566,6 +677,18 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
         ReplacementAction::LifeFloor(v) => Action::LifeFloor {
             floor: i64::from(v.as_const()?),
         },
+        ReplacementAction::AsEnters(e) if entering(pat) => {
+            let mut v = as_enters(e)?;
+            if v.len() == 1 {
+                v.pop()?
+            } else {
+                Action::All { actions: v }
+            }
+        }
+        ReplacementAction::Multiply(k) if life => Action::ModifyCount {
+            multiply: u32::try_from(*k).ok()?,
+            add: 0,
+        },
         ReplacementAction::Instead(e) => Action::ReplaceWith {
             events: templates(e)?,
         },
@@ -575,6 +698,62 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
         _ => return None,
     };
     Some((act, shield))
+}
+
+fn entering(p: &Pattern) -> bool {
+    matches!(p, Pattern::ZoneChange { to, .. } if to == &[Zone::Battlefield])
+}
+
+/// "As this enters, ..." (CR 614.1c, 614.12a): the modifications of how it enters and the
+/// choices made as it enters, in order.
+fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
+    Some(match e {
+        AEffect::Seq(v) => {
+            let mut out = vec![];
+            for x in v {
+                out.extend(as_enters(x)?);
+            }
+            out
+        }
+        AEffect::EnterTapped => vec![Action::EnterTapped { tapped: true }],
+        AEffect::EnterWithCounters { kind, n } => vec![Action::EnterWithCounters {
+            counter: kind.to_string(),
+            amount: fixed(n)?,
+        }],
+        AEffect::Choose {
+            who: PlayerRef::You,
+            kind,
+        } => vec![Action::EnterChoose {
+            label: format!("{kind:?}"),
+            options: choice_set(kind)?,
+        }],
+        _ => return None,
+    })
+}
+
+/// The options of an "as this enters, choose ..." choice (CR 614.12a).
+fn choice_set(k: &ChoiceKind) -> Option<ChoiceSet> {
+    let words = |v: &[&str]| ChoiceSet::Labels(v.iter().map(|s| s.to_string()).collect());
+    Some(match k {
+        ChoiceKind::Color => ChoiceSet::Color,
+        ChoiceKind::Player => ChoiceSet::Player,
+        ChoiceKind::Opponent => ChoiceSet::Opponent,
+        ChoiceKind::OneOf(v) | ChoiceKind::Word(v) => ChoiceSet::Labels(v.clone()),
+        ChoiceKind::BasicLandType => words(&["Plains", "Island", "Swamp", "Mountain", "Forest"]),
+        // The creature types (CR 205.3m), as the game's data lists them.
+        ChoiceKind::CreatureType => {
+            ChoiceSet::Labels(mtg_engine::types::subtype_lists().creature.clone())
+        }
+        ChoiceKind::CreatureTypeOtherThan(except) => ChoiceSet::Labels(
+            mtg_engine::types::subtype_lists()
+                .creature
+                .iter()
+                .filter(|t| !except.contains(t))
+                .cloned()
+                .collect(),
+        ),
+        _ => return None,
+    })
 }
 
 /// The reference's effect for one of our definitions, or `None` when some part of it is
@@ -782,4 +961,59 @@ pub fn def_with_amount(v: &serde_json::Value, amount: Option<i64>) -> Option<Rep
         *n = Value::Const(i32::try_from(a).ok()?);
     }
     Some(d)
+}
+
+/// What one of our "can't" effects (CR 614.17) is for the reference.
+pub enum Cant {
+    /// A restriction on the events matching this pattern.
+    Pattern(Pattern),
+    /// Already part of the events as logged ("damage can't be prevented" is the damage
+    /// event's `preventable`, CR 615.12), or about nothing the reference's events are
+    /// (attacking, casting, untapping ...).
+    Elsewhere,
+}
+
+/// Our restriction as the reference's, by its shape. `locked`: the objects a resolved
+/// effect's restriction was locked to. `None`: not translated.
+pub fn restriction(r: &ab::Restriction, cx: &Cx, locked: Option<&[u32]>) -> Option<Cant> {
+    use ab::Restriction as R;
+    let mut p = match r {
+        R::CantGainLife(p) => Pattern::GainLife {
+            player: player_filter(p)?,
+        },
+        R::CantLoseLife(p) => Pattern::LoseLife {
+            player: player_filter(p)?,
+            from_damage: None,
+        },
+        R::CantLoseGame(p) => Pattern::LoseGame {
+            player: player_filter(p)?,
+        },
+        R::CantWinGame(p) => Pattern::WinGame {
+            player: player_filter(p)?,
+        },
+        R::CantEnter(f) | R::CantEnterBattlefield(f) => Pattern::enters(filter(f, cx, true)?),
+        R::CantEnterFrom { what, zones: zs } => Pattern::ZoneChange {
+            object: filter(what, cx, false)?,
+            from: zs.iter().map(|z| zone(*z)).collect::<Option<_>>()?,
+            to: vec![Zone::Battlefield],
+            causes: vec![],
+            by: None,
+        },
+        R::CantBeSacrificed(f) => Pattern::ZoneChange {
+            object: filter(f, cx, false)?,
+            from: vec![Zone::Battlefield],
+            to: vec![],
+            causes: vec![mtg_replace_ref::Cause::Sacrifice],
+            by: None,
+        },
+        R::DamageCantBePrevented
+        | R::SourceDamageCantBePrevented(_)
+        | R::CombatDamageCantBePrevented(_) => return Some(Cant::Elsewhere),
+        _ => return None,
+    };
+    if let Some(ids) = locked {
+        let [id] = ids else { return None };
+        lock(&mut p, *id)?;
+    }
+    Some(Cant::Pattern(p))
 }

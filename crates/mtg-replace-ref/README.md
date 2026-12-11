@@ -131,7 +131,10 @@ For each step:
    instruction or a replacement produces keep the effects already applied (614.5:
    Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
-   or replaces it with a sequence of new events, processed the same way.
+   or replaces it with a sequence of new events, processed the same way. One effect may
+   modify the event in several ways at once (`all`: "This creature enters tapped with
+   three stun counters on it" is one replacement effect, CR 614.1c, chosen once among the
+   others, 616.1; added by nversion-replacement-3).
 4. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
    -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
    part of the same event: they go through steps 1–3 after the step's other events, so
@@ -254,6 +257,12 @@ the five "Words of", Pariah, Stuffy Doll, Gisela, Solemnity, Vizier of Remedies,
 and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands, Thought
 Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitchen
 Finks modeled without rulings).
+
+Added by nversion-replacement-3 (each with a test): one effect doing several
+modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
+`modify_count` on life gained or lost ("If you would gain life, you gain twice that much
+life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
+`cards_damage::life_gain_doublers_are_cumulative_and_only_for_their_controller`).
 
 ## What it doesn't cover
 

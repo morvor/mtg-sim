@@ -535,7 +535,34 @@ fn registered_reading(
     ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
+    destruction: &DestructionEffects,
 ) -> Option<&'static str> {
+    // A destruction's effects (regeneration, a shield counter) applied before the effects
+    // on the zone change it becomes, without a choice: the reference offered both kinds
+    // together; ours offered the destruction's alone (or nothing, with one of them).
+    if findings
+        .iter()
+        .all(|f| f.kind == "decision" && f.detail.starts_with("choices among effects"))
+    {
+        let mut expect: Vec<(u32, Vec<r::EffectId>)> = ref_offered
+            .iter()
+            .map(|(c, opts)| {
+                let both = opts.iter().any(|e| destruction.destroy.contains(e))
+                    && opts.iter().any(|e| destruction.zone.contains(e));
+                let kept: Vec<r::EffectId> = opts
+                    .iter()
+                    .copied()
+                    .filter(|e| !both || !destruction.zone.contains(e))
+                    .collect();
+                (*c, kept)
+            })
+            .filter(|(_, v)| v.len() >= 2)
+            .collect();
+        expect.sort();
+        if expect.as_slice() == our_offered && expect.as_slice() != ref_offered {
+            return Some("destruction-replacements-before-zone-change-replacements");
+        }
+    }
     let others = |n: &&N| !matches!(n, N::LoseLife { .. });
     let (a, b) = multiset_diff(
         &ours.iter().filter(others).cloned().collect::<Vec<_>>(),
@@ -611,6 +638,32 @@ fn registered_reading(
             .map(|(_, id, _)| *id);
     }
     None
+}
+
+/// The reference effects a destruction's choice can involve: those on the destruction
+/// itself (regeneration, shield counters, "if ~ would be destroyed") and those on any zone
+/// change (a destruction's destination, "would die").
+#[derive(Default)]
+struct DestructionEffects {
+    destroy: Vec<r::EffectId>,
+    zone: Vec<r::EffectId>,
+}
+
+impl DestructionEffects {
+    fn of(input: &r::Input) -> Self {
+        let mut d = DestructionEffects::default();
+        for e in &input.effects {
+            let on_destroy = matches!(e.action, r::Action::Regenerate)
+                || matches!(&e.pattern, r::Pattern::ZoneChange { causes, .. }
+                    if causes.contains(&r::Cause::Destroy) || causes.contains(&r::Cause::StateBasedDestroy));
+            if on_destroy {
+                d.destroy.push(e.id);
+            } else if matches!(e.pattern, r::Pattern::ZoneChange { .. }) {
+                d.zone.push(e.id);
+            }
+        }
+        d
+    }
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1156,7 +1209,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .or_else(|| {
                 g.all()
                     .flat_map(|r| r.customs.iter())
-                    .find(|c| c.name.contains("pay life"))
+                    .find(|c| {
+                        c.name.contains("pay life")
+                            && c.name
+                                != mtg_engine::kw::pay_life_exile_instead::PAY_LIFE_EXILE_INSTEAD
+                    })
                     .map(|c| c.source_name.clone())
             });
         if let Some(name) = on_paying {
@@ -1488,6 +1545,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &ref_offered,
             &c.ref_applied,
             grouping.as_ref(),
+            &DestructionEffects::of(&t.input),
         );
     }
     c.status = if findings.is_empty() {

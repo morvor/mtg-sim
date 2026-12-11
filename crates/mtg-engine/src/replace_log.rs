@@ -213,6 +213,11 @@ pub struct CustomSnap {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RestrictionSnap {
+    /// "static" (a static ability's) or "rule" (a resolved spell's or ability's, with
+    /// `objects`); empty in logs from before nversion-replacement-3.
+    pub kind: String,
+    /// The objects a resolved effect's restriction was locked to.
+    pub objects: Option<Vec<u32>>,
     pub source: Option<u32>,
     pub source_name: String,
     pub controller: u8,
@@ -328,6 +333,9 @@ pub enum EvSnap {
         obj: u32,
         source: Option<u32>,
         by: Option<u8>,
+        /// Regeneration doesn't apply to it ("can't be regenerated", CR 701.19c).
+        #[serde(default)]
+        cant_regenerate: bool,
     },
     LoseGame {
         player: u8,
@@ -698,7 +706,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             if m.to == Zone::Battlefield && g.obj(m.obj).zone != Zone::Battlefield =>
         {
             let id = m.obj;
-            Some(g.with_hypothetical_entry(m, |g| {
+            let (mut o, defs, ctl) = g.with_hypothetical_entry(m, |g| {
                 let mut o = obj_snap(g, id);
                 o.texts = g
                     .obj(id)
@@ -708,6 +716,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .map(|a| a.text.clone())
                     .collect();
                 let ctl = g.entering_controller(m);
+                let mut defs = Vec::new();
                 o.repls = g
                     .obj(id)
                     .chars
@@ -715,20 +724,30 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
                     .iter()
                     .filter_map(|a| match &a.kind {
                         crate::ability::AbilityKind::Static(s) => match &s.effect {
-                            crate::ability::StaticEffect::Replacement(d) => Some(ReplSnap {
-                                uid: a.uid,
-                                text: a.text.clone(),
-                                def: serde_json::to_value(d).unwrap_or_default(),
-                                conditional: s.condition.is_some(),
-                                amount: enter_amount(g, d, id, ctl, ev),
-                            }),
+                            crate::ability::StaticEffect::Replacement(d) => {
+                                defs.push(d.clone());
+                                Some(ReplSnap {
+                                    uid: a.uid,
+                                    text: a.text.clone(),
+                                    def: serde_json::to_value(d).unwrap_or_default(),
+                                    conditional: s.condition.is_some(),
+                                    amount: None,
+                                })
+                            }
                             _ => None,
                         },
                         _ => None,
                     })
                     .collect();
-                o
-            }))
+                (o, defs, ctl)
+            });
+            // Amounts are computed as the pipeline computes them: in the game as it is,
+            // not with the permanent already there (a card counting the cards in its own
+            // graveyard counts itself, Golgari Grave-Troll's ruling).
+            for (r, d) in o.repls.iter_mut().zip(&defs) {
+                r.amount = enter_amount(g, d, id, ctl, ev);
+            }
+            Some(o)
         }
         _ => None,
     };
@@ -773,6 +792,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .restrictions
             .iter()
             .map(|(s, c, r)| RestrictionSnap {
+                kind: "static".into(),
+                objects: None,
                 source: Some(s.0),
                 source_name: g.obj(*s).chars.name.to_string(),
                 controller: c.0,
@@ -780,6 +801,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             })
             .chain(g.rule_effects.iter().map(|e| {
                 RestrictionSnap {
+                    kind: "rule".into(),
+                    objects: e.objects.as_ref().map(|v| v.iter().map(|o| o.0).collect()),
                     source: e.source.map(|s| s.0),
                     source_name: e
                         .source
@@ -1054,6 +1077,12 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
     for id in ev.map(ev_objects).unwrap_or_default() {
         add(id);
     }
+    // A player about to lose: their graveyard too (Lich's Mirror's replacement moves it).
+    if let Some(ReplEvent::LoseGame { player }) = ev {
+        for c in &g.player(*player).graveyard {
+            add(*c);
+        }
+    }
     StateSnap {
         limited_range: g.config.range_of_influence.is_some() || !g.config.player_ranges.is_empty(),
         turn: g.turn.number,
@@ -1204,6 +1233,19 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             obj: obj.0,
             source: source.map(|s| s.0),
             by: by.map(|p| p.0),
+            cant_regenerate: {
+                let keys = g.regeneration_keys();
+                (g.is_live(*obj)
+                    && g.restricted_obj(*obj, |r| match r {
+                        crate::ability::Restriction::CantBeRegenerated(f) => Some(f),
+                        _ => None,
+                    }))
+                    || (!keys.is_empty()
+                        && g
+                            .repl_context
+                            .last()
+                            .is_some_and(|c| keys.iter().all(|k| c.contains(k))))
+            },
         },
         ReplEvent::LoseGame { player } => EvSnap::LoseGame { player: player.0 },
         ReplEvent::Action {
