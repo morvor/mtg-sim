@@ -72,12 +72,19 @@ copies, the corpus-biased random decks).
    `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event`,
-   `damage-counters-put-by-different-players-are-separate-events`), and the summary counts
+   `damage-counters-put-by-different-players-are-separate-events`; added by
+   nversion-replacement-3: `destruction-replacements-before-zone-change-replacements`,
+   `entering-counter-modifiers-after-enters-with`,
+   `land-played-this-way-enters-tapped-is-ordered`,
+   `prevented-this-way-once-per-instance`), and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
    alone, then the rest; the same groups, ordered alike once the replacing sequences'
-   one-exile and one-token groups are left out), not just the card. Each disagreement to
+   one-exile and one-token groups are left out; only the order offered where ours applies
+   a destruction's effects, or "enters with" effects, first, and the replay then follows
+   our order; one life gain of the whole amount against one per damage event), not just
+   the card. Each disagreement to
    triage is a finding: our bug, the reference's, or a new reading to register
    (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first run).
 

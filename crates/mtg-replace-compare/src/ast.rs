@@ -594,7 +594,12 @@ fn simple(d: &Destination) -> bool {
 }
 
 /// What the effect does to an event of `pat`.
-pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(Action, Option<u32>)> {
+pub fn action(
+    a: &ReplacementAction,
+    pat: &Pattern,
+    from: From<'_>,
+    cx: &Cx,
+) -> Option<(Action, Option<u32>)> {
     let damage = matches!(pat, Pattern::Damage { .. });
     let counting = matches!(
         pat,
@@ -632,9 +637,34 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
             optional: *optional,
             add_types: vec![],
         },
-        ReplacementAction::MoveInstead(d) if simple(d) => {
+        // ("Reveal it and shuffle it into its owner's library instead": the same event,
+        // another destination, CR 701.20a.)
+        ReplacementAction::MoveInstead(d) | ReplacementAction::RevealAndMoveInstead(d)
+            if simple(d) =>
+        {
             Action::ChangeDestination { to: zone(d.zone)? }
         }
+        // "... instead. Return it at the beginning of the next end step." / "When you do,
+        // ...": what follows is a delayed or reflexive triggered ability (CR 603.7, 603.12),
+        // which happens after the event; the event's replacement is the action.
+        ReplacementAction::Then(inner, e)
+            if matches!(
+                e.as_ref(),
+                AEffect::DelayedTrigger { .. } | AEffect::Reflexive { .. } | AEffect::AtNext { .. }
+            ) =>
+        {
+            return action(inner, pat, from, cx)
+        }
+        ReplacementAction::Redirect(sel) if damage => Action::Redirect {
+            to: match sel {
+                Sel::This => mtg_replace_ref::Target::Object(cx.src),
+                Sel::All(Filter::Objects(v)) if v.len() == 1 => {
+                    mtg_replace_ref::Target::Object(v[0].0)
+                }
+                Sel::Players(PlayerRef::Player(p)) => mtg_replace_ref::Target::Player(p.0 as u32),
+                _ => return None,
+            },
+        },
         ReplacementAction::Prevent => match pat {
             Pattern::Damage { .. } => Action::Prevent {
                 amount: PreventAmount::All,
@@ -789,7 +819,7 @@ pub fn effect(
         let [id] = ids else { return None };
         lock(&mut pattern, *id)?;
     }
-    let (action, shield) = action(&def.action, &pattern, from)?;
+    let (action, shield) = action(&def.action, &pattern, from, cx)?;
     // "You may": only where the reference's action has the choice.
     if def.optional && !matches!(action, Action::EnterAsCopy { .. }) {
         return None;

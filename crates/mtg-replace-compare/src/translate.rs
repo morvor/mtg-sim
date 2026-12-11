@@ -974,11 +974,19 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     }
     // The entering objects' own abilities ("as this enters ...", "if this would enter").
     for rec in &g.primary {
-        if let (EvSnap::Move { obj, by, .. }, Some(e)) = (&rec.event, &rec.entering) {
+        if let (
+            EvSnap::Move {
+                obj, by, copy_of, ..
+            },
+            Some(e),
+        ) = (&rec.event, &rec.entering)
+        {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
+            // (A copy's abilities are the copied object's: the reference finds them by the
+            // copy as it enters, CR 614.12, 707.2.)
             if let Some(mut list) = corpus::effects(
                 &e.name,
-                *obj,
+                copy_of.unwrap_or(*obj),
                 ctl,
                 e.timestamp,
                 None,
@@ -1214,6 +1222,47 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 effect: 0,
             });
         }
+    }
+    // What the reference's input can't express (harness limits):
+    // - a prevention effect for damage from a chosen source that was a permanent spell,
+    //   which follows it to the permanent it became (CR 400.7c): the reference's filter
+    //   names the spell's object, not the permanent's;
+    let known = |x: u32| objects.iter().any(|o| o.id == x);
+    if effects.iter().any(|e| {
+        matches!(&e.pattern, Pattern::Damage { source, .. } if source.is.is_some_and(|x| !known(x)))
+    }) {
+        return Err(
+            "a prevention effect following a permanent spell to its permanent (CR 400.7c; not in the reference's input)"
+                .into(),
+        );
+    }
+    // - a permanent entering transformed: the abilities it has then are its back face's,
+    //   which the input doesn't give (614.12), and whether it can is the card's (712.14a);
+    if effects
+        .iter()
+        .any(|e| matches!(e.action, Action::EnterBackFaceUp))
+        && g.primary.iter().any(|r| r.entering.is_some())
+    {
+        return Err(
+            "a permanent entering transformed (CR 614.12, 712.14a: its back face isn't in the reference's input)"
+                .into(),
+        );
+    }
+    // - an object two simultaneous events would move: a loss replaced by moving everything
+    //   its player owns, with the same check's other zone changes (Lich's Mirror's ruling:
+    //   its controller chooses which happens).
+    let moves_all = effects.iter().any(|e| {
+        matches!(&e.action, Action::ReplaceWith { events }
+            if events.iter().any(|t| matches!(t, Template::MoveAll { .. })))
+    });
+    if moves_all
+        && steps.iter().any(|e| matches!(e, Event::LoseGame { .. }))
+        && steps.iter().any(|e| matches!(e, Event::ZoneChange(_)))
+    {
+        return Err(
+            "an object two simultaneous events would move (Lich's Mirror's ruling; not in the reference)"
+                .into(),
+        );
     }
     let _ = (Origin::Resolved,);
     let input = Input {

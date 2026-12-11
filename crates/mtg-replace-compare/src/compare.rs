@@ -519,17 +519,22 @@ impl GroupingShape {
                     }
                     // Lone zone changes, then a group, making up theirs[j].
                     let mut k = i;
-                    while k < ours.len() && matches!(ours[k].as_slice(), [N::Move { .. }]) {
+                    let mut found = None;
+                    while k < ours.len() {
+                        let mut all: Vec<N> = ours[i..=k].iter().flatten().cloned().collect();
+                        all.sort();
+                        if k > i && all == theirs[j] {
+                            found = Some(k);
+                            break;
+                        }
+                        if !matches!(ours[k].as_slice(), [N::Move { .. }]) {
+                            break;
+                        }
                         k += 1;
                     }
-                    if k == i || k >= ours.len() {
+                    let Some(k) = found else {
                         return false;
-                    }
-                    let mut all: Vec<N> = ours[i..=k].iter().flatten().cloned().collect();
-                    all.sort();
-                    if all != theirs[j] {
-                        return false;
-                    }
+                    };
                     splits += 1;
                     i = k + 1;
                     j += 1;
