@@ -2,8 +2,10 @@
 
 Compares `mtg-engine`'s replacement and prevention pipeline (CR 614–616: `replacement.rs`,
 `prevention.rs` and their callers) with `mtg-replace-ref`, a reference written from the
-rules alone (its README has its model and its readings). Item: nversion-replacement-2
-(report: `docs/agents/reports/nversion-replacement-2.md`).
+rules alone (its README has its model and its readings). Items: nversion-replacement-2
+(report: `docs/agents/reports/nversion-replacement-2.md`), nversion-replacement-3
+(`docs/agents/reports/nversion-replacement-3.md`: translation by shape, destructions,
+copies, the corpus-biased random decks).
 
 ## How it works
 
@@ -21,13 +23,35 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
    sacrifices of "as enters" costs, a replacement's additional instructions) are its
    `followup`s, and an `after` record holds the game once they are done. Off, each hook is
    a thread-local flag check; nothing the engine does changes.
-2. **Translation** (`translate.rs`, `corpus.rs`): a batch becomes one step of simultaneous
-   events of the reference's `Input`; our snapshot becomes its `GameState`; the effects
-   that exist are translated per card (`corpus.rs`: the cards the reference's own tests
-   model, ~45) from the permanents, the entering objects' own abilities and our resolved
-   effects (shields, "this turn"). A group is skipped, with the reason counted, when our
-   pipeline offered an effect the corpus doesn't translate, or the event is a keyword
+2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
+   simultaneous events of the reference's `Input`; our snapshot becomes its `GameState`;
+   the effects that exist are translated from the permanents' static abilities, the
+   entering objects' own abilities (logged as they would exist on the battlefield, with
+   the amount an "enters with X counters" would put) and our resolved effects (shields,
+   "this turn", "the next time"). `ast.rs` translates any of them by the shape of its
+   definition (`ReplacementDef`): the event it watches (zone changes, entering, dying,
+   draws, damage and noncombat damage, life gained and lost and lost to damage, counters,
+   tokens, destructions, losing the game, steps beginning) with its object and player
+   filters, and what it does (another destination, entering tapped, with counters, under
+   your control, transformed, as a copy, "as enters" choices; prevention of all, of N, of
+   a shield; multiplied, increased and decreased amounts, life gain and loss included;
+   regeneration; life floors; instructions instead of the event or after it: draws, life,
+   counters, tokens, exiling the top of a library, "your life total becomes N", moving
+   everything a player owns in some zones). The parts one printed ability was compiled
+   into are one effect (`Action::All`). "Can't" effects are translated the same way
+   (`ast::restriction`: life, losing and winning, entering, sacrifice; "damage can't be
+   prevented" is the damage event's own), and so are the effects shield and finality
+   counters create (CR 122.1c, 122.1h) and Ashiok's custom effect on paying life.
+   `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
+   and choices as a permanent enters, conditions). A group is skipped, with the reason
+   counted, when our pipeline offered an effect neither translates (`logs --shapes`
+   prints the shapes of those definitions, largest first), or the event is a keyword
    action our pipeline replaces as such.
+   A destruction (`destroy`, lethal damage) is logged as a batch of its own, the zone
+   changes it becomes following from it: the group compares the destruction's effects
+   (regeneration, shield counters; "can't be regenerated" is logged with the event) and
+   the zone change's ("dies", Rest in Peace) together with the reference's one zone
+   change, and the game afterwards.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
@@ -38,7 +62,10 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
    status — tapped, counters, controller, copy, back face —, damage, life, counters,
    draws, tokens entering, game wins and losses) as multisets; the choices among effects
    (chooser and options; a choice offered by one side only is a finding); other decisions
-   either side asked and the other didn't; life totals afterwards.
+   either side asked and the other didn't; life totals afterwards (so life paid); and
+   every permanent there before and after that either side changed: tapped, damage
+   marked and counters (so counters removed, by a shield counter's effect, and
+   regeneration's tapping and removing of damage).
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
@@ -57,8 +84,11 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
    What the translation can't show: the snapshot gives the reference our count of the
    cards a player drew in their draw step, so reference reading 13 (an attempted draw from
    an empty library counts as "the first one they draw") never shows as a disagreement
-   (register `first-draw-in-draw-step-is-a-card-drawn`); shield and finality counters,
-   damage marked on a creature, counters removed and life paid aren't compared.
+   (register `first-draw-in-draw-step-is-a-card-drawn`); damage marked, counters removed,
+   tapping and life paid are compared through the game afterwards, which only a batch has
+   (single events outside one have no game afterwards logged); a prevention effect that
+   follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
+   object, which the reference can't relate to the permanent.
 
 ## Sources
 
@@ -69,6 +99,11 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
   `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
   --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
   applied).
+- Corpus-biased random decks: `mtg-replace-compare pool FILE` writes the fully supported
+  cards with a replacement or prevention effect (2,316 at nversion-replacement-3), and
+  `mtg-sim --random-decks --random-pool FILE` draws the random decks' spells from them
+  only, so that random games put such cards together.
+- A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
 
 ## Run
 
@@ -76,6 +111,8 @@ rules alone (its README has its model and its readings). Item: nversion-replacem
 cargo run --release -p mtg-replace-compare -- scenarios [filter] [-v]
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--card NAME]
 cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
+cargo run --release -p mtg-replace-compare -- logs target/replog-tests --shapes   # untranslated shapes
+cargo run --release -p mtg-replace-compare -- pool target/pool.txt
 cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
 scripts/replace_compare.sh [GAMES]   # all sources (also a corpus deck), counts only
 ```

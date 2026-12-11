@@ -1221,6 +1221,12 @@ impl Game {
     /// Only the instructions left by the events of the current [`Game::rider_scope`] run:
     /// those of an event still being modified wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
+        let log = crate::replace_log::post_begin();
+        self.run_post_replacement_effects_queue();
+        crate::replace_log::followup_end(self, log);
+    }
+
+    fn run_post_replacement_effects_queue(&mut self) {
         let mut batch = std::collections::VecDeque::new();
         loop {
             let floor = self.rider_floor.min(self.post_replacement_effects.len());

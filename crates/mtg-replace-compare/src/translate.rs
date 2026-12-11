@@ -191,7 +191,9 @@ fn object(o: &ObjSnap) -> r::Object {
         owner: o.owner as u32,
         controller: matches!(z, Zone::Battlefield | Zone::Stack).then_some(o.controller as u32),
         zone: z,
-        token: o.token,
+        // (A copy of a spell or card isn't a card either: the reference's only "not a
+        // card" is a token.)
+        token: o.token || o.copy,
         chars: chars(o),
         tapped: o.tapped,
         damage: o.damage,
@@ -556,6 +558,21 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
     }
+    // Toxic (CR 702.164c) gives poison counters as a result of combat damage, which the
+    // reference doesn't model.
+    if g.all().any(|r| {
+        r.state.objects.iter().any(|o| {
+            o.keywords.iter().any(|k| k == "toxic")
+                && g.all().any(|x| {
+                    matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id)
+                })
+        })
+    }) {
+        return Err("damage from a source with toxic (CR 702.164c; not in the reference)".into());
+    }
+    if first.state.shared_life {
+        return Err("a shared team life total (CR 810.9; not in the reference)".into());
+    }
     if first.state.limited_range {
         return Err("limited range of influence (CR 801; not in the reference)".into());
     }
@@ -596,23 +613,36 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         }
     }
     // A "can't" effect the corpus doesn't translate that's about this kind of event.
-    let kind_words: &[&str] = match &first.event {
-        EvSnap::Draw { .. } => &["Draw"],
-        EvSnap::AddCounters { .. } => &["Counter"],
-        EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
-            "Enter",
-            "Graveyard",
-            "Exile",
-            "Leave",
-            "Destroy",
-            "Sacrifice",
-            "Zone",
-        ],
-        EvSnap::Damage { .. } => &["Damage", "Prevent"],
-        EvSnap::GainLife { .. } | EvSnap::LoseLife { .. } => &["Life"],
-        EvSnap::LoseGame { .. } => &["Lose", "Win"],
-        _ => &[],
+    // (Of any event of the group, the later ones included: a prevention's life gain.)
+    let words_of = |e: &EvSnap| -> &'static [&'static str] {
+        match e {
+            EvSnap::Draw { .. } => &["Draw"],
+            EvSnap::AddCounters { .. } => &["Counter"],
+            EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
+                "Enter",
+                "Graveyard",
+                "Exile",
+                "Leave",
+                "Destroy",
+                "Sacrifice",
+                "Zone",
+            ],
+            EvSnap::Damage { .. } => &["Damage", "Prevent"],
+            EvSnap::GainLife { .. } | EvSnap::LoseLife { .. } => &["Life"],
+            EvSnap::LoseGame { .. } => &["Lose", "Win"],
+            _ => &[],
+        }
     };
+    let mut kind_words: Vec<&str> = Vec::new();
+    for rec in g.all() {
+        for e in std::iter::once(&rec.event).chain(rec.results.iter()) {
+            for w in words_of(e) {
+                if !kind_words.contains(w) {
+                    kind_words.push(w);
+                }
+            }
+        }
+    }
     // Those outside the corpus are translated by their shape (`ast::restriction`) when the
     // log says where they come from.
     let mut shape_restrictions: Vec<(&RestrictionSnap, Pattern)> = Vec::new();

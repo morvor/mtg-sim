@@ -75,6 +75,8 @@ pub struct Record {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateSnap {
+    /// Teams share a life total (Two-Headed Giant, CR 810.9).
+    pub shared_life: bool,
     /// The game uses limited ranges of influence (CR 801).
     pub limited_range: bool,
     pub turn: u32,
@@ -128,6 +130,8 @@ pub struct ObjSnap {
     pub attached_to: Option<u32>,
     /// A merged permanent (CR 730).
     pub merged: bool,
+    /// A copy of a card or of a spell (CR 707.10, 707.12): neither a card nor a token.
+    pub copy: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
     /// Its static replacement abilities (only for an entering permanent as it would
@@ -392,6 +396,10 @@ struct State {
     /// Decisions made in a batch before its first event was offered (a shield split).
     pending: Vec<DecisionSnap>,
     label: Option<String>,
+    /// A top-level event outside any batch whose replacement left instructions for after it
+    /// (CR 121.7: "draw that many cards instead"): it was made a batch of its own, and
+    /// [`post_begin`] makes those instructions its followups.
+    pending_post: Option<u64>,
 }
 
 thread_local! {
@@ -601,6 +609,25 @@ pub fn batch_performed(log: &Option<Option<u64>>) {
     }
 }
 
+/// The instructions replacement effects left for after an event are about to run: when
+/// the event was a top-level one outside any batch (see `pending_post`), what they do
+/// follows from it until [`followup_end`].
+pub fn post_begin() -> Option<Option<u64>> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let b = s.pending_post.take()?;
+        if s.followup.is_some() || s.batch.is_some() || s.open.is_some() {
+            return None;
+        }
+        s.followup = Some(b);
+        s.performed = true;
+        Some(None)
+    })
+}
+
 /// The events following from a batch have happened: the game afterwards is logged as a
 /// record of entry "after" (its `followup` is the batch).
 pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
@@ -743,7 +770,11 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             });
             // Amounts are computed as the pipeline computes them: in the game as it is,
             // not with the permanent already there (a card counting the cards in its own
-            // graveyard counts itself, Golgari Grave-Troll's ruling).
+            // graveyard counts itself, Golgari Grave-Troll's ruling; Ambitious
+            // Dragonborn's isn't counted by a creature counting creatures).
+            if g.dirty {
+                g.recompute();
+            }
             for (r, d) in o.repls.iter_mut().zip(&defs) {
                 r.amount = enter_amount(g, d, id, ctl, ev);
             }
@@ -837,6 +868,9 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.pre = s.followup.is_some() && !s.performed;
         rec.label = s.label.clone().unwrap_or_else(thread_label);
         rec.decisions = std::mem::take(&mut s.pending);
+        if rec.followup.is_none() {
+            s.pending_post = None;
+        }
         s.depth = 0;
         s.nested_batch = None;
         for b in [rec.batch, rec.followup].into_iter().flatten() {
@@ -865,6 +899,19 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
                 rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                // Instructions its replacement left for after it: they follow from it.
+                if rec.batch.is_none()
+                    && rec.followup.is_none()
+                    && g.post_replacement_effects.len() > g.rider_floor
+                {
+                    let b = next_batch_id();
+                    rec.batch = Some(b);
+                    STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.pending_post = Some(b);
+                        s.logged_batches.push(b);
+                    });
+                }
                 let winners: Vec<PlayerId> = match &g.result {
                     Some(crate::game::GameResult::Win(w)) => w.clone(),
                     _ => vec![],
@@ -1007,6 +1054,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         crate::keywords::KeywordKind::Lifelink,
         crate::keywords::KeywordKind::Indestructible,
         crate::keywords::KeywordKind::Deathtouch,
+        crate::keywords::KeywordKind::Toxic,
     ]
     .into_iter()
     .filter(|k| o.has_keyword(*k))
@@ -1043,6 +1091,10 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             _ => None,
         },
         merged: !o.merged_with.is_empty(),
+        copy: matches!(
+            o.kind,
+            crate::object::ObjKind::CardCopy | crate::object::ObjKind::SpellCopy
+        ),
         texts: vec![],
         repls: vec![],
     }
@@ -1084,6 +1136,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
         }
     }
     StateSnap {
+        shared_life: g.config.variant == crate::game::Variant::TwoHeadedGiant,
         limited_range: g.config.range_of_influence.is_some() || !g.config.player_ranges.is_empty(),
         turn: g.turn.number,
         active: g.turn.active.0,

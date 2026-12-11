@@ -603,25 +603,27 @@ pub fn action(a: &ReplacementAction, pat: &Pattern, from: From<'_>) -> Option<(A
     let life = matches!(pat, Pattern::GainLife { .. } | Pattern::LoseLife { .. });
     let mut shield = None;
     let act = match a {
-        ReplacementAction::EnterTapped => Action::EnterTapped { tapped: true },
-        ReplacementAction::EnterUntapped => Action::EnterTapped { tapped: false },
+        ReplacementAction::EnterTapped if entering(pat) => Action::EnterTapped { tapped: true },
+        ReplacementAction::EnterUntapped if entering(pat) => Action::EnterTapped { tapped: false },
         // ("For each kind of counter on ~, ... a counter of that kind": not a kind.)
         ReplacementAction::EnterWithCounters(k, _)
             if k.as_str() == mtg_engine::ability::EACH_KIND_ON_SOURCE =>
         {
             return None
         }
-        ReplacementAction::EnterWithCounters(k, v) => Action::EnterWithCounters {
+        ReplacementAction::EnterWithCounters(k, v) if entering(pat) => Action::EnterWithCounters {
             counter: k.to_string(),
             amount: fixed(v)?,
         },
-        ReplacementAction::EnterUnderControl(PlayerRef::You) => Action::EnterUnderYourControl,
-        ReplacementAction::EnterTransformed => Action::EnterBackFaceUp,
+        ReplacementAction::EnterUnderControl(PlayerRef::You) if entering(pat) => {
+            Action::EnterUnderYourControl
+        }
+        ReplacementAction::EnterTransformed if entering(pat) => Action::EnterBackFaceUp,
         ReplacementAction::EnterAsCopy {
             filter: f,
             optional,
             tapped: false,
-        } => Action::EnterAsCopy {
+        } if entering(pat) => Action::EnterAsCopy {
             // (The reference's candidates are permanents: not "a creature card in a
             // graveyard", Body Double.)
             of: filter(f, &Cx { src: 0, attached: None }, false)

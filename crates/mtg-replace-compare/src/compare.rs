@@ -229,7 +229,10 @@ fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
 /// Ours: the counters a permanent enters with are put by their own events as it enters
 /// (`entering-counters-one-event`); the reference has them in the zone change. The
 /// counter events on a permanent that entered become its zone change's counters.
-fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
+fn merge_entering_counters(
+    v: Vec<N>,
+    actual: impl Fn(u32) -> Option<Vec<(String, u32)>>,
+) -> Vec<N> {
     let entered: Vec<u32> = v
         .iter()
         .filter_map(|n| match n {
@@ -269,6 +272,7 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
                 counters: put
                     .remove(&obj)
                     .map(|m| m.into_iter().collect())
+                    .or_else(|| actual(obj))
                     .unwrap_or_default(),
                 controller,
                 copy_of,
@@ -282,9 +286,14 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
             } => N::TokenEnters {
                 controller,
                 tapped,
+                // (Without counter events of its own: the counters it has afterwards, if
+                // the game afterwards is logged; the event's own may be ones that couldn't
+                // be put, CR 614.17c.)
                 counters: match put.remove(&obj) {
                     Some(m) => m.into_iter().collect(),
-                    None => counters.into_iter().filter(|(_, n)| *n > 0).collect(),
+                    None => actual(obj).unwrap_or_else(|| {
+                        counters.into_iter().filter(|(_, n)| *n > 0).collect()
+                    }),
                 },
                 obj: 0,
             },
@@ -439,11 +448,21 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
         "dig-chosen-then-rest-separate-moves",
         GroupingShape::ChosenThenRest,
     ),
-    // The exile and the token happen as the effect applies, before the other events.
+    // The exile and the token happen as the effect applies, before the other events
+    // (Kalitas; and any effect replacing an event with instructions, translated by shape:
+    // the reference's application "replaced").
     (
-        "Kalitas, Traitor of Ghet",
+        "] replaced",
         "replacing-instructions-run-as-the-effect-applies",
         GroupingShape::SequencesMoved,
+    ),
+    // A destruction among several replaced by a zone change ("If this creature would be
+    // destroyed, exile it instead.", a test's custom card: no real card has one) is
+    // performed as the effect applies, before the other permanents are destroyed.
+    (
+        "Exile Instead",
+        "replacing-instructions-run-as-the-effect-applies",
+        GroupingShape::LoneFirst,
     ),
 ];
 
@@ -457,6 +476,10 @@ enum GroupingShape {
     /// exile or one token entering (a replacing sequence's steps) are left out
     /// (`replacing-instructions-run-as-the-effect-applies`).
     SequencesMoved,
+    /// Where the reference has one group, ours has one or more lone zone changes and then
+    /// the rest, which make it up (`replacing-instructions-run-as-the-effect-applies`: a
+    /// modified event performed as its effect applies).
+    LoneFirst,
 }
 
 impl GroupingShape {
@@ -486,6 +509,33 @@ impl GroupingShape {
                 }
                 splits > 0 && i == ours.len() && j == theirs.len()
             }
+            GroupingShape::LoneFirst => {
+                let (mut i, mut j, mut splits) = (0, 0, 0);
+                while i < ours.len() && j < theirs.len() {
+                    if ours[i] == theirs[j] {
+                        i += 1;
+                        j += 1;
+                        continue;
+                    }
+                    // Lone zone changes, then a group, making up theirs[j].
+                    let mut k = i;
+                    while k < ours.len() && matches!(ours[k].as_slice(), [N::Move { .. }]) {
+                        k += 1;
+                    }
+                    if k == i || k >= ours.len() {
+                        return false;
+                    }
+                    let mut all: Vec<N> = ours[i..=k].iter().flatten().cloned().collect();
+                    all.sort();
+                    if all != theirs[j] {
+                        return false;
+                    }
+                    splits += 1;
+                    i = k + 1;
+                    j += 1;
+                }
+                splits > 0 && i == ours.len() && j == theirs.len()
+            }
             GroupingShape::SequencesMoved => {
                 let mut a = ours.to_vec();
                 let mut b = theirs.to_vec();
@@ -494,10 +544,16 @@ impl GroupingShape {
                 if a != b {
                     return false;
                 }
+                // (A replacing sequence's step: zone changes to one zone, "exile that many
+                // cards from the top of their library", or a token entering.)
                 let step = |g: &&Vec<N>| {
-                    !matches!(g.as_slice(),
-                        [N::Move { to, .. }] if to == "exile")
-                        && !matches!(g.as_slice(), [N::TokenEnters { .. }])
+                    let one_zone = match g.first() {
+                        Some(N::Move { to, .. }) => g
+                            .iter()
+                            .all(|n| matches!(n, N::Move { to: t, .. } if t == to)),
+                        _ => false,
+                    };
+                    !one_zone && !matches!(g.as_slice(), [N::TokenEnters { .. }])
                 };
                 let a: Vec<&Vec<N>> = ours.iter().filter(step).collect();
                 let b: Vec<&Vec<N>> = theirs.iter().filter(step).collect();
@@ -537,6 +593,53 @@ fn registered_reading(
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
     destruction: &DestructionEffects,
 ) -> Option<&'static str> {
+    // The effects that modify how many counters are put applied to a permanent's entry
+    // after all its "enters with" effects, without a choice between the two kinds (decided
+    // deviation): the reference offered both kinds together.
+    if findings
+        .iter()
+        .all(|f| f.kind == "decision" && f.detail.starts_with("choices among effects"))
+    {
+        let mut expect: Vec<(u32, Vec<r::EffectId>)> = ref_offered
+            .iter()
+            .map(|(c, opts)| {
+                let both = opts.iter().any(|e| destruction.enters_with.contains(e))
+                    && opts.iter().any(|e| destruction.count.contains(e));
+                let kept: Vec<r::EffectId> = opts
+                    .iter()
+                    .copied()
+                    .filter(|e| !both || !destruction.count.contains(e))
+                    .collect();
+                (*c, kept)
+            })
+            .filter(|(_, v)| v.len() >= 2)
+            .collect();
+        expect.sort();
+        if expect.as_slice() == our_offered && expect.as_slice() != ref_offered {
+            return Some("entering-counter-modifiers-after-enters-with");
+        }
+    }
+    // A land played with a permission whose terms say it enters tapped, whose own effect
+    // replaced the play after the tapped term was applied: ours untapped, the reference's
+    // modified event carried on (`land-played-this-way-enters-tapped-is-ordered`).
+    {
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let tapped_only = matches!((oa.as_slice(), ob.as_slice()),
+            ([N::Move { obj: a, to: ta, tapped: false, counters: ca, controller: la, copy_of: pa, back: ba }],
+             [N::Move { obj: b, to: tb, tapped: true, counters: cb, controller: lb, copy_of: pb, back: bb }])
+            if a == b && ta == "battlefield" && ta == tb && ca == cb && la == lb && pa == pb && ba == bb);
+        let permission = ref_applied
+            .iter()
+            .any(|a| a.starts_with("Lightstall Inquisitor") || a.starts_with("Kaldring"));
+        let own_replaced = ref_applied.iter().any(|a| a.ends_with("] replaced"));
+        if tapped_only
+            && permission
+            && own_replaced
+            && findings.iter().all(|f| f.kind == "events")
+        {
+            return Some("land-played-this-way-enters-tapped-is-ordered");
+        }
+    }
     // A destruction's effects (regeneration, a shield counter) applied before the effects
     // on the zone change it becomes, without a choice: the reference offered both kinds
     // together; ours offered the destruction's alone (or nothing, with one of them).
@@ -633,7 +736,10 @@ fn registered_reading(
         return GROUPING_READINGS
             .iter()
             .find(|(card, _, shape)| {
-                ref_applied.iter().any(|a| a.starts_with(card)) && shape.matches(o, t)
+                ref_applied
+                    .iter()
+                    .any(|a| a.starts_with(card) || (card.starts_with(']') && a.contains(card)))
+                    && shape.matches(o, t)
             })
             .map(|(_, id, _)| *id);
     }
@@ -647,6 +753,9 @@ fn registered_reading(
 struct DestructionEffects {
     destroy: Vec<r::EffectId>,
     zone: Vec<r::EffectId>,
+    /// "Enters with N counters" effects, and those modifying how many counters are put.
+    enters_with: Vec<r::EffectId>,
+    count: Vec<r::EffectId>,
 }
 
 impl DestructionEffects {
@@ -660,6 +769,17 @@ impl DestructionEffects {
                 d.destroy.push(e.id);
             } else if matches!(e.pattern, r::Pattern::ZoneChange { .. }) {
                 d.zone.push(e.id);
+            }
+            let with_counters = |a: &r::Action| matches!(a, r::Action::EnterWithCounters { .. });
+            if with_counters(&e.action)
+                || matches!(&e.action, r::Action::All { actions } if actions.iter().any(with_counters))
+            {
+                d.enters_with.push(e.id);
+            }
+            if matches!(e.pattern, r::Pattern::PutCounters { .. })
+                && matches!(e.action, r::Action::ModifyCount { .. })
+            {
+                d.count.push(e.id);
             }
         }
         d
@@ -838,10 +958,14 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         .and_then(|v| v.as_array())
                         .cloned()
                         .unwrap_or_default();
-                    if let Some(i) = ans.get("Index").and_then(|i| i.as_u64()) {
-                        if let Some(o) = opts.get(i as usize).and_then(|o| o.as_str()) {
-                            out.push(Pick::Label(o.to_string()));
-                        }
+                    // (A default or invalid answer is the first option, `Game::ask_option`.)
+                    let i = ans
+                        .get("Index")
+                        .and_then(|i| i.as_u64())
+                        .filter(|i| (*i as usize) < opts.len())
+                        .unwrap_or(0);
+                    if let Some(o) = opts.get(i as usize).and_then(|o| o.as_str()) {
+                        out.push(Pick::Label(o.to_string()));
                     }
                 }
                 _ => {}
@@ -925,8 +1049,9 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
             }
             (DecisionKind::EnterChoice, Pick::Label(l)) => color_of(l)
                 .map(OptionValue::Color)
-                .or_else(|| Some(OptionValue::Label(l.clone())))
-                .filter(|v| d.options.contains(v))
+                .into_iter()
+                .chain(std::iter::once(OptionValue::Label(l.clone())))
+                .find(|v| d.options.contains(v))
                 .map(Answer::Value),
             (DecisionKind::EnterChoice, Pick::Players(ps)) if ps.len() == 1 => {
                 let v = OptionValue::Player(ps[0]);
@@ -1259,11 +1384,36 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .flatten()
         .filter_map(|e| theirs(e, &t.input.state))
         .collect();
+    // The counters a permanent that entered has in the game afterwards (by the object it
+    // became, CR 400.7).
+    let actual = |o: u32| -> Option<Vec<(String, u32)>> {
+        let a = after?;
+        let now = a
+            .renamed
+            .iter()
+            .filter(|(from, _)| *from == o)
+            .map(|(_, n)| *n)
+            .chain(std::iter::once(o))
+            .find_map(|id| {
+                a.state
+                    .objects
+                    .iter()
+                    .find(|x| x.id == id && x.zone == "battlefield")
+            })?;
+        Some(
+            now.counters
+                .iter()
+                .filter(|(_, n)| **n > 0)
+                .map(|(k, n)| (k.clone(), *n))
+                .collect(),
+        )
+    };
     let ours_v: Vec<N> = merge_entering_counters(
         ours_v
             .into_iter()
             .map(|n| back_to_original(n, &back))
             .collect(),
+        actual,
     );
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();
