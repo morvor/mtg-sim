@@ -431,3 +431,33 @@ fn containment_priest_checks_the_permanent_as_it_would_enter() {
     assert_eq!(zone_of(&out, 10), Zone::Exile);
     assert_eq!(zone_of(&out, 11), Zone::Battlefield);
 }
+
+#[test]
+fn kalitas_sacrificed_at_the_same_time() {
+    cr!("614.1a", "701.21a", "101.4");
+    ruling!(
+        "Kalitas, Traitor of Ghet",
+        "If Kalitas dies at the same time as creatures your opponents control"
+    );
+    // "Each player sacrifices a creature": P0's only creature is Kalitas. The
+    // sacrifices happen at the same time, so Kalitas sees P1's creature die.
+    let mut s = S::new(2);
+    kalitas(&mut s, 1, 20, P0);
+    s.creature(10, P1, "A", 2, 2);
+    let each = |p| Event::Sacrifice {
+        player: p,
+        filter: ObjFilter::typed(Creature),
+        count: Some(1),
+    };
+    s.step(vec![each(P0), each(P1)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 20), Zone::Graveyard);
+    assert_eq!(zone_of(&out, 10), Zone::Exile);
+    let zombies = out
+        .state
+        .objects
+        .iter()
+        .filter(|o| o.chars.name == "Zombie" && o.zone == Zone::Battlefield)
+        .count();
+    assert_eq!(zombies, 1);
+}

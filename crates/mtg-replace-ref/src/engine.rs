@@ -755,7 +755,7 @@ impl<'a> Engine<'a> {
         if self.game_over {
             return;
         }
-        let pushed: Vec<ObjectId> = pend
+        let mut pushed: Vec<ObjectId> = pend
             .iter()
             .filter_map(|p| p.ev.entering().map(|z| z.object))
             .collect();
@@ -782,7 +782,37 @@ impl<'a> Engine<'a> {
             match self.resolve(p, &rest_events, &mut used, &mut prevented) {
                 Resolution::Happens(ev, applied, plan) => {
                     if ev.is_instruction() {
+                        if let Some(r) = self.restricted_by(&ev) {
+                            self.out.ignored.push(Ignored {
+                                event: ev,
+                                reason: format!("can't happen (restriction {r}, CR 614.17)"),
+                            });
+                            continue;
+                        }
                         let mut expansion = self.expand(&ev, &applied);
+                        if expansion.len() == 1 && !matches!(ev, Event::Draw { .. }) {
+                            // One simultaneous step (each player's sacrifice, the milled
+                            // cards, the tokens): its events happen with the rest of this
+                            // step, their choices in APNAP order (CR 101.4). Draws stay
+                            // one at a time (121.2).
+                            let evs = expansion.pop().unwrap_or_default();
+                            for q in &evs {
+                                if let Some(z) = q.ev.entering() {
+                                    self.entering.push(z.object);
+                                    pushed.push(z.object);
+                                }
+                            }
+                            let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
+                            all.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
+                            queue.extend(all);
+                            if matches!(ev, Event::CreateTokens { .. }) {
+                                happens.push(ev);
+                            }
+                            if !plan.is_empty() {
+                                plans.push(plan);
+                            }
+                            continue;
+                        }
                         expansion.extend(plan);
                         plans.push(expansion);
                     } else {
@@ -1818,7 +1848,8 @@ impl<'a> Engine<'a> {
                 token,
                 ..
             } => {
-                // The token creation happens; then the tokens enter (CR 616.1g).
+                // The tokens enter as they are created, after the effects modifying the
+                // creation applied (CR 616.1g).
                 let mut step = vec![];
                 for _ in 0..*count {
                     let id = self.state.next_object_id();
@@ -1840,7 +1871,6 @@ impl<'a> Engine<'a> {
                     z.enter.copy_of = token.copy_of;
                     step.push(part(Event::ZoneChange(z)));
                 }
-                self.out.groups.push(vec![ev.clone()]);
                 vec![step]
             }
             Event::Mill { player, count } => {
