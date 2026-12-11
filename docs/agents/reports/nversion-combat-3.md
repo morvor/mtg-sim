@@ -119,7 +119,9 @@ Phase 2:
 - **Translations** (from what the engine evaluated, as before):
   - requirements from the engine's own list (`combat::attack_requirements`): "attacks if
     able" → `attacks_each_combat_if_able`, "attacks [player] / [permanent] if able" and
-    goad's "attacks a player other than" → `attacks_if_able` with the target set, "if
+    goad's "attacks a player other than" → `attacks_if_able` with the target set (goad's
+    pair since the review: the creature's `goaded_by`, the reference deriving the
+    requirements; see Review), "if
     [others] attack, this attacks" → `attacks_if_another_attacks` with their ids, "[player]
     must attack [targets] with at least one creature" → `player_must_attack`;
   - what each creature may attack from the engine's attack options: one that can attack
@@ -192,7 +194,7 @@ construct at a time (`/home/user/wt/n3-notes/mutate.py`, outside the repository)
 
 | # | Board (first seen) | Field | Class | Evidence and resolution |
 |---|---|---|---|---|
-| P1-1 | Marsh Threader (swampwalk) attacking P2 in Two-Headed Giant; P2 controls no Swamp, P2's teammate P3 controls Swamps and blocks with Jamuraan Lion (seed 1011 record 3 and 44 others, (c) Two-Headed Giant) | random/declared block legality | i | 702.14c "can't be blocked as long as the defending player controls ..."; 805.10e and 508.5: the defending player is the player the creature attacks; 805.10d lets a teammate's creature block. The engine read the blocker's controller's lands. Rulings: Marsh Threader, Jamuraan Lion, Grizzly Bears, Swamp have none; the landwalk reminder rulings (Sheoldred, Whispering One 2017-11-17; Livonya Silone 2009-10-01; Dryad Sophisticate 2006-02-01) all say "defending player". Fixed in `Game::can_block` (`defending_player_of`); outside shared team turns the two are the same player (509.1a, 802.4). Tests `tests/cr/r805_010e_landwalk_defending_player.rs` (2). After: 0 in Two-Headed Giant. |
+| P1-1 | Marsh Threader (swampwalk) attacking P2 in Two-Headed Giant; P2 controls no Swamp, P2's teammate P3 controls Swamps and blocks with Jamuraan Lion (seed 1011 record 3 and 44 others, (c) Two-Headed Giant) | random/declared block legality | i | 702.14c "can't be blocked as long as the defending player controls ..."; 805.10e and 508.5: the defending player is the player the creature attacks; 805.10d lets a teammate's creature block. The engine read the blocker's controller's lands. Rulings: Marsh Threader, Jamuraan Lion, Grizzly Bears, Swamp have none; the landwalk reminder rulings (Sheoldred, Whispering One 2017-11-17; Livonya Silone 2009-10-01; Dryad Sophisticate 2006-02-01) all say "defending player". Fixed in `Game::can_block` (`defending_player_of`); outside shared team turns the two are the same player (509.1a, 802.4). Tests `tests/cr/r805_010e_landwalk_defending_player.rs` (2; the review added a third, for a creature attacking a planeswalker or battle). After: 0 in Two-Headed Giant. |
 | P1-2 | Eater of Days (trample) and Rhonas the Indomitable (deathtouch) attacking; Camel (banding) and Ironheart, Clever Champion block Rhonas, Ironheart also Eater (seed 1584 record 19, Two-Headed Giant requirement mix) | damage assignment | iii | The defending player assigns Rhonas's damage (702.22j); the engine counts its deathtouch damage to Ironheart for Eater's trample (702.19b "damage from other creatures that's being assigned during the same combat damage step"), the reference doesn't (its reading 6: the defending team announces after the active team, 510.1, 805.10f). Registered provisional `banded-attackers-damage-counts-for-trample` with both readings, rules 510.1, 702.22j, 702.19b, 510.1e, 805.10f and every ruling of the cards on both boards quoted with dates; test `tests/keywords/k702_022j_banded_damage_counts_for_trample.rs` (Colossal Dreadmaw, Typhoid Rats, Palace Guard, Benalish Hero; cites the Benalish Hero 2009-10-01 ruling); counted apart by `known.rs` (unit test on doctored records). |
 | P2-1 | Range-of-influence tests (`r801_examples::alexs_creature_damage_prevention_doesnt_stop_carissas_creature`, `alexs_fog_...`, `r801_range_of_influence::prevention_depends_on_what_the_effect_specifies`) and Geyadrone Dihada's protection (`r_p049_misc`) | damage dealt | iv | The export listed prevention effects that `replace` drops for range of influence (801.13), and didn't export a planeswalker's protection (keywords were exported for creatures only). `damage_effects_for` filters with `replacement_in_range` as `replace` does; protection is exported for planeswalkers and battles. 0 after. |
 | P2-2 | Oathsworn Knight, Khârn the Betrayer and the like (prevention with an additional instruction) in (c) | damage dealt | iv | The engine's dealt damage was read from the game's event list, which the additional instructions performed during the batch flushed: the record said nothing was dealt. Now recorded by `deal_damage_batch` itself. 0 after. |
@@ -208,12 +210,14 @@ No reference bug was found. No engine bug in phase 2.
 - `actions.rs`: `combat_export::combat_damage_dealt` after a combat damage batch (inert
   unless recording).
 - `combat_export.rs`: everything above.
-- Tests: `tests/cr/r805_010e_landwalk_defending_player.rs` (2),
+- Tests: `tests/cr/r805_010e_landwalk_defending_player.rs` (2, and 1 by the review),
   `tests/keywords/k702_022j_banded_damage_counts_for_trample.rs` (1).
 
 ## Register entries
 
-New (phase 1), provisional: `banded-attackers-damage-counts-for-trample` (combat.md).
+New (phase 1), provisional: `banded-attackers-damage-counts-for-trample` (combat.md; completed
+by the review). New (review), provisional: `battle-attackers-blockable-by-the-protectors-team`
+(players-multiplayer.md).
 Unchanged and cited: `banding-assigner-may-trample-over` (explained records above),
 `trample-reassignment-counts-only-assigned-damage` (the offers' second pass),
 `combat-tax-of-zero-is-a-cost` (now shared by the reference, reading 26).
@@ -264,5 +268,184 @@ harness" section there.
 
 The landwalk fix (P1-1) touches every landwalk card: `/home/user/wt/n3-notes/resweep-names.txt` (34
 names: the landwalk attackers of the Two-Headed Giant disagreements and the test's cards).
-Phase 2 changed no engine behavior. Not run here (`mtg-sim --every-card --threads 2
---names ...`).
+Phase 2 changed no engine behavior. Run by the review (see Review: 214 cards in the pool,
+428 games, 0 failures).
+
+## Review
+
+Reviewer (Dec 11). Checked every disagreement's class against the CR text (the repository's,
+effective 2026-09-25), every ruling of the cards on the boards and in the register entry
+(quotes against `data/`), the archived CR texts for the entry's history
+(github.com/pit142857/mtg-cr, cloned again), the engine fix (reverted against its tests and
+the harness), every new harness translation (read against the engine's code it reads from),
+`known.rs` (doctored records), and ran engine mutants against the comparison. Re-ran (a), (b),
+(c) default and the requirement-mix brawls; re-swept the landwalk cards.
+
+**Classes.** All four confirmed.
+- P1-1 (i). 702.14c names "the defending player"; 508.5 and 805.10e make it, for each
+  attacking creature, the player it attacks, the controller of the planeswalker it attacks
+  or the protector of the battle it attacks; 805.10d lets every creature of the defending
+  team block a creature attacking any of its players (or their planeswalkers and battles).
+  Outside shared team turns the blocker's controller is always that player (509.1a, and
+  802.4a with attack multiple players; attack left/right, Emperor and Alternating Teams
+  have one defending player per creature too), so the fix changes nothing there; it matters
+  under shared team turns (Two-Headed Giant, Archenemy's team, 805.1). `can_block` now reads
+  `CombatState::defending_player_of`, the defending player recorded as the creature started
+  attacking that player, planeswalker or battle (the planeswalker's controller, the
+  battle's protector), the same function `could_block_pair` already used (its fallback to
+  the blocker's controller is unreachable: `could_block_pair` fails first). Added a test for
+  the planeswalker and battle cases (`a_swampwalker_attacking_a_planeswalker_or_battle_looks_at_its_controller_or_protector`:
+  Jace Beleren of P3, or P0's Invasion of Azgol protected by P3, P2's Bears blocking; only
+  P3's Swamp counts). Rulings: every ruling of the 389 distinct cards on the boards of the
+  50 records the fix changes (found by reverting it, 1000 Two-Headed Giant games; 671
+  rulings, 32 of them mentioning "walk", a defending player or teams) and of the 226 cards whose
+  Oracle text or keywords have a landwalk ability. Those about landwalk all say "defending
+  player": Sheoldred, Whispering One (2017-11-17), Livonya Silone (2009-10-01), Dryad
+  Sophisticate (2006-02-01), Zombie Musher (2006-07-15: "Zombie Musher can’t be blocked as
+  long as defending player controls a snow land."), Barbarian Guides (2014-02-01: "if the
+  defending player controls any snow lands with that subtype, the targeted creature can’t
+  be blocked"), and Chatterfang, Squirrel General (2021-06-18: "In a Commander game, the
+  defending player is the player Chatterfang is attacking or the controller of the
+  planeswalker Chatterfang is attacking.", the planeswalker case, already cited by
+  `r_p112_triggers`); none names the blocker's controller. Of the test's cards, Marsh
+  Threader, Grizzly Bears and Swamp have no rulings and Jace Beleren's one is about its
+  ability; Invasion of Azgol's Siege ruling (2023-04-14: "Only creatures controlled by a
+  battle’s protector can block creatures that are attacking that battle. ...") bears on
+  whether the teammate may block the battle's attacker at all (item 5 below), not on whose
+  lands count. Reverted (the defending player
+  replaced by the blocker's controller): the three tests fail, and 1000 Two-Headed Giant
+  games have 50 disagreeing block records again.
+- P1-2 (iii), provisional, confirmed. 510.1 orders the announcements by kind of creature;
+  702.22j changes who chooses an attacking creature's assignment "as an exception to the
+  procedure described in rule 510.1c", saying nothing of when; 510.1e checks "each attacking
+  or blocking creature they control" as a whole; 702.19b counts "damage from other creatures
+  that’s being assigned during the same combat damage step"; 805.10f is 510.1 for teams.
+  702.22k, the mirror case, raises no such question (a blocker's damage goes to attackers,
+  which trample's check never counts). Every quote in the entry is verbatim and dated; the
+  review added the pre-M10 history (310.1 of the CR effective 2004-10-01: one stack object
+  for all assignments; 502.9b counting damage "that will be assigned at the same time",
+  502.9e on assigning non-tramplers first; M10's 702.17b, CR effective 2009-07-08, with
+  today's words), the rulings of the other cards the entry names (Mesa Pegasus, Banding
+  Sliver, Defensive Formation; none is about the order), and Defensive Formation's same
+  question (a creature attacking its controller sharing a blocker with a trampler attacking
+  that player's planeswalker or teammate: the engine counts it, the reference's reading 30
+  announces it with the player's blockers; not seen, not counted apart). A judge could take
+  either reading: provisional is right. The test pins the reading (the Dreadmaw's lethal
+  damage asked is 0 and P1 loses 6: both would differ under the other reading).
+- P2-1 (iv). The engine drops a prevention effect outside its controller's range of
+  influence as 801.13b and its examples require (`r801_examples`, with `cr_example!`), and
+  prevents damage to a planeswalker with protection (702.16e, Geyadrone Dihada); the export
+  had listed the dropped effects and left out the planeswalker's protection. No engine bug.
+  Since the fix the export asks `replacement_in_range` itself, so range of influence on
+  prevention is an engine verdict the reference takes as given (it doesn't model 801.13).
+- P2-2 (iv). The additional instructions run in `run_post_replacement_effects` after every
+  damage event of the batch was emitted, so the engine's triggers see the whole batch; only
+  the export's reading of the event list was cut short. No engine bug.
+
+**Problems found and fixed.**
+1. Goad was compared against itself. Since phase 2 the export took every requirement from
+   the engine's derived list (`combat::attack_requirements`), goad's two (701.15b-c)
+   included, so a mistake in the engine's derivation would agree with the reference by
+   construction. An engine mutant dropping goad's second requirement ("attacks a player
+   other than the goading player if able") gave 0 disagreements in 300 three-player and
+   300 four-player requirement-mix brawls. The export now writes the goading players as
+   the creature's `goaded_by` (the reference derives the requirements, its reading 20) and
+   takes the engine's pair out of its list; the mutant gives 56 and 103 disagreeing records
+   (a goaded creature attacking its goader with another opponent attackable). The other
+   requirements are filter evaluations the export would have to repeat anyway; the list
+   also leaves out the requirements of creatures that can't attack at all
+   (`requirements-of-creatures-unable-to-attack`), which under the reference's readings
+   (24) changes no declaration's legality.
+2. The player who assigns was never compared. Offers recorded the engine's chooser but the
+   harness didn't look at it, so who makes a damage assignment (510.1c-d, banding's
+   702.22j-k, Defensive Formation) was unchecked: a mutant having the attacking player assign
+   the damage of creatures attacking Defensive Formation's controller gave 0 disagreements on
+   the records of the engine's Defensive Formation tests (written with the failing tests'
+   records kept). Each offer's chooser is now compared with the reference's source chooser
+   (any player of that team under shared team turns, 805.10f): 3 disagreeing records under
+   the mutant, none without it.
+3. `known.rs` could explain away real errors. The reference rejects an announcement at its
+   first error, and both banding recognizers looked only at that error: a second blocker of
+   the trampler left without lethal damage (`banded-attackers-damage-counts-for-trample`), or
+   another creature of the defending player's announcement assigning wrongly
+   (`banding-assigner-may-trample-over`), was explained with it. Each recognizer now applies
+   its reading to the reference's requests (the banded attackers' damage counted as `prior`
+   for the attacking announcement; the attacked player, planeswalker and its controller
+   added to a banded trampler's recipients) and re-checks every announcement of the step with
+   the engine's answers (`step_legal_under`). Two doctored-record unit tests; both fail with
+   the re-check removed. The 22 records of (a) and those of (c) explained before are still
+   explained.
+4. The register entry gained 702.22k, the history, the missing rulings and Defensive
+   Formation's case (above); the landwalk fix gained its planeswalker and battle test.
+5. An unregistered judgment call, which the battle case of that test pins: under shared team
+   turns the engine lets the protector's teammate block a creature attacking the battle
+   (805.10d: "... or a battle protected by one of those players"), where 310.9c says
+   "Creatures controlled by other players can’t block those attackers" and the Siege ruling
+   (2023-04-14, 35 cards) "Only creatures controlled by a battle’s protector can block
+   creatures that are attacking that battle." Both rules came with battles in the CR
+   effective 2023-04-14 (archive). Registered provisional
+   `battle-attackers-blockable-by-the-protectors-team` (players-multiplayer.md; the
+   reference's reading 9 takes the same reading), cited by the test; the ruling stays cited
+   by the three-player test where it holds. A conflict between a ruling's words and a CR
+   rule for the coordinator to take up.
+6. Translations that read the engine's verdict, now stated in the reference README's
+   "Differential harness" section: which targets each creature may attack
+   (`cant_attack_targets` from the engine's attack options, so "can attack only some
+   players", "players can't be attacked" and the like are compared for their interplay with
+   requirements, costs and declaration-wide limits, not for which targets they allow), which
+   cost to attack applies to which creature and target (`combat::attack_costs`), and which
+   prevention or replacement effect applies to which damage (`Game::damage_effects_for`,
+   including range of influence). The other new constructs (evasion exceptions, shadow
+   customs, "unless others attack/block", "must be blocked by", block costs, Defensive
+   Formation, Cunning Giant, "as though unblocked", sectors, `max_attackers_at`, seating,
+   goad now) are translated from the restrictions and rules themselves.
+
+**Engine mutants** (each behind an environment variable in one build, removed after; runs
+with the review's harness unless marked "before"):
+
+| Mutant | Caught |
+|---|---|
+| goad's second requirement dropped | before: 0 in 600 multiplayer requirement-mix brawls; after: 159 (attack legality) |
+| "must be blocked by N" count raised by one (Gorm the Great) | 3 in 1000 two-player requirement-mix brawls (block legality); 0 in 300 four-player |
+| a prevention shield prevents 1 more than it has left | 1 in 1000 default games (Benevolent Ancestor's shield: no legal outcome deals the engine's damage), before the review's changes |
+| Defensive Formation's controller not asked | before: 0 on its tests' records; after: 3 (damage chooser); 4 engine tests fail |
+| landwalk fix reverted | 50 in 1000 Two-Headed Giant games (block legality); the 3 landwalk tests fail |
+
+**Re-sweep** (`mtg-sim --every-card --threads 2 --names`, the branch's engine): the
+implementer's 34 names plus every card with a landwalk ability in its Oracle text or
+keywords (226 by a scan of `data/oracle_cards.jsonl.gz`), 231 names: 214 in the pool (17 not
+fully supported), 428 games, 0 failures (71 s). (The cards' games are standard, Commander and
+Planechase games, none with shared team turns, where alone the fix changes anything; the Two-Headed
+Giant comparison above is its real check.)
+
+**Final runs** (the review's harness; seeds 1000–1999 for (c)):
+
+| Source | Records compared (attack / block / damage) | Checks | Unexplained | Explained by a registered reading | Skipped |
+|---|---:|---:|---:|---:|---:|
+| (a) engine tests (`MTG_COMBAT_SNAPSHOT` set for `cargo test --workspace`) | 23,104 (14,189 / 2,629 / 6,286) | 174,674 | 0 | 22 (`banding-assigner-may-trample-over` 21, `banded-attackers-damage-counts-for-trample` 1) | 49 |
+| (b) scenarios | 136 (48 / 41 / 47) | 1,209 | 0 | 1 (banding) | 0 |
+| (c) 1000 games, two players (the default) | 15,959 (8,968 / 2,304 / 4,687) | 118,348 | 0 | 0 | 0 |
+| (c) 1000 games, 4-player free-for-all, requirement mix, brawling | 36,021 (17,594 / 6,498 / 11,929) | 266,667 | 0 | 17 (banding) | 0 |
+| (c) 1000 games, Two-Headed Giant, requirement mix, brawling | 24,255 (10,805 / 5,228 / 8,222) | 180,933 | 0 | 24 (banding 23, banded attackers 1) | 0 |
+
+The same records as the implementer's (6 more in (a): the new landwalk test), more checks (each
+offer's chooser), the same explained records, now explained only with the rest of their step
+re-checked; checks not made unchanged. (a) was recorded and compared with the review's harness
+on a build that still had the mutants' environment-variable gates, inert with no variable set,
+removed afterwards with no other change; (b) and (c) ran on the final build. The other four
+configurations of the table above weren't re-run.
+
+`cargo test --workspace` passes (35,776 tests, with `MTG_COMBAT_SNAPSHOT` set);
+`interpretations --check`, `rulings-coverage --check` and `cargo test -p mtg-data` pass.
+
+**Reference.** No reference problem found that affects a classification: apart from the two
+registered readings, the reference agrees with the engine on every compared record of every
+run above, goad now included (its reading 20). Its reading 15 (landwalk against the attacker's
+defending player, the protector for a battle) is the engine's since P1-1, and its reading 9
+(805.10d over 310.9c) is the engine's, now registered (item 5).
+
+**Remaining** (besides the gaps above): the three verdict-reading translations of item 6;
+Defensive Formation's case of the P1-2 question (not seen, not recognized); the requirement
+search over the reference's cap (56 + 32 checks of (a)); Butcher Orgg, lethal damage by
+power or by a single source, negative power (49 records of (a), 20–21 in the four-player
+and Two-Headed Giant games).

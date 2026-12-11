@@ -69,9 +69,12 @@ fn a_swampwalker_attacking_a_player_with_a_swamp_cant_be_blocked_by_their_teamma
 
 #[test]
 fn a_swampwalker_attacking_a_planeswalker_or_battle_looks_at_its_controller_or_protector() {
-    cr!("702.14c", "508.5", "805.10d", "805.10e");
+    cr!("702.14c", "508.5", "310.9d", "805.10d", "805.10e");
+    // The battle case: P3's teammate blocks a creature attacking a battle P3 protects, as
+    // 805.10d allows under shared team turns (over 310.9c; provisional).
+    interp!("battle-attackers-blockable-by-the-protectors-team");
     // The Threader attacks Jace Beleren, a planeswalker P3 controls, or P0's Invasion of
-    // Azgol, a battle P3 protects: its defending player is P3 (508.5, 805.10e), whose
+    // Azgol, a battle P3 protects: its defending player is P3 (508.5, 805.10e; 310.9d), whose
     // teammate P2 may block it (805.10d). Only P3's lands count: P2's Bears can block it
     // when P2 controls the Swamp, and can't when P3 does.
     for battle in [false, true] {
