@@ -129,7 +129,10 @@ fn vg2e_prevent_source_of_your_choice_to_you() {
             assert_eq!(t.library_size(P0), 26);
             t.g.mill(P0, 23);
             assert_eq!(t.library_size(P0), 3);
-            assert!(refused(&mut t, P0, src, "exile the top four", &[]), "three cards");
+            assert!(
+                refused(&mut t, P0, src, "exile the top four", &[]),
+                "three cards"
+            );
         }),
         ("Greater Realm of Preservation", || {
             // "{1}{W}: The next time a black or red source of your choice would deal damage
@@ -316,7 +319,10 @@ fn vg2e_prevent_source_of_your_choice_to_any() {
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Penance");
             t.hand(P1, "Shock");
-            assert!(refused(&mut t, P0, src, "black or red", &[]), "no card in hand");
+            assert!(
+                refused(&mut t, P0, src, "black or red", &[]),
+                "no card in hand"
+            );
         }),
         ("Circle of Despair", || {
             // "{1}, Sacrifice a creature: The next time a source of your choice would deal
@@ -366,7 +372,10 @@ fn vg2e_prevent_source_of_your_choice_to_any() {
             pay(&mut t, P0, "1");
             t.battlefield(P0, "Mind Stone");
             t.battlefield(P1, "Savannah Lions");
-            assert!(refused(&mut t, P0, src, "sacrifice a creature", &[pl(P0)]), "none");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a creature", &[pl(P0)]),
+                "none"
+            );
         }),
         ("Sanctum Guardian", || {
             // "Sacrifice this creature: The next time a source of your choice would deal
@@ -415,7 +424,8 @@ fn vg2e_prevent_chosen_type_and_all_from_a_source() {
             // "As this enchantment enters, choose a creature type. {1}{W}: The next time a
             // creature of the chosen type would deal damage to you this turn, prevent that
             // damage." Goblin chosen: the first Goblin's damage is prevented, the second's
-            // isn't (only the next time); a non-Goblin's and damage to P0's creature aren't.
+            // isn't (only the next time); a non-Goblin's, a Goblin noncreature's (a Kindred
+            // Goblin enchantment) and damage to P0's creature aren't.
             let mut t = TestGame::new(2);
             pick_ctype(&mut t, P0, "Goblin");
             let src = t.enter(P0, "Circle of Solace");
@@ -427,15 +437,29 @@ fn vg2e_prevent_chosen_type_and_all_from_a_source() {
             let g1 = t.battlefield(P1, "Raging Goblin");
             let g2 = t.battlefield(P1, "Goblin Piker");
             let giant = t.battlefield(P1, "Hill Giant");
+            let kindred = t.battlefield(P1, "Boggart Shenanigans");
             let w = t.battlefield(P0, "Ancient Brontodon");
             run(&mut t, P0, src, "chosen type", &[]);
             assert_eq!(deal(&mut t, giant, pl(P0), 3), 3, "not a Goblin");
+            assert_eq!(
+                deal(&mut t, kindred, pl(P0), 1),
+                1,
+                "a Goblin, not a creature"
+            );
             assert_eq!(deal(&mut t, g1, ob(w), 1), 1, "not to P0");
-            assert_eq!(deal(&mut t, g2, pl(P0), 2), 0, "a Goblin's damage prevented");
+            assert_eq!(
+                deal(&mut t, g2, pl(P0), 2),
+                0,
+                "a Goblin's damage prevented"
+            );
             assert_eq!(deal(&mut t, g1, pl(P0), 1), 1, "only the next time");
             run(&mut t, P0, src, "chosen type", &[]);
             next_turn(&mut t);
-            assert_eq!(deal(&mut t, g1, pl(P0), 1), 1, "the shield ended with the turn");
+            assert_eq!(
+                deal(&mut t, g1, pl(P0), 1),
+                1,
+                "the shield ended with the turn"
+            );
         }),
         ("Mercenaries", || {
             // "{3}: The next time this creature would deal damage to you this turn, prevent
@@ -455,7 +479,11 @@ fn vg2e_prevent_chosen_type_and_all_from_a_source() {
             pay(&mut t, P1, "3");
             run(&mut t, P1, m, "prevent that damage", &[]);
             next_turn(&mut t);
-            assert_eq!(deal(&mut t, m, pl(P1), 3), 3, "the shield ended with the turn");
+            assert_eq!(
+                deal(&mut t, m, pl(P1), 3),
+                3,
+                "the shield ended with the turn"
+            );
         }),
         ("Prahv, Spires of Order", || {
             // "{4}{W}{U}, {T}: Prevent all damage a source of your choice would deal this
@@ -495,7 +523,10 @@ fn vg2e_prevent_chosen_type_and_all_from_a_source() {
             let asks = target_choices(&t, P0);
             assert!(asks[0].contains(&ob(card)) && !asks[0].contains(&ob(mine)));
             assert!(asks[1].contains(&ob(w)) && asks[1].contains(&pl(P1)));
-            assert!(!asks[1].contains(&ob(ring)), "a noncreature artifact isn't a target");
+            assert!(
+                !asks[1].contains(&ob(ring)),
+                "a noncreature artifact isn't a target"
+            );
             t.resolve_all();
             in_hand_of(&t, card, P1);
             assert_eq!(t.zone(mine), Zone::Graveyard(P0));

@@ -14,7 +14,11 @@ use mtg_engine::*;
 /// of `owner`'s library (0 = the top).
 fn nth_from_top(t: &TestGame, id: ObjectId, owner: PlayerId, n: usize) {
     assert_eq!(t.zone(id), Zone::Library(owner), "in its owner's library");
-    assert_eq!(top_n(t, owner, n + 1)[n], t.g.current(id), "position {n} from the top");
+    assert_eq!(
+        top_n(t, owner, n + 1)[n],
+        t.g.current(id),
+        "position {n} from the top"
+    );
 }
 
 /// Asserts the card `id` (followed through its zone change) is the bottom card of `owner`'s
@@ -57,7 +61,15 @@ fn vg2e_graveyard_card_to_top_of_library() {
             let c = t.graveyard(P0, "Hill Giant");
             let other = t.graveyard(P0, "Shock");
             let theirs = t.graveyard(P1, "Grizzly Bears");
-            moves(&mut t, P0, s, "on top of your library", c, &[], &[other, theirs]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "on top of your library",
+                c,
+                &[],
+                &[other, theirs],
+            );
             nth_from_top(&t, c, P0, 0);
         }),
         ("Unholy Grotto", || {
@@ -118,7 +130,10 @@ fn vg2e_graveyard_card_to_top_of_library() {
             let other = t.graveyard(P0, "Shock");
             let theirs = t.graveyard(P1, "Grizzly Bears");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "creature card", &[ob(c)]), "P1's turn");
+            assert!(
+                refused(&mut t, P0, s, "creature card", &[ob(c)]),
+                "P1's turn"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             moves(&mut t, P0, s, "creature card", c, &[], &[other, theirs]);
             nth_from_top(&t, c, P0, 0);
@@ -127,7 +142,10 @@ fn vg2e_graveyard_card_to_top_of_library() {
             let c = t.graveyard(P0, "Hill Giant");
             let b = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[b]);
-            assert!(refused(&mut t, P0, s, "creature card", &[ob(c)]), "attackers declared");
+            assert!(
+                refused(&mut t, P0, s, "creature card", &[ob(c)]),
+                "attackers declared"
+            );
         }),
     ];
     run_rows(rows);
@@ -135,7 +153,7 @@ fn vg2e_graveyard_card_to_top_of_library() {
 
 #[test]
 fn vg2e_card_to_bottom_of_library() {
-    cr!("602.2", "115.1c", "400.7");
+    cr!("602.2", "115.1c", "400.7", "107.4e");
     let rows: &[Row] = &[
         ("Lin Sivvi, Defiant Hero", || {
             // "{3}: Put target Rebel card from your graveyard on the bottom of your library."
@@ -145,7 +163,15 @@ fn vg2e_card_to_bottom_of_library() {
             let c = t.graveyard(P0, "Ramosian Sergeant");
             let other = t.graveyard(P0, "Hill Giant");
             let theirs = t.graveyard(P1, "Ramosian Lieutenant");
-            moves(&mut t, P0, s, "rebel card from your graveyard", c, &[], &[other, theirs]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "rebel card from your graveyard",
+                c,
+                &[],
+                &[other, theirs],
+            );
             at_bottom(&t, c, P0);
         }),
         ("Keeper of the Cadence", || {
@@ -159,24 +185,53 @@ fn vg2e_card_to_bottom_of_library() {
             let art = t.graveyard(P0, "Mind Stone");
             let sorc = t.graveyard(P1, "Divination");
             let other = t.graveyard(P1, "Hill Giant");
-            moves(&mut t, P0, s, "artifact, instant, or sorcery", c, &[art, sorc], &[other]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "artifact, instant, or sorcery",
+                c,
+                &[art, sorc],
+                &[other],
+            );
             at_bottom(&t, c, P1);
         }),
         ("Grazing Kelpie", || {
             // "{G/U}, Sacrifice this creature: Put target card from a graveyard on the bottom
             // of its owner's library." (Persist returns the Kelpie.) A card in hand isn't
-            // offered.
+            // offered. Blue or green pays.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Grazing Kelpie");
             pay(&mut t, P0, "U");
             let c = t.graveyard(P1, "Hill Giant");
             let mine = t.graveyard(P0, "Shock");
             let hand = t.hand(P1, "Shock");
-            moves(&mut t, P0, s, "target card from a graveyard", c, &[mine], &[hand]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "target card from a graveyard",
+                c,
+                &[mine],
+                &[hand],
+            );
             at_bottom(&t, c, P1);
             let k = t.named_on_battlefield("Grazing Kelpie");
             assert_eq!(k.len(), 1, "persist returned it");
             assert_eq!(t.counters(k[0], "-1/-1"), 1);
+            // Green pays the hybrid too; red can't.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Grazing Kelpie");
+            let r = pay(&mut t, P0, "R");
+            let c = t.graveyard(P1, "Hill Giant");
+            assert!(
+                refused(&mut t, P0, s, "target card from a graveyard", &[ob(c)]),
+                "red"
+            );
+            let g = pay(&mut t, P0, "G");
+            run(&mut t, P0, s, "target card from a graveyard", &[ob(c)]);
+            assert!(all_tapped(&t, &g) && !all_tapped(&t, &r), "green paid");
+            at_bottom(&t, c, P1);
         }),
         ("Junktroller", || {
             // "{T}: Put target card from a graveyard on the bottom of its owner's library."
@@ -185,7 +240,15 @@ fn vg2e_card_to_bottom_of_library() {
             let c = t.graveyard(P1, "Hill Giant");
             let mine = t.graveyard(P0, "Shock");
             let hand = t.hand(P1, "Shock");
-            moves(&mut t, P0, s, "target card from a graveyard", c, &[mine], &[hand]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "target card from a graveyard",
+                c,
+                &[mine],
+                &[hand],
+            );
             at_bottom(&t, c, P1);
         }),
         ("Malevolent Chandelier", || {
@@ -198,9 +261,20 @@ fn vg2e_card_to_bottom_of_library() {
             let mine = t.graveyard(P0, "Shock");
             let hand = t.hand(P1, "Shock");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "target card", &[ob(c)]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "target card", &[ob(c)]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
-            moves(&mut t, P0, s, "target card from a graveyard", c, &[mine], &[hand]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "target card from a graveyard",
+                c,
+                &[mine],
+                &[hand],
+            );
             at_bottom(&t, c, P1);
         }),
         ("Mercenary Informer", || {
@@ -243,7 +317,15 @@ fn vg2e_permanent_into_library() {
             let s = t.battlefield(P0, "Teferi, Timeless Voyager");
             let c = t.battlefield(P1, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
-            moves(&mut t, P0, s, "on top of its owner's library", c, &[], &[stone]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "on top of its owner's library",
+                c,
+                &[],
+                &[stone],
+            );
             nth_from_top(&t, c, P1, 0);
             assert_eq!(t.counters(s, "loyalty"), 1, "−3");
         }),
@@ -297,7 +379,15 @@ fn vg2e_permanent_into_library() {
             let pw = t.battlefield(P1, "Karn Liberated");
             let mine = t.battlefield(P0, "Grizzly Bears");
             let stone = t.battlefield(P1, "Mind Stone");
-            moves(&mut t, P0, s, "creature or planeswalker", c, &[pw], &[mine, stone]);
+            moves(
+                &mut t,
+                P0,
+                s,
+                "creature or planeswalker",
+                c,
+                &[pw],
+                &[mine, stone],
+            );
             assert_eq!(t.zone(c), Zone::Library(P0), "into its owner's library");
             assert!(shuffled(&t, P0) && !shuffled(&t, P1));
             let mut t = TestGame::new(2);
@@ -327,9 +417,15 @@ fn vg2e_permanent_into_library() {
             let c = t.battlefield(P1, "Hill Giant");
             attach(&mut t, s, c);
             pay(&mut t, P1, "4UU");
-            assert!(refused(&mut t, P1, s, "manifest dread", &[]), "P1 doesn't control it");
+            assert!(
+                refused(&mut t, P1, s, "manifest dread", &[]),
+                "P1 doesn't control it"
+            );
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "manifest dread", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "manifest dread", &[]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             let top = stack(&mut t, P0, &["Grizzly Bears", "Shock"]);
             choose(&mut t, P0, &[top[0]]);
@@ -399,7 +495,10 @@ fn vg2e_shuffle_and_reveal() {
             t.lands(P1, "Mountain", 2);
             t.battlefield(P1, "Raging Goblin");
             t.battlefield(P1, "Goblin Piker");
-            assert!(refused(&mut t, P0, s, "shuffle your library", &[]), "one red");
+            assert!(
+                refused(&mut t, P0, s, "shuffle your library", &[]),
+                "one red"
+            );
             t.battlefield(P0, "Raging Goblin");
             run(&mut t, P0, s, "shuffle your library", &[]);
             assert!(shuffled(&t, P0) && !shuffled(&t, P1));

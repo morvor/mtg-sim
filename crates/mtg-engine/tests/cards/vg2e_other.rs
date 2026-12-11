@@ -231,7 +231,10 @@ fn vg2e_becomes_a_creature_until_end_of_turn() {
             t.set_step(P1, Step::PrecombatMain);
             run(&mut t, P0, k, "becomes a 2/1", &[]);
             assert!(t.obj_now(k).chars.is_creature());
-            assert!(!t.obj_now(k).has_keyword(K::FirstStrike), "not during P1's turn");
+            assert!(
+                !t.obj_now(k).has_keyword(K::FirstStrike),
+                "not during P1's turn"
+            );
         }),
         ("Testament of Faith", || {
             // "{X}: This enchantment becomes an X/X Wall creature with defender in addition to
@@ -264,7 +267,15 @@ fn vg2e_becomes_a_creature_until_end_of_turn() {
             offers(&t, P0, &[land], &[bears, s]);
             t.resolve_all();
             assert!(t.in_graveyard(P0, "Lifespark Spellbomb"), "sacrificed");
-            chars_are(&t, land, Some((3, 3)), &[], &[T::Land, T::Creature], &["Island"], &[]);
+            chars_are(
+                &t,
+                land,
+                Some((3, 3)),
+                &[],
+                &[T::Land, T::Creature],
+                &["Island"],
+                &[],
+            );
             next_turn(&mut t);
             chars_are(&t, land, None, &[], &[T::Land], &["Island"], &[]);
         }),
@@ -274,7 +285,10 @@ fn vg2e_becomes_a_creature_until_end_of_turn() {
             let mut t = TestGame::new(2);
             let k = t.battlefield(P0, "Capenna Express");
             let food = predef(&mut t, P0, "Food");
-            assert!(refused(&mut t, P0, k, "sacrifice a treasure", &[]), "a Food isn't one");
+            assert!(
+                refused(&mut t, P0, k, "sacrifice a treasure", &[]),
+                "a Food isn't one"
+            );
             let tr = predef(&mut t, P0, "Treasure");
             animates(
                 &mut t,
@@ -353,7 +367,15 @@ fn vg2e_target_becomes_a_creature() {
             );
             assert!(!t.obj_now(theirs).chars.is_creature());
             next_turn(&mut t);
-            chars_are(&t, v, None, &[Color::Green], &[T::Artifact], &["Vehicle"], &[]);
+            chars_are(
+                &t,
+                v,
+                None,
+                &[Color::Green],
+                &[T::Artifact],
+                &["Vehicle"],
+                &[],
+            );
         }),
         ("Peacewalker Colossus", || {
             // "{1}{W}: Another target Vehicle you control becomes an artifact creature until
@@ -378,7 +400,15 @@ fn vg2e_target_becomes_a_creature() {
             );
             assert!(!t.obj_now(s).chars.is_creature(), "not itself");
             next_turn(&mut t);
-            chars_are(&t, v, None, &[Color::Green], &[T::Artifact], &["Vehicle"], &[]);
+            chars_are(
+                &t,
+                v,
+                None,
+                &[Color::Green],
+                &[T::Artifact],
+                &["Vehicle"],
+                &[],
+            );
         }),
         ("Bespoke Battlewagon", || {
             // "{T}: You get {E}{E} (two energy counters)." Activated the turn it came under

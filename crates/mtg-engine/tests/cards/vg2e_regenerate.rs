@@ -74,7 +74,10 @@ fn vg2e_regenerate_target() {
             t.battlefield(P0, "Elvish Mystic");
             t.battlefield(P0, "Plains");
             t.battlefield(P1, "Forest");
-            assert!(refused(&mut t, P0, src, "sacrifice a forest", &[ob(src)]), "no Forest");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a forest", &[ob(src)]),
+                "no Forest"
+            );
         }),
         ("Metallurgeon", || {
             // "{W}, {T}: Regenerate target artifact." (Loxodon Mender: the same structure.) A
@@ -124,16 +127,31 @@ fn vg2e_regenerate_target() {
             let src = t.battlefield(P0, "Rushwood Herbalist");
             pay(&mut t, P0, "G");
             t.hand(P1, "Shock");
-            assert!(refused(&mut t, P0, src, "discard a card", &[ob(src)]), "no card");
+            assert!(
+                refused(&mut t, P0, src, "discard a card", &[ob(src)]),
+                "no card"
+            );
         }),
         ("Swarmyard", || {
             // "{T}: Regenerate target Insect, Rat, Spider, or Squirrel." Each of the four is
             // offered and regenerated in turn; a Bear isn't offered.
             for (who, others) in [
-                ("Nantuko Husk", ["Typhoid Rats", "Giant Spider", "Squirrel Mob"]),
-                ("Typhoid Rats", ["Nantuko Husk", "Giant Spider", "Squirrel Mob"]),
-                ("Giant Spider", ["Nantuko Husk", "Typhoid Rats", "Squirrel Mob"]),
-                ("Squirrel Mob", ["Nantuko Husk", "Typhoid Rats", "Giant Spider"]),
+                (
+                    "Nantuko Husk",
+                    ["Typhoid Rats", "Giant Spider", "Squirrel Mob"],
+                ),
+                (
+                    "Typhoid Rats",
+                    ["Nantuko Husk", "Giant Spider", "Squirrel Mob"],
+                ),
+                (
+                    "Giant Spider",
+                    ["Nantuko Husk", "Typhoid Rats", "Squirrel Mob"],
+                ),
+                (
+                    "Squirrel Mob",
+                    ["Nantuko Husk", "Typhoid Rats", "Giant Spider"],
+                ),
             ] {
                 let mut t = TestGame::new(2);
                 let src = t.battlefield(P0, "Swarmyard");
@@ -243,8 +261,9 @@ fn vg2e_regenerate_target() {
             );
         }),
         ("Horror of Horrors", || {
-            // "Sacrifice a Swamp: Regenerate target black creature." A green creature isn't
-            // offered; a Plains and P1's Swamp can't be sacrificed.
+            // "Sacrifice a Swamp: Regenerate target black creature." A green creature and a
+            // black noncreature (an enchantment) aren't offered; a Plains and P1's Swamp
+            // can't be sacrificed.
             let t = regen(
                 |t| {
                     let src = t.battlefield(P0, "Horror of Horrors");
@@ -255,13 +274,14 @@ fn vg2e_regenerate_target() {
                     let who = t.battlefield(P0, "Walking Corpse");
                     let theirs = t.battlefield(P1, "Bog Wraith");
                     let bears = t.battlefield(P0, "Grizzly Bears");
+                    let arena = t.battlefield(P0, "Phyrexian Arena");
                     Regen {
                         p: P0,
                         src,
                         who,
                         target: true,
                         also: vec![theirs],
-                        decoys: vec![bears],
+                        decoys: vec![bears, arena],
                     }
                 },
                 "sacrifice a swamp",
@@ -276,7 +296,10 @@ fn vg2e_regenerate_target() {
             t.battlefield(P0, "Plains");
             t.battlefield(P1, "Swamp");
             let c = t.battlefield(P0, "Walking Corpse");
-            assert!(refused(&mut t, P0, src, "sacrifice a swamp", &[ob(c)]), "no Swamp");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a swamp", &[ob(c)]),
+                "no Swamp"
+            );
         }),
         ("Elephant Graveyard", || {
             // "{T}: Regenerate target Elephant." A non-Elephant isn't offered.
@@ -344,7 +367,10 @@ fn vg2e_regenerate_target() {
         ("Ezuri, Renegade Leader", || {
             // "{G}: Regenerate another target Elf." Not Ezuri itself; a non-Elf isn't
             // offered.
-            ruling!("Ezuri, Renegade Leader", "Ezuri's first ability can't affect itself");
+            ruling!(
+                "Ezuri, Renegade Leader",
+                "Ezuri's first ability can't affect itself"
+            );
             regen(
                 |t| {
                     let src = t.battlefield(P0, "Ezuri, Renegade Leader");
@@ -366,7 +392,8 @@ fn vg2e_regenerate_target() {
         }),
         ("Sporeback Troll", || {
             // "{1}{G}: Regenerate target creature with a +1/+1 counter on it." Without a
-            // counter, or with a -1/-1 counter: not offered.
+            // counter, with a -1/-1 counter, or a noncreature with a +1/+1 counter: not
+            // offered.
             regen(
                 |t| {
                     let src = with_counters(t, P0, "Sporeback Troll", "+1/+1", 2);
@@ -374,13 +401,14 @@ fn vg2e_regenerate_target() {
                     let who = with_counters(t, P0, "Hill Giant", "+1/+1", 1);
                     let plain = t.battlefield(P0, "Hill Giant");
                     let minus = with_counters(t, P0, "Craw Wurm", "-1/-1", 1);
+                    let stone = with_counters(t, P0, "Mind Stone", "+1/+1", 1);
                     Regen {
                         p: P0,
                         src,
                         who,
                         target: true,
                         also: vec![src],
-                        decoys: vec![plain, minus],
+                        decoys: vec![plain, minus, stone],
                     }
                 },
                 "with a +1/+1 counter",
@@ -451,7 +479,8 @@ fn vg2e_regenerate_target() {
             );
         }),
         ("Trolls of Tel-Jilad", || {
-            // "{1}{G}: Regenerate target green creature." A red creature isn't offered.
+            // "{1}{G}: Regenerate target green creature." A red creature and a green
+            // noncreature (an enchantment) aren't offered.
             regen(
                 |t| {
                     let src = t.battlefield(P0, "Trolls of Tel-Jilad");
@@ -459,13 +488,14 @@ fn vg2e_regenerate_target() {
                     let who = t.battlefield(P0, "Craw Wurm");
                     let theirs = t.battlefield(P1, "Grizzly Bears");
                     let giant = t.battlefield(P0, "Hill Giant");
+                    let library = t.battlefield(P0, "Sylvan Library");
                     Regen {
                         p: P0,
                         src,
                         who,
                         target: true,
                         also: vec![theirs, src],
-                        decoys: vec![giant],
+                        decoys: vec![giant, library],
                     }
                 },
                 "green creature",
@@ -511,7 +541,10 @@ fn vg2e_regenerate_target() {
             let src = t.battlefield(P0, "Savage Thallid");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Saproling");
-            assert!(refused(&mut t, P0, src, "saproling", &[ob(src)]), "no Saproling");
+            assert!(
+                refused(&mut t, P0, src, "saproling", &[ob(src)]),
+                "no Saproling"
+            );
         }),
         ("Suture Spirit", || {
             // "{W/B}{W/B}{W/B}: Regenerate target creature." Paid with white, black, or both.
@@ -528,7 +561,10 @@ fn vg2e_regenerate_target() {
             let src = t.battlefield(P0, "Suture Spirit");
             pay(&mut t, P0, "WWU");
             let w = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, src, "regenerate", &[ob(w)]), "blue can't pay");
+            assert!(
+                refused(&mut t, P0, src, "regenerate", &[ob(w)]),
+                "blue can't pay"
+            );
             regen(
                 |t| {
                     let src = t.battlefield(P0, "Suture Spirit");
@@ -577,7 +613,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Scavenging Ghoul");
             let other = with_counters(&mut t, P0, "Scavenging Ghoul", "corpse", 3);
-            assert!(refused(&mut t, P0, src, "remove a corpse", &[]), "on the other one");
+            assert!(
+                refused(&mut t, P0, src, "remove a corpse", &[]),
+                "on the other one"
+            );
             add_counters(&mut t, src, "corpse", 2);
             run(&mut t, P0, src, "remove a corpse", &[]);
             has_counters(&t, src, &[("corpse", 1)]);
@@ -722,7 +761,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             let src = t.battlefield(P0, "Woodwraith Strangler");
             t.graveyard(P0, "Shock");
             t.graveyard(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, src, "exile a creature", &[]), "none of P0's");
+            assert!(
+                refused(&mut t, P0, src, "exile a creature", &[]),
+                "none of P0's"
+            );
         }),
         ("Uktabi Wildcats", || {
             // "{G}, Sacrifice a Forest: Regenerate this creature." (It's */* for the Forests
@@ -757,11 +799,17 @@ fn vg2e_regenerate_self_or_enchanted() {
             t.battlefield(P0, "Elvish Mystic");
             t.battlefield(P0, "Plains");
             t.battlefield(P1, "Forest");
-            assert!(refused(&mut t, P0, src, "sacrifice a forest", &[]), "no Forest of P0's");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a forest", &[]),
+                "no Forest of P0's"
+            );
             let f = t.battlefield(P0, "Forest");
             assert_eq!(t.pt(src), (1, 1), "*/* for P0's one Forest");
             run(&mut t, P0, src, "sacrifice a forest", &[]);
-            assert!(t.in_graveyard(P0, "Forest"), "the Forest that paid {{G}} sacrificed");
+            assert!(
+                t.in_graveyard(P0, "Forest"),
+                "the Forest that paid {{G}} sacrificed"
+            );
             let _ = f;
         }),
         ("Rootwater Alligator", || {
@@ -789,7 +837,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             let src = t.battlefield(P0, "Rootwater Alligator");
             let plains = t.battlefield(P0, "Plains");
             let theirs = t.battlefield(P1, "Forest");
-            assert!(refused(&mut t, P0, src, "sacrifice a forest", &[]), "no Forest of P0's");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a forest", &[]),
+                "no Forest of P0's"
+            );
             let f = t.battlefield(P0, "Forest");
             choose(&mut t, P0, &[f]);
             run(&mut t, P0, src, "sacrifice a forest", &[]);
@@ -803,9 +854,15 @@ fn vg2e_regenerate_self_or_enchanted() {
             let troll = t.battlefield(P0, "Sea Troll");
             pay(&mut t, P0, "UU");
             let b = t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, troll, "regenerate", &[]), "no block yet");
+            assert!(
+                refused(&mut t, P0, troll, "regenerate", &[]),
+                "no block yet"
+            );
             blocked(&mut t, &[troll], &[(b, troll)]);
-            assert!(refused(&mut t, P0, troll, "regenerate", &[]), "blocked by green");
+            assert!(
+                refused(&mut t, P0, troll, "regenerate", &[]),
+                "blocked by green"
+            );
             let mut t = TestGame::new(2);
             let troll = t.battlefield(P0, "Sea Troll");
             pay(&mut t, P0, "U");
@@ -813,7 +870,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             blocked(&mut t, &[troll], &[(b, troll)]);
             run(&mut t, P0, troll, "regenerate", &[]);
             fight_out(&mut t);
-            assert!(t.on_battlefield(troll), "was blocked by a blue creature: regenerated");
+            assert!(
+                t.on_battlefield(troll),
+                "was blocked by a blue creature: regenerated"
+            );
             assert!(is_tapped(&t, troll));
             let mut t = TestGame::new(2);
             let troll = t.battlefield(P0, "Sea Troll");
@@ -821,15 +881,24 @@ fn vg2e_regenerate_self_or_enchanted() {
             let a = t.battlefield(P1, "Coral Merfolk");
             p0_blocks(&mut t, &[a], &[(troll, a)]);
             run(&mut t, P0, troll, "regenerate", &[]);
-            assert!(!is_tapped(&t, troll) && in_combat(&t, troll), "blocking, untapped");
+            assert!(
+                !is_tapped(&t, troll) && in_combat(&t, troll),
+                "blocking, untapped"
+            );
             let g = p1_source(&mut t);
             hit(&mut t, g, ob(troll), 1);
-            assert!(t.on_battlefield(troll), "blocked a blue creature: regenerated");
+            assert!(
+                t.on_battlefield(troll),
+                "blocked a blue creature: regenerated"
+            );
             assert!(is_tapped(&t, troll), "tapped");
             assert_eq!(t.obj_now(troll).damage, 0, "damage removed");
             assert!(!in_combat(&t, troll), "removed from combat");
             t.advance_to(P0, Step::Upkeep);
-            assert!(refused(&mut t, P0, troll, "regenerate", &[]), "not the next turn");
+            assert!(
+                refused(&mut t, P0, troll, "regenerate", &[]),
+                "not the next turn"
+            );
         }),
         ("Fortitude", || {
             // "Sacrifice a Forest: Regenerate enchanted creature." A Plains and P1's Forest
@@ -854,14 +923,13 @@ fn vg2e_regenerate_self_or_enchanted() {
                 },
                 "sacrifice a forest",
             );
-            let f = t
-                .g
-                .player(P0)
-                .graveyard
-                .iter()
-                .copied()
-                .find(|c| t.obj_now(*c).chars.name == "Forest")
-                .expect("sacrificed");
+            let f =
+                t.g.player(P0)
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .find(|c| t.obj_now(*c).chars.name == "Forest")
+                    .expect("sacrificed");
             let plains = t.named_on_battlefield("Plains")[0];
             chose_among_moved(&t, f, &[], &[plains]);
             let mut t = TestGame::new(2);
@@ -879,7 +947,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             attach(&mut t, src, who);
             t.battlefield(P0, "Plains");
             t.battlefield(P1, "Forest");
-            assert!(refused(&mut t, P0, src, "sacrifice a forest", &[]), "no Forest of P0's");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a forest", &[]),
+                "no Forest of P0's"
+            );
         }),
         ("Dark Privilege", || {
             // "Enchanted creature gets +1/+1. Sacrifice a creature: Regenerate enchanted
@@ -904,14 +975,13 @@ fn vg2e_regenerate_self_or_enchanted() {
                 "sacrifice a creature",
             );
             assert!(t.in_graveyard(P0, "Grizzly Bears"), "sacrificed");
-            let b = t
-                .g
-                .player(P0)
-                .graveyard
-                .iter()
-                .copied()
-                .find(|c| t.obj_now(*c).chars.name == "Grizzly Bears")
-                .unwrap();
+            let b =
+                t.g.player(P0)
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .find(|c| t.obj_now(*c).chars.name == "Grizzly Bears")
+                    .unwrap();
             let stone = t.named_on_battlefield("Mind Stone")[0];
             chose_among_moved(&t, b, &[], &[stone]);
             let mut t = TestGame::new(2);
@@ -922,7 +992,10 @@ fn vg2e_regenerate_self_or_enchanted() {
             let other = t.battlefield(P0, "Craw Wurm");
             choose(&mut t, P0, &[other]);
             run(&mut t, P0, src, "sacrifice a creature", &[]);
-            assert!(!destroy(&mut t, who, false), "the enchanted creature regenerated");
+            assert!(
+                !destroy(&mut t, who, false),
+                "the enchanted creature regenerated"
+            );
         }),
         ("Soul Channeling", || {
             // "Pay 2 life: Regenerate enchanted creature." P0 pays; another creature isn't

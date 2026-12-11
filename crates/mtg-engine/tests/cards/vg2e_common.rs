@@ -114,20 +114,50 @@ pub fn p1_source(t: &mut TestGame) -> ObjectId {
     t.battlefield(P1, "Hill Giant")
 }
 
+/// Whether damage can be dealt to `e`: a player, or a creature or planeswalker on the
+/// battlefield (CR 120.3).
+fn damageable(t: &TestGame, e: Entity) -> bool {
+    match e {
+        Entity::Player(_) => true,
+        Entity::Object(id) => {
+            let o = t.obj_now(id);
+            t.on_battlefield(id) && (o.chars.is_creature() || o.chars.is(CardType::Planeswalker))
+        }
+    }
+}
+
+/// While a shield is up for `shielded`, 1 damage to each other damageable entity of
+/// `others` is dealt in full: the shield protects only its recipient (CR 615.7).
+pub fn others_unshielded(t: &mut TestGame, src: ObjectId, shielded: Entity, others: &[Entity]) {
+    for e in others {
+        if *e != shielded && damageable(t, *e) {
+            assert_eq!(deal(t, src, *e, 1), 1, "{e:?} isn't shielded");
+        }
+    }
+}
+
 /// Checks "Prevent the next `n` damage that would be dealt to <target> this turn" (CR
 /// 615.7): in a game `setup` builds, activating the ability containing `text` offers the
 /// target and the others, none of the decoys; after it resolves, `n + 2` damage to the
-/// target deals 2, and the next 3 deal 3 (the shield is used up). In another game the shield
-/// is gone on the next turn (CR 514.2): 3 damage deals 3. Returns the first game, for the
-/// row's own checks (costs paid, riders).
+/// target deals 2, and the next 3 deal 3 (the shield is used up). In another game, while
+/// the shield is up, 1 damage to each of the other legal targets and the decoys (those that
+/// can be dealt damage) is dealt in full, and the shield is gone on the next turn (CR
+/// 514.2): 3 damage deals 3. Returns the first game, for the row's own checks (costs
+/// paid, riders).
 pub fn next_n(setup: fn(&mut TestGame) -> Shield, text: &str, n: u32) -> TestGame {
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
     let dmg = p1_source(&mut t);
     act(&mut t, s.p, s.src, text, &[s.target]).expect("activating");
     t.resolve_all();
+    let others: Vec<Entity> = s.also.iter().chain(&s.decoys).copied().collect();
+    others_unshielded(&mut t, dmg, s.target, &others);
     next_turn(&mut t);
-    assert_eq!(deal(&mut t, dmg, s.target, 3), 3, "the shield ended with the turn");
+    assert_eq!(
+        deal(&mut t, dmg, s.target, 3),
+        3,
+        "the shield ended with the turn"
+    );
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
     let dmg = p1_source(&mut t);
@@ -136,31 +166,44 @@ pub fn next_n(setup: fn(&mut TestGame) -> Shield, text: &str, n: u32) -> TestGam
     yes.extend(s.also.iter().copied());
     offers_e(&t, s.p, &yes, &s.decoys);
     t.resolve_all();
-    assert_eq!(deal(&mut t, dmg, s.target, n + 2), 2, "{n} of {} prevented", n + 2);
+    assert_eq!(
+        deal(&mut t, dmg, s.target, n + 2),
+        2,
+        "{n} of {} prevented",
+        n + 2
+    );
     assert_eq!(deal(&mut t, dmg, s.target, 3), 3, "the shield is used up");
     t
 }
 
 /// Like `next_n`, for an ability without a target that shields `s.target` ("to you", "to
-/// this creature", "to enchanted creature").
+/// this creature", "to enchanted creature"): the decoys are dealt damage in full while the
+/// shield is still up (only the shielded one).
 pub fn next_n_untargeted(setup: fn(&mut TestGame) -> Shield, text: &str, n: u32) {
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
     let dmg = p1_source(&mut t);
     act(&mut t, s.p, s.src, text, &[]).expect("activating");
     t.resolve_all();
-    assert_eq!(deal(&mut t, dmg, s.target, n + 2), 2, "{n} of {} prevented", n + 2);
+    others_unshielded(&mut t, dmg, s.target, &s.decoys);
+    assert_eq!(
+        deal(&mut t, dmg, s.target, n + 2),
+        2,
+        "{n} of {} prevented",
+        n + 2
+    );
     assert_eq!(deal(&mut t, dmg, s.target, 3), 3, "the shield is used up");
-    for d in &s.decoys {
-        assert_eq!(deal(&mut t, dmg, *d, 1), 1, "only the shielded one");
-    }
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
     let dmg = p1_source(&mut t);
     act(&mut t, s.p, s.src, text, &[]).expect("activating");
     t.resolve_all();
     next_turn(&mut t);
-    assert_eq!(deal(&mut t, dmg, s.target, 3), 3, "the shield ended with the turn");
+    assert_eq!(
+        deal(&mut t, dmg, s.target, 3),
+        3,
+        "the shield ended with the turn"
+    );
 }
 
 /// The game of a "source of your choice" row: the ability's source (its cost payable), the
@@ -193,7 +236,11 @@ pub fn cop(setup: fn(&mut TestGame) -> Cop, text: &str) {
     yes.extend(s.also.iter().copied());
     chose_among(&t, s.chosen, &yes, &s.not);
     if let Some(a) = s.also.first() {
-        assert_eq!(deal(&mut t, *a, s.to, 2), 2, "another source isn't prevented");
+        assert_eq!(
+            deal(&mut t, *a, s.to, 2),
+            2,
+            "another source isn't prevented"
+        );
     }
     if let Some(o) = s.other {
         assert_eq!(deal(&mut t, s.chosen, o, 1), 1, "not to that recipient");
@@ -206,7 +253,11 @@ pub fn cop(setup: fn(&mut TestGame) -> Cop, text: &str) {
     act(&mut t, P0, s.src, text, &s.targets).expect("activating");
     t.resolve_all();
     next_turn(&mut t);
-    assert_eq!(deal(&mut t, s.chosen, s.to, 4), 4, "the shield ended with the turn");
+    assert_eq!(
+        deal(&mut t, s.chosen, s.to, 4),
+        4,
+        "the shield ended with the turn"
+    );
 }
 
 /// P1 casts `name` (paid with the lands `vg1b_common::lands_for` names) with `targets`,
@@ -273,7 +324,10 @@ pub fn regen(setup: fn(&mut TestGame) -> Regen, text: &str) -> TestGame {
     act(&mut t, s.p, s.src, text, &tg).expect("activating");
     t.resolve_all();
     next_turn(&mut t);
-    assert!(destroy(&mut t, s.who, false), "the shield ended with the turn");
+    assert!(
+        destroy(&mut t, s.who, false),
+        "the shield ended with the turn"
+    );
     let mut t = TestGame::new(2);
     let s = setup(&mut t);
     act(&mut t, s.p, s.src, text, &tg).expect("activating");
@@ -434,7 +488,11 @@ pub fn prevents_all_combat(setup: fn(&mut TestGame) -> ObjectId, text: &str) -> 
     assert_eq!(marked(&t, giant), 0, "none to the attacker");
     assert_eq!(marked(&t, bears), 0, "none to the blocker");
     assert_eq!(t.life(P1), 20, "none to the player");
-    assert_eq!(deal(&mut t, wurm, pl(P1), 2), 2, "noncombat damage is dealt");
+    assert_eq!(
+        deal(&mut t, wurm, pl(P1), 2),
+        2,
+        "noncombat damage is dealt"
+    );
     t
 }
 
@@ -466,7 +524,10 @@ pub fn chars_are(
             assert!(t.obj_now(id).chars.is_creature(), "{name} is a creature");
             assert_eq!(t.pt(id), pt, "{name}'s power and toughness");
         }
-        None => assert!(!t.obj_now(id).chars.is_creature(), "{name} isn't a creature"),
+        None => assert!(
+            !t.obj_now(id).chars.is_creature(),
+            "{name} isn't a creature"
+        ),
     }
     let mut want: Vec<Color> = colors.to_vec();
     want.sort_by_key(|c| format!("{c:?}"));

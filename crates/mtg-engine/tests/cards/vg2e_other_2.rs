@@ -120,7 +120,10 @@ fn vg2e_land_becomes_a_type() {
             offers(&t, P0, &[f], &[b, s]);
             t.resolve_all();
             assert_eq!(subtypes_of(&t, f), vec!["Swamp"]);
-            assert!(makes(&t, f, "{b}") && !makes(&t, f, "{g}"), "taps for {{B}}");
+            assert!(
+                makes(&t, f, "{b}") && !makes(&t, f, "{g}"),
+                "taps for {{B}}"
+            );
             next_turn(&mut t);
             assert_eq!(subtypes_of(&t, f), vec!["Forest"], "until end of turn");
         }),
@@ -134,7 +137,10 @@ fn vg2e_land_becomes_a_type() {
             offers(&t, P0, &[l], &[b, s]);
             t.resolve_all();
             assert_eq!(subtypes_of(&t, l), vec!["Forest"]);
-            assert!(makes(&t, l, "{g}") && !makes(&t, l, "{u}"), "taps for {{G}}");
+            assert!(
+                makes(&t, l, "{g}") && !makes(&t, l, "{u}"),
+                "taps for {{G}}"
+            );
             next_turn(&mut t);
             assert_eq!(subtypes_of(&t, l), vec!["Island"], "until end of turn");
         }),
@@ -142,7 +148,10 @@ fn vg2e_land_becomes_a_type() {
             // "{T}, Sacrifice a green creature: Target land becomes a Forest. (This effect
             // lasts indefinitely.)" A snow Island stays snow. A creature that isn't green
             // and P1's green creature can't be sacrificed; the Monk itself can.
-            ruling!("Thelonite Monk", "Will not add or remove the supertype snow");
+            ruling!(
+                "Thelonite Monk",
+                "Will not add or remove the supertype snow"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Thelonite Monk");
             let fodder = t.battlefield(P0, "Grizzly Bears");
@@ -217,7 +226,10 @@ fn vg2e_land_becomes_a_type() {
             let l = t.battlefield(P1, "Forest");
             let b = t.battlefield(P1, "Grizzly Bears");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "basic land type", &[ob(l)]), "P1's turn");
+            assert!(
+                refused(&mut t, P0, s, "basic land type", &[ob(l)]),
+                "P1's turn"
+            );
             t.set_step(P0, Step::PrecombatMain);
             pick_land_type(&mut t, P0, "Mountain");
             act(&mut t, P0, s, "basic land type", &[ob(l)]).unwrap();
@@ -282,7 +294,11 @@ fn vg2e_becomes_a_creature_type() {
             pick_ctype(&mut t, P0, "Elf");
             run(&mut t, P0, s, "creature type of your choice", &[]);
             assert_eq!(subtypes_of(&t, b), vec!["Elf"]);
-            assert_eq!(subtypes_of(&t, other), vec!["Bear"], "only the enchanted one");
+            assert_eq!(
+                subtypes_of(&t, other),
+                vec!["Bear"],
+                "only the enchanted one"
+            );
             next_turn(&mut t);
             assert_eq!(subtypes_of(&t, b), vec!["Bear"], "until end of turn");
         }),
@@ -314,7 +330,10 @@ fn vg2e_loses_a_keyword() {
             let lands = t.lands(P0, "Mountain", 2);
             let stone = t.battlefield(P0, "Mind Stone");
             t.lands(P1, "Mountain", 3);
-            assert!(refused(&mut t, P0, s, "sacrifice three lands", &[]), "two lands");
+            assert!(
+                refused(&mut t, P0, s, "sacrifice three lands", &[]),
+                "two lands"
+            );
             let third = t.battlefield(P0, "Forest");
             let mut all = lands.clone();
             all.push(third);
@@ -363,7 +382,10 @@ fn vg2e_loses_a_keyword() {
             assert!(all_tapped(&t, &l), "P1 paid");
             assert!(!t.obj_now(s).has_keyword(K::FirstStrike));
             next_turn(&mut t);
-            assert!(t.obj_now(s).has_keyword(K::FirstStrike), "until end of turn");
+            assert!(
+                t.obj_now(s).has_keyword(K::FirstStrike),
+                "until end of turn"
+            );
         }),
         ("Adarkar Windform", || {
             // "{1}{S}: Target creature loses flying until end of turn." {S} needs mana from a
@@ -385,7 +407,10 @@ fn vg2e_loses_a_keyword() {
             let s = t.battlefield(P0, "Adarkar Windform");
             pay(&mut t, P0, "1U");
             let a = t.battlefield(P1, "Serra Angel");
-            assert!(refused(&mut t, P0, s, "loses flying", &[ob(a)]), "no snow mana");
+            assert!(
+                refused(&mut t, P0, s, "loses flying", &[ob(a)]),
+                "no snow mana"
+            );
         }),
     ];
     run_rows(rows);
@@ -397,8 +422,9 @@ fn vg2e_switch_and_set_power_toughness() {
     let rows: &[Row] = &[
         ("Mannichi, the Fevered Dream", || {
             // "{1}{R}: Switch each creature's power and toughness until end of turn." Every
-            // creature, P1's too; twice, back as it was; a +1/+0 later still applies before
-            // the switch; damage that wasn't lethal can become lethal.
+            // creature, P1's too; twice, back as it was; +1/+0 twice later still applies
+            // before the switch (4/3 switched: 3/4); damage that wasn't lethal can become
+            // lethal.
             ruling!(
                 "Mannichi, the Fevered Dream",
                 "Switching a creature's power and toughness twice (or any even number of times) effectively returns"
@@ -425,9 +451,10 @@ fn vg2e_switch_and_set_power_toughness() {
             assert_eq!(t.pt(w), (4, 6));
             assert_eq!(t.pt(whelp), (3, 2), "P1's too");
             assert!(!t.on_battlefield(spider), "4/2 with 3 damage: destroyed");
-            pay(&mut t, P1, "R");
+            pay(&mut t, P1, "RR");
             run(&mut t, P1, whelp, "+1/+0", &[]);
-            assert_eq!(t.pt(whelp), (3, 3), "2/3 + 1/0 = 3/3, switched");
+            run(&mut t, P1, whelp, "+1/+0", &[]);
+            assert_eq!(t.pt(whelp), (3, 4), "2/3 + 2/0 = 4/3, switched");
             run(&mut t, P0, s, "switch each creature", &[]);
             assert_eq!(t.pt(w), (6, 4), "twice: as it was");
             pay(&mut t, P0, "1R");

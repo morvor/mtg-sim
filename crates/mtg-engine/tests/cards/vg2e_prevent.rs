@@ -175,7 +175,12 @@ fn vg2e_prevent_next_n_to_target_creature() {
             // An empty graveyard can't pay; P1's graveyard doesn't count.
             let src = t.named_on_battlefield("Alms")[0];
             let bears = t.g.player(P0).graveyard[0];
-            t.g.move_object(bears, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                bears,
+                Zone::Exile,
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
             t.graveyard(P1, "Shock");
             pay(&mut t, P0, "1");
             let w = t.named_on_battlefield("Ancient Brontodon")[0];
@@ -227,7 +232,10 @@ fn vg2e_prevent_next_n_to_target_creature() {
             t.battlefield(P0, "Mind Stone");
             t.battlefield(P1, "Savannah Lions");
             let w = t.battlefield(P1, "Grizzly Bears");
-            assert!(refused(&mut t, P0, src, "tap an untapped", &[ob(w)]), "nothing to tap");
+            assert!(
+                refused(&mut t, P0, src, "tap an untapped", &[ob(w)]),
+                "nothing to tap"
+            );
         }),
         ("Kitsune Bonesetter", || {
             // "{T}: Prevent the next 3 damage that would be dealt to target creature this
@@ -265,9 +273,15 @@ fn vg2e_prevent_next_n_to_target_creature() {
             in_hand(&mut t, P0, &["Shock", "Shock"]);
             in_hand(&mut t, P1, &["Shock"]);
             in_hand(&mut t, P2, &["Shock", "Shock"]);
-            assert!(refused(&mut t, P0, src, "prevent", &[ob(w)]), "not more than P2");
+            assert!(
+                refused(&mut t, P0, src, "prevent", &[ob(w)]),
+                "not more than P2"
+            );
             t.hand(P0, "Shock");
-            assert!(!refused(&mut t, P0, src, "prevent", &[ob(w)]), "more than each");
+            assert!(
+                !refused(&mut t, P0, src, "prevent", &[ob(w)]),
+                "more than each"
+            );
         }),
         ("Samite Sanctuary", || {
             // "{2}: Prevent the next 1 damage that would be dealt to target creature this
@@ -432,7 +446,10 @@ fn vg2e_prevent_next_n_to_any_target() {
             let src = t.battlefield(P0, "Hypochondria");
             pay(&mut t, P0, "W");
             t.hand(P1, "Shock");
-            assert!(refused(&mut t, P0, src, "discard a card", &[pl(P0)]), "no card");
+            assert!(
+                refused(&mut t, P0, src, "discard a card", &[pl(P0)]),
+                "no card"
+            );
         }),
         ("Defender en-Vec", || {
             // "Remove a fade counter from this creature: Prevent the next 2 damage that
@@ -533,7 +550,10 @@ fn vg2e_prevent_next_n_to_any_target() {
             let src = t.battlefield(P0, "Panacea");
             pay(&mut t, P0, "3");
             x_is(&mut t, P0, 2);
-            assert!(refused(&mut t, P0, src, "prevent", &[pl(P0)]), "X = 2 needs four");
+            assert!(
+                refused(&mut t, P0, src, "prevent", &[pl(P0)]),
+                "X = 2 needs four"
+            );
         }),
         ("Troubled Healer", || {
             // "Sacrifice a land: Prevent the next 2 damage that would be dealt to any target
@@ -567,7 +587,10 @@ fn vg2e_prevent_next_n_to_any_target() {
             let src = t.battlefield(P0, "Troubled Healer");
             t.battlefield(P0, "Mind Stone");
             t.battlefield(P1, "Plains");
-            assert!(refused(&mut t, P0, src, "sacrifice a land", &[pl(P0)]), "no land");
+            assert!(
+                refused(&mut t, P0, src, "sacrifice a land", &[pl(P0)]),
+                "no land"
+            );
         }),
         ("Hallowed Healer", || {
             // "Threshold — {T}: Prevent the next 4 damage that would be dealt to any target
@@ -594,9 +617,15 @@ fn vg2e_prevent_next_n_to_any_target() {
             let src = t.battlefield(P0, "Hallowed Healer");
             fill_yard(&mut t, P0, 6);
             fill_yard(&mut t, P1, 7);
-            assert!(refused(&mut t, P0, src, "prevent the next 4", &[pl(P0)]), "six");
+            assert!(
+                refused(&mut t, P0, src, "prevent the next 4", &[pl(P0)]),
+                "six"
+            );
             fill_yard(&mut t, P0, 1);
-            assert!(!refused(&mut t, P0, src, "prevent the next 4", &[pl(P0)]), "seven");
+            assert!(
+                !refused(&mut t, P0, src, "prevent the next 4", &[pl(P0)]),
+                "seven"
+            );
         }),
         ("Combat Medic", || {
             // "{1}{W}: Prevent the next 1 damage that would be dealt to any target this
@@ -804,22 +833,25 @@ fn vg2e_prevent_next_n_with_riders() {
         ("Soldevi Heretic", || {
             // "{W}, {T}: Prevent the next 2 damage that would be dealt to target creature
             // this turn. Target opponent may draw a card." P1 may draw or not; P0 isn't an
-            // opponent.
+            // opponent. Another creature and the players aren't shielded.
             for draws in [true, false] {
                 let mut t = TestGame::new(2);
                 let src = t.battlefield(P0, "Soldevi Heretic");
                 pay(&mut t, P0, "W");
                 let w = t.battlefield(P1, "Ancient Brontodon");
+                let other = t.battlefield(P0, "Craw Wurm");
                 let stone = t.battlefield(P1, "Mind Stone");
                 t.answer_yes(P1, draws);
                 act(&mut t, P0, src, "prevent the next 2", &[ob(w), pl(P1)]).unwrap();
                 let asks = target_choices(&t, P0);
-                assert!(asks[0].contains(&ob(w)) && !asks[0].contains(&ob(stone)));
+                assert!(asks[0].contains(&ob(w)) && asks[0].contains(&ob(other)));
+                assert!(!asks[0].contains(&ob(stone)));
                 assert!(!asks[0].contains(&pl(P0)) && !asks[0].contains(&pl(P1)));
                 assert!(asks[1].contains(&pl(P1)) && !asks[1].contains(&pl(P0)));
                 t.resolve_all();
                 hands(&t, &[0, usize::from(draws)]);
                 let g = p1_source(&mut t);
+                others_unshielded(&mut t, g, ob(w), &[ob(other), pl(P0), pl(P1)]);
                 assert_eq!(deal(&mut t, g, ob(w), 4), 2, "2 prevented");
                 assert_eq!(deal(&mut t, g, ob(w), 3), 3, "used up");
             }
@@ -831,7 +863,11 @@ fn vg2e_prevent_next_n_with_riders() {
             t.resolve_all();
             next_turn(&mut t);
             let g = p1_source(&mut t);
-            assert_eq!(deal(&mut t, g, ob(w), 3), 3, "the shield ended with the turn");
+            assert_eq!(
+                deal(&mut t, g, ob(w), 3),
+                3,
+                "the shield ended with the turn"
+            );
         }),
     ];
     run_rows(rows);
@@ -878,7 +914,11 @@ fn vg2e_prevent_all_damage_to_or_by() {
             assert_eq!(deal(&mut t, g, ob(src), 3), 0, "all of it");
             assert_eq!(deal(&mut t, g, ob(other), 1), 1, "only to the Pronghorn");
             next_turn(&mut t);
-            assert_eq!(deal(&mut t, g, ob(src), 1), 1, "dealt: the 1/1 is destroyed");
+            assert_eq!(
+                deal(&mut t, g, ob(src), 1),
+                1,
+                "dealt: the 1/1 is destroyed"
+            );
             assert!(!t.on_battlefield(src), "this turn only");
         }),
         ("Faithful Squire // Kaiso, Memory of Loyalty", || {
@@ -914,24 +954,25 @@ fn vg2e_prevent_all_damage_to_or_by() {
         ("Kry Shield", || {
             // "{2}, {T}: Prevent all damage that would be dealt this turn by target creature
             // you control. That creature gets +0/+X until end of turn, where X is its mana
-            // value." Craw Wurm (mana value 6, 6/4) becomes 6/10 and deals no damage.
+            // value." Hill Giant (mana value 4, 3/3: X isn't its power or toughness)
+            // becomes 3/7 and deals no damage.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Kry Shield");
             pay(&mut t, P0, "2");
-            let w = t.battlefield(P0, "Craw Wurm");
+            let w = t.battlefield(P0, "Hill Giant");
             let bears = t.battlefield(P0, "Grizzly Bears");
-            let theirs = t.battlefield(P1, "Hill Giant");
+            let theirs = t.battlefield(P1, "Craw Wurm");
             let stone = t.battlefield(P0, "Mind Stone");
             act(&mut t, P0, src, "prevent all damage", &[ob(w)]).unwrap();
             offers(&t, P0, &[w, bears], &[theirs, stone]);
             t.resolve_all();
-            assert_eq!(t.pt(w), (6, 10), "+0/+6");
+            assert_eq!(t.pt(w), (3, 7), "+0/+4, its mana value");
             assert_eq!(deal(&mut t, w, ob(theirs), 2), 0, "prevented");
             assert_eq!(deal(&mut t, w, pl(P1), 4), 0, "all of it");
             assert_eq!(deal(&mut t, bears, pl(P1), 2), 2, "only the target's");
             assert_eq!(deal(&mut t, theirs, ob(w), 5), 5, "damage to it isn't");
             next_turn(&mut t);
-            assert_eq!(t.pt(w), (6, 4), "until end of turn");
+            assert_eq!(t.pt(w), (3, 3), "until end of turn");
             assert_eq!(deal(&mut t, w, pl(P1), 2), 2, "this turn only");
         }),
     ];

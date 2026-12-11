@@ -35,7 +35,7 @@ fn blockable_by(t: &mut TestGame, a: ObjectId, blockers: &[ObjectId]) {
 
 #[test]
 fn vg2e_cant_be_blocked() {
-    cr!("602.2", "509.1b", "115.1c", "514.2", "506.8a", "506.8g");
+    cr!("602.2", "509.1b", "115.1c", "514.2", "506.8a", "506.8g", "107.4e", "107.4f");
     let rows: &[Row] = &[
         ("Zhuge Jin, Wu Strategist", || {
             // "{T}: Target creature can't be blocked this turn. Activate only during your
@@ -47,7 +47,10 @@ fn vg2e_cant_be_blocked() {
             let x = t.battlefield(P1, "Hill Giant");
             let stone = t.battlefield(P0, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "can't be blocked", &[ob(b)]), "P1's turn");
+            assert!(
+                refused(&mut t, P0, s, "can't be blocked", &[ob(b)]),
+                "P1's turn"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             act(&mut t, P0, s, "can't be blocked", &[ob(b)]).unwrap();
             offers(&t, P0, &[b, x, s], &[stone]);
@@ -61,7 +64,10 @@ fn vg2e_cant_be_blocked() {
             let s = t.battlefield(P0, "Zhuge Jin, Wu Strategist");
             let b = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[b]);
-            assert!(refused(&mut t, P0, s, "can't be blocked", &[ob(b)]), "attackers declared");
+            assert!(
+                refused(&mut t, P0, s, "can't be blocked", &[ob(b)]),
+                "attackers declared"
+            );
         }),
         ("Joven's Tools", || {
             // "{4}, {T}: Target creature can't be blocked this turn except by Walls."
@@ -130,7 +136,8 @@ fn vg2e_cant_be_blocked() {
             blockable_by(&mut t, b1, &[x]);
         }),
         ("Trespassing Souleater", || {
-            // "{U/P}: This creature can't be blocked this turn." Paid with 2 life.
+            // "{U/P}: This creature can't be blocked this turn." Paid with 2 life; at 1 life,
+            // with {U} (and without an Island, it can't be paid).
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Trespassing Souleater");
             let x = t.battlefield(P1, "Hill Giant");
@@ -141,6 +148,17 @@ fn vg2e_cant_be_blocked() {
             p0_next_main(&mut t);
             attacking(&mut t, &[s]);
             blockable_by(&mut t, s, &[x]);
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Trespassing Souleater");
+            t.g.players[0].life = 1;
+            assert!(
+                refused(&mut t, P0, s, "can't be blocked", &[]),
+                "no {{U}}, 1 life"
+            );
+            let i = t.lands(P0, "Island", 1);
+            run(&mut t, P0, s, "can't be blocked", &[]);
+            assert!(all_tapped(&t, &i), "{{U}} paid");
+            assert_eq!(t.life(P0), 1);
         }),
         ("Minamo Sightbender", || {
             // "{X}, {T}: Target creature with power X or less can't be blocked this turn." X
@@ -163,15 +181,16 @@ fn vg2e_cant_be_blocked() {
         }),
         ("Deekah, Fractal Theorist", || {
             // "{3}{U}: Target creature token can't be blocked this turn." A nontoken creature
-            // isn't offered.
+            // and a noncreature token (a Treasure) aren't offered.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Deekah, Fractal Theorist");
             pay(&mut t, P0, "3U");
             let tok = token(&mut t, P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
             let x = t.battlefield(P1, "Hill Giant");
+            let tr = predef(&mut t, P0, "Treasure");
             act(&mut t, P0, s, "creature token", &[ob(tok)]).unwrap();
-            offers(&t, P0, &[tok], &[b, s, x]);
+            offers(&t, P0, &[tok], &[b, s, x, tr]);
             t.resolve_all();
             attacking(&mut t, &[tok, b]);
             unblockable_by(&mut t, tok, &[x]);
@@ -272,6 +291,7 @@ fn vg2e_cant_be_blocked() {
         ("Shrewd Hatchling", || {
             // "{U/R}: Target creature can't block this creature this turn." That creature
             // can still block another attacker; another creature can block the Hatchling.
+            // Red or blue pays.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Shrewd Hatchling");
             pay(&mut t, P0, "R");
@@ -289,6 +309,18 @@ fn vg2e_cant_be_blocked() {
             p0_next_main(&mut t);
             attacking(&mut t, &[s]);
             blockable_by(&mut t, s, &[x]);
+            // Blue pays the hybrid too; green can't.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Shrewd Hatchling");
+            let f = pay(&mut t, P0, "G");
+            let x = t.battlefield(P1, "Hill Giant");
+            assert!(
+                refused(&mut t, P0, s, "can't block", &[ob(x)]),
+                "green can't pay"
+            );
+            let u = pay(&mut t, P0, "U");
+            run(&mut t, P0, s, "can't block", &[ob(x)]);
+            assert!(all_tapped(&t, &u) && !all_tapped(&t, &f), "blue paid");
         }),
     ];
     run_rows(rows);
@@ -475,7 +507,10 @@ fn vg2e_combat_requirements_and_goad() {
             let food = predef(&mut t, P0, "Food");
             let x = t.battlefield(P1, "Hill Giant");
             let stone = t.battlefield(P1, "Mind Stone");
-            assert!(refused(&mut t, P0, s, "goad", &[ob(x)]), "a Food isn't a Treasure");
+            assert!(
+                refused(&mut t, P0, s, "goad", &[ob(x)]),
+                "a Food isn't a Treasure"
+            );
             let tr = predef(&mut t, P0, "Treasure");
             act(&mut t, P0, s, "goad", &[ob(x)]).unwrap();
             offers(&t, P0, &[x, s], &[stone]);
@@ -508,6 +543,8 @@ fn vg2e_combat_requirements_and_goad() {
             t.advance_to(P1, Step::DeclareAttackers);
             assert!(t.g.is_attacking(x), "goaded: it attacks");
             assert!(!t.g.is_attacking(y));
+            t.advance_to(P0, Step::Upkeep);
+            assert!(t.obj_now(x).goaded_by.is_empty(), "until P0's next turn");
         }),
     ];
     run_rows(rows);
@@ -519,19 +556,23 @@ fn vg2e_shroud_and_phasing() {
     let rows: &[Row] = &[
         ("Hisoka's Guard", || {
             // "{1}{U}, {T}: Target creature you control other than this creature has shroud
-            // for as long as this creature remains tapped." Not itself, not P1's creature;
-            // the shroud ends when the Guard untaps.
+            // for as long as this creature remains tapped." Not itself, not P1's creature, not
+            // P0's noncreature; the shroud ends when the Guard untaps.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Hisoka's Guard");
             pay(&mut t, P0, "1U");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Grizzly Bears");
+            let stone = t.battlefield(P0, "Mind Stone");
             act(&mut t, P0, s, "has shroud", &[ob(b)]).unwrap();
-            offers(&t, P0, &[b], &[s, theirs]);
+            offers(&t, P0, &[b], &[s, theirs, stone]);
             t.resolve_all();
             assert!(t.obj_now(b).has_keyword(K::Shroud), "shroud");
             next_turn(&mut t);
-            assert!(t.obj_now(b).has_keyword(K::Shroud), "while the Guard stays tapped");
+            assert!(
+                t.obj_now(b).has_keyword(K::Shroud),
+                "while the Guard stays tapped"
+            );
             t.g.untap(s);
             t.g.recompute();
             assert!(!t.obj_now(b).has_keyword(K::Shroud), "the Guard untapped");
@@ -579,6 +620,10 @@ fn vg2e_shroud_and_phasing() {
                 if win {
                     assert!(t.obj_now(s).phased_out, "won: phased out");
                     assert!(t.on_battlefield(s));
+                    next_turn(&mut t);
+                    assert!(t.obj_now(s).phased_out, "still out on P1's turn");
+                    t.advance_to(P0, Step::Upkeep);
+                    assert!(!t.obj_now(s).phased_out, "phased in during P0's untap step");
                 } else {
                     assert!(t.in_graveyard(P0, "Frenetic Efreet"), "lost: sacrificed");
                 }

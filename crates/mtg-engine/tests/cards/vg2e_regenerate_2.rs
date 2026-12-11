@@ -48,7 +48,10 @@ fn vg2e_destroy_it_cant_be_regenerated() {
             let theirs = t.battlefield(P1, "Walking Corpse");
             let stone = t.battlefield(P1, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, src, "non-zombie", &[ob(g)]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, src, "non-zombie", &[ob(g)]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             choose(&mut t, P0, &[z]);
             kills_through_shield(&mut t, P0, src, "non-zombie", g, &[bears], &[theirs, stone]);
@@ -60,11 +63,15 @@ fn vg2e_destroy_it_cant_be_regenerated() {
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Walking Corpse");
             let g = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, src, "non-zombie", &[ob(g)]), "no Zombie of P0's");
+            assert!(
+                refused(&mut t, P0, src, "non-zombie", &[ob(g)]),
+                "no Zombie of P0's"
+            );
         }),
         ("Notorious Assassin", || {
             // "{2}{B}, {T}, Discard a card: Destroy target nonblack creature. It can't be
-            // regenerated." A black creature isn't offered; refused with an empty hand.
+            // regenerated." A black creature and a nonblack noncreature aren't offered;
+            // refused with an empty hand.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Notorious Assassin");
             pay(&mut t, P0, "2B");
@@ -72,7 +79,16 @@ fn vg2e_destroy_it_cant_be_regenerated() {
             let g = t.battlefield(P1, "Hill Giant");
             let mine = t.battlefield(P0, "Grizzly Bears");
             let black = t.battlefield(P1, "Walking Corpse");
-            kills_through_shield(&mut t, P0, src, "nonblack", g, &[mine], &[black, src]);
+            let stone = t.battlefield(P1, "Mind Stone");
+            kills_through_shield(
+                &mut t,
+                P0,
+                src,
+                "nonblack",
+                g,
+                &[mine],
+                &[black, src, stone],
+            );
             assert!(t.in_graveyard(P0, "Shock"), "discarded");
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Notorious Assassin");
@@ -118,7 +134,15 @@ fn vg2e_destroy_it_cant_be_regenerated() {
             let home = t.battlefield(P1, "Dragon Whelp");
             let g = t.battlefield(P1, "Hill Giant");
             attacking_p1(&mut t, &[w, g]);
-            kills_through_shield(&mut t, P0, src, "attacking or blocking dragon", w, &[], &[home, g]);
+            kills_through_shield(
+                &mut t,
+                P0,
+                src,
+                "attacking or blocking dragon",
+                w,
+                &[],
+                &[home, g],
+            );
             assert_eq!(t.life(P0), 22, "its power, 2");
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Rashida Scalebane");
@@ -126,7 +150,15 @@ fn vg2e_destroy_it_cant_be_regenerated() {
             let w = t.battlefield(P1, "Dragon Whelp");
             let home = t.battlefield(P1, "Shivan Dragon");
             blocked(&mut t, &[a], &[(w, a)]);
-            kills_through_shield(&mut t, P0, src, "attacking or blocking dragon", w, &[], &[home, a]);
+            kills_through_shield(
+                &mut t,
+                P0,
+                src,
+                "attacking or blocking dragon",
+                w,
+                &[],
+                &[home, a],
+            );
             assert_eq!(t.life(P0), 22, "its power, 2");
         }),
         ("Aether Storm", || {

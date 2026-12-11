@@ -39,8 +39,19 @@ fn vg2e_earthbend() {
             act(&mut t, P0, s, "earthbend 5", &[ob(f)]).unwrap();
             offers(&t, P0, &[f], &[theirs, stone, s]);
             t.resolve_all();
-            chars_are(&t, f, Some((5, 5)), &[], &[T::Land, T::Creature], &["Forest"], &[K::Haste]);
-            assert!(ability_texts(&t, f).iter().any(|a| a.contains("add {g}")), "still {{G}}");
+            chars_are(
+                &t,
+                f,
+                Some((5, 5)),
+                &[],
+                &[T::Land, T::Creature],
+                &["Forest"],
+                &[K::Haste],
+            );
+            assert!(
+                ability_texts(&t, f).iter().any(|a| a.contains("add {g}")),
+                "still {{G}}"
+            );
             run(&mut t, P0, s, "earthbend 5", &[ob(f)]);
             assert_eq!(t.pt(f), (10, 10), "0/0 with ten counters");
             assert!(destroy(&mut t, f, false), "dies");
@@ -48,23 +59,64 @@ fn vg2e_earthbend() {
             let back = t.g.current(f);
             assert_eq!(t.zone(back), Zone::Battlefield, "returned");
             assert!(t.obj_now(back).tapped, "tapped");
-            assert!(!t.obj_now(back).chars.is_creature(), "a new object: just a land");
+            assert!(
+                !t.obj_now(back).chars.is_creature(),
+                "a new object: just a land"
+            );
         }),
         ("Ba Sing Se", || {
-            // "{2}{G}, {T}: Earthbend 2. Activate only as a sorcery."
+            // "{2}{G}, {T}: Earthbend 2. Activate only as a sorcery." P1's land and P0's
+            // nonland aren't offered. Exiled, the land returns tapped ("When it dies or is
+            // exiled"); returned to its owner's hand, it doesn't.
+            ruling!(
+                "Ba Sing Se",
+                "If a land was animated by earthbend and would go to any zone other than the graveyard or exile, it will not be returned"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Ba Sing Se");
             pay(&mut t, P0, "2G");
             let f = t.battlefield(P0, "Island");
             let theirs = t.battlefield(P1, "Island");
+            let stone = t.battlefield(P0, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "earthbend 2", &[ob(f)]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "earthbend 2", &[ob(f)]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             act(&mut t, P0, s, "earthbend 2", &[ob(f)]).unwrap();
-            offers(&t, P0, &[f], &[theirs]);
+            offers(&t, P0, &[f], &[theirs, stone]);
             t.resolve_all();
-            chars_are(&t, f, Some((2, 2)), &[], &[T::Land, T::Creature], &["Island"], &[K::Haste]);
+            chars_are(
+                &t,
+                f,
+                Some((2, 2)),
+                &[],
+                &[T::Land, T::Creature],
+                &["Island"],
+                &[K::Haste],
+            );
             assert_eq!(t.counters(f, "+1/+1"), 2);
+            use mtg_engine::events::MoveCause;
+            t.g.move_object(f, Zone::Exile, MoveCause::Effect, None);
+            t.g.flush_events();
+            t.resolve_all();
+            let back = t.g.current(f);
+            assert_eq!(t.zone(back), Zone::Battlefield, "exiled: returned");
+            assert!(t.obj_now(back).tapped, "tapped");
+            assert!(
+                !t.obj_now(back).chars.is_creature(),
+                "a new object: just a land"
+            );
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Ba Sing Se");
+            pay(&mut t, P0, "2G");
+            let f = t.battlefield(P0, "Island");
+            run(&mut t, P0, s, "earthbend 2", &[ob(f)]);
+            t.g.move_object(f, Zone::Hand(P0), MoveCause::Effect, None);
+            t.g.flush_events();
+            t.resolve_all();
+            assert_eq!(t.zone(f), Zone::Hand(P0), "to hand: not returned");
         }),
         ("Bitter Work", || {
             // "Exhaust — {4}: Earthbend 4. Activate only during your turn." Refused on P1's
@@ -76,12 +128,30 @@ fn vg2e_earthbend() {
             t.set_step(P1, Step::PrecombatMain);
             assert!(refused(&mut t, P0, s, "earthbend 4", &[ob(f)]), "P1's turn");
             t.set_step(P0, Step::PrecombatMain);
-            run(&mut t, P0, s, "earthbend 4", &[ob(f)]);
-            chars_are(&t, f, Some((4, 4)), &[], &[T::Land, T::Creature], &["Plains"], &[K::Haste]);
-            assert!(refused(&mut t, P0, s, "earthbend 4", &[ob(f)]), "exhaust: once");
+            let theirs = t.battlefield(P1, "Plains");
+            let stone = t.battlefield(P0, "Mind Stone");
+            act(&mut t, P0, s, "earthbend 4", &[ob(f)]).unwrap();
+            offers(&t, P0, &[f], &[theirs, stone]);
+            t.resolve_all();
+            chars_are(
+                &t,
+                f,
+                Some((4, 4)),
+                &[],
+                &[T::Land, T::Creature],
+                &["Plains"],
+                &[K::Haste],
+            );
+            assert!(
+                refused(&mut t, P0, s, "earthbend 4", &[ob(f)]),
+                "exhaust: once"
+            );
             p0_next_main(&mut t);
             pay(&mut t, P0, "4");
-            assert!(refused(&mut t, P0, s, "earthbend 4", &[ob(f)]), "not on a later turn");
+            assert!(
+                refused(&mut t, P0, s, "earthbend 4", &[ob(f)]),
+                "not on a later turn"
+            );
         }),
     ];
     run_rows(rows);
@@ -119,7 +189,10 @@ fn vg2e_connive_and_explore() {
             let theirs = t.battlefield(P1, "Loki Laufeyson");
             let d = t.hand(P0, "Shock");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "villain you control", &[ob(v)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "villain you control", &[ob(v)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             choose(&mut t, P0, &[d]);
             act(&mut t, P0, s, "villain you control", &[ob(v)]).unwrap();
@@ -145,12 +218,16 @@ fn vg2e_connive_and_explore() {
                 let theirs = t.battlefield(P1, "Grizzly Bears");
                 let c = stack(&mut t, P0, &[top])[0];
                 t.set_step(P1, Step::PrecombatMain);
-                assert!(refused(&mut t, P0, s, "explores", &[ob(b)]), "only as a sorcery");
+                assert!(
+                    refused(&mut t, P0, s, "explores", &[ob(b)]),
+                    "only as a sorcery"
+                );
                 t.set_step(P0, Step::PrecombatMain);
                 t.answer_yes(P0, true);
                 act(&mut t, P0, s, "explores", &[ob(b)]).unwrap();
                 offers(&t, P0, &[b], &[theirs, s]);
                 t.resolve_all();
+                assert!(revealed(&t, top), "P0, its controller, reveals it");
                 if top == "Forest" {
                     assert_eq!(t.zone(c), Zone::Hand(P0), "the land to hand");
                     assert_eq!(p1(&t, b), 0);
@@ -207,7 +284,10 @@ fn vg2e_counter_keyword_actions() {
         ("Joraga Auxiliary", || {
             // "{4}{G}{W}: Support 2. (Put a +1/+1 counter on each of up to two other target
             // creatures.)" Not itself; P1's creature can be one; one target is fine.
-            ruling!("Joraga Auxiliary", "Support can target a creature you don\u{2019}t control.");
+            ruling!(
+                "Joraga Auxiliary",
+                "Support can target a creature you don\u{2019}t control."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Joraga Auxiliary");
             pay(&mut t, P0, "4GW4GW");
@@ -267,7 +347,10 @@ fn vg2e_counter_keyword_actions() {
             t.battlefield(P0, "Bottle Gnomes");
             t.battlefield(P1, "Mind Stone");
             t.battlefield(P1, "Sol Ring");
-            assert!(refused(&mut t, P0, s, "adapt 4", &[]), "one other artifact: {{5}}{{B}}");
+            assert!(
+                refused(&mut t, P0, s, "adapt 4", &[]),
+                "one other artifact: {{5}}{{B}}"
+            );
             t.battlefield(P0, "Darksteel Relic");
             run(&mut t, P0, s, "adapt 4", &[]);
             assert_eq!(p1(&t, s), 4);
@@ -311,7 +394,17 @@ fn vg2e_token_keyword_actions() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Angrath, Captain of Chaos");
             run(&mut t, P0, s, "amass zombies 2", &[]);
-            let a = made1(&t, P0, &creature("Zombie Army Token", (2, 2), &[Color::Black], &["Zombie", "Army"], &[K::Menace]));
+            let a = made1(
+                &t,
+                P0,
+                &creature(
+                    "Zombie Army Token",
+                    (2, 2),
+                    &[Color::Black],
+                    &["Zombie", "Army"],
+                    &[K::Menace],
+                ),
+            );
             assert_eq!(p1(&t, a), 2);
             assert_eq!(t.counters(s, "loyalty"), 3, "5 − 2");
         }),
@@ -328,11 +421,24 @@ fn vg2e_token_keyword_actions() {
             pay(&mut t, P0, "4B");
             let b = t.battlefield(P1, "Grizzly Bears");
             x_is(&mut t, P0, 2);
-            assert!(refused(&mut t, P0, s, "amass orcs", &[]), "no creature died");
+            assert!(
+                refused(&mut t, P0, s, "amass orcs", &[]),
+                "no creature died"
+            );
             destroy(&mut t, b, false);
             x_is(&mut t, P0, 2);
             run(&mut t, P0, s, "amass orcs", &[]);
-            let a = made1(&t, P0, &creature("Orc Army Token", (2, 2), &[Color::Black], &["Orc", "Army"], &[]));
+            let a = made1(
+                &t,
+                P0,
+                &creature(
+                    "Orc Army Token",
+                    (2, 2),
+                    &[Color::Black],
+                    &["Orc", "Army"],
+                    &[],
+                ),
+            );
             assert_eq!(p1(&t, a), 2);
             p0_next_main(&mut t);
             pay(&mut t, P0, "4B");
@@ -382,7 +488,12 @@ fn vg2e_token_keyword_actions() {
                 chose_among_moved(&t, f, &[f], &[land, s]);
                 let inc = toks(&t, P0);
                 assert_eq!(inc.len(), 1);
-                assert!(t.obj_now(inc[0]).chars.subtypes.iter().any(|x| x == "Incubator"));
+                assert!(t
+                    .obj_now(inc[0])
+                    .chars
+                    .subtypes
+                    .iter()
+                    .any(|x| x == "Incubator"));
                 assert!(!t.obj_now(inc[0]).chars.is_creature(), "an artifact");
                 assert_eq!(p1(&t, inc[0]), 3);
             }
@@ -415,7 +526,10 @@ fn vg2e_other_keyword_actions() {
         ("Overgrown Arch", || {
             // "{2}, Sacrifice this creature: Learn." Discard a card and draw; or reveal a
             // Lesson from outside the game into hand; or nothing.
-            ruling!("Overgrown Arch", "If instructed to learn, you may do nothing.");
+            ruling!(
+                "Overgrown Arch",
+                "If instructed to learn, you may do nothing."
+            );
             for pick in 0..3 {
                 let mut t = TestGame::new(2);
                 let s = t.battlefield(P0, "Overgrown Arch");
@@ -457,7 +571,10 @@ fn vg2e_other_keyword_actions() {
             let m = with_counters(&mut t, P0, "Mind Stone", "time", 1);
             let theirs = with_counters(&mut t, P1, "Mind Stone", "time", 1);
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "time travel", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "time travel", &[]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             for _ in 0..3 {
                 option(&mut t, P0, 0);
@@ -465,6 +582,18 @@ fn vg2e_other_keyword_actions() {
             run(&mut t, P0, s, "time travel", &[]);
             assert_eq!(t.counters(m, "time"), 4, "three times");
             assert_eq!(t.counters(theirs, "time"), 1);
+            // "Put a time counter on it or remove a time counter from it", or neither:
+            // removed, left alone, removed.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "The Tenth Doctor");
+            pay(&mut t, P0, "7");
+            let m = with_counters(&mut t, P0, "Mind Stone", "time", 3);
+            for i in [1, 2, 1] {
+                option(&mut t, P0, i);
+            }
+            run(&mut t, P0, s, "time travel", &[]);
+            assert_eq!(options_asked(&t, P0).len(), 3, "asked each time");
+            assert_eq!(t.counters(m, "time"), 1, "3 - 1 - 0 - 1");
         }),
         ("Qarsi High Priest", || {
             // "{1}{B}, {T}, Sacrifice another creature: Manifest the top card of your

@@ -65,9 +65,20 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             let land = t.graveyard(P0, "Eiganjo Castle");
             let theirs = t.graveyard(P1, "Konda, Lord of Eiganjo");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "legendary creature card", &[ob(c)]), "P1's turn");
+            assert!(
+                refused(&mut t, P0, s, "legendary creature card", &[ob(c)]),
+                "P1's turn"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
-            reanimates(&mut t, P0, s, "legendary creature card", c, &[], &[other, land, theirs]);
+            reanimates(
+                &mut t,
+                P0,
+                s,
+                "legendary creature card",
+                c,
+                &[],
+                &[other, land, theirs],
+            );
             on_bf(&t, c, P0, false);
             assert!(t.in_graveyard(P0, "Loyal Retainers"), "sacrificed");
             let mut t = TestGame::new(2);
@@ -75,13 +86,17 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             let c = t.graveyard(P0, "Isamaru, Hound of Konda");
             let b = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[b]);
-            assert!(refused(&mut t, P0, s, "legendary", &[ob(c)]), "attackers declared");
+            assert!(
+                refused(&mut t, P0, s, "legendary", &[ob(c)]),
+                "attackers declared"
+            );
         }),
         ("Othelm, Sigardian Outcast", || {
             // "{2}, {T}: Choose target creature card in your graveyard that was put there from
             // the battlefield this turn. Return it to the battlefield tapped." A creature card
-            // milled this turn, one put there earlier (not this turn) and P1's creature that
-            // died this turn aren't offered. The next turn the card no longer qualifies.
+            // milled this turn, one put there earlier (not this turn), a noncreature card put
+            // there from the battlefield this turn and P1's creature that died this turn
+            // aren't offered. The next turn the card no longer qualifies.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Othelm, Sigardian Outcast");
             pay(&mut t, P0, "2");
@@ -90,10 +105,21 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             let earlier = t.graveyard(P0, "Craw Wurm");
             stack(&mut t, P0, &["Savannah Lions"]);
             let milled = t.g.mill(P0, 1)[0];
+            let stone = t.battlefield(P0, "Mind Stone");
+            assert!(destroy(&mut t, stone, false));
+            let stone_card = t.g.player(P0).graveyard.last().copied().unwrap();
             assert!(destroy(&mut t, b, false) && destroy(&mut t, theirs, false));
             let card = t.g.player(P0).graveyard.last().copied().unwrap();
             let tc = t.g.player(P1).graveyard.last().copied().unwrap();
-            reanimates(&mut t, P0, s, "put there from the battlefield", card, &[], &[milled, earlier, tc]);
+            reanimates(
+                &mut t,
+                P0,
+                s,
+                "put there from the battlefield",
+                card,
+                &[],
+                &[milled, earlier, stone_card, tc],
+            );
             on_bf(&t, card, P0, true);
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Othelm, Sigardian Outcast");
@@ -102,7 +128,10 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             destroy(&mut t, b, false);
             let card = t.g.player(P0).graveyard.last().copied().unwrap();
             p0_next_main(&mut t);
-            assert!(refused(&mut t, P0, s, "put there from the battlefield", &[ob(card)]), "not this turn");
+            assert!(
+                refused(&mut t, P0, s, "put there from the battlefield", &[ob(card)]),
+                "not this turn"
+            );
         }),
         ("Journey to Eternity // Atzal, Cave of Eternity", || {
             // Atzal: "{3}{B}{G}, {T}: Return target creature card from your graveyard to the
@@ -113,13 +142,24 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             let c = t.graveyard(P0, "Hill Giant");
             let other = t.graveyard(P0, "Shock");
             let theirs = t.graveyard(P1, "Grizzly Bears");
-            reanimates(&mut t, P0, s, "creature card from your graveyard", c, &[], &[other, theirs]);
+            reanimates(
+                &mut t,
+                P0,
+                s,
+                "creature card from your graveyard",
+                c,
+                &[],
+                &[other, theirs],
+            );
             on_bf(&t, c, P0, false);
         }),
         ("Gravewaker", || {
             // "{5}{B}{B}: Return target creature card from your graveyard to the battlefield
             // tapped." It can't return itself from the graveyard.
-            ruling!("Gravewaker", "It can\u{2019}t return itself from your graveyard.");
+            ruling!(
+                "Gravewaker",
+                "It can\u{2019}t return itself from your graveyard."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Gravewaker");
             pay(&mut t, P0, "5BB");
@@ -131,7 +171,10 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
             let mut t = TestGame::new(2);
             let s = t.graveyard(P0, "Gravewaker");
             pay(&mut t, P0, "5BB");
-            assert!(refused(&mut t, P0, s, "creature card", &[ob(s)]), "from the graveyard");
+            assert!(
+                refused(&mut t, P0, s, "creature card", &[ob(s)]),
+                "from the graveyard"
+            );
         }),
         ("Seedship Broodtender", || {
             // "{3}{B}{G}, Sacrifice this creature: Return target creature or Spacecraft card
@@ -146,7 +189,10 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
                 let other = t.graveyard(P0, "Mind Stone");
                 let theirs = t.graveyard(P1, "Grizzly Bears");
                 t.set_step(P1, Step::PrecombatMain);
-                assert!(refused(&mut t, P0, s, "spacecraft", &[ob(c)]), "only as a sorcery");
+                assert!(
+                    refused(&mut t, P0, s, "spacecraft", &[ob(c)]),
+                    "only as a sorcery"
+                );
                 t.set_step(P0, Step::PrecombatMain);
                 let (tg, also) = if spacecraft { (ship, c) } else { (c, ship) };
                 reanimates(&mut t, P0, s, "spacecraft", tg, &[also], &[other, theirs]);
@@ -166,7 +212,10 @@ fn vg2e_return_target_from_graveyard_to_battlefield() {
                 let other = t.graveyard(P0, "Mind Stone");
                 let theirs = t.graveyard(P1, "Grizzly Bears");
                 t.set_step(P1, Step::PrecombatMain);
-                assert!(refused(&mut t, P0, s, "vehicle card", &[ob(c)]), "only as a sorcery");
+                assert!(
+                    refused(&mut t, P0, s, "vehicle card", &[ob(c)]),
+                    "only as a sorcery"
+                );
                 t.set_step(P0, Step::PrecombatMain);
                 let (tg, also) = if vehicle { (v, c) } else { (c, v) };
                 reanimates(&mut t, P0, s, "vehicle card", tg, &[also], &[other, theirs]);
@@ -256,7 +305,10 @@ fn vg2e_return_self_or_all_from_graveyard() {
             pay(&mut t, P0, "B");
             predef(&mut t, P0, "Blood");
             predef(&mut t, P0, "Blood");
-            assert!(refused(&mut t, P0, s, "two blood tokens", &[]), "not on the battlefield");
+            assert!(
+                refused(&mut t, P0, s, "two blood tokens", &[]),
+                "not on the battlefield"
+            );
         }),
         ("Haunt of the Dead Marshes", || {
             // "{2}{B}: Return this card from your graveyard to the battlefield tapped.
@@ -267,7 +319,10 @@ fn vg2e_return_self_or_all_from_graveyard() {
             pay(&mut t, P0, "2B");
             t.battlefield(P0, "Eiganjo Castle");
             t.battlefield(P1, "Isamaru, Hound of Konda");
-            assert!(refused(&mut t, P0, s, "return ~ from your graveyard", &[]), "no legendary creature");
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "no legendary creature"
+            );
             t.battlefield(P0, "Konda, Lord of Eiganjo");
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             on_bf(&t, s, P0, true);
@@ -315,14 +370,23 @@ fn vg2e_return_self_or_all_from_graveyard() {
             let s = t.graveyard(P0, "Nim Devourer");
             pay(&mut t, P0, "BB");
             let b = t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "return ~ from your graveyard", &[]), "main phase");
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "main phase"
+            );
             t.set_step(P1, Step::Upkeep);
-            assert!(refused(&mut t, P0, s, "return ~ from your graveyard", &[]), "P1's upkeep");
+            assert!(
+                refused(&mut t, P0, s, "return ~ from your graveyard", &[]),
+                "P1's upkeep"
+            );
             t.set_step(P0, Step::Upkeep);
             choose(&mut t, P0, &[b]);
             run(&mut t, P0, s, "return ~ from your graveyard", &[]);
             on_bf(&t, s, P0, false);
-            assert!(t.in_graveyard(P0, "Grizzly Bears"), "then sacrificed a creature");
+            assert!(
+                t.in_graveyard(P0, "Grizzly Bears"),
+                "then sacrificed a creature"
+            );
         }),
         ("Sephiroth, Fallen Hero", || {
             // "The Reunion — {3}, Sacrifice a modified creature: Return this card from your
@@ -345,7 +409,10 @@ fn vg2e_return_self_or_all_from_graveyard() {
             let aura = t.battlefield(P1, "Holy Strength");
             attach(&mut t, aura, aura_d);
             let art = with_counters(&mut t, P0, "Mind Stone", "charge", 1);
-            assert!(refused(&mut t, P0, s, "modified creature", &[]), "no modified creature");
+            assert!(
+                refused(&mut t, P0, s, "modified creature", &[]),
+                "no modified creature"
+            );
             let m = with_counters(&mut t, P0, "Grizzly Bears", "-1/-1", 1);
             choose(&mut t, P0, &[m]);
             run(&mut t, P0, s, "modified creature", &[]);
@@ -384,8 +451,8 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Akul the Unrepentant", || {
             // "Sacrifice three other creatures: You may put a creature card from your hand
             // onto the battlefield. Activate only as a sorcery and only once each turn." Akul
-            // itself and a noncreature can't be among the three; once this turn, again next
-            // turn (and the "may" declined).
+            // itself and a noncreature can't be among the three; the land card in hand isn't
+            // offered to put; once this turn, again next turn (and the "may" declined).
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Akul the Unrepentant");
             let f: Vec<ObjectId> = (0..4).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
@@ -393,7 +460,10 @@ fn vg2e_put_from_hand_onto_battlefield() {
             let c = t.hand(P0, "Craw Wurm");
             let land = t.hand(P0, "Forest");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "sacrifice three", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "sacrifice three", &[]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             choose(&mut t, P0, &f[..3]);
             t.answer_yes(P0, true);
@@ -401,10 +471,14 @@ fn vg2e_put_from_hand_onto_battlefield() {
             run(&mut t, P0, s, "sacrifice three", &[]);
             chose_among(&t, f[0], &f, &[s, stone]);
             on_bf(&t, c, P0, false);
+            chose_among_moved(&t, c, &[c], &[land]);
             assert_eq!(t.zone(land), Zone::Hand(P0));
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Grizzly Bears");
-            assert!(refused(&mut t, P0, s, "sacrifice three", &[]), "once each turn");
+            assert!(
+                refused(&mut t, P0, s, "sacrifice three", &[]),
+                "once each turn"
+            );
             p0_next_main(&mut t);
             let c2 = t.hand(P0, "Hill Giant");
             t.answer_yes(P0, false);
@@ -420,7 +494,10 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Didgeridoo", || {
             // "{3}: You may put a Minotaur permanent card from your hand onto the
             // battlefield." Optional: declined, the card stays.
-            ruling!("Didgeridoo", "Putting the card onto the battlefield is optional.");
+            ruling!(
+                "Didgeridoo",
+                "Putting the card onto the battlefield is optional."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Didgeridoo");
             pay(&mut t, P0, "6");
@@ -438,7 +515,10 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Krosan Wayfarer", || {
             // "Sacrifice this creature: You may put a land card from your hand onto the
             // battlefield." Optional.
-            ruling!("Krosan Wayfarer", "Putting the card onto the battlefield is optional.");
+            ruling!(
+                "Krosan Wayfarer",
+                "Putting the card onto the battlefield is optional."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Krosan Wayfarer");
             let l = t.hand(P0, "Forest");
@@ -459,13 +539,19 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Skyshroud Ranger", || {
             // "{T}: You may put a land card from your hand onto the battlefield. Activate
             // only as a sorcery." Optional; refused on P1's turn.
-            ruling!("Skyshroud Ranger", "Putting the card onto the battlefield is optional.");
+            ruling!(
+                "Skyshroud Ranger",
+                "Putting the card onto the battlefield is optional."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Skyshroud Ranger");
             let l = t.hand(P0, "Forest");
             let other = t.hand(P0, "Hill Giant");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "land card", &[]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "land card", &[]),
+                "only as a sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[l]);
@@ -482,19 +568,24 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Belbe's Portal", || {
             // "As this artifact enters, choose a creature type. {3}, {T}: You may put a
             // creature card of the chosen type from your hand onto the battlefield." Goblin
-            // chosen; optional.
-            ruling!("Belbe's Portal", "Putting the card onto the battlefield is optional.");
+            // chosen: a Giant and a Goblin noncreature card (a Kindred Goblin enchantment)
+            // aren't offered; optional.
+            ruling!(
+                "Belbe's Portal",
+                "Putting the card onto the battlefield is optional."
+            );
             let mut t = TestGame::new(2);
             pick_ctype(&mut t, P0, "Goblin");
             let s = t.enter(P0, "Belbe's Portal");
             pay(&mut t, P0, "3");
             let g = t.hand(P0, "Goblin Piker");
             let other = t.hand(P0, "Hill Giant");
+            let kindred = t.hand(P0, "Boggart Shenanigans");
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[g]);
             run(&mut t, P0, s, "chosen type", &[]);
             on_bf(&t, g, P0, false);
-            chose_among(&t, g, &[g], &[other]);
+            chose_among_moved(&t, g, &[g], &[other, kindred]);
             let mut t = TestGame::new(2);
             pick_ctype(&mut t, P0, "Goblin");
             let s = t.enter(P0, "Belbe's Portal");
@@ -507,19 +598,23 @@ fn vg2e_put_from_hand_onto_battlefield() {
         ("Norwood Priestess", || {
             // "{T}: You may put a green creature card from your hand onto the battlefield.
             // Activate only during your turn, before attackers are declared." A red creature
-            // card isn't offered.
+            // card and a green noncreature card aren't offered.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Norwood Priestess");
             let c = t.hand(P0, "Craw Wurm");
             let other = t.hand(P0, "Hill Giant");
+            let growth = t.hand(P0, "Giant Growth");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "green creature card", &[]), "P1's turn");
+            assert!(
+                refused(&mut t, P0, s, "green creature card", &[]),
+                "P1's turn"
+            );
             t.set_step(P0, Step::BeginningOfCombat);
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[c]);
             run(&mut t, P0, s, "green creature card", &[]);
             on_bf(&t, c, P0, false);
-            chose_among(&t, c, &[c], &[other]);
+            chose_among_moved(&t, c, &[c], &[other, growth]);
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Norwood Priestess");
             let c = t.hand(P0, "Craw Wurm");
@@ -531,22 +626,28 @@ fn vg2e_put_from_hand_onto_battlefield() {
             t.hand(P0, "Craw Wurm");
             let b = t.battlefield(P0, "Grizzly Bears");
             attacking(&mut t, &[b]);
-            assert!(refused(&mut t, P0, s, "green creature card", &[]), "attackers declared");
+            assert!(
+                refused(&mut t, P0, s, "green creature card", &[]),
+                "attackers declared"
+            );
         }),
         ("Mindwrack Liege", || {
             // "{U/R}{U/R}{U/R}{U/R}: You may put a blue or red creature card from your hand
-            // onto the battlefield." Each color; a green creature card isn't offered.
+            // onto the battlefield." Each color; a green creature card and a red or blue
+            // noncreature card aren't offered.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Mindwrack Liege");
             pay(&mut t, P0, "UURRUURR");
             let blue = t.hand(P0, "Coral Merfolk");
             let red = t.hand(P0, "Hill Giant");
             let green = t.hand(P0, "Craw Wurm");
+            let shock = t.hand(P0, "Shock");
+            let unsummon = t.hand(P0, "Unsummon");
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[blue]);
             run(&mut t, P0, s, "blue or red creature card", &[]);
             on_bf(&t, blue, P0, false);
-            chose_among(&t, blue, &[blue, red], &[green]);
+            chose_among_moved(&t, blue, &[blue, red], &[green, shock, unsummon]);
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[red]);
             run(&mut t, P0, s, "blue or red creature card", &[]);

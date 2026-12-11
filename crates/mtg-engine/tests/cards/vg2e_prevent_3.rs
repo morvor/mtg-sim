@@ -33,7 +33,10 @@ fn vg2e_prevent_all_combat_damage() {
             let mut t = TestGame::new(2);
             let f = with_counters(&mut t, P0, "Spore Flower", "spore", 2);
             let other = with_counters(&mut t, P0, "Feral Thallid", "spore", 3);
-            assert!(refused(&mut t, P0, f, "remove three spore", &[]), "two, three elsewhere");
+            assert!(
+                refused(&mut t, P0, f, "remove three spore", &[]),
+                "two, three elsewhere"
+            );
             add_counters(&mut t, f, "spore", 1);
             run(&mut t, P0, f, "remove three spore", &[]);
             has_counters(&t, f, &[]);
@@ -56,7 +59,11 @@ fn vg2e_prevent_all_combat_damage() {
                 "sacrifice a snow mountain",
             );
             let sm = t.g.player(P0).graveyard[0];
-            assert_eq!(t.obj_now(sm).chars.name, "Snow-Covered Mountain", "sacrificed");
+            assert_eq!(
+                t.obj_now(sm).chars.name,
+                "Snow-Covered Mountain",
+                "sacrificed"
+            );
             let m = t.named_on_battlefield("Mountain")[0];
             let sf = t.named_on_battlefield("Snow-Covered Forest")[0];
             let theirs = t.named_on_battlefield("Snow-Covered Mountain")[0];
@@ -66,7 +73,10 @@ fn vg2e_prevent_all_combat_damage() {
             t.battlefield(P0, "Mountain");
             t.battlefield(P0, "Snow-Covered Forest");
             t.battlefield(P1, "Snow-Covered Mountain");
-            assert!(refused(&mut t, P0, src, "snow mountain", &[]), "no snow Mountain");
+            assert!(
+                refused(&mut t, P0, src, "snow mountain", &[]),
+                "no snow Mountain"
+            );
         }),
         ("Sunstone", || {
             // "{2}, Sacrifice a snow land: Prevent all combat damage that would be dealt this
@@ -85,7 +95,11 @@ fn vg2e_prevent_all_combat_damage() {
                 "sacrifice a snow land",
             );
             let sf = t.g.player(P0).graveyard[0];
-            assert_eq!(t.obj_now(sf).chars.name, "Snow-Covered Forest", "sacrificed");
+            assert_eq!(
+                t.obj_now(sf).chars.name,
+                "Snow-Covered Forest",
+                "sacrificed"
+            );
             let dead = t.named_on_battlefield("Rimebound Dead")[0];
             let theirs = t.named_on_battlefield("Snow-Covered Island")[0];
             let wastes = t.named_on_battlefield("Wastes");
@@ -146,7 +160,36 @@ fn vg2e_prevent_all_combat_damage() {
             let g = t.battlefield(P0, "Hill Giant");
             declare(&mut t, &[(g, pl(P1))]);
             t.advance_to(P0, Step::BeginningOfCombat);
-            assert!(!refused(&mut t, P0, src, "prevent all", &[]), "beginning of combat");
+            assert!(
+                !refused(&mut t, P0, src, "prevent all", &[]),
+                "beginning of combat"
+            );
+            // With an additional combat phase (Relentless Assault), "before the combat
+            // damage step" refers to the first combat phase (CR 506.8d, 506.8g): refused in
+            // the additional main phase and in the second combat's beginning of combat
+            // step, though a combat damage step is still to come.
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Angus Mackenzie");
+            let g = t.battlefield(P0, "Hill Giant");
+            super::vg1b_common::cast_resolve(&mut t, P0, "Relentless Assault", &[]);
+            pay(&mut t, P0, "GWU");
+            attacking(&mut t, &[g]);
+            let turn = t.g.turn.number;
+            t.advance_to(P0, Step::PostcombatMain);
+            assert!(
+                t.g.turn.schedule.contains(&Step::BeginningOfCombat),
+                "a combat to come"
+            );
+            assert!(
+                refused(&mut t, P0, src, "prevent all", &[]),
+                "the additional main phase"
+            );
+            t.advance_to(P0, Step::BeginningOfCombat);
+            assert_eq!((t.g.turn.number, t.g.turn.combat_phases), (turn, 2));
+            assert!(
+                refused(&mut t, P0, src, "prevent all", &[]),
+                "the second combat"
+            );
         }),
     ];
     run_rows(rows);
@@ -183,13 +226,18 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             next_turn(&mut t);
             p0_blocks(&mut t, &[drake], &[(geist, drake)]);
             fight_out(&mut t);
-            assert!(!t.on_battlefield(geist) && !t.on_battlefield(drake), "this turn only");
+            assert!(
+                !t.on_battlefield(geist) && !t.on_battlefield(drake),
+                "this turn only"
+            );
         }),
         ("Ebony Horse", || {
             // "{2}, {T}: Untap target attacking creature you control. Prevent all combat
             // damage that would be dealt to and dealt by that creature this turn." (Elvish
             // Scout: the same structure.) A creature not attacking and P1's blocker aren't
-            // offered; on P1's turn, P1's attacker isn't P0's to target.
+            // offered; noncombat damage to and by it is dealt; before combat (the Horse
+            // untapped, the mana there) it can't be activated; on P1's turn, P1's attacker
+            // isn't P0's to target.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Ebony Horse");
             pay(&mut t, P0, "2");
@@ -207,6 +255,8 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             assert_eq!(marked(&t, g), 0, "none to it");
             assert_eq!(marked(&t, b), 0, "none by it");
             assert_eq!(t.life(P1), 18, "the Bears' is dealt");
+            assert_eq!(deal(&mut t, b, ob(g), 1), 1, "noncombat damage to it");
+            assert_eq!(deal(&mut t, g, ob(b), 1), 1, "noncombat damage by it");
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Ebony Horse");
             pay(&mut t, P0, "2");
@@ -217,9 +267,16 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             next_turn(&mut t);
             p0_blocks(&mut t, &[b], &[(g, b)]);
             fight_out(&mut t);
-            assert!(!t.on_battlefield(g) && !t.on_battlefield(b), "this turn only");
             assert!(
-                refused(&mut t, P0, src, "untap target attacking", &[ob(b)]),
+                !t.on_battlefield(g) && !t.on_battlefield(b),
+                "this turn only"
+            );
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Ebony Horse");
+            pay(&mut t, P0, "2");
+            let g = t.battlefield(P0, "Hill Giant");
+            assert!(
+                refused(&mut t, P0, src, "untap target attacking", &[ob(g)]),
                 "no attacking creature of P0's"
             );
             let mut t = TestGame::new(2);
@@ -235,7 +292,7 @@ fn vg2e_prevent_combat_damage_to_and_by() {
         ("Cephalid Illusionist", || {
             // "{2}{U}, {T}: Prevent all combat damage that would be dealt to and dealt by
             // target creature you control this turn." P1's creature and P0's noncreature
-            // aren't offered.
+            // aren't offered; noncombat damage to and by it is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Cephalid Illusionist");
             pay(&mut t, P0, "2U");
@@ -251,6 +308,8 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             assert_eq!(marked(&t, g), 0, "none to it");
             assert_eq!(marked(&t, b), 0, "none by it");
             assert_eq!(t.life(P1), 18, "the Bears' is dealt");
+            assert_eq!(deal(&mut t, b, ob(g), 1), 1, "noncombat damage to it");
+            assert_eq!(deal(&mut t, g, ob(b), 1), 1, "noncombat damage by it");
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Cephalid Illusionist");
             pay(&mut t, P0, "2U");
@@ -260,12 +319,16 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             next_turn(&mut t);
             p0_blocks(&mut t, &[b], &[(g, b)]);
             fight_out(&mut t);
-            assert!(!t.on_battlefield(g) && !t.on_battlefield(b), "this turn only");
+            assert!(
+                !t.on_battlefield(g) && !t.on_battlefield(b),
+                "this turn only"
+            );
         }),
         ("Maze of Shadows", || {
             // "{T}: Untap target attacking creature with shadow. Prevent all combat damage
             // that would be dealt to and dealt by that creature this turn." An attacking
-            // creature without shadow and a shadow creature not attacking aren't offered.
+            // creature without shadow and a shadow creature not attacking aren't offered;
+            // noncombat damage by it and to it is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Maze of Shadows");
             let s = t.battlefield(P0, "Soltari Foot Soldier");
@@ -281,11 +344,23 @@ fn vg2e_prevent_combat_damage_to_and_by() {
             assert!(t.on_battlefield(s), "none to it");
             assert_eq!(marked(&t, d), 0, "none by it");
             assert_eq!(t.life(P1), 18, "the Bears' is dealt");
+            assert_eq!(deal(&mut t, s, pl(P1), 1), 1, "noncombat damage by it");
             // The next turn its combat damage is dealt.
             p0_next_main(&mut t);
             blocked(&mut t, &[s], &[(d, s)]);
             fight_out(&mut t);
-            assert!(!t.on_battlefield(s) && !t.on_battlefield(d), "this turn only");
+            assert!(
+                !t.on_battlefield(s) && !t.on_battlefield(d),
+                "this turn only"
+            );
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Maze of Shadows");
+            let s = t.battlefield(P0, "Soltari Foot Soldier");
+            attacking(&mut t, &[s]);
+            run(&mut t, P0, src, "with shadow", &[ob(s)]);
+            let g = p1_source(&mut t);
+            assert_eq!(deal(&mut t, g, ob(s), 1), 1, "noncombat damage to it");
+            assert!(!t.on_battlefield(s), "dealt: the 1/1 is destroyed");
         }),
     ];
     run_rows(rows);
@@ -328,7 +403,7 @@ fn vg2e_prevent_combat_damage_by_target() {
         }),
         ("Safeguard", || {
             // "{2}{W}: Prevent all combat damage that would be dealt by target creature this
-            // turn."
+            // turn." Its noncombat damage is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Safeguard");
             pay(&mut t, P0, "2W");
@@ -340,6 +415,7 @@ fn vg2e_prevent_combat_damage_by_target() {
             act(&mut t, P0, src, "dealt by target creature", &[ob(g)]).unwrap();
             offers(&t, P0, &[g, w, bears], &[stone]);
             t.resolve_all();
+            assert_eq!(deal(&mut t, g, pl(P0), 1), 1, "noncombat damage by it");
             fight_out(&mut t);
             assert_eq!(marked(&t, w), 0, "none by the Giant");
             assert!(t.in_graveyard(P1, "Hill Giant"), "the Wurm's dealt to it");
@@ -356,7 +432,7 @@ fn vg2e_prevent_combat_damage_by_target() {
         }),
         ("Resistance Fighter", || {
             // "Sacrifice this creature: Prevent all combat damage target creature would deal
-            // this turn."
+            // this turn." Its noncombat damage is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Resistance Fighter");
             let w = t.battlefield(P0, "Craw Wurm");
@@ -368,6 +444,7 @@ fn vg2e_prevent_combat_damage_by_target() {
             offers(&t, P0, &[g, w, bears], &[stone]);
             t.resolve_all();
             assert!(t.in_graveyard(P0, "Resistance Fighter"), "sacrificed");
+            assert_eq!(deal(&mut t, g, pl(P0), 1), 1, "noncombat damage by it");
             fight_out(&mut t);
             assert_eq!(marked(&t, w), 0, "none by the Giant");
             assert!(t.in_graveyard(P1, "Hill Giant"), "the Wurm's dealt to it");
@@ -383,9 +460,9 @@ fn vg2e_prevent_combat_damage_by_target() {
         }),
         ("Kor Haven", || {
             // "{1}{W}, {T}: Prevent all combat damage that would be dealt by target
-            // attacking creature this turn." On P1's turn: the Giant's damage is prevented,
-            // the Bears' isn't; a creature not attacking isn't offered. On P1's next turn
-            // the Giant's damage is dealt.
+            // attacking creature this turn." On P1's turn: the Giant's combat damage is
+            // prevented (its noncombat damage isn't), the Bears' isn't; a creature not
+            // attacking isn't offered. On P1's next turn the Giant's damage is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Kor Haven");
             pay(&mut t, P0, "1W");
@@ -397,6 +474,7 @@ fn vg2e_prevent_combat_damage_by_target() {
             act(&mut t, P0, src, "target attacking creature", &[ob(g)]).unwrap();
             offers(&t, P0, &[g, b], &[home, mine]);
             t.resolve_all();
+            assert_eq!(deal(&mut t, g, ob(mine), 1), 1, "noncombat damage by it");
             fight_out(&mut t);
             assert_eq!(t.life(P0), 18, "only the Bears' 2");
             t.advance_to(P1, Step::PrecombatMain);
@@ -407,7 +485,7 @@ fn vg2e_prevent_combat_damage_by_target() {
         ("Songstitcher", || {
             // "{1}{W}: Prevent all combat damage that would be dealt this turn by target
             // attacking creature with flying." An attacker without flying and a flier not
-            // attacking aren't offered.
+            // attacking aren't offered; the Drake's noncombat damage is dealt.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Songstitcher");
             pay(&mut t, P0, "1W");
@@ -418,6 +496,7 @@ fn vg2e_prevent_combat_damage_by_target() {
             act(&mut t, P0, src, "with flying", &[ob(d)]).unwrap();
             offers(&t, P0, &[d], &[g, home]);
             t.resolve_all();
+            assert_eq!(deal(&mut t, d, ob(home), 1), 1, "noncombat damage by it");
             fight_out(&mut t);
             assert_eq!(t.life(P0), 17, "only the Giant's 3");
             t.advance_to(P1, Step::PrecombatMain);
@@ -485,7 +564,10 @@ fn vg2e_prevent_combat_damage_by_target() {
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Samite Pilgrim");
             let g = t.battlefield(P1, "Hill Giant");
-            assert!(refused(&mut t, P0, src, "two untapped", &[ob(g)]), "one Cleric");
+            assert!(
+                refused(&mut t, P0, src, "two untapped", &[ob(g)]),
+                "one Cleric"
+            );
         }),
     ];
     run_rows(rows);

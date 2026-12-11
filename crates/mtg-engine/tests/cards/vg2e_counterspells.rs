@@ -46,7 +46,11 @@ fn countered(t: &TestGame, id: ObjectId, owner: PlayerId) {
             .any(|e| matches!(e, Event::SpellResolved { spell } if *spell == id)),
         "{name} didn't resolve"
     );
-    assert_eq!(t.zone(id), Zone::Graveyard(owner), "{name} in its owner's graveyard");
+    assert_eq!(
+        t.zone(id),
+        Zone::Graveyard(owner),
+        "{name} in its owner's graveyard"
+    );
 }
 
 #[test]
@@ -98,7 +102,10 @@ fn vg2e_counter_target_spell_of_a_kind() {
             let src = t.battlefield(P0, "Stronghold Biologist");
             pay(&mut t, P0, "UU");
             let bears = p1_casts(&mut t, "Grizzly Bears", &[]);
-            assert!(refused(&mut t, P0, src, "creature spell", &[ob(bears)]), "no card");
+            assert!(
+                refused(&mut t, P0, src, "creature spell", &[ob(bears)]),
+                "no card"
+            );
         }),
         ("Soulsworn Jury", || {
             // "{1}{U}, Sacrifice this creature: Counter target creature spell." An artifact
@@ -131,7 +138,10 @@ fn vg2e_counter_target_spell_of_a_kind() {
             let src = t.battlefield(P0, "Stronghold Machinist");
             pay(&mut t, P0, "UU");
             let alarm = p1_casts(&mut t, "Raise the Alarm", &[]);
-            assert!(refused(&mut t, P0, src, "noncreature", &[ob(alarm)]), "no card");
+            assert!(
+                refused(&mut t, P0, src, "noncreature", &[ob(alarm)]),
+                "no card"
+            );
         }),
         ("Glen Elendra Archmage", || {
             // "{U}, Sacrifice this creature: Counter target noncreature spell." (Persist
@@ -162,7 +172,15 @@ fn vg2e_counter_target_spell_of_a_kind() {
             in_hand(&mut t, P0, &["Shock", "Grizzly Bears", "Island"]);
             let memnite = p1_casts(&mut t, "Memnite", &[]);
             let needle = p1_casts(&mut t, "Lodestone Needle", &[]);
-            counter(&mut t, P0, src, "noncreature spell", needle, &[], &[memnite]);
+            counter(
+                &mut t,
+                P0,
+                src,
+                "noncreature spell",
+                needle,
+                &[],
+                &[memnite],
+            );
             countered(&t, needle, P1);
             hands(&t, &[0, 0]);
             yards(&t, &[3, 1]);
@@ -177,7 +195,15 @@ fn vg2e_counter_target_spell_of_a_kind() {
             let goblin = p1_casts(&mut t, "Raging Goblin", &[]);
             let alarm = p1_casts(&mut t, "Raise the Alarm", &[]);
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            counter(&mut t, P0, src, "red instant or sorcery", shock, &[], &[goblin, alarm]);
+            counter(
+                &mut t,
+                P0,
+                src,
+                "red instant or sorcery",
+                shock,
+                &[],
+                &[goblin, alarm],
+            );
             countered(&t, shock, P1);
             assert_eq!(t.life(P0), 20, "the Shock did nothing");
             assert!(t.on_battlefield(bears));
@@ -196,10 +222,27 @@ fn vg2e_counter_target_spell_of_a_kind() {
             pay(&mut t, P0, "2UU");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
             let bears = p1_casts(&mut t, "Grizzly Bears", &[]);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
             counter(&mut t, P0, src, "counter target spell", bears, &[], &[ab]);
             countered(&t, bears, P1);
             assert_eq!(t.life(P0), 19, "the ability resolved");
+            // P0's Shock, which P1 gained control of (Aethersnatch), goes to its owner's
+            // graveyard, not its controller's (CR 701.6a, 400.3).
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Ertai, Wizard Adept");
+            let shock = super::vg1b_common::pay(&mut t, P0, "Shock");
+            let sp = t.cast(P0, shock).target(P1).go();
+            let snatch = super::vg1b_common::pay(&mut t, P1, "Aethersnatch");
+            t.answer_yes(P1, false);
+            t.cast(P1, snatch).target(sp).go();
+            t.resolve();
+            assert_eq!(t.obj_now(sp).controller, P1, "P1 controls P0's Shock");
+            pay(&mut t, P0, "2UU");
+            counter(&mut t, P0, src, "counter target spell", sp, &[], &[]);
+            countered(&t, sp, P0);
+            assert_eq!(t.life(P1), 20, "the Shock did nothing");
         }),
         ("Ertai, the Corrupted", || {
             // "{U}, {T}, Sacrifice a creature or enchantment: Counter target spell." Each
@@ -253,19 +296,30 @@ fn vg2e_counter_target_spell_that_targets() {
         ("Hydromorph Guardian", || {
             // "{U}, Sacrifice this creature: Counter target spell that targets a creature you
             // control." (Hydromorph Gull: the same structure.) A spell targeting P1's
-            // creature, or P0, isn't offered.
+            // creature, P0, or P0's noncreature artifact isn't offered.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Hydromorph Guardian");
             pay(&mut t, P0, "U");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Craw Wurm");
+            let stone = t.battlefield(P0, "Mind Stone");
             let s1 = p1_casts(&mut t, "Shock", &[ob(bears)]);
             let s2 = p1_casts(&mut t, "Shock", &[ob(theirs)]);
             let s3 = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            counter(&mut t, P0, src, "targets a creature you control", s1, &[], &[s2, s3]);
+            let s4 = p1_casts(&mut t, "Shatter", &[ob(stone)]);
+            counter(
+                &mut t,
+                P0,
+                src,
+                "targets a creature you control",
+                s1,
+                &[],
+                &[s2, s3, s4],
+            );
             countered(&t, s1, P1);
             assert!(t.on_battlefield(bears), "the Shock did nothing");
             assert_eq!(t.life(P0), 18, "the others resolved");
+            assert!(!t.on_battlefield(stone), "the Shatter resolved");
             assert!(t.in_graveyard(P0, "Hydromorph Guardian"), "sacrificed");
         }),
         ("Mistfolk", || {
@@ -295,7 +349,15 @@ fn vg2e_counter_target_spell_that_targets() {
             let s1 = p1_casts(&mut t, "Shock", &[ob(w)]);
             let s2 = p1_casts(&mut t, "Shock", &[ob(theirs)]);
             let s3 = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            counter(&mut t, P0, src, "instant or aura spell", s1, &[aura], &[s2, s3]);
+            counter(
+                &mut t,
+                P0,
+                src,
+                "instant or aura spell",
+                s1,
+                &[aura],
+                &[s2, s3],
+            );
             countered(&t, s1, P1);
             assert_eq!(marked(&t, w), 0, "the Shock did nothing");
             assert!(t.on_battlefield(aura), "the Aura resolved");
@@ -319,7 +381,8 @@ fn vg2e_counter_target_spell_that_targets() {
         }),
         ("Diplomatic Escort", || {
             // "{U}, {T}, Discard a card: Counter target spell or ability that targets a
-            // creature." Each half; a spell and an ability targeting a player aren't offered.
+            // creature." Each half; a spell and an ability targeting a player, and a spell
+            // targeting a noncreature artifact, aren't offered.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Diplomatic Escort");
             pay(&mut t, P0, "U");
@@ -327,12 +390,26 @@ fn vg2e_counter_target_spell_that_targets() {
             let bears = t.battlefield(P0, "Grizzly Bears");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
             let rod = t.battlefield(P1, "Rod of Ruin");
-            pay(&mut t, P1, "3");
+            let stone = t.battlefield(P0, "Mind Stone");
             let s1 = p1_casts(&mut t, "Shock", &[ob(bears)]);
             let s2 = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            let a1 = act(&mut t, P1, sorc, "1 damage", &[ob(bears)]).unwrap().unwrap();
-            let a2 = act(&mut t, P1, rod, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            counter(&mut t, P0, src, "targets a creature", s1, &[a1], &[s2, a2]);
+            let s3 = p1_casts(&mut t, "Shatter", &[ob(stone)]);
+            pay(&mut t, P1, "3");
+            let a1 = act(&mut t, P1, sorc, "1 damage", &[ob(bears)])
+                .unwrap()
+                .unwrap();
+            let a2 = act(&mut t, P1, rod, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            counter(
+                &mut t,
+                P0,
+                src,
+                "targets a creature",
+                s1,
+                &[a1],
+                &[s2, s3, a2],
+            );
             countered(&t, s1, P1);
             assert_eq!(marked(&t, bears), 1, "only the Sorcerer's 1");
             assert_eq!(t.life(P0), 17, "the others resolved");
@@ -344,7 +421,9 @@ fn vg2e_counter_target_spell_that_targets() {
             let bears = t.battlefield(P0, "Grizzly Bears");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
             t.set_step(P1, Step::PrecombatMain);
-            let a1 = act(&mut t, P1, sorc, "1 damage", &[ob(bears)]).unwrap().unwrap();
+            let a1 = act(&mut t, P1, sorc, "1 damage", &[ob(bears)])
+                .unwrap()
+                .unwrap();
             counter(&mut t, P0, src, "targets a creature", a1, &[], &[]);
             assert_eq!(marked(&t, bears), 0, "the ability countered");
         }),
@@ -365,7 +444,15 @@ fn vg2e_counter_unless_pays() {
                 let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
                 let extra = t.lands(P1, "Wastes", 1);
                 t.answer_yes(P1, pays);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 if pays {
                     assert_eq!(t.life(P0), 18, "paid: it resolved");
                     assert!(all_tapped(&t, &extra), "{{1}} paid");
@@ -388,7 +475,15 @@ fn vg2e_counter_unless_pays() {
                     t.lands(P1, "Wastes", 1);
                 }
                 t.answer_yes(P1, true);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 if pays {
                     assert_eq!(t.life(P0), 18, "paid: it resolved");
                 } else {
@@ -407,7 +502,15 @@ fn vg2e_counter_unless_pays() {
                 let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
                 t.lands(P1, "Wastes", extra);
                 t.answer_yes(P1, true);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "{extra} mana");
                 assert!(t.in_graveyard(P0, "Wizard Replica"), "sacrificed");
             }
@@ -426,7 +529,15 @@ fn vg2e_counter_unless_pays() {
                 t.lands(P1, "Wastes", extra);
                 t.answer_yes(P1, true);
                 choose(&mut t, P0, &[land]);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "{extra} mana");
                 in_hand_of(&t, land, P0);
                 let theirs = t.named_on_battlefield("Mountain");
@@ -439,7 +550,10 @@ fn vg2e_counter_unless_pays() {
             t.battlefield(P0, "Mind Stone");
             colorless(&mut t, 3);
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            assert!(refused(&mut t, P0, src, "unless", &[ob(shock)]), "no land of P0's");
+            assert!(
+                refused(&mut t, P0, src, "unless", &[ob(shock)]),
+                "no land of P0's"
+            );
         }),
         ("Judge's Familiar", || {
             // "Sacrifice this creature: Counter target instant or sorcery spell unless its
@@ -473,7 +587,7 @@ fn vg2e_counter_unless_pays() {
         }),
         ("Diversion Unit", || {
             // "{U}, Sacrifice this creature: Counter target instant or sorcery spell unless
-            // its controller pays {3}."
+            // its controller pays {3}." Each half; a creature spell isn't offered.
             for (extra, resolves) in [(2, false), (3, true)] {
                 let mut t = TestGame::new(2);
                 let src = t.battlefield(P0, "Diversion Unit");
@@ -485,6 +599,14 @@ fn vg2e_counter_unless_pays() {
                 counter(&mut t, P0, src, "instant or sorcery", shock, &[], &[goblin]);
                 assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "{extra} mana");
             }
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Diversion Unit");
+            pay(&mut t, P0, "U");
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let slash = p1_casts(&mut t, "Flame Slash", &[ob(bears)]);
+            counter(&mut t, P0, src, "instant or sorcery", slash, &[], &[]);
+            countered(&t, slash, P1);
+            assert!(t.on_battlefield(bears), "the sorcery countered");
         }),
         ("Vodalian Hexcatcher", || {
             // "Sacrifice a Merfolk: Counter target noncreature spell unless its controller
@@ -513,23 +635,32 @@ fn vg2e_counter_unless_pays() {
         }),
         ("Martyr of Frost", || {
             // "{2}, Reveal X blue cards from your hand, Sacrifice this creature: Counter
-            // target spell unless its controller pays {X}." Two blue cards revealed: X = 2;
-            // a red card can't be revealed for it.
+            // target spell unless its controller pays {X}." Two of P0's three blue cards
+            // revealed: X = 2 (not the number of blue cards in hand); a red card can't be
+            // revealed for it.
             for (extra, resolves) in [(1, false), (2, true)] {
                 let mut t = TestGame::new(2);
                 let src = t.battlefield(P0, "Martyr of Frost");
                 pay(&mut t, P0, "2");
-                let blue = in_hand(&mut t, P0, &["Unsummon", "Divination"]);
+                let blue = in_hand(&mut t, P0, &["Unsummon", "Divination", "Counterspell"]);
                 let red = t.hand(P0, "Shock");
                 let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
                 t.lands(P1, "Wastes", extra);
                 t.answer_yes(P1, true);
                 x_is(&mut t, P0, 2);
-                choose(&mut t, P0, &blue);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                choose(&mut t, P0, &blue[..2]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "X = 2, {extra}");
                 chose_among(&t, blue[0], &blue, &[red]);
-                hands(&t, &[3, 0]);
+                hands(&t, &[4, 0]);
             }
         }),
         ("Callow Jushi // Jaraku the Interloper", || {
@@ -564,20 +695,32 @@ fn vg2e_counter_unless_pays() {
         ("Mausoleum Wanderer", || {
             // "Sacrifice this creature: Counter target instant or sorcery spell unless its
             // controller pays {X}, where X is this creature's power." Pumped to 2/2 by
-            // another Spirit entering: X = 2 (its power as it was sacrificed).
-            for (extra, resolves) in [(1, false), (2, true)] {
+            // another Spirit entering and equipped with a Bonesplitter (+2/+0): 4/2, so X =
+            // 4 (its power as it was sacrificed, not its toughness). Each half; a creature
+            // spell isn't offered.
+            for (extra, resolves) in [(3, false), (4, true)] {
                 let mut t = TestGame::new(2);
                 let src = t.battlefield(P0, "Mausoleum Wanderer");
                 t.enter(P0, "Kami of Ancient Law");
                 t.resolve_all();
                 assert_eq!(t.pt(src), (2, 2), "the trigger resolved");
+                let e = t.battlefield(P0, "Bonesplitter");
+                attach(&mut t, e, src);
+                assert_eq!(t.pt(src), (4, 2), "+2/+0");
                 let goblin = p1_casts(&mut t, "Raging Goblin", &[]);
                 let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
                 t.lands(P1, "Wastes", extra);
                 t.answer_yes(P1, true);
                 counter(&mut t, P0, src, "instant or sorcery", shock, &[], &[goblin]);
-                assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "X = 2, {extra}");
+                assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "X = 4, {extra}");
             }
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Mausoleum Wanderer");
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let slash = p1_casts(&mut t, "Flame Slash", &[ob(bears)]);
+            counter(&mut t, P0, src, "instant or sorcery", slash, &[], &[]);
+            countered(&t, slash, P1);
+            assert!(t.on_battlefield(bears), "the sorcery countered");
         }),
         ("Lilting Refrain", || {
             // "Sacrifice this enchantment: Counter target spell unless its controller pays
@@ -589,7 +732,15 @@ fn vg2e_counter_unless_pays() {
                 let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
                 t.lands(P1, "Wastes", extra);
                 t.answer_yes(P1, true);
-                counter(&mut t, P0, src, "unless its controller pays", shock, &[], &[]);
+                counter(
+                    &mut t,
+                    P0,
+                    src,
+                    "unless its controller pays",
+                    shock,
+                    &[],
+                    &[],
+                );
                 assert_eq!(t.life(P0), if resolves { 18 } else { 20 }, "X = 2, {extra}");
                 assert!(t.in_graveyard(P0, "Lilting Refrain"), "sacrificed");
             }
@@ -609,10 +760,24 @@ fn vg2e_counter_unless_pays() {
             let mut t = TestGame::new(2);
             let crab = t.hand(P0, "Mirrorshell Crab");
             pay(&mut t, P0, "2U");
-            assert!(refused(&mut t, P0, crab, "counter target spell or ability", &[]));
+            assert!(refused(
+                &mut t,
+                P0,
+                crab,
+                "counter target spell or ability",
+                &[]
+            ));
             assert_eq!(t.zone(crab), Zone::Hand(P0), "not discarded");
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            counter(&mut t, P0, crab, "counter target spell or ability", shock, &[], &[]);
+            counter(
+                &mut t,
+                P0,
+                crab,
+                "counter target spell or ability",
+                shock,
+                &[],
+                &[],
+            );
             countered(&t, shock, P1);
             assert_eq!(t.life(P0), 20);
             assert!(t.in_graveyard(P0, "Mirrorshell Crab"), "discarded");
@@ -621,17 +786,47 @@ fn vg2e_counter_unless_pays() {
             pay(&mut t, P0, "2U");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
             t.set_step(P1, Step::PrecombatMain);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
             t.lands(P1, "Wastes", 2);
             t.answer_yes(P1, true);
-            counter(&mut t, P0, crab, "counter target spell or ability", ab, &[], &[]);
+            counter(
+                &mut t,
+                P0,
+                crab,
+                "counter target spell or ability",
+                ab,
+                &[],
+                &[],
+            );
             assert_eq!(t.life(P0), 20, "2 can't pay {{3}}: the ability countered");
+            // Paid: the spell resolves.
+            let mut t = TestGame::new(2);
+            let crab = t.hand(P0, "Mirrorshell Crab");
+            pay(&mut t, P0, "2U");
+            let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
+            let extra = t.lands(P1, "Wastes", 3);
+            t.answer_yes(P1, true);
+            counter(
+                &mut t,
+                P0,
+                crab,
+                "counter target spell or ability",
+                shock,
+                &[],
+                &[],
+            );
+            assert!(all_tapped(&t, &extra), "{{3}} paid");
+            assert_eq!(t.life(P0), 18, "paid: the Shock resolved");
         }),
         ("Disciple of the Ring", || {
             // "{1}, Exile an instant or sorcery card from your graveyard: Choose one — •
             // Counter target noncreature spell unless its controller pays {2}. • This
             // creature gets +1/+1 until end of turn. • Tap target creature. • Untap target
-            // creature." Each mode; a creature card and P1's instant can't be exiled.
+            // creature." Each mode; a creature card and P1's instant can't be exiled; a
+            // noncreature isn't offered to tap or untap; the counter mode not paid (1 can't
+            // pay {2}) and paid.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Disciple of the Ring");
             colorless(&mut t, 4);
@@ -660,23 +855,44 @@ fn vg2e_counter_unless_pays() {
             run(&mut t, P0, src, "choose one", &[]);
             assert_eq!(t.pt(src), (4, 5), "+1/+1");
             let g = t.battlefield(P1, "Hill Giant");
+            let stone = t.battlefield(P1, "Mind Stone");
             choose(&mut t, P0, &[cards[2]]);
             t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![2]));
-            run(&mut t, P0, src, "choose one", &[ob(g)]);
+            act(&mut t, P0, src, "choose one", &[ob(g)]).unwrap();
+            offers(&t, P0, &[g, src], &[stone]);
+            t.resolve_all();
             assert!(is_tapped(&t, g), "tapped");
             choose(&mut t, P0, &[cards[3]]);
             t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![3]));
-            run(&mut t, P0, src, "choose one", &[ob(g)]);
+            act(&mut t, P0, src, "choose one", &[ob(g)]).unwrap();
+            offers(&t, P0, &[g, src], &[stone]);
+            t.resolve_all();
             assert!(!is_tapped(&t, g), "untapped");
             next_turn(&mut t);
             assert_eq!(t.pt(src), (3, 4), "until end of turn");
+            // The counter mode, paid: the spell resolves.
+            let mut t = TestGame::new(2);
+            let src = t.battlefield(P0, "Disciple of the Ring");
+            colorless(&mut t, 1);
+            let card = t.graveyard(P0, "Shock");
+            let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
+            let extra = t.lands(P1, "Wastes", 2);
+            t.answer_yes(P1, true);
+            choose(&mut t, P0, &[card]);
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+            counter(&mut t, P0, src, "choose one", shock, &[], &[]);
+            assert!(all_tapped(&t, &extra), "{{2}} paid");
+            assert_eq!(t.life(P0), 18, "paid: the Shock resolved");
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Disciple of the Ring");
             colorless(&mut t, 1);
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P1, "Shock");
             t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
-            assert!(refused(&mut t, P0, src, "choose one", &[]), "no instant or sorcery card");
+            assert!(
+                refused(&mut t, P0, src, "choose one", &[]),
+                "no instant or sorcery card"
+            );
         }),
     ];
     run_rows(rows);
@@ -697,8 +913,18 @@ fn vg2e_counter_target_ability() {
             t.resolve();
             let trig = *t.g.stack.last().expect("the Visionary's trigger");
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            counter(&mut t, P0, src, "activated ability", ab, &[], &[trig, shock]);
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            counter(
+                &mut t,
+                P0,
+                src,
+                "activated ability",
+                ab,
+                &[],
+                &[trig, shock],
+            );
             assert_eq!(t.life(P0), 18, "only the Shock's 2");
             hands(&t, &[0, 1]);
             let _ = v;
@@ -718,27 +944,48 @@ fn vg2e_counter_target_ability() {
             t.resolve();
             let trig = *t.g.stack.last().expect("the Visionary's trigger");
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            assert!(refused(&mut t, P0, src, "activated ability", &[ob(ab)]), "three");
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            assert!(
+                refused(&mut t, P0, src, "activated ability", &[ob(ab)]),
+                "three"
+            );
             t.battlefield(P0, "Snow-Covered Plains");
-            counter(&mut t, P0, src, "activated ability", ab, &[], &[trig, shock]);
+            counter(
+                &mut t,
+                P0,
+                src,
+                "activated ability",
+                ab,
+                &[],
+                &[trig, shock],
+            );
             assert_eq!(t.life(P0), 18, "only the Shock's 2");
             hands(&t, &[0, 1]);
         }),
         ("Brown Ouphe", || {
             // "{1}{G}, {T}: Counter target activated ability from an artifact source." The
-            // ability of a creature that isn't an artifact isn't offered.
+            // ability of a creature that isn't an artifact and the triggered ability of an
+            // artifact (Prophetic Prism's) aren't offered.
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Brown Ouphe");
             pay(&mut t, P0, "1G");
             let rod = t.battlefield(P1, "Rod of Ruin");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
+            p1_casts(&mut t, "Prophetic Prism", &[]);
+            t.resolve();
+            let trig = *t.g.stack.last().expect("the Prism's trigger");
             pay(&mut t, P1, "3");
-            t.set_step(P1, Step::PrecombatMain);
-            let a1 = act(&mut t, P1, rod, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            let a2 = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            counter(&mut t, P0, src, "artifact source", a1, &[], &[a2]);
+            let a1 = act(&mut t, P1, rod, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            let a2 = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            counter(&mut t, P0, src, "artifact source", a1, &[], &[a2, trig]);
             assert_eq!(t.life(P0), 19, "only the Sorcerer's 1");
+            hands(&t, &[0, 1]);
         }),
         ("Adric, Mathematical Genius", || {
             // "Ultimate Sacrifice — {1}{U}, Sacrifice Adric: Counter target activated or
@@ -751,18 +998,41 @@ fn vg2e_counter_target_ability() {
             t.resolve();
             let trig = *t.g.stack.last().expect("the Visionary's trigger");
             let shock = p1_casts(&mut t, "Shock", &[pl(P0)]);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            counter(&mut t, P0, src, "counter target activated or triggered", trig, &[ab], &[shock]);
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            counter(
+                &mut t,
+                P0,
+                src,
+                "counter target activated or triggered",
+                trig,
+                &[ab],
+                &[shock],
+            );
             hands(&t, &[0, 0]);
             assert_eq!(t.life(P0), 17, "the others resolved");
-            assert!(t.in_graveyard(P0, "Adric, Mathematical Genius"), "sacrificed");
+            assert!(
+                t.in_graveyard(P0, "Adric, Mathematical Genius"),
+                "sacrificed"
+            );
             let mut t = TestGame::new(2);
             let src = t.battlefield(P0, "Adric, Mathematical Genius");
             pay(&mut t, P0, "1U");
             let sorc = t.battlefield(P1, "Prodigal Sorcerer");
             t.set_step(P1, Step::PrecombatMain);
-            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)]).unwrap().unwrap();
-            counter(&mut t, P0, src, "counter target activated or triggered", ab, &[], &[]);
+            let ab = act(&mut t, P1, sorc, "1 damage", &[pl(P0)])
+                .unwrap()
+                .unwrap();
+            counter(
+                &mut t,
+                P0,
+                src,
+                "counter target activated or triggered",
+                ab,
+                &[],
+                &[],
+            );
             assert_eq!(t.life(P0), 20, "the activated ability countered");
         }),
     ];

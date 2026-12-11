@@ -19,10 +19,14 @@ fn vg2e_reveal_and_sort() {
             // "+1: Choose a nonland card name, then reveal the top four cards of your library.
             // Put all cards with the chosen name from among them into your hand and the rest
             // into your graveyard." Shock named: both Shocks to hand, the rest of the four
-            // to the graveyard, the fifth card stays.
+            // to the graveyard, the fifth card stays. Forest can't be named.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Tamiyo, Collector of Tales");
-            let top = stack(&mut t, P0, &["Shock", "Hill Giant", "Shock", "Forest", "Divination"]);
+            let top = stack(
+                &mut t,
+                P0,
+                &["Shock", "Hill Giant", "Shock", "Forest", "Divination"],
+            );
             t.answer(P0, DecisionKind::Name, Answer::Text("Shock".into()));
             run(&mut t, P0, s, "choose a nonland card name", &[]);
             all_in(&t, &[top[0], top[2]], Zone::Hand(P0));
@@ -30,20 +34,38 @@ fn vg2e_reveal_and_sort() {
             assert_eq!(t.zone(top[4]), Zone::Library(P0), "only four");
             assert!(revealed(&t, "Hill Giant"), "revealed");
             assert_eq!(t.counters(s, "loyalty"), 6, "+1");
+            // A land's name isn't a nonland card name: nothing is named, the Forest too goes
+            // to the graveyard.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Tamiyo, Collector of Tales");
+            let top = stack(&mut t, P0, &["Shock", "Hill Giant", "Forest", "Divination"]);
+            t.answer(P0, DecisionKind::Name, Answer::Text("Forest".into()));
+            run(&mut t, P0, s, "choose a nonland card name", &[]);
+            all_in(&t, &top, Zone::Graveyard(P0));
         }),
         ("Bloodline Shaman", || {
             // "{T}: Choose a creature type. Reveal the top card of your library. If that card
             // is a creature card of the chosen type, put it into your hand. Otherwise, put it
             // into your graveyard." Goblin chosen: a Goblin to hand; a Bear or an instant to
-            // the graveyard.
-            for (top, to_hand) in [("Goblin Piker", true), ("Grizzly Bears", false), ("Shock", false)] {
+            // the graveyard, and so is a Goblin that isn't a creature card (a Kindred Goblin
+            // enchantment).
+            for (top, to_hand) in [
+                ("Goblin Piker", true),
+                ("Grizzly Bears", false),
+                ("Shock", false),
+                ("Boggart Shenanigans", false),
+            ] {
                 let mut t = TestGame::new(2);
                 let s = t.battlefield(P0, "Bloodline Shaman");
                 let c = stack(&mut t, P0, &[top])[0];
                 pick_ctype(&mut t, P0, "Goblin");
                 run(&mut t, P0, s, "choose a creature type", &[]);
                 assert!(revealed(&t, top), "revealed");
-                let want = if to_hand { Zone::Hand(P0) } else { Zone::Graveyard(P0) };
+                let want = if to_hand {
+                    Zone::Hand(P0)
+                } else {
+                    Zone::Graveyard(P0)
+                };
                 assert_eq!(t.zone(c), want, "{top}");
             }
         }),
@@ -57,7 +79,11 @@ fn vg2e_reveal_and_sort() {
                 let c = stack(&mut t, P0, &[top])[0];
                 run(&mut t, P0, s, "reveal the top card", &[]);
                 assert!(revealed(&t, top), "revealed");
-                let want = if creature { Zone::Battlefield } else { Zone::Graveyard(P0) };
+                let want = if creature {
+                    Zone::Battlefield
+                } else {
+                    Zone::Graveyard(P0)
+                };
                 assert_eq!(t.zone(c), want, "{top}");
                 if creature {
                     assert_eq!(t.obj_now(c).controller, P0);
@@ -67,8 +93,10 @@ fn vg2e_reveal_and_sort() {
         ("Vessel of Nascency", || {
             // "{1}{G}, Sacrifice this enchantment: Reveal the top four cards of your library.
             // You may put an artifact, creature, enchantment, land, or planeswalker card from
-            // among them into your hand. Put the rest into your graveyard." The instant and
-            // sorcery aren't offered; declinable.
+            // among them into your hand. Put the rest into your graveyard." All four
+            // revealed; a creature and a land are offered, the instant and sorcery aren't;
+            // declinable. Another game: an artifact, an enchantment and a planeswalker are
+            // offered.
             for take in [true, false] {
                 let mut t = TestGame::new(2);
                 let s = t.battlefield(P0, "Vessel of Nascency");
@@ -82,6 +110,9 @@ fn vg2e_reveal_and_sort() {
                     choose(&mut t, P0, &[]);
                 }
                 run(&mut t, P0, s, "reveal the top four", &[]);
+                for n in ["Shock", "Divination", "Hill Giant", "Forest"] {
+                    assert!(revealed(&t, n), "{n} revealed");
+                }
                 if take {
                     assert_eq!(t.zone(top[2]), Zone::Hand(P0), "taken");
                     last_offers(&t, &[top[2], top[3]], &[top[0], top[1]]);
@@ -91,6 +122,20 @@ fn vg2e_reveal_and_sort() {
                 }
                 assert!(t.in_graveyard(P0, "Vessel of Nascency"), "sacrificed");
             }
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Vessel of Nascency");
+            pay(&mut t, P0, "1G");
+            let top = stack(
+                &mut t,
+                P0,
+                &["Mind Stone", "Glorious Anthem", "Karn Liberated", "Shock"],
+            );
+            t.answer_yes(P0, true);
+            choose(&mut t, P0, &[top[2]]);
+            run(&mut t, P0, s, "reveal the top four", &[]);
+            last_offers(&t, &top[..3], &[top[3]]);
+            assert_eq!(t.zone(top[2]), Zone::Hand(P0), "taken");
+            all_in(&t, &[top[0], top[1], top[3]], Zone::Graveyard(P0));
         }),
         ("Nissa, Nature's Artisan", || {
             // "−4: Reveal the top two cards of your library. Put all land cards from among them
@@ -99,6 +144,8 @@ fn vg2e_reveal_and_sort() {
             let s = t.battlefield(P0, "Nissa, Nature's Artisan");
             let top = stack(&mut t, P0, &["Forest", "Shock", "Island"]);
             run(&mut t, P0, s, "reveal the top two", &[]);
+            assert!(revealed(&t, "Forest") && revealed(&t, "Shock"), "revealed");
+            assert!(!revealed(&t, "Island"), "only two");
             assert_eq!(t.zone(top[0]), Zone::Battlefield, "the land");
             assert_eq!(t.obj_now(top[0]).controller, P0);
             assert_eq!(t.zone(top[1]), Zone::Hand(P0), "the rest");
@@ -116,6 +163,7 @@ fn vg2e_reveal_and_sort() {
             t.answer_yes(P0, true);
             choose(&mut t, P0, &[c]);
             run(&mut t, P0, s, "outside the game", &[]);
+            assert!(revealed(&t, "Hill Giant"), "revealed");
             assert_eq!(t.zone(c), Zone::Hand(P0), "into P0's hand");
             chose_among_moved(&t, c, &[c], &[other, theirs]);
             assert_eq!(t.counters(s, "loyalty"), 1, "6 − 5");
@@ -161,7 +209,10 @@ fn vg2e_sacrifice_flash_and_spells() {
             pay(&mut t, P0, "1");
             t.set_step(P1, Step::PrecombatMain);
             t.lands(P0, "Island", 3);
-            assert!(!try_cast(&mut t, P0, "Divination", &[]), "a sorcery on P1's turn");
+            assert!(
+                !try_cast(&mut t, P0, "Divination", &[]),
+                "a sorcery on P1's turn"
+            );
             run(&mut t, P0, s, "as though they had flash", &[]);
             assert!(try_cast(&mut t, P0, "Divination", &[]), "flash");
             t.resolve_all();
@@ -204,13 +255,16 @@ fn vg2e_sacrifice_flash_and_spells() {
         }),
         ("Panoptic Projektor", || {
             // "{T}: The next face-down creature spell you cast this turn costs {3} less to
-            // cast." A morph cast face down for nothing; a face-up creature spell isn't
-            // cheaper; the next face-down spell costs {3} again.
+            // cast." A morph cast face down for nothing; a face-up creature spell (Bottle
+            // Gnomes, {3}) isn't cheaper; the next face-down spell costs {3} again.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Panoptic Projektor");
             run(&mut t, P0, s, "face-down creature spell", &[]);
-            let b = t.hand(P0, "Grizzly Bears");
-            assert!(t.cast(P0, b).try_go().is_err(), "a face-up spell costs {{1}}{{G}}");
+            let b = t.hand(P0, "Bottle Gnomes");
+            assert!(
+                t.cast(P0, b).try_go().is_err(),
+                "a face-up spell costs {{3}}"
+            );
             t.clear_answers();
             let m = t.hand(P0, "Hystrodon");
             let morph = CastMethod::FaceDown(mtg_engine::keywords::KeywordKind::Morph);
@@ -218,13 +272,19 @@ fn vg2e_sacrifice_flash_and_spells() {
             t.resolve_all();
             assert!(t.obj_now(m).face_down, "cast face down for {{0}}");
             let m2 = t.hand(P0, "Hystrodon");
-            assert!(t.cast(P0, m2).method(morph.clone()).try_go().is_err(), "only the next one");
+            assert!(
+                t.cast(P0, m2).method(morph.clone()).try_go().is_err(),
+                "only the next one"
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Panoptic Projektor");
             run(&mut t, P0, s, "face-down creature spell", &[]);
             p0_next_main(&mut t);
             let m = t.hand(P0, "Hystrodon");
-            assert!(t.cast(P0, m).method(morph).try_go().is_err(), "this turn only");
+            assert!(
+                t.cast(P0, m).method(morph).try_go().is_err(),
+                "this turn only"
+            );
         }),
         ("Narset Transcendent", || {
             // "−9: You get an emblem with "Your opponents can't cast noncreature spells.""
@@ -237,10 +297,16 @@ fn vg2e_sacrifice_flash_and_spells() {
             t.lands(P1, "Mountain", 1);
             assert!(!try_cast(&mut t, P1, "Shock", &[pl(P0)]), "noncreature");
             t.lands(P1, "Forest", 2);
-            assert!(try_cast(&mut t, P1, "Grizzly Bears", &[]), "a creature spell");
+            assert!(
+                try_cast(&mut t, P1, "Grizzly Bears", &[]),
+                "a creature spell"
+            );
             t.resolve_all();
             t.lands(P0, "Mountain", 1);
-            assert!(try_cast(&mut t, P0, "Shock", &[pl(P1)]), "P0 isn't an opponent");
+            assert!(
+                try_cast(&mut t, P0, "Shock", &[pl(P1)]),
+                "P0 isn't an opponent"
+            );
         }),
     ];
     run_rows(rows);
@@ -262,7 +328,10 @@ fn vg2e_attach_move_and_venture() {
             let theirs = t.battlefield(P1, "Short Sword");
             let stone = t.battlefield(P0, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "attach target equipment", &[ob(e)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "attach target equipment", &[ob(e)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             act(&mut t, P0, s, "attach target equipment", &[ob(e)]).unwrap();
             offers(&t, P0, &[e], &[theirs, stone]);
@@ -274,7 +343,8 @@ fn vg2e_attach_move_and_venture() {
         ("Rikku, Resourceful Guardian", || {
             // "Steal — {1}, {T}: Move a counter from target creature an opponent controls onto
             // target creature you control. Activate only as a sorcery." One +1/+1 counter
-            // moves; the first target can't be P0's, the second can't be P1's.
+            // moves; the first target can't be P0's, the second can't be P1's; neither can
+            // be a noncreature.
             ruling!(
                 "Rikku, Resourceful Guardian",
                 "To move a counter from one permanent to another, the counter is removed from the first permanent and put on the second."
@@ -285,15 +355,25 @@ fn vg2e_attach_move_and_venture() {
             let from = with_counters(&mut t, P1, "Hill Giant", "+1/+1", 2);
             let other = t.battlefield(P1, "Grizzly Bears");
             let to = t.battlefield(P0, "Grizzly Bears");
+            let their_stone = with_counters(&mut t, P1, "Mind Stone", "+1/+1", 1);
+            let my_stone = t.battlefield(P0, "Mind Stone");
             t.set_step(P1, Step::PrecombatMain);
-            assert!(refused(&mut t, P0, s, "move a counter", &[ob(from), ob(to)]), "sorcery");
+            assert!(
+                refused(&mut t, P0, s, "move a counter", &[ob(from), ob(to)]),
+                "sorcery"
+            );
             t.set_step(P0, Step::PrecombatMain);
             act(&mut t, P0, s, "move a counter", &[ob(from), ob(to)]).unwrap();
             let asks = target_choices(&t, P0);
             assert!(asks[0].contains(&ob(from)) && asks[0].contains(&ob(other)));
-            assert!(!asks[0].contains(&ob(to)) && !asks[0].contains(&ob(s)), "opponent's");
+            assert!(
+                !asks[0].contains(&ob(to)) && !asks[0].contains(&ob(s)),
+                "opponent's"
+            );
             assert!(asks[1].contains(&ob(to)) && asks[1].contains(&ob(s)));
             assert!(!asks[1].contains(&ob(other)), "you control");
+            assert!(!asks[0].contains(&ob(their_stone)), "a creature");
+            assert!(!asks[1].contains(&ob(my_stone)), "a creature");
             t.resolve_all();
             assert_eq!((p1(&t, from), p1(&t, to)), (1, 1), "one counter moved");
         }),
@@ -302,17 +382,28 @@ fn vg2e_attach_move_and_venture() {
             // Rope's last ability: the same structure.) Lost Mine of Phandelver comes from
             // outside the game into the command zone, the marker in its first room, whose
             // ability (scry 1) triggers.
-            ruling!("Dungeon Map", "Moving into a dungeon room will cause its room ability to trigger.");
+            ruling!(
+                "Dungeon Map",
+                "Moving into a dungeon room will cause its room ability to trigger."
+            );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Dungeon Map");
             pay(&mut t, P0, "3");
-            let d = t.custom(P0, (*card("Lost Mine of Phandelver")).clone(), Zone::Outside(P0));
+            let d = t.custom(
+                P0,
+                (*card("Lost Mine of Phandelver")).clone(),
+                Zone::Outside(P0),
+            );
             t.set_step(P1, Step::PrecombatMain);
             assert!(refused(&mut t, P0, s, "venture", &[]), "only as a sorcery");
             t.set_step(P0, Step::PrecombatMain);
             run(&mut t, P0, s, "venture", &[]);
             assert_eq!(t.zone(d), Zone::Command, "the dungeon");
-            assert_eq!(t.g.player(P0).venture.map(|v| v.1), Some(0), "the first room");
+            assert_eq!(
+                t.g.player(P0).venture.map(|v| v.1),
+                Some(0),
+                "the first room"
+            );
             assert_eq!(scries(&t), vec![1], "Cave Entrance: scry 1");
         }),
         ("Secret Door", || {
@@ -325,13 +416,19 @@ fn vg2e_attach_move_and_venture() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Secret Door");
             pay(&mut t, P0, "4U4U");
-            t.custom(P0, (*card("Lost Mine of Phandelver")).clone(), Zone::Outside(P0));
+            t.custom(
+                P0,
+                (*card("Lost Mine of Phandelver")).clone(),
+                Zone::Outside(P0),
+            );
             run(&mut t, P0, s, "venture", &[]);
             assert_eq!(t.g.player(P0).venture.map(|v| v.1), Some(0));
             option(&mut t, P0, 1);
             run(&mut t, P0, s, "venture", &[]);
             assert_eq!(t.g.player(P0).venture.map(|v| v.1), Some(2), "Mine Tunnels");
-            assert_eq!(toks(&t, P0).len(), 1, "a Treasure");
+            let tr = toks(&t, P0);
+            assert_eq!(tr.len(), 1, "one token");
+            is_tok(&t, P0, tr[0], &TREASURE);
             pay(&mut t, P0, "4U");
             t.set_step(P1, Step::PrecombatMain);
             assert!(refused(&mut t, P0, s, "venture", &[]), "only as a sorcery");
@@ -354,7 +451,10 @@ fn vg2e_prepared_and_face_up() {
             let e = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
             let home = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
             attacking(&mut t, &[e]);
-            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(e)]), "only as a sorcery");
+            assert!(
+                refused(&mut t, P0, s, "attacked this turn", &[ob(e)]),
+                "only as a sorcery"
+            );
             fight_out(&mut t);
             t.advance_to(P0, Step::PostcombatMain);
             act(&mut t, P0, s, "attacked this turn", &[ob(e)]).unwrap();
@@ -364,7 +464,10 @@ fn vg2e_prepared_and_face_up() {
             assert!(t.obj_now(home).prepared.is_none());
             p0_next_main(&mut t);
             pay(&mut t, P0, "2");
-            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(e)]), "not this turn");
+            assert!(
+                refused(&mut t, P0, s, "attacked this turn", &[ob(e)]),
+                "not this turn"
+            );
         }),
         ("Codie, Ravenous Codex", || {
             // "{W}{U}{B}{R}{G}, {T}: Each creature you control becomes prepared." P0's two
