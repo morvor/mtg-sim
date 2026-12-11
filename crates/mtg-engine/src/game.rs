@@ -1449,6 +1449,14 @@ impl Game {
             .expect("agent mutex poisoned (re-entrant ask?)");
         let answer = guard[decider.idx()].decide(self, player, &decision);
         drop(guard);
+        // Every caller validates the answer against the decision's options, by looking at
+        // the objects it names: one naming objects or players that don't exist is replaced
+        // here, so that none has to check for that.
+        let answer = if answer.names_only_existing(self.objects.len(), self.players.len()) {
+            answer
+        } else {
+            Answer::Default
+        };
         if decider != player {
             crate::player_control::check_answer(answer)
         } else {

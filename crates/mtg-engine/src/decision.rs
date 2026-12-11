@@ -205,6 +205,48 @@ pub enum Answer {
     Split(Vec<ObjectId>, Vec<ObjectId>),
 }
 
+impl Answer {
+    /// Whether every object and player the answer names exists: an object id below
+    /// `objects` (any object the game has had, in any zone, is a valid id to name) and a
+    /// player id below `players`. An answer naming one that doesn't exist can't be any
+    /// decision's answer; [`Game::ask`] replaces it with [`Answer::Default`].
+    pub fn names_only_existing(&self, objects: usize, players: usize) -> bool {
+        let obj = |o: &ObjectId| (o.0 as usize) < objects;
+        let ent = |e: &Entity| match e {
+            Entity::Object(o) => obj(o),
+            Entity::Player(p) => p.idx() < players,
+        };
+        match self {
+            Answer::Action(a) => match a {
+                Action::Pass | Action::Concede => true,
+                Action::PlayLand { card } | Action::Cast { card, .. } => obj(card),
+                Action::Activate { source, .. } => obj(source),
+                Action::Special(s) => match s {
+                    SpecialAction::TurnFaceUp { obj: o }
+                    | SpecialAction::Suspend { card: o }
+                    | SpecialAction::Foretell { card: o }
+                    | SpecialAction::Plot { card: o }
+                    | SpecialAction::CompanionToHand { card: o }
+                    | SpecialAction::Static { source: o, .. } => obj(o),
+                    SpecialAction::Other { obj: o, .. } => o.as_ref().is_none_or(obj),
+                    SpecialAction::Offer { .. } | SpecialAction::RollPlanarDie => true,
+                },
+            },
+            Answer::Entities(v) => v.iter().all(ent),
+            Answer::Attackers(v) => v.iter().all(|(a, t)| obj(a) && ent(t)),
+            Answer::Blockers(v) => v.iter().all(|(b, a)| obj(b) && obj(a)),
+            Answer::Split(a, b) => a.iter().chain(b).all(obj),
+            Answer::Default
+            | Answer::Bool(_)
+            | Answer::Index(_)
+            | Answer::Indices(_)
+            | Answer::Number(_)
+            | Answer::Numbers(_)
+            | Answer::Text(_) => true,
+        }
+    }
+}
+
 /// Something that makes decisions for a player.
 pub trait Agent: Send {
     fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
