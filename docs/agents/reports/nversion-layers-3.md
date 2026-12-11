@@ -10,13 +10,16 @@ sources and triaged what came out.
 
 | Source | Compared (before → after) | Skipped (before → after) | Unexplained | Explained |
 |---|---:|---:|---:|---:|
-| (a) final boards of `cargo test --workspace` | 17,417 → A_COMPARED | 940 → A_SKIPPED | 0 | A_EXPLAINED |
-| (b) 1000 random games, seeds 1000–1999, 2 jobs | 111,237 → 197,375 | 89,587 → 3,449 | 0 | 0 |
-| (c) stress boards | 45 → 45 | 0 → 0 | 0 | 2 (unchanged) |
+| (a) final boards of `cargo test --workspace` (layer-relevant ones; the harness's own excluded) | 17,417 → 18,419 | 940 → 261 | 0 | 2 |
+| (b) 1000 random games, seeds 1000–1999, 2 jobs (5 min 27 s, was 2 min 41 s) | 111,237 → 197,375 | 89,587 → 3,449 | 0 | 0 |
+| (c) stress boards | 45 → 47 (two added) | 0 → 0 | 0 | 2 (unchanged) |
+
+(a)'s total grew from 18,357 to 18,680 boards with the tests that landed meanwhile; (b) has the
+same 200,824 states (1000 games, the same seeds and decks).
 
 No engine bug was found: every state the export now translates agrees with the reference,
-apart from one translation bug of this round's own (#1 below), fixed, and the readings and
-harness limitations nversion-layers-2 registered.
+apart from three translation gaps of this round's own (#1–#3 below), all fixed, and the
+readings and harness limitations nversion-layers-2 registered.
 
 ## Harness changes
 
@@ -99,6 +102,9 @@ Translations into the constructs above (values, filters, modifications), and:
 
 Compares the new `all_creature_names` flag. CLI flags and exit status unchanged; `known.rs`
 unchanged (no new explained shape); the stress test's set of explained readings unchanged.
+Two stress boards added as regression guards for this round's translations (both agree):
+Hashaton's token copy of Changeling Outcast (707.9d with changeling, #2) and Necrotic Ooze
+with Mirror Box (abilities of graveyard cards; "the same name as that creature").
 
 ## Skip counts before and after
 
@@ -148,7 +154,32 @@ unchanged (no new explained shape); the stress test's set of explained readings 
 | keyword text change on a spell | 22 | 22 | bestow/overload text changes on spells aren't modelled |
 | **total** | **89,587** | **3,449** | |
 
-(a) test boards: A_TABLE
+(a) test boards:
+
+| Reason | Before | After |
+|---|---:|---:|
+| named custom filters | 105 | 5 ("has a mana ability" 4, `granted_by:source` 1) |
+| "has all activated abilities of" | 100 | 44 (activation terms 22, loyalty/keyword class 11, the top card of a library 11) |
+| max values | 63 | 0 |
+| stickers | 43 | 43 |
+| custom values | 40 | 4 (Snowblind's per-object "if" 3, one other 1) |
+| Rooms | 37 | 38 |
+| copy exceptions: no mana cost / loses all creature types / set types / add colors / custom / every creature type | 35 / 34 / 29 / 15 / 5 / 2 | 0 / 0 / 0 / 0 / 5 / 2 |
+| emblems | 31 | 0 |
+| aggregate values | 31 | 0 |
+| "has the keywords of" | 22 | 0 |
+| "modified" | 20 | 0 |
+| custom modifications | 20 | 10 (licids 5, draft-removed keywords 3, "loses swampwalk" 2) |
+| planechase | 20 | 20 |
+| own-cost keywords | 17 | 13 (granted to several objects) |
+| command-zone cards | 16 | 8 (planes, schemes, vanguards) |
+| keyword X | 16 | 11 (granted to several objects 8, encore's cost 3) |
+| limited range of influence | 15 | 15 |
+| static copy effects (`CopyOf`) | 15 | 0 |
+| counters on another object | 15 | 0 |
+| flip cards | 13 | 14 |
+| others (each under 13 before) | 194 | 37: prototype 7, "controller matches" 6, all creature names with a name comparison 3, "shares a color with" a selection 2, deploy 2, exchange of text 2, and one each: as-enters P/T after a copy, constant condition under a text change, blocking the source, keyword text change on a spell, add text, set text, zone |
+| **total** | **940** | **261** |
 
 (c) stress boards: 45 compared, 0 skipped, before and after.
 
@@ -159,12 +190,21 @@ two differ, (iv) harness or translation limitation.
 
 | # | Board (first seen) | Field | Class | Evidence and resolution |
 |---|---|---|---|---|
-| 1 | Henzie "Toolbox" Torre giving Gigantosaurus blitz (a, `spell_keyword_grants::henzie_blitz_costs_cost_less_for_each_commander_cast_after_the_increases`, and the board before it with Craw Wurm) | abilities (engine: blitz, haste, "When this permanent is put into a graveyard ..., draw a card."; reference: blitz) | iv (fixed) | This round's own translation: keywords granted with a computed cost ("its blitz cost is equal to its mana cost", `AddKeywordOwnCost`) were built from empty characteristics, so the keyword had no cost, and its derived "as long as its blitz cost was paid" condition (`CostPaid` of that keyword's tag) evaluated false. `known.rs` counted it under "condition given as a constant evaluated at the end" (an abilities bonus of a constant-false effect). Fixed: such keywords are computed for the one object that gets them (its mana cost, X bound to it), and skipped when an effect grants them to several objects. After the fix both boards agree. |
+| 1 | Henzie "Toolbox" Torre giving Gigantosaurus blitz (a, `spell_keyword_grants::henzie_blitz_costs_cost_less_for_each_commander_cast_after_the_increases`; a Craw Wurm board of the same kind) | abilities (engine: blitz, haste, "When this permanent is put into a graveyard from the battlefield, draw a card."; reference: blitz) | iv (fixed) | This round's own translation: keywords granted with a computed cost ("Blitz ... equal to its mana cost", `AddKeywordOwnCost`) were built from empty characteristics, so the keyword had no cost and its derived "as long as its blitz cost was paid" condition (`CostPaid` of that keyword's tag) evaluated false. `known.rs` counted it under "condition given as a constant evaluated at the end" (abilities of a constant-false effect) — the limitation's shape, not its cause. Fixed: such keywords are computed for the one object that gets them (its mana cost, X bound to it) and skipped when an effect grants them to several objects; both boards then agree. The engine is right: the test pins haste on the blitzed Gigantosaurus (CR 702.152a). |
+| 2 | Hashaton, Scarab's Fist's token copy of Changeling Outcast (a, `tokens_copies_copy::a_copy_with_new_creature_types_doesnt_copy_changeling`) | abilities, copiable abilities (engine without "Changeling"; reference with it) | iv (fixed) | The exception "except it's a 4/4 black Zombie" sets subtypes, so changeling, a characteristic-defining ability (CR 702.73a), isn't copied (CR 707.9d: "any characteristic-defining ability of the object being copied that defines that characteristic is not copied"). The engine compiles a printed changeling as the keyword plus a separate CDA static ability (`oracle::keywords::compile_keyword`) and drops both; the export gave the keyword no effect, so the reference didn't know it was the CDA and kept it. Fixed: the export gives the changeling keyword its CDA effect (granted keywords stay non-CDA in the reference, 604.3a). Neither card has rulings. Stress board added. |
+| 3 | Soul Separator's Spirit copy of Sage of Ancient Lore (a, `r_residue_copy_creature_4::soul_separator_zombie_uses_a_cda_in_the_graveyard_and_the_spirit_is_1_1`) | abilities, P/T, base P/T (engine 1/1 without the P/T CDA; reference 4/4 with it) | iv (fixed) | A double-faced token created as a copy "except it's 1/1, it's a Spirit in addition to its other types, and it has flying" (CR 707.8a): the engine applies the exceptions to the token's copiable values with 707.9d (`Layer1::Copiable`, `copy::drop_overridden_cdas`). This round started baking "as enters" types and keywords into `printed`, which skipped 707.9d. Fixed: such a token's exceptions are exported as a copy effect of its own values with those exceptions, so the reference applies 707.9d itself. Soul Separator (2025-01-24): "If the copied creature card has an ability that defines its power and toughness, such as that of Sage of Ancient Lore, the Spirit token will still have base power and toughness 1/1." — the engine's result. |
 
 No other disagreement: (b) and (c) agree on every compared state, and (a) on every state apart
 from the explained ones below.
 
-Explained (unchanged ids, `known.rs` untouched): A_KNOWN
+Explained (`known.rs` untouched): (a) `subtype-gained-only-if-it-corresponds-as-the-effect-begins`
+1 (the Heliod / Amorphous Axe / Opalescence test) and "text shared by abilities compiled from
+one sentence" 1 (Naked Singularity under a text change, harness limit #20); (c)
+`full-text-undefined-mana-cost` 1 and the subtype reading 1. The previous round's explained
+"condition given as a constant evaluated at the end" (#24, Conditional Aerialist) is gone: its
+condition ("a creature with power 4 or greater") now translates (`count_at_least` with a
+`compare`), so the board is compared for real, and it agrees — both implementations take the
+reading `started-effect-continues-after-its-condition-stops`.
 
 ## Engine and reference bugs
 
@@ -173,8 +213,10 @@ new vocabulary, each construct with its test).
 
 ## Register
 
-No entry new or changed: no new reading. Cited by the harness's explained disagreements (counted
-by `known.rs`): `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ((a) and (c)),
+No new entry: no new reading. Changed: `started-effect-continues-after-its-condition-stops`
+(provisional, status unchanged) records in its Why that the harness now compares its board and
+the two implementations agree. Cited by the harness's explained disagreements (counted by
+`known.rs`): `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ((a) and (c)),
 `full-text-undefined-mana-cost` ((c)).
 
 ## Remaining gaps

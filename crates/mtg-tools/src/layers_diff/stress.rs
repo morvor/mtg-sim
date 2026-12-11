@@ -341,6 +341,27 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.g.objects[b.0 as usize].counters.insert("+1/+1".into(), 2);
             t.g.dirty = true;
         }),
+        // nversion-layers-3: a copy exception giving new creature types doesn't copy
+        // changeling (CR 707.9d), whose keyword the export marks as the characteristic-
+        // defining ability it is.
+        ("Hashaton's token copy of Changeling Outcast", |t| {
+            t.lands(P0, "Island", 3);
+            t.battlefield(P0, "Hashaton, Scarab's Fist");
+            let outcast = t.hand(P0, "Changeling Outcast");
+            t.answer_yes(P0, true);
+            t.g.discard(P0, outcast, None);
+            t.resolve_all();
+        }),
+        // nversion-layers-3: Necrotic Ooze with activated abilities in graveyards (CR 113.10)
+        // and Mirror Box's "same name as that creature" (CR 201.2a).
+        ("Necrotic Ooze and Mirror Box", |t| {
+            t.battlefield(P0, "Necrotic Ooze");
+            t.graveyard(P0, "Cudgel Troll");
+            t.graveyard(P1, "Wall of Omens");
+            t.battlefield(P0, "Mirror Box");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Grizzly Bears");
+        }),
     ]
 }
 
