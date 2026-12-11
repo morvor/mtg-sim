@@ -2622,8 +2622,10 @@ fn library_owner(s: &str, b: &Builder) -> Option<PlayerRef> {
         }
         // "exile the top card of that player's library" (the attacking opponent).
         "that player's library"
-            if !matches!(b.it_player, PlayerRef::You | PlayerRef::Iterated | PlayerRef::NoSinglePlayer)
-                && !is_no_player_referent(&b.it_player) =>
+            if !matches!(
+                b.it_player,
+                PlayerRef::You | PlayerRef::Iterated | PlayerRef::NoSinglePlayer
+            ) && !is_no_player_referent(&b.it_player) =>
         {
             b.it_player.clone()
         }
