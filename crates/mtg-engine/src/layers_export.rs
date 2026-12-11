@@ -2066,7 +2066,9 @@ impl Tx<'_> {
                     } else {
                         String::new()
                     };
-                    return Err(format!("abilities of other objects with a keyword gained in part{k}"));
+                    return Err(format!(
+                        "abilities of other objects with a keyword gained in part{k}"
+                    ));
                 }
                 let mut x = json!({ "filter": f, "zones": zones, "kinds": kinds });
                 if let Some(c) = only {

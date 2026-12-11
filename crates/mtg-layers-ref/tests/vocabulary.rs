@@ -1013,7 +1013,10 @@ fn the_numbers_of_an_objects_keyword_instances() {
 fn chroma_counts_each_creatures_own_mana_symbols_hybrid_included() {
     cr!("107.4e", "202.1");
     ruling!("Light from Within", "if you control a creature with mana cost {1}{W}{W} and a creature with mana cost {W/B}{W/B}{W/B}{W/B}{W/B}, the first creature gets +2/+2 and the second creature gets +5/+5");
-    ruling!("Light from Within", "Chroma abilities count hybrid mana symbols of the appropriate color.");
+    ruling!(
+        "Light from Within",
+        "Chroma abilities count hybrid mana symbols of the appropriate color."
+    );
     // Light from Within: "Each creature you control gets +1/+1 for each white mana symbol in
     // its mana cost."
     let n = Value::Aggregate {
@@ -1022,8 +1025,8 @@ fn chroma_counts_each_creatures_own_mana_symbols_hybrid_included() {
         filter: Filter::Is(ObjRef::Affected),
         zones: Some(all_zones()),
     };
-    let light = Characteristics::card("Light from Within", "{2}{W}{W}", &[Enchantment]).with_ability(
-        Ability::static_(
+    let light = Characteristics::card("Light from Within", "{2}{W}{W}", &[Enchantment])
+        .with_ability(Ability::static_(
             "Light from Within",
             EffectSpec::new(
                 Affects::matching(creatures_you_control()),
@@ -1032,13 +1035,20 @@ fn chroma_counts_each_creatures_own_mana_symbols_hybrid_included() {
                     toughness: n,
                 }],
             ),
-        ),
-    );
+        ));
     let out = run(
         vec![
             perm("light", 1, light),
-            perm("a", 2, Characteristics::creature("A", "{1}{W}{W}", &["Human"], 1, 1)),
-            perm("b", 3, Characteristics::creature("B", "{W/B}{W/B}{W/B}{W/B}{W/B}", &["Human"], 1, 1)),
+            perm(
+                "a",
+                2,
+                Characteristics::creature("A", "{1}{W}{W}", &["Human"], 1, 1),
+            ),
+            perm(
+                "b",
+                3,
+                Characteristics::creature("B", "{W/B}{W/B}{W/B}{W/B}{W/B}", &["Human"], 1, 1),
+            ),
             perm("bear", 4, grizzly_bears()),
         ],
         vec![],
@@ -1055,29 +1065,323 @@ fn abilities_of_other_objects_of_a_class_only_or_except() {
     // activated mana abilities of".
     let land = Characteristics::card("Rogue's Passage", "", &[Land])
         .with_ability(Ability::named("{T}: Add {C}.").of_kinds(&["activated", "mana"]))
-        .with_ability(Ability::named("{4}, {T}: Target creature can't be blocked this turn.").of_kinds(&["activated"]));
+        .with_ability(
+            Ability::named("{4}, {T}: Target creature can't be blocked this turn.")
+                .of_kinds(&["activated"]),
+        );
     let gains = |only: Option<&str>, except: Option<&str>| {
-        Characteristics::creature("Gainer", "{2}", &["Shapeshifter"], 2, 2).with_ability(Ability::static_(
-            "Gainer",
-            EffectSpec::new(
-                Affects::Source,
-                vec![Modification::AddAbilitiesOf {
-                    filter: is(Land),
-                    zones: None,
-                    kinds: vec!["activated".into()],
-                    only: only.map(String::from),
-                    except: except.map(String::from),
-                }],
+        Characteristics::creature("Gainer", "{2}", &["Shapeshifter"], 2, 2).with_ability(
+            Ability::static_(
+                "Gainer",
+                EffectSpec::new(
+                    Affects::Source,
+                    vec![Modification::AddAbilitiesOf {
+                        filter: is(Land),
+                        zones: None,
+                        kinds: vec!["activated".into()],
+                        only: only.map(String::from),
+                        except: except.map(String::from),
+                    }],
+                ),
             ),
-        ))
+        )
     };
     let names = |out: &ComputedState| {
-        let mut v: Vec<String> = out.o("g").abilities.iter().map(|a| a.name.clone()).filter(|n| n != "Gainer").collect();
+        let mut v: Vec<String> = out
+            .o("g")
+            .abilities
+            .iter()
+            .map(|a| a.name.clone())
+            .filter(|n| n != "Gainer")
+            .collect();
         v.sort();
         v
     };
-    let out = run(vec![perm("g", 1, gains(None, Some("mana"))), perm("land", 2, land.clone())], vec![]);
-    assert_eq!(names(&out), ["{4}, {T}: Target creature can't be blocked this turn."]);
-    let out = run(vec![perm("g", 1, gains(Some("mana"), None)), perm("land", 2, land)], vec![]);
+    let out = run(
+        vec![
+            perm("g", 1, gains(None, Some("mana"))),
+            perm("land", 2, land.clone()),
+        ],
+        vec![],
+    );
+    assert_eq!(
+        names(&out),
+        ["{4}, {T}: Target creature can't be blocked this turn."]
+    );
+    let out = run(
+        vec![
+            perm("g", 1, gains(Some("mana"), None)),
+            perm("land", 2, land),
+        ],
+        vec![],
+    );
     assert_eq!(names(&out), ["{T}: Add {C}."]);
+}
+
+#[test]
+fn objects_attached_to_an_object_and_what_it_is_attached_to() {
+    cr!("301.5", "613.4c");
+    ruling!(
+        "Golem-Skin Gauntlets",
+        "Golem-Skin Gauntlets is counted by its own ability, so it gives at least +1/+0."
+    );
+    ruling!("Golem-Skin Gauntlets", "The bonus from Golem-Skin Gauntlets is in addition to whatever bonus the other Equipment gives it.");
+    // Golem-Skin Gauntlets: "Equipped creature gets +1/+0 for each Equipment attached to it."
+    let n = count(Filter::and(vec![
+        Filter::subtype("Equipment"),
+        Filter::AttachedTo(Box::new(Filter::Is(ObjRef::Attached))),
+    ]));
+    let gauntlets = equipment("Golem-Skin Gauntlets").with_ability(Ability::static_(
+        "Golem-Skin Gauntlets",
+        EffectSpec::new(
+            Affects::Attached,
+            vec![Modification::ModifyPt {
+                power: n,
+                toughness: Value::Fixed(0),
+            }],
+        ),
+    ));
+    let bonesplitter = equipment("Bonesplitter").with_ability(Ability::static_(
+        "Bonesplitter",
+        EffectSpec::new(Affects::Attached, vec![Modification::modify_pt(2, 0)]),
+    ));
+    // "Equipped creatures you control have vigilance" (an object attached to it is an
+    // Equipment).
+    let banner =
+        Characteristics::card("Banner", "{2}", &[Artifact]).with_ability(Ability::static_(
+            "Banner",
+            EffectSpec::new(
+                Affects::matching(Filter::and(vec![
+                    creatures_you_control(),
+                    Filter::AttachedBy(Box::new(Filter::subtype("Equipment"))),
+                ])),
+                vec![Modification::add_keywords(&["Vigilance"])],
+            ),
+        ));
+    let out = run(
+        vec![
+            perm("bear", 1, grizzly_bears()),
+            perm("gauntlets", 2, gauntlets).attached_to("bear"),
+            perm("splitter", 3, bonesplitter).attached_to("bear"),
+            perm("ogre", 4, gray_ogre()),
+            perm("banner", 5, banner),
+        ],
+        vec![],
+    );
+    // +2/+0 (two Equipment) and +2/+0 (Bonesplitter).
+    assert_eq!(out.o("bear").pt(), Some((6, 2)));
+    assert!(out.o("bear").has_ability("Vigilance"));
+    assert!(!out.o("ogre").has_ability("Vigilance"));
+}
+
+#[test]
+fn a_name_as_layers_leave_it() {
+    cr!("201.2", "612.8");
+    // Seven Dwarves: "This creature gets +1/+1 for each other creature named Seven Dwarves
+    // you control." A Dwarf renamed isn't counted; a Bear named Seven Dwarves is.
+    let n = count(Filter::and(vec![
+        creatures_you_control(),
+        other(),
+        Filter::Named("Seven Dwarves".into()),
+    ]));
+    let dwarves = || {
+        Characteristics::creature("Seven Dwarves", "{1}{R}", &["Dwarf"], 2, 2).with_ability(
+            Ability::static_(
+                "Seven Dwarves",
+                EffectSpec::new(
+                    Affects::Source,
+                    vec![Modification::ModifyPt {
+                        power: n.clone(),
+                        toughness: n.clone(),
+                    }],
+                ),
+            ),
+        )
+    };
+    let out = run(
+        vec![
+            perm("d1", 1, dwarves()),
+            perm("d2", 2, dwarves()),
+            perm("d3", 3, dwarves()),
+            perm("bear", 4, grizzly_bears()),
+        ],
+        vec![
+            eff(
+                "rename",
+                5,
+                &["d3"],
+                vec![Modification::SetName("Bob".into())],
+            ),
+            eff(
+                "dwarf",
+                6,
+                &["bear"],
+                vec![Modification::SetName("Seven Dwarves".into())],
+            ),
+        ],
+    );
+    // d1: d2 and the Bear.
+    assert_eq!(out.o("d1").pt(), Some((4, 4)));
+    // d3 is named Bob, but its ability still counts the others.
+    assert_eq!(out.o("d3").pt(), Some((5, 5)));
+}
+
+#[test]
+fn colors_creature_types_and_mana_values_among_objects() {
+    cr!("105.2", "105.2c", "202.3", "205.3m", "702.73a");
+    // The cap: a non-Human with every creature type would get at most +10/+10 (Min).
+    let capped = run(
+        vec![perm(
+            "w",
+            1,
+            Characteristics::creature("W", "{G}", &["Wall"], 0, 1),
+        )],
+        vec![eff(
+            "n",
+            2,
+            &["w"],
+            vec![Modification::ModifyPt {
+                power: Value::Min(vec![Value::Fixed(290), Value::Fixed(10)]),
+                toughness: Value::Fixed(0),
+            }],
+        )],
+    );
+    assert_eq!(capped.o("w").pt(), Some((10, 1)));
+    ruling!(
+        "Faeburrow Elder",
+        "\"Gold,\" \"multicolor,\" and \"colorless\" aren't colors."
+    );
+    ruling!("Faeburrow Elder", "Since Faeburrow Elder is a green and white permanent, its middle ability usually gives it at least +2/+2");
+    // Faeburrow Elder: "This creature gets +1/+1 for each color among permanents you
+    // control."
+    let colors = Value::Among {
+        what: AmongKind::Colors,
+        filter: you_control(),
+        zones: None,
+    };
+    let elder =
+        Characteristics::creature("Faeburrow Elder", "{1}{G}{W}", &["Treefolk", "Druid"], 2, 3)
+            .with_ability(Ability::static_(
+                "Faeburrow Elder",
+                EffectSpec::new(
+                    Affects::Source,
+                    vec![Modification::ModifyPt {
+                        power: colors.clone(),
+                        toughness: colors,
+                    }],
+                ),
+            ));
+    // Diligent Zookeeper: "Each non-Human creature you control gets +1/+1 for each of its
+    // creature types, to a maximum of 10."
+    let types = Value::Min(vec![
+        Value::Among {
+            what: AmongKind::CreatureTypes,
+            filter: Filter::Is(ObjRef::Affected),
+            zones: Some(all_zones()),
+        },
+        Value::Fixed(10),
+    ]);
+    let zookeeper = Characteristics::creature(
+        "Diligent Zookeeper",
+        "{3}{G}",
+        &["Human", "Citizen", "Ally"],
+        4,
+        4,
+    )
+    .with_ability(Ability::static_(
+        "Diligent Zookeeper",
+        EffectSpec::new(
+            Affects::matching(Filter::and(vec![
+                creatures_you_control(),
+                Filter::not(Filter::subtype("Human")),
+            ])),
+            vec![Modification::ModifyPt {
+                power: types.clone(),
+                toughness: types,
+            }],
+        ),
+    ));
+    let out = run(
+        vec![
+            perm("elder", 1, elder),
+            perm("zoo", 2, zookeeper),
+            perm("ring", 3, sol_ring()),
+            perm("goblin", 4, raging_goblin()),
+            perm("colossus", 5, chameleon_colossus()),
+        ],
+        vec![eff(
+            "mana values",
+            6,
+            &["ring"],
+            vec![
+                Modification::add_types(&[Creature], &[]),
+                Modification::SetPt {
+                    power: Some(Value::Among {
+                        what: AmongKind::ManaValues,
+                        filter: you_control(),
+                        zones: None,
+                    }),
+                    toughness: Some(Value::Fixed(1)),
+                },
+            ],
+        )],
+    );
+    // Green and white (Elder, Zookeeper), red (Goblin), green (Colossus); the colorless
+    // Sol Ring adds none: three colors. And Treefolk Druid: +2/+2.
+    assert_eq!(out.o("elder").pt(), Some((7, 8)));
+    // Goblin Berserker: +2/+2; the changeling is every creature type, Human included, so
+    // it gets nothing, nor does the Zookeeper (a Human).
+    assert_eq!(out.o("goblin").pt(), Some((3, 3)));
+    assert_eq!(out.o("colossus").pt(), Some((4, 4)));
+    assert_eq!(out.o("zoo").pt(), Some((4, 4)));
+    // Mana values among permanents you control: 3 (Elder), 4 (Zookeeper), 1 (Ring),
+    // 1 (Goblin), 4 (Colossus): three different ones.
+    assert_eq!(out.o("ring").pt(), Some((3, 1)));
+}
+
+#[test]
+fn sharing_a_color_or_a_card_type_and_a_mana_value_of_another_object() {
+    cr!("105.2", "205.2a", "202.3");
+    // "Enchanted creature gets +1/+1 for each other creature that shares a color with it,
+    // +1/+0 for each other permanent that shares a card type with it, and +X/+0 where X is
+    // its mana value."
+    let sharing = |f: Filter| {
+        count(Filter::and(vec![
+            Filter::not(Filter::Is(ObjRef::Attached)),
+            f,
+        ]))
+    };
+    let aura = aura("Test Aura").with_ability(Ability::static_(
+        "Test Aura",
+        EffectSpec::new(
+            Affects::Attached,
+            vec![Modification::ModifyPt {
+                power: Value::Sum(vec![
+                    sharing(Filter::and(vec![
+                        creatures(),
+                        Filter::SharesColorWith(ObjRef::Attached),
+                    ])),
+                    sharing(Filter::SharesCardTypeWith(ObjRef::Attached)),
+                    Value::ManaValueOf(ObjRef::Attached),
+                ]),
+                toughness: sharing(Filter::and(vec![
+                    creatures(),
+                    Filter::SharesColorWith(ObjRef::Attached),
+                ])),
+            }],
+        ),
+    ));
+    let out = run(
+        vec![
+            perm("bear", 1, grizzly_bears()),
+            perm("aura", 2, aura).attached_to("bear"),
+            perm("elves", 3, quirion_elves()),
+            perm("goblin", 4, raging_goblin()),
+            perm("ring", 5, sol_ring()),
+        ],
+        vec![],
+    );
+    // Shares green with Quirion Elves (+1/+1); shares the creature type with the Elves and
+    // the Goblin (+2/+0); mana value 2 (+2/+0).
+    assert_eq!(out.o("bear").pt(), Some((7, 3)));
 }

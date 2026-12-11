@@ -549,12 +549,12 @@ fn stat_of(o: &ObjW, stat: &Stat) -> i64 {
             })
             .map(|c| c.count.max(0))
             .fold(0i64, |a, b| a.saturating_add(b)),
-        Stat::ManaSymbols(c) => o
-            .ch
-            .mana_cost
-            .as_deref()
-            .map(|m| mana::symbols_of(m, *c))
-            .unwrap_or(0),
+        Stat::ManaSymbols(c) => {
+            o.ch.mana_cost
+                .as_deref()
+                .map(|m| mana::symbols_of(m, *c))
+                .unwrap_or(0)
+        }
     }
 }
 
