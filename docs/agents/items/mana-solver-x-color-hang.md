@@ -60,3 +60,38 @@ hang in 300 corpus-biased games of seeds 1 and 7; `cargo test --workspace` passe
 `--names` re-sweep of the cards whose payments the change affects ("Spend only ... mana on
 X" and the other `XOf` users) shows no tier loss. Then `scripts/replace_compare.sh` no
 longer needs to stop that source early (see its comment).
+
+## Done (Dec 11)
+
+Root cause as described, plus two overestimates that kept `enough_units` from pruning:
+`best_in_group` counted a conflict group of more than 12 abilities as the sum of all of
+them (Manascape Refractor's twenty copies of "{T}: Add {W}" counted 20, not 1), and the
+planner didn't count Gauntlet of Power's extra mana at all (its trigger is a
+`TriggerCond::Where` around `TappedForMana`, which `triggered_mana_units` skipped), so the
+true capacity was 21 where the bound said 40: every X from 22 to 40 searched every ordering.
+
+Fix (`mana_abilities.rs`, all in the planner):
+- `Planner::pay_x`: X's units are taken in one order fixed as the first unit of X is paid
+  (`x_order`, each source's units together), each after the one before (combinations, not
+  permutations); alike units of a source (or of the pool) are taken earliest first (R1);
+  interchangeable sources (`Planner::twins`: same life, damage, use, units, one-type state,
+  not in the sacrifice matching or a chain of repeated activations, lone or same-permanent
+  clique with the same other conflicts) pay non-increasing numbers of units of X in order
+  (R2). The doc comment proves it complete (reordering lemma + canonical representative).
+  One type is tried per unit unless the unit is one-type or X's colors must differ.
+- `enough_for_x`: X counted against the units that may pay generic mana and make an
+  allowed color (not yet used, for distinct colors); with distinct colors, also against the
+  number of such colors.
+- `best_in_group`: a group whose abilities all conflict pairwise counts its best one.
+- `triggered_mana_units`: a tapped-for-mana trigger with a condition on the mana produced
+  (Gauntlet of Power) is planned when each unit is of one type (otherwise left out, as
+  before).
+
+Tests: `tests/cr/r107_003a_x_of_colors_payment_search.rs` (8 tests, each decision under 1 s).
+Repro: plays to the end (1 game in 0.78 s; before: HANG after 60 s). Corpus-biased 300 games,
+seeds 1 and 7, and 1000 random-deck games: no HANG. Re-sweep of 32 payment cards: 0 failures,
+no tier lost. `scripts/replace_compare.sh` and docs/CI.md no longer describe the hang (the
+guard stays for any future one).
+
+Left: Gauntlet-like conditional triggered mana from a source whose units could be made as
+several types (a basic land with an "any color" ability) is still not planned.
