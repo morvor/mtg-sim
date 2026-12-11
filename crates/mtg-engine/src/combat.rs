@@ -3740,7 +3740,9 @@ fn divide_freely(
     };
     let default = shape.default_assignment(power);
     crate::combat_export::offer(g, id, chooser, power, &recipients, &|v| {
-        v.len() == recipients.len() && v.iter().all(|x| *x >= 0) && v.iter().sum::<i64>() == power as i64
+        v.len() == recipients.len()
+            && v.iter().all(|x| *x >= 0)
+            && v.iter().sum::<i64>() == power as i64
     });
     let ans = g.ask(
         chooser,

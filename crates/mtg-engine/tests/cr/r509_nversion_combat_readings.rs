@@ -27,7 +27,11 @@ fn lured_band(block_hero: bool) -> (TestGame, ObjectId, ObjectId, ObjectId) {
     t.answer_choose(P0, &[Entity::Object(angel)]);
     // The Bears' damage (P0 assigns it, CR 702.22k) all to the Angel: the Hero stays.
     t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![0, 2]));
-    let blocks = if block_hero { vec![(bears, hero)] } else { vec![] };
+    let blocks = if block_hero {
+        vec![(bears, hero)]
+    } else {
+        vec![]
+    };
     t.attack(
         &[(hero, Entity::Player(P1)), (angel, Entity::Player(P1))],
         &blocks,

@@ -74,14 +74,17 @@ fn zero_tax(rec: &J, state: &State, m: &Mismatch) -> bool {
         own || tax
     };
     let _ = rec;
+    // The witness's creatures the declaration leaves out: at least one, each with a cost
+    // of zero (a creature the declaration uses, paying a real cost, isn't this reading).
     v.iter().all(|x| {
-        x["witness"]
+        let unused: Vec<u64> = x["witness"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|w| w["creature"].as_u64())
             .filter(|c| !used.contains(c))
-            .all(|c| zero_cost(c as ObjectId))
+            .collect();
+        !unused.is_empty() && unused.iter().all(|c| zero_cost(*c as ObjectId))
     })
 }
 
@@ -179,4 +182,50 @@ fn declaration(detail: &str) -> Option<J> {
     let rest = detail.strip_prefix("declaration ")?;
     let j = rest.find(" violations ")?;
     serde_json::from_str(&rest[..j]).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn mismatch(field: &str, detail: &str) -> Mismatch {
+        Mismatch {
+            field: field.into(),
+            engine: json!(true),
+            reference: json!(false),
+            detail: detail.into(),
+        }
+    }
+
+    /// A zero tax explains a declaration that leaves out the witness's creature with a cost
+    /// of zero, not one whose witness creature the declaration uses paying a real cost (the
+    /// engine's old paid-block behavior, which this reading must not hide).
+    #[test]
+    fn zero_tax_reading_needs_an_unused_zero_cost_creature() {
+        let state: State = serde_json::from_value(json!({
+            "active_player": 1,
+            "players": [{"id": 1}, {"id": 2}],
+            "permanents": [
+                {"id": 10, "controller": 1, "types": ["creature"],
+                 "abilities": ["attacks_each_combat_if_able", {"attack_cost": 0}]},
+                {"id": 20, "controller": 2, "types": ["creature"], "abilities": [{"block_cost": 1}]},
+            ]
+        }))
+        .unwrap();
+        let rec = json!({"kind": "attack"});
+        let zero = mismatch(
+            "random attack legality",
+            r#"declaration {"attackers":[],"bands":[]} violations [{"violation":"attack_requirements_not_maximized","obeyed":0,"max":1,"witness":[{"creature":10,"target":{"player":2}}]}] (obeyed 0, max 1)"#,
+        );
+        assert_eq!(
+            reading(&rec, &state, &zero),
+            Some("combat-tax-of-zero-is-a-cost")
+        );
+        let paid = mismatch(
+            "declared block",
+            r#"declaration {"blockers":[{"creature":20,"attackers":[11]}]} violations [{"violation":"block_requirements_not_maximized","obeyed":0,"max":1,"witness":[{"creature":20,"attackers":[10]}]}] (obeyed 0, max 1)"#,
+        );
+        assert_eq!(reading(&json!({"kind": "block"}), &state, &paid), None);
+    }
 }

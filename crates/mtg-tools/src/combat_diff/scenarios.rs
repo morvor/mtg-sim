@@ -481,7 +481,10 @@ mod tests {
         // The disagreements registered readings explain (the nversion-combat-2 report):
         // reading 7's scenario, where the engine offers the defending player trample.
         assert_eq!(
-            t.readings.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(),
+            t.readings
+                .iter()
+                .map(|(k, v)| (k.as_str(), *v))
+                .collect::<Vec<_>>(),
             vec![("banding-assigner-may-trample-over", 1)]
         );
     }
