@@ -15,7 +15,8 @@
 //! mtg-tools layers-diff --state FILE          # one exported state ({"state": ..., "observed": ...})
 //! ```
 //! Options: `--show N` disagreements printed in full (default 20), `--dump DIR` writes every
-//! disagreeing state there, `--quiet`.
+//! disagreeing state there, `--show-known` prints every disagreement a registered reading or
+//! a named harness limitation explains (`known.rs`), `--quiet`.
 
 pub mod games;
 pub mod known;
@@ -290,7 +291,7 @@ pub fn compare(state: &J, observed: &J) -> Result<Outcome, String> {
     let (known, mismatches): (Vec<_>, Vec<_>) = mismatches
         .into_iter()
         .map(|m| {
-            let r = known::reading(state, &m);
+            let r = known::reading(state, &computed, &m);
             (m, r)
         })
         .partition(|(_, r)| r.is_some());
@@ -362,8 +363,11 @@ pub struct Tally {
     /// Disagreements grouped by (field, battlefield card names), with a sample label.
     pub groups: BTreeMap<String, (usize, String)>,
     pub reports: Vec<String>,
-    /// States whose only disagreements are explained by registered readings, by register id.
+    /// States with disagreements a registered reading (or a named harness limitation)
+    /// explains, by register id.
     pub readings: BTreeMap<String, usize>,
+    /// The explained disagreements, printed with `--show-known`.
+    pub known_reports: Vec<String>,
 }
 
 impl Tally {
@@ -371,15 +375,19 @@ impl Tally {
         *self.skipped.entry(reason.to_string()).or_default() += 1;
     }
 
+    /// An error of the run: the reference rejected a state, or the engine or the export
+    /// panicked. The run fails on any.
+    pub fn error(&mut self, what: &str) {
+        *self
+            .errors
+            .entry(what.chars().take(120).collect())
+            .or_default() += 1;
+    }
+
     /// Compares one exported state and records the outcome.
     pub fn record(&mut self, label: &str, state: &J, observed: &J, opts: &Opts) {
         match compare(state, observed) {
-            Err(e) => {
-                *self
-                    .errors
-                    .entry(e.chars().take(120).collect())
-                    .or_default() += 1;
-            }
+            Err(e) => self.error(&format!("reference error: {e}")),
             Ok(out) => {
                 self.compared += 1;
                 let mut ids: Vec<&str> = out.known.iter().map(|(_, r)| *r).collect();
@@ -387,6 +395,14 @@ impl Tally {
                 ids.dedup();
                 for r in ids {
                     *self.readings.entry(r.to_string()).or_default() += 1;
+                }
+                if opts.show_known {
+                    for (m, r) in &out.known {
+                        self.known_reports.push(format!(
+                            "=== {label}\n  {} ({}): {}: engine {} | reference {}\n    explained by: {r}",
+                            m.object, m.name, m.field, m.engine, m.reference
+                        ));
+                    }
                 }
                 if out.mismatches.is_empty() {
                     self.agreed += 1;
@@ -451,6 +467,7 @@ impl Tally {
             e.0 += n;
         }
         self.reports.extend(o.reports);
+        self.known_reports.extend(o.known_reports);
     }
 
     pub fn print(&self, what: &str, quiet: bool) {
@@ -458,6 +475,9 @@ impl Tally {
             for r in &self.reports {
                 println!("{r}");
             }
+        }
+        for r in &self.known_reports {
+            println!("{r}");
         }
         println!("## {what}");
         println!(
@@ -478,7 +498,7 @@ impl Tally {
             println!("  {v:>6}  {k}");
         }
         if !self.errors.is_empty() {
-            println!("reference errors:");
+            println!("errors:");
             for (k, v) in &self.errors {
                 println!("  {v:>6}  {k}");
             }
@@ -506,6 +526,8 @@ pub struct Opts {
     pub show: usize,
     pub dump: Option<String>,
     pub quiet: bool,
+    /// Print every explained disagreement (`--show-known`).
+    pub show_known: bool,
 }
 
 fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -550,9 +572,11 @@ pub fn run(args: &[String]) {
         dump: arg(args, "--dump").map(String::from),
         quiet: args.iter().any(|a| a == "--quiet"),
         dump_all: args.iter().any(|a| a == "--dump-all"),
+        show_known: args.iter().any(|a| a == "--show-known"),
     };
     let mut any = false;
-    // Exit status 1 when a run has an unexplained disagreement or a reference error (for CI).
+    // Exit status 1 when a run has an unexplained disagreement or an error (the reference
+    // rejected a state, or the engine or the export panicked), for CI.
     let mut failed = false;
     let mut report = |t: Tally, what: &str| {
         t.print(what, opts.quiet);
@@ -584,16 +608,31 @@ pub fn run(args: &[String]) {
         let text = std::fs::read_to_string(f).expect("state file");
         let v: J = serde_json::from_str(&text).expect("JSON");
         match compare(&v["state"], &v["observed"]) {
-            Ok(out) if out.mismatches.is_empty() => println!("agree"),
-            Ok(out) => println!("{}", describe(f, &v["state"], &out)),
-            Err(e) => println!("reference error: {e}"),
+            Ok(out) => {
+                for (m, r) in &out.known {
+                    println!(
+                        "explained: {} ({}): {}: engine {} | reference {} [{r}]",
+                        m.object, m.name, m.field, m.engine, m.reference
+                    );
+                }
+                if out.mismatches.is_empty() {
+                    println!("agree");
+                } else {
+                    println!("{}", describe(f, &v["state"], &out));
+                    failed = true;
+                }
+            }
+            Err(e) => {
+                println!("reference error: {e}");
+                failed = true;
+            }
         }
     }
     if failed {
         std::process::exit(1);
     }
     if !any {
-        eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--quiet]");
+        eprintln!("usage: mtg-tools layers-diff [--snapshots DIR] [--stress] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--dump-all] [--show-known] [--quiet]");
         std::process::exit(2);
     }
 }

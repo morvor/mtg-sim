@@ -354,8 +354,9 @@ fn one(label: &str, build: Build, t_out: &mut Tally, opts: &Opts) {
         mtg_engine::layers_export::export(&t.g)
     }));
     match r {
-        Err(_) => t_out.skip(&format!("board failed to build: {label}")),
-        Ok(Err(reason)) => t_out.skip(&format!("{reason} ({label})")),
+        Err(_) => t_out.error(&format!("board failed to build or export: {label}")),
+        // Every stress board is exportable: one that isn't any more is a regression.
+        Ok(Err(reason)) => t_out.error(&format!("not exported: {reason} ({label})")),
         Ok(Ok(x)) => t_out.record(label, &x.state, &x.observed, opts),
     }
 }
@@ -382,6 +383,7 @@ mod tests {
             dump: None,
             quiet: true,
             dump_all: false,
+            show_known: false,
         };
         let t = run(&opts);
         assert!(t.errors.is_empty(), "{:?}", t.errors);

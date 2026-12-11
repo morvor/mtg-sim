@@ -231,13 +231,15 @@ fn turn_order(g: &Game) -> Vec<u32> {
 }
 
 /// Whether the board is worth comparing: some continuous effect from a resolved spell or
-/// ability, a static ability generating one where it functions, or a face-down permanent.
+/// ability other than one that only modifies power and toughness (CR 613.4c; a switch,
+/// 613.4d, counts), a static ability on the battlefield generating one (anthems and lords
+/// included), or a face-down permanent.
 pub fn layer_relevant(g: &Game) -> bool {
     if g.effects.iter().any(|e| {
         e.layer1.is_some()
             || e.mods
                 .iter()
-                .any(|m| !matches!(m.layer(), Layer::L7cModify | Layer::L7dSwitch))
+                .any(|m| !matches!(m.layer(), Layer::L7cModify))
     }) {
         return true;
     }
@@ -247,8 +249,7 @@ pub fn layer_relevant(g: &Game) -> bool {
             || o.chars.abilities.iter().any(|a| match &a.kind {
                 AbilityKind::Static(s) => matches!(
                     &s.effect,
-                    StaticEffect::Continuous { mods, .. }
-                        if mods.iter().any(|m| !matches!(m.layer(), Layer::L7cModify))
+                    StaticEffect::Continuous { mods, .. } if !mods.is_empty()
                 ),
                 _ => false,
             })

@@ -152,7 +152,7 @@ impl Agent for Snapshotter {
 }
 
 fn snapshot(g: &Game, shared: &Arc<Mutex<Shared>>) {
-    let mut s = shared.lock().unwrap();
+    let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
     let key = (
         g.actions_taken,
         g.turn.number,
@@ -164,25 +164,32 @@ fn snapshot(g: &Game, shared: &Arc<Mutex<Shared>>) {
         return;
     }
     s.last = Some(key);
-    let fresh;
-    let g = if g.dirty {
-        let mut c = g.clone();
-        c.recompute();
-        fresh = c;
-        &fresh
-    } else {
-        g
-    };
-    if !mtg_engine::layers_export::layer_relevant(g) {
-        return;
-    }
     let label = format!(
         "seed {} turn {} {:?} action {}",
         s.seed, g.turn.number, g.turn.step, g.actions_taken
     );
-    match mtg_engine::layers_export::export(g) {
-        Err(r) => s.tally.skip(&r),
-        Ok(x) => {
+    // A panic while recomputing or exporting is an error of the run (it fails), not a
+    // skipped state.
+    let exported = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let fresh;
+        let g = if g.dirty {
+            let mut c = g.clone();
+            c.recompute();
+            fresh = c;
+            &fresh
+        } else {
+            g
+        };
+        if !mtg_engine::layers_export::layer_relevant(g) {
+            return None;
+        }
+        Some(mtg_engine::layers_export::export(g))
+    }));
+    match exported {
+        Err(_) => s.tally.error(&format!("export panicked ({label})")),
+        Ok(None) => {}
+        Ok(Some(Err(r))) => s.tally.skip(&r),
+        Ok(Some(Ok(x))) => {
             let Shared { tally, opts, .. } = &mut *s;
             tally.record(&label, &x.state, &x.observed, opts);
         }
@@ -200,6 +207,7 @@ pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
             dump: opts.dump.clone(),
             quiet: opts.quiet,
             dump_all: opts.dump_all,
+            show_known: opts.show_known,
         },
     }));
     let decks = vec![deck(seed.wrapping_mul(2)), deck(seed.wrapping_mul(2) + 1)];
@@ -223,15 +231,17 @@ pub fn game(seed: u64, turns: u32, opts: &Opts) -> Tally {
     }));
     drop(g);
     let mut s = match Arc::try_unwrap(shared) {
-        Ok(m) => m.into_inner().unwrap(),
+        Ok(m) => m.into_inner().unwrap_or_else(|e| e.into_inner()),
         Err(a) => {
-            let mut s = a.lock().unwrap();
+            let mut s = a.lock().unwrap_or_else(|e| e.into_inner());
             let t = std::mem::take(&mut s.tally);
             return t;
         }
     };
     if r.is_err() {
-        s.tally.skip("engine panicked (game aborted)");
+        // An engine bug the random-deck fuzzer would also find; the run fails on it.
+        s.tally
+            .error(&format!("engine panicked (game {seed} aborted)"));
     }
     s.tally
 }
