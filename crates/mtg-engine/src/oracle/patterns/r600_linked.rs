@@ -21,7 +21,11 @@ fn exert_paragraph(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (condition, lower) = match lower.strip_prefix("if ~ hasn't been exerted this turn, ") {
         Some(r) => (
             Some(Condition::Custom(NOT_EXERTED_THIS_TURN.into())),
-            r.replacen("you may exert it as it attacks.", "you may exert ~ as it attacks.", 1),
+            r.replacen(
+                "you may exert it as it attacks.",
+                "you may exert ~ as it attacks.",
+                1,
+            ),
         ),
         None => (None, lower.clone()),
     };
@@ -94,7 +98,9 @@ fn as_enters_choose(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ab
             who: PlayerRef::You,
             kind,
         })),
-        self_replacement: true,
+        // A static ability's replacement effect (CR 614.1c), not a self-replacement
+        // effect (614.15): ordered with the others on its entering (616.1e).
+        self_replacement: false,
         optional: false,
     }));
     Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])
@@ -345,7 +351,9 @@ fn anchor_words(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
                     who: PlayerRef::You,
                     kind: ChoiceKind::Word(words.clone()),
                 })),
-                self_replacement: true,
+                // A static ability's replacement effect (CR 614.1c), not a self-replacement
+                // effect (614.15): ordered with the others on its entering (616.1e).
+                self_replacement: false,
                 optional: false,
             },
         ))),
