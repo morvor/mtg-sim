@@ -89,12 +89,14 @@ jobs:
           shared-key: release
       - run: cargo build --release -p mtg-tools
       - name: mtg-tools layers-diff
+        # Game i is the one of seed S + i, so consecutive run numbers as S would repeat all
+        # but one of the previous night's games: S is the run number times a million.
         env:
           GAMES: ${{ inputs.layers_games || 1000 }}
           SEED: ${{ github.run_number }}
         run: >-
           cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
-          --seed "$SEED" --jobs 2 --quiet --dump target/layers-diff
+          --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/layers-diff
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -130,7 +132,7 @@ jobs:
           for t in oracle protocol game game_fast; do
             mkdir -p corpus/$t
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t $seeds -- \
+            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done

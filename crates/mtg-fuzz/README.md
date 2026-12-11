@@ -22,8 +22,10 @@ give malformed answers (`properties::choices::malformed`).
 minimized repro of every crash found and fixed (named `crash-<what>`). `cargo test -p
 mtg-fuzz` (part of `cargo test --workspace`, stable) replays them all (`tests/corpus.rs`,
 a few seconds). `game_fast` has no seeds of its own: it reads `seeds/game` (and is fuzzed
-with them), and the replay runs them through it too. `known-failures/<target>/` would
-hold repros of crashes not fixed yet; they aren't replayed.
+with them), and the replay runs them through it too. An input that fails `game_fast` fails
+`game` too (the same checked game comes first), so its repro goes in `seeds/game`.
+`known-failures/<target>/` would hold repros of crashes not fixed yet; they aren't
+replayed.
 
 The `game` and `protocol` inputs pick their decks by index among the verified cards
 (`docs/verified-cards.tsv`), so when the tiers change the same bytes play other cards: a
@@ -60,9 +62,9 @@ first crash. Each fork job is a new process, which loads the card database again
 second) and compiles the cards it meets anew: the game target runs at about 2–4 executions
 a second with two processes, `game_fast` about 8 (measured in item ci-2, 10 minutes each
 from the seeds: `game_fast` 4,573 executions, cov 109,026, ft 378,353; `game` 2,354,
-cov 100,121, ft 361,289; no crash), the protocol target about 9, the oracle target about 70 each.
-Re-running a corpus of a few thousand game inputs takes a quarter of an hour before new
-fuzzing starts.
+cov 100,121, ft 361,289; no crash), the protocol target about 9, the oracle target about
+70 each. Re-running a corpus of a few thousand game inputs takes a quarter of an hour
+before new fuzzing starts.
 `--sanitizer none`: the engine is safe Rust, and AddressSanitizer would multiply the
 memory of the card database for nothing. One process's resident memory, as libFuzzer
 reports it (`rss:`), reaches about 350 MB (game), 550 MB (protocol) and 250 MB (oracle,
@@ -88,9 +90,9 @@ Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus
 
 The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
 each for 20 minutes from the committed seeds (`game_fast` from `seeds/game`) in fork mode
-(going on after a crash), failing on any file in `fuzz/artifacts/`, which it uploads. With a corpus cached between nights
-(not done yet: the workflows pin each action, and no cache action is pinned), it would look
-like this:
+(going on after a crash), failing on any file in `fuzz/artifacts/`, which it uploads. With
+a corpus cached between nights (not done yet: the workflows pin each action, and no cache
+action is pinned), it would look like this:
 
 ```sh
 cd fuzz

@@ -102,8 +102,11 @@ minutes (fewer when superseded runs are cancelled).
 
 Every night at 03:17 UTC, and by hand (with the number of games as inputs), **only once
 the file is on the default branch** (see above; the user's decision, pending). Each job
-uses a different seed every night (`github.run_number`), so the nights cover new games; a
-failure prints the command that reproduces it. The jobs run in parallel: `properties` and
+uses a different seed every night (`github.run_number`; `layers-diff` plays the games of
+the seeds S, S + 1, ..., so its S is a million times the run number), so the nights cover
+new games; a failure prints the command that reproduces it (`layers-diff` names each
+disagreeing state's game seed and uploads the states, each replayed with `mtg-tools
+layers-diff --state FILE`). The jobs run in parallel: `properties` and
 `random-decks` each build `mtg-sim` in release (~8 min), `layers-diff` builds `mtg-tools`
 in release; `fuzz` builds the fuzz targets with nightly Rust (~12 min) and uses
 libFuzzer's own random seed.
@@ -112,7 +115,7 @@ libFuzzer's own random seed.
 |---|---|---:|---:|
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
-| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s, 111,425 game states and the 45 boards, all agreeing) |
+| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
 | `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 180 min | ~95 min: build ~12, run 80 |
 
 Per month: ~160 minutes a night (the fuzz job ~95 of them), ~4,800. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
@@ -158,7 +161,7 @@ the tag with `git ls-remote`; Swatinem/rust-cache's tag is annotated, so the pin
 commit it points to): `actions/checkout` v7.0.1, `actions/upload-artifact` v7.0.2,
 `actions/download-artifact` v8.0.2, `Swatinem/rust-cache` v2.9.3. The Rust toolchain is
 the runner's `rustup` with `stable` (the project has no `rust-toolchain` file).
-Validated with `actionlint` 1.7.12; every command was run locally (the long ones with
+Validated with `actionlint` 1.7.12 (with ShellCheck 0.11.0 for the `run` scripts); every command was run locally (the long ones with
 fewer games or cards). The workflows haven't run on GitHub yet: their first runs are the
 real test.
 
@@ -337,12 +340,14 @@ jobs:
           shared-key: release
       - run: cargo build --release -p mtg-tools
       - name: mtg-tools layers-diff
+        # Game i is the one of seed S + i, so consecutive run numbers as S would repeat all
+        # but one of the previous night's games: S is the run number times a million.
         env:
           GAMES: ${{ inputs.layers_games || 1000 }}
           SEED: ${{ github.run_number }}
         run: >-
           cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
-          --seed "$SEED" --jobs 2 --quiet --dump target/layers-diff
+          --seed "$((SEED * 1000000))" --jobs 2 --quiet --dump target/layers-diff
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -378,7 +383,7 @@ jobs:
           for t in oracle protocol game game_fast; do
             mkdir -p corpus/$t
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
-            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t $seeds -- \
+            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
               -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
