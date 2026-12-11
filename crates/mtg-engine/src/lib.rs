@@ -165,6 +165,7 @@ pub mod sba;
 pub mod scry_rules;
 pub mod search_rules;
 pub mod seats;
+pub mod settle_export;
 pub mod shortcuts;
 pub mod shuffle_rules;
 pub mod simultaneous;

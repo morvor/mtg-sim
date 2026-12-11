@@ -13,6 +13,14 @@ impl Game {
     /// Performs state-based actions and puts triggered abilities on the stack until
     /// neither happens (CR 704.3, 117.5). Returns true if anything happened.
     pub fn settle(&mut self) -> bool {
+        // The differential harness's recording (`settle_export.rs`; off unless enabled).
+        let rec = crate::settle_export::begin(self);
+        let did = self.settle_loop();
+        crate::settle_export::end(self, rec, did);
+        did
+    }
+
+    fn settle_loop(&mut self) -> bool {
         let mut did = false;
         let mut settled = false;
         for _ in 0..1000 {
@@ -20,16 +28,21 @@ impl Game {
             // the effects giving others control of them end.
             did |= crate::multiplayer::exile_orphaned_objects(self);
             self.flush_events();
+            crate::settle_export::loop_top(self);
             if self.result.is_some() {
                 return did;
             }
-            if self.check_sbas() {
+            let performed = self.check_sbas();
+            crate::settle_export::after_check(self, performed);
+            if performed {
                 did = true;
                 continue;
             }
             self.check_state_triggers();
+            crate::settle_export::after_state_triggers(self);
             if !self.pending_triggers.is_empty() {
                 self.put_triggers_on_stack();
+                crate::settle_export::after_placement(self);
                 did = true;
                 continue;
             }

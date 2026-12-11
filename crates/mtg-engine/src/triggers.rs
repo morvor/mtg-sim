@@ -12,6 +12,48 @@ use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// `Event::Custom` name: a triggered ability was removed as it was put on the stack, for
+/// want of a legal mode or target (CR 603.3c–d); `obj` is the removed ability, `player` its
+/// controller. It had triggered all the same, so an ability that triggers on it triggering
+/// (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension) does (CR 603.2,
+/// 603.3b).
+pub const TRIGGERED_ABILITY_REMOVED: &str = "triggered ability removed (603.3c-d)";
+
+/// The triggered ability (and its source) an event says triggered, for abilities that
+/// trigger on another ability triggering: one put on the stack
+/// (`Event::AbilityTriggeredOnStack`) or one removed as it would have been put there
+/// ([`TRIGGERED_ABILITY_REMOVED`]).
+pub fn ability_that_triggered(g: &Game, ev: &Event) -> Option<(ObjectId, ObjectId)> {
+    match ev {
+        Event::AbilityTriggeredOnStack { ability, source } => Some((*ability, *source)),
+        Event::Custom {
+            name, obj: Some(a), ..
+        } if name == TRIGGERED_ABILITY_REMOVED => {
+            match g.try_obj(*a)?.stack.as_deref().map(|s| &s.kind) {
+                Some(StackKind::Triggered { source, .. }) => Some((*a, *source)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Whether a triggered ability's trigger condition is another ability triggering (CR
+/// 603.3b's second part): "Whenever [an event] causes a triggered ability to trigger",
+/// "Whenever the final chapter ability of a Saga you control triggers".
+pub fn triggers_on_an_ability_triggering(a: &AbilityDef) -> bool {
+    fn cond(t: &TriggerCond) -> bool {
+        match t {
+            TriggerCond::AbilityTriggered { .. } => true,
+            TriggerCond::Where { trigger, .. } => cond(trigger),
+            TriggerCond::AnyOf(v) => !v.is_empty() && v.iter().all(cond),
+            TriggerCond::Custom(n) => n == crate::kw::trigger_events::FINAL_CHAPTER_TRIGGERS,
+            _ => false,
+        }
+    }
+    matches!(&a.kind, AbilityKind::Triggered(t) if cond(&t.trigger))
+}
+
 /// Extra keys used in [`GameObject::triggers_this_turn`] besides plain ability uids
 /// (ability uids are small counters, so the high bits are free).
 pub mod turn_keys {
@@ -252,6 +294,7 @@ impl Game {
         }
         let events = std::mem::take(&mut self.events);
         self.event_feed.record(&events);
+        crate::settle_export::flushed(&events);
         // Snapshots taken just before zone changes, for events that follow them and look
         // back in time (sacrifices, countering, becoming unattached).
         let mut recent: Vec<(ObjectId, Arc<LookbackSnapshot>)> = Vec::new();
@@ -2621,12 +2664,14 @@ impl Game {
                     none()
                 }
             }
-            (
-                TriggerCond::AbilityTriggered { cause, source },
-                Event::AbilityTriggeredOnStack { ability, source: s },
-            ) => {
+            (TriggerCond::AbilityTriggered { cause, source }, ev) => {
                 // CR 603.3b: an ability that triggers on another ability triggering. The
-                // other ability's trigger event must be of the stated kind.
+                // other ability's trigger event must be of the stated kind. It triggered
+                // even if it was then removed for want of a legal target (603.3d).
+                let Some((ability, s)) = ability_that_triggered(self, ev) else {
+                    return none();
+                };
+                let (ability, s) = (&ability, &s);
                 let Some(si) = self.obj(*ability).stack.as_deref() else {
                     return none();
                 };
@@ -2983,6 +3028,31 @@ impl Game {
         if pending.is_empty() {
             return;
         }
+        self.put_in_apnap_order(pending);
+        // CR 603.3b, second part: the abilities that trigger on another ability triggering
+        // (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension). The
+        // engine sees them trigger as that ability is put on the stack (or removed from it
+        // for want of a legal target, 603.3d), so they're waiting now: each player in APNAP
+        // order puts theirs on the stack before state-based actions are checked again.
+        // Abilities that triggered on anything else meanwhile (an ability becoming the
+        // target of one being put on the stack: ward, heroic) wait for that check ("then
+        // abilities that triggered during this process go on the stack").
+        for _ in 0..100 {
+            let (second, rest): (Vec<PendingTrigger>, Vec<PendingTrigger>) =
+                std::mem::take(&mut self.pending_triggers)
+                    .into_iter()
+                    .partition(|t| triggers_on_an_ability_triggering(&t.ability));
+            self.pending_triggers = rest;
+            if second.is_empty() {
+                break;
+            }
+            self.put_in_apnap_order(second);
+        }
+    }
+
+    /// Puts `pending` on the stack: each player (with shared team turns, each team) in APNAP
+    /// order puts theirs in the order they choose (CR 603.3b, 805.7).
+    fn put_in_apnap_order(&mut self, pending: Vec<PendingTrigger>) {
         // CR 603.3b, 805.7: each player (with shared team turns, each team) in APNAP order.
         for (p, members) in self.trigger_groups() {
             let mut mine: Vec<PendingTrigger> = pending
@@ -3101,6 +3171,15 @@ impl Game {
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.state_triggers_active
                 .remove(&(t.source, t.ability.uid));
+            // It triggered all the same: abilities that trigger on it triggering do (CR
+            // 603.2, 603.3b).
+            self.emit(Event::Custom {
+                name: TRIGGERED_ABILITY_REMOVED.into(),
+                player: Some(t.controller),
+                obj: Some(id),
+                amount: 0,
+            });
+            self.flush_events();
             return;
         }
         if let Some(saved) = t.saved {
