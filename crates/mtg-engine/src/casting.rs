@@ -518,8 +518,12 @@ impl Game {
     // ------------------------------------------------------------------
 
     /// Priority actions available to a player (a superset check: some may still fail
-    /// when attempted, in which case the game state is rolled back).
+    /// when attempted, in which case the game state is rolled back). None for a player id
+    /// the game doesn't have.
     pub fn legal_actions(&mut self, p: PlayerId) -> Vec<Action> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         if self.dirty {
             self.recompute();
         }
@@ -1511,7 +1515,7 @@ impl Game {
     /// game and the object exists and hasn't left its zone (CR 400.7: an object that moved
     /// is a new object, named by its new id). Callers outside `Game::ask` (tests, embedders,
     /// mtg-api) can name anything; such a call is refused rather than a panic.
-    fn check_actor_and_object(&self, p: PlayerId, id: ObjectId) -> Result<(), Illegal> {
+    pub(crate) fn check_actor_and_object(&self, p: PlayerId, id: ObjectId) -> Result<(), Illegal> {
         if p.idx() >= self.players.len() {
             return Err(Illegal(format!("{p:?} isn't in the game")));
         }
@@ -2905,8 +2909,12 @@ impl Game {
     // Activated abilities (CR 602)
     // ------------------------------------------------------------------
 
-    /// Activated abilities the player may activate now: (source, ability).
+    /// Activated abilities the player may activate now: (source, ability). None for a
+    /// player id the game doesn't have.
     pub fn activatable_abilities(&mut self, p: PlayerId) -> Vec<(ObjectId, Ability)> {
+        if p.idx() >= self.players.len() {
+            return vec![];
+        }
         let mut out = Vec::new();
         for id in self.live_objects() {
             let o = self.obj(id);

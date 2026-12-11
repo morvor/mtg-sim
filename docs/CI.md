@@ -5,11 +5,11 @@ Four GitHub Actions workflows, in `.github/workflows/`:
 | Workflow | When | Jobs | Runner minutes per run | Per month |
 |---|---|---|---:|---:|
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
-| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`, `fuzz` | ~184 | ~5,500 |
+| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `combat-diff`, `settle-diff`, `fuzz` | ~201 | ~6,000 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
 | `weekly.yml` (Weekly comparisons) | Saturdays 05:41 UTC, by hand: **only once the file is on the default branch** | `references` | ~50 | ~220 |
 
-About **10,700 runner minutes a month** in all, once all four run. The repository is
+About **11,200 runner minutes a month** in all, once all four run. The repository is
 public, and GitHub-hosted runners are free for public repositories, so this costs
 nothing. (A private repository on the Free plan has 2,000 minutes a month: CI alone would
 use them up. It would then need `ci.yml` limited to pull requests that are ready for
@@ -158,9 +158,9 @@ own random seed.
 | `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s with seed 11, 111,425 game states and the 45 boards, all agreeing; 2 m 52 s with the first night's seed, 1,000,000, 111,767 states, all agreeing) |
 | `combat-diff` | `mtg-tools combat-diff --scenarios --games 1000 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/combat-diff`: the engine's combat (CR 506–511) against the clean-room reference `crates/mtg-combat-ref` on the reference's own scenarios built with real cards, and at every declaration of attackers and blockers and every combat damage step of 1,000 random combat-heavy games (docs/agents/reports/nversion-combat-2.md); fails on a disagreement no registered reading or named harness limit explains, or an error (a panic of the engine, the export or the reference), and prints how to reproduce it (`combat-diff --games 1 --seed N` for a game the summary names, `--state FILE` for a record of the artifact); the disagreeing records are uploaded as `combat-diff` | 60 min | ~12 min: build ~8, run 1.5 (measured here: 91 s with the first night's seed, 1,000,000: 136 scenario records and 15,574 game records, all agreeing) |
 | `settle-diff` | `mtg-tools settle-diff --stress --games 300 --seed <run number × 1,000,000> --jobs 2 --quiet --dump target/settle-diff`: the engine's settle loop (state-based actions, CR 704, and putting triggered abilities on the stack, 603.3b, 117.5) against the clean-room reference `crates/mtg-settle-ref` on its 37 stress boards built with real cards and at every settle loop that did something in 300 random games, the variant rotating with the seed (two-player, Free-for-All, Two-Headed Giant, Commander, Archenemy, Planechase; docs/agents/reports/nversion-settle-2.md, "Nightly recommendation"); fails on a disagreement no registered reading or named harness limit explains, or an error (a reference error, a panic of the engine or the comparison), and prints how to reproduce it (`settle-diff --games 1 --seed N` for a game the summary names, `--record FILE` for a record of the artifact); the disagreeing records are uploaded as `settle-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 162 s with the first night's seed, 1,000,000: 37 stress-board loops and 2,263 game loops, all agreeing) |
-| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 180 min | ~95 min: build ~12, run 80 |
+| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol`, `game` and `game_fast` (the game target without its property games, about twice the executions a second) for 15, 20, 25 and 40 minutes (game_fast reaches the most coverage a minute, item coverage-fuzz-2), two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input (not on slow-unit reports), uploaded as `fuzz-artifacts` | 180 min | ~112 min: build ~12, run 100 |
 
-Per month: ~184 minutes a night (the fuzz job ~95 of them), ~5,500. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
+Per month: ~201 minutes a night (the fuzz job ~112 of them), ~6,000. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -588,9 +588,11 @@ jobs:
 
   fuzz:
     name: coverage-guided fuzzing
-    # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target for 20
-    # minutes from its committed seeds (game_fast reads game's), going on after a crash; any
-    # crash, timeout or out-of-memory input fails the job and is kept as an artifact.
+    # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target from its
+    # committed seeds (game_fast reads game's): oracle 15 minutes, protocol 20, game 25,
+    # game_fast 40 (the most coverage a minute), going on after a crash; any crash, timeout
+    # or out-of-memory input fails the job and is kept as an artifact (slow-unit reports,
+    # inputs over 10 s, don't).
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -612,14 +614,18 @@ jobs:
         # if a run failed or left an input in artifacts/.
         run: |
           failed=0
-          for t in oracle protocol game game_fast; do
+          for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+            secs=${t#*:}
+            t=${t%:*}
             mkdir -p corpus/$t
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
             cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
-              -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+              -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
-          if ls artifacts/*/* >/dev/null 2>&1; then ls -l artifacts/*; failed=1; fi
+          if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) 2>/dev/null | grep -q .; then
+            ls -l artifacts/*; failed=1
+          fi
           exit $failed
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

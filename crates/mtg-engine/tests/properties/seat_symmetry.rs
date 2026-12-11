@@ -223,3 +223,56 @@ fn cards_from_a_single_graveyard_are_completed_whatever_the_seats() {
     let s = setup(vec![grunts(), grunts()], 2);
     seat_symmetry(&s, 1).unwrap_or_else(|e| panic!("seed {}: {e}", s.seed));
 }
+
+/// A Commander game set up with `GameSetup::config`, `commanders` and `boards` (as the
+/// fuzzer's second input format does): the commanders enter the command zone with
+/// timestamps in APNAP order (CR 103.2c, 613.7m) and The Prismatic Piper's pregame color
+/// choices are made in APNAP order from the starting player (CR 101.4e), so every rotation
+/// of the seats is the same game. Each of the two failed it (item coverage-fuzz-2).
+#[test]
+fn rotating_the_seats_of_a_commander_game_with_starting_boards_changes_nothing() {
+    cr!("101.4e", "613.7m", "103.2c");
+    let led_by = |commander: &str, rest: Vec<std::sync::Arc<CardDef>>| {
+        std::iter::once(card(commander))
+            .chain(rest)
+            .collect::<Vec<_>>()
+    };
+    let mut s = setup(
+        vec![
+            led_by("The Prismatic Piper", red_green()),
+            led_by("The Prismatic Piper", white_blue()),
+            led_by("Isamaru, Hound of Konda", white_blue()),
+        ],
+        7,
+    );
+    s.config = GameConfig::commander_game();
+    s.commanders = vec![
+        vec!["The Prismatic Piper".into()],
+        vec!["The Prismatic Piper".into()],
+        vec!["Isamaru, Hound of Konda".into()],
+    ];
+    s.boards = vec![
+        deck("Grizzly Bears, Llanowar Elves"),
+        vec![],
+        deck("Savannah Lions"),
+    ];
+    // Not vacuous: the commanders start in the command zone, the Pipers with a color, and
+    // the boards on the battlefield.
+    let mut run = build(&s, 1, Recording::default());
+    run.step();
+    let g = &run.game;
+    assert_eq!(g.command.len(), 3);
+    assert!(g.command.iter().all(|c| g.obj(*c).is_commander));
+    let pipers: Vec<ObjectId> = g
+        .command
+        .iter()
+        .copied()
+        .filter(|c| g.obj(*c).chars.name == "The Prismatic Piper")
+        .collect();
+    assert_eq!(pipers.len(), 2);
+    assert!(pipers.iter().all(|c| g.obj(*c).choices.color.is_some()));
+    assert_eq!(g.battlefield.len(), 3);
+    for r in [1, 2] {
+        seat_symmetry(&s, r).unwrap_or_else(|e| panic!("rotation {r}: {e}"));
+    }
+}

@@ -40,8 +40,10 @@ pub fn exactly_the_same_colors(sel: Sel) -> Condition {
 fn anthem_while_sharing(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = text.to_lowercase();
     let head_len = end(l).strip_suffix(" as long as they all share a color")?.len();
-    let head = &text[..head_len];
-    if lower[..head_len] != end(l)[..head_len] {
+    // (`l` can be the end of `text`, after a condition, or a rewording of it: its offsets
+    // needn't fall on characters of `text`.)
+    let head = text.get(..head_len)?;
+    if lower.get(..head_len) != Some(&end(l)[..head_len]) {
         return None;
     }
     let abilities = crate::oracle::statics::parse_static(&format!("{head}."), ctx)?;

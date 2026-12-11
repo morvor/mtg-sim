@@ -80,7 +80,7 @@ fn attack_requirements_yield_to_costs() {
         &mut s,
         [creature(10, P1, 2, 2)
             .with(Ability::AttacksEachCombatIfAble)
-            .with(Ability::AttackCost(1))],
+            .with(Ability::AttackCost(1.into()))],
     );
     // The cost need not be paid, so not attacking is legal.
     let none = check_attack(&s, &attack_p2(&[]));
@@ -243,11 +243,7 @@ fn attack_requirement_witness_respects_attack_taxes_on_planeswalkers() {
             planeswalker(40, P2, 3),
         ],
     );
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: false,
-        amount: 2,
-    });
+    s.effects.push(tax(P2, false, 2));
     let none = check_attack(&s, &attack_p2(&[]));
     assert!(has_violation(&none, |v| matches!(
         v,
@@ -271,7 +267,7 @@ fn a_paid_cost_doesnt_excuse_requirements() {
             creature(10, P1, 4, 3)
                 .with(Ability::AttacksEachCombatIfAble)
                 .with(Ability::CantAttackAlone),
-            creature(11, P1, 2, 2).with(Ability::AttackCost(1)),
+            creature(11, P1, 2, 2).with(Ability::AttackCost(1.into())),
         ],
     );
     // Not paying: 10 can't attack alone, so nobody has to attack.
@@ -295,11 +291,7 @@ fn a_paid_cost_doesnt_excuse_requirements() {
             creature(21, P1, 2, 2).with(Ability::AttacksEachCombatIfAble),
         ],
     );
-    s.effects.push(Effect::AttackCost {
-        player: P2,
-        planeswalkers: false,
-        amount: 2,
-    });
+    s.effects.push(tax(P2, false, 2));
     let one = check_attack(&s, &attack_p2(&[20]));
     assert!(one.legal, "{:?}", one.violations);
     assert_eq!((one.obeyed, one.max_obeyable, one.total_cost), (1, 1, 2));

@@ -355,6 +355,10 @@ pub fn resolve_mutate(g: &mut Game, id: ObjectId) {
 // ---------------------------------------------------------------------------
 
 pub fn special_actions(g: &Game, p: PlayerId) -> Vec<Action> {
+    // None for a player id the game doesn't have.
+    if p.idx() >= g.players.len() {
+        return vec![];
+    }
     let mut v = crate::special_actions::available(g, p);
     v.extend(crate::kw::special_actions(g, p));
     // Rolling the planar die (CR 901.9).
@@ -362,7 +366,17 @@ pub fn special_actions(g: &Game, p: PlayerId) -> Vec<Action> {
     v
 }
 
+/// Takes a special action (CR 116) for `p`. A player id the game doesn't have, or an
+/// object the game never had or that has left its zone (CR 400.7), takes none: Illegal, as
+/// `Game::play_land`, `cast_spell` and `activate_ability` answer.
 pub fn perform_special_action(g: &mut Game, p: PlayerId, sa: SpecialAction) -> Result<(), Illegal> {
+    match sa.object() {
+        Some(o) => g.check_actor_and_object(p, o)?,
+        None if p.idx() >= g.players.len() => {
+            return Err(Illegal(format!("{p:?} isn't in the game")));
+        }
+        None => {}
+    }
     if let Some(r) = crate::special_actions::perform(g, p, &sa) {
         return r;
     }

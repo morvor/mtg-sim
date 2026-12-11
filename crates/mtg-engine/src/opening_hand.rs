@@ -14,7 +14,8 @@ use crate::types::{ObjectId, PlayerId};
 /// card is linked to the abilities of cards with that card's name.
 pub fn before_shuffle_actions(g: &mut Game) {
     pregame_choices(g);
-    for p in g.player_ids() {
+    // In APNAP order from the starting player (CR 101.4, 101.4e).
+    for p in g.apnap() {
         for card in g.player(p).library.clone() {
             let filters: Vec<(Filter, u32)> = g
                 .obj(card)
@@ -72,11 +73,15 @@ pub fn before_shuffle_actions(g: &mut Game) {
 
 /// Choices made before the game begins for characteristic-defining abilities (CR 607.2p),
 /// e.g. "If this card is your commander, choose a color before the game begins."
+///
+/// The players choose in APNAP order from the starting player (CR 101.4, 101.4e), each
+/// player for their cards in the order the cards were created.
 pub fn pregame_choices(g: &mut Game) {
-    let ids: Vec<ObjectId> = (0..g.objects.len() as u32)
+    let mut ids: Vec<ObjectId> = (0..g.objects.len() as u32)
         .map(ObjectId)
         .filter(|id| g.is_live(*id))
         .collect();
+    g.sort_objects_apnap(&mut ids);
     for id in ids {
         let o = g.obj(id);
         let owner = o.owner;

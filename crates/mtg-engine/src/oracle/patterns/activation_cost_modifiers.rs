@@ -254,7 +254,10 @@ fn during_your_turn_pair(l: &str, text: &str, ctx: &CompileContext) -> Option<Ve
     let start = lower.find("during your turn, ")? + "during your turn, ".len();
     let orig = &text[start..];
     for (i, _) in body.match_indices(" and ") {
-        let (a, b) = (&orig[..i], &orig[i + " and ".len()..]);
+        // (`l` can be a rewording of `text`: its offsets needn't fall on characters of it.)
+        let (Some(a), Some(b)) = (orig.get(..i), orig.get(i + " and ".len()..)) else {
+            continue;
+        };
         let parse = |s: &str| {
             let v = crate::oracle::statics::parse_static(s, ctx)?;
             v.iter()

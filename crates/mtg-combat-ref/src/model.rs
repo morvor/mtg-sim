@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::cost::Cost;
+
 /// A player id (any number; players are seated in the order of [`State::players`]).
 pub type PlayerId = u32;
 /// A permanent id.
@@ -42,6 +44,30 @@ pub enum Color {
 pub enum Target {
     Player(PlayerId),
     Permanent(ObjectId),
+}
+
+/// A set of players and/or permanents: what an attack requirement or restriction is about
+/// ("attacks [that player] if able", "can't attack [you or planeswalkers you control]"), or
+/// which recipients a damage effect applies to. Evaluated against the state; it never
+/// depends on who is attacking (a harness writes "you", "its owner", "the chosen player" as
+/// the player's id).
+///
+/// JSON: `"any"`, `"any_player"`, `{"player": 2}`, `{"players": [2, 3]}`,
+/// `{"player_other_than": [2]}` (any player not listed), `{"permanent": 40}`,
+/// `{"permanents": filter}` (permanents matching the filter, e.g. `{"all": [{"type":
+/// "planeswalker"}, {"controlled_by": 2}]}`), `{"any_of": [targets, ...]}`, `{"not": targets}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Targets {
+    Any,
+    AnyPlayer,
+    Player(PlayerId),
+    Players(Vec<PlayerId>),
+    PlayerOtherThan(Vec<PlayerId>),
+    Permanent(ObjectId),
+    Permanents(Filter),
+    AnyOf(Vec<Targets>),
+    Not(Box<Targets>),
 }
 
 /// A small, serde-able expression over a permanent's characteristics, used by abilities
@@ -133,6 +159,20 @@ pub enum Ability {
     /// "All creatures able to block this creature do so." (Lure: one requirement per
     /// potential blocker)
     AllAbleMustBlock,
+    /// "This creature must be blocked by [a creature matching the filter / N or more
+    /// creatures / exactly one creature] if able" (Slayer's Cleaver: `{"filter": {"subtype":
+    /// "Eldrazi"}}`; Gorm the Great: `{"at_least": 2}`; Nacatl War-Pride: `{"at_most": 1}`):
+    /// one requirement per instance, obeyed when the number of creatures declared to block it
+    /// that match the filter is between `at_least` (default 1) and `at_most` (default no
+    /// limit).
+    MustBeBlockedBy {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
 
     // ---- abilities of the blocker ----
     /// "This creature can block an additional N creatures each combat." Cumulative.
@@ -145,13 +185,47 @@ pub enum Ability {
     CantBlock,
     /// "This creature can't block alone." (CR 506.5)
     CantBlockAlone,
+    /// "This creature can block [attackers] as though they didn't have [ability]" (Aetherflame
+    /// Wall, Aether Web: shadow; Street Savvy: `"landwalk"`, every landwalk): when this
+    /// creature blocks a matching attacker, the attacker's instances of the ability are
+    /// ignored by the blocking restrictions (509.1b). So if this creature has shadow itself it
+    /// can't block a shadow creature (Aetherflame Wall ruling).
+    CanBlockAsThoughLacking {
+        ability: AbilityRef,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
+    /// "This creature can block [attackers] as though it had [ability]" (Dragon Hunter: reach
+    /// against Dragons; Heartwood Dryad, Wall of Diffusion: shadow against creatures with
+    /// shadow): when this creature blocks a matching attacker, the blocking restrictions treat
+    /// it as having the ability.
+    CanBlockAsThoughHad {
+        ability: Box<Ability>,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
+    /// "This creature can block as though it were untapped." (Masako the Humorless gives it
+    /// to tapped creatures its controller controls.)
+    CanBlockAsThoughUntapped,
     /// "This creature blocks each combat if able." (one requirement per instance)
     BlocksEachCombatIfAble,
     /// "This creature blocks [that creature] this combat if able." (Crashing Boars,
     /// provoke)
     MustBlockIfAble(ObjectId),
-    /// "This creature can't block unless its controller pays {N}." (a cost, 509.1d)
-    BlockCost(u32),
+    /// "This creature can't block unless its controller pays [cost]." (a cost, 509.1d; a
+    /// number is generic mana)
+    BlockCost(Cost),
+    /// "This creature can't block [attackers matching the filter] unless you pay [cost]"
+    /// (Hipparion: creatures with power 3 or greater, {1}): a cost for each such attacker it
+    /// blocks.
+    BlockCostAgainst {
+        attackers: Filter,
+        cost: Cost,
+    },
+    /// On an attacking creature: "can't be blocked unless defending player pays [cost] for
+    /// each creature they control that's blocking it" (Awesome Presence): a cost for each
+    /// creature declared to block it, paid by that creature's controller.
+    BlockersPay(Cost),
 
     // ---- attacking ----
     /// 702.3
@@ -164,15 +238,54 @@ pub enum Ability {
     CantAttackAlone,
     /// "This creature can only attack alone."
     CanOnlyAttackAlone,
+    /// "If [a creature matching the filter, other than this one] attacks, this creature also
+    /// attacks if able." (Ekundu Cyclops, "if a creature you control attacks": `{"controlled_by":
+    /// its controller}`, so that under shared team turns a teammate's creature doesn't count).
+    /// A requirement whose condition depends on the declaration itself (reading 24).
+    AttacksIfAnotherAttacks(Filter),
+    /// "This creature can't attack unless [at least N] other creature(s) [matching the
+    /// filter] also attack" (Scarred Puma: a black or green creature; Okk: a creature with
+    /// greater power, written `{"power_greater_than": Okk's power}`; Orcish Conscripts: at
+    /// least two other creatures). `at_least` defaults to 1.
+    CantAttackUnlessOthersAttack {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+    },
+    /// "This creature can't block unless [at least N] other creature(s) [matching the
+    /// filter] also block" (Okk, Orcish Conscripts).
+    CantBlockUnlessOthersBlock {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+    },
+    /// "This creature can't attack a player it has already attacked this turn." (Port Razer,
+    /// Bloodthirster; reads `attacked_players_this_turn`)
+    CantAttackPlayerAttackedThisTurn,
+    /// "This creature can't attack [targets]" (Alexios: its owner; Vow of Duty: you or
+    /// planeswalkers you control); "can attack only [X]" is `{"not": X}`; "can't attack
+    /// unless defending player controls an Island" is the players without one (and their
+    /// planeswalkers and the battles they protect).
+    CantAttackTargets(Targets),
     /// "This creature attacks each combat if able." (one requirement per instance)
     AttacksEachCombatIfAble,
+    /// "This creature attacks [that player / you / its owner / Gideon Jura] (each combat /
+    /// this turn) if able" (Alluring Siren, Dulcet Sirens, Territorial Hellkite, the encore
+    /// tokens, Gideon Jura's +2), and "attacks a player other than [X] if able" (Kardur,
+    /// Doomscourge): one requirement per instance, obeyed only when the creature attacks one
+    /// of the targets (508.1d). Attacking anything else obeys it no more than not attacking.
+    AttacksIfAble(Targets),
     /// 702.10
     Haste,
     /// 702.20 (tapping on attack is outside the declaration's legality; recorded for the
     /// harness)
     Vigilance,
-    /// "This creature can't attack unless its controller pays {N}." (a cost, 508.1h)
-    AttackCost(u32),
+    /// "This creature can't attack unless its controller pays [cost]." (a cost, 508.1h: Hollow
+    /// Warrior's tap, Leviathan's and Exalted Dragon's sacrifices, Brainwash's {3}; a number is
+    /// generic mana)
+    AttackCost(Cost),
 
     // ---- banding (702.22) ----
     Banding,
@@ -204,6 +317,45 @@ pub enum Ability {
     AssignsNoCombatDamage,
     /// "You may have this creature assign its combat damage as though it weren't blocked."
     MayAssignAsThoughUnblocked,
+    /// "[This creature] assigns its combat damage as though it weren't blocked" with no
+    /// choice (Outmaneuver; Predatory Focus once its controller chose to use it): a blocked
+    /// creature with it assigns its combat damage as an unblocked one would (to what it
+    /// attacks, nothing if it attacks nothing), and its blockers still deal theirs.
+    AssignsAsThoughUnblocked,
+    /// "If this creature is unblocked, you may have it assign its combat damage to a creature
+    /// defending player controls." (Cunning Giant): all of it, to one such creature.
+    MayAssignToDefendingPlayersCreature,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn any_targets() -> Targets {
+    Targets::Any
+}
+
+fn any_filter() -> Filter {
+    Filter::Any
+}
+
+/// An ability, or every ability with a name: `"flying"`, `{"landwalk": {"subtype":
+/// "Swamp"}}` (exactly that ability), or `"landwalk"` (every landwalk ability).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AbilityRef {
+    Exact(Box<Ability>),
+    Name(String),
+}
+
+impl AbilityRef {
+    /// Whether the ability is (one of) the ability(ies) referred to.
+    pub fn matches(&self, a: &Ability) -> bool {
+        match self {
+            AbilityRef::Exact(x) => **x == *a,
+            AbilityRef::Name(n) => a.name() == *n,
+        }
+    }
 }
 
 impl Ability {
@@ -266,6 +418,18 @@ pub struct Permanent {
     pub protector: Option<PlayerId>,
     #[serde(default)]
     pub abilities: Vec<Ability>,
+    /// The players who goaded it (701.15). Each distinct player adds two requirements:
+    /// "attacks each combat if able" and "attacks a player other than [that player] if
+    /// able" (701.15b-c); a player listed twice counts once (701.15d).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goaded_by: Vec<PlayerId>,
+    /// The players it has attacked this turn, in earlier combats (for "can't attack a player
+    /// it has already attacked this turn").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attacked_players_this_turn: Vec<PlayerId>,
+    /// Its sector designation (702.158b: "alpha", "beta" or "gamma"), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<String>,
 }
 
 fn yes() -> bool {
@@ -335,6 +499,10 @@ pub struct Player {
     /// Limited range of influence in seats (801.2); `None`: unlimited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range_of_influence: Option<u32>,
+    /// Protections the player has (702.16e: damage from sources matching a filter is
+    /// prevented; `"any"` is protection from everything, 702.16j).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protection: Vec<Filter>,
 }
 
 /// A continuous effect from some other permanent that restricts or taxes attacks and
@@ -349,22 +517,134 @@ pub enum Effect {
     /// "No more than N creatures can attack [player] each combat." (Crawlspace) Counts only
     /// creatures attacking that player, not their planeswalkers or battles.
     MaxAttackersAgainst { player: PlayerId, max: u32 },
+    /// "No more than N creatures can attack [targets] each combat." (Tomik's planeswalkers:
+    /// one effect per planeswalker; Mirri, Weatherlight Duelist and Judoon Enforcers: you).
+    /// Counts the creatures attacking one of the targets.
+    MaxAttackersAt { targets: Targets, max: u32 },
+    /// "Creatures in each sector can be blocked this turn only by creatures in the same
+    /// sector." (Space Beleren's +1, 702.158e): an attacker with a sector designation can be
+    /// blocked only by creatures with the same one.
+    BlockedOnlyWithinSector,
+    /// "Prevent all combat damage that would be dealt [by sources matching the filter] [to
+    /// targets]" (Fog: `{}`; Fog Bank: one by it and one to it; Holy Day). Both default to
+    /// everything.
+    PreventDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+    },
+    /// "If a source [matching the filter] would deal damage to [targets], prevent N of that
+    /// damage" (615.10: Daunting Defender): N of each source's damage to each recipient.
+    PreventSomeDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        amount: u32,
+    },
+    /// "Prevent the next N damage that would be dealt to [player or permanent] this turn"
+    /// (615.7: a shield, used up as it prevents; [`crate::apply_step`] writes what's left).
+    PreventionShield { to: Target, amount: u32 },
+    /// "If a source [matching the filter] would deal damage to [targets], it deals [double /
+    /// triple] that damage instead" (Furnace of Rath, Dictate of the Twin Gods: 2; Fiery
+    /// Emancipation: 3, sources you control; Gratuitous Violence: creatures you control).
+    MultiplyDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        factor: u32,
+    },
+    /// "If a source [matching the filter] would deal damage to [targets], it deals that much
+    /// damage plus N instead" (Torbran: red sources you control, to an opponent or a
+    /// permanent an opponent controls, 2).
+    AddDamage {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+        #[serde(default = "any_targets")]
+        to: Targets,
+        amount: u32,
+    },
+    /// "Damage [from sources matching the filter] can't be prevented" (615.12: prevention
+    /// effects don't prevent it and shields aren't used up).
+    DamageCantBePrevented {
+        #[serde(default = "any_filter")]
+        sources: Filter,
+    },
     /// "Creatures matching [filter] can't attack." (Ensnaring Bridge: power greater than N)
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."
     CantBlock(Filter),
-    /// "Creatures can't attack [player] (and, with `planeswalkers`, planeswalkers they
-    /// control) unless their controller pays {amount} for each of those creatures."
-    /// (Propaganda, Ghostly Prison, Archangel of Tithes)
+    /// "Creatures with [ability] can be blocked as though they didn't have [ability]"
+    /// (Quagmire: `{"landwalk": {"subtype": "Swamp"}}`; Staff of the Ages: `"landwalk"`),
+    /// for every blocker matching `blockers` (Lord Magnus ruling: all blockers).
+    BlockableAsThoughLacking {
+        ability: AbilityRef,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+        #[serde(default = "any_filter")]
+        blockers: Filter,
+    },
+    /// "Rather than the attacking player, [player] assigns the combat damage of each creature
+    /// attacking [player]. [They] can divide that creature's combat damage as [they] choose
+    /// among any of the creatures blocking it." (Defensive Formation): the player makes every
+    /// assignment choice for creatures attacking them, trample and "as though it weren't
+    /// blocked" included (its ruling).
+    AssignsAttackersDamage { player: PlayerId },
+    /// "Creatures [matching filter] can't attack [targets]" (Form of the Dragon: creatures
+    /// without flying can't attack you; Reverence; Chronomantic Escape: creatures can't
+    /// attack you; Mystic Barrier: each player may attack only the nearest opponent in a
+    /// direction and planeswalkers that opponent controls).
+    CantAttackTarget { creatures: Filter, targets: Targets },
+    /// "Creatures [matching filter] attack [targets] if able" (Taunt: creatures that player
+    /// controls attack you; Gideon Jura: attack Gideon Jura; Kardur: attack a player other
+    /// than you; "creatures attack each combat if able" with `"targets": "any"`). One
+    /// requirement per matching creature an attacking player controls.
+    AttackRequirement { creatures: Filter, targets: Targets },
+    /// "If [a creature matching `if_attacks`] attacks, [creatures matching `creatures`] attack
+    /// if able" (Viashino Bey: if it attacks, all creatures you control; War's Toll: if a
+    /// creature an opponent controls attacks, all creatures that opponent controls). One
+    /// requirement per matching creature an attacking player controls; a creature's own
+    /// attack doesn't meet its condition.
+    AttackRequirementIf {
+        creatures: Filter,
+        if_attacks: Filter,
+    },
+    /// "[Player] must attack [targets] with at least one creature each combat if able"
+    /// (Trove of Temptation: you or a planeswalker you control; Seeker of Slaanesh: `"any"`).
+    /// One requirement per instance while `player` is an attacking player, obeyed when any
+    /// creature that player controls attacks one of the targets.
+    PlayerMustAttack { player: PlayerId, targets: Targets },
+    /// "Creatures [matching `creatures`] can't attack [player] (and, with `planeswalkers`,
+    /// planeswalkers they control; or [targets]) unless their controller pays [amount] for
+    /// each of those creatures." (Propaganda, Ghostly Prison, Archangel of Tithes, Norn's
+    /// Annex's {W/P}, Sivitri's 2 life, Onakke Oathkeeper's planeswalkers only; with neither
+    /// `player` nor `targets`, attacking anything: War Tax, Flooded Woodlands' "green
+    /// creatures can't attack unless their controller sacrifices a land" for each.) A
+    /// creature attacking a covered target pays it once.
     AttackCost {
-        player: PlayerId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<PlayerId>,
         #[serde(default)]
         planeswalkers: bool,
-        amount: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        targets: Option<Targets>,
+        #[serde(default = "any_filter")]
+        creatures: Filter,
+        amount: Cost,
     },
-    /// "Creatures can't block unless their controller pays {amount} for each of those
-    /// creatures." (attacking Archangel of Tithes)
-    BlockCost { amount: u32 },
+    /// "Creatures [matching `blockers`] can't block [creatures matching `attackers`] unless
+    /// their controller pays [amount] for each blocking creature they control." (attacking
+    /// Archangel of Tithes, War Cadence; Heat Wave: nonblue creatures blocking creatures you
+    /// control, 1 life). Each blocker that blocks at least one matching attacker pays it once.
+    BlockCost {
+        amount: Cost,
+        #[serde(default = "any_filter")]
+        blockers: Filter,
+        #[serde(default = "any_filter")]
+        attackers: Filter,
+    },
 }
 
 /// Multiplayer options that change who attacks whom (CR 506.2, 802, 805).
@@ -377,8 +657,20 @@ pub struct GameOptions {
     /// 805: the active team attacks the other team(s) as a group (Two-Headed Giant).
     #[serde(default)]
     pub shared_team_turns: bool,
+    /// 803.1a: the active player can attack only the opponent seated immediately to their
+    /// left (the next player in seat order), or nobody if that player is a teammate. Grand
+    /// Melee (807.2b) uses it with a range of influence of 1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_left: bool,
+    /// 803.1b: likewise to the right (the previous player in seat order).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_right: bool,
+    /// 809.3c (Emperor): a player can attack only an opponent seated immediately next to them
+    /// (and that opponent's planeswalkers and the battles they protect).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_adjacent_only: bool,
     /// 506.2a / 507.1: the defending player chosen at the beginning of combat. Needed in a
-    /// multiplayer game without either option above.
+    /// multiplayer game without any option above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defending_player: Option<PlayerId>,
 }

@@ -653,6 +653,34 @@ fn a_commander_in_the_command_zone_moves_into_the_subgame_and_back() {
     assert!(t.g.obj(back[0]).is_commander);
 }
 
+/// The same with a two-faced commander, designated in the subgame by its card's full name
+/// (item coverage-fuzz-2: `designate_commander` matched only the front face's name, so it
+/// went into the subgame's library and came back an ordinary card).
+#[test]
+fn a_two_faced_commander_moves_into_the_subgame_and_back_still_a_commander() {
+    cr!("729.2c", "729.5c");
+    let mut t = TestGame::with_config(
+        2,
+        GameConfig {
+            variant: Variant::Commander,
+            skip_mulligans: true,
+            ..Default::default()
+        },
+    );
+    let name = "Kytheon, Hero of Akros";
+    let cmdr = t.command(P0, "Kytheon, Hero of Akros // Gideon, Battle-Forged");
+    t.g.objects[cmdr.0 as usize].is_commander = true;
+    t.g.players[0].commander_names.push(name.into());
+    let (s, outside) = start_subgame(&mut t);
+    let sub_cmdr = s.g.find_in_zone(Zone::Command, name);
+    assert_eq!(sub_cmdr.len(), 1);
+    assert!(s.g.obj(sub_cmdr[0]).is_commander);
+    end_subgame(&mut t, s, outside);
+    let back = t.g.find_in_zone(Zone::Command, name);
+    assert_eq!(back.len(), 1);
+    assert!(t.g.obj(back[0]).is_commander);
+}
+
 #[test]
 fn a_subgame_within_a_subgame() {
     cr!("729.6");
