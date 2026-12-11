@@ -250,6 +250,10 @@ pub trait View {
     fn face_down(&self, g: &Game, id: ObjectId) -> bool {
         g.obj(id).face_down
     }
+    /// The zone the object is treated as being in.
+    fn zone(&self, g: &Game, id: ObjectId) -> Zone {
+        g.obj(id).zone
+    }
 }
 
 /// The normal view: an object's computed characteristics.
@@ -317,6 +321,15 @@ impl View for AsEntered<'_> {
             self.face_down
         } else {
             g.obj(id).face_down
+        }
+    }
+    /// As it entered, it was on the battlefield (even if it has since left the game with its
+    /// owner, CR 800.4a, which leaves no object behind on the battlefield).
+    fn zone(&self, g: &Game, id: ObjectId) -> Zone {
+        if id == self.id {
+            Zone::Battlefield
+        } else {
+            g.obj(id).zone
         }
     }
 }
@@ -763,7 +776,7 @@ impl Game {
             return p;
         }
         let o = self.obj(id);
-        match o.zone {
+        match view.zone(self, id) {
             // Objects in the command zone have controllers too (CR 109.4c–g).
             Zone::Battlefield | Zone::Stack | Zone::Command => view.controller(self, id),
             _ => o.owner,
@@ -818,7 +831,7 @@ impl Game {
             Filter::Colorless => c.colors.is_colorless(),
             Filter::Multicolored => c.colors.is_multicolored(),
             Filter::Monocolored => c.colors.is_monocolored(),
-            Filter::Permanent => o.zone == Zone::Battlefield,
+            Filter::Permanent => view.zone(self, id) == Zone::Battlefield,
             Filter::PermanentCard => c.card_types.has_permanent_type(),
             Filter::Spell | Filter::SpellOnStack => o.is_spell(),
             Filter::Token => o.kind == ObjKind::Token,

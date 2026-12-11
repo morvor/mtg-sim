@@ -23,7 +23,9 @@
 //!   `{"at": "state_triggers", "new": [...]}`; `{"at": "place", "placed": [...], "second":
 //!   [...]}` after the waiting triggered abilities were put on the stack (`placed`: in the
 //!   order they went on it; `second`: those that triggered on one of them triggering and
-//!   went on the stack in the second part of CR 603.3b's process, as waiting abilities);
+//!   went on the stack in the second part of CR 603.3b's process, as waiting abilities;
+//!   one that triggered on an ability never put on the stack, CR 800.4d, was waiting
+//!   already and is in the steps' `pending` instead, flagged `on_ability_triggering`);
 //! - `did`, `result` (the game's end), `priority` and `cleanup` at the end.
 //!
 //! # Translation
@@ -83,6 +85,10 @@ struct Rec {
     pending_before: BTreeSet<u64>,
     /// The stack's size before triggered abilities were put on it.
     stack_before: usize,
+    /// The abilities that trigger on another ability triggering already waiting before
+    /// triggered abilities were put on the stack (source, ability uid): they triggered on
+    /// one never put on the stack (CR 800.4d) and were listed as waiting, not as `second`.
+    second_waiting: Vec<(ObjectId, u64)>,
     /// Whether anything at all happened (otherwise a test's record isn't written).
     eventful: bool,
     /// The events processed while the current check runs (a check can process events
@@ -132,6 +138,7 @@ pub fn begin(g: &Game) -> bool {
             pre: None,
             pending_before: BTreeSet::new(),
             stack_before: 0,
+            second_waiting: Vec::new(),
             eventful: false,
             check_events: None,
         })
@@ -235,11 +242,18 @@ pub fn after_state_triggers(g: &Game) {
         .collect();
     let stack = g.stack.len();
     let orders: BTreeSet<u64> = g.pending_triggers.iter().map(|t| t.order).collect();
+    let second_waiting: Vec<(ObjectId, u64)> = g
+        .pending_triggers
+        .iter()
+        .filter(|t| crate::triggers::triggers_on_an_ability_triggering(&t.ability))
+        .map(|t| (t.source, t.ability.uid))
+        .collect();
     with_rec(|r| {
         r.steps
             .push(json!({"at": "state_triggers", "new": pending_json(g, &new)}));
         r.pending_before = orders;
         r.stack_before = stack;
+        r.second_waiting = second_waiting;
     });
 }
 
@@ -248,7 +262,12 @@ pub fn after_placement(g: &Game) {
     if !recording() {
         return;
     }
-    let from = ACTIVE.with(|a| a.borrow().last().map(|r| r.stack_before).unwrap_or(0));
+    let (from, mut waiting) = ACTIVE.with(|a| {
+        a.borrow_mut()
+            .last_mut()
+            .map(|r| (r.stack_before, std::mem::take(&mut r.second_waiting)))
+            .unwrap_or_default()
+    });
     let mut placed = Vec::new();
     // The abilities that triggered on one of these triggering and went on the stack in the
     // second part of the process (CR 603.3b), as waiting abilities in the reference's terms.
@@ -261,7 +280,13 @@ pub fn after_placement(g: &Game) {
                 "controller": g.obj(id).controller.0,
                 "label": label(ability),
             }));
-            if crate::triggers::triggers_on_an_ability_triggering(ability) {
+            // (Those already waiting were listed as waiting abilities.)
+            let was_waiting = waiting
+                .iter()
+                .position(|w| *w == (*source, ability.uid))
+                .map(|i| waiting.remove(i))
+                .is_some();
+            if crate::triggers::triggers_on_an_ability_triggering(ability) && !was_waiting {
                 let ev = si.and_then(|s| s.event.clone()).unwrap_or_default();
                 second.push(json!({
                     "source": source.0,
