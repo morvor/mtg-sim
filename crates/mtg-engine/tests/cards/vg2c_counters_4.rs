@@ -260,6 +260,9 @@ fn vg2c_counters_4() {
             lives(&t, &[20, 18]);
             assert_eq!(marked(&t, g), 3);
             has_counters(&t, s, &[("+1/+1", 5)]);
+            pay(&mut t, P0, "7R");
+            t.answer_targets(P0, &[pl(P1)]);
+            assert!(refused(&mut t, P0, s, "power-up", &[]), "only once");
         }),
         ("Quest for the Gemblades", || {
             // "Remove a quest counter from this enchantment and sacrifice it: Put four
@@ -516,6 +519,8 @@ fn vg2c_counters_4() {
             has_counters(&t, c, &[("+1/+1", 4), ("charge", 1)]);
             no_counters(&t, &[none]);
             has_counters(&t, theirs, &[("+1/+1", 1)]);
+            pay(&mut t, P0, "6G");
+            assert!(refused(&mut t, P0, s, "power-up", &[]), "only once");
         }),
         ("Repeat Offender", || {
             // "{2}{B}: If this creature is suspected, put a +1/+1 counter on it. Otherwise,

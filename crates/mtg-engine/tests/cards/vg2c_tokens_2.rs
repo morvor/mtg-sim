@@ -108,6 +108,8 @@ fn vg2c_tokens_3() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Baru, Wurmspeaker");
             t.battlefield(P0, "Broodhunter Wurm");
+            // An opponent's bigger Wurm doesn't count.
+            t.battlefield(P1, "Scaled Wurm");
             pay(&mut t, P0, "G");
             assert!(
                 refused(&mut t, P0, s, "wurm creature token", &[]),

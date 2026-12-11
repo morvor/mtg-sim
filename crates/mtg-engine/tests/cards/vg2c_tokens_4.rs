@@ -292,6 +292,13 @@ fn vg2c_tokens_5() {
             let c = t.graveyard(P1, "Grizzly Bears");
             let big = t.graveyard(P0, "Hill Giant");
             let shock = t.graveyard(P0, "Mind Rot");
+            p1_turn(&mut t);
+            x_is(&mut t, P0, 2);
+            assert!(
+                refused(&mut t, P0, s, "fractal", &[ob(c)]),
+                "only as a sorcery"
+            );
+            p0_main(&mut t);
             x_is(&mut t, P0, 2);
             run(&mut t, P0, s, "fractal", &[ob(c)]);
             offers(&t, P0, &[c], &[big, shock]);

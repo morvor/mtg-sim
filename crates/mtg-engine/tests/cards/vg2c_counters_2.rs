@@ -104,6 +104,8 @@ fn vg2c_counters_misc() {
                 );
             }
             assert_eq!(top_n(&t, P0, 1), vec![top[7]], "the eighth card stays");
+            pay(&mut t, P0, "WUBRG");
+            assert!(refused(&mut t, P0, s, "power-up", &[]), "only once");
             // Declined: nothing is put onto the battlefield.
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Nick Fury, Agent of S.H.I.E.L.D.");
@@ -821,6 +823,8 @@ fn vg2c_counters_on_groups_and_targets() {
             libs(&t, &[25, 26]);
             assert!(shuffled(&t, P0) && shuffled(&t, P1));
             has_counters(&t, s, &[("+1/+1", 1)]);
+            pay(&mut t, P0, "5UU");
+            assert!(refused(&mut t, P0, s, "power-up", &[]), "only once");
         }),
     ];
     run_rows(rows);
@@ -1112,6 +1116,8 @@ fn vg2c_counters_on_targets_2() {
             run(&mut t, P0, s, "power-up", &[]);
             hands(&t, &[2, 1, 1]);
             has_counters(&t, s, &[("+1/+1", 1)]);
+            pay(&mut t, P0, "4B");
+            assert!(refused(&mut t, P0, s, "power-up", &[]), "only once");
         }),
         ("Goblin Bomb", || {
             // "Remove five fuse counters from this enchantment and sacrifice it: It deals
