@@ -1404,7 +1404,11 @@ fn extras(ctx: &Ctx, api: &str, p: &P, ab: &mut Ability) {
         }
     }
     // Copy exceptions.
-    if matches!(api, "CopyPermanent" | "Clone") {
+    if matches!(api, "CopyPermanent" | "Clone" | "CopySpellAbility") {
+        // "except it has '... exile this token'": an ability the copy has.
+        if p.has("AtEOTTrig") {
+            ab.copy_except.insert("copy:abilities".into());
+        }
         if let Some(kws) = p.get("AddKeywords") {
             for k in kws.split('&') {
                 let n = k.split(':').next().unwrap_or("").trim();

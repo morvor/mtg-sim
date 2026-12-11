@@ -474,7 +474,7 @@ mod tests {
         );
         // A sub-ability with its own cost is an optional payment.
         assert!(t.optional);
-        assert!(t.raw.contains("paycost:discard"));
+        assert!(t.raw.contains("paycost:discard#1 card"));
     }
 
     #[test]
@@ -532,7 +532,133 @@ mod tests {
         );
         // "{T}, Pay {E}: Add one mana of any color."
         let faces = card("Aether Hub");
-        assert!(faces[0].abilities.iter().any(|a| a.cost.contains("energy")));
+        assert!(faces[0]
+            .abilities
+            .iter()
+            .any(|a| a.cost.contains("energy#1")));
+    }
+
+    /// A made-up script (not a Forge script) exercising the fields forge-compare-2 added:
+    /// cost amounts, players, lost keywords, `AtEOT$` variants, Forecast and extra
+    /// activation zones.
+    #[test]
+    fn forge_compare_2_fields_from_a_script() {
+        let script = "Name:Test Three\nManaCost:2 B\nTypes:Creature Test\nPT:2/2\n\
+            A:AB$ Draw | Cost$ 1 Sac<2/Creature> PayLife<3> SubCounter<1/P1P1> | Defined$ Player.Opponent | SpellDescription$ a\n\
+            A:AB$ Debuff | Cost$ T | ValidTgts$ Creature | Keywords$ Flying | SubAbility$ DBTok | SpellDescription$ b\n\
+            SVar:DBTok:DB$ Token | TokenScript$ none_such | TokenOwner$ TargetedController | AtEOT$ SacrificeCombat\n\
+            A:AB$ Pump | Cost$ 1 Reveal<1/CARDNAME> | Forecast$ True | Defined$ Self | NumAtt$ +1 | SpellDescription$ c\n\
+            A:AB$ ChangeZone | Cost$ 2 | Origin$ Graveyard,Exile | Destination$ Battlefield | ActivationZone$ Graveyard | AdditionalActivationZone$ Exile | SpellDescription$ d\n\
+            A:AB$ ChooseCard | Cost$ 3 | Chooser$ Opponent | Choices$ Creature | UnlessCost$ 2 | SpellDescription$ e\n";
+        let card = forge::parse(script, PathBuf::from("test.txt"));
+        let f = forge::summarize_face(&card.faces[0]);
+        let a = |d: &str| {
+            f.abilities
+                .iter()
+                .find(|a| a.text.ends_with(&format!(":{d}")))
+                .unwrap_or_else(|| panic!("no ability {d}"))
+        };
+        let draw = a("a");
+        assert!(draw.cost.contains("sac#2 creature"));
+        assert!(draw.cost.contains("life#3"));
+        assert!(draw.cost.contains("counters-#1 p1p1"));
+        assert!(draw.players.contains("draw@each-opp"));
+        let debuff = a("b");
+        assert!(debuff.loses.contains("flying"));
+        assert!(!debuff.grants.contains("flying"));
+        assert!(debuff.players.contains("token@target-controller"));
+        // "Sacrifice it at end of combat": a sacrifice in a delayed trigger at end of combat.
+        assert!(debuff.effects.iter().any(|e| e == "sacrifice"));
+        assert!(debuff.created_triggers.contains("delayed:endcombat"));
+        assert_eq!(a("c").zone.as_deref(), Some("hand"));
+        assert_eq!(a("d").zone.as_deref(), Some("graveyardorexile"));
+        let choose = a("e");
+        assert!(choose.players.contains("choose@opp"));
+        // `UnlessPayer$` defaults to the targeted object's controller.
+        assert!(choose.players.contains("unless@target-controller"));
+    }
+
+    /// "Spells you control can't be countered" is a permanent's ability (battlefield); only
+    /// "This spell can't be countered" functions on the stack.
+    #[test]
+    fn cant_be_countered_functions_on_the_stack_only_for_the_spell_itself() {
+        let script = "Name:Test Four\nManaCost:2 G\nTypes:Creature Test\nPT:2/2\n\
+            R:Event$ Counter | ValidCard$ Card.Self | ValidSA$ Spell | Layer$ CantHappen | Description$ x\n\
+            R:Event$ Counter | ValidCard$ Creature.YouCtrl | ValidSA$ Spell | Layer$ CantHappen | Description$ y\n";
+        let card = forge::parse(script, PathBuf::from("test.txt"));
+        let mut f = forge::summarize_face(&card.faces[0]);
+        let mut o = summary::Face {
+            name: f.name.clone(),
+            abilities: vec![],
+        };
+        let rule = mapping::RULES
+            .iter()
+            .find(|r| r.id == "forge-cant-happen-replacements")
+            .unwrap();
+        (rule.apply)(
+            &mut o,
+            &mut f,
+            &mapping::CardInfo {
+                type_line: String::new(),
+            },
+        );
+        let zone = |d: &str| {
+            f.abilities
+                .iter()
+                .find(|a| a.text.ends_with(d))
+                .unwrap()
+                .zone
+                .clone()
+        };
+        assert_eq!(
+            zone(":x").as_deref().or(zone("x").as_deref()),
+            Some("stack")
+        );
+        assert_eq!(zone("y"), None);
+        assert!(f
+            .abilities
+            .iter()
+            .all(|a| a.restrictions.contains("cant:becountered")));
+    }
+
+    #[test]
+    fn ours_forge_compare_2_fields_of_real_cards() {
+        let card = |n: &str| ours::summarize(&mtg_engine::card::card(n));
+        // "Whenever ~ attacks, target creature defending player controls gets -2/-0 and
+        // loses flying until your next turn.": a lost keyword, not a granted one.
+        let faces = card("Fear of Falling");
+        let t = faces[0]
+            .abilities
+            .iter()
+            .find(|a| a.kind == summary::Kind::Triggered)
+            .unwrap();
+        assert!(t.loses.contains("flying"));
+        assert!(!t.grants.contains("flying"));
+        // "Each opponent loses 1 life and you gain 1 life" (`AsPlayer`: "you" is that
+        // opponent).
+        let faces = card("Postmortem Professor");
+        assert!(
+            faces[0]
+                .abilities
+                .iter()
+                .any(|a| a.players.contains("loselife@each-opp")
+                    && a.players.contains("gainlife@you"))
+        );
+        // "Sacrifice a creature: Add {C}{C}."
+        let faces = card("Ashnod's Altar");
+        assert!(faces[0]
+            .abilities
+            .iter()
+            .any(|a| a.cost.contains("sac#1 creature")));
+        // "Create two 1/1 white Kor Soldier creature tokens."
+        let faces = card("Raise the Alarm");
+        assert!(faces[0].abilities[0].tokens.contains("token:1/1"));
+        // An activated ability that exiles the card from the graveyard (CR 113.6m).
+        let faces = card("Say Its Name");
+        assert!(faces[0]
+            .abilities
+            .iter()
+            .any(|a| a.kind == summary::Kind::Activated && a.zone.as_deref() == Some("graveyard")));
     }
 
     #[test]

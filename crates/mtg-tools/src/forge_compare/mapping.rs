@@ -2191,9 +2191,7 @@ pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
         }
         "CantBlock" => t(&["cant:block"]),
         "CantAttackOrBlock" => t(&["cant:attack", "cant:block"]),
-        "CantAttackAlone" | "CantAttackUnlessOthersAttack" | "AttackOnlyAlone" => {
-            t(&["cant:attackalone"])
-        }
+        "CantAttackAlone" | "CantAttackUnlessOthersAttack" => t(&["cant:attackalone"]),
         "CantBlockAlone" | "CantBlockUnlessOthersBlock" => t(&["cant:blockalone"]),
         "CantBeBlocked" => t(&["cant:beblocked"]),
         // "~ can't block creatures with power greater than ~'s": the blocker is this.
@@ -2243,6 +2241,23 @@ pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
         "AttackCost" => t(&["attackcost"]),
         "BlockCost" | "BlockCostAgainst" => t(&["blockcost"]),
         "CantPayToCastOrActivate" => t(&["cant:pay"]),
+        // "can't become untapped", "can't be enchanted", "can't phase in", ...
+        "CantBe" => match _node
+            .payload()
+            .and_then(|p| p.field("action"))
+            .and_then(Node::variant)
+            .map(|(_, a)| a)
+        {
+            Some("Untapped") => t(&["cant:untap"]),
+            Some("PhasedIn" | "PhasedOut") => t(&["cant:phase"]),
+            Some("Equipped" | "EnchantedByOtherAuras" | "Enchanted" | "NewlyEnchanted") => {
+                t(&["cant:attach"])
+            }
+            Some("ControlGainedByOthers") => t(&["cant:gaincontrol"]),
+            Some(a) => vec![format!("cant:ours:{a}")],
+            None => vec![],
+        },
+        "AttackOnlyAlone" => t(&["cant:attackalone"]),
         _ => vec![],
     }
 }
@@ -2352,6 +2367,8 @@ pub fn text_restrictions(text: &str) -> Vec<String> {
         ("can't be enchanted", "cant:attach"),
         ("can't be equipped", "cant:attach"),
         ("can't be turned face up", "cant:turnfaceup"),
+        ("can't become untapped", "cant:untap"),
+        ("can't phase", "cant:phase"),
     ] {
         if s.contains(pat) {
             push(t);
