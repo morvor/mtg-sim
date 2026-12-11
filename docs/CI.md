@@ -5,7 +5,7 @@ Three GitHub Actions workflows, in `.github/workflows/`:
 | Workflow | When | Jobs | Runner minutes per run | Per month |
 |---|---|---|---:|---:|
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
-| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks` | ~50 | ~1,500 |
+| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `fuzz` | ~125 | ~3,750 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
 
 About **6,500 runner minutes a month** in all, once all three run. The repository is
@@ -99,16 +99,17 @@ minutes (fewer when superseded runs are cancelled).
 
 Every night at 03:17 UTC, and by hand (with the number of games as inputs), once on the
 default branch. Each job uses a different seed every night (`github.run_number`), so the
-nights cover new games; a failure prints the command that reproduces it. The two jobs run
-in parallel, each building `mtg-sim` in release (~8 min).
+nights cover new games; a failure prints the command that reproduces it. The jobs run in
+parallel: `properties` and `random-decks` each build `mtg-sim` in release (~8 min); `fuzz`
+builds the fuzz targets with nightly Rust (~12 min) and uses libFuzzer's own random seed.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
-| (placeholder) | Coverage-guided fuzzing: the work item coverage-fuzz-1 hasn't landed; the workflow has a commented placeholder job to fill in from the fuzz crate's README when it does. | | |
+| `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol` and `game` for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 150 min | ~75 min: build ~12, run 60 |
 
-Per month: ~50 minutes a night, ~1,500.
+Per month: ~125 minutes a night (the fuzz job ~75 of them), ~3,750. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -309,17 +310,39 @@ jobs:
           SEED: ${{ github.run_number }}
         run: cargo run --release -p mtg-sim -- --random-decks --games "$GAMES" --seed "$SEED"
 
-  # Coverage-guided fuzzing (work item coverage-fuzz-1) hasn't landed yet. When it does,
-  # add its nightly commands here from its README, for example:
-  #
-  # fuzz:
-  #   name: coverage-guided fuzzing
-  #   runs-on: ubuntu-latest
-  #   timeout-minutes: 120
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #     - run: <toolchain and fuzzer install from the fuzz crate's README>
-  #     - run: <each fuzz target for a bounded time>
+  fuzz:
+    name: coverage-guided fuzzing
+    # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target for 20
+    # minutes from its committed seeds, going on after a crash; any crash, timeout or
+    # out-of-memory input fails the job and is kept as an artifact.
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+          shared-key: fuzz
+      - name: build the fuzz targets
+        working-directory: fuzz
+        run: cargo +nightly fuzz build --sanitizer none -a
+      - name: fuzz each target
+        working-directory: fuzz
+        run: |
+          for t in oracle protocol game; do
+            mkdir -p corpus/$t
+            cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
+              -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+              -rss_limit_mb=3072 -max_len=4096
+          done
+          if ls artifacts/*/* >/dev/null 2>&1; then ls -l artifacts/*; exit 1; fi
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
 ```
 
 ### `.github/workflows/every-card.yml`

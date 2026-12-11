@@ -4,9 +4,9 @@
 //!
 //! * [`game::game`]: a game whose decks and every decision's answer come from the bytes
 //!   (malformed answers included, which the engine must replace with its defaults),
-//!   checked as it's played (the simulator's rules checks, `mtg_sim::checks`, and the
-//!   rollback property) and then against one of the per-game metamorphic properties of
-//!   `docs/PROPERTIES.md` (determinism, snapshots, seat symmetry);
+//!   checked as it's played (the simulator's rules checks, `mtg_sim::checks`) and against
+//!   the per-game metamorphic property of `docs/PROPERTIES.md` its header picks (rollback
+//!   identity, determinism, snapshots, seat symmetry);
 //! * [`protocol::protocol`]: a game played through [`mtg_api::Session`] whose answers are
 //!   the bytes' lines, raw or shaped into answers: no panic, every request well formed, and
 //!   every answer the protocol rejects (`docs/AGENT_PROTOCOL.md`, "Invalid answers")

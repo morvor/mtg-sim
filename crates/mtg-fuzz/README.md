@@ -42,10 +42,17 @@ cd fuzz
 cargo +nightly fuzz build --sanitizer none -a     # -a: debug assertions and overflow checks
 mkdir -p corpus/game
 cargo +nightly fuzz run --sanitizer none -a game corpus/game ../crates/mtg-fuzz/seeds/game -- \
-    -jobs=2 -workers=2 -max_total_time=2400 -timeout=30 -rss_limit_mb=3072 -max_len=4096
+    -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=2400 -timeout=30 \
+    -rss_limit_mb=3072 -max_len=4096
 ```
 
-The same for `protocol` (`-timeout=10`) and `oracle` (`-timeout=10 -max_len=4096`).
+The same for `protocol` and `oracle`. `-fork=2 -ignore_crashes=1` keeps fuzzing after a
+crash (each crash lands in `artifacts/`); `-jobs=2 -workers=2` instead stops a worker at its
+first crash. Each fork job is a new process, which loads the card database again (about a
+second) and compiles the cards it meets anew: the game target runs at about 2–3 executions
+a second with two processes, the protocol target about 9, the oracle target about 70 each.
+Re-running a corpus of a few thousand game inputs takes a quarter of an hour before new
+fuzzing starts.
 `--sanitizer none`: the engine is safe Rust, and AddressSanitizer would multiply the
 memory of the card database for nothing. One process with the card database loaded peaks
 at about 250 MB (game), 150 MB (protocol); the oracle target doesn't load it (35 MB).
@@ -67,8 +74,11 @@ Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus
 
 ## Nightly CI
 
-Build, then a bounded run of each target on the committed seeds plus a corpus cached
-between nights; fail the job on a crash and keep `fuzz/artifacts/` as a job artifact.
+The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
+each for 20 minutes from the committed seeds in fork mode (going on after a crash), failing
+on any file in `fuzz/artifacts/`, which it uploads. With a corpus cached between nights
+(not done yet: the workflows pin each action, and no cache action is pinned), it would look
+like this:
 
 ```sh
 cd fuzz
@@ -76,9 +86,10 @@ cargo +nightly fuzz build --sanitizer none -a
 for t in game protocol oracle; do
   mkdir -p corpus/$t
   cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/$t -- \
-      -jobs=2 -workers=2 -max_total_time=1200 -timeout=30 -rss_limit_mb=3072 -max_len=4096 \
-      || exit 1
+      -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+      -rss_limit_mb=3072 -max_len=4096
 done
+if ls artifacts/*/* >/dev/null 2>&1; then exit 1; fi   # a crash, timeout or OOM input
 # Keep the cached corpus small between nights (minimized in place):
 for t in game protocol oracle; do
   cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
