@@ -43,7 +43,10 @@ fn malformed_answers_are_recorded_and_the_game_goes_on() {
         .filter_map(|l| l.rsplit(" => ").next())
         .filter(|a| !action.iter().any(|k| a.starts_with(k)))
         .count();
-    assert!(wrong_kind >= 5, "{wrong_kind} wrong answers to priority: {lines:#?}");
+    assert!(
+        wrong_kind >= 5,
+        "{wrong_kind} wrong answers to priority: {lines:#?}"
+    );
     assert!(run.game.result.is_some());
 }
 
@@ -338,10 +341,85 @@ fn priority_actions_naming_any_object_are_taken_or_refused() {
     // A player the game never had takes no action.
     for a in [Action::Pass, Action::Concede] {
         let mut g = t.g.clone();
-        let r = catch_unwind(AssertUnwindSafe(|| g.perform_action(PlayerId(2), a.clone())));
-        assert!(matches!(r, Ok(Err(_))), "{a:?} by a player the game never had");
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            g.perform_action(PlayerId(2), a.clone())
+        }));
+        assert!(
+            matches!(r, Ok(Err(_))),
+            "{a:?} by a player the game never had"
+        );
     }
     assert!(panicked.is_empty(), "panicked: {panicked:#?}");
     // Not vacuous: some of them are legal (casting Fire // Ice, activating abilities...).
     assert!(taken > 5, "{taken} taken");
+}
+
+/// The public calls below `perform_action` that take an action (`Game::play_land`,
+/// `Game::cast_spell`, `Game::activate_ability`) refuse an object the game never had, an
+/// object that has left its zone (CR 400.7: the card is a new object) and a player not in
+/// the game, as `perform_action` does, rather than panicking (item ci-2); with a live
+/// object and a player in the game they still act.
+#[test]
+fn the_public_action_calls_refuse_objects_and_players_that_dont_exist() {
+    use mtg_engine::object::CastMethod;
+    use mtg_engine::testing::*;
+    use mtg_engine::turn::Step;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    mtg_engine::cr!("400.7");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 2);
+    t.lands(P0, "Forest", 2);
+    let pyromancer = t.battlefield(P0, "Prodigal Pyromancer");
+    let doomed = t.battlefield(P1, "Grizzly Bears");
+    let bears = t.hand(P0, "Grizzly Bears");
+    let forest = t.hand(P0, "Forest");
+    // A spell cast (its card's object in the hand is gone) and a creature destroyed (its
+    // object on the battlefield is gone).
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    t.g.destroy(doomed, None);
+    t.settle();
+    assert!(!t.g.is_live(bolt) && !t.g.is_live(doomed));
+    t.g.turn.priority = Some(P0);
+    t.g.recompute();
+    let n = t.g.objects.len() as u32;
+    let uid = t.g.obj(pyromancer).chars.abilities[0].uid;
+    let doomed_uid = t.g.obj(doomed).chars.abilities.first().map_or(0, |a| a.uid);
+
+    // Each call, by each player (P2 and P255 aren't in the game) on each object, on a copy
+    // of the game: Ok(true) taken, Ok(false) refused, Err a panic.
+    let attempt = |p: PlayerId, o: ObjectId, u: u64| -> [Result<bool, ()>; 3] {
+        let run = |f: &mut dyn FnMut(&mut mtg_engine::Game) -> bool| {
+            let mut g = t.g.clone();
+            catch_unwind(AssertUnwindSafe(|| f(&mut g))).map_err(|_| ())
+        };
+        [
+            run(&mut |g| g.play_land(p, o).is_ok()),
+            run(&mut |g| g.cast_spell(p, o, CastMethod::Normal).is_ok()),
+            run(&mut |g| g.activate_ability(p, o, u).is_ok()),
+        ]
+    };
+    let gone = [
+        (bolt, 0),
+        (doomed, doomed_uid),
+        (ObjectId(n), uid),
+        (ObjectId(n + 1), 0),
+        (ObjectId(u32::MAX), u64::MAX),
+    ];
+    for (o, u) in gone {
+        for p in [P0, P1, PlayerId(2), PlayerId(255)] {
+            assert_eq!(attempt(p, o, u), [Ok(false); 3], "{o:?} by {p:?}");
+        }
+    }
+    for (o, u) in [(pyromancer, uid), (bears, 0), (forest, 0)] {
+        for p in [PlayerId(2), PlayerId(255)] {
+            assert_eq!(attempt(p, o, u), [Ok(false); 3], "{o:?} by {p:?}");
+        }
+    }
+    // Live objects named by a player in the game: taken.
+    assert_eq!(attempt(P0, forest, 0)[0], Ok(true));
+    assert_eq!(attempt(P0, bears, 0)[1], Ok(true));
+    assert_eq!(attempt(P0, pyromancer, uid)[2], Ok(true));
 }

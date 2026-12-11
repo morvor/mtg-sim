@@ -807,6 +807,53 @@ fn r614_13b_creatures_entering_together_cant_share_a_devoured_creature() {
 }
 
 #[test]
+fn creatures_devoured_by_permanents_entering_together_are_sacrificed_at_the_same_time() {
+    cr!("614.13a", "702.82a");
+    ruling!(
+        "Thunder-Thrash Elder",
+        "All creatures devoured this way are sacrificed at the same time."
+    );
+    // Found by nversion-replacement-2: the reference sacrificed each Elder's creatures in
+    // a step of its own (its reading 3), against the ruling. Two Elders enter together,
+    // each devouring one creature: both are sacrificed in one group, then the Elders
+    // enter together.
+    let mut s = S::new(2);
+    s.creature(11, P0, "Runeclaw Bear", 2, 2);
+    s.creature(12, P0, "Hill Giant", 3, 3);
+    for (eff, id) in [(1, 10), (2, 13)] {
+        s.add(
+            id,
+            P0,
+            Zone::Graveyard,
+            creature_chars("Thunder-Thrash Elder", 1, 1),
+        );
+        s.eff(devour(eff, id, 3));
+    }
+    s.step(vec![
+        Event::enter(10, Zone::Graveyard, P0),
+        Event::enter(13, Zone::Graveyard, P0),
+    ]);
+    s.script(vec![Answer::Indices(vec![0]), Answer::Indices(vec![0])]);
+    let out = s.run();
+    let groups: Vec<Vec<ObjectId>> = out
+        .groups
+        .iter()
+        .map(|g| {
+            let mut v: Vec<ObjectId> = g
+                .iter()
+                .filter_map(|e| match e {
+                    Event::ZoneChange(z) => Some(z.object),
+                    _ => None,
+                })
+                .collect();
+            v.sort();
+            v
+        })
+        .collect();
+    assert_eq!(groups, vec![vec![11, 12], vec![10, 13]]);
+}
+
+#[test]
 fn r614_13c_library_cards_entering_are_not_exiled() {
     cr!("614.13c", "614.12a");
     cr_example!("614.13c", "Ashiok, Wicked Manipulator has");
@@ -1118,7 +1165,7 @@ fn r122_1_counters_that_create_replacement_effects() {
         3,
         12,
         P0,
-        Pattern::destroyed(ObjFilter {
+        Pattern::destroyed_by_effect(ObjFilter {
             has_counter: Some("shield".into()),
             ..ObjFilter::this()
         }),
@@ -1156,4 +1203,50 @@ fn r122_1_counters_that_create_replacement_effects() {
     assert_eq!(zone_of(&out, 11), Zone::Exile);
     assert_eq!(zone_of(&out, 12), Zone::Graveyard);
     assert!(damage_dealt(&out).is_empty());
+}
+
+#[test]
+fn r122_1c_a_shield_counter_doesnt_stop_state_based_destruction() {
+    cr!("122.1c", "704.5g");
+    ruling!(
+        "Protection Magic",
+        "A creature with a shield counter on it may still be destroyed by state-based actions if it has damage marked on it equal to its toughness or has been dealt unpreventable damage by a source with deathtouch."
+    );
+    // Found by nversion-replacement-2: the reference gave lethal damage's destruction as
+    // `destroy`, which the shield counter's "destroyed as the result of an effect"
+    // replaced. A regeneration shield still replaces it (CR 701.19a).
+    let mut s = S::new(2);
+    s.creature(12, P0, "Shielded", 2, 2);
+    s.obj(12).counters.insert("shield".into(), 1);
+    s.eff(Effect::self_ability(
+        3,
+        12,
+        P0,
+        Pattern::destroyed_by_effect(ObjFilter {
+            has_counter: Some("shield".into()),
+            ..ObjFilter::this()
+        }),
+        Action::ReplaceWith {
+            events: vec![Template::RemoveCounters {
+                on: RecipientExpr::Object(ObjExpr::Is(12)),
+                counter: "shield".into(),
+                amount: AmountExpr::Fixed(1),
+            }],
+        },
+    ));
+    s.creature(13, P0, "Regenerating", 2, 2);
+    s.eff(
+        Effect::resolved(
+            4,
+            None,
+            P0,
+            Pattern::destroyed(ObjFilter::is(13)),
+            Action::Regenerate,
+        )
+        .once(),
+    );
+    s.step(vec![Event::destroy_sba(12), Event::destroy_sba(13)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 12), Zone::Graveyard);
+    assert_eq!(zone_of(&out, 13), Zone::Battlefield);
 }

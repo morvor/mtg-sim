@@ -164,11 +164,19 @@ enum Resolution {
     Happens(Event, BTreeSet<EffectId>, Vec<Vec<Pending>>),
     /// The event doesn't happen; the plan runs instead.
     Replaced(Vec<Vec<Pending>>),
+    /// An entering permanent's "as enters" moves of other objects (devour's sacrifices,
+    /// CR 614.13): the moves, the permanent entering after them, and the plan after it.
+    /// The moves of all the permanents of one step happen at the same time, then those
+    /// permanents enter together (Thunder-Thrash Elder's ruling: "All creatures devoured
+    /// this way are sacrificed at the same time.").
+    EntryMoves(Vec<Pending>, Pending, Vec<Vec<Pending>>),
 }
 
 enum Applied {
     Continue,
     Plan(Vec<Vec<Pending>>),
+    /// See [`Resolution::EntryMoves`].
+    EntryMoves(Vec<Pending>, Pending),
     Gone,
 }
 
@@ -547,12 +555,28 @@ impl<'a> Engine<'a> {
             (Pattern::PutCounters { on, counter, .. }, Event::ZoneChange(z))
                 if ev.entering().is_some() =>
             {
-                // Counters it would enter with (CR 122.6; put on by a replacement effect).
-                z.enter
-                    .counters
-                    .iter()
-                    .any(|(k, n)| *n > 0 && counter.as_ref().is_none_or(|c| c == k))
-                    && self.recipient_matches(on, Target::Object(z.object), ev, cx)
+                // Counters it would enter with (CR 122.6; put on by a replacement effect),
+                // except those that can't be put on it: an event that can't happen isn't
+                // modified by replacement effects (CR 614.17c; Solemnity's ruling,
+                // "Solemnity stops counters from being put on an artifact, creature,
+                // enchantment, or land as it enters the battlefield").
+                let chars = self.entering_chars(z);
+                let ctrl = self.would_be_controller(z);
+                z.enter.counters.iter().any(|(k, n)| {
+                    *n > 0
+                        && counter.as_ref().is_none_or(|c| c == k)
+                        && !self.probe_entered(
+                            z,
+                            &chars,
+                            ctrl,
+                            &Event::PutCounters {
+                                target: Target::Object(z.object),
+                                counter: k.clone(),
+                                amount: *n,
+                                by_effect: true,
+                            },
+                        )
+                }) && self.recipient_matches(on, Target::Object(z.object), ev, cx)
             }
             (
                 Pattern::Draw {
@@ -789,6 +813,7 @@ impl<'a> Engine<'a> {
         let mut prevented: BTreeMap<EffectId, Prevented> = BTreeMap::new();
         let mut happens: Vec<Event> = vec![];
         let mut plans: Vec<Vec<Vec<Pending>>> = vec![];
+        let mut entry_moves: Vec<(Vec<Pending>, Pending, Vec<Vec<Pending>>)> = vec![];
         let mut queue: std::collections::VecDeque<Pending> = pend.into();
         let mut results_added = false;
         loop {
@@ -844,6 +869,9 @@ impl<'a> Engine<'a> {
                         if !plan.is_empty() {
                             plans.push(plan);
                         }
+                    }
+                    Resolution::EntryMoves(moves, cont, after) => {
+                        entry_moves.push((moves, cont, after));
                     }
                 }
             }
@@ -910,6 +938,27 @@ impl<'a> Engine<'a> {
         }
         if !group.is_empty() {
             self.out.groups.push(group);
+        }
+        // The objects the step's entering permanents move as they enter (devour) move at
+        // the same time, then those permanents enter together.
+        if !entry_moves.is_empty() {
+            let mut moves = vec![];
+            let mut conts = vec![];
+            let mut afters = vec![];
+            for (m, c, a) in entry_moves {
+                moves.extend(m);
+                conts.push(c);
+                afters.push(a);
+            }
+            self.run_batch(moves);
+            self.run_batch(conts);
+            for plan in afters {
+                for step in plan {
+                    if !step.is_empty() {
+                        self.run_batch(step);
+                    }
+                }
+            }
         }
         for plan in plans {
             for step in plan {
@@ -992,7 +1041,7 @@ impl<'a> Engine<'a> {
                 Applied::Continue => {
                     p.ev != before || (!eff.is_prevention() && p.after.len() != riders)
                 }
-                Applied::Gone | Applied::Plan(_) => true,
+                Applied::Gone | Applied::Plan(_) | Applied::EntryMoves(..) => true,
             };
             // "The next time ..." is used up only by an event it changed: "If for any
             // reason the shield prevents no damage or replaces no damage, the shield isn't
@@ -1003,7 +1052,7 @@ impl<'a> Engine<'a> {
             let label = match (&result, eff.is_prevention()) {
                 (Applied::Gone, true) => "prevented",
                 (Applied::Gone, false) => "replaced",
-                (Applied::Plan(_), _) => "replaced",
+                (Applied::Plan(_) | Applied::EntryMoves(..), _) => "replaced",
                 (Applied::Continue, _) if changed => "modified",
                 (Applied::Continue, _) => "no effect",
             };
@@ -1019,6 +1068,9 @@ impl<'a> Engine<'a> {
                 Applied::Plan(mut plan) => {
                     plan.extend(std::mem::take(&mut p.after));
                     return Resolution::Replaced(plan);
+                }
+                Applied::EntryMoves(moves, cont) => {
+                    return Resolution::EntryMoves(moves, cont, std::mem::take(&mut p.after));
                 }
             }
         }
@@ -1285,7 +1337,7 @@ impl<'a> Engine<'a> {
                     after: vec![],
                     commits: None,
                 };
-                Applied::Plan(vec![moves, vec![cont]])
+                Applied::EntryMoves(moves, cont)
             }
             Action::EnterOptionalCost { cost } => {
                 let possible = cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
@@ -2349,13 +2401,11 @@ impl<'a> Engine<'a> {
         let mut marked: BTreeMap<ObjectId, u32> = BTreeMap::new();
         let mut removed: BTreeMap<(Target, String), u32> = BTreeMap::new();
         let mut lifelink: BTreeMap<ObjectId, (PlayerId, u32)> = BTreeMap::new();
-        let mut any_combat_counters: BTreeMap<(Target, String), bool> = BTreeMap::new();
         for ev in group {
             let Event::Damage {
                 source,
                 recipient,
                 amount,
-                combat,
                 ..
             } = ev
             else {
@@ -2367,8 +2417,7 @@ impl<'a> Engine<'a> {
                 Target::Player(p) => {
                     if kw("infect") {
                         let key = (*recipient, "poison".to_string());
-                        add_to(counters.entry(key.clone()).or_default(), *amount);
-                        *any_combat_counters.entry(key).or_default() |= *combat;
+                        add_to(counters.entry(key).or_default(), *amount);
                     } else {
                         add_to(life_loss.entry(*p).or_default(), *amount);
                     }
@@ -2392,8 +2441,7 @@ impl<'a> Engine<'a> {
                     if obj.chars.has_type(CardType::Creature) {
                         if kw("wither") || kw("infect") {
                             let key = (*recipient, "-1/-1".to_string());
-                            add_to(counters.entry(key.clone()).or_default(), *amount);
-                            *any_combat_counters.entry(key).or_default() |= *combat;
+                            add_to(counters.entry(key).or_default(), *amount);
                         } else {
                             add_to(marked.entry(*o).or_default(), *amount);
                         }
@@ -2415,17 +2463,15 @@ impl<'a> Engine<'a> {
             });
         }
         for ((t, k), n) in counters {
-            // Counters from combat damage aren't put by an effect (CR 614.16 reading,
-            // see README).
-            let combat = any_combat_counters
-                .get(&(t, k.clone()))
-                .copied()
-                .unwrap_or(false);
+            // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
+            // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
+            // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
+            // creature because of wither or infect are also not doubled."
             out.push(Event::PutCounters {
                 target: t,
                 counter: k,
                 amount: n,
-                by_effect: !combat,
+                by_effect: false,
             });
         }
         for (o, n) in marked {

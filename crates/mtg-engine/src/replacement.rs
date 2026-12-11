@@ -415,9 +415,12 @@ impl Game {
         snap: Option<Rc<EntrySnapshot>>,
     ) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        let log = crate::replace_log::begin(self, &ev, "replace");
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None))
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// [`Game::replace`] for the counters of one kind that a second (or later) player puts
@@ -446,7 +449,10 @@ impl Game {
             .map(|c| c.key)
             .collect();
         applied.extend(adders);
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+        let log = crate::replace_log::begin(self, &ev, "later_counters");
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
@@ -487,7 +493,10 @@ impl Game {
                 .collect();
             applied.extend(adders);
         }
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+        let log = crate::replace_log::begin(self, &ev, "later_tokens");
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// The replacement effects that would modify how the object `m` moving onto the
@@ -515,7 +524,10 @@ impl Game {
     /// Runs only self-replacement effects on an event that can't happen (CR 614.17c).
     pub fn replace_self_only(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        self.replace_rec(ev, applied, 0, true, None, None)
+        let log = crate::replace_log::begin(self, &ev, "self_only");
+        let out = self.replace_rec(ev, applied, 0, true, None, None);
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// `parts_of`: an ability (its source and text) one part of which was applied to the
@@ -657,12 +669,38 @@ impl Game {
                     });
                 }
             }
+            // "Damage that would reduce your life total to less than N reduces it to N
+            // instead" applies only to a life loss that would (CR 614.1a): one that doesn't
+            // isn't offered among the effects to apply (CR 616.1).
+            if let ReplEvent::LoseLife {
+                player,
+                amount,
+                from_damage,
+            } = &ev
+            {
+                let (player, amount, from_damage) = (*player, *amount, *from_damage);
+                cands.retain(|c| match &c.def.action {
+                    ReplacementAction::LifeFloor(v) => {
+                        let mut ctx = Ctx::new(c.source, c.controller);
+                        ctx.link = c.link;
+                        let floor = self.eval_value(v, &ctx) as i32;
+                        self.life_floor_reduces(player, amount, from_damage, floor)
+                    }
+                    _ => true,
+                });
+            }
             if cands.is_empty() {
                 return vec![ev];
             }
-            // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any.
+            // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any
+            // (a "can't" effect before all but self-replacement effects, CR 614.17c).
             let min_class = cands.iter().map(|c| c.class).min().unwrap();
             cands.retain(|c| c.class == min_class);
+            // "Can't" effects aren't replacement effects to choose among (CR 614.17): any one
+            // of them stops the event.
+            if min_class == CANT_CLASS {
+                cands.truncate(1);
+            }
             // A spell leaving the stack (countered, resolving, returned) lists its own
             // effects first (flashback's "exile this card instead of putting it anywhere
             // else", Nexus of Fate's), so a default answer applies the card's own effect, as
@@ -705,6 +743,10 @@ impl Game {
                     _ => 0,
                 }
             };
+            if crate::replace_log::enabled() {
+                let asked = next_part.is_none() && options_of.len() > 1;
+                self.log_step(&ev, &cands, chooser, pick, asked);
+            }
             let cand = cands.swap_remove(pick);
             // The ability whose other parts are applied next: this one's, or the one whose
             // parts were waiting for a choice of an earlier class (CR 616.1a–d).
@@ -732,6 +774,7 @@ impl Game {
                 };
                 let prompt = format!("Apply: {}?{about}", cand.text);
                 if !self.ask_yes_no(who, cand.source, &prompt, true) {
+                    crate::replace_log::declined();
                     depth += 1;
                     parts_of = None;
                     continue;
@@ -762,6 +805,57 @@ impl Game {
             }
             return out;
         }
+    }
+
+    /// `p`'s life total with the life `p` gains as part of the same damage event, for a
+    /// life loss that is the result of damage (CR 120.4d): [lose 5, gain 5] doesn't reduce
+    /// 2 life to less than 1 (register `life-floor-counts-life-gained-in-the-same-damage-event`).
+    fn life_with_damage_event_gains(&self, p: PlayerId, from_damage: bool) -> i32 {
+        let gains: i32 = if from_damage {
+            self.damage_event_gains
+                .iter()
+                .filter(|(q, _)| *q == p)
+                .map(|(_, n)| *n as i32)
+                .sum()
+        } else {
+            0
+        };
+        self.player(p).life + gains
+    }
+
+    /// Whether losing `amount` life would reduce `p`'s life total to less than `floor`
+    /// from `floor` or more ("damage that would reduce your life total to less than N"; a
+    /// player with less than N life loses life normally).
+    fn life_floor_reduces(&self, p: PlayerId, amount: u32, from_damage: bool, floor: i32) -> bool {
+        let life = self.life_with_damage_event_gains(p, from_damage);
+        life >= floor && life - (amount as i32) < floor
+    }
+
+    /// Notes a step of the pipeline in the replacement log (`replace_log`).
+    fn log_step(
+        &self,
+        ev: &ReplEvent,
+        cands: &[Candidate],
+        chooser: PlayerId,
+        pick: usize,
+        asked: bool,
+    ) {
+        let shown = cands
+            .iter()
+            .map(|c| crate::replace_log::CandSnap {
+                key: match c.key {
+                    ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
+                    ReplKey::Instance(i) => format!("instance:{i}"),
+                    ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
+                },
+                source: c.source.map(|s| s.0),
+                controller: c.controller.0,
+                text: c.text.clone(),
+                class: c.class,
+                optional: c.def.optional,
+            })
+            .collect();
+        crate::replace_log::step(self, ev, shown, chooser, pick, asked);
     }
 
     /// The options of a choice among replacement effects (CR 616.1): their texts, with the
@@ -1095,7 +1189,7 @@ impl Game {
                     source: Some(obj),
                     link: 0,
                     controller,
-                    class: 4,
+                    class: 5,
                     text,
                     def,
                     instance: None,
@@ -1127,7 +1221,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: o.owner,
-                    class: 4,
+                    class: 5,
                     text: "Commander: put into command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1155,7 +1249,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: self.obj(m.obj).owner,
-                    class: 4,
+                    class: 5,
                     text: "Attraction: put into the command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1195,7 +1289,7 @@ impl Game {
                         source: s.holder.object(),
                         link: 0,
                         controller: s.controller,
-                        class: 4,
+                        class: 5,
                         text: s.text,
                         def: ReplacementDef {
                             event: ReplacementEvent::Damage {
@@ -2520,18 +2614,8 @@ impl Game {
                 // The life the player gains as part of the same damage event counts
                 // (CR 120.4d): [lose 5, gain 5] doesn't reduce 2 life to less than 1.
                 let floor = self.eval_value(&v, &ctx) as i32;
-                let gains: i32 = if from_damage {
-                    self.damage_event_gains
-                        .iter()
-                        .filter(|(p, _)| *p == player)
-                        .map(|(_, n)| *n as i32)
-                        .sum()
-                } else {
-                    0
-                };
-                let life = self.player(player).life + gains;
-                let amount = if life >= floor && life - (amount as i32) < floor {
-                    (life - floor) as u32
+                let amount = if self.life_floor_reduces(player, amount, from_damage, floor) {
+                    (self.life_with_damage_event_gains(player, from_damage) - floor) as u32
                 } else {
                     amount
                 };
@@ -2990,33 +3074,47 @@ impl crate::eval::View for EnteringView<'_> {
     }
 }
 
+/// The [`repl_class`] of a "can't" effect (CR 614.17).
+const CANT_CLASS: u8 = 1;
+
 fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
         return 0;
+    }
+    // "Counters can't be put on ..." / "can't get counters" (modeled as an effect that
+    // prevents the event): a "can't" effect, not a replacement effect (CR 614.17). An event
+    // that can't happen can be replaced only by a self-replacement effect (CR 614.17c), so
+    // it applies before any other effect, which doesn't get to modify the event, and no
+    // choice among them is offered.
+    if matches!(ev, ReplEvent::AddCounters { .. })
+        && matches!(d.action, ReplacementAction::Prevent)
+        && !d.optional
+    {
+        return CANT_CLASS;
     }
     // An effect that changes under whose control tokens would be created applies before
     // the effects that modify how they're created (Divine Visitation's rulings).
     if matches!(ev, ReplEvent::CreateTokens { .. })
         && matches!(d.action, ReplacementAction::EnterUnderControl(_))
     {
-        return 1;
+        return 2;
     }
     if let ReplEvent::Move(m) = ev {
         if m.to == Zone::Battlefield {
             match &d.action {
-                ReplacementAction::EnterUnderControl(_) => return 1,
-                ReplacementAction::EnterAsCopy { .. } => return 2,
+                ReplacementAction::EnterUnderControl(_) => return 2,
+                ReplacementAction::EnterAsCopy { .. } => return 3,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).
                 ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
-                    return 2
+                    return 3
                 }
-                ReplacementAction::EnterTransformed => return 3,
+                ReplacementAction::EnterTransformed => return 4,
                 _ => {}
             }
         }
     }
-    4
+    5
 }
 
 fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {

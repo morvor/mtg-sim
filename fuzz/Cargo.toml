@@ -27,6 +27,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "game_fast"
+path = "fuzz_targets/game_fast.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "protocol"
 path = "fuzz_targets/protocol.rs"
 test = false

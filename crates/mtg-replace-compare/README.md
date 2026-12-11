@@ -1,0 +1,91 @@
+# mtg-replace-compare — our replacement pipeline against the clean-room reference
+
+Compares `mtg-engine`'s replacement and prevention pipeline (CR 614–616: `replacement.rs`,
+`prevention.rs` and their callers) with `mtg-replace-ref`, a reference written from the
+rules alone (its README has its model and its readings). Item: nversion-replacement-2
+(report: `docs/agents/reports/nversion-replacement-2.md`).
+
+## How it works
+
+1. **Extraction** (`mtg-engine/src/replace_log.rs`, opt-in): with `MTG_REPLACE_LOG=<dir>`
+   set, or inside `replace_log::capture`, every event offered to `Game::replace` (and its
+   variants) is logged as a `Record`: the game as the event is proposed (players' life,
+   counters and library; every permanent and the objects the event and the effects name,
+   with characteristics now and, for an entering permanent, as it would exist on the
+   battlefield), the replacement, prevention and "can't" effects that exist, the event,
+   each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
+   chooser; the pick; whether the player was asked; an optional effect declined), the
+   decisions made, and the events that came out. Events replaced as one simultaneous zone
+   change (`move_objects`) or one batch of damage (`deal_damage_batch`) share a `batch`;
+   the events that follow from it in the same action (damage results, payments and
+   sacrifices of "as enters" costs, a replacement's additional instructions) are its
+   `followup`s, and an `after` record holds the game once they are done. Off, each hook is
+   a thread-local flag check; nothing the engine does changes.
+2. **Translation** (`translate.rs`, `corpus.rs`): a batch becomes one step of simultaneous
+   events of the reference's `Input`; our snapshot becomes its `GameState`; the effects
+   that exist are translated per card (`corpus.rs`: the cards the reference's own tests
+   model, ~45) from the permanents, the entering objects' own abilities and our resolved
+   effects (shields, "this turn"). A group is skipped, with the reason counted, when our
+   pipeline offered an effect the corpus doesn't translate, or the event is a keyword
+   action our pipeline replaces as such.
+3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
+   effects, copy and "as enters" choices, objects chosen) are replayed by value as
+   `Policy::Scripted`, each of the reference's decisions taking the first compatible
+   choice of ours (rerun until stable). Ids: both sides talk about the objects as they
+   were when the event was proposed (our ids); objects created afterwards (tokens) are
+   compared without ids.
+4. **Comparison**: the events that happened (zone changes with destination and enter
+   status — tapped, counters, controller, copy, back face —, damage, life, counters,
+   draws, tokens entering, game wins and losses) as multisets; the choices among effects
+   (chooser and options; a choice offered by one side only is a finding); other decisions
+   either side asked and the other didn't; life totals afterwards.
+5. **Known readings**: a disagreement that comes from a reading registered in
+   `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
+   rules differently, is labelled with the entry (`compare::registered_reading`:
+   `damage-life-loss-per-source`, `dig-chosen-then-rest-separate-moves`,
+   `replacing-instructions-run-as-the-effect-applies`,
+   `life-floor-counts-life-gained-in-the-same-damage-event`,
+   `damage-counters-put-by-different-players-are-separate-events`), and the summary counts
+   the disagreements "to triage" apart. A label needs the difference to have that
+   reading's shape (the same events and totals with the life lost split per source; only
+   the life lost to a player who gains life in the same event; a card put into a hand
+   alone, then the rest; the same groups, ordered alike once the replacing sequences'
+   one-exile and one-token groups are left out), not just the card. Each disagreement to
+   triage is a finding: our bug, the reference's, or a new reading to register
+   (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first run).
+
+   What the translation can't show: the snapshot gives the reference our count of the
+   cards a player drew in their draw step, so reference reading 13 (an attempted draw from
+   an empty library counts as "the first one they draw") never shows as a disagreement
+   (register `first-draw-in-draw-step-is-a-card-drawn`); shield and finality counters,
+   damage marked on a creature, counters removed and life paid aren't compared.
+
+## Sources
+
+- `scenarios`: scenarios built with `TestGame` from real cards (`scenarios.rs`), mirroring
+  the reference's own tests and its debatable readings.
+- `logs <dir>`: records written by any process run with `MTG_REPLACE_LOG=<dir>`: our
+  engine's tests (`MTG_REPLACE_LOG=$PWD/target/replog-tests cargo test -p mtg-engine`) and
+  `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
+  --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
+  applied).
+
+## Run
+
+```sh
+cargo run --release -p mtg-replace-compare -- scenarios [filter] [-v]
+cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--card NAME]
+cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
+cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
+scripts/replace_compare.sh [GAMES]   # all sources (also a corpus deck), counts only
+```
+
+`cargo test -p mtg-replace-compare` runs every scenario and fails on a disagreement that
+isn't at a registered reading (seconds). The log-based sources are heavy (the engine's
+whole test suite with the log on, ~1 hour on a 4-core machine, plus a few minutes of
+`mtg-sim` games): run `scripts/replace_compare.sh` nightly or weekly and triage any
+disagreement "to triage".
+
+Each disagreement prints the findings, the effects each side applied, and with `-v` both
+event lists and the reference's input as JSON (with the scripted policy), which reproduces
+the reference's side: `echo '<input>' | cargo run -p mtg-replace-ref`.
