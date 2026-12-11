@@ -449,3 +449,46 @@ pub fn attacking_p1(t: &mut TestGame, attackers: &[ObjectId]) {
     t.advance_to(P1, Step::DeclareBlockers);
     t.resolve_all();
 }
+
+/// Asserts `id`'s characteristics now: power and toughness (None: not a creature), exactly
+/// these colors, card types and subtypes, and these keywords.
+pub fn chars_are(
+    t: &TestGame,
+    id: ObjectId,
+    pt: Option<(i32, i32)>,
+    colors: &[Color],
+    types: &[CardType],
+    subs: &[&str],
+    kws: &[K],
+) {
+    let name = t.obj_now(id).chars.name.to_string();
+    match pt {
+        Some(pt) => {
+            assert!(t.obj_now(id).chars.is_creature(), "{name} is a creature");
+            assert_eq!(t.pt(id), pt, "{name}'s power and toughness");
+        }
+        None => assert!(!t.obj_now(id).chars.is_creature(), "{name} isn't a creature"),
+    }
+    let mut want: Vec<Color> = colors.to_vec();
+    want.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(colors_of(t, id), want, "{name}'s colors");
+    let mut want: Vec<CardType> = types.to_vec();
+    want.sort_by_key(|c| format!("{c:?}"));
+    assert_eq!(types_of(t, id), want, "{name}'s card types");
+    let mut want: Vec<String> = subs.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(subtypes_of(t, id), want, "{name}'s subtypes");
+    for k in kws {
+        assert!(t.obj_now(id).has_keyword(*k), "{name} has {k:?}");
+    }
+}
+
+/// The texts of `id`'s abilities now, lowercased.
+pub fn ability_texts(t: &TestGame, id: ObjectId) -> Vec<String> {
+    t.obj_now(id)
+        .chars
+        .abilities
+        .iter()
+        .map(|a| a.text.to_lowercase())
+        .collect()
+}
