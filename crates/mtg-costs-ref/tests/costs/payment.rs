@@ -783,3 +783,59 @@ fn mana_abilities_with_choices_and_life() {
     g.player_mut(P0).unwrap().life = 0;
     assert!(!can_pay(&g, &tc).unwrap());
 }
+
+/// The payment search drops branches that can't finish (a necessary condition per set of
+/// required buckets), so boards with many lands or a large graveyard are answered rather
+/// than running out of the search budget (`PayError::Budget`).
+#[test]
+fn search_answers_large_boards() {
+    cr!("601.2g", "601.2h", "118.3", "702.66a");
+    // Ten blue symbols, nine Islands and thirty Mountains: unpayable.
+    let mut g = Game::two_player();
+    lands(&mut g, P0, 100, &[ManaType::R; 30]);
+    lands(&mut g, P0, 200, &[ManaType::U; 9]);
+    let blue = card(
+        1,
+        "Blue",
+        "{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}",
+        &[CardType::Sorcery],
+    );
+    let tc = total(&g, &blue, Zone::Hand, &ann()).total;
+    assert_eq!(can_pay(&g, &tc), Ok(false));
+    assert_eq!(
+        pay(&g, &tc, &mut Policy::First).unwrap_err(),
+        PayError::Unpayable
+    );
+    // {1}{W}{W}{U}{U} with three white-blue duals and fifteen Mountains: unpayable.
+    let mut g = Game::two_player();
+    lands(&mut g, P0, 100, &[ManaType::R; 15]);
+    for i in 0..3 {
+        let mut dual = Permanent::new(200 + i, P0, "Azorius Dual", &[CardType::Land]);
+        dual.mana_abilities
+            .push(ManaAbility::tap_for_one_of(&[ManaType::W, ManaType::U]));
+        g.add_permanent(dual);
+    }
+    let wu = card(1, "WU", "{1}{W}{W}{U}{U}", &[CardType::Sorcery]);
+    let tc = total(&g, &wu, Zone::Hand, &ann()).total;
+    assert_eq!(can_pay(&g, &tc), Ok(false));
+    // A fourth dual makes it payable.
+    let mut dual = Permanent::new(203, P0, "Azorius Dual", &[CardType::Land]);
+    dual.mana_abilities
+        .push(ManaAbility::tap_for_one_of(&[ManaType::W, ManaType::U]));
+    g.add_permanent(dual);
+    assert_eq!(can_pay(&g, &tc), Ok(true));
+    // Delving twenty of forty cards for X = 20.
+    let mut g = Game::two_player();
+    for i in 0..40 {
+        put_in_graveyard(&mut g, card(100 + i, "Card", "{1}", &[CardType::Artifact]));
+    }
+    pool(&mut g, P0, &[ManaType::U]);
+    let mut delver = card(1, "Delve X", "{X}{U}", &[CardType::Sorcery]);
+    delver.delve = true;
+    let tc = total(&g, &delver, Zone::Hand, &ann_x(20)).total;
+    assert_eq!(can_pay(&g, &tc), Ok(true));
+    let p = pay(&g, &tc, &mut Policy::First).unwrap();
+    assert_eq!(p.shape.delved.len(), 20);
+    let tc = total(&g, &delver, Zone::Hand, &ann_x(41)).total;
+    assert_eq!(can_pay(&g, &tc), Ok(false));
+}

@@ -621,3 +621,68 @@ fn x_not_applicable_to_an_ability_without_x() {
         CostError::XNotApplicable
     );
 }
+
+/// Reading 22: summoning sickness stops only a creature's own {T}/{Q} abilities; a cost that
+/// taps an untapped creature (without the tap symbol) can tap a summoning-sick one, even the
+/// source itself.
+#[test]
+fn tapping_a_creature_for_a_cost_ignores_summoning_sickness() {
+    oracle(
+        "Selesnya Evangel",
+        "{1}, {T}, Tap an untapped creature you control: Create a 1/1 green Saproling creature token.",
+    );
+    ruling!("Selesnya Evangel", "You can tap any untapped creature you control, including one you haven't controlled continuously since the beginning of your most recent turn, to pay the cost of Selesnya Evangel's activated ability. You must have controlled Selesnya Evangel continuously since the beginning of your most recent turn, however.");
+    oracle(
+        "Llanowar Behemoth",
+        "Tap an untapped creature you control: This creature gets +1/+1 until end of turn.",
+    );
+    ruling!("Llanowar Behemoth", "you can tap a creature (including Llanowar Behemoth itself) that hasn't been under your control since your most recent turn began to pay the cost");
+    cr!("302.6", "602.5a", "107.5", "118.3");
+    let mut g = Game::two_player();
+    let mut evangel = creature(20, P0, "Selesnya Evangel", &[Color::G, Color::W], 1);
+    evangel.abilities.push(ActivatedAbility::new(
+        "saproling",
+        CostSpec::mana(mc("{1}"))
+            .with(NonManaCost::TapSelf)
+            .with(NonManaCost::TapUntapped {
+                filter: Filter::types(&[CardType::Creature]),
+                count: 1,
+            }),
+    ));
+    g.add_permanent(evangel);
+    let mut new_bear = creature(21, P0, "New Bear", &[Color::G], 2);
+    new_bear.summoning_sick = true;
+    g.add_permanent(new_bear);
+    lands(&mut g, P0, 10, &[ManaType::G]);
+    let out = activate(&g, P0, ObjId(20), 0, &ann(), &mut Policy::First).unwrap();
+    let mut tapped = out.payment.shape.tapped.clone();
+    tapped.sort();
+    assert_eq!(tapped, vec![ObjId(20), ObjId(21)]);
+    // The Evangel can't also be the creature tapped for the second part of the cost.
+    let mut alone = g.clone();
+    alone.battlefield.retain(|p| p.id != ObjId(21));
+    assert_eq!(
+        activate(&alone, P0, ObjId(20), 0, &ann(), &mut Policy::First).unwrap_err(),
+        ActivationError::Pay(PayError::Unpayable)
+    );
+    // A summoning-sick Evangel can't activate it ({T}).
+    g.permanent_mut(ObjId(20)).unwrap().summoning_sick = true;
+    assert_eq!(
+        can_begin_activation(&g, P0, ObjId(20), 0).unwrap_err(),
+        ActivationError::SummoningSick
+    );
+    // A summoning-sick Behemoth taps itself for its own cost.
+    let mut behemoth = creature(30, P0, "Llanowar Behemoth", &[Color::G], 4);
+    behemoth.summoning_sick = true;
+    behemoth.abilities.push(ActivatedAbility::new(
+        "pump",
+        CostSpec::nothing().with(NonManaCost::TapUntapped {
+            filter: Filter::types(&[CardType::Creature]),
+            count: 1,
+        }),
+    ));
+    let mut g2 = Game::two_player();
+    g2.add_permanent(behemoth);
+    let out = activate(&g2, P0, ObjId(30), 0, &ann(), &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.tapped, vec![ObjId(30)]);
+}

@@ -227,6 +227,27 @@ impl Rem {
     }
 }
 
+/// One resource that may still pay part of the cost, for the search's bound
+/// (`Searcher::bound_holds`): `times` uses of one of `alternatives`, each a list of units given
+/// as the set of buckets (bits in `BUCKETS` order) each unit could pay.
+struct Resource {
+    times: u64,
+    alternatives: Vec<Vec<u16>>,
+}
+
+impl Resource {
+    /// At most how many units of this resource can pay a bucket in `set`.
+    fn serves(&self, set: u16) -> u64 {
+        let best = self
+            .alternatives
+            .iter()
+            .map(|a| a.iter().filter(|m| **m & set != 0).count() as u64)
+            .max()
+            .unwrap_or(0);
+        best.saturating_mul(self.times)
+    }
+}
+
 enum Expand {
     Done(Box<St>),
     Fail,
@@ -238,6 +259,10 @@ struct Searcher<'a> {
     steps: Vec<Step>,
     budget: usize,
     used: usize,
+    /// Whether costs paid before delve can put cards from the hand (discards) or from the
+    /// battlefield (sacrifices) into the graveyard, for the search's bound on delve.
+    gy_from_hand: bool,
+    gy_from_battlefield: bool,
 }
 
 fn source_matches(f: &Filter, s: &Option<ManaSource>) -> bool {
@@ -303,11 +328,29 @@ impl<'a> Searcher<'a> {
             steps.push(Step::Delve);
         }
         steps.push(Step::Spend);
+        let gy_from_hand = tc
+            .other
+            .iter()
+            .any(|c| matches!(c, NonManaCost::Discard { .. }));
+        let gy_from_battlefield = tc.other.iter().any(|c| {
+            matches!(
+                c,
+                NonManaCost::Sacrifice { .. }
+                    | NonManaCost::SacrificeSelf
+                    | NonManaCost::SacrificeSpecific(_)
+            )
+        }) || game
+            .battlefield
+            .iter()
+            .filter(|p| p.controller == payer)
+            .any(|p| p.mana_abilities.iter().any(|m| m.cost.sacrifice_self));
         Searcher {
             tc,
             steps,
             budget,
             used: 0,
+            gy_from_hand,
+            gy_from_battlefield,
         }
     }
 
@@ -364,35 +407,157 @@ impl<'a> Searcher<'a> {
         }
     }
 
-    /// An upper bound on what can still be paid from here.
-    fn potential(&self, st: &St) -> u64 {
+    /// The buckets (bits in `BUCKETS` order) a unit of mana could pay here.
+    fn unit_mask(&self, g: &Game, u: &ManaUnit) -> u16 {
+        if !self.spendable(g, u) {
+            return 0;
+        }
+        let mut m = 0u16;
+        for (k, b) in BUCKETS.iter().enumerate() {
+            if self.pays(u, *b) {
+                m |= 1 << k;
+            }
+        }
+        m
+    }
+
+    /// A necessary condition for finishing the payment from `st` (Hall's condition on a
+    /// relaxation): for each set of the buckets still required, the mana in the pool, the
+    /// mana the remaining mana abilities could add, and the creatures, artifacts and graveyard
+    /// cards that could still convoke, improvise or delve must be able to pay that much. A
+    /// branch that fails it can't finish, so the search drops it at once instead of trying
+    /// every combination of the other resources (ten blue symbols with nine Islands, or
+    /// {W}{W}{U}{U} with three Azorius duals and any number of Mountains).
+    fn bound_holds(&self, st: &St) -> bool {
         let g = &st.game;
         let payer = self.payer();
-        let Some(pl) = g.player(payer) else { return 0 };
-        let mut p = pl.pool.len() as u64;
-        for s in &self.steps[st.pos..] {
+        let Some(pl) = g.player(payer) else {
+            return st.rem.total() == 0;
+        };
+        const COLORED_OR_GENERIC: u16 = 0b1_1001_1111; // W U B R G, restricted, generic
+        const GENERIC: u16 = 0b1_1000_0000; // restricted, generic
+        let mut res: Vec<Resource> = Vec::new();
+        for u in &pl.pool {
+            res.push(Resource {
+                times: 1,
+                alternatives: vec![vec![self.unit_mask(g, u)]],
+            });
+        }
+        for (k, s) in self.steps.iter().enumerate().skip(st.pos) {
             match s {
                 Step::ManaAbility(id, i) => {
-                    if let Some(perm) = g.permanent(*id) {
-                        if let Some(ab) = perm.mana_abilities.get(*i) {
-                            let most = ab.outputs.iter().map(|o| o.len()).max().unwrap_or(0);
-                            let times = self.max_activations(ab, pl.life);
-                            p = p.saturating_add((most as u64).saturating_mul(times));
+                    let Some(perm) = g.permanent(*id) else {
+                        continue;
+                    };
+                    let Some(ab) = perm.mana_abilities.get(*i) else {
+                        continue;
+                    };
+                    let sick = perm.is(CardType::Creature) && perm.summoning_sick && !perm.haste;
+                    // A tapped permanent stays tapped while mana abilities are activated
+                    // (601.2g comes before any {Q} cost is paid).
+                    if ab.cost.tap && (perm.tapped || sick) {
+                        continue;
+                    }
+                    let alternatives = ab
+                        .outputs
+                        .iter()
+                        .map(|out| {
+                            out.iter()
+                                .map(|t| {
+                                    self.unit_mask(
+                                        g,
+                                        &ManaUnit {
+                                            ty: *t,
+                                            source: Some(perm.source_info()),
+                                            restriction: ab.restriction.clone(),
+                                        },
+                                    )
+                                })
+                                .collect()
+                        })
+                        .collect();
+                    res.push(Resource {
+                        times: self.max_activations(ab, pl.life),
+                        alternatives,
+                    });
+                }
+                Step::Convoke(id) => {
+                    if let Some(p) = g.permanent(*id).filter(|p| !p.tapped) {
+                        let mut m = GENERIC;
+                        for c in &p.colors {
+                            m |= 1 << c.index();
                         }
+                        res.push(Resource {
+                            times: 1,
+                            alternatives: vec![vec![m & COLORED_OR_GENERIC]],
+                        });
                     }
                 }
-                Step::Convoke(_) | Step::Improvise(_) => p = p.saturating_add(1),
+                Step::Improvise(id) => {
+                    if g.permanent(*id).is_some_and(|p| !p.tapped) {
+                        res.push(Resource {
+                            times: 1,
+                            alternatives: vec![vec![GENERIC]],
+                        });
+                    }
+                }
                 Step::Delve => {
-                    // The graveyard, plus what earlier costs could still put there.
-                    p = p
-                        .saturating_add(pl.graveyard.len() as u64)
-                        .saturating_add(pl.hand.len() as u64)
-                        .saturating_add(g.battlefield.len() as u64);
+                    let n = if k == st.pos && st.sub.started {
+                        // The candidates not yet decided on.
+                        let next = st.sub.after.map_or(0, |a| a + 1);
+                        st.sub.cands.len().saturating_sub(next) as u64
+                    } else {
+                        // The graveyard, plus what earlier costs could still put there.
+                        let mut n = pl.graveyard.len() as u64;
+                        if self.gy_from_hand {
+                            n = n.saturating_add(pl.hand.len() as u64);
+                        }
+                        if self.gy_from_battlefield {
+                            n = n.saturating_add(g.battlefield.len() as u64);
+                        }
+                        n
+                    };
+                    res.push(Resource {
+                        times: n,
+                        alternatives: vec![vec![GENERIC]],
+                    });
                 }
                 _ => {}
             }
         }
-        p
+        // The sets checked: every set of the required buckets other than generic (all of
+        // them when at most six are required, else each one and their union), and everything.
+        let need = |set: u16| -> u64 {
+            BUCKETS
+                .iter()
+                .enumerate()
+                .filter(|(k, _)| set & (1 << k) != 0)
+                .fold(0u64, |a, (_, b)| a.saturating_add(st.rem.get(*b)))
+        };
+        let have = |set: u16| -> u64 {
+            res.iter()
+                .fold(0u64, |a, r| a.saturating_add(r.serves(set)))
+        };
+        let required: Vec<u16> = (0..BUCKETS.len() - 1)
+            .filter(|k| st.rem.get(BUCKETS[*k]) > 0)
+            .map(|k| 1u16 << k)
+            .collect();
+        let mut sets: Vec<u16> = Vec::new();
+        if required.len() <= 6 {
+            for pick in 1u32..(1 << required.len()) {
+                let set = required
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| pick & (1 << j) != 0)
+                    .fold(0u16, |a, (_, b)| a | b);
+                sets.push(set);
+            }
+        } else {
+            sets.extend(required.iter().copied());
+            sets.push(required.iter().fold(0, |a, b| a | b));
+        }
+        sets.push((1 << BUCKETS.len()) - 1);
+        sets.into_iter().all(|set| need(set) <= have(set))
     }
 
     /// How many times a mana ability can be activated during this payment: once if its cost
@@ -432,7 +597,7 @@ impl<'a> Searcher<'a> {
         self.tick()?;
         let payer = self.payer();
         loop {
-            if st.rem.total() > self.potential(&st) {
+            if !self.bound_holds(&st) {
                 return Ok(Expand::Fail);
             }
             let Some(step) = self.steps.get(st.pos).cloned() else {
@@ -488,10 +653,18 @@ impl<'a> Searcher<'a> {
                     let owner = perm.owner;
                     let mut kids = vec![(Choice::SkipManaAbility, Self::advance(st.clone()))];
                     let mut seen: BTreeSet<Vec<ManaType>> = BTreeSet::new();
-                    for out in &ab.outputs {
+                    // Repeated activations take their outputs in the order listed (an output
+                    // at or after the previous one), so each multiset of outputs is one
+                    // payment, not one per order of activation.
+                    let first_output = if repeatable {
+                        st.sub.after.unwrap_or(0)
+                    } else {
+                        0
+                    };
+                    for (oi, out) in ab.outputs.iter().enumerate() {
                         let mut key = out.clone();
                         key.sort();
-                        if !seen.insert(key) {
+                        if !seen.insert(key) || oi < first_output {
                             continue;
                         }
                         let mut s = st.clone();
@@ -522,6 +695,7 @@ impl<'a> Searcher<'a> {
                         });
                         let next = if repeatable {
                             s.sub.chosen = s.sub.chosen.saturating_add(1);
+                            s.sub.after = Some(oi);
                             s
                         } else {
                             Self::advance(s)
