@@ -1149,6 +1149,25 @@ fn vg2d_destroy_timing_restrictions() {
                 refused(&mut t, P0, c2, "tapped nonblack", &[ob(later)]),
                 "the declare attackers step has begun"
             );
+            // An additional combat phase's beginning of combat isn't before the first
+            // declare attackers step.
+            let mut t = TestGame::new(2);
+            let c = t.battlefield(P0, "Stone Catapult");
+            let att = t.battlefield(P0, "Grizzly Bears");
+            let target = t.battlefield(P1, "Grizzly Bears");
+            tap1(&mut t, target);
+            t.lands(P0, "Mountain", 4);
+            attacking(&mut t, &[att]);
+            t.advance_to(P0, Step::PostcombatMain);
+            let ra = t.hand(P0, "Relentless Assault");
+            t.cast(P0, ra).go();
+            t.resolve_all();
+            t.advance_to(P0, Step::BeginningOfCombat);
+            assert!(
+                refused(&mut t, P0, c, "tapped nonblack", &[ob(target)]),
+                "the second combat phase"
+            );
+            kept(&t, &[target]);
         }),
         ("Gate to Phyrexia", || {
             // "Sacrifice a creature: Destroy target artifact. Activate only during your
