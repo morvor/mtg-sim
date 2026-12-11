@@ -1,0 +1,482 @@
+# mtg-layers-ref — a clean-room reference for the layer system
+
+A second, independent implementation of how continuous effects determine object
+characteristics in Magic: The Gathering — Comprehensive Rules **613** (with 611, 612, 205,
+208, 305.6–305.7, 604.3, 702.26, 707 and 708 where they feed it), using the CR effective
+2026-09-25 in `data/comprehensive-rules.txt`.
+
+## Purpose
+
+This crate is the clean-room "N-version" reference for the differential harness of work item
+`nversion-layers-2`. It was written from the rules text (with its examples), the Scryfall
+rulings (`data/rulings.jsonl.gz`) and Oracle text only — without reading `crates/mtg-engine`
+or its tests — so that fuzzing the engine against it catches misreadings that tests written
+from the engine's own reading can't. It shares no code with the engine and depends only on
+`serde`/`serde_json` (`mtg-data` is a dev-dependency for the citation macros).
+
+Where the rules are ambiguous or silent this crate takes a reading; every one is listed under
+[Readings](#readings), so the harness can tell "the engine disagrees with the reference" from
+"the two took different readings".
+
+## Using it
+
+```rust
+use mtg_layers_ref::{compute, compute_json, from_json, model::*};
+let state: GameState = from_json(json_text)?;      // or build it in Rust (model.rs has builders)
+let out = compute(&state)?;                          // ComputedState
+let bear = out.get("bear").unwrap();
+assert_eq!(bear.pt(), Some((5, 5)));
+let json_out: String = compute_json(json_text)?;     // JSON in, JSON out
+```
+
+`compute` validates ids and object references (`Error`), never panics on its own paths, and
+returns, per object, its final characteristics (`name`, `mana_cost`, `mana_value`,
+`color_indicator`, `colors`, `card_types`, `subtypes`, `all_creature_types`, `supertypes`,
+`abilities`, `power`/`toughness`, `base_power`/`base_toughness` (after 7b, CR 208.4b),
+`loyalty`, `defense`, `controller`, and its `copiable` values after layer 1, CR 613.2c), the
+players' abilities (613.10), and a `trace`: every effect applied, in order, with its layer
+and the objects it applied to.
+
+## The model
+
+**`GameState`** = `players` (turn order from the active player; optional), `objects`,
+`effects`.
+
+**`Object`**: `id` (any string), `owner`, `controller` (before control-changing effects;
+default the owner; ignored off the battlefield and stack), `zone` (`battlefield`, `stack`,
+`graveyard`, `hand`, `library`, `exile`, `command`; default battlefield), `timestamp`
+(CR 613.7d–g: give the latest of entering the zone, becoming attached, turning face up/down,
+transforming), `token`, `printed` (a `Characteristics`: the card's printed values, or the
+values the creating effect defined for a token or card copy, 613.1), `counters`
+(`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds grant the
+keyword in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
+optional `face_down_characteristics`, default 708.2a's 2/2 nameless creature), `flipped`,
+`phased_out`, and `choices` (values chosen as it entered, e.g. `{"color": "red"}`; not
+copiable, 707.6).
+
+**`Characteristics`**: `name`, `mana_cost` (`{2}{W}{W}`), `color_indicator`, `colors` (if
+absent: from mana cost and color indicator), `card_types`, `subtypes`, `supertypes`,
+`abilities`, `power`, `toughness`, `loyalty`, `defense`, `flip` (the alternative half of a
+flip card). Absent `name`/`mana_cost` mean "none".
+
+**`Ability`**: `name` (identity for "loses X"/"can't have X"/`has_ability`; compared ignoring
+case), `text` (informational; rewritten by text-changing effects), `effects`: the continuous
+effects the ability generates if it is a static ability (`EffectSpec`). Keyword, activated and
+triggered abilities are opaque named tokens. Because effects hang off abilities, copying an
+ability copies its effect (with the copy as source), changing its text changes the effect,
+and removing it stops the effect.
+
+**`EffectSpec`**: `cda` (characteristic-defining, 604.3), `affects`, optional `condition`
+("as long as ..."), optional `functions_in` (zones; default battlefield, or every zone for a
+CDA), `mods`.
+
+**`ContinuousEffect`** (top-level `effects`, typically from resolved spells/abilities):
+`id`, optional `source`, `controller`, `timestamp` (613.7b), informational `duration`, `kind`
+(`resolved` — default — or `static` with an optional `source_ability` name it depends on),
+`cda`, `affects`, `mods`. Every listed effect is active; the caller drops expired ones.
+
+**`Affects`**: `"source"`, `"attached"` (the object the source is attached to),
+`{"objects": [ids]}`, `{"matching": {"filter": F, "zones": [..]}}` (default zones:
+battlefield; every zone for a CDA), `{"players": "all"|"you"|"opponents"|{"players": [..]}}`.
+For a static ability `matching` is re-evaluated whenever the effect applies (611.3a). For a
+`resolved` effect it is evaluated once, against the game computed with only the effects that
+began earlier (earlier timestamp) — that is how "an effect that begins applying at a point in a
+sequence" is expressed (611.2c); see reading 15.
+
+**`Filter`**: `"any"`, `"source"`, `"attached_to_source"`, `"token"`, `"colorless"`,
+`"multicolored"`, `{"id": ..}`, `{"ids": [..]}`, `{"card_type": ..}`, `{"subtype": S}`,
+`{"supertype": ..}`, `{"color": C}`, `{"controller": P}`, `{"owner": P}`, `{"zone": [..]}`,
+`{"has_ability": name}`, `{"and": [..]}`, `{"or": [..]}`, `{"not": F}`. A subtype `S` or color
+`C` is a literal (`"Swamp"`, `"red"`) or `{"chosen": key}` (looked up in the source's
+`choices`). `P` is `"you"`, `"opponent"` or `{"player": n}`.
+
+**`Condition`**: `{"const": bool}` (caller-evaluated, e.g. devotion), `{"count_at_least":
+{filter, zones?, n}}`, `{"object_matches": {object, filter}}`, `and`/`or`/`not`.
+
+**`Value`** (numbers): a literal number, `"mana_value"` (of the affected object),
+`{"count": {filter, zones?}}`, `{"card_types_among": {filter, zones?}}`, `{"sum": [..]}`.
+
+**`Modification`** — the layer follows from the kind (613.1–613.4):
+
+| Layer | Modifications |
+|---|---|
+| 1a | `{"copy": {"source": id, "values": Characteristics?, "except": {...}}}` — exceptions: `set` (specific values, 707.9b), `add_types` ("in addition", 707.9b), `add_abilities` (707.9a), `retain` (not copied, 707.9c: `name`, `mana_cost`, `colors`, `card_types`, `subtypes`, `supertypes`, `abilities`, `power`, `toughness`, `loyalty`), `if_card_type: {card_type, then}` (707.9f) |
+| 1b | (face-down status, a rule: 708.2) |
+| 2 | `{"control": P}` |
+| 3 | `{"text_swap": {"from": W, "to": W}}` with `W` = `{"color": ..}` or `{"subtype": ..}`; `{"full_text": {"of": id, "plus_abilities": [..]}}` (612.6); `{"set_name": ..}` (612.8) |
+| 4 | `{"add_types": {card_types, subtypes, supertypes}}`, `{"set_card_types": [..]}`, `{"set_subtypes": [..]}`, `{"remove_card_types": [..]}`, `{"remove_subtypes": [..]}`, `{"remove_supertypes": [..]}`, `{"add_supertypes": [..]}`, `"lose_all_creature_types"`, `"all_creature_types"` |
+| 5 | `{"set_colors": [..]}` (`[]` = colorless), `{"add_colors": [..]}` |
+| 6 | `{"add_abilities": [Ability..]}`, `{"remove_abilities": [names]}`, `"remove_all_abilities"`, `{"cant_have": [names]}` (113.11) |
+| 7a / 7b | `{"set_pt": {"power": V?, "toughness": V?}}` — 7a if the effect is a CDA, else 7b |
+| 7c | `{"modify_pt": {"power": V, "toughness": V}}` (and P/T counters) |
+| 7d | `"switch_pt"` |
+| players (613.10) | `{"player_add_abilities": [..]}`, `{"player_remove_abilities": [..]}` |
+
+A modification list may span several layers; each part applies in its layer (613.6).
+
+### Complete example
+
+`tests/fixtures/example.json` (loaded by `tests/json.rs`):
+
+```json
+{
+  "players": [0, 1],
+  "objects": [
+    {
+      "id": "opal",
+      "owner": 0,
+      "timestamp": 1,
+      "printed": {
+        "name": "Opalescence",
+        "mana_cost": "{2}{W}{W}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Opalescence",
+            "text": "Each other non-Aura enchantment is a creature in addition to its other types and has base power and base toughness each equal to its mana value.",
+            "effects": [
+              {
+                "affects": {
+                  "matching": {
+                    "filter": {
+                      "and": [
+                        { "card_type": "enchantment" },
+                        { "not": { "subtype": "Aura" } },
+                        { "not": "source" }
+                      ]
+                    }
+                  }
+                },
+                "mods": [
+                  { "add_types": { "card_types": ["creature"] } },
+                  { "set_pt": { "power": "mana_value", "toughness": "mana_value" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "humility",
+      "owner": 0,
+      "timestamp": 2,
+      "printed": {
+        "name": "Humility",
+        "mana_cost": "{2}{W}{W}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Humility",
+            "effects": [
+              {
+                "affects": { "matching": { "filter": { "card_type": "creature" } } },
+                "mods": ["remove_all_abilities", { "set_pt": { "power": 1, "toughness": 1 } }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "urborg",
+      "owner": 1,
+      "timestamp": 3,
+      "printed": {
+        "name": "Urborg, Tomb of Yawgmoth",
+        "card_types": ["land"],
+        "supertypes": ["legendary"],
+        "abilities": [
+          {
+            "name": "Each land is a Swamp in addition to its other land types.",
+            "effects": [
+              {
+                "affects": { "matching": { "filter": { "card_type": "land" } } },
+                "mods": [{ "add_types": { "subtypes": ["Swamp"] } }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "moon",
+      "owner": 1,
+      "timestamp": 4,
+      "printed": {
+        "name": "Blood Moon",
+        "mana_cost": "{2}{R}",
+        "card_types": ["enchantment"],
+        "abilities": [
+          {
+            "name": "Nonbasic lands are Mountains.",
+            "effects": [
+              {
+                "affects": {
+                  "matching": {
+                    "filter": { "and": [{ "card_type": "land" }, { "not": { "supertype": "basic" } }] }
+                  }
+                },
+                "mods": [{ "set_subtypes": ["Mountain"] }]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bear",
+      "owner": 0,
+      "timestamp": 5,
+      "printed": {
+        "name": "Grizzly Bears",
+        "mana_cost": "{1}{G}",
+        "card_types": ["creature"],
+        "subtypes": ["Bear"],
+        "power": 2,
+        "toughness": 2
+      },
+      "counters": [{ "kind": "+1/+1", "count": 1 }]
+    },
+    {
+      "id": "clone",
+      "owner": 1,
+      "timestamp": 6,
+      "printed": {
+        "name": "Clone",
+        "mana_cost": "{3}{U}",
+        "card_types": ["creature"],
+        "subtypes": ["Shapeshifter"],
+        "power": 0,
+        "toughness": 0,
+        "abilities": [{ "name": "You may have this creature enter as a copy of any creature on the battlefield." }]
+      }
+    },
+    {
+      "id": "demon",
+      "owner": 1,
+      "timestamp": 7,
+      "face_down": true,
+      "printed": {
+        "name": "Grinning Demon",
+        "mana_cost": "{2}{B}{B}",
+        "card_types": ["creature"],
+        "subtypes": ["Demon"],
+        "power": 6,
+        "toughness": 6,
+        "abilities": [{ "name": "Morph {2}{B}{B}" }]
+      }
+    }
+  ],
+  "effects": [
+    {
+      "id": "clone-copy",
+      "source": "clone",
+      "controller": 1,
+      "timestamp": 6,
+      "affects": { "objects": ["clone"] },
+      "mods": [{ "copy": { "source": "bear" } }]
+    },
+    {
+      "id": "giant-growth",
+      "controller": 0,
+      "timestamp": 10,
+      "duration": "until end of turn",
+      "affects": { "objects": ["bear"] },
+      "mods": [{ "modify_pt": { "power": 3, "toughness": 3 } }]
+    },
+    {
+      "id": "all-creatures-black",
+      "controller": 1,
+      "timestamp": 11,
+      "duration": "until end of turn",
+      "affects": { "matching": { "filter": { "card_type": "creature" } } },
+      "mods": [{ "set_colors": ["black"] }]
+    }
+  ]
+}
+```
+
+Result (abridged): Opalescence isn't a creature; Humility is a 1/1 black enchantment creature
+with no abilities (Opalescence entered first, so Humility's 7b part is applied after
+Opalescence's); Blood Moon is a 1/1 creature with no abilities, but its layer-4 effect already
+applied, so Urborg is a Mountain with only `{T}: Add {R}.`; the Bears are a 5/5 black
+creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the Clone is a
+1/1 black Grizzly Bears; the face-down Demon is a 1/1 nameless black creature (the
+"all-creatures-black" effect locked in the creatures that existed when it began).
+
+## What it covers
+
+- All layers and sublayers, in order (613.1, 613.2, 613.4); CDAs first within layers 2–6 and
+  as sublayer 7a (613.3, 613.4a); timestamp order (613.7, 613.7a–c, 613.7n); dependencies
+  with loops (613.8a–c); effects that started applying continue in later layers to the same
+  objects even if their ability is lost (613.6 — the Humility/Opalescence interactions);
+  player-affecting effects last (613.10).
+- Static vs resolved effects: dynamic vs locked affected sets (611.2c, 611.3a), effects
+  beginning at a point in a sequence (by timestamp).
+- Copy effects (707.2–707.4, 707.9a–d, 707.9f): copiable values including other copy effects,
+  face-down status and the flip status of the copy (707.3, 710); exceptions; CDAs not
+  copied with overridden characteristics (707.9d); locked values for resolved copy effects
+  (707.2b); copiable values reported per object (613.2c).
+- Face-down (708.2, 708.2a, 708.8, 708.10), flip cards (710.1c, 710.2), phasing (702.26b,
+  702.26e).
+- Control-changing (layer 2) feeding later "you control" filters.
+- Text-changing: color words and subtypes in the object's own text and type line, not in
+  names, color indicators or granted abilities (612.1–612.3); "full text" (612.6); set name
+  (612.8).
+- Type-changing: card types/subtypes/supertypes (205.1a–b, 205.3c–d, 205.4b), correlation of
+  subtypes, "every creature type", setting basic land types (305.7) with intrinsic mana
+  abilities (305.6).
+- Abilities: add/remove/remove all, "can't have" (113.11), keyword counters (122.1b),
+  hexproof variants (702.11e).
+- P/T: CDAs, setting, modifying, counters, hone counters (122.1j), switching; base P/T
+  (208.4b); no P/T for noncreature permanents (208.3), 0 for a creature without a value
+  (208.5); loyalty/defense from counters on the battlefield (306.5c, 310.4c).
+
+## What it doesn't cover
+
+- 613.11 (rules-modifying effects: hand size, attack requirements, cost changes) and
+  replacement/prevention effects; how objects enter the battlefield (611.2e, 611.3c, 707.5
+  entering abilities, 707.9e, 707.9g) — the caller gives the resulting state.
+- Durations (611.2a–b): every listed effect is active. 611.2d (X fixed on resolution): give the
+  number. 611.2f (next-spell effects), 611.3d.
+- Merged permanents (613.2a mutate, 730), stickers (612.9, 613.7k), planes/schemes/vanguards/
+  conspiracies (613.7h–j), Exchange of Words (612.5), Spy Kit (612.7), splice (612.10).
+- Double-faced cards and melds: the caller gives the face that's up as `printed` (707.8 is then
+  automatic); 707.8a/707.10g (copies of DFCs as tokens/spells) and mana value of back faces,
+  melded and split cards (202.3b–d) aren't modelled; X in a mana cost always counts as 0.
+- Copies of spells' choices (707.10), name tracking (707.11), 707.12–707.14.
+- APNAP ordering of simultaneous timestamps (613.7m): give distinct timestamps.
+- Static copy effects' "values when it first started applying" (707.2c): a static copy
+  effect copies the source's current values.
+- Abilities are opaque except for the continuous effects they generate; "protection", "can't
+  be blocked" and other qualities (113.12) are just names.
+
+## Readings
+
+1. **Existence of an effect from a static ability** (604.2, 611.3b, 613.8a "existence"). It
+   exists while its source has the ability (in the source's characteristics as they stand at
+   that point of the layer computation), the source is phased in and in a zone where the
+   ability functions, and its condition holds — re-checked after every effect applied (613.8c).
+   So an ability removed in layer 4 (305.7) or 6 never applies in a later layer unless its
+   effect already started (reading 2).
+2. **613.6 continuation.** An effect (static or resolved) that has applied in some layer keeps
+   applying in each of its later layers, to the set of objects fixed when it first applied in
+   this computation, even if its ability is removed or its condition stops holding meanwhile.
+   Its modifications are read from the ability if still present (so layer-3 text changes
+   count), otherwise as they were. This gives the Humility/Opalescence rulings (2006 and
+   2009) and Magus of the Moon's.
+3. **Abilities granted in layer 6** generate effects in layer 6 itself (they appear as soon as
+   the granting effect has applied, 613.8c) and in layer 7, but not in layers 1–5, which are
+   finished. Layers are applied once, in order; 613.8 dependencies are only within a layer.
+4. **What "depends on" means** (613.8a(b)), decided counterfactually within the current layer:
+   B depends on A if applying A's part in this layer to the current state would change B's
+   existence, B's text (the ability's effect description, after text changes), the set B would
+   apply to (unless already fixed — resolved effects and reading 2), or what B does to any
+   object it applies to. "What B does" is B's modifications with every value resolved for that
+   object (numbers, chosen words, the player "you", copied values) — not the resulting
+   characteristics. Only effects in the same layer/sublayer and both CDA or both non-CDA
+   (613.8a(a), (c)) are compared.
+5. **Applying in dependency order** (613.8b). At each step the earliest-timestamp effect is
+   applied among those that may apply now. An effect may apply now unless it — or another
+   effect in the same dependency loop (strongly connected component) — depends on a remaining
+   effect outside that loop. Within a loop dependencies are ignored (timestamp order), but the
+   loop as a whole waits for the outside effects its members depend on. Without loops this is
+   the same as "waits until just after the effects it depends on".
+6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
+   timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
+   object's own abilities' effects precede granted ones when the first part ties; then rank;
+   then input order). When the object gets a new timestamp the relative order is preserved,
+   as 613.7a requires (Rune of Flight example). If a granted ability's effect and the object's
+   own tie on the first part (object timestamp later than the grant), the own one is earlier.
+7. **Simultaneous timestamps.** An object's own static ability precedes a resolved effect with
+   the same timestamp (613.7n); otherwise ties break by input order. APNAP (613.7m) is the
+   caller's job.
+8. **Counters** are not effects but are applied as one in their sublayer, with their
+   timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
+   zone, 122.1a), keyword counters as a layer-6 grant, hone counters in 7c on the equipped
+   creature (only while the bearer is an Equipment attached to something).
+9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
+   known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
+   them). They are not added if an ability with the same name is already present — callers
+   should not list a basic land's mana ability as text.
+10. **305.7** applies when an effect sets a land's subtypes and every land type it sets is a
+    basic land type, judged after the card types the same effect sets (Song of the Dryads):
+    the land loses every ability from its rules text, including abilities acquired through copy
+    effects (707.9a) and its intrinsic mana abilities; abilities granted by effects come later
+    (layer 6) and are kept.
+11. **Subtype correlation** (205.1a, 205.3d) is enforced after every layer-4 modification:
+    a subtype whose card type the object no longer has is dropped and is not restored if
+    another effect later in the same layer gives the card type back; a subtype added to an
+    object without the matching card type is not gained; "every creature type" is dropped
+    with the creature/kindred type. Subtypes outside the CR 205.3 lists are never dropped.
+12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
+    Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
+    instant/sorcery (205.1a).
+13. **Text-changing** (612.2, 612.3) rewrites whole words (plus plural "-s" and "[type]walk") in
+    the abilities from the object's own text (printed, token-defined or copied) and in its
+    type line's subtypes — not the name, mana cost or color indicator (Dryad Arbor ruling),
+    not abilities granted by effects, not values chosen as the object entered (they aren't
+    text; Conspiracy's chosen type), and not effects of resolved spells (Magical Hack
+    rulings). Articles aren't fixed ("a Island").
+14. **"Full text"** (612.6, Volrath's Shapeshifter) takes the other object's copiable values
+    (after its layer 1): name, mana cost, color indicator and colors, types, abilities, P/T;
+    loyalty and defense unchanged. It is applied in layer 3 even though it removes the ability
+    generating it (613.6). "The top card of your graveyard" is an object reference the caller
+    supplies.
+15. **Resolved effects that begin at a point in a sequence.** A `resolved` effect's
+    `matching` set, and the values a `resolved` copy effect copies (707.2b), are determined by
+    computing the game with only the effects whose timestamp is earlier, then evaluating
+    against that result. Every input object is assumed to have existed then: an object that
+    entered later must be left out by giving a fixed `objects` list. Phased-out objects are
+    excluded (702.26e).
+16. **Copy exceptions.** Retained characteristics (707.9c) come from the copying object as it
+    is when the copy effect is applied in 1a, and are not part of "what the effect does" for
+    dependencies. 707.9d removes the CDAs defining any characteristic that is retained or given
+    a specific value, and the color indicator when color is; "in addition" type exceptions
+    remove nothing. 707.9f conditions are evaluated on the result with every other exception
+    applied.
+17. **Flip status** is applied after all copy effects (end of 1a, before face-down), so a
+    copy effect copies both halves and the copy uses its own flip status (707.3 example,
+    Vesuvan Doppelganger ruling). **Face-down status** applies only to permanents and spells
+    (110.5d); a copy effect copying a face-down object copies the face-down values.
+18. **Phased-out objects** are not sources of effects (except their own CDAs on themselves),
+    aren't affected by effects (except their counters and own CDAs), and aren't counted by
+    filters or conditions.
+19. **Power/toughness output.** A noncreature permanent has none (208.3) even if an effect
+    modified it (208.3a: the effect exists and would apply if it became a creature); a creature
+    with no value has 0 (208.5); a noncreature card elsewhere keeps its printed values.
+20. **Player effects** (613.10) are applied in timestamp order only, from static abilities
+    whose source still has the ability once all object characteristics are known (a Leyline
+    animated by Opalescence and stripped by Humility gives nothing); no dependencies among
+    them are evaluated.
+21. **"You"** for a static ability is its source's controller at the moment of evaluation
+    (after layer 2 has applied, for later layers); off the battlefield and stack, its owner.
+22. **Within one effect**, the modifications of one layer apply in the listed order
+    (Darksteel Mutation: loses all other abilities, then has indestructible), and all values
+    for all affected objects are determined before any object is changed.
+
+### Rulings not cited
+
+- Volrath's Shapeshifter (2004): "If the top card in the graveyard has any other undefined
+  characteristics, then those characteristics are not acquired and the shapeshifter uses the
+  characteristic from its own card." Not cited: it predates 612.6's "full text" wording and
+  its meaning for a card with no mana cost/name is unclear; this crate takes the full text.
+- Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
+  (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
+  the example doesn't fit; the general point is covered by other Lignify rulings.
+- Starfield of Nyx has no ruling about the layer system; its test cites CR 613.8 only.
+- The work item names "Mirrorweb": no such card exists; Mirrorweave's rulings are used.
+- No ruling was found to contradict the CR or Oracle text.
+
+## Tests
+
+`cargo test -p mtg-layers-ref`. Every example of CR 613 and of 707 that concerns
+characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
+(the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
+`cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`.
+
+CR 707 examples not tested, as they aren't about characteristics: 707.8a (tokens copying
+double-faced permanents), 707.9e (Altered Ego counters), the Fling and Dawnglow Infusion
+examples of 707.10 (costs paid), 707.10e (Frontline Heroism targets), 707.11 (name tracking).
+707.5's examples are tested only for the copied abilities.
