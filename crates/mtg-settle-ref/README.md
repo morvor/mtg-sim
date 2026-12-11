@@ -62,13 +62,25 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
   battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
   (an ability triggering on another ability triggering: 603.3b's second part), `state`
-  (603.8: "you control no [filter]", "you have no cards in hand", "you have N or less
-  life"; in Two-Headed Giant "your life" is the team's, 810.9a). Each has an
-  `intervening_if` boolean supplied by the caller (603.4).
+  (603.8, see below). Each has an `intervening_if` boolean supplied by the caller (603.4).
+- **State-trigger conditions** (`StateCondition`, relative to the ability's controller):
+  `you_control_no { filter }`, `no_cards_in_hand`, `life_at_most { life }` (the first
+  forms); `player { players: Rel, all, predicate }` — a player quantifier (`"you"`,
+  `"opponent"`, `"any"`, `"not_you"`; some such player in the game, or with `all: true`
+  every one: "your opponents control no creatures") and a `PlayerPredicate`: `life
+  { at_least, at_most }` (the team's life in Two-Headed Giant, 810.9a), `cards_in_hand
+  { at_least, at_most }`, `controls { filter, at_least, at_most }` (neither bound: one or
+  more); `battlefield { filter, at_least, at_most }` ("when there are no creatures on the
+  battlefield"); `this { filter }` (the source itself: "this creature's power is 7 or
+  greater", "has no +1/+1 counters on it", "has flying", "a player other than its owner
+  controls it").
 - **Filters**: card types (any of), subtypes (any of), supertypes (all of), name, controller
   and owner relative to the ability's controller (`any`, `you`, `opponent`, `not_you`),
   colors / not colors, token, "this" / "other", without a counter kind (undying, read from
-  last known information).
+  last known information), `with_counter` (a kind), `counter_count { kind, at_least,
+  at_most }`, `power` / `toughness` ranges `{ at_least, at_most }` (after counters and
+  `modify_pt`), `keywords` (all of, compared without case with the object's caller-given
+  `keywords`), `controlled_by_owner` (`false`: a player other than its owner controls it).
 - **Events** (`Event`): what the loop performed, each tagged with the rule that performed it
   (`Performed { rule, event }`), and the input kinds `zone_change`, `left_game_with_owner`,
   `unattached`, `player_lost`, `lore_counters_added` the caller can pass in `state.events`.
@@ -145,7 +157,9 @@ orders their own), 101.4 (APNAP, also for choices), 805.6 and 805.7 (shared team
 APNAP by team, each team orders all its players' abilities), 603.3a (controller), 603.2c
 (one trigger per occurrence), 603.2d (additional triggers from a creature dying), 603.4
 (intervening if as given), 603.6c, 603.10a, c, f (look back), 603.8 (state triggers, also
-in the state the loop starts from; they don't retrigger while waiting or on the stack).
+in the state the loop starts from; they don't retrigger while waiting or on the stack;
+player quantifiers, permanent counts, power, toughness, counters, keywords and control of
+the source), 810.9a (life in state triggers).
 
 End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
 (including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
@@ -277,6 +291,20 @@ have controllers), 201.2a (objects with no name share no name).
 21. **Shared team turns** (805.6, 805.7): the decider for a team's trigger order is its first
     player in APNAP order; the team's abilities may be interleaved in any order (part one
     and part two of 603.3b stay separate).
+22. **One state trigger, however many players or objects match** (603.8): "when an opponent
+    has 10 or less life" is one ability with one trigger condition; it triggers once when
+    the game state matches, whether one or three opponents are at 10 or less, and not again
+    until it has left the stack (Endrek Sahr, Nine Lives rulings). Its controller is the
+    source's controller (603.3a), whoever made the condition true.
+23. **Players a quantifier ranges over** are those still in the game (a player who left
+    has no hand or life total in the game). "Your opponents control no creatures" (`all`)
+    is true when no opponent controls one, including when no opponent is left (the game
+    is then over anyway, 104.2a).
+24. **Power and toughness in filters** are the model's (given value, counters, `modify_pt`)
+    in trigger conditions; in the filters and conditions of static abilities themselves
+    (`modify_pt`'s `affects`, "as long as you control a creature with power 4 or greater")
+    they are the values after counters only, so that power isn't computed from itself
+    (layer dependencies, 613.8, aren't modeled).
 
 ## Differential harness
 
@@ -338,4 +366,5 @@ disagreement or an error.
 603.2c, 603.8, 603.10a, 800.4d (`tests/cr603_117_loop.rs`); the end of the game, 800.4a's
 four examples, 810.8a's Transcendence example, 2HG and shared team turns, Commander,
 Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_loop.rs`);
-card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`).
+card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state triggers with
+general conditions (`tests/cr603_8_state_triggers.rs`).

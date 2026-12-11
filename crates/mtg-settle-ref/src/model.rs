@@ -260,6 +260,64 @@ pub struct Filter {
     /// `Some(true)`: only the ability's own source ("this"); `Some(false)`: excludes it
     /// ("another", "other").
     pub this: Option<bool>,
+    /// Power in this range ("with power 4 or greater"): the model's power, after counters
+    /// and `modify_pt` (see [`Object::power`]).
+    pub power: Option<Range>,
+    /// Toughness in this range, computed like `power`.
+    pub toughness: Option<Range>,
+    /// It has at least one counter of this kind ("with a phylactery counter on it").
+    pub with_counter: Option<String>,
+    /// The number of counters of a kind is in a range ("nine or more incarnation counters").
+    pub counter_count: Option<CounterCount>,
+    /// It has all of these keywords (as given in `Object::keywords`, e.g. "flying").
+    pub keywords: Vec<String>,
+    /// `Some(true)`: its controller is its owner; `Some(false)`: a player other than its
+    /// owner controls it (Bronze Bombshell).
+    pub controlled_by_owner: Option<bool>,
+}
+
+/// An inclusive range of numbers; a missing bound is open. `{}` matches everything.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Range {
+    pub at_least: Option<i64>,
+    pub at_most: Option<i64>,
+}
+
+impl Range {
+    pub fn at_least(n: i64) -> Range {
+        Range {
+            at_least: Some(n),
+            at_most: None,
+        }
+    }
+    pub fn at_most(n: i64) -> Range {
+        Range {
+            at_least: None,
+            at_most: Some(n),
+        }
+    }
+    pub fn contains(&self, n: i64) -> bool {
+        self.at_least.map(|l| n >= l).unwrap_or(true)
+            && self.at_most.map(|h| n <= h).unwrap_or(true)
+    }
+    /// For counts of objects: with neither bound, "one or more" ("you control a Dwarf").
+    pub fn count_contains(&self, n: i64) -> bool {
+        if self.at_least.is_none() && self.at_most.is_none() {
+            n >= 1
+        } else {
+            self.contains(n)
+        }
+    }
+}
+
+/// "With N or more [kind] counters on it".
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct CounterCount {
+    pub kind: String,
+    pub at_least: Option<i64>,
+    pub at_most: Option<i64>,
 }
 
 /// A battle being attacked, a creature attacking or blocking: only the facts the model reads.
@@ -335,6 +393,9 @@ pub struct Object {
     pub sector: Option<Sector>,
     /// Start your engines! (CR 702.179).
     pub start_your_engines: bool,
+    /// Keyword abilities the object has, as the caller computes them (e.g. "flying"), read
+    /// only by filters (`Filter::keywords`).
+    pub keywords: Vec<String>,
     /// The commander identity, if this object is a commander (CR 903.3).
     pub commander: Option<String>,
     /// Put into its current zone since state-based actions were last checked (CR 704.6d).
@@ -463,16 +524,76 @@ pub enum TriggerEvent {
     State { condition: StateCondition },
 }
 
-/// State-trigger conditions, relative to the ability's controller.
+/// State-trigger conditions, relative to the ability's controller ("you"). A state trigger
+/// triggers once when its condition becomes true, however many players or objects make it
+/// true (CR 603.8; reading 22).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StateCondition {
-    /// "When you control no [filter]" (Dandân).
+    /// "When you control no [filter]" (Dandân). Same as `player` with `players: "you"` and
+    /// `controls` at most 0.
     YouControlNo { filter: Filter },
     /// "Whenever you have no cards in hand" (CR 603.8 example).
     NoCardsInHand,
     /// "When you have N or less life".
     LifeAtMost { life: i64 },
+    /// A player quantifier and a predicate: "when an opponent has 10 or less life" (`players:
+    /// "opponent"`), "when a player has no cards in hand" (`"any"`), "when your opponents
+    /// control no creatures" (`"opponent"`, `all: true`). Only players still in the game are
+    /// counted; with `all`, no such player at all makes it true.
+    Player {
+        players: Rel,
+        #[serde(default)]
+        all: bool,
+        predicate: PlayerPredicate,
+    },
+    /// "When there are no creatures on the battlefield" (Drop of Honey): the number of
+    /// phased-in permanents matching the filter is in the range (neither bound: one or
+    /// more).
+    Battlefield {
+        filter: Filter,
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The ability's own source matches the filter: "when this creature's power is 7 or
+    /// greater" (`power`), "when this enchantment has no +1/+1 counters on it"
+    /// (`without_counter`), "when this creature has flying" (`keywords`), "when a player
+    /// other than this creature's owner controls it" (`controlled_by_owner: false`).
+    This { filter: Filter },
+}
+
+/// What a player has, for [`StateCondition::Player`]. Ranges are inclusive; life in
+/// Two-Headed Giant is the team's (CR 810.9a).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayerPredicate {
+    /// "Has N or less life" (`at_most`), "has N or more life" (`at_least`).
+    Life {
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The number of cards in their hand ("has no cards in hand": `at_most: 0`).
+    CardsInHand {
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
+    /// The number of permanents they control matching the filter (relative to the
+    /// ability's controller, so "other" is "other than this"); neither bound: one or more
+    /// ("controls a Dwarf"); "seven or more Thrulls": `at_least: 7`; "no other creatures":
+    /// `at_most: 0`.
+    Controls {
+        filter: Filter,
+        #[serde(default)]
+        at_least: Option<i64>,
+        #[serde(default)]
+        at_most: Option<i64>,
+    },
 }
 
 /// The kind of a triggered ability, as rules 704.5s, 704.5t, 704.6e and 603.3b read it.

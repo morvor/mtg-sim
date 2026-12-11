@@ -241,28 +241,7 @@ pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
             let TriggerEvent::State { condition } = &ab.event else {
                 continue;
             };
-            let holds = match condition {
-                StateCondition::YouControlNo { filter } => !state.objects.iter().any(|o| {
-                    on_battlefield(o)
-                        && o.controller == src.controller
-                        && filter_matches(state, filter, o, src.controller, src.id)
-                }),
-                StateCondition::NoCardsInHand => !state
-                    .objects
-                    .iter()
-                    .any(|o| o.zone == Zone::Hand && o.owner == src.controller),
-                StateCondition::LifeAtMost { life } => {
-                    let l = if state.variant.two_headed_giant {
-                        player(state, src.controller)
-                            .and_then(|p| p.team)
-                            .and_then(|t| state.teams.iter().find(|x| x.team == t))
-                            .map(|t| t.life)
-                    } else {
-                        player(state, src.controller).map(|p| p.life)
-                    };
-                    l.map(|l| l <= *life).unwrap_or(false)
-                }
-            };
+            let holds = state_condition_holds(state, condition, src);
             if !holds {
                 continue;
             }
@@ -284,6 +263,87 @@ pub fn detect_state(state: &State) -> Vec<PendingTrigger> {
         }
     }
     out
+}
+
+/// Does a state-trigger condition hold for an ability of `src` (CR 603.8)?
+pub fn state_condition_holds(state: &State, condition: &StateCondition, src: &Object) -> bool {
+    let you = src.controller;
+    let count = |filter: &Filter, controller: Option<PlayerId>| {
+        state
+            .objects
+            .iter()
+            .filter(|o| {
+                on_battlefield(o)
+                    && controller.map(|c| o.controller == c).unwrap_or(true)
+                    && filter_matches(state, filter, o, you, src.id)
+            })
+            .count() as i64
+    };
+    let hand = |p: PlayerId| {
+        state
+            .objects
+            .iter()
+            .filter(|o| o.zone == Zone::Hand && o.owner == p)
+            .count() as i64
+    };
+    match condition {
+        StateCondition::YouControlNo { filter } => count(filter, Some(you)) == 0,
+        StateCondition::NoCardsInHand => hand(you) == 0,
+        StateCondition::LifeAtMost { life } => {
+            life_of(state, you).map(|l| l <= *life).unwrap_or(false)
+        }
+        StateCondition::Player {
+            players,
+            all,
+            predicate,
+        } => {
+            let ok = |p: PlayerId| match predicate {
+                PlayerPredicate::Life { at_least, at_most } => life_of(state, p)
+                    .map(|l| {
+                        Range {
+                            at_least: *at_least,
+                            at_most: *at_most,
+                        }
+                        .contains(l)
+                    })
+                    .unwrap_or(false),
+                PlayerPredicate::CardsInHand { at_least, at_most } => Range {
+                    at_least: *at_least,
+                    at_most: *at_most,
+                }
+                .contains(hand(p)),
+                PlayerPredicate::Controls {
+                    filter,
+                    at_least,
+                    at_most,
+                } => Range {
+                    at_least: *at_least,
+                    at_most: *at_most,
+                }
+                .count_contains(count(filter, Some(p))),
+            };
+            let mut who = state
+                .players
+                .iter()
+                .filter(|p| !p.left_game && rel_matches(state, *players, you, p.id))
+                .map(|p| p.id);
+            if *all {
+                who.all(ok)
+            } else {
+                who.any(ok)
+            }
+        }
+        StateCondition::Battlefield {
+            filter,
+            at_least,
+            at_most,
+        } => Range {
+            at_least: *at_least,
+            at_most: *at_most,
+        }
+        .count_contains(count(filter, None)),
+        StateCondition::This { filter } => filter_matches(state, filter, src, you, src.id),
+    }
 }
 
 /// One step of putting triggered abilities on the stack, for the log.

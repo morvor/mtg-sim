@@ -151,6 +151,21 @@ pub fn filter_matches(
     you: PlayerId,
     source: ObjId,
 ) -> bool {
+    filter_matches_pt(state, filter, o, you, source, true)
+}
+
+/// [`filter_matches`]; with `pt` false, power and toughness ranges are compared with the
+/// power and toughness after counters only, without `modify_pt` (used for the filters and
+/// conditions of static abilities, which power and toughness are computed from, so the
+/// computation doesn't depend on itself).
+fn filter_matches_pt(
+    state: &State,
+    filter: &Filter,
+    o: &Object,
+    you: PlayerId,
+    source: ObjId,
+    pt: bool,
+) -> bool {
     if !filter.types.is_empty() && !filter.types.iter().any(|t| has_type(o, *t)) {
         return false;
     }
@@ -192,7 +207,72 @@ pub fn filter_matches(
         Some(false) if o.id == source => return false,
         _ => {}
     }
+    if let Some(kind) = &filter.with_counter {
+        if counters(o, kind) == 0 {
+            return false;
+        }
+    }
+    if let Some(c) = &filter.counter_count {
+        let r = Range {
+            at_least: c.at_least,
+            at_most: c.at_most,
+        };
+        if !r.contains(counters(o, &c.kind) as i64) {
+            return false;
+        }
+    }
+    if !filter
+        .keywords
+        .iter()
+        .all(|k| o.keywords.iter().any(|x| x.eq_ignore_ascii_case(k)))
+    {
+        return false;
+    }
+    if let Some(by_owner) = filter.controlled_by_owner {
+        if (o.controller == o.owner) != by_owner {
+            return false;
+        }
+    }
+    if let Some(r) = &filter.power {
+        let p = if pt { power(state, o) } else { base_power(o) };
+        if !r.contains(p) {
+            return false;
+        }
+    }
+    if let Some(r) = &filter.toughness {
+        let t = if pt {
+            toughness(state, o)
+        } else {
+            base_toughness(o)
+        };
+        if !r.contains(t) {
+            return false;
+        }
+    }
     true
+}
+
+/// A player's life total for effects and conditions: in Two-Headed Giant, the team's
+/// (CR 810.9a).
+pub fn life_of(state: &State, p: PlayerId) -> Option<i64> {
+    if state.variant.two_headed_giant {
+        if let Some(t) = player(state, p)
+            .and_then(|x| x.team)
+            .and_then(|t| state.teams.iter().find(|x| x.team == t))
+        {
+            return Some(t.life);
+        }
+    }
+    player(state, p).map(|x| x.life)
+}
+
+/// Power and toughness after counters only (CR 122.1a), before `modify_pt`.
+pub fn base_power(o: &Object) -> i64 {
+    o.power + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64
+}
+
+pub fn base_toughness(o: &Object) -> i64 {
+    o.toughness + counters(o, "+1/+1") as i64 - counters(o, "-1/-1") as i64
 }
 
 pub fn condition_holds(state: &State, cond: &Condition, you: PlayerId, source: ObjId) -> bool {
@@ -200,13 +280,15 @@ pub fn condition_holds(state: &State, cond: &Condition, you: PlayerId, source: O
         Condition::YouControl { filter } => state.objects.iter().any(|o| {
             on_battlefield(o)
                 && o.controller == you
-                && filter_matches(state, filter, o, you, source)
+                && filter_matches_pt(state, filter, o, you, source, false)
         }),
         Condition::ExactlyOnBattlefield { filter, count } => {
             state
                 .objects
                 .iter()
-                .filter(|o| on_battlefield(o) && filter_matches(state, filter, o, you, source))
+                .filter(|o| {
+                    on_battlefield(o) && filter_matches_pt(state, filter, o, you, source, false)
+                })
                 .count() as u32
                 == *count
         }
@@ -244,7 +326,9 @@ pub fn toughness(state: &State, o: &Object) -> i64 {
             ..
         } = &s.effect
         {
-            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+            if on_battlefield(o)
+                && filter_matches_pt(state, affects, o, src.controller, src.id, false)
+            {
                 t += dt;
             }
         }
@@ -259,7 +343,9 @@ pub fn power(state: &State, o: &Object) -> i64 {
             power: dp, affects, ..
         } = &s.effect
         {
-            if on_battlefield(o) && filter_matches(state, affects, o, src.controller, src.id) {
+            if on_battlefield(o)
+                && filter_matches_pt(state, affects, o, src.controller, src.id, false)
+            {
                 p += dp;
             }
         }
