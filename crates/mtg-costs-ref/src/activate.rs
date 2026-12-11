@@ -236,6 +236,18 @@ pub fn ability_total_cost(
     })
 }
 
+/// Every total cost the player could arrive at for this activation, over all orders of cost
+/// reductions and hybrid halves (deduplicated, in discovery order).
+pub fn all_ability_total_costs(
+    game: &Game,
+    activator: PlayerId,
+    source: ObjId,
+    index: usize,
+    ann: &Announcement,
+) -> Result<Vec<TotalCost>, CostError> {
+    crate::cost::explore(|p| ability_total_cost(game, activator, source, index, ann, p).map(|o| o.total))
+}
+
 /// The result of activating an ability.
 #[derive(Clone, Debug)]
 pub struct ActivationOutcome {

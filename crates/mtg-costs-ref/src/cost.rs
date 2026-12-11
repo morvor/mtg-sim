@@ -1088,10 +1088,12 @@ pub(crate) fn determine(
     }
     // "Once the total cost is determined, any effects that directly affect the total cost
     // are applied." (Trinisphere.)
-    if !unpayable {
-        let t = req.checked_total().ok_or(CostError::Overflow)?;
-        if t < min_total {
-            req.generic += min_total - t;
+    if !unpayable && min_total > 0 {
+        // A total too large to count is not "less than" the minimum.
+        if let Some(t) = req.checked_total() {
+            if t < min_total {
+                req.generic += min_total - t;
+            }
         }
     }
     Ok(Determined {

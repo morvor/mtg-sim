@@ -25,7 +25,7 @@ pub mod model;
 pub mod pay;
 pub mod policy;
 
-pub use activate::{ability_total_cost, activate, can_begin_activation, ActivatedAbility, ActivationError, Timing};
+pub use activate::{ability_total_cost, activate, all_ability_total_costs, can_begin_activation, ActivatedAbility, ActivationError, Timing};
 pub use cast::{cast, CastError, CastOutcome};
 pub use cost::*;
 pub use mana::{mana_value, mc, Color, HybridHalf, ManaCost, ManaType, ManaValueOf, Symbol};
