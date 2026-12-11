@@ -18,17 +18,28 @@
 //!   results (life, poison, marked damage, loyalty, defense, -1/-1 counters, deathtouch)
 //!   when no prevention or replacement changed the damage, and on small cases the answers
 //!   the engine accepts for one creature's damage against the reference's
-//!   `legal_assignments`.
+//!   `legal_assignments`. Where other sources assign to the same permanents (702.19b–c),
+//!   the reference is asked the engine's question (`offer_request`, nversion-combat-3): the
+//!   damage the engine had already assigned in the step as `prior` (with the damage of
+//!   earlier announcements), and the attackers the engine has assign after this one (whose
+//!   damage to shared blockers an answer may count on, checked as a whole, 510.1e) as
+//!   sources of the same request; the creature's legal answers are those that some legal
+//!   answer of the whole request has. Every such answer must be offered, and every answer
+//!   the engine takes without counting on later damage must be one of them. (The engine's
+//!   second pass after a failed total, `trample-reassignment-counts-only-assigned-damage`,
+//!   counts only damage already assigned: compared with no later sources.)
 //!
 //! ```text
 //! mtg-tools combat-diff --snapshots DIR      # records of the engine's tests (MTG_COMBAT_SNAPSHOT=DIR cargo test -p mtg-engine)
 //! mtg-tools combat-diff --games N [--seed S] [--jobs J] [--turns T]   # random games of combat-heavy decks
+//!     [--players N | --2hg] [--mix requirements] [--brawl]   # multiplayer, requirement decks, varied blocks (games.rs)
 //! mtg-tools combat-diff --scenarios          # the reference's own test inputs, built with real cards
 //! mtg-tools combat-diff --state FILE         # one record (as dumped)
 //! ```
 //! Options: `--show N` disagreements printed in full (default 20), `--dump DIR` writes every
 //! disagreeing record there, `--show-known` prints every disagreement a registered reading
-//! or a named harness limitation explains (`known.rs`), `--quiet`.
+//! or a named harness limitation explains (`known.rs`), `--skip-cards` lists the cards
+//! behind each skip reason, `--quiet`.
 
 pub mod games;
 pub mod known;
@@ -63,6 +74,9 @@ pub struct Outcome {
     pub partial: Vec<String>,
     /// Checks made.
     pub checks: usize,
+    /// Things counted for the report (not checks): e.g. offers compared with other
+    /// sources' damage.
+    pub notes: Vec<String>,
 }
 
 /// Why a record couldn't be compared at all.
@@ -460,14 +474,33 @@ fn compare_offer(
         .sources
         .iter()
         .any(|o| o.source != creature && o.recipients.iter().any(shared_permanent));
-    if others || shared || !req.prior.is_empty() {
-        out.partial
-            .push("offer: interplay with other sources".into());
-        return Ok(());
-    }
+    let interplay = others || shared || !req.prior.is_empty();
     let mut single = req.clone();
     single.sources = vec![src.clone()];
-    let legal = match legal_assignments(state, &single, 100_000) {
+    if interplay {
+        // The options the engine offered given the damage already assigned in the step and
+        // the attackers assigning after it (`context`): the reference is asked the same
+        // question, with the damage of this announcement already assigned as `prior` and
+        // those later attackers of the same announcement still to assign.
+        let all: Vec<&mtg_combat_ref::SourceOptions> = result
+            .decisions
+            .iter()
+            .flat_map(|(r, _)| r.sources.iter())
+            .collect();
+        match offer_request(req, src, &all, &o["context"]) {
+            Ok(r) => single = r,
+            Err(why) => {
+                out.partial.push(why);
+                return Ok(());
+            }
+        }
+        out.notes.push(if single.sources.len() > 1 {
+            "offers compared with prior damage and later sources".into()
+        } else {
+            "offers compared with prior damage".into()
+        });
+    }
+    let legal = match legal_assignments(state, &single, 200_000) {
         Ok(v) => v,
         Err(_) => {
             out.partial
@@ -475,38 +508,28 @@ fn compare_offer(
             return Ok(());
         }
     };
-    let as_vec = |a: &Assignment| -> Vec<u32> {
-        recipients
-            .iter()
-            .map(|t| a.amount(creature, *t))
-            .collect::<Vec<_>>()
-    };
     let mut r: Vec<Vec<u32>> = legal
         .iter()
-        .filter(|a| !a.sources.iter().any(|s| s.as_though_unblocked))
+        .filter_map(|a| a.sources.iter().find(|s| s.source == creature))
+        .filter(|s| !s.as_though_unblocked)
         // Only answers within the engine's recipients can be compared.
-        .filter(|a| {
-            a.sources
+        .filter(|s| s.damage.iter().all(|d| recipients.contains(&d.to)))
+        .map(|s| {
+            recipients
                 .iter()
-                .flat_map(|s| s.damage.iter())
-                .all(|d| recipients.contains(&d.to))
+                .map(|t| {
+                    s.damage
+                        .iter()
+                        .filter(|d| d.to == *t)
+                        .map(|d| d.amount)
+                        .sum()
+                })
+                .collect::<Vec<u32>>()
         })
-        .map(as_vec)
         .collect();
     r.sort();
     r.dedup();
-    let mut e: Vec<Vec<u32>> = accepted
-        .iter()
-        .map(|v| {
-            v.as_array()
-                .into_iter()
-                .flatten()
-                .map(|x| x.as_u64().unwrap_or(0) as u32)
-                .collect()
-        })
-        .collect();
-    e.sort();
-    e.dedup();
+    let e: Vec<Vec<u32>> = nums(&J::Array(accepted.clone()));
     out.checks += 1;
     let rset: Vec<&Target> = src.recipients.iter().collect();
     let mut same_recipients = rset.len() == recipients.len();
@@ -520,6 +543,35 @@ fn compare_offer(
             reference: json!(src.recipients),
             detail: format!("creature {creature}"),
         });
+    } else if single.sources.len() > 1 {
+        // With attackers still to assign (702.19b, 510.1e): every answer the reference
+        // completes legally must be offered, and every answer the engine takes without
+        // counting on later damage must be completable; the engine's other answers count on
+        // damage the later attackers may assign, and its check of the whole assignment
+        // (510.1e) refuses those the later attackers didn't complete (then it asks again,
+        // counting only the damage assigned).
+        let strict: Vec<Vec<u32>> = match o.get("accepted_strict") {
+            Some(v) => nums(v),
+            None => e.clone(),
+        };
+        let missing: Vec<&Vec<u32>> = r.iter().filter(|x| !e.contains(x)).take(5).collect();
+        let uncompletable: Vec<&Vec<u32>> =
+            strict.iter().filter(|x| !r.contains(x)).take(5).collect();
+        if !missing.is_empty() || !uncompletable.is_empty() {
+            out.mismatches.push(Mismatch {
+                field: "damage options offered (with later sources)".into(),
+                engine: json!(uncompletable),
+                reference: json!(missing),
+                detail: format!(
+                    "creature {creature}, recipients {} (engine answers counting on no later damage that no legal completion has / legal answers the engine refuses)",
+                    json!(recipients)
+                ),
+            });
+        } else if e.iter().any(|x| !r.contains(x)) {
+            out.notes.push(
+                "offers taking answers that need later damage (checked as a whole, 510.1e)".into(),
+            );
+        }
     } else if e != r {
         let only_e: Vec<&Vec<u32>> = e.iter().filter(|x| !r.contains(x)).take(5).collect();
         let only_r: Vec<&Vec<u32>> = r.iter().filter(|x| !e.contains(x)).take(5).collect();
@@ -534,6 +586,124 @@ fn compare_offer(
         });
     }
     Ok(())
+}
+
+/// Answers as `[[n, ...], ...]`, sorted and deduplicated.
+fn nums(v: &J) -> Vec<Vec<u32>> {
+    let mut e: Vec<Vec<u32>> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|v| {
+            v.as_array()
+                .into_iter()
+                .flatten()
+                .map(|x| x.as_u64().unwrap_or(0) as u32)
+                .collect()
+        })
+        .collect();
+    e.sort();
+    e.dedup();
+    e
+}
+
+/// The reference's question matching an offer the engine made with other sources'
+/// damage in play (part of nversion-combat-3): `src` from the announcement `req`, with
+/// `prior` the damage of earlier announcements (the reference's) and of this
+/// announcement's sources the engine assigned before it (the offer's `context.prior`), and
+/// with the sources of this announcement the engine has assign after it (`context.later`)
+/// that share a permanent with it, directly or through each other. `Err` (a reason) when
+/// the engine's question isn't one the reference can be asked: no context recorded, or
+/// the engine counting damage the reference assigns in another announcement.
+fn offer_request(
+    req: &mtg_combat_ref::AssignmentRequest,
+    src: &mtg_combat_ref::SourceOptions,
+    all: &[&mtg_combat_ref::SourceOptions],
+    ctx: &J,
+) -> Result<mtg_combat_ref::AssignmentRequest, String> {
+    if ctx.is_null() {
+        return Err("offer: interplay with other sources (no context recorded)".into());
+    }
+    let creature = src.source;
+    let in_req = |s: u32| req.sources.iter().any(|x| x.source == s);
+    let earlier: Vec<u32> = req.prior.iter().map(|x| x.source).collect();
+    let mut prior = req.prior.clone();
+    let mut by_source: BTreeMap<u32, Vec<DamageAmount>> = BTreeMap::new();
+    for ((s, t), n) in by_pair(&ctx["prior"]) {
+        by_source
+            .entry(s)
+            .or_default()
+            .push(DamageAmount { to: t, amount: n });
+    }
+    let permanents = |o: &mtg_combat_ref::SourceOptions| -> Vec<Target> {
+        o.recipients
+            .iter()
+            .copied()
+            .filter(|t| matches!(t, Target::Permanent(_)))
+            .collect()
+    };
+    let mine = permanents(src);
+    for (s, damage) in by_source {
+        if s == creature {
+            continue;
+        }
+        if in_req(s) {
+            prior.push(SourceAssignment {
+                source: s,
+                as_though_unblocked: false,
+                damage,
+            });
+        } else if !earlier.contains(&s) && damage.iter().any(|d| mine.contains(&d.to)) {
+            // The engine assigned it earlier, the reference in a later announcement
+            // (banding's 702.22j), and its damage to a shared permanent would count.
+            return Err("offer: the engine counts damage the reference announces later".into());
+        }
+    }
+    let later: Vec<u32> = ctx["later"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_u64().map(|x| x as u32))
+        .collect();
+    let mut group = vec![src.clone()];
+    let mut touched: Vec<Target> = mine.clone();
+    loop {
+        let next = req.sources.iter().find(|o| {
+            later.contains(&o.source)
+                && !group.iter().any(|g| g.source == o.source)
+                && permanents(o).iter().any(|t| touched.contains(t))
+        });
+        match next {
+            Some(o) => {
+                touched.extend(permanents(o));
+                group.push(o.clone());
+            }
+            None => break,
+        }
+    }
+    if all.iter().any(|o| {
+        later.contains(&o.source)
+            && !in_req(o.source)
+            && permanents(o).iter().any(|t| touched.contains(t))
+    }) {
+        // A later attacker the reference has another player assign (702.22j) whose
+        // damage the engine counted on: not the same question.
+        return Err("offer: the engine counts on damage of a later announcement".into());
+    }
+    if req
+        .prior
+        .iter()
+        .any(|p| later.contains(&p.source) && p.damage.iter().any(|d| touched.contains(&d.to)))
+    {
+        // The reference counts damage announced earlier that the engine assigns after
+        // this creature (an attacker another player assigns, 702.22j).
+        return Err("offer: the reference counts damage the engine assigns later".into());
+    }
+    group.sort_by_key(|o| o.source);
+    let mut r = req.clone();
+    r.sources = group;
+    r.prior = prior;
+    Ok(r)
 }
 
 /// The results of the damage (120.3): what the reference's step result implies against
@@ -722,6 +892,11 @@ pub struct Tally {
     pub reports: Vec<String>,
     pub readings: BTreeMap<String, usize>,
     pub known_reports: Vec<String>,
+    /// For each skip reason, the cards the export named behind it, with counts.
+    pub skip_cards: BTreeMap<String, BTreeMap<String, usize>>,
+    /// Counts about the records (declarations with multi-blocks, requirements, offers
+    /// compared with other sources' damage, ...).
+    pub stats: BTreeMap<String, usize>,
 }
 
 impl Tally {
@@ -744,9 +919,23 @@ impl Tally {
                 self.error(&format!("{kind}: {r} ({label})"));
             } else {
                 self.skip(&kind, r);
+                let cards = self.skip_cards.entry(format!("{kind}: {r}")).or_default();
+                let names: Vec<&str> = rec["skip_cards"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str())
+                    .collect();
+                if names.is_empty() {
+                    *cards.entry("(no card named)".into()).or_default() += 1;
+                }
+                for n in names {
+                    *cards.entry(n.to_string()).or_default() += 1;
+                }
             }
             return;
         }
+        self.count_stats(&kind, rec);
         match compare(rec) {
             Err(Failure::Skip(r)) => self.skip(&kind, &r),
             Err(Failure::Error(e)) => {
@@ -760,6 +949,9 @@ impl Tally {
                 self.checks += out.checks;
                 for p in &out.partial {
                     *self.partial.entry(format!("{kind}: {p}")).or_default() += 1;
+                }
+                for p in &out.notes {
+                    *self.stats.entry(format!("{kind}: {p}")).or_default() += 1;
                 }
                 let mut ids: Vec<&str> = out.known.iter().map(|(_, r)| *r).collect();
                 ids.sort();
@@ -797,6 +989,67 @@ impl Tally {
         }
     }
 
+    /// Counts what a record's declarations look like (multi-blocks, several defenders,
+    /// requirements in effect).
+    fn count_stats(&mut self, kind: &str, rec: &J) {
+        let mut note = |k: &str| *self.stats.entry(format!("{kind}: {k}")).or_default() += 1;
+        if rec["engine_requirements"].as_u64().unwrap_or(0) > 0 {
+            note("requirements in effect");
+        }
+        let d = &rec["declared"];
+        match kind {
+            "attack" if !d.is_null() => {
+                let a = d["attackers"].as_array().cloned().unwrap_or_default();
+                if a.is_empty() {
+                    return;
+                }
+                note("declarations with attackers");
+                let mut t: Vec<String> = a.iter().map(|x| x["target"].to_string()).collect();
+                t.sort();
+                t.dedup();
+                if t.len() > 1 {
+                    note("declarations attacking 2+ players or permanents");
+                }
+                let players: std::collections::BTreeSet<String> = a
+                    .iter()
+                    .filter(|x| x["target"].get("player").is_some())
+                    .map(|x| x["target"].to_string())
+                    .collect();
+                if players.len() > 1 {
+                    note("declarations attacking 2+ players");
+                }
+                if d["bands"]
+                    .as_array()
+                    .is_some_and(|b| b.iter().any(|x| x.as_array().is_some_and(|m| m.len() > 1)))
+                {
+                    note("declarations with a band");
+                }
+            }
+            "block" if !d.is_null() => {
+                let b = d["blockers"].as_array().cloned().unwrap_or_default();
+                if b.is_empty() {
+                    return;
+                }
+                note("declarations with blockers");
+                if b.iter()
+                    .any(|x| x["attackers"].as_array().is_some_and(|a| a.len() > 1))
+                {
+                    note("declarations with a creature blocking 2+ attackers");
+                }
+                let mut per: BTreeMap<u64, usize> = BTreeMap::new();
+                for x in &b {
+                    for a in x["attackers"].as_array().into_iter().flatten() {
+                        *per.entry(a.as_u64().unwrap_or(0)).or_default() += 1;
+                    }
+                }
+                if per.values().any(|n| *n > 1) {
+                    note("declarations with an attacker blocked by 2+ creatures");
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn merge(&mut self, o: Tally) {
         for (k, v) in o.compared {
             *self.compared.entry(k).or_default() += v;
@@ -822,10 +1075,34 @@ impl Tally {
         }
         self.reports.extend(o.reports);
         self.known_reports.extend(o.known_reports);
+        for (k, v) in o.skip_cards {
+            let e = self.skip_cards.entry(k).or_default();
+            for (c, n) in v {
+                *e.entry(c).or_default() += n;
+            }
+        }
+        for (k, v) in o.stats {
+            *self.stats.entry(k).or_default() += v;
+        }
     }
 
     pub fn total_compared(&self) -> usize {
         self.compared.values().sum()
+    }
+
+    /// The cards behind each skip reason (`--skip-cards`).
+    pub fn print_skip_cards(&self) {
+        println!("skip cards (by reason):");
+        let mut sk: Vec<_> = self.skip_cards.iter().collect();
+        sk.sort_by_key(|(k, v)| (std::cmp::Reverse(v.values().sum::<usize>()), (*k).clone()));
+        for (reason, cards) in sk {
+            println!("  [reason] {reason}");
+            let mut cs: Vec<_> = cards.iter().collect();
+            cs.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+            for (c, n) in cs {
+                println!("    {n}\t{c}");
+            }
+        }
     }
 
     pub fn print(&self, what: &str, quiet: bool) {
@@ -871,6 +1148,12 @@ impl Tally {
                 println!("  {v:>6}  {k}");
             }
         }
+        if !self.stats.is_empty() {
+            println!("counts:");
+            for (k, v) in &self.stats {
+                println!("  {v:>6}  {k}");
+            }
+        }
         if !self.errors.is_empty() {
             println!("errors:");
             for (k, v) in &self.errors {
@@ -910,6 +1193,8 @@ pub struct Opts {
     pub dump: Option<String>,
     pub quiet: bool,
     pub show_known: bool,
+    /// Print, for each skip reason, the cards the export named behind it.
+    pub skip_cards: bool,
 }
 
 fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -955,11 +1240,15 @@ pub fn run(args: &[String]) {
         dump: arg(args, "--dump").map(String::from),
         quiet: args.iter().any(|a| a == "--quiet"),
         show_known: args.iter().any(|a| a == "--show-known"),
+        skip_cards: args.iter().any(|a| a == "--skip-cards"),
     };
     let mut any = false;
     let mut failed = false;
     let mut report = |t: Tally, what: &str| {
         t.print(what, opts.quiet);
+        if opts.skip_cards {
+            t.print_skip_cards();
+        }
         failed |= t.disagreed > 0 || !t.errors.is_empty();
     };
     if let Some(dir) = arg(args, "--snapshots") {
@@ -978,12 +1267,34 @@ pub fn run(args: &[String]) {
         let jobs = arg(args, "--jobs")
             .and_then(|s| s.parse().ok())
             .unwrap_or(2);
-        let turns = arg(args, "--turns")
+        let mut setup = games::Setup {
+            players: arg(args, "--players")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(2),
+            two_headed_giant: args.iter().any(|a| a == "--2hg"),
+            mix: match arg(args, "--mix") {
+                Some("requirements") => games::Mix::Requirements,
+                Some("default") | None => games::Mix::Default,
+                Some(m) => {
+                    eprintln!("unknown --mix {m} (default, requirements)");
+                    std::process::exit(2);
+                }
+            },
+            brawl: args.iter().any(|a| a == "--brawl"),
+            turns: 14,
+        };
+        // Each player gets about seven turns by default.
+        let default_turns = if setup.two_headed_giant {
+            14
+        } else {
+            7 * setup.players.max(2) as u32
+        };
+        setup.turns = arg(args, "--turns")
             .and_then(|s| s.parse().ok())
-            .unwrap_or(14);
+            .unwrap_or(default_turns);
         let start = std::time::Instant::now();
-        let t = games::run(n, seed, jobs, turns, &opts);
-        report(t, "(c) random games");
+        let t = games::run(n, seed, jobs, &setup, &opts);
+        report(t, &format!("(c) random games: {}", setup.describe()));
         println!("time: {:.1} s", start.elapsed().as_secs_f64());
     }
     if let Some(f) = arg(args, "--state") {
@@ -1001,6 +1312,7 @@ pub fn run(args: &[String]) {
             dump: None,
             quiet: false,
             show_known: true,
+            skip_cards: true,
         };
         t.record(f, &rec, &o);
         t.print(f, false);
@@ -1010,7 +1322,7 @@ pub fn run(args: &[String]) {
         std::process::exit(1);
     }
     if !any {
-        eprintln!("usage: mtg-tools combat-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--quiet]");
+        eprintln!("usage: mtg-tools combat-diff [--snapshots DIR] [--scenarios] [--games N [--seed S] [--jobs J] [--turns T] [--players N | --2hg] [--mix default|requirements] [--brawl]] [--state FILE] [--show N] [--dump DIR] [--show-known] [--skip-cards] [--quiet]");
         std::process::exit(2);
     }
 }

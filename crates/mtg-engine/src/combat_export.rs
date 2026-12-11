@@ -61,6 +61,10 @@ struct Recorder {
     pending_damage: Option<J>,
     /// Damage assignment decisions offered in the current step.
     offers: Vec<J>,
+    /// The context of the next offers ([`assigning`]): the damage assigned so far in the
+    /// step, the attackers assigning after (whose damage the engine counts on), whether
+    /// it's the engine's second pass.
+    context: Option<J>,
     /// For each creature that entered combat this combat: its controller as it did, and
     /// for an attacker the controller of the planeswalker or battle it attacked.
     entered: BTreeMap<u32, (u32, Option<u32>)>,
@@ -92,6 +96,39 @@ impl Recorder {
 
 thread_local! {
     static REC: RefCell<Option<Recorder>> = const { RefCell::new(None) };
+    /// The objects whose abilities stopped the state being exported (the cards behind a
+    /// skip reason), for the harness's per-reason card lists.
+    static BLAME: RefCell<Vec<(ObjectId, &'static str)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records `ids` as the objects behind the skip reason about to be returned.
+fn blame(ids: impl IntoIterator<Item = ObjectId>) {
+    blame_as(ids, "");
+}
+
+/// [`blame`], with a note on the objects' part (" (goaded)": the creature, not the
+/// effect's source, which the engine doesn't keep).
+fn blame_as(ids: impl IntoIterator<Item = ObjectId>, note: &'static str) {
+    BLAME.with(|b| b.borrow_mut().extend(ids.into_iter().map(|o| (o, note))));
+}
+
+/// The names of the objects blamed for the last skipped export (deduplicated).
+fn blamed_names(g: &Game) -> Vec<String> {
+    let ids = BLAME.with(|b| std::mem::take(&mut *b.borrow_mut()));
+    let mut names: Vec<String> = ids
+        .into_iter()
+        .filter(|(o, _)| (o.0 as usize) < g.objects.len())
+        .map(|(o, note)| format!("{}{note}", g.obj(o).chars.name))
+        .filter(|n| !n.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// A record of `kind` skipped for `reason`, with the cards behind it.
+fn skip_record(g: &Game, kind: &str, reason: String) -> J {
+    json!({ "kind": kind, "skip": reason, "skip_cards": blamed_names(g) })
 }
 
 fn snapshot_dir() -> Option<&'static std::path::Path> {
@@ -193,6 +230,7 @@ fn ids(v: impl IntoIterator<Item = ObjectId>) -> J {
 pub fn export_state(g: &Game) -> Result<J, String> {
     // A panic here is a bug of the export (the harness fails on it), not a skip, and it
     // mustn't break the game being recorded.
+    BLAME.with(|b| b.borrow_mut().clear());
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| export_state_inner(g))) {
         Ok(r) => r,
         Err(_) => Err(EXPORT_PANICKED.into()),
@@ -308,6 +346,7 @@ fn global_skips(g: &Game) -> Result<(), String> {
             GameRule::BlockersByRandomPiles => "game rule: blockers by random piles",
             _ => continue,
         };
+        blame([r.source]);
         return Err(why.into());
     }
     for p in g.players.iter() {
@@ -315,10 +354,22 @@ fn global_skips(g: &Game) -> Result<(), String> {
             matches!(m, PlayerModification::Custom(n)
                 if n == crate::kw::assign_as_though_unblocked::ALL_ASSIGN_UNBLOCKED)
         }) {
+            blame(g.player_effects.iter().filter_map(|e| match &e.effect {
+                PlayerModification::Custom(n)
+                    if n == crate::kw::assign_as_though_unblocked::ALL_ASSIGN_UNBLOCKED =>
+                {
+                    e.source
+                }
+                _ => None,
+            }));
             return Err("creatures assign combat damage as though unblocked (player)".into());
         }
     }
     if g.permanents().any(|o| o.sector.is_some()) {
+        blame_as(
+            g.permanents().filter(|o| o.sector.is_some()).map(|o| o.id),
+            " (a creature in a sector)",
+        );
         return Err("sectors (Space Sculptor)".into());
     }
     Ok(())
@@ -440,6 +491,7 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
                     {
                         abilities.push(json!("may_assign_as_though_unblocked"));
                     } else if custom_combat_static(n) && g.ability_functions(o, s.zone, s.is_cda) {
+                        blame([o.id]);
                         return Err(format!("custom static: {n}"));
                     }
                 }
@@ -455,6 +507,7 @@ fn export_permanent(g: &Game, o: &GameObject) -> Result<Map<String, J>, String> 
                 .into_iter()
                 .any(|t| as_though_haste(g, o.id, HasteUse::Attack(Some(t))))
             {
+                blame([o.id]);
                 return Err("attacks some players as though it had haste".into());
             }
         }
@@ -501,6 +554,7 @@ fn keywords(g: &Game, o: &GameObject, out: &mut Vec<J>) -> Result<(), String> {
                     continue;
                 }
                 let Some(f) = &k.filter else {
+                    blame([o.id]);
                     return Err("landwalk without a land filter".into());
                 };
                 let lands = g
@@ -564,7 +618,12 @@ fn restrictions(
         .collect();
     let attacking: Vec<ObjectId> = g.attackers();
     // Requirements to attack one of these targets (empty: anything), see below.
-    let mut specific: Vec<(ObjectId, Option<Vec<Entity>>)> = Vec::new();
+    // (With the requirement's source, for the skip's card list.)
+    let mut specific: Vec<(ObjectId, Option<Vec<Entity>>, Option<ObjectId>)> = Vec::new();
+    // The sources of restrictions on what creatures can attack (for the skip's card list).
+    let mut target_sources: Vec<ObjectId> = Vec::new();
+    // The sources of static "is goaded" effects on each creature (same).
+    let mut goad_sources: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
     let mut add = |id: ObjectId, a: J| {
         if let Some(m) = perms.get_mut(&oid(id)) {
             if let Some(J::Array(v)) = m.get_mut("abilities") {
@@ -601,6 +660,7 @@ fn restrictions(
         };
         let unmodeled = |what: &str, f: &Filter| -> Result<(), String> {
             if creatures.iter().any(|c| applies(*c, f)) {
+                blame(s);
                 Err(format!("restriction: {what}"))
             } else {
                 Ok(())
@@ -622,8 +682,13 @@ fn restrictions(
             | Restriction::CantAttackPermanentsOf { .. }
             | Restriction::AttackPlayersDespiteDefender { .. }
             | Restriction::CantAttackPlayerAgain(_)
-            | Restriction::AttackOnlyNearestOpponent { .. }
-            | Restriction::Goaded(_) => {}
+            | Restriction::AttackOnlyNearestOpponent { .. } => target_sources.extend(s),
+            Restriction::Goaded(f) => {
+                target_sources.extend(s);
+                for c in to(f) {
+                    goad_sources.entry(c).or_default().extend(s);
+                }
+            }
             Restriction::DamageByToughness(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("assigns_damage_equal_to_toughness"))),
@@ -643,7 +708,7 @@ fn restrictions(
                     if g.restriction_applies(*c, attackers, &cx, &locked) {
                         for p in g.players_in_game() {
                             if g.player_filter_matches(defender, p, &cx) {
-                                specific.push((*c, Some(vec![Entity::Player(p)])));
+                                specific.push((*c, Some(vec![Entity::Player(p)]), s));
                             }
                         }
                     }
@@ -656,7 +721,7 @@ fn restrictions(
                 for c in to(attackers) {
                     for o in order {
                         if g.matches(*o, tf, &ctx) {
-                            specific.push((c, Some(vec![Entity::Object(*o)])));
+                            specific.push((c, Some(vec![Entity::Object(*o)]), s));
                         }
                     }
                 }
@@ -721,6 +786,7 @@ fn restrictions(
             Restriction::AttackAsThoughHaste { .. } => {}
             Restriction::BlockAsThoughUntapped(f) => {
                 if to(f).iter().any(|c| g.obj(*c).tapped) {
+                    blame(s);
                     return Err("restriction: blocks as though untapped".into());
                 }
             }
@@ -772,6 +838,7 @@ fn restrictions(
                 .for_each(|c| add(c, json!("can_only_attack_alone"))),
             Restriction::MaxAttackersAgainst { player, object, n } => {
                 if object.is_some() {
+                    blame(s);
                     return Err("restriction: no more than N can attack a permanent".into());
                 }
                 if let Some(pf) = player {
@@ -811,6 +878,7 @@ fn restrictions(
                 } else if covered.len() == defending.len() {
                     effects.push(json!({ "max_blockers": n }));
                 } else {
+                    blame(s);
                     return Err("restriction: some players can't block with more than N".into());
                 }
             }
@@ -833,13 +901,15 @@ fn restrictions(
                 unmodeled("can't block unless [a creature] also blocks", blockers)?
             }
             Restriction::PlayerMustAttack { .. } => {
-                return Err("restriction: a player must attack with a creature".into())
+                blame(s);
+                return Err("restriction: a player must attack with a creature".into());
             }
             Restriction::BlockIgnoringEvasion { blocker, .. } => {
                 unmodeled("blocks as though the attacker lacked evasion", blocker)?
             }
             Restriction::Custom(n) if custom_combat_static(n) => {
-                return Err(format!("restriction: custom {n}"))
+                blame(s);
+                return Err(format!("restriction: custom {n}"));
             }
             _ => {}
         }
@@ -868,7 +938,13 @@ fn restrictions(
                         add(*c, json!("can_attack_as_though_no_defender"));
                     }
                 }
-                Some(_) => return Err("can attack only some players or permanents".into()),
+                Some(_) => {
+                    if target_sources.is_empty() {
+                        blame_as([*c], " (the creature; no restriction source found)");
+                    }
+                    blame(target_sources.iter().copied());
+                    return Err("can attack only some players or permanents".into());
+                }
             }
         }
         // Requirements to attack a specific player or permanent: one the creature can only
@@ -878,17 +954,19 @@ fn restrictions(
             let goaders = g.goaders(*c);
             // CR 701.15b-c: for each player who goaded it, it attacks each combat if able,
             // and attacks a player other than that player if able.
+            let src = goad_sources.get(c).and_then(|v| v.first().copied());
             for goader in goaders {
-                specific.push((*c, None));
+                specific.push((*c, None, src));
                 let others: Vec<Entity> = targets
                     .iter()
                     .copied()
                     .filter(|t| matches!(t, Entity::Player(p) if *p != goader))
                     .collect();
-                specific.push((*c, Some(others)));
+                // (The goaded creature stands for the goading effect.)
+                specific.push((*c, Some(others), src));
             }
         }
-        for (c, wanted) in std::mem::take(&mut specific) {
+        for (c, wanted, src) in std::mem::take(&mut specific) {
             if !players.contains(&g.obj(c).controller) {
                 continue;
             }
@@ -901,6 +979,10 @@ fn restrictions(
             if ts.iter().all(|t| wanted.contains(t)) {
                 add(c, json!("attacks_each_combat_if_able"));
             } else if ts.iter().any(|t| wanted.contains(t)) {
+                match src {
+                    Some(s) => blame([s]),
+                    None => blame_as([c], " (goaded)"),
+                }
                 return Err("requirement to attack a specific player or permanent".into());
             }
         }
@@ -913,6 +995,7 @@ fn restrictions(
                 if matches!(&s.effect, StaticEffect::Custom(n)
                     if n == crate::kw::assign_as_though_unblocked::ASSIGNS_UNBLOCKED))
         }) {
+            blame([*c]);
             return Err("assigns combat damage as though unblocked (no choice)".into());
         }
     }
@@ -935,6 +1018,21 @@ fn generic(c: &Cost) -> Result<u32, String> {
     Ok(n)
 }
 
+/// Blames the sources of the costs to attack (or block) for a skip: those the reference
+/// can't express, or all of them.
+fn blame_costs(g: &Game, attack: bool, only_unexpressible: bool) {
+    for (s, _, r, _) in g.all_restrictions() {
+        let cost = match &r {
+            Restriction::AttackCost { cost, .. } if attack => cost,
+            Restriction::BlockCost { cost, .. } if !attack => cost,
+            _ => continue,
+        };
+        if !only_unexpressible || generic(cost).is_err() {
+            blame(s);
+        }
+    }
+}
+
 /// Costs to attack and block: the engine's cost for each creature (and target), decomposed
 /// into the reference's own costs (each creature's, whatever it attacks) and taxes (per
 /// defending player, covering their planeswalkers or not).
@@ -955,7 +1053,8 @@ fn costs(
     // Blocks.
     for c in order.iter().filter(|c| g.obj(**c).is_creature()) {
         if let Some(cost) = crate::combat::required_block_cost(g, *c) {
-            add(*c, json!({ "block_cost": generic(&cost)? }));
+            let n = generic(&cost).inspect_err(|_| blame_costs(g, false, true))?;
+            add(*c, json!({ "block_cost": n }));
         }
     }
     // Attacks: only during a combat with targets known.
@@ -980,7 +1079,7 @@ fn costs(
             let x = match crate::combat::required_attack_cost(g, *c, *t) {
                 Some(cost) => {
                     any = true;
-                    Some(generic(&cost)?)
+                    Some(generic(&cost).inspect_err(|_| blame_costs(g, true, true))?)
                 }
                 None => None,
             };
@@ -1029,6 +1128,7 @@ fn costs(
             let Some(p) = p else { continue };
             if battle {
                 if residual.is_some() {
+                    blame_costs(g, true, false);
                     return Err("a tax to attack a battle".into());
                 }
                 continue;
@@ -1039,6 +1139,7 @@ fn costs(
                 tax_player.entry(p).or_insert(residual)
             };
             if *slot != residual {
+                blame_costs(g, true, false);
                 return Err("costs to attack that differ by creature and target".into());
             }
         }
@@ -1061,7 +1162,10 @@ fn costs(
             (Some(x), Some(y)) if x == y => effects.push(
                 json!({ "attack_cost": { "player": pid(p), "planeswalkers": true, "amount": x } }),
             ),
-            _ => return Err("a tax to attack planeswalkers that differs from the player's".into()),
+            _ => {
+                blame_costs(g, true, false);
+                return Err("a tax to attack planeswalkers that differs from the player's".into());
+            }
         }
     }
     Ok(())
@@ -1220,7 +1324,7 @@ pub(crate) fn attack_begins(
             "engine_requirements": reqs.len(),
             "random": random,
         }),
-        Err(r) => json!({ "kind": "attack", "skip": r }),
+        Err(r) => skip_record(g, "attack", r),
     };
     with_rec(|r| {
         r.entered.clear();
@@ -1301,8 +1405,9 @@ pub(crate) fn block_begins(
     }
     let player = (group.len() == 1).then(|| group[0]);
     let state = export_state(g);
-    let Ok(state) = state else {
-        return Some(json!({ "kind": "block", "skip": state.err() }));
+    let state = match state {
+        Ok(s) => s,
+        Err(r) => return Some(skip_record(g, "block", r)),
     };
     let n = with_rec(|r| r.random).unwrap_or(0);
     let mine: Vec<ObjectId> = g
@@ -1402,16 +1507,45 @@ pub(crate) fn damage_begins(g: &Game, first_strike_step: bool, deals: &[ObjectId
                 .map(|d| oid(*d))
                 .collect::<Vec<_>>(),
         }),
-        Err(r) => json!({ "kind": "damage", "skip": r, "step": step }),
+        Err(r) => {
+            let mut j = skip_record(g, "damage", r);
+            j["step"] = step;
+            j
+        }
     };
     with_rec(|r| {
         r.offers.clear();
+        r.context = None;
         r.pending_damage = Some(rec);
     });
 }
 
+/// As the engine is about to assign the combat damage of a creature (CR 510.1): the damage
+/// `assigned` so far in the step (counted for trample's lethal damage and the attacked
+/// planeswalker's loyalty, CR 702.19b–c), the attackers that assign after it (`later`,
+/// whose damage to shared blockers an answer may count on, checked once all is assigned,
+/// CR 510.1e), and whether it's the second pass after such an answer failed that check
+/// (`retry`, which counts only the damage already assigned).
+pub(crate) fn assigning(assigned: &[(ObjectId, Entity, u32)], later: &[ObjectId], retry: bool) {
+    if !recording() {
+        return;
+    }
+    let prior: Vec<J> = assigned
+        .iter()
+        .filter(|(_, _, n)| *n > 0)
+        .map(|(s, t, n)| json!([oid(*s), target(*t), n]))
+        .collect();
+    let c = json!({
+        "prior": prior,
+        "later": later.iter().map(|x| oid(*x)).collect::<Vec<_>>(),
+        "retry": retry,
+    });
+    with_rec(|r| r.context = Some(c));
+}
+
 /// A damage assignment decision the engine offers (CR 510.1): one creature's damage among
-/// `recipients`; `accepts` says which answers the engine takes.
+/// `recipients`; `accepts` says which answers the engine takes, `strict` those it takes
+/// without counting on damage from the creatures assigning after it.
 pub(crate) fn offer(
     g: &Game,
     creature: ObjectId,
@@ -1419,6 +1553,7 @@ pub(crate) fn offer(
     amount: u32,
     recipients: &[Entity],
     accepts: &dyn Fn(&[i64]) -> bool,
+    strict: &dyn Fn(&[i64]) -> bool,
 ) {
     if !recording() {
         return;
@@ -1430,9 +1565,10 @@ pub(crate) fn offer(
     for i in 1..n {
         count = count * (amount as f64 + i as f64) / i as f64;
     }
-    let accepted: J = if n == 0 || count > OFFER_CAP as f64 {
-        J::Null
-    } else {
+    let enumerate = |accepts: &dyn Fn(&[i64]) -> bool| -> J {
+        if n == 0 || count > OFFER_CAP as f64 {
+            return J::Null;
+        }
         let mut out = Vec::new();
         let mut v = vec![0i64; n];
         fn rec(
@@ -1457,14 +1593,24 @@ pub(crate) fn offer(
         rec(0, amount as i64, &mut v, &mut out, accepts);
         J::Array(out)
     };
-    let o = json!({
-        "creature": oid(creature),
-        "chooser": pid(chooser),
-        "amount": amount,
-        "recipients": recipients.iter().map(|e| target(*e)).collect::<Vec<_>>(),
-        "accepted": accepted,
+    let accepted = enumerate(accepts);
+    let accepted_strict = enumerate(strict);
+    with_rec(|r| {
+        let mut o = json!({
+            "creature": oid(creature),
+            "chooser": pid(chooser),
+            "amount": amount,
+            "recipients": recipients.iter().map(|e| target(*e)).collect::<Vec<_>>(),
+            "accepted": accepted,
+        });
+        if accepted_strict != o["accepted"] {
+            o["accepted_strict"] = accepted_strict;
+        }
+        if let Some(c) = &r.context {
+            o["context"] = c.clone();
+        }
+        r.offers.push(o)
     });
-    with_rec(|r| r.offers.push(o));
 }
 
 /// What the results of damage change (CR 120.3): life, poison, marked damage, loyalty,

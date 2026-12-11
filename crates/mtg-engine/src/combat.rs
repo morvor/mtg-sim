@@ -3112,6 +3112,11 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
     let mut relied = Vec::new();
     for (i, ai) in order.iter().enumerate() {
         let later = later_capacity(g, &order[i + 1..]);
+        crate::combat_export::assigning(
+            &assignments,
+            &order[i + 1..].iter().map(|x| x.id).collect::<Vec<_>>(),
+            false,
+        );
         let (a, r) = assign_attacker_damage(g, ai, &assignments, &later);
         if r {
             relied.push(ai.id);
@@ -3121,6 +3126,7 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
     if !relied.is_empty() && !lethal_assigned(g, &order, &relied, &assignments) {
         assignments.clear();
         for ai in &order {
+            crate::combat_export::assigning(&assignments, &[], true);
             let (a, _) = assign_attacker_damage(g, ai, &assignments, &[]);
             assignments.extend(a);
         }
@@ -3129,6 +3135,7 @@ pub fn combat_damage_step(g: &mut Game, first_strike_step: bool) {
         if !deals.contains(&bi.id) || !g.is_live(bi.id) || g.obj(bi.id).zone != Zone::Battlefield {
             continue;
         }
+        crate::combat_export::assigning(&assignments, &[], false);
         assignments.extend(assign_blocker_damage(g, bi));
     }
     // CR 510.2: all combat damage is dealt simultaneously.
@@ -3631,9 +3638,15 @@ fn assign_trample_damage(
         default = blockers_only.default_assignment(power);
         default.resize(recipients.len(), 0);
     }
-    crate::combat_export::offer(g, id, controller, power, &recipients, &|v| {
-        shape.valid(v, power) || relaxed.as_ref().is_some_and(|r| r.valid(v, power))
-    });
+    crate::combat_export::offer(
+        g,
+        id,
+        controller,
+        power,
+        &recipients,
+        &|v| shape.valid(v, power) || relaxed.as_ref().is_some_and(|r| r.valid(v, power)),
+        &|v| shape.valid(v, power),
+    );
     let ans = g.ask(
         controller,
         Decision::AssignCombatDamage {
@@ -3746,11 +3759,20 @@ fn divide_freely(
         spill: false,
     };
     let default = shape.default_assignment(power);
-    crate::combat_export::offer(g, id, chooser, power, &recipients, &|v| {
+    let any_division = |v: &[i64]| {
         v.len() == recipients.len()
             && v.iter().all(|x| *x >= 0)
             && v.iter().sum::<i64>() == power as i64
-    });
+    };
+    crate::combat_export::offer(
+        g,
+        id,
+        chooser,
+        power,
+        &recipients,
+        &any_division,
+        &any_division,
+    );
     let ans = g.ask(
         chooser,
         Decision::AssignCombatDamage {
