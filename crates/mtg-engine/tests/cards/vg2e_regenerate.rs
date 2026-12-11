@@ -12,7 +12,7 @@ use mtg_engine::*;
 
 #[test]
 fn vg2e_regenerate_target() {
-    cr!("602.2", "701.19a", "701.19c", "115.1c", "514.2");
+    cr!("602.2", "701.19a", "701.19c", "704.5g", "115.1c", "514.2");
     let rows: &[Row] = &[
         ("Yavimaya Hollow", || {
             // "{G}, {T}: Regenerate target creature." (Ragnar, Niall Silvain: the same
@@ -553,7 +553,7 @@ fn vg2e_regenerate_target() {
 
 #[test]
 fn vg2e_regenerate_self_or_enchanted() {
-    cr!("602.2", "701.19a", "701.19c", "514.2");
+    cr!("602.2", "701.19a", "701.19c", "704.5g", "514.2");
     let rows: &[Row] = &[
         ("Scavenging Ghoul", || {
             // "Remove a corpse counter from this creature: Regenerate this creature." (Feral
