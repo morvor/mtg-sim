@@ -143,6 +143,17 @@ fn starting_boards_are_on_the_battlefield_before_the_first_turn() {
     let g = parse(&data);
     let total: usize = g.setup.boards.iter().map(|b| b.len()).sum();
     assert!(total > 0, "the seed has a starting board");
+    for def in g.setup.boards.iter().flatten() {
+        use mtg_engine::types::CardType::*;
+        let t = &def.front().chars.card_types;
+        assert!(
+            [Artifact, Battle, Creature, Enchantment, Land, Planeswalker]
+                .iter()
+                .any(|c| t.contains(*c)),
+            "{} is no permanent card",
+            def.name
+        );
+    }
     let run = build(&g.setup, 0, Recording::default());
     assert_eq!(run.game.battlefield.len(), total);
     for (i, b) in g.setup.boards.iter().enumerate() {

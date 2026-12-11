@@ -97,20 +97,24 @@ pub fn rare_pool() -> &'static [(String, u8)] {
 }
 
 /// The cards of [`pool`] that can be a commander (CR 903.3; with the Brawl option,
-/// CR 903.12b), with a color identity of at least one color (their decks' basic lands
-/// are of those colors).
+/// CR 903.12c, also the legendary planeswalkers), with a color identity of at least one
+/// color (their decks' basic lands are of those colors). From `data/commanders.txt`
+/// (`examples/rare_cards.rs`: finding them compiles every card, too slow for each fuzz
+/// process).
 pub fn commander_pool(brawl: bool) -> &'static [(String, u8)] {
     static POOLS: [OnceLock<Vec<(String, u8)>>; 2] = [OnceLock::new(), OnceLock::new()];
     POOLS[brawl as usize].get_or_init(|| {
-        let db = CardDb::global();
+        let names: std::collections::HashSet<&str> = include_str!("../data/commanders.txt")
+            .lines()
+            .filter_map(|l| match l.split_once('\t') {
+                Some(("C", n)) => Some(n),
+                Some(("B", n)) if brawl => Some(n),
+                _ => None,
+            })
+            .collect();
         pool()
             .iter()
-            .filter(|(n, mask)| {
-                *mask != 0
-                    && db
-                        .get(n)
-                        .is_some_and(|d| mtg_engine::kw::partner::can_be_commander(&d, brawl))
-            })
+            .filter(|(n, mask)| *mask != 0 && names.contains(n.as_str()))
             .cloned()
             .collect()
     })
@@ -208,41 +212,66 @@ pub fn deck_of(input: &mut Input, kind: DeckKind) -> Deck {
     }
 }
 
+/// The cards of [`pool`] whose front face is a permanent card (CR 110.4: an artifact,
+/// battle, creature, enchantment, land or planeswalker card), from their type lines (not
+/// compiling every card, too slow for each fuzz process).
+pub fn permanent_cards() -> &'static std::collections::HashSet<String> {
+    static SET: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    SET.get_or_init(|| {
+        let names: std::collections::HashSet<&str> =
+            pool().iter().map(|(n, _)| n.as_str()).collect();
+        const PERMANENT: [&str; 6] = [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker",
+        ];
+        mtg_data::cards()
+            .iter()
+            .filter(|c| names.contains(c.name.as_str()))
+            .filter(|c| {
+                let front = c
+                    .card_faces
+                    .as_ref()
+                    .and_then(|f| f.first())
+                    .and_then(|f| f.type_line.clone())
+                    .or_else(|| c.type_line.clone())
+                    .unwrap_or_default();
+                let types = front.split('\u{2014}').next().unwrap_or("");
+                types.split_whitespace().any(|t| PERMANENT.contains(&t))
+            })
+            .map(|c| c.name.clone())
+            .collect()
+    })
+}
+
 /// A starting board read from `input` for a deck: a byte for the number of permanents
 /// (up to `max`), then two bytes per permanent, an index into the deck's candidates that
-/// are permanent cards (artifacts, battles, creatures, enchantments, lands,
-/// planeswalkers), or the deck's basic lands when it has none.
+/// are permanent cards ([`permanent_cards`]), or the deck's basic lands when it has none.
 pub fn board(input: &mut Input, deck: &Deck, max: usize) -> Vec<Arc<CardDef>> {
     if max == 0 {
         return vec![];
     }
     let db = CardDb::global();
     let n = input.u8() as usize % (max + 1);
-    let permanents: Vec<Arc<CardDef>> = deck
+    let permanents: Vec<&str> = deck
         .candidates
         .iter()
-        .filter_map(|name| db.get(name))
-        .filter(|d| d.is_fully_supported() && is_permanent_card(d))
+        .copied()
+        .filter(|name| permanent_cards().contains(*name))
         .collect();
     let lands: Vec<Arc<CardDef>> = deck.cards.iter().take(12).cloned().collect();
-    let from = if permanents.is_empty() {
-        &lands
-    } else {
-        &permanents
-    };
     (0..n)
         .filter_map(|_| {
             let k = input.u16() as usize;
-            from.get(k % from.len().max(1)).cloned()
+            if permanents.is_empty() {
+                lands.get(k % lands.len().max(1)).cloned()
+            } else {
+                db.get(permanents[k % permanents.len()])
+                    .filter(|d| d.is_fully_supported())
+            }
         })
         .collect()
-}
-
-/// Whether a card's front face is a permanent card (CR 110.4).
-fn is_permanent_card(d: &CardDef) -> bool {
-    use mtg_engine::types::CardType::*;
-    let t = &d.front().chars.card_types;
-    [Artifact, Battle, Creature, Enchantment, Land, Planeswalker]
-        .iter()
-        .any(|c| t.contains(*c))
 }
