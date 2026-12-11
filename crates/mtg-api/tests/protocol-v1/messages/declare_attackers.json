@@ -1,0 +1,69 @@
+{
+ "type": "decision",
+ "version": 1,
+ "id": 97,
+ "seat": 1,
+ "player": 1,
+ "kind": "declare_attackers",
+ "prompt": "Declare attackers: choose the attacking creatures and what each attacks (none to not attack). The declaration must obey attack requirements and restrictions (CR 508.1c-d).",
+ "answer": {
+  "type": "choose_many",
+  "min": 0,
+  "max": 2,
+  "distinct": true
+ },
+ "options": [
+  {
+   "index": 0,
+   "text": "Llanowar Elves #136 attacks P0",
+   "group": 136,
+   "group_max": 1,
+   "target": {
+    "player": 0
+   }
+  },
+  {
+   "index": 1,
+   "text": "Llanowar Elves #145 attacks P0",
+   "group": 145,
+   "group_max": 1,
+   "target": {
+    "player": 0
+   }
+  }
+ ],
+ "observation": {
+  "viewer": 1,
+  "turn": 7,
+  "active_player": 1,
+  "phase": "combat",
+  "step": "declare_attackers",
+  "priority": 1,
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1
+   }
+  ],
+  "battlefield": []
+ },
+ "attempt": 0
+}

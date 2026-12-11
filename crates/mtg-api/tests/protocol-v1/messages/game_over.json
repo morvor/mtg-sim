@@ -1,0 +1,45 @@
+{
+ "type": "game_over",
+ "version": 1,
+ "seat": 0,
+ "result": {
+  "win": [
+   1
+  ]
+ },
+ "turns": 29,
+ "observation": {
+  "viewer": 0,
+  "turn": 29,
+  "active_player": 1,
+  "phase": "ending",
+  "step": "end",
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 0,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0,
+    "has_lost": true
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1,
+    "has_won": true
+   }
+  ],
+  "battlefield": []
+ }
+}

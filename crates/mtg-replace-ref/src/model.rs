@@ -1,0 +1,234 @@
+//! The small game model the reference works on: players, objects and their
+//! characteristics. Only what CR 614–616 needs to decide which effects apply and what
+//! the resulting events do.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub type PlayerId = u32;
+pub type ObjectId = u32;
+pub type EffectId = u32;
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Zone {
+    Library,
+    Hand,
+    #[default]
+    Battlefield,
+    Graveyard,
+    Stack,
+    Exile,
+    Command,
+    /// Not in the game yet (a token about to be created).
+    Outside,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardType {
+    Artifact,
+    Battle,
+    Creature,
+    Enchantment,
+    Instant,
+    Kindred,
+    Land,
+    Planeswalker,
+    Sorcery,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Color {
+    White,
+    Blue,
+    Black,
+    Red,
+    Green,
+}
+
+impl Color {
+    pub const ALL: [Color; 5] = [
+        Color::White,
+        Color::Blue,
+        Color::Black,
+        Color::Red,
+        Color::Green,
+    ];
+}
+
+/// Steps of a turn (CR 500–514), for skip effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    Untap,
+    Upkeep,
+    Draw,
+    PrecombatMain,
+    BeginningOfCombat,
+    DeclareAttackers,
+    DeclareBlockers,
+    CombatDamage,
+    EndOfCombat,
+    PostcombatMain,
+    End,
+    Cleanup,
+}
+
+/// The characteristics of an object as far as replacement effects look at them.
+/// For an object on the battlefield these are its current characteristics (the caller
+/// computes layers); for a card elsewhere, its characteristics in that zone.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chars {
+    pub name: String,
+    pub types: Vec<CardType>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<Color>,
+    /// Lower-case keyword abilities the reference looks at: "infect", "wither",
+    /// "lifelink".
+    pub keywords: Vec<String>,
+    pub power: Option<i64>,
+    pub toughness: Option<i64>,
+}
+
+impl Chars {
+    pub fn has_type(&self, t: CardType) -> bool {
+        self.types.contains(&t)
+    }
+    pub fn has_keyword(&self, k: &str) -> bool {
+        self.keywords.iter().any(|x| x.eq_ignore_ascii_case(k))
+    }
+    pub fn is_permanent_card(&self) -> bool {
+        !self.types.is_empty()
+            && !self.has_type(CardType::Instant)
+            && !self.has_type(CardType::Sorcery)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Object {
+    pub id: ObjectId,
+    pub owner: PlayerId,
+    /// Controller (battlefield and stack). `None` elsewhere: the owner is then the
+    /// player the rules treat as affected (CR 616.1).
+    pub controller: Option<PlayerId>,
+    pub zone: Zone,
+    pub token: bool,
+    pub chars: Chars,
+    pub tapped: bool,
+    pub damage: u32,
+    pub counters: BTreeMap<String, u32>,
+    pub in_combat: bool,
+    /// The object whose "this permanent ..." abilities this object has, when it is a
+    /// copy of something (CR 707). `None`: its own.
+    pub abilities_from: Option<ObjectId>,
+    /// Its copiable values (CR 707.2) when they differ from `chars` (non-copy effects
+    /// change it); what a copy of it gets. `None`: `chars`.
+    pub copiable: Option<Chars>,
+    /// Choices made as it entered ("choose a color" ...), label → value.
+    pub choices: BTreeMap<String, String>,
+}
+
+impl Object {
+    pub fn controller_or_owner(&self) -> PlayerId {
+        self.controller.unwrap_or(self.owner)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Player {
+    pub id: PlayerId,
+    pub life: i64,
+    pub counters: BTreeMap<String, u32>,
+    /// Library, top card first.
+    pub library: Vec<ObjectId>,
+    pub left_game: bool,
+    /// An effect says this player can't win the game.
+    pub cant_win: bool,
+    pub won: bool,
+    pub lost: bool,
+    /// Set when the player draws from an empty library (CR 121.4).
+    pub drew_from_empty_library: bool,
+    /// Cards drawn in the current step (for "the first one they draw in each of their
+    /// draw steps").
+    pub cards_drawn_this_step: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameState {
+    /// Players in turn order.
+    pub players: Vec<Player>,
+    pub active_player: PlayerId,
+    pub step: Step,
+    pub objects: Vec<Object>,
+}
+
+impl Default for GameState {
+    fn default() -> Self {
+        GameState {
+            players: vec![],
+            active_player: 0,
+            step: Step::PrecombatMain,
+            objects: vec![],
+        }
+    }
+}
+
+impl GameState {
+    pub fn obj(&self, id: ObjectId) -> Option<&Object> {
+        self.objects.iter().find(|o| o.id == id)
+    }
+    pub fn obj_mut(&mut self, id: ObjectId) -> Option<&mut Object> {
+        self.objects.iter_mut().find(|o| o.id == id)
+    }
+    pub fn player(&self, id: PlayerId) -> Option<&Player> {
+        self.players.iter().find(|p| p.id == id)
+    }
+    pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
+        self.players.iter_mut().find(|p| p.id == id)
+    }
+    /// An id no object has: one above the largest, or (if the largest is the largest
+    /// possible) the smallest unused one.
+    pub fn next_object_id(&self) -> ObjectId {
+        match self.objects.iter().map(|o| o.id).max() {
+            None => 1,
+            Some(m) if m < ObjectId::MAX => m + 1,
+            Some(_) => (1..=ObjectId::MAX)
+                .find(|i| self.obj(*i).is_none())
+                .unwrap_or(0),
+        }
+    }
+    /// Players in APNAP order (CR 101.4): the active player, then the others in turn
+    /// order.
+    pub fn apnap(&self) -> Vec<PlayerId> {
+        let n = self.players.len();
+        let start = self
+            .players
+            .iter()
+            .position(|p| p.id == self.active_player)
+            .unwrap_or(0);
+        (0..n).map(|i| self.players[(start + i) % n].id).collect()
+    }
+    pub fn apnap_rank(&self, p: PlayerId) -> usize {
+        self.apnap()
+            .iter()
+            .position(|&x| x == p)
+            .unwrap_or(usize::MAX)
+    }
+    pub fn on_battlefield(&self, id: ObjectId) -> bool {
+        self.obj(id).is_some_and(|o| o.zone == Zone::Battlefield)
+    }
+    pub fn count_controlled(&self, p: PlayerId, f: impl Fn(&Object) -> bool) -> usize {
+        self.objects
+            .iter()
+            .filter(|o| o.zone == Zone::Battlefield && o.controller_or_owner() == p && f(o))
+            .count()
+    }
+}

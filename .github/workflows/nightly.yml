@@ -1,0 +1,81 @@
+# Longer randomized runs, every night and on demand (docs/CI.md). GitHub runs a scheduled
+# workflow, and offers to run one by hand, only once the file is on the default branch.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      property_games:
+        description: Games per property (mtg-sim --properties --games N)
+        type: number
+        default: 200
+      random_games:
+        description: Random-deck games (mtg-sim --random-decks --games N)
+        type: number
+        default: 2000
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "3"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  properties:
+    name: metamorphic properties
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-sim
+      - name: mtg-sim --properties
+        # Seat symmetry, snapshots, rollback, determinism and replay (docs/PROPERTIES.md);
+        # a failure prints the command that reproduces it. A different seed each night
+        # covers new games.
+        env:
+          GAMES: ${{ inputs.property_games || 200 }}
+          SEED: ${{ github.run_number }}
+        run: cargo run --release -p mtg-sim -- --properties --games "$GAMES" --jobs 4 --seed "$SEED"
+
+  random-decks:
+    name: random-deck fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-sim
+      - name: mtg-sim --random-decks
+        # Random decks of fully supported cards; panics and hangs print a repro command.
+        env:
+          GAMES: ${{ inputs.random_games || 2000 }}
+          SEED: ${{ github.run_number }}
+        run: cargo run --release -p mtg-sim -- --random-decks --games "$GAMES" --seed "$SEED"
+
+  # Coverage-guided fuzzing (work item coverage-fuzz-1) hasn't landed yet. When it does,
+  # add its nightly commands here from its README, for example:
+  #
+  # fuzz:
+  #   name: coverage-guided fuzzing
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 120
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  #     - run: <toolchain and fuzzer install from the fuzz crate's README>
+  #     - run: <each fuzz target for a bounded time>

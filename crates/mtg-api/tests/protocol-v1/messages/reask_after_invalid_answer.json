@@ -1,0 +1,70 @@
+{
+ "type": "decision",
+ "version": 1,
+ "id": 100,
+ "seat": 0,
+ "player": 0,
+ "kind": "declare_blockers",
+ "prompt": "Declare blockers: choose which creatures block which attackers (none to not block).",
+ "answer": {
+  "type": "choose_many",
+  "min": 0,
+  "max": 2,
+  "distinct": true
+ },
+ "options": [
+  {
+   "index": 0,
+   "text": "Grizzly Bears #150 blocks Skittering Precursor #155",
+   "group": 150,
+   "group_max": 1,
+   "target": {
+    "object": 155
+   }
+  },
+  {
+   "index": 1,
+   "text": "Llanowar Elves #151 blocks Skittering Precursor #155",
+   "group": 151,
+   "group_max": 1,
+   "target": {
+    "object": 155
+   }
+  }
+ ],
+ "observation": {
+  "viewer": 0,
+  "turn": 9,
+  "active_player": 1,
+  "phase": "combat",
+  "step": "declare_blockers",
+  "priority": 0,
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1
+   }
+  ],
+  "battlefield": []
+ },
+ "error": "Skittering Precursor #155 can't be blocked except by 2 or more creatures",
+ "attempt": 1
+}

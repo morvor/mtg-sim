@@ -1,0 +1,68 @@
+{
+ "type": "decision",
+ "version": 1,
+ "id": 593,
+ "seat": 1,
+ "player": 1,
+ "kind": "assign_combat_damage",
+ "prompt": "Assign 6 combat damage dealt by Craw Wurm #202.",
+ "source": 202,
+ "source_name": "Craw Wurm #202",
+ "answer": {
+  "type": "assign_damage",
+  "total": 6,
+  "trample": false
+ },
+ "options": [
+  {
+   "index": 0,
+   "text": "Hill Giant #206",
+   "entity": {
+    "object": 206
+   },
+   "lethal": 3
+  },
+  {
+   "index": 1,
+   "text": "Grizzly Bears #229",
+   "entity": {
+    "object": 229
+   },
+   "lethal": 2
+  }
+ ],
+ "observation": {
+  "viewer": 1,
+  "turn": 20,
+  "active_player": 0,
+  "phase": "combat",
+  "step": "combat_damage",
+  "priority": 1,
+  "players": [
+   {
+    "id": 0,
+    "name": "Player 1",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 0
+   },
+   {
+    "id": 1,
+    "name": "Player 2",
+    "life": 20,
+    "hand_count": 5,
+    "library_count": 40,
+    "lands_played_this_turn": 0,
+    "land_plays": 1,
+    "max_hand_size": 7,
+    "team": 1
+   }
+  ],
+  "battlefield": []
+ },
+ "attempt": 0
+}
