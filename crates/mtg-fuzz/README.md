@@ -1,12 +1,13 @@
 # mtg-fuzz: coverage-guided fuzzing
 
-Three harnesses (this crate, stable Rust) and a cargo-fuzz project over them (`fuzz/` at
+Four harnesses (this crate, stable Rust) and a cargo-fuzz project over them (`fuzz/` at
 the repository root, nightly + libFuzzer). Each harness takes the fuzzer's bytes and panics
 on a failure.
 
 | Target | What the bytes are | What's checked |
 |---|---|---|
 | `game` (`src/game.rs`) | header (players: 2, or 3 for one header in eight; the property), seed, each deck (colors, 3–7 verified cards × 3, 12 basics), then every decision's answer: the agent of deck `i` reads every `n`th byte; out of bytes, it answers with the engine's defaults | No panic. Malformed answers (out of range, wrong kind, not an option, duplicates, `Answer::Default`) at 5% and illegal priority actions at 5%, which the engine must replace with its defaults. The simulator's rules checks (`mtg_sim::checks`) before every 4th priority decision and at every event. Then the property the header picks (`docs/PROPERTIES.md`): rollback identity (in the same game), or, in a shorter game of the same input, determinism, snapshot equivalence or seat symmetry |
+| `game_fast` (`src/game.rs`) | the same as `game` (the corpora are interchangeable) | The checked game of `game` (no panic, malformed answers and illegal actions, the rules checks, and rollback identity when the header picks it), without the shorter games played again for determinism, snapshots or seat symmetry: cheaper per input (follow-up of coverage-fuzz-1, item ci-2) |
 | `protocol` (`src/protocol.rs`) | header (seed), two decks, then one answer per line: raw text (a line starting with `{`, or with byte 0) or an answer shaped for the request at hand (well-formed JSON with near-miss values, sometimes several fields or the wrong `id`); a line starting with byte 1 is first offered to the wrong seat | No panic, the session's game thread included (`Session::failure`). Every request serializes to one JSON line and back, options are numbered 0, 1, …, priority offers pass first and conceding last. Every answer `docs/AGENT_PROTOCOL.md` says must be rejected (unparseable, not exactly one answer field, wrong `id`, index out of range) gets the same request again with `error` and `attempt + 1` until the retries run out; a re-ask always has an `error`; a new decision never does. The wrong seat's answer and answers after the game are refused |
 | `oracle` (`src/oracle.rs`) | header (layout, whether the name and type line are read or picked from a list), name, type line, mana cost, P/T lines, then the Oracle text (`\n//\n` separates faces) | `CardDef::from_scryfall` (the compiler, as every real card goes through it), each face's characteristics and the round-trip renderer: no panic; the fuzzer's `-timeout` catches a hang. Inputs over 4096 bytes are skipped |
 
@@ -20,8 +21,9 @@ give malformed answers (`properties::choices::malformed`).
 `seeds/<target>/` holds the committed corpus seeds: a few starting inputs and the
 minimized repro of every crash found and fixed (named `crash-<what>`). `cargo test -p
 mtg-fuzz` (part of `cargo test --workspace`, stable) replays them all (`tests/corpus.rs`,
-a few seconds). `known-failures/<target>/` would hold repros of crashes not fixed yet; they
-aren't replayed.
+a few seconds). `game_fast` has no seeds of its own: it reads `seeds/game` (and is fuzzed
+with them), and the replay runs them through it too. `known-failures/<target>/` would
+hold repros of crashes not fixed yet; they aren't replayed.
 
 The `game` and `protocol` inputs pick their decks by index among the verified cards
 (`docs/verified-cards.tsv`), so when the tiers change the same bytes play other cards: a

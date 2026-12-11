@@ -15,6 +15,10 @@ on:
         description: Random-deck games (mtg-sim --random-decks --games N)
         type: number
         default: 2000
+      layers_games:
+        description: Random games compared with the layers reference (mtg-tools layers-diff --games N)
+        type: number
+        default: 1000
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -67,6 +71,35 @@ jobs:
           GAMES: ${{ inputs.random_games || 2000 }}
           SEED: ${{ github.run_number }}
         run: cargo run --release -p mtg-sim -- --random-decks --games "$GAMES" --seed "$SEED"
+
+  layers-diff:
+    name: layers against the reference
+    # docs/agents/reports/nversion-layers-2.md: the engine's characteristics (CR 613) compared
+    # with the clean-room reference crates/mtg-layers-ref on the stress boards and at every
+    # priority pass of random layer-heavy games, deterministic per seed. Exits 1 on a
+    # disagreement no registered reading or named harness limit explains, a reference error
+    # or a panic; the disagreeing states are uploaded as `layers-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools layers-diff
+        env:
+          GAMES: ${{ inputs.layers_games || 1000 }}
+          SEED: ${{ github.run_number }}
+        run: >-
+          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
+          --seed "$SEED" --jobs 2 --quiet --dump target/layers-diff
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layers-diff
+          path: target/layers-diff
 
   fuzz:
     name: coverage-guided fuzzing

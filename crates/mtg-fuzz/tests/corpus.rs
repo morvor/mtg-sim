@@ -18,7 +18,12 @@ fn seeds(target: &str) -> Vec<PathBuf> {
 }
 
 fn replay(target: &str) {
-    let files = seeds(target);
+    replay_seeds_of(target, target);
+}
+
+/// Replays the seeds of `seeds_of` through `target` (`game_fast` reads `game`'s inputs).
+fn replay_seeds_of(target: &str, seeds_of: &str) {
+    let files = seeds(seeds_of);
     assert!(!files.is_empty(), "no seeds for {target}");
     for f in files {
         let data = std::fs::read(&f).unwrap();
@@ -30,6 +35,11 @@ fn replay(target: &str) {
 #[test]
 fn game_seeds() {
     replay("game");
+}
+
+#[test]
+fn game_fast_replays_the_game_seeds() {
+    replay_seeds_of("game_fast", "game");
 }
 
 #[test]

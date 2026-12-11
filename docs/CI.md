@@ -5,10 +5,10 @@ Three GitHub Actions workflows, in `.github/workflows/`:
 | Workflow | When | Jobs | Runner minutes per run | Per month |
 |---|---|---|---:|---:|
 | `ci.yml` (CI) | every landing on the development branch (through its pull request), every pull request, every push to `main`; by hand once on the default branch | `fmt`, `test` | ~16 | ~4,000 at ~250 runs |
-| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `fuzz` | ~125 | ~3,750 |
+| `nightly.yml` (Nightly) | every night 03:17 UTC, by hand: **only once the file is on the default branch** | `properties`, `random-decks`, `layers-diff`, `fuzz` | ~140 | ~4,200 |
 | `every-card.yml` (Every-card sweep) | Sundays 04:23 UTC, by hand: **only once the file is on the default branch** | `sweep` ×4, `structlog`, `tiers` | ~230 | ~1,000 |
 
-About **6,500 runner minutes a month** in all, once all three run. The repository is
+About **9,200 runner minutes a month** in all, once all three run. The repository is
 public, and GitHub-hosted runners are free for public repositories, so this costs
 nothing. (A private repository on the Free plan has 2,000 minutes a month: CI alone would
 use them up. It would then need `ci.yml` limited to pull requests that are ready for
@@ -35,7 +35,10 @@ which has an open pull request into `main` (#1). GitHub's rules for that layout:
   runs then test `main`, as of its last merge), or making the development branch the
   default branch (Settings, General, Default branch; they then test each night's
   development branch, and `ci.yml` keeps testing landings through #1). Once a file is on
-  the default branch, a run by hand can pick any branch.
+  the default branch, a run by hand can pick any branch. Which of the two (or neither,
+  for now) is the user's decision, pending: until it is made, none of the nightly jobs
+  (`properties`, `random-decks`, `layers-diff`, `fuzz`) runs, and neither does the weekly
+  sweep.
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
 refused for a reason retrying can't fix, such as a workflow file without the `workflow`
@@ -97,19 +100,22 @@ minutes (fewer when superseded runs are cancelled).
 
 ## `nightly.yml`: randomized runs
 
-Every night at 03:17 UTC, and by hand (with the number of games as inputs), once on the
-default branch. Each job uses a different seed every night (`github.run_number`), so the
-nights cover new games; a failure prints the command that reproduces it. The jobs run in
-parallel: `properties` and `random-decks` each build `mtg-sim` in release (~8 min); `fuzz`
-builds the fuzz targets with nightly Rust (~12 min) and uses libFuzzer's own random seed.
+Every night at 03:17 UTC, and by hand (with the number of games as inputs), **only once
+the file is on the default branch** (see above; the user's decision, pending). Each job
+uses a different seed every night (`github.run_number`), so the nights cover new games; a
+failure prints the command that reproduces it. The jobs run in parallel: `properties` and
+`random-decks` each build `mtg-sim` in release (~8 min), `layers-diff` builds `mtg-tools`
+in release; `fuzz` builds the fuzz targets with nightly Rust (~12 min) and uses
+libFuzzer's own random seed.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
 | `properties` | `mtg-sim --properties --games 200 --jobs 4` (seat symmetry, snapshots, rollback, determinism, replay: docs/PROPERTIES.md) | 180 min | ~20 min: build ~8, run ~10 s of property time a game × 200 / 4 jobs ≈ 8–11 |
 | `random-decks` | `mtg-sim --random-decks --games 2000` | 180 min | ~25–30 min: build ~8, run 0.44 s a game × 2000 ≈ 15–19 |
+| `layers-diff` | `mtg-tools layers-diff --stress --games 1000 --seed <run number> --jobs 2 --quiet --dump target/layers-diff`: the engine's layer system against the clean-room reference `crates/mtg-layers-ref` on 45 stress boards and every priority pass of 1,000 random layer-heavy games (docs/agents/reports/nversion-layers-2.md); fails on a disagreement no registered reading or named harness limit explains, a reference error or a panic; the disagreeing states are uploaded as `layers-diff` | 60 min | ~12 min: build ~8, run 3 (measured here: 2 m 59 s, 111,425 game states and the 45 boards, all agreeing) |
 | `fuzz` | `cargo +nightly fuzz run` of `oracle`, `protocol` and `game` for 20 minutes each, two processes, from the committed seeds (`crates/mtg-fuzz/README.md`); fails on any crash, timeout or out-of-memory input, uploaded as `fuzz-artifacts` | 150 min | ~75 min: build ~12, run 60 |
 
-Per month: ~125 minutes a night (the fuzz job ~75 of them), ~3,750. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
+Per month: ~140 minutes a night (the fuzz job ~75 of them), ~4,200. The fuzz job starts from the committed seeds each night (no corpus is cached between nights); caching `fuzz/corpus` would let it go deeper.
 
 ## `every-card.yml`: the every-card sweep and card tiers
 
@@ -257,6 +263,10 @@ on:
         description: Random-deck games (mtg-sim --random-decks --games N)
         type: number
         default: 2000
+      layers_games:
+        description: Random games compared with the layers reference (mtg-tools layers-diff --games N)
+        type: number
+        default: 1000
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -309,6 +319,35 @@ jobs:
           GAMES: ${{ inputs.random_games || 2000 }}
           SEED: ${{ github.run_number }}
         run: cargo run --release -p mtg-sim -- --random-decks --games "$GAMES" --seed "$SEED"
+
+  layers-diff:
+    name: layers against the reference
+    # docs/agents/reports/nversion-layers-2.md: the engine's characteristics (CR 613) compared
+    # with the clean-room reference crates/mtg-layers-ref on the stress boards and at every
+    # priority pass of random layer-heavy games, deterministic per seed. Exits 1 on a
+    # disagreement no registered reading or named harness limit explains, a reference error
+    # or a panic; the disagreeing states are uploaded as `layers-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools layers-diff
+        env:
+          GAMES: ${{ inputs.layers_games || 1000 }}
+          SEED: ${{ github.run_number }}
+        run: >-
+          cargo run --release -p mtg-tools -- layers-diff --stress --games "$GAMES"
+          --seed "$SEED" --jobs 2 --quiet --dump target/layers-diff
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layers-diff
+          path: target/layers-diff
 
   fuzz:
     name: coverage-guided fuzzing

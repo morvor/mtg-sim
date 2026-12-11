@@ -7,6 +7,8 @@
 //!   checked as it's played (the simulator's rules checks, `mtg_sim::checks`) and against
 //!   the per-game metamorphic property of `docs/PROPERTIES.md` its header picks (rollback
 //!   identity, determinism, snapshots, seat symmetry);
+//! * [`game::game_fast`]: the same input and the same checked game, without the property
+//!   games (rollback identity, checked in the game itself, stays): cheaper per input;
 //! * [`protocol::protocol`]: a game played through [`mtg_api::Session`] whose answers are
 //!   the bytes' lines, raw or shaped into answers: no panic, every request well formed, and
 //!   every answer the protocol rejects (`docs/AGENT_PROTOCOL.md`, "Invalid answers")
@@ -25,12 +27,13 @@ pub mod oracle;
 pub mod protocol;
 
 /// The targets by name.
-pub const TARGETS: [&str; 3] = ["game", "protocol", "oracle"];
+pub const TARGETS: [&str; 4] = ["game", "game_fast", "protocol", "oracle"];
 
 /// Runs the target `name` on `data`. Panics on a failure (or an unknown target).
 pub fn run(name: &str, data: &[u8]) {
     match name {
         "game" => game::game(data),
+        "game_fast" => game::game_fast(data),
         "protocol" => protocol::protocol(data),
         "oracle" => oracle::oracle(data),
         _ => panic!("unknown fuzz target {name}"),
