@@ -322,3 +322,70 @@ fn vg2e_attach_move_and_venture() {
     ];
     run_rows(rows);
 }
+
+#[test]
+fn vg2e_prepared_and_face_up() {
+    cr!("602.2", "722.3a", "708.8");
+    let rows: &[Row] = &[
+        ("Hexhaven Dueling Arena", || {
+            // "{2}, {T}: Target creature that attacked this turn becomes prepared. Activate
+            // only as a sorcery." The Emeritus attacked: prepared. A creature that didn't
+            // attack isn't offered; the next turn, refused.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Hexhaven Dueling Arena");
+            pay(&mut t, P0, "2");
+            let e = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
+            let home = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
+            attacking(&mut t, &[e]);
+            fight_out(&mut t);
+            t.advance_to(P0, Step::PostcombatMain);
+            act(&mut t, P0, s, "attacked this turn", &[ob(e)]).unwrap();
+            offers(&t, P0, &[e], &[home]);
+            t.resolve_all();
+            assert!(t.obj_now(e).prepared.is_some(), "prepared");
+            assert!(t.obj_now(home).prepared.is_none());
+            p0_next_main(&mut t);
+            pay(&mut t, P0, "2");
+            assert!(refused(&mut t, P0, s, "attacked this turn", &[ob(home)]), "not this turn");
+        }),
+        ("Codie, Ravenous Codex", || {
+            // "{W}{U}{B}{R}{G}, {T}: Each creature you control becomes prepared." P0's two
+            // Emeriti; not P1's.
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Codie, Ravenous Codex");
+            pay(&mut t, P0, "WUBRG");
+            let e1 = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
+            let e2 = t.battlefield(P0, "Emeritus of Woe // Demonic Tutor");
+            let theirs = t.battlefield(P1, "Emeritus of Woe // Demonic Tutor");
+            run(&mut t, P0, s, "becomes prepared", &[]);
+            assert!(t.obj_now(e1).prepared.is_some() && t.obj_now(e2).prepared.is_some());
+            assert!(t.obj_now(theirs).prepared.is_none(), "only P0's");
+        }),
+        ("Kaust, Eyes of the Glade", || {
+            // "{T}: Turn target face-down attacking creature you control face up." A manifested
+            // Hill Giant attacking turns face up; a face-down creature not attacking and a
+            // face-up attacker aren't offered.
+            use mtg_engine::kwa::manifest::{put_face_down, MANIFESTED};
+            let mut t = TestGame::new(2);
+            let s = t.battlefield(P0, "Kaust, Eyes of the Glade");
+            let c = t.hand(P0, "Hill Giant");
+            let fd = put_face_down(&mut t.g, c, P0, MANIFESTED, None).unwrap();
+            let c2 = t.hand(P0, "Craw Wurm");
+            let home = put_face_down(&mut t.g, c2, P0, MANIFESTED, None).unwrap();
+            for id in [fd, home] {
+                t.g.objects[id.0 as usize].summoning_sick = false;
+            }
+            t.g.recompute();
+            let b = t.battlefield(P0, "Grizzly Bears");
+            attacking(&mut t, &[fd, b]);
+            act(&mut t, P0, s, "face up", &[ob(fd)]).unwrap();
+            offers(&t, P0, &[fd], &[home, b]);
+            t.resolve_all();
+            assert!(!t.obj_now(fd).face_down, "face up");
+            assert_eq!(t.obj_now(fd).chars.name, "Hill Giant");
+            assert_eq!(t.pt(fd), (3, 3));
+            assert!(t.obj_now(home).face_down);
+        }),
+    ];
+    run_rows(rows);
+}
