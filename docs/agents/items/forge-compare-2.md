@@ -26,3 +26,10 @@ as forge-compare-1: Forge is GPL-3.0, read at run time from outside the tree; co
 Effort high; every (a) and (d) classification reviewed at max. Check EVERY ruling of the cards involved before calling
 anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before landing.
 `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (implemented, Dec 11; for review): report `docs/agents/reports/forge-compare-2.md`. Eight new compared fields
+(cost amounts, players, lost keywords, restrictions, created tokens, copy exceptions, created triggers, CDAs) and the
+extended zone class; every row of the new fields examined (662 after rules), plus a whole-pool Oracle-text zone audit.
+(a) 3 bugs of ours fixed with regression tests: Say Its Name (CR 113.6m), Zenith Chronicler and Oft-Nabbed Goat
+("each other player" of a named player). (b) 6 Forge patterns (11 cards). (d) none new. Phase 2: not yet; a static
+referent sweep first.
