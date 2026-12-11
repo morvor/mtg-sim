@@ -359,6 +359,14 @@ fn effects(n: &Node, ab: &mut Ability) {
                 "Duration" => {
                     ab.durations.insert(mapping::our_duration(v));
                 }
+                // A triggered ability an effect creates for a while ("until end of turn,
+                // whenever ...").
+                "TriggerCond" if v == "ThisTurn" => {
+                    ab.durations.insert("eot".into());
+                }
+                "TriggerCond" if v == "UntilYourNextTurn" => {
+                    ab.durations.insert("yournextturn".into());
+                }
                 "Modification" => {
                     if let Some(k) = keyword_of(x) {
                         ab.grants.insert(k);

@@ -903,6 +903,30 @@ fn chain(ctx: &mut Ctx, p: &P, ab: &mut Ability, depth: usize) {
             subs.push(v.to_string());
         }
     }
+    // Any other parameter naming a sub-ability SVar ("ResultSubAbilities$ 1-9:DBA,10-20:DBB",
+    // a vote's or a choice's outcomes).
+    for (k, v) in &p.0 {
+        if matches!(
+            k.as_str(),
+            "SP" | "AB" | "DB" | "SpellDescription" | "StackDescription"
+        ) {
+            continue;
+        }
+        for tok in v.split([',', ':', ' ', '&']) {
+            if ctx
+                .svar(tok)
+                .is_some_and(|sv| sv.trim_start().starts_with("DB$"))
+            {
+                subs.push(tok.to_string());
+            }
+        }
+    }
+    if p.has("PumpKeywords") {
+        ab.durations.insert(match p.get("PumpDuration") {
+            Some("Permanent") => "perm".into(),
+            _ => "eot".into(),
+        });
+    }
     if api == "Charm" || api == "GenericChoice" {
         if let Some(c) = p.get("Choices") {
             subs.extend(c.split(',').map(|s| s.trim().to_string()));

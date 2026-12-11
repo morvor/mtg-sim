@@ -393,6 +393,12 @@ pub fn forge_duration(api: &str, d: Option<&str>, p: &super::forge::P) -> Option
         return Some(match p.get("LoseControl") {
             Some(l) if l.contains("EOT") => "eot".into(),
             Some(l)
+                if l.split(',')
+                    .all(|x| matches!(x.trim(), "LeavesPlay" | "LoseControl")) =>
+            {
+                "whilecontrol".into()
+            }
+            Some(l)
                 if l.contains(',') || l.contains("Untap") || l.contains("StaticCommandCheck") =>
             {
                 "whilecondition".into()
@@ -426,10 +432,9 @@ fn duration_tag_forge(d: &str) -> String {
         // when the source leaves (CR 400.7).
         "UntilHostLeavesPlayOrEOT" => "eot".into(),
         "AsLongAsControl" | "UntilLoseControlOfHost" => "whilecontrol".into(),
-        "UntilUntaps" => "untaps".into(),
+        "UntilUntaps" | "UntilTargetedUntaps" | "UntilUnattached" => "whilecondition".into(),
         "UntilTheEndOfYourNextUntap" => "nextuntap".into(),
-        "UntilYourNextUpkeep" => "yournextupkeep".into(),
-        "UntilYourNextEndStep" => "yournextend".into(),
+        "UntilYourNextUpkeep" | "UntilYourNextEndStep" => "yournextstep".into(),
         other => format!("forge:{other}"),
     }
 }
