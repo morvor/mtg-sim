@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ObjectId, PlayerId, Target, Targets};
+use crate::model::{Filter, ObjectId, PlayerId, Target, Targets};
 
 /// One creature declared as an attacker and what it attacks (508.1a-b).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +72,13 @@ pub enum Requirement {
         creature: ObjectId,
         targets: Targets,
     },
+    /// "If [another creature matching `if_attacks`] attacks, [creature] attacks if able":
+    /// obeyed unless the condition holds, the creature doesn't attack, and it could join the
+    /// declaration (reading 24).
+    AttacksIf {
+        creature: ObjectId,
+        if_attacks: Filter,
+    },
     /// "[player] must attack [targets] with at least one creature if able" (Trove of
     /// Temptation): obeyed when any creature that player controls attacks one of them.
     PlayerAttacks { player: PlayerId, targets: Targets },
@@ -133,6 +140,10 @@ pub enum Violation {
     CantAttackAlone { creature: ObjectId },
     /// "can only attack alone"
     CanOnlyAttackAlone { creature: ObjectId },
+    /// "can't attack unless [N other creatures matching a filter] also attack"
+    CantAttackUnlessOthersAttack { creature: ObjectId },
+    /// "can't block unless [N other creatures matching a filter] also block"
+    CantBlockUnlessOthersBlock { creature: ObjectId },
     /// "No more than N creatures can attack"
     TooManyAttackers { max: u32, declared: u32 },
     /// "No more than N creatures can attack [player]"

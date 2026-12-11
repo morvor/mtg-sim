@@ -11,3 +11,4 @@ mod cr_examples;
 mod damage;
 mod evasion_exceptions;
 mod json;
+mod together;

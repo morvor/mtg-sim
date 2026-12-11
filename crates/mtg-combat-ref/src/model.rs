@@ -210,6 +210,28 @@ pub enum Ability {
     CantAttackAlone,
     /// "This creature can only attack alone."
     CanOnlyAttackAlone,
+    /// "If [a creature matching the filter, other than this one] attacks, this creature also
+    /// attacks if able." (Ekundu Cyclops: `"any"`). A requirement whose condition depends on
+    /// the declaration itself (reading 24).
+    AttacksIfAnotherAttacks(Filter),
+    /// "This creature can't attack unless [at least N] other creature(s) [matching the
+    /// filter] also attack" (Scarred Puma: a black or green creature; Okk: a creature with
+    /// greater power, written `{"power_greater_than": Okk's power}`; Orcish Conscripts: at
+    /// least two other creatures). `at_least` defaults to 1.
+    CantAttackUnlessOthersAttack {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+    },
+    /// "This creature can't block unless [at least N] other creature(s) [matching the
+    /// filter] also block" (Okk, Orcish Conscripts).
+    CantBlockUnlessOthersBlock {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+    },
     /// "This creature can't attack [targets]" (Alexios: its owner; Vow of Duty: you or
     /// planeswalkers you control); "can attack only [X]" is `{"not": X}`; "can't attack
     /// unless defending player controls an Island" is the players without one (and their
@@ -261,6 +283,10 @@ pub enum Ability {
     AssignsNoCombatDamage,
     /// "You may have this creature assign its combat damage as though it weren't blocked."
     MayAssignAsThoughUnblocked,
+}
+
+fn one() -> u32 {
+    1
 }
 
 fn any_filter() -> Filter {
@@ -458,6 +484,15 @@ pub enum Effect {
     /// than you; "creatures attack each combat if able" with `"targets": "any"`). One
     /// requirement per matching creature an attacking player controls.
     AttackRequirement { creatures: Filter, targets: Targets },
+    /// "If [a creature matching `if_attacks`] attacks, [creatures matching `creatures`] attack
+    /// if able" (Viashino Bey: if it attacks, all creatures you control; War's Toll: if a
+    /// creature an opponent controls attacks, all creatures that opponent controls). One
+    /// requirement per matching creature an attacking player controls; a creature's own
+    /// attack doesn't meet its condition.
+    AttackRequirementIf {
+        creatures: Filter,
+        if_attacks: Filter,
+    },
     /// "[Player] must attack [targets] with at least one creature each combat if able"
     /// (Trove of Temptation: you or a planeswalker you control; Seeker of Slaanesh: `"any"`).
     /// One requirement per instance while `player` is an attacking player, obeyed when any

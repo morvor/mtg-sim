@@ -25,7 +25,10 @@ Covered:
   a player other than [X] if able", goad by one or several players (701.15), and the
   player-level "[player] must attack [you or a planeswalker you control] with at least one
   creature") maximized without violating restrictions or paying a cost the declaration
-  doesn't pay, restrictions on what a creature may attack ("can't attack [you / its owner /
+  doesn't pay, requirements whose condition is another creature attacking ("if a creature
+  you control attacks, this creature also attacks if able", "if this creature attacks, all
+  creatures you control attack if able"), restrictions needing others to attack ("can't
+  attack unless [N] other [filter] creature(s) also attack"), restrictions on what a creature may attack ("can't attack [you / its owner /
   planeswalkers you control]", "creatures [with a filter] can't attack [player]"), bands (508.1e,
   702.22c–d), and costs to attack (per-creature and Propaganda/Ghostly Prison/Archangel of
   Tithes taxes, 508.1h) against a declared maximum payable.
@@ -38,7 +41,8 @@ Covered:
   be blocked as though they didn't have swampwalk", 609.4), "can block as though it were
   untapped", "can't be blocked (except) by [filter]", "can't be blocked", menace and "except by N or more", "by more than N",
   Tromokratis's "unless all creatures defending player controls block it", "can block only
-  creatures with [filter]", "can't block", "can't block alone", "no more than N can block",
+  creatures with [filter]", "can't block", "can't block alone", "can't block unless [N] other [filter]
+  creature(s) also block", "no more than N can block",
   requirements ("blocks each combat if able", "blocks [creature] if able", Lure's "all
   creatures able to block it do so", "must be blocked if able") maximized, and costs to
   block (509.1d).
@@ -184,8 +188,12 @@ A `State`:
   `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
   Wall, Aether Web, Street Savvy), `{"can_block_as_though_had": {"ability": ability,
   "attackers": filter}}` (Dragon Hunter: `{"ability": "reach", "attackers": {"subtype":
-  "Dragon"}}`; Heartwood Dryad), `"can_block_as_though_untapped"` (Masako's grant). Repeat an
-  ability for several instances.
+  "Dragon"}}`; Heartwood Dryad), `"can_block_as_though_untapped"` (Masako's grant),
+  `{"attacks_if_another_attacks": filter}` (Ekundu Cyclops: `"any"`),
+  `{"cant_attack_unless_others_attack": {"filter": filter, "at_least": n}}` and
+  `{"cant_block_unless_others_block": {"filter": filter, "at_least": n}}` (Scarred Puma, Okk:
+  `{"power_greater_than": its power}`, Orcish Conscripts: `"at_least": 2`; `filter` defaults
+  to `"any"`, `at_least` to 1). Repeat an ability for several instances.
 - An `ability_ref` is an ability (`"shadow"`, `{"landwalk": {"subtype": "Swamp"}}`: exactly
   that one) or a bare name (`"landwalk"`: every ability with that name).
 - Targets (sets of players and permanents, absolute: write "you", "its owner", "the chosen
@@ -211,6 +219,10 @@ A `State`:
   {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
   requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
   one of the targets).
+- `{"attack_requirement_if": {"creatures": filter, "if_attacks": filter}}` (Viashino Bey:
+  `{"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [bey]}}`; War's Toll): each
+  matching creature of an attacking player attacks if able when another creature matching
+  `if_attacks` attacks.
 - `{"blockable_as_though_lacking": {"ability": ability_ref, "attackers": filter, "blockers":
   filter}}` (Quagmire, Undertow, Lord Magnus, Staff of the Ages; filters default to `"any"`).
 - Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
@@ -393,6 +405,27 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     shadow itself (the other reading: "as though it had shadow" lets it block anything); the
     rest follows the rulings.
 
+24. **Requirements whose condition depends on the declaration (508.1d: "or that it attacks if
+    some condition is met").** "If [another creature] attacks, this creature attacks if
+    able" is judged on the declaration being checked (and on each alternative in the
+    search): it is disobeyed only when its condition holds there, the creature doesn't
+    attack, and the creature could have joined that declaration (it can attack some target
+    without a restriction on it alone, without a cost the checked declaration doesn't pay,
+    and with the group restrictions still met). Otherwise it is obeyed, and it always counts
+    toward the number obeyed. So nobody need attack, attacking with another creature brings
+    the Cyclops along, and a Cyclops that can't join (tapped, unpaid cost, "no more than one
+    creature can attack") neither forces nor forbids anything. A creature's own attack
+    doesn't meet its condition (Scarred Puma's ruling reads "also" as "other than itself").
+    Debatable: other readings count such a requirement only when its condition holds (then
+    declaring nothing would be illegal whenever the Cyclops and another creature could
+    attack together), or count it as obeyed whenever its condition fails, without the "could
+    have joined" test (then a Cyclops that can't attack would excuse a creature that must
+    attack from attacking, since attacking would disobey the Cyclops's requirement).
+25. **"Also attack(s)"/"also block(s)"** counts the other creatures in the same declaration
+    (for attacks the whole attacking player's or team's declaration, for blocks the declaring
+    player's, as in reading 12), matching the filter as they are when declared. Okk's
+    "greater power" is written with Okk's power as a number. Follows the text.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -429,7 +462,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 131 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 138 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 

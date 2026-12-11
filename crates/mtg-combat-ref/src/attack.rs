@@ -69,10 +69,6 @@ fn creature_problems(state: &State, c: &Ctx, id: ObjectId) -> Result<Vec<Violati
     Ok(v)
 }
 
-fn target_problem(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Option<Violation> {
-    target_problems(state, c, id, target).into_iter().next()
-}
-
 /// Everything that stops `id` attacking `target` in particular (506.2, 508.1b, 508.1c).
 fn target_problems(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Vec<Violation> {
     let Some(p) = state.permanent(id) else {
@@ -205,6 +201,18 @@ fn group_problems(state: &State, attacks: &[(ObjectId, Target)]) -> Vec<Violatio
         if n > 1 && p.has_ability(&Ability::CanOnlyAttackAlone) {
             v.push(Violation::CanOnlyAttackAlone { creature: *id });
         }
+        for a in &p.abilities {
+            if let Ability::CantAttackUnlessOthersAttack { filter, at_least } = a {
+                let others = attacks
+                    .iter()
+                    .filter(|(o, _)| o != id)
+                    .filter(|(o, _)| state.permanent(*o).is_some_and(|x| filter.matches(x)))
+                    .count() as u32;
+                if others < *at_least {
+                    v.push(Violation::CantAttackUnlessOthersAttack { creature: *id });
+                }
+            }
+        }
     }
     for e in &state.effects {
         match e {
@@ -255,6 +263,10 @@ fn requirements(state: &State, c: &Ctx) -> Vec<Requirement> {
             match a {
                 Ability::AttacksEachCombatIfAble => push(&mut out, p.id, &Targets::Any),
                 Ability::AttacksIfAble(t) => push(&mut out, p.id, t),
+                Ability::AttacksIfAnotherAttacks(f) => out.push(Requirement::AttacksIf {
+                    creature: p.id,
+                    if_attacks: f.clone(),
+                }),
                 _ => {}
             }
         }
@@ -265,10 +277,18 @@ fn requirements(state: &State, c: &Ctx) -> Vec<Requirement> {
             push(&mut out, p.id, &Targets::PlayerOtherThan(vec![g]));
         }
         for e in &state.effects {
-            if let Effect::AttackRequirement { creatures, targets } = e {
-                if creatures.matches(p) {
-                    push(&mut out, p.id, targets);
+            match e {
+                Effect::AttackRequirement { creatures, targets } if creatures.matches(p) => {
+                    push(&mut out, p.id, targets)
                 }
+                Effect::AttackRequirementIf {
+                    creatures,
+                    if_attacks,
+                } if creatures.matches(p) => out.push(Requirement::AttacksIf {
+                    creature: p.id,
+                    if_attacks: if_attacks.clone(),
+                }),
+                _ => {}
             }
         }
     }
@@ -285,17 +305,72 @@ fn requirements(state: &State, c: &Ctx) -> Vec<Requirement> {
     out
 }
 
-fn obeys(state: &State, req: &Requirement, attacks: &[(ObjectId, Target)]) -> bool {
-    match req {
-        Requirement::Attacks { creature } => attacks.iter().any(|(c, _)| c == creature),
-        Requirement::AttacksTarget { creature, targets } => attacks
+/// What a declaration is judged against: the state, who attacks, and the costs the checked
+/// declaration pays (508.1d: no other cost is required).
+struct Judge<'a> {
+    state: &'a State,
+    c: &'a Ctx,
+    paid: &'a Paid,
+}
+
+impl Judge<'_> {
+    /// Whether attacking `t` with `id` costs nothing beyond what the checked declaration
+    /// pays.
+    fn covered(&self, id: ObjectId, t: Target) -> bool {
+        attack_cost_parts(self.state, id, t)
             .iter()
-            .any(|(c, t)| c == creature && targets.contains(state, *t)),
-        Requirement::PlayerAttacks { player, targets } => attacks.iter().any(|(c, t)| {
-            state.permanent(*c).is_some_and(|p| p.controller == *player)
-                && targets.contains(state, *t)
-        }),
-        _ => false,
+            .all(|(part, _)| self.paid.get(&id).is_some_and(|s| s.contains(part)))
+    }
+
+    /// The targets `id` may attack without violating a restriction on it alone and without a
+    /// cost beyond what the checked declaration pays (none if it can't attack at all).
+    fn options(&self, id: ObjectId, targets: &[Target]) -> Vec<Target> {
+        if !creature_problems(self.state, self.c, id).is_ok_and(|v| v.is_empty()) {
+            return vec![];
+        }
+        targets
+            .iter()
+            .copied()
+            .filter(|t| {
+                target_problems(self.state, self.c, id, *t).is_empty() && self.covered(id, *t)
+            })
+            .collect()
+    }
+
+    /// Whether `id`, not attacking in `attacks`, could join it: it attacks some target it may
+    /// attack and the group restrictions still hold (reading 24).
+    fn could_join(&self, id: ObjectId, attacks: &[(ObjectId, Target)]) -> bool {
+        let targets = possible_targets(self.state, self.c);
+        self.options(id, &targets).into_iter().any(|t| {
+            let mut more = attacks.to_vec();
+            more.push((id, t));
+            group_problems(self.state, &more).is_empty()
+        })
+    }
+
+    fn obeys(&self, req: &Requirement, attacks: &[(ObjectId, Target)]) -> bool {
+        let state = self.state;
+        match req {
+            Requirement::Attacks { creature } => attacks.iter().any(|(c, _)| c == creature),
+            Requirement::AttacksTarget { creature, targets } => attacks
+                .iter()
+                .any(|(c, t)| c == creature && targets.contains(state, *t)),
+            Requirement::PlayerAttacks { player, targets } => attacks.iter().any(|(c, t)| {
+                state.permanent(*c).is_some_and(|p| p.controller == *player)
+                    && targets.contains(state, *t)
+            }),
+            Requirement::AttacksIf {
+                creature,
+                if_attacks,
+            } => {
+                let attacking = attacks.iter().any(|(c, _)| c == creature);
+                let condition = attacks.iter().any(|(o, _)| {
+                    o != creature && state.permanent(*o).is_some_and(|p| if_attacks.matches(p))
+                });
+                attacking || !condition || !self.could_join(*creature, attacks)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -390,15 +465,21 @@ pub fn check_attackers(
     }
 
     let reqs = requirements(state, &c);
+    let paid = paid_by(state, decl);
+    let judge = Judge {
+        state,
+        c: &c,
+        paid: &paid,
+    };
     let statuses: Vec<RequirementStatus> = reqs
         .iter()
         .map(|r| RequirementStatus {
             requirement: r.clone(),
-            obeyed: obeys(state, r, &attacks),
+            obeyed: judge.obeys(r, &attacks),
         })
         .collect();
     let obeyed = statuses.iter().filter(|s| s.obeyed).count() as u32;
-    let (max, witness) = maximize(state, &c, &reqs, &paid_by(state, decl))?;
+    let (max, witness) = maximize(&judge, &reqs)?;
     if obeyed < max {
         v.push(Violation::AttackRequirementsNotMaximized {
             obeyed,
@@ -433,11 +514,10 @@ fn possible_targets(state: &State, c: &Ctx) -> Vec<Target> {
 /// declaration changes no requirement's status and no restriction's verdict, so the maximum
 /// is exact.
 fn maximize(
-    state: &State,
-    c: &Ctx,
+    judge: &Judge,
     reqs: &[Requirement],
-    paid: &Paid,
 ) -> Result<(u32, Vec<DeclaredAttacker>), CombatError> {
+    let (state, c) = (judge.state, judge.c);
     if reqs.is_empty() {
         // Nothing to obey: every declaration obeys the maximum, 0.
         return Ok((0, vec![]));
@@ -469,17 +549,9 @@ fn maximize(
         }
         let mut opts: Vec<Option<Target>> = vec![None];
         let mut classes = BTreeSet::new();
-        let covered = |t: &Target| {
-            attack_cost_parts(state, p.id, *t)
-                .iter()
-                .all(|(part, _)| paid.get(&p.id).is_some_and(|s| s.contains(part)))
-        };
-        for t in &targets {
-            if target_problem(state, c, p.id, *t).is_none()
-                && covered(t)
-                && classes.insert(class(t))
-            {
-                opts.push(Some(*t));
+        for t in judge.options(p.id, &targets) {
+            if classes.insert(class(&t)) {
+                opts.push(Some(t));
             }
         }
         if opts.len() > 1 {
@@ -497,7 +569,7 @@ fn maximize(
     let mut found = false;
     let mut current: Vec<(ObjectId, Target)> = vec![];
     search(
-        state,
+        judge,
         reqs,
         &options,
         0,
@@ -514,7 +586,7 @@ fn maximize(
 }
 
 fn search(
-    state: &State,
+    judge: &Judge,
     reqs: &[Requirement],
     options: &[(ObjectId, Vec<Option<Target>>)],
     i: usize,
@@ -523,10 +595,10 @@ fn search(
     found: &mut bool,
 ) {
     if i == options.len() {
-        if !group_problems(state, current).is_empty() {
+        if !group_problems(judge.state, current).is_empty() {
             return;
         }
-        let n = reqs.iter().filter(|r| obeys(state, r, current)).count() as u32;
+        let n = reqs.iter().filter(|r| judge.obeys(r, current)).count() as u32;
         if !*found || n > best.0 {
             *best = (n, current.clone());
             *found = true;
@@ -536,10 +608,10 @@ fn search(
     let (id, opts) = &options[i];
     for o in opts {
         match o {
-            None => search(state, reqs, options, i + 1, current, best, found),
+            None => search(judge, reqs, options, i + 1, current, best, found),
             Some(t) => {
                 current.push((*id, *t));
-                search(state, reqs, options, i + 1, current, best, found);
+                search(judge, reqs, options, i + 1, current, best, found);
                 current.pop();
             }
         }

@@ -290,6 +290,18 @@ fn group_problems(c: &Ctx, blocks: &[(ObjectId, Vec<ObjectId>)]) -> Vec<Violatio
         if n == 1 && p.has_ability(&Ability::CantBlockAlone) {
             v.push(Violation::CantBlockAlone { creature: *b });
         }
+        for a in &p.abilities {
+            if let Ability::CantBlockUnlessOthersBlock { filter, at_least } = a {
+                let others = blocks
+                    .iter()
+                    .filter(|(o, _)| o != b)
+                    .filter(|(o, _)| c.state.permanent(*o).is_some_and(|x| filter.matches(x)))
+                    .count() as u32;
+                if others < *at_least {
+                    v.push(Violation::CantBlockUnlessOthersBlock { creature: *b });
+                }
+            }
+        }
         if let Some(cap) = capacity(p) {
             if attackers.len() as u32 > cap {
                 v.push(Violation::TooManyAttackersBlocked {
@@ -430,6 +442,7 @@ fn obeys(req: &Requirement, blocks: &[(ObjectId, Vec<ObjectId>)]) -> bool {
             .any(|(b, a)| b == creature && a.contains(attacker)),
         Requirement::IsBlocked { attacker } => blocks.iter().any(|(_, a)| a.contains(attacker)),
         Requirement::Attacks { .. }
+        | Requirement::AttacksIf { .. }
         | Requirement::AttacksTarget { .. }
         | Requirement::PlayerAttacks { .. } => false,
     }
