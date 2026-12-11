@@ -67,18 +67,25 @@ jobs:
         env:
           GAMES: ${{ inputs.replace_games || 300 }}
           REPLACE_COMPARE_TESTS_LOG: ${{ github.workspace }}/target/weekly/replace-log
+        # The reproduction empties the log directory first: each process adds a file of its
+        # own there, so an earlier run's records would be compared too.
         run: |
           scripts/replace_compare.sh "$GAMES" || {
-            echo "::error::scripts/replace_compare.sh: disagreements with the replacement reference to triage (the replace-compare artifact has each source's output). Reproduce locally: scripts/replace_compare.sh $GAMES; one source with cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) on a log written with MTG_REPLACE_LOG=DIR (crates/mtg-replace-compare/README.md)."
+            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log or the script's target/replace-compare/log-sim or log-corpus (crates/mtg-replace-compare/README.md)."
             exit 1
           }
       - name: mtg-tools combat-diff --snapshots
         # After a failed comparison of the replacement log too (not when the tests didn't run).
+        # combat-diff compares no record, and passes, when the directory is empty or missing.
         if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
         run: |
+          ls target/weekly/combat-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no combat snapshots (MTG_COMBAT_SNAPSHOT): nothing to compare."
+            exit 1
+          }
           cargo run --release -p mtg-tools -- combat-diff --snapshots target/weekly/combat-snapshots \
             --quiet --dump target/weekly/combat-diff || {
-            echo "::error::combat-diff disagreed with the reference on the engine tests' combat snapshots. Reproduce locally: MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast, then cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
+            echo "::error::combat-diff: a disagreement with the reference on the engine tests' combat snapshots, or an error. Reproduce locally: rm -rf target/combat-snapshots; MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
             exit 1
           }
       - name: the test suite passed

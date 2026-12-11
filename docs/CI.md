@@ -28,18 +28,18 @@ which has an open pull request into `main` (#1). GitHub's rules for that layout:
   conflicts; `main` is an ancestor of the development branch, so there are none). If #1
   is merged or closed, landings stop being tested until another pull request is open, or
   until `push.branches` in `ci.yml` lists the development branch.
-* **`nightly.yml`, `every-card.yml` and `weekly.yml` don't run yet.** GitHub runs scheduled workflows
-  from the default branch only, and offers to run a workflow by hand (the "Run workflow"
-  button, `gh workflow run`, the `workflow_dispatch` API) only when the file is on the
-  default branch. Until these files reach `main`, neither workflow runs at all. Either
-  of two repository decisions starts them: merging #1 into `main` (the nightly and weekly
-  runs then test `main`, as of its last merge), or making the development branch the
-  default branch (Settings, General, Default branch; they then test each night's
-  development branch, and `ci.yml` keeps testing landings through #1). Once a file is on
-  the default branch, a run by hand can pick any branch. Which of the two (or neither,
-  for now) is the user's decision, pending: until it is made, none of the nightly jobs
-  (`properties`, `random-decks`, `layers-diff`, `combat-diff`, `fuzz`) runs, and neither
-  do the weekly sweep and the weekly comparisons.
+* **`nightly.yml`, `every-card.yml` and `weekly.yml` don't run yet.** GitHub runs
+  scheduled workflows from the default branch only, and offers to run a workflow by hand
+  (the "Run workflow" button, `gh workflow run`, the `workflow_dispatch` API) only when
+  the file is on the default branch. Until these files reach `main`, none of them runs at
+  all. Either of two repository decisions starts them: merging #1 into `main` (the
+  nightly and weekly runs then test `main`, as of its last merge), or making the
+  development branch the default branch (Settings, General, Default branch; they then
+  test each night's development branch, and `ci.yml` keeps testing landings through #1).
+  Once a file is on the default branch, a run by hand can pick any branch. Which of the
+  two (or neither, for now) is the user's decision, pending: until it is made, none of the
+  nightly jobs (`properties`, `random-decks`, `layers-diff`, `combat-diff`, `fuzz`) runs,
+  and neither do the weekly sweep and the weekly comparisons.
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
 refused for a reason retrying can't fix, such as a workflow file without the `workflow`
@@ -115,14 +115,15 @@ minutes (fewer when superseded runs are cancelled).
 
 Every night at 03:17 UTC, and by hand (with the number of games as inputs), **only once
 the file is on the default branch** (see above; the user's decision, pending). Each job
-uses a different seed every night (`github.run_number`; `layers-diff` and `combat-diff` play the games of
-the seeds S, S + 1, ..., so their S is a million times the run number), so the nights cover
-new games; a failure prints the command that reproduces it (`layers-diff` and
-`combat-diff` name each disagreeing state's or record's game seed and upload them, each
-replayed with `mtg-tools layers-diff --state FILE` or `combat-diff --state FILE`). The jobs run in parallel: `properties` and
-`random-decks` each build `mtg-sim` in release (~8 min), `layers-diff` and `combat-diff`
-build `mtg-tools` in release; `fuzz` builds the fuzz targets with nightly Rust (~12 min) and uses
-libFuzzer's own random seed.
+uses a different seed every night (`github.run_number`; `layers-diff` and `combat-diff`
+play the games of the seeds S, S + 1, ..., so their S is a million times the run number),
+so the nights cover new games; a failure prints the command that reproduces it
+(`layers-diff` and `combat-diff` name each disagreeing state's or record's game seed and
+upload them, each replayed with `mtg-tools layers-diff --state FILE` or `combat-diff
+--state FILE`). The jobs run in parallel: `properties` and `random-decks` each build
+`mtg-sim` in release (~8 min), `layers-diff` and `combat-diff` build `mtg-tools` in
+release; `fuzz` builds the fuzz targets with nightly Rust (~12 min) and uses libFuzzer's
+own random seed.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
@@ -177,19 +178,23 @@ independent and change nothing the engine does. Then:
    exits 1 when a source has a disagreement no registered reading explains, and the job
    uploads each source's output as `replace-compare`.
 2. `mtg-tools combat-diff --snapshots` of the combat records against
-   `crates/mtg-combat-ref`; exits 1 on an unexplained disagreement or an error, the records
-   uploaded as `combat-diff-snapshots`.
+   `crates/mtg-combat-ref`; exits 1 on an unexplained disagreement or an error, and the job
+   uploads the disagreeing records as `combat-diff-snapshots`. The step fails first if the
+   suite wrote no records: on an empty or missing directory `combat-diff` compares nothing
+   and passes.
 
 Both comparisons run even if the first fails; a failing test doesn't stop them (its log is
 still compared) but fails the job at the end. Each failure prints how to reproduce it
-locally: `scripts/replace_compare.sh` (deterministic: its games use `mtg-sim`'s default
-seed), or `MTG_COMBAT_SNAPSHOT=$PWD/target/combat-snapshots cargo test --workspace
---no-fail-fast` then `mtg-tools combat-diff --snapshots target/combat-snapshots` (or
-`--state FILE` for a record of the artifact). The suite runs with `--workspace`, not just
-`-p mtg-engine` as the script alone does: the other crates' tests (mtg-api's, the
-harnesses' own scenarios) add records, and on the measured run they agreed as well. The
-combat records must not be on while `mtg-sim` plays games (records outside a `TestGame` are
-kept in memory until the thread ends), so the variable is set on the test step only.
+locally as the job does: the suite with the variable naming an emptied directory (each test
+process adds a file of its own there, so an earlier run's records would be compared too),
+then `REPLACE_COMPARE_TESTS_LOG=… scripts/replace_compare.sh` or `mtg-tools combat-diff
+--snapshots` (or `--state FILE` for a record of the artifact). The script alone reproduces
+all but a disagreement in another crate's test (its games are deterministic: they use
+`mtg-sim`'s default seed). The suite runs with `--workspace`, not just `-p mtg-engine` as
+the script alone does: the other crates' tests (mtg-api's, the harnesses' own scenarios)
+add records, and on the measured run they agreed as well. The combat records must not be
+on while `mtg-sim` plays games (records outside a `TestGame` are kept in memory until the
+thread ends), so the variable is set on the test step only.
 
 | Job | Runs | Timeout | Estimate |
 |---|---|---:|---:|
@@ -197,8 +202,8 @@ kept in memory until the thread ends), so the variable is set on the test step o
 
 Disk: at most ~10 GB under `target/` (the release build 1.3 GB, the test build ~7 GB
 without incremental compilation, the replacement log 1.6 GB, the combat records 41 MB; the
-test build is deleted before the games write their 2 GB of logs). Per month: ~50 minutes a
-week, ~220.
+test build is deleted before the games write their 2 GB of logs), within the 14 GB of SSD
+storage GitHub lists for the runner. Per month: ~50 minutes a week, ~220.
 
 **First run here (commit `c13d39a`): the job fails.** The combat snapshots agree (22,624
 records), and so do the replacement scenarios (82 compared, 4 at registered readings), the
@@ -206,10 +211,10 @@ tests' log (2,024 compared, 12 at registered readings, 0 to triage) and the rand
 games (2 compared, both at registered readings); the corpus-deck games have **8
 disagreements to triage** (7,075 compared, 296 at registered readings): three where our
 side lost life (2, 2, and 12 after Furnace of Rath) that the reference's Worship kept
-(ThreadId 110, 34, 98), Essence of the Wild with Clone or Phyrexian Metamorph (the choices among copy
-effects, ThreadId 123 twice), and Kalitas, Traitor of Ghet with Leyline of the Void and
-Doubling Season (grouping, choices and tokens, ThreadId 263, 300, 34). They are for the
-replacement comparison's triage (nversion-replacement-3 or a follow-up), not CI;
+(ThreadId 110, 34, 98), Essence of the Wild with Clone or Phyrexian Metamorph (the choices
+among copy effects, ThreadId 123 twice), and Kalitas, Traitor of Ghet with Leyline of the
+Void and Doubling Season (grouping, choices and tokens, ThreadId 263, 300, 34). They are
+for the replacement comparison's triage (nversion-replacement-3 or a follow-up), not CI;
 `scripts/replace_compare.sh` reproduces them.
 
 ## Not in CI
@@ -221,6 +226,10 @@ replacement comparison's triage (nversion-replacement-3 or a follow-up), not CI;
 * `settle-diff` (nversion-settle-2, the state-based actions and trigger stacking against
   `crates/mtg-settle-ref`): pending, not landed when ci-3 landed; add its recommended
   schedule the same way when it lands.
+* `layers-diff --snapshots` (nversion-layers-2's pass (a): the test suite's final boards,
+  `MTG_LAYERS_SNAPSHOT`, against `crates/mtg-layers-ref`; recommended weekly or before
+  milestones): not scheduled; a candidate for a third variable on the weekly job's test
+  run, not measured yet.
 * The new-card-set pipeline (`scripts/new-set.sh`, docs/NEW_SET.md): run by hand when a
   set is released; its download steps need network access to Scryfall and Wizards.
 
@@ -232,9 +241,9 @@ commit it points to): `actions/checkout` v7.0.1, `actions/upload-artifact` v7.0.
 `actions/download-artifact` v8.0.2, `Swatinem/rust-cache` v2.9.3. The Rust toolchain is
 the runner's `rustup` with `stable` (the project has no `rust-toolchain` file).
 Validated with `actionlint` 1.7.12 (with ShellCheck 0.11.0 for the `run` scripts, and
-ShellCheck on `scripts/replace_compare.sh`); every command was run locally (the long ones with
-fewer games or cards). The workflows haven't run on GitHub yet: their first runs are the
-real test.
+ShellCheck on `scripts/replace_compare.sh`); every command was run locally (the long ones
+with fewer games or cards). The workflows haven't run on GitHub yet: their first runs are
+the real test.
 
 ## The workflow files
 
@@ -724,18 +733,25 @@ jobs:
         env:
           GAMES: ${{ inputs.replace_games || 300 }}
           REPLACE_COMPARE_TESTS_LOG: ${{ github.workspace }}/target/weekly/replace-log
+        # The reproduction empties the log directory first: each process adds a file of its
+        # own there, so an earlier run's records would be compared too.
         run: |
           scripts/replace_compare.sh "$GAMES" || {
-            echo "::error::scripts/replace_compare.sh: disagreements with the replacement reference to triage (the replace-compare artifact has each source's output). Reproduce locally: scripts/replace_compare.sh $GAMES; one source with cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) on a log written with MTG_REPLACE_LOG=DIR (crates/mtg-replace-compare/README.md)."
+            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log or the script's target/replace-compare/log-sim or log-corpus (crates/mtg-replace-compare/README.md)."
             exit 1
           }
       - name: mtg-tools combat-diff --snapshots
         # After a failed comparison of the replacement log too (not when the tests didn't run).
+        # combat-diff compares no record, and passes, when the directory is empty or missing.
         if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
         run: |
+          ls target/weekly/combat-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no combat snapshots (MTG_COMBAT_SNAPSHOT): nothing to compare."
+            exit 1
+          }
           cargo run --release -p mtg-tools -- combat-diff --snapshots target/weekly/combat-snapshots \
             --quiet --dump target/weekly/combat-diff || {
-            echo "::error::combat-diff disagreed with the reference on the engine tests' combat snapshots. Reproduce locally: MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast, then cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
+            echo "::error::combat-diff: a disagreement with the reference on the engine tests' combat snapshots, or an error. Reproduce locally: rm -rf target/combat-snapshots; MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
             exit 1
           }
       - name: the test suite passed
