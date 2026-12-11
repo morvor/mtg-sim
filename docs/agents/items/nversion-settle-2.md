@@ -32,3 +32,19 @@ coverage, and whether to run `settle-diff` nightly.
 Effort high; every classification as our bug or a reading reviewed at max. Check EVERY ruling of the cards involved
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
+
+STATUS (review, Dec 11): done. `mtg-tools settle-diff` (export `crates/mtg-engine/src/settle_export.rs`, harness
+`crates/mtg-tools/src/settle_diff/`) compares the engine's settle loop with `crates/mtg-settle-ref` step by step (each
+check, state triggers, each placement) and, inside the reference's vocabulary, as a whole loop: 46,878 loops of the
+test suite (`MTG_SETTLE_SNAPSHOT`), 1,278 of 300 two-player games, 4,514 of 500 Free-for-All, Two-Headed Giant,
+Commander, Archenemy and Planechase games, 37 stress boards (a cargo test); every loop agrees, 179 explained by name
+(one registered reading, five harness limits), steps and whole loops skipped by reason. Two reference bugs (700.4
+"dies" of a noncreature; 303.4d's Aura creature in two checks). Readings: 704.5y while attacked registered provisional
+(`protector-replaced-while-the-battle-is-attacked`); `aura-equipment-legal-as-each-subtype` gained the reference's
+alternative. The review found two engine bugs among the gaps the report listed and fixed them: abilities that trigger
+on another ability triggering now trigger when that ability is removed for want of a target and go on the stack in
+603.3b's second part, before the next check (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension);
+objects one effect attaches together get timestamps in the order their controllers choose (613.7m; which Role 704.5z
+keeps). It also made `known.rs`'s explanations exact, cleared the test corpus's one error (Lich's Mirror's 104.4b
+loop) and timed the hooks off (no measurable cost). CR coverage unchanged (0 uncovered). Nightly: (b, c) and (d);
+(a) weekly. Report: docs/agents/reports/nversion-settle-2.md (Review).

@@ -418,6 +418,54 @@ impl Game {
             .unwrap_or(o.owner)
     }
 
+    /// The order in which `objs`, becoming attached to `to` at the same time (one effect
+    /// attaching several Auras or Equipment), receive their new timestamps (CR 613.7e): in
+    /// APNAP order, each player's in the order that player chooses (CR 613.7m) — which of
+    /// two Roles one player controls is kept, for example (CR 704.5z; the Role rulings:
+    /// "that player chooses which one to keep"). Objects that won't become attached keep
+    /// their places after the others.
+    pub(crate) fn order_simultaneous_attachments(
+        &mut self,
+        objs: Vec<ObjectId>,
+        to: Entity,
+    ) -> Vec<ObjectId> {
+        if self.dirty {
+            self.recompute();
+        }
+        let attaching: Vec<ObjectId> = objs
+            .iter()
+            .copied()
+            .filter(|o| {
+                self.is_live(*o)
+                    && self.obj(*o).zone == Zone::Battlefield
+                    && !self.obj(*o).phased_out
+                    && self.obj(*o).attached_to != Some(to)
+                    && crate::attach::can_attach_as(self, *o, to, false)
+            })
+            .collect();
+        if attaching.len() < 2 {
+            return objs;
+        }
+        let mut ordered: Vec<ObjectId> = Vec::new();
+        for p in self.apnap() {
+            let mine: Vec<ObjectId> = attaching
+                .iter()
+                .copied()
+                .filter(|o| self.obj(*o).controller == p)
+                .collect();
+            let order: Vec<usize> = if mine.len() >= 2 {
+                let names = mine.iter().map(|o| self.describe(*o)).collect();
+                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
+            } else {
+                (0..mine.len()).collect()
+            };
+            ordered.extend(order.into_iter().map(|i| mine[i]));
+        }
+        let rest: Vec<ObjectId> = objs.into_iter().filter(|o| !ordered.contains(o)).collect();
+        ordered.extend(rest);
+        ordered
+    }
+
     /// Reorders simultaneous moves onto the battlefield so they receive timestamps in
     /// APNAP order (CR 613.7m): each player's objects in the order that player chooses,
     /// the active player's first. Other moves keep their places.

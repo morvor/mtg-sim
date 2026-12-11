@@ -50,6 +50,15 @@ pub fn colors(cost: &str) -> Vec<Color> {
     out
 }
 
+/// How many mana symbols of a color a mana cost has: a hybrid or Phyrexian symbol of the
+/// color counts (CR 107.4e–f).
+pub fn symbols_of(cost: &str, color: Color) -> i64 {
+    symbols(cost)
+        .iter()
+        .filter(|sym| sym.split('/').any(|p| color_of_letter(p) == Some(color)))
+        .count() as i64
+}
+
 /// The mana value of a mana cost, with X as 0 (CR 202.3, 202.3e–g).
 pub fn mana_value(cost: &str) -> i64 {
     let mut total: i64 = 0;

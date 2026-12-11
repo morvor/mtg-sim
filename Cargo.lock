@@ -423,6 +423,7 @@ dependencies = [
  "mtg-data",
  "mtg-engine",
  "mtg-layers-ref",
+ "mtg-settle-ref",
  "rand",
  "rand_chacha",
  "regex",

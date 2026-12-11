@@ -139,7 +139,11 @@ fn left_battlefield(
     sacrificed: bool,
     out: &mut Vec<PendingTrigger>,
 ) {
-    let dies = to == Some(Zone::Graveyard) && has_type(lki, CardType::Creature);
+    // CR 700.4: "dies" means "is put into a graveyard from the battlefield", whatever the
+    // permanent is (a Rat Aura dies: "Whenever a Rat dies"). A creature dying is what
+    // additional triggers count (603.2d, Teysa Karlov).
+    let dies = to == Some(Zone::Graveyard);
+    let creature_dies = dies && has_type(lki, CardType::Creature);
     for src in lookback.objects.iter().filter(|o| functioning(o)) {
         for ab in src.triggers.iter().filter(|a| a.intervening_if) {
             let matched = match &ab.event {
@@ -167,7 +171,7 @@ fn left_battlefield(
             // trigger additional times ("a triggered ability of a permanent you control"),
             // not those of emblems or other command-zone objects.
             let on_dying = !matches!(ab.event, TriggerEvent::Sacrificed { .. });
-            let times = if dies && on_dying && on_battlefield(src) {
+            let times = if creature_dies && on_dying && on_battlefield(src) {
                 dying_multiplier(lookback, src.controller)
             } else {
                 1
