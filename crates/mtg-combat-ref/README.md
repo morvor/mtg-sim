@@ -20,8 +20,13 @@ Covered:
   of influence; 802 attack multiple players; 805.10 shared team turns), restrictions
   (defender, "can't attack", "can't attack alone", "can only attack alone", "no more than N
   creatures can attack (you)", can't-attack effects with a filter such as Ensnaring Bridge),
-  requirements ("attacks each combat if able", every instance counted) maximized without
-  violating restrictions or paying a cost the declaration doesn't pay, bands (508.1e,
+  requirements ("attacks each combat if able", every instance counted; requirements about a
+  specific player or permanent: "attacks [that player / you / Gideon Jura] if able", "attacks
+  a player other than [X] if able", goad by one or several players (701.15), and the
+  player-level "[player] must attack [you or a planeswalker you control] with at least one
+  creature") maximized without violating restrictions or paying a cost the declaration
+  doesn't pay, restrictions on what a creature may attack ("can't attack [you / its owner /
+  planeswalkers you control]", "creatures [with a filter] can't attack [player]"), bands (508.1e,
   702.22c–d), and costs to attack (per-creature and Propaganda/Ghostly Prison/Archangel of
   Tithes taxes, 508.1h) against a declared maximum payable.
 - **Declare blockers (509.1)**: who can block what (509.1a, 310.9c, 802.4, 805.10d), how
@@ -64,8 +69,7 @@ Out of scope (say so in any comparison):
   the resulting `Combat` (e.g. `blocked: true` with no blockers for Choking Vines, and for
   the whole band, 702.22i).
 - Phasing, regeneration and "remove from combat" effects: use `Combat::remove`.
-- Goad, "attacks [player] if able", "must attack a specific player", last strike, and
-  506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist)
+- Last strike, and 506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist)
   and non-mana costs (all costs are generic mana amounts).
 - Two-Headed Giant shared life (810.9): damage and life are per player.
 
@@ -155,8 +159,9 @@ A `State`:
   `creature`, `enchantment`, `kindred`, `land`, `planeswalker`), `subtypes`, `supertypes`,
   `colors` (`white` `blue` `black` `red` `green`), `power`, `toughness`, `loyalty`,
   `defense`, `damage` (marked), `deathtouch_damage`, `tapped`,
-  `controlled_since_turn_start` (default `true`), `protector` (battles), `abilities`. All but
-  `id` and `controller` default.
+  `controlled_since_turn_start` (default `true`), `protector` (battles), `goaded_by` (the
+  players who goaded it, 701.15; duplicates count once), `abilities`. All but `id` and
+  `controller` default.
 - `abilities`: strings for `flying`, `reach`, `menace`, `shadow`, `horsemanship`, `fear`,
   `intimidate`, `skulk`, `cant_be_blocked`, `cant_be_blocked_unless_all_block`,
   `must_be_blocked_if_able`, `all_able_must_block`, `can_block_any_number`, `cant_block`,
@@ -170,7 +175,16 @@ A `State`:
   `{"cant_be_blocked_by": filter}`, `{"min_blockers": n}`, `{"max_blockers": n}`,
   `{"can_block_additional": n}`, `{"can_block_only": filter}`, `{"must_block_if_able":
   attacker_id}`, `{"block_cost": n}`, `{"attack_cost": n}`, `{"bands_with_other": filter}`,
-  `{"toxic": n}`. Repeat an ability for several instances.
+  `{"toxic": n}`, `{"attacks_if_able": targets}` ("attacks [targets] if able": one
+  requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
+  ("can't attack [targets]"; "can attack only X" is `{"not": X}`). Repeat an ability for
+  several instances.
+- Targets (sets of players and permanents, absolute: write "you", "its owner", "the chosen
+  player" as ids): `"any"`, `"any_player"`, `{"player": p}`, `{"players": [p, ...]}`,
+  `{"player_other_than": [p, ...]}`, `{"permanent": id}`, `{"permanents": filter}`,
+  `{"any_of": [targets]}`, `{"not": targets}`. "You or a planeswalker you control" is
+  `{"any_of": [{"player": 2}, {"permanents": {"all": [{"type": "planeswalker"},
+  {"controlled_by": 2}]}}]}`.
 - Filters: `"any"`, `{"color": c}`, `"colorless"`, `{"type": t}`, `{"subtype": s}`,
   `{"supertype": s}`, `{"name": s}`, `{"has": ability_name}`, `{"power_at_least": n}`,
   `{"power_at_most": n}`, `{"power_greater_than": n}`, `{"toughness_at_least": n}`,
@@ -180,7 +194,18 @@ A `State`:
 - `effects` (from other permanents; all instances apply): `{"max_attackers": n}`,
   `{"max_blockers": n}`, `{"max_attackers_against": {"player": p, "max": n}}`,
   `{"cant_attack": filter}`, `{"cant_block": filter}`, `{"attack_cost": {"player": p,
-  "planeswalkers": bool, "amount": n}}`, `{"block_cost": {"amount": n}}`.
+  "planeswalkers": bool, "amount": n}}`, `{"block_cost": {"amount": n}}`,
+  `{"cant_attack_target": {"creatures": filter, "targets": targets}}` (Form of the Dragon,
+  Reverence, Chronomantic Escape), `{"attack_requirement": {"creatures": filter, "targets":
+  targets}}` (Taunt, Gideon Jura, Kardur: one requirement per matching creature an attacking
+  player controls; `"targets": "any"` is plain "attacks if able"), `{"player_must_attack":
+  {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
+  requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
+  one of the targets).
+- Goad: write the goaders in `goaded_by`; "attacks each combat if able and attacks a player
+  other than you if able" from a non-goad effect (Kardur, Maximum Carnage) is two
+  `attack_requirement` effects (`"any"`, `{"player_other_than": [you]}`) or the abilities
+  `"attacks_each_combat_if_able"` and `{"attacks_if_able": {"player_other_than": [you]}}`.
 - `options`: `attack_multiple_players`, `shared_team_turns`, `defending_player` (the
   opponent chosen at the beginning of combat, 506.2a).
 
@@ -250,9 +275,12 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
    "must be blocked if able" is one requirement per instance, obeyed by any one blocker
    (Gaea's Protector, Goldenhide Ox and Satyr Piper rulings agree).
 3. **Attack-search optimization.** The search over alternative attacks keeps, per creature,
-   one target from each class the group restrictions can tell apart (each player named by a
-   "no more than N can attack [player]" effect, and everything else): requirements here
-   only ask *whether* a creature attacks.
+   one target from each class of targets that nothing can tell apart: two targets are in one
+   class when every requirement's target set contains both or neither, and neither is named
+   by an attack-count restriction ("no more than N creatures can attack [player]"). What a
+   creature may attack (restrictions on targets) and what it costs are applied first, per
+   creature. Swapping a creature's target for another in its class changes no requirement's
+   status and no restriction's verdict, so the maximum stays exact.
 4. **Bands and evasion (702.22h).** Evasion and blocker-count restrictions are checked
    against the declared pairs (blocker, the attacker it was declared to block); blocks then
    spread to the rest of the band. A band member that's blocked only through its band is not
@@ -323,6 +351,25 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     announcement is one decision, checked as a whole: a trampler may rely on the damage a
     teammate's creature assigns to the same blocker.
 
+20. **Goad (701.15b-d).** Each distinct player in `goaded_by` adds "attacks each combat if
+    able" and "attacks a player other than [that player] if able"; the second is obeyed only
+    by attacking a player, not a planeswalker or battle. So a creature goaded by some
+    opponents must attack an opponent who didn't goad it if able, one goaded by every
+    opponent must attack an opponent rather than a planeswalker, and one that can attack only
+    its goader or permanents attacks one of those (Jeering Homunculus and Disrupt Decorum
+    rulings). Follows the rulings.
+21. **"Attacks [player] if able"** is obeyed only by attacking that player, not a planeswalker
+    they control (Alluring Siren, Dulcet Sirens, Territorial Hellkite rulings); attacking
+    something else obeys it no more than not attacking, so when the player can't be attacked
+    (or only at a cost) the creature may attack elsewhere or not at all (Dulcet Sirens,
+    Gideon Jura rulings). Territorial Hellkite's rulings on costs match reading 1: a cost to
+    attack the chosen player excuses it, a cost to attack at all, once paid, doesn't. Follows
+    the rulings.
+22. **"Each opponent must attack [you or a planeswalker you control] with at least one
+    creature"** is one requirement per attacking player (Trove of Temptation rulings,
+    including Two-Headed Giant: each teammate separately), obeyed when any one creature
+    that player controls attacks one of the targets. Follows the rulings.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -359,7 +406,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 115 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 124 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 

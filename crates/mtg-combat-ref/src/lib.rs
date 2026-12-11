@@ -24,6 +24,7 @@ pub mod filter;
 pub mod model;
 pub mod players;
 pub mod policy;
+pub mod targets;
 
 pub use attack::{attack_cost, check_attackers};
 pub use block::{block_cost, check_blockers};
@@ -41,6 +42,6 @@ pub use declare::{
 pub use error::CombatError;
 pub use model::{
     Ability, CardType, Color, Effect, Filter, GameOptions, ObjectId, Permanent, Player, PlayerId,
-    State, Target,
+    State, Target, Targets,
 };
 pub use policy::{Answer, Decision, FirstLegal, Policy, Scripted};

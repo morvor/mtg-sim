@@ -7,7 +7,7 @@ use crate::declare::{
     RequirementStatus, Violation, SEARCH_CAP,
 };
 use crate::error::CombatError;
-use crate::model::{Ability, CardType, Effect, ObjectId, PlayerId, State, Target};
+use crate::model::{Ability, CardType, Effect, ObjectId, PlayerId, State, Target, Targets};
 
 /// Who attacks and who defends this combat.
 struct Ctx {
@@ -70,14 +70,45 @@ fn creature_problems(state: &State, c: &Ctx, id: ObjectId) -> Result<Vec<Violati
 }
 
 fn target_problem(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Option<Violation> {
-    let controller = state.permanent(id)?.controller;
-    state
-        .attack_target_problem(controller, target, &c.defending)
-        .map(|reason| Violation::InvalidAttackTarget {
+    target_problems(state, c, id, target).into_iter().next()
+}
+
+/// Everything that stops `id` attacking `target` in particular (506.2, 508.1b, 508.1c).
+fn target_problems(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Vec<Violation> {
+    let Some(p) = state.permanent(id) else {
+        return vec![];
+    };
+    let mut v = vec![];
+    if let Some(reason) = state.attack_target_problem(p.controller, target, &c.defending) {
+        v.push(Violation::InvalidAttackTarget {
             creature: id,
             target,
             reason,
-        })
+        });
+    }
+    for a in &p.abilities {
+        if let Ability::CantAttackTargets(ts) = a {
+            if ts.contains(state, target) {
+                v.push(Violation::CantAttackTarget {
+                    creature: id,
+                    target,
+                    effect: None,
+                });
+            }
+        }
+    }
+    for (i, e) in state.effects.iter().enumerate() {
+        if let Effect::CantAttackTarget { creatures, targets } = e {
+            if creatures.matches(p) && targets.contains(state, target) {
+                v.push(Violation::CantAttackTarget {
+                    creature: id,
+                    target,
+                    effect: Some(i),
+                });
+            }
+        }
+    }
+    v
 }
 
 /// The cost to have `id` attack `target` (508.1h): its own "can't attack unless its
@@ -146,6 +177,19 @@ fn paid_by(state: &State, decl: &AttackDeclaration) -> Paid {
     paid
 }
 
+/// The targets some attack-count restriction names: two of them can't be swapped in the
+/// requirement search.
+fn counted_targets(state: &State) -> BTreeSet<Target> {
+    state
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::MaxAttackersAgainst { player, .. } => Some(Target::Player(*player)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Restrictions that depend on the whole group of attackers (506.5, "no more than N",
 /// 802.3a).
 fn group_problems(state: &State, attacks: &[(ObjectId, Target)]) -> Vec<Violation> {
@@ -187,26 +231,70 @@ fn group_problems(state: &State, attacks: &[(ObjectId, Target)]) -> Vec<Violatio
     v
 }
 
-/// Every attack requirement in effect (508.1d): one per instance of "attacks each combat
-/// if able" on a creature an attacking player controls.
+/// Every attack requirement in effect (508.1d), each instance once: "attacks each combat if
+/// able" and "attacks [targets] if able" on a creature an attacking player controls, the
+/// two requirements of each distinct player who goaded it (701.15b-d), the requirements
+/// effects put on matching creatures, and the player-level "must attack [targets] with at
+/// least one creature" (Trove of Temptation) for each attacking player it names.
 fn requirements(state: &State, c: &Ctx) -> Vec<Requirement> {
     let mut out = vec![];
+    let push = |out: &mut Vec<Requirement>, creature: ObjectId, targets: &Targets| {
+        out.push(match targets {
+            Targets::Any => Requirement::Attacks { creature },
+            t => Requirement::AttacksTarget {
+                creature,
+                targets: t.clone(),
+            },
+        })
+    };
     for p in &state.permanents {
         if !c.attacking.contains(&p.controller) || !p.is_creature() {
             continue;
         }
         for a in &p.abilities {
-            if *a == Ability::AttacksEachCombatIfAble {
-                out.push(Requirement::Attacks { creature: p.id });
+            match a {
+                Ability::AttacksEachCombatIfAble => push(&mut out, p.id, &Targets::Any),
+                Ability::AttacksIfAble(t) => push(&mut out, p.id, t),
+                _ => {}
+            }
+        }
+        // 701.15d: the same player goading it again creates no additional requirements.
+        let goaders: BTreeSet<PlayerId> = p.goaded_by.iter().copied().collect();
+        for g in goaders {
+            push(&mut out, p.id, &Targets::Any);
+            push(&mut out, p.id, &Targets::PlayerOtherThan(vec![g]));
+        }
+        for e in &state.effects {
+            if let Effect::AttackRequirement { creatures, targets } = e {
+                if creatures.matches(p) {
+                    push(&mut out, p.id, targets);
+                }
+            }
+        }
+    }
+    for e in &state.effects {
+        if let Effect::PlayerMustAttack { player, targets } = e {
+            if c.attacking.contains(player) {
+                out.push(Requirement::PlayerAttacks {
+                    player: *player,
+                    targets: targets.clone(),
+                });
             }
         }
     }
     out
 }
 
-fn obeys(req: &Requirement, attacks: &[(ObjectId, Target)]) -> bool {
+fn obeys(state: &State, req: &Requirement, attacks: &[(ObjectId, Target)]) -> bool {
     match req {
         Requirement::Attacks { creature } => attacks.iter().any(|(c, _)| c == creature),
+        Requirement::AttacksTarget { creature, targets } => attacks
+            .iter()
+            .any(|(c, t)| c == creature && targets.contains(state, *t)),
+        Requirement::PlayerAttacks { player, targets } => attacks.iter().any(|(c, t)| {
+            state.permanent(*c).is_some_and(|p| p.controller == *player)
+                && targets.contains(state, *t)
+        }),
         _ => false,
     }
 }
@@ -278,9 +366,7 @@ pub fn check_attackers(
             });
         }
         v.extend(creature_problems(state, &c, a.creature)?);
-        if let Some(t) = target_problem(state, &c, a.creature, a.target) {
-            v.push(t);
-        }
+        v.extend(target_problems(state, &c, a.creature, a.target));
     }
     let attacks: Vec<(ObjectId, Target)> = decl
         .attackers
@@ -308,7 +394,7 @@ pub fn check_attackers(
         .iter()
         .map(|r| RequirementStatus {
             requirement: r.clone(),
-            obeyed: obeys(r, &attacks),
+            obeyed: obeys(state, r, &attacks),
         })
         .collect();
     let obeyed = statuses.iter().filter(|s| s.obeyed).count() as u32;
@@ -335,9 +421,17 @@ fn possible_targets(state: &State, c: &Ctx) -> Vec<Target> {
 }
 
 /// 508.1d: the most requirements obeyable by a declaration that violates no restriction
-/// and pays no cost beyond `paid`, by explicit search. Targets are collapsed into the
-/// classes the group restrictions can tell apart (each player some "no more than N can
-/// attack [player]" effect names, and everything else), keeping one representative of each.
+/// and pays no cost beyond `paid`, by explicit search over every creature's options (not
+/// attacking, or attacking each target it may attack without a cost beyond `paid`).
+///
+/// For one creature, two targets that nothing can tell apart are interchangeable, so only one
+/// of them is kept: the targets are told apart by whether each requirement's target set
+/// contains them and by every target an attack-count restriction names ("no more than N
+/// creatures can attack [player]"); restrictions on what that creature may attack and the
+/// costs are applied before (a target it can't attack, or only by paying a cost the checked
+/// declaration doesn't pay, isn't an option). Swapping one such target for another in a
+/// declaration changes no requirement's status and no restriction's verdict, so the maximum
+/// is exact.
 fn maximize(
     state: &State,
     c: &Ctx,
@@ -348,17 +442,20 @@ fn maximize(
         // Nothing to obey: every declaration obeys the maximum, 0.
         return Ok((0, vec![]));
     }
-    let counted: BTreeSet<PlayerId> = state
-        .effects
+    let counted: BTreeSet<Target> = counted_targets(state);
+    let sets: Vec<&Targets> = reqs
         .iter()
-        .filter_map(|e| match e {
-            Effect::MaxAttackersAgainst { player, .. } => Some(*player),
+        .filter_map(|r| match r {
+            Requirement::AttacksTarget { targets, .. }
+            | Requirement::PlayerAttacks { targets, .. } => Some(targets),
             _ => None,
         })
         .collect();
-    let class = |t: &Target| match t {
-        Target::Player(p) if counted.contains(p) => Some(*p),
-        _ => None,
+    let class = |t: &Target| -> (Option<Target>, Vec<bool>) {
+        (
+            counted.contains(t).then_some(*t),
+            sets.iter().map(|s| s.contains(state, *t)).collect(),
+        )
     };
     let targets = possible_targets(state, c);
     let mut options: Vec<(ObjectId, Vec<Option<Target>>)> = vec![];
@@ -429,7 +526,7 @@ fn search(
         if !group_problems(state, current).is_empty() {
             return;
         }
-        let n = reqs.iter().filter(|r| obeys(r, current)).count() as u32;
+        let n = reqs.iter().filter(|r| obeys(state, r, current)).count() as u32;
         if !*found || n > best.0 {
             *best = (n, current.clone());
             *found = true;

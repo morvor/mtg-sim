@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ObjectId, PlayerId, Target};
+use crate::model::{ObjectId, PlayerId, Target, Targets};
 
 /// One creature declared as an attacker and what it attacks (508.1a-b).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +66,15 @@ pub(crate) enum CostPart {
 pub enum Requirement {
     /// "[creature] attacks each combat if able"
     Attacks { creature: ObjectId },
+    /// "[creature] attacks [targets] if able": obeyed only by attacking one of the targets
+    /// (goad's "attacks a player other than [goader]" is `{"player_other_than": [goader]}`).
+    AttacksTarget {
+        creature: ObjectId,
+        targets: Targets,
+    },
+    /// "[player] must attack [targets] with at least one creature if able" (Trove of
+    /// Temptation): obeyed when any creature that player controls attacks one of them.
+    PlayerAttacks { player: PlayerId, targets: Targets },
     /// "[creature] blocks each combat if able"
     Blocks { creature: ObjectId },
     /// "[creature] blocks [attacker] if able" (Lure, Crashing Boars, provoke)
@@ -106,6 +115,13 @@ pub enum Violation {
         creature: ObjectId,
         target: Target,
         reason: String,
+    },
+    /// "can't attack [targets]": its own ability (`effect: None`) or `state.effects[effect]`.
+    CantAttackTarget {
+        creature: ObjectId,
+        target: Target,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effect: Option<usize>,
     },
     /// 702.3b
     Defender { creature: ObjectId },

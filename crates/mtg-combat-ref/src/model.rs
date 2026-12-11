@@ -44,6 +44,30 @@ pub enum Target {
     Permanent(ObjectId),
 }
 
+/// A set of players and/or permanents: what an attack requirement or restriction is about
+/// ("attacks [that player] if able", "can't attack [you or planeswalkers you control]"), or
+/// which recipients a damage effect applies to. Evaluated against the state; it never
+/// depends on who is attacking (a harness writes "you", "its owner", "the chosen player" as
+/// the player's id).
+///
+/// JSON: `"any"`, `"any_player"`, `{"player": 2}`, `{"players": [2, 3]}`,
+/// `{"player_other_than": [2]}` (any player not listed), `{"permanent": 40}`,
+/// `{"permanents": filter}` (permanents matching the filter, e.g. `{"all": [{"type":
+/// "planeswalker"}, {"controlled_by": 2}]}`), `{"any_of": [targets, ...]}`, `{"not": targets}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Targets {
+    Any,
+    AnyPlayer,
+    Player(PlayerId),
+    Players(Vec<PlayerId>),
+    PlayerOtherThan(Vec<PlayerId>),
+    Permanent(ObjectId),
+    Permanents(Filter),
+    AnyOf(Vec<Targets>),
+    Not(Box<Targets>),
+}
+
 /// A small, serde-able expression over a permanent's characteristics, used by abilities
 /// such as "can't be blocked except by [filter]", landwalk, protection, "bands with other".
 ///
@@ -164,8 +188,19 @@ pub enum Ability {
     CantAttackAlone,
     /// "This creature can only attack alone."
     CanOnlyAttackAlone,
+    /// "This creature can't attack [targets]" (Alexios: its owner; Vow of Duty: you or
+    /// planeswalkers you control); "can attack only [X]" is `{"not": X}`; "can't attack
+    /// unless defending player controls an Island" is the players without one (and their
+    /// planeswalkers and the battles they protect).
+    CantAttackTargets(Targets),
     /// "This creature attacks each combat if able." (one requirement per instance)
     AttacksEachCombatIfAble,
+    /// "This creature attacks [that player / you / its owner / Gideon Jura] (each combat /
+    /// this turn) if able" (Alluring Siren, Dulcet Sirens, Territorial Hellkite, the encore
+    /// tokens, Gideon Jura's +2), and "attacks a player other than [X] if able" (Kardur,
+    /// Doomscourge): one requirement per instance, obeyed only when the creature attacks one
+    /// of the targets (508.1d). Attacking anything else obeys it no more than not attacking.
+    AttacksIfAble(Targets),
     /// 702.10
     Haste,
     /// 702.20 (tapping on attack is outside the declaration's legality; recorded for the
@@ -266,6 +301,11 @@ pub struct Permanent {
     pub protector: Option<PlayerId>,
     #[serde(default)]
     pub abilities: Vec<Ability>,
+    /// The players who goaded it (701.15). Each distinct player adds two requirements:
+    /// "attacks each combat if able" and "attacks a player other than [that player] if
+    /// able" (701.15b-c); a player listed twice counts once (701.15d).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goaded_by: Vec<PlayerId>,
 }
 
 fn yes() -> bool {
@@ -353,6 +393,21 @@ pub enum Effect {
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."
     CantBlock(Filter),
+    /// "Creatures [matching filter] can't attack [targets]" (Form of the Dragon: creatures
+    /// without flying can't attack you; Reverence; Chronomantic Escape: creatures can't
+    /// attack you; Mystic Barrier: each player may attack only the nearest opponent in a
+    /// direction and planeswalkers that opponent controls).
+    CantAttackTarget { creatures: Filter, targets: Targets },
+    /// "Creatures [matching filter] attack [targets] if able" (Taunt: creatures that player
+    /// controls attack you; Gideon Jura: attack Gideon Jura; Kardur: attack a player other
+    /// than you; "creatures attack each combat if able" with `"targets": "any"`). One
+    /// requirement per matching creature an attacking player controls.
+    AttackRequirement { creatures: Filter, targets: Targets },
+    /// "[Player] must attack [targets] with at least one creature each combat if able"
+    /// (Trove of Temptation: you or a planeswalker you control; Seeker of Slaanesh: `"any"`).
+    /// One requirement per instance while `player` is an attacking player, obeyed when any
+    /// creature that player controls attacks one of the targets.
+    PlayerMustAttack { player: PlayerId, targets: Targets },
     /// "Creatures can't attack [player] (and, with `planeswalkers`, planeswalkers they
     /// control) unless their controller pays {amount} for each of those creatures."
     /// (Propaganda, Ghostly Prison, Archangel of Tithes)

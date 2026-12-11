@@ -388,7 +388,9 @@ fn obeys(req: &Requirement, blocks: &[(ObjectId, Vec<ObjectId>)]) -> bool {
             .iter()
             .any(|(b, a)| b == creature && a.contains(attacker)),
         Requirement::IsBlocked { attacker } => blocks.iter().any(|(_, a)| a.contains(attacker)),
-        Requirement::Attacks { .. } => false,
+        Requirement::Attacks { .. }
+        | Requirement::AttacksTarget { .. }
+        | Requirement::PlayerAttacks { .. } => false,
     }
 }
 

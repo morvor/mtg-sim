@@ -58,6 +58,7 @@ pub fn perm(id: ObjectId, controller: PlayerId, types: &[CardType]) -> Permanent
         controlled_since_turn_start: true,
         protector: None,
         abilities: vec![],
+        goaded_by: vec![],
     }
 }
 
