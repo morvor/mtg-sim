@@ -12,8 +12,9 @@ exactly those 26 plus `dbd6066d` itself (compared by script), so no commit dated
 and none in the range predates it. They are register-sweep-6's ten (`fb0f882` to `cb21926`), the
 multiplayer/range.rs mutation sample's three (`799cd79`, `66e4f28`, `57fef85`, based on `dbd6066d` itself), the
 merge `9b55119` and the index regeneration `15b6fb5`, `d03c61d` (items: verified-refresh-final cleared to run),
-verified-refresh-final's nine (`e536192` to `c927efa`), and `a6943c8`. `git diff --numstat dbd6066d a6943c8` on the
-sources the brief names:
+verified-refresh-final's nine (`e536192` to `c927efa`), and `a6943c8`; and `630368a` (items: six new briefs, Dec 10
+23:49 UTC), which landed while this item ran and was merged before it finished (read too, Part 2). `git diff --numstat
+dbd6066d a6943c8` on the sources the brief names:
 
 - docs/agents/items: gaps-fixes-6 (+36, its brief), mutation-2 (+44/−1: the range.rs sample's bullet with its review,
   and "Done"), register-sweep-7 (+48, this item's brief), verified-refresh-final (+47: its brief, status note,
@@ -282,6 +283,9 @@ Outcomes, as register-sweep-6's:
 - verified-refresh-final: the status note ("range.rs's register passages and its unfixed "put into [a zone] from
   anywhere" finding ... are left to a later item") and the steps → **none** (a plan; that later item is this one);
   "Result" → as docs/EVERY_CARD.md and docs/PROPERTIES.md below; "Remaining" → Part 1, 4.
+- The six briefs merged from the landing branch as this item finished (`630368a`, Dec 10 23:49 UTC: arena-logs-1,
+  ci-1, coverage-fuzz-1, forge-compare-1, nversion-layers-1, verified-gap-1) → **none** (plans; their "deviations",
+  "remaining difference" and "readings" are what those items are to look for).
 
 ### docs/agents/reports
 
@@ -386,8 +390,8 @@ in its new zone (CR 603.6c, 801.7a; for the user)" is Part 1, 1.; register-sweep
 cited, 10 fixed (3 here: the "from anywhere" range check, the "leaves your graveyard" look-back with its range
 check, the `ObjectController` grouping; 7 by the items themselves), 6 gaps (the budget, the face-down land's cost and
 M4's qualifier limit, listed or confirmed listed; Land Equilibrium's rider queue, Lightstall Inquisitor's order and
-the together-choice Default order, handed to gaps-fixes-6), 22 none; 44 outcomes. By source: Part 1 15 (2 registered,
-2 cited, 3 fixed, 5 gaps, 3 none); docs/agents/items 3 (3 none); docs/agents/reports 2 (2 none); docs/MUTATION.md 13
+the together-choice Default order, handed to gaps-fixes-6), 23 none; 45 outcomes. By source: Part 1 15 (2 registered,
+2 cited, 3 fixed, 5 gaps, 3 none); docs/agents/items 4 (4 none); docs/agents/reports 2 (2 none); docs/MUTATION.md 13
 (1 cited, 3 fixed, 1 gaps, 8 none); docs/agents/engine-gaps.md 1 (1 none); docs/EVERY_CARD.md 7 (1 cited, 3 fixed, 3
 none); docs/PROPERTIES.md 2 (2 none); docs/agents/yield.tsv 1 (1 fixed). The register has 286 entries (64
 provisional), two more than at this item's base.
@@ -448,7 +452,8 @@ went).
 ## Checks (the implementer's)
 
 Dec 10 to 11, in this worktree (branch wip/register-sweep-7, based on `a6943c8`; `origin/claude/mtg-rules-engine-lkr27h`
-fetched before the shared-core edit and before finishing: no new commit, nothing to merge):
+fetched before the shared-core edit, no new commit, and before finishing: `630368a`, six new item briefs, merged in
+`9cd98e1` with no conflict and no code change):
 
 - The fixes' tests fail with the fixes reverted, and pass with them (deliberate-break builds of the `cr` test binary):
   all four changes reverted (8 of the 9 new range, graveyard and grouping tests fail; the enters-from-a-graveyard test,
