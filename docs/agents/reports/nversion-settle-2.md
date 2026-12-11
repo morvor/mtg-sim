@@ -118,8 +118,8 @@ Explained, (a), by id (a loop can count under several): replacement effects on z
 counters on a permanent leaving 55, `aura-equipment-legal-as-each-subtype` 4, Lich's Mirror's
 choice 2, sector on a permanent leaving 1. Whole loops not compared, (a), 2,213: an untranslated
 ability triggered during the loop 1,270 (mostly state triggers with intervening "if" clauses:
-the Urza's Saga Opal cycle's "When an opponent has 10 or less life, if ~ is an enchantment ..."
-and its siblings alone 1,005; delayed triggers 38), an ability removed for lack of targets 375,
+the Urza's block "if ~ is an enchantment, it becomes a creature" enchantments — Lurking Jackals,
+Hidden Predators, Veiled Crocodile, Opal Avenger — alone 1,005; delayed triggers 38), an ability removed for lack of targets 375,
 a skipped state 313, characteristics changed 198, an ability triggered during placement 40,
 players changed (Lich's Mirror's life total) 16.
 
