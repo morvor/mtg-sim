@@ -12,9 +12,11 @@
 //!   bestowed and resolves as a creature spell (CR 702.103e, [`KeywordRules::unbestow`]).
 //! * The permanent it becomes is a bestowed Aura: an effect ([`is_bestowed`]) makes it an
 //!   Aura enchantment with enchant creature until it ceases to be bestowed. It does when it
-//!   becomes unattached, is attached to an illegal object or player (it becomes unattached
-//!   instead of being put into its owner's graveyard, an exception to CR 704.5m), or phases
-//!   in unattached (CR 702.103f–g); it's then the creature it would otherwise be.
+//!   becomes unattached — including as the creature it enchants leaves the battlefield,
+//!   which counts as its becoming unattached (CR 701.3d) — or phases in unattached
+//!   (CR 702.103f–g), right then; and when it's attached to an illegal object or player, as
+//!   a state-based action (it becomes unattached instead of being put into its owner's
+//!   graveyard, an exception to CR 704.5m). It's then the creature it would otherwise be.
 //!
 //! A permanent with bestow put onto the battlefield other than by resolving as a bestowed
 //! Aura spell is simply a creature.
@@ -197,12 +199,22 @@ impl KeywordRules for Bestow {
         is_bestowed(g, aura)
     }
 
-    /// CR 702.103f–g: a bestowed Aura that's unattached, or attached to an illegal object
-    /// or player, becomes unattached and ceases to be bestowed, as an exception to 704.5m:
-    /// the check finds the Auras that rule would put into the graveyard, in the game state
-    /// as the check begins (CR 704.3), so an Aura whose creature dies in a check is
-    /// unattached by the next one (Boon Satyr's ruling: it "remains on the battlefield as an
-    /// enchantment creature").
+    /// CR 701.3d, 702.103f–g: a bestowed Aura that has become unattached has ceased to be
+    /// bestowed. Its creature leaving the battlefield (or the player it enchants leaving the
+    /// game) counts as its becoming unattached (701.3d), so it's then the creature it would
+    /// otherwise be, not as a state-based action. The engine catches up with an Aura whose
+    /// creature left before a check (destroyed by a spell, sacrificed as a cost) as the
+    /// check begins, before its state-based actions are found, so they see the creature.
+    fn static_state_checks(&self, g: &mut Game) {
+        cease_if_unattached(g);
+    }
+
+    /// CR 702.103f, second sentence: a bestowed Aura attached to an illegal object or
+    /// player (one still there: not a creature any more, protection) becomes unattached
+    /// and ceases to be bestowed, as an exception to 704.5m. A state-based action: the check
+    /// finds the Auras that rule would put into the graveyard in the game state as the
+    /// check begins (CR 704.3), so an attachment the check's own actions make illegal is
+    /// undone by the next check.
     fn state_based_actions(&self, g: &mut Game) -> bool {
         let found: Vec<ObjectId> = g
             .battlefield
@@ -212,12 +224,12 @@ impl KeywordRules for Bestow {
             .filter(|id| {
                 let o = g.obj(*id);
                 match o.attached_to {
-                    None => true,
-                    Some(t) => {
+                    Some(t) if !host_left(g, t) => {
                         o.is_creature()
                             || o.is(CardType::Battle)
                             || !crate::attach::legal_attachment(g, *id, t)
                     }
+                    _ => false,
                 }
             })
             .collect();
@@ -227,7 +239,10 @@ impl KeywordRules for Bestow {
     }
 
     /// Performs what [`Self::state_based_actions`] found, after the check's zone changes:
-    /// a creature dying in the same check dies with the Aura's effects (CR 704.8).
+    /// a creature dying in the same check dies with the Aura's effects (CR 704.8). Then a
+    /// bestowed Aura whose creature this check moved has ceased to be bestowed, as that
+    /// creature left (CR 701.3d, 702.103f): the check that puts the enchanted creature
+    /// into a graveyard leaves the Aura an enchantment creature.
     fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
         let found = std::mem::take(&mut g.zones.sba_unbestow);
         let mut performed = false;
@@ -244,8 +259,40 @@ impl KeywordRules for Bestow {
         if performed {
             g.recompute();
         }
-        performed
+        cease_if_unattached(g) || performed
     }
+}
+
+/// Whether the object or player `to` has left: the object its zone (the battlefield), the
+/// player the game. An Aura attached to it has become unattached (CR 701.3d).
+fn host_left(g: &Game, to: Entity) -> bool {
+    match to {
+        Entity::Object(h) => !g.is_live(h) || g.obj(h).zone != Zone::Battlefield,
+        Entity::Player(p) => !g.player(p).in_game(),
+    }
+}
+
+/// CR 701.3d, 702.103f–g: every bestowed Aura on the battlefield that has become unattached
+/// (its creature left, an effect unattached it, it phased in unattached) ceases to be
+/// bestowed. Returns whether any did.
+fn cease_if_unattached(g: &mut Game) -> bool {
+    let unattached: Vec<ObjectId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|id| !g.obj(*id).phased_out && is_bestowed(g, *id))
+        .filter(|id| g.obj(*id).attached_to.is_none_or(|t| host_left(g, t)))
+        .collect();
+    for id in &unattached {
+        if g.obj(*id).attached_to.is_some() {
+            g.unattach(*id);
+        }
+        cease_to_be_bestowed(g, *id);
+    }
+    if !unattached.is_empty() {
+        g.recompute();
+    }
+    !unattached.is_empty()
 }
 
 inventory::submit! { KeywordRegistration(&Bestow) }

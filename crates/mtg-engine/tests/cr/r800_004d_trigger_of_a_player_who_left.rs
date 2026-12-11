@@ -85,6 +85,11 @@ fn aboleth_spawn_copies_an_enters_ability_its_leaving_controller_never_put_on_th
 #[test]
 fn strict_proctor_triggers_on_an_enters_ability_its_leaving_controller_never_put_on_the_stack() {
     cr!("603.2", "603.3b", "800.4d");
+    interp!("copy-of-a-trigger-never-put-on-the-stack");
+    ruling!(
+        "Strict Proctor",
+        "Abilities that trigger when something else causes an ability to trigger will always go on the stack after the ability that caused them to trigger."
+    );
     supported("Strict Proctor");
     let mut t = TestGame::with_config(3, GameConfig::free_for_all());
     // Strict Proctor — "Whenever a permanent entering causes a triggered ability to

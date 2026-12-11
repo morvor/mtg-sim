@@ -417,6 +417,19 @@ pub fn boards() -> Vec<Board> {
             },
         ),
         (
+            "603.2d with \"triggers only once each turn\": Vraan, Executioner Thane and Teysa Karlov",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Vraan, Executioner Thane");
+                t.battlefield(P0, "Teysa Karlov");
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Hill Giant");
+                damage(t, a, 2);
+                damage(t, b, 3);
+            },
+        ),
+        (
             "104.3, 614: Exquisite Archangel replaces its controller's loss",
             2,
             std2,

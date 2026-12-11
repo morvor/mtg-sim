@@ -878,9 +878,10 @@ impl Game {
                     }
                     // "This ability triggers only once." / "only twice each turn": each time it
                     // would trigger, additional times included (Acrobatic Cheerleader's
-                    // rulings).
-                    let times =
-                        crate::trigger_limits::allowed(self, src, a.uid, t.limit, 1 + extra);
+                    // rulings); "only once each turn" likewise allows no additional time
+                    // (register `once-each-turn-caps-additional-triggers`).
+                    let wanted = if t.once_per_turn { 1 } else { 1 + extra };
+                    let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, wanted);
                     let info = self.seen_as_triggered(info);
                     for _ in 0..times {
                         self.trigger_order += 1;
@@ -1193,9 +1194,14 @@ impl Game {
                         .entry(a.uid)
                         .or_insert(0) += 1;
                 }
-                // CR 603.2d: effects may make an ability trigger additional times.
-                let times =
-                    1 + self.additional_triggers(src, &t.trigger, &base, ev, lookback.as_deref());
+                // CR 603.2d: effects may make an ability trigger additional times — not one
+                // that triggers "only once each turn", which has just triggered this turn
+                // (register `once-each-turn-caps-additional-triggers`).
+                let times = if t.once_per_turn {
+                    1
+                } else {
+                    1 + self.additional_triggers(src, &t.trigger, &base, ev, lookback.as_deref())
+                };
                 // "This ability triggers only once." / "only twice each turn": each time it
                 // would trigger, additional times included (Acrobatic Cheerleader's
                 // rulings).

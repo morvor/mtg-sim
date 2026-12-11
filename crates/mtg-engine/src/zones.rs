@@ -111,8 +111,8 @@ pub struct ZoneState {
     #[serde(skip)]
     pub sba_regenerated: Option<Vec<ObjectId>>,
     /// During a state-based action check: the bestowed Auras the check found attached to
-    /// an illegal object or player, or to nothing, which become unattached and cease to be
-    /// bestowed with the check's other actions (CR 702.103f, 704.3).
+    /// an illegal object or player (one still there), which become unattached and cease to
+    /// be bestowed with the check's other actions (CR 702.103f, 704.3).
     #[serde(skip)]
     pub sba_unbestow: Vec<ObjectId>,
 }

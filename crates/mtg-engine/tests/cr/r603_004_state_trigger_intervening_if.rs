@@ -15,7 +15,11 @@ use mtg_engine::*;
 /// Puts `name` on P0's battlefield, makes its trigger condition true with `setup`, and
 /// checks that it triggers once, becomes a creature (not an enchantment) and doesn't
 /// trigger again while the condition still holds.
-fn becomes_a_creature_once(name: &str, pt: (i32, i32), setup: impl Fn(&mut TestGame)) {
+fn becomes_a_creature_once(
+    name: &str,
+    pt: (i32, i32),
+    setup: impl Fn(&mut TestGame),
+) -> (TestGame, ObjectId) {
     supported(name);
     let mut t = TestGame::new(2);
     let id = t.battlefield(P0, name);
@@ -33,6 +37,7 @@ fn becomes_a_creature_once(name: &str, pt: (i32, i32), setup: impl Fn(&mut TestG
     // doesn't trigger (603.4).
     t.settle();
     assert_eq!(t.stack_len(), 0, "{name}: {}", t.dump_log());
+    (t, id)
 }
 
 #[test]
@@ -60,7 +65,15 @@ fn a_state_trigger_doesnt_trigger_while_its_intervening_if_is_false() {
     );
     // "When an opponent has 10 or less life, if this permanent is an enchantment, it becomes
     // a 3/2 Jackal creature."
-    becomes_a_creature_once("Lurking Jackals", (3, 2), |t| t.g.players[1].life = 10);
+    let (mut t, jackals) =
+        becomes_a_creature_once("Lurking Jackals", (3, 2), |t| t.g.players[1].life = 10);
+    // The opponent's life total goes back above 10: it stays a creature (the effect has no
+    // duration), and it isn't an enchantment again.
+    t.g.players[1].life = 20;
+    t.settle();
+    let o = t.obj_now(jackals);
+    assert!(o.is(CardType::Creature) && !o.is(CardType::Enchantment));
+    assert_eq!(t.pt(jackals), (3, 2));
     // "When an opponent controls a creature with power 4 or greater, ..." (Craw Wurm, 6/4).
     becomes_a_creature_once("Hidden Predators", (4, 4), |t| {
         t.battlefield(P1, "Craw Wurm");
