@@ -516,6 +516,12 @@ pub struct TriggeredAbility {
     /// "... during your turn" (Oni-Cult Anvil): triggers only while the source's controller
     /// is the active player.
     pub during_your_turn: bool,
+    /// The zones the ability functions from (CR 113.6b, 113.6m). Empty: the battlefield (for
+    /// emblems, schemes, planes and phenomena the command zone, 113.6p). `["graveyard"]`:
+    /// Bridge from Below, Nether Traitor; `["battlefield", "graveyard"]`: Soul Shredder ("also
+    /// triggers if Soul Shredder is in your graveyard"). Whether the source was there is read
+    /// from the look-back state for abilities that look back (reading 28).
+    pub zones: Vec<Zone>,
 }
 
 impl Default for TriggeredAbility {
@@ -529,6 +535,7 @@ impl Default for TriggeredAbility {
             once_each_turn: false,
             triggered_this_turn: false,
             during_your_turn: false,
+            zones: Vec::new(),
         }
     }
 }

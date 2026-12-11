@@ -71,7 +71,11 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   (603.8, see below). Each has an `intervening_if` boolean supplied by the caller (603.4),
   and optionally `once_each_turn` ("This ability triggers only once each turn"; with
   `triggered_this_turn`, which the caller gives and the loop sets when it triggers) and
-  `during_your_turn` (triggers only while its controller is the active player).
+  `during_your_turn` (triggers only while its controller is the active player) and
+  `zones` (the zones it functions from, 113.6b/m: `["graveyard"]` for Bridge from Below or
+  Nether Traitor; empty means the battlefield, or the command zone for emblems and the like).
+  The controller of an ability of a card in a graveyard (or another zone where cards have
+  no controller) is its owner (108.4a).
 - **State-trigger conditions** (`StateCondition`, relative to the ability's controller):
   `you_control_no { filter }`, `no_cards_in_hand`, `life_at_most { life }` (the first
   forms); `player { players: Rel, all, predicate }` — a player quantifier (`"you"`,
@@ -176,7 +180,8 @@ player quantifiers, permanent counts, power, toughness, counters, keywords and c
 the source), 810.9a (life in state triggers); "one or more" abilities once per event
 (603.2c with 704.3: one check is one event; 800.4a's two steps are two more), with 603.2d
 (one additional instance per event in which a creature died); "dealt damage by this /
-equipped creature this turn" (400.7: by object identity).
+equipped creature this turn" (400.7: by object identity); triggered abilities that
+function from a graveyard (113.6b, 113.6m, 108.4a, with 603.10a's look back).
 
 End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
 (including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
@@ -199,9 +204,10 @@ have controllers), 201.2a (objects with no name share no name).
   "draw seven cards"; its ruling that a creature dying in the same check lets that
   creature's controller choose between the graveyard and the library is not a decision
   point: the graveyard is always taken (pinned by a test).
-- Abilities that function from zones other than the battlefield and, for emblems, schemes,
-  planes and phenomena, the command zone (Bridge from Below's graveyard trigger): pass them
-  as `pending_triggers`. Auras that enchant something other than a permanent or a player
+- Static abilities that function from zones other than the battlefield (and the command
+  zone for emblems, schemes, planes and phenomena); triggered abilities whose trigger
+  condition is their own card being put into a zone "from anywhere" (113.6k) or that trigger
+  on events this model doesn't detect (pass them as `pending_triggers`). Auras that enchant something other than a permanent or a player
   (a card in a graveyard). Objects with two or more names (201.2a; `name` is one string).
 - Resolving anything; damage and life changes; modes and targets as abilities are put on
   the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
@@ -353,6 +359,16 @@ have controllers), 201.2a (objects with no name share no name).
     checked (Unscythe, Scythe of the Wretched rulings). Fresh ids stay above every id named
     in a damage record. Regeneration removes damage but not the record.
 
+28. **Abilities functioning from a graveyard and the event that put their card there**:
+    whether the source is in the zone its ability functions from is read, for abilities that
+    look back in time (dies, leaves the battlefield, put into a graveyard from the
+    battlefield, sacrificed, loses the game), from the state immediately before the event
+    (603.10a): a card put into the graveyard by the same event — the same check of
+    state-based actions, or the same input event — doesn't see it (Bridge from Below,
+    Nether Traitor, Furious Forebear, Syrix, Boneyard Scourge rulings), and one that left the
+    graveyard in that event still does. For input events, objects their zone changes created
+    (by `new_id`) are left out of the look-back state.
+
 ## Differential harness
 
 `mtg-tools settle-diff` (work item nversion-settle-2; `crates/mtg-tools/src/settle_diff/`)
@@ -416,4 +432,4 @@ Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_
 card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`); state triggers with
 general conditions (`tests/cr603_8_state_triggers.rs`); "one or more" abilities, once each
 turn and events (`tests/cr603_2c_one_or_more.rs`); damage records
-(`tests/r400_7_dealt_damage_by.rs`).
+(`tests/r400_7_dealt_damage_by.rs`); graveyard abilities (`tests/r113_6_graveyard_triggers.rs`).

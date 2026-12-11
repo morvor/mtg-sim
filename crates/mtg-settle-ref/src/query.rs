@@ -126,6 +126,16 @@ pub fn functioning(o: &Object) -> bool {
             }))
 }
 
+/// The controller of an object for its abilities: a permanent's or spell's controller, an
+/// emblem's or other command-zone object's; for a card in any other zone (which has no
+/// controller), its owner (CR 108.4, 108.4a).
+pub fn controller_of(o: &Object) -> PlayerId {
+    match o.zone {
+        Zone::Battlefield | Zone::Stack | Zone::Command => o.controller,
+        _ => o.owner,
+    }
+}
+
 pub fn has_type(o: &Object, t: CardType) -> bool {
     o.card_types.contains(&t)
 }

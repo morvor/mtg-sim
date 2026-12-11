@@ -150,11 +150,18 @@ fn detect_state(state: &mut State) -> Vec<PendingTrigger> {
     triggers::once_each_turn(&lookback, state, st)
 }
 
-/// For input events: the current state plus the last known information of objects the
-/// events say left the battlefield, as phased-in permanents (so their own leaves-the-
+/// For input events: the current state, without the objects the events' zone changes made,
+/// plus the last known information of objects the events say left the battlefield, as phased-in permanents (so their own leaves-the-
 /// battlefield abilities and those of other objects that left at the same time see them).
 fn lookback_for_input(state: &State, events: &[Event]) -> State {
     let mut lb = state.clone();
+    // Objects the events created by moving something didn't exist before them (400.7): a
+    // card put into a graveyard by the same event doesn't see it (reading 28).
+    for e in events {
+        if let Event::ZoneChange { new_id, .. } = e {
+            lb.objects.retain(|o| o.id != *new_id);
+        }
+    }
     for e in events {
         let lki = match e {
             Event::ZoneChange {
