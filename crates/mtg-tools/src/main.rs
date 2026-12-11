@@ -50,11 +50,8 @@
 //!   `layers_diff/mod.rs`).
 
 mod arena;
-<<<<<<< HEAD
-mod layers_diff;
-=======
 mod forge_compare;
->>>>>>> origin/claude/mtg-rules-engine-lkr27h
+mod layers_diff;
 mod structure_coverage;
 mod verified;
 
@@ -1421,11 +1418,7 @@ fn main() {
         Some("arena-replay") => arena::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
         _ => {
-<<<<<<< HEAD
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified> [--write PATH] [--check]");
-=======
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare> [--write PATH] [--check]");
->>>>>>> origin/claude/mtg-rules-engine-lkr27h
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }
