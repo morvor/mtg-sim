@@ -322,6 +322,51 @@ fn worship_reduces_the_life_total_to_one_not_the_damage() {
 }
 
 #[test]
+fn ali_from_cairo_destroyed_at_the_same_time() {
+    cr!("120.4c", "614.1a");
+    ruling!(
+        "Ali from Cairo",
+        "if he takes lethal damage or is destroyed at the same time you take damage, the ability helps you"
+    );
+    ruling!(
+        "Ali from Cairo",
+        "If the damage occurs after it goes to the graveyard, however, it is not affected"
+    );
+    // Ali from Cairo: "Damage that would reduce your life total to less than 1 reduces
+    // it to 1 instead." Ali is destroyed at the same time P0 is dealt 25 damage: P0 is
+    // left at 1. Damage dealt afterwards isn't affected.
+    let ali = |s: &mut S| {
+        s.creature(20, P0, "Ali from Cairo", 0, 1);
+        s.eff(Effect::static_ability(
+            1,
+            20,
+            P0,
+            Pattern::LoseLife {
+                player: PlayerRel::You,
+                from_damage: Some(true),
+            },
+            Action::LifeFloor { floor: 1 },
+        ));
+        s.creature(10, P1, "Big", 25, 25);
+    };
+    let mut s = S::new(2);
+    ali(&mut s);
+    s.step(vec![
+        Event::destroy(20),
+        Event::damage(10, Target::Player(P0), 25),
+    ]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 20), Zone::Graveyard);
+    assert_eq!(life(&out, P0), 1);
+
+    let mut s = S::new(2);
+    ali(&mut s);
+    s.step(vec![Event::destroy(20)]);
+    s.step(vec![Event::damage(10, Target::Player(P0), 25)]);
+    assert_eq!(life(&s.run(), P0), -5);
+}
+
+#[test]
 fn fortune_thief_doesnt_apply_below_one_life() {
     cr!("614.1a", "120.3a");
     ruling!("Fortune Thief", "If your life total is less than 1 but you've somehow avoided losing the game, Fortune Thief's effect won't apply at all if you're dealt damage.");

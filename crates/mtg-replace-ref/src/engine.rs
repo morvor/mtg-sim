@@ -12,9 +12,10 @@
 //! 2. An effect either modifies the event (it stays in the loop) or replaces it with a
 //!    *plan*: a sequence of steps of new events, which inherit the set of effects
 //!    already applied (614.5) and are processed the same way.
-//! 3. The events that end the loop unreplaced happen together (one output group). The
-//!    results of damage dealt (120.4c) are then processed as a step of their own, then
-//!    each plan runs, in APNAP order.
+//! 3. The results of the damage that will be dealt (120.3, 120.4c) are part of the same
+//!    event: they go through the loop too, after the step's other events. The events
+//!    that end the loop unreplaced happen together (one output group, zone changes
+//!    last), then each plan runs, in APNAP order.
 
 use crate::decision::*;
 use crate::effect::*;
@@ -789,58 +790,85 @@ impl<'a> Engine<'a> {
         let mut happens: Vec<Event> = vec![];
         let mut plans: Vec<Vec<Vec<Pending>>> = vec![];
         let mut queue: std::collections::VecDeque<Pending> = pend.into();
-        while let Some(p) = queue.pop_front() {
-            let rest: Vec<&Pending> = queue.iter().collect();
-            let rest_events: Vec<Event> = rest.iter().map(|p| p.ev.clone()).collect();
-            match self.resolve(p, &rest_events, &mut used, &mut prevented) {
-                Resolution::Happens(ev, applied, plan) => {
-                    if ev.is_instruction() {
-                        if let Some(r) = self.restricted_by(&ev) {
-                            self.out.ignored.push(Ignored {
-                                event: ev,
-                                reason: format!("can't happen (restriction {r}, CR 614.17)"),
-                            });
-                            continue;
-                        }
-                        let mut expansion = self.expand(&ev, &applied);
-                        if expansion.len() == 1 && !matches!(ev, Event::Draw { .. }) {
-                            // One simultaneous step (each player's sacrifice, the milled
-                            // cards, the tokens): its events happen with the rest of this
-                            // step, their choices in APNAP order (CR 101.4). Draws stay
-                            // one at a time (121.2).
-                            let evs = expansion.pop().unwrap_or_default();
-                            for q in &evs {
-                                if let Some(z) = q.ev.entering() {
-                                    self.entering.push(z.object);
-                                    pushed.push(z.object);
+        let mut results_added = false;
+        loop {
+            while let Some(p) = queue.pop_front() {
+                let rest: Vec<&Pending> = queue.iter().collect();
+                let rest_events: Vec<Event> = rest.iter().map(|p| p.ev.clone()).collect();
+                match self.resolve(p, &rest_events, &mut used, &mut prevented) {
+                    Resolution::Happens(ev, applied, plan) => {
+                        if ev.is_instruction() {
+                            if let Some(r) = self.restricted_by(&ev) {
+                                self.out.ignored.push(Ignored {
+                                    event: ev,
+                                    reason: format!("can't happen (restriction {r}, CR 614.17)"),
+                                });
+                                continue;
+                            }
+                            let mut expansion = self.expand(&ev, &applied);
+                            if expansion.len() == 1 && !matches!(ev, Event::Draw { .. }) {
+                                // One simultaneous step (each player's sacrifice, the milled
+                                // cards, the tokens): its events happen with the rest of this
+                                // step, their choices in APNAP order (CR 101.4). Draws stay
+                                // one at a time (121.2).
+                                let evs = expansion.pop().unwrap_or_default();
+                                for q in &evs {
+                                    if let Some(z) = q.ev.entering() {
+                                        self.entering.push(z.object);
+                                        pushed.push(z.object);
+                                    }
                                 }
+                                let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
+                                all.sort_by_key(|p| {
+                                    self.state.apnap_rank(self.affected_player(&p.ev))
+                                });
+                                queue.extend(all);
+                                if matches!(ev, Event::CreateTokens { .. }) {
+                                    happens.push(ev);
+                                }
+                                if !plan.is_empty() {
+                                    plans.push(plan);
+                                }
+                                continue;
                             }
-                            let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
-                            all.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
-                            queue.extend(all);
-                            if matches!(ev, Event::CreateTokens { .. }) {
-                                happens.push(ev);
-                            }
+                            expansion.extend(plan);
+                            plans.push(expansion);
+                        } else {
+                            happens.push(ev);
                             if !plan.is_empty() {
                                 plans.push(plan);
                             }
-                            continue;
                         }
-                        expansion.extend(plan);
-                        plans.push(expansion);
-                    } else {
-                        happens.push(ev);
+                    }
+                    Resolution::Replaced(plan) => {
                         if !plan.is_empty() {
                             plans.push(plan);
                         }
                     }
                 }
-                Resolution::Replaced(plan) => {
-                    if !plan.is_empty() {
-                        plans.push(plan);
-                    }
-                }
             }
+            // The results of the damage dealt (CR 120.3, 120.4c) belong to the same
+            // event: they are offered to the effects that exist now (Ali from Cairo
+            // destroyed at the same time still applies) and happen with the damage.
+            if results_added {
+                break;
+            }
+            results_added = true;
+            let dealt: Vec<Event> = happens
+                .iter()
+                .filter(|e| self.damage_is_dealt(e))
+                .cloned()
+                .collect();
+            let mut results: Vec<Pending> = self
+                .damage_results(&dealt)
+                .into_iter()
+                .map(Pending::new)
+                .collect();
+            if results.is_empty() {
+                break;
+            }
+            results.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
+            queue.extend(results);
         }
         // "The next time ..." effects are used up (CR 615.8: by everything they applied
         // to in this step).
@@ -870,18 +898,18 @@ impl<'a> Engine<'a> {
             self.strip_blocked_counters(&mut ev);
             ready.push(ev);
         }
+        // They happen at the same time: the zone changes last, so that damage and its
+        // results find the objects where they were (a creature destroyed as it is dealt
+        // damage is dealt that damage).
+        ready.sort_by_key(|e| matches!(e, Event::ZoneChange(_)));
         let mut group = vec![];
         for ev in ready {
             if let Some(done) = self.execute(ev) {
                 group.push(done);
             }
         }
-        let results = self.damage_results(&group);
         if !group.is_empty() {
             self.out.groups.push(group);
-        }
-        if !results.is_empty() {
-            self.run_batch(results.into_iter().map(Pending::new).collect());
         }
         for plan in plans {
             for step in plan {
@@ -2131,20 +2159,8 @@ impl<'a> Engine<'a> {
                 self.entering.retain(|x| *x != z.object);
                 Some(Event::ZoneChange(z))
             }
-            Event::Damage {
-                recipient, source, ..
-            } => {
-                let ok = match recipient {
-                    Target::Player(p) => self.state.player(*p).is_some_and(|x| !x.left_game),
-                    Target::Object(o) => self.state.obj(*o).is_some_and(|o| {
-                        o.zone == Zone::Battlefield
-                            && [CardType::Creature, CardType::Planeswalker, CardType::Battle]
-                                .iter()
-                                .any(|t| o.chars.has_type(*t))
-                    }),
-                };
-                let _ = source;
-                if !ok {
+            Event::Damage { recipient, .. } => {
+                if !self.can_be_dealt_damage(*recipient) {
                     return ignore(self, ev, "damage can't be dealt to that (CR 120.1a)");
                 }
                 Some(ev)
@@ -2301,7 +2317,32 @@ impl<'a> Engine<'a> {
         false
     }
 
-    /// The results of damage that was dealt (CR 120.3, 120.4c), one step.
+    /// A player in the game, or a battle, creature or planeswalker on the battlefield
+    /// (CR 120.1a).
+    fn can_be_dealt_damage(&self, t: Target) -> bool {
+        match t {
+            Target::Player(p) => self.state.player(p).is_some_and(|x| !x.left_game),
+            Target::Object(o) => self.state.obj(o).is_some_and(|o| {
+                o.zone == Zone::Battlefield
+                    && [CardType::Creature, CardType::Planeswalker, CardType::Battle]
+                        .iter()
+                        .any(|t| o.chars.has_type(*t))
+            }),
+        }
+    }
+
+    /// A damage event of this step that will be dealt (no restriction stops it, its
+    /// recipient can be dealt damage).
+    fn damage_is_dealt(&self, ev: &Event) -> bool {
+        match ev {
+            Event::Damage { recipient, .. } => {
+                self.restricted_by(ev).is_none() && self.can_be_dealt_damage(*recipient)
+            }
+            _ => false,
+        }
+    }
+
+    /// The results of damage that is dealt (CR 120.3, 120.4c).
     fn damage_results(&self, group: &[Event]) -> Vec<Event> {
         let mut life_loss: BTreeMap<PlayerId, u32> = BTreeMap::new();
         let mut counters: BTreeMap<(Target, String), u32> = BTreeMap::new();

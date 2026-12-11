@@ -74,16 +74,19 @@ fn r615_5_additional_effect_happens_right_after() {
     s.eff(e);
     s.step(vec![Event::damage(10, Target::Player(P0), 5)]);
     let out = s.run();
-    // Damage 2 is dealt (life 18), then 3 life gained.
-    assert_eq!(out.groups.len(), 3);
-    assert!(matches!(out.groups[0][0], Event::Damage { amount: 2, .. }));
+    // 2 damage is dealt (with its result, the life loss: life 18), then 3 life is
+    // gained.
+    assert_eq!(out.groups.len(), 2);
     assert!(matches!(
-        out.groups[1][0],
-        Event::LoseLife { amount: 2, .. }
+        out.groups[0][..],
+        [
+            Event::Damage { amount: 2, .. },
+            Event::LoseLife { amount: 2, .. }
+        ]
     ));
     assert!(matches!(
-        out.groups[2][0],
-        Event::GainLife { amount: 3, .. }
+        out.groups[1][..],
+        [Event::GainLife { amount: 3, .. }]
     ));
     assert_eq!(life(&out, P0), 21);
 }

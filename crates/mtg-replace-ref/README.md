@@ -132,10 +132,13 @@ For each step:
    Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
    or replaces it with a sequence of new events, processed the same way.
-4. The surviving events happen together; restrictions are checked against the game before
-   any of them. Then the results of damage dealt (120.3, 120.4c: life loss, poison and
+4. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
    -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
-   processed as their own step; then the replacing sequences run.
+   part of the same event: they go through steps 1–3 after the step's other events, so
+   the effects that exist as the step happens modify them (Ali from Cairo destroyed at
+   the same time still applies). The surviving events happen together, the zone changes
+   last (damage to a creature destroyed at the same time is dealt); restrictions are
+   checked against the game before any of them. Then the replacing sequences run.
 
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that

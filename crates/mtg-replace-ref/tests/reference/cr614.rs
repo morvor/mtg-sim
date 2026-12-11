@@ -1027,9 +1027,9 @@ fn r614_17_an_instruction_that_cant_happen_does_nothing() {
 
 #[test]
 fn r120_3_results_of_damage_dealt() {
-    cr!("120.3a", "120.3c", "120.3e", "120.3h", "120.4c");
+    cr!("120.3a", "120.3c", "120.3e", "120.3f", "120.3h", "120.4c");
     // One source deals damage to a player, a creature, a planeswalker and a battle at
-    // once: the damage is dealt (one group), then its results (another).
+    // once: the damage and its results happen together.
     let mut s = S::new(2);
     s.creature(10, P0, "Source", 9, 9);
     s.creature(11, P1, "Creature", 4, 4);
@@ -1044,12 +1044,27 @@ fn r120_3_results_of_damage_dealt() {
         Event::damage(10, Target::Object(13), 4),
     ]);
     let out = s.run();
-    assert_eq!(out.groups[0].len(), 4);
-    assert_eq!(out.groups[1].len(), 4);
+    assert_eq!(out.groups.len(), 1);
+    assert_eq!(out.groups[0].len(), 8);
     assert_eq!(life(&out, P1), 19);
     assert_eq!(out.state.obj(11).unwrap().damage, 2);
     assert_eq!(out.state.obj(12).unwrap().counters["loyalty"], 2);
     assert_eq!(out.state.obj(13).unwrap().counters["defense"], 1);
+
+    // A creature destroyed at the same time as it's dealt damage is dealt it: a
+    // lifelink source's controller gains that life.
+    let mut s = S::new(2);
+    s.creature(10, P0, "Lifelinker", 3, 3);
+    s.obj(10).chars.keywords = vec!["lifelink".into()];
+    s.creature(11, P1, "Destroyed", 4, 4);
+    s.step(vec![
+        Event::destroy(11),
+        Event::damage(10, Target::Object(11), 3),
+    ]);
+    let out = s.run();
+    assert_eq!(damage_dealt(&out), vec![(10, Target::Object(11), 3)]);
+    assert_eq!(zone_of(&out, 11), Zone::Graveyard);
+    assert_eq!(life(&out, P0), 23);
 }
 
 #[test]
