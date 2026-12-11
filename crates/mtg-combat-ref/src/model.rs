@@ -260,6 +260,9 @@ pub enum Ability {
         #[serde(default = "one")]
         at_least: u32,
     },
+    /// "This creature can't attack a player it has already attacked this turn." (Port Razer,
+    /// Bloodthirster; reads `attacked_players_this_turn`)
+    CantAttackPlayerAttackedThisTurn,
     /// "This creature can't attack [targets]" (Alexios: its owner; Vow of Duty: you or
     /// planeswalkers you control); "can attack only [X]" is `{"not": X}`; "can't attack
     /// unless defending player controls an Island" is the players without one (and their
@@ -415,6 +418,10 @@ pub struct Permanent {
     /// able" (701.15b-c); a player listed twice counts once (701.15d).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub goaded_by: Vec<PlayerId>,
+    /// The players it has attacked this turn, in earlier combats (for "can't attack a player
+    /// it has already attacked this turn").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attacked_players_this_turn: Vec<PlayerId>,
 }
 
 fn yes() -> bool {
@@ -498,6 +505,10 @@ pub enum Effect {
     /// "No more than N creatures can attack [player] each combat." (Crawlspace) Counts only
     /// creatures attacking that player, not their planeswalkers or battles.
     MaxAttackersAgainst { player: PlayerId, max: u32 },
+    /// "No more than N creatures can attack [targets] each combat." (Tomik's planeswalkers:
+    /// one effect per planeswalker; Mirri, Weatherlight Duelist and Judoon Enforcers: you).
+    /// Counts the creatures attacking one of the targets.
+    MaxAttackersAt { targets: Targets, max: u32 },
     /// "Creatures matching [filter] can't attack." (Ensnaring Bridge: power greater than N)
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."

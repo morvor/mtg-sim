@@ -185,6 +185,17 @@ pub enum Violation {
     CantBlockUnlessOthersBlock { creature: ObjectId },
     /// "No more than N creatures can attack"
     TooManyAttackers { max: u32, declared: u32 },
+    /// "No more than N creatures can attack [targets]" (`state.effects[effect]`)
+    TooManyAttackersAt {
+        effect: usize,
+        max: u32,
+        declared: u32,
+    },
+    /// "can't attack a player it has already attacked this turn"
+    AlreadyAttackedPlayer {
+        creature: ObjectId,
+        player: PlayerId,
+    },
     /// "No more than N creatures can attack [player]"
     TooManyAttackersAgainst {
         player: PlayerId,

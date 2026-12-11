@@ -84,14 +84,25 @@ fn target_problems(state: &State, c: &Ctx, id: ObjectId, target: Target) -> Vec<
         });
     }
     for a in &p.abilities {
-        if let Ability::CantAttackTargets(ts) = a {
-            if ts.contains(state, target) {
+        match a {
+            Ability::CantAttackTargets(ts) if ts.contains(state, target) => {
                 v.push(Violation::CantAttackTarget {
                     creature: id,
                     target,
                     effect: None,
-                });
+                })
             }
+            Ability::CantAttackPlayerAttackedThisTurn => {
+                if let Target::Player(pl) = target {
+                    if p.attacked_players_this_turn.contains(&pl) {
+                        v.push(Violation::AlreadyAttackedPlayer {
+                            creature: id,
+                            player: pl,
+                        });
+                    }
+                }
+            }
+            _ => {}
         }
     }
     for (i, e) in state.effects.iter().enumerate() {
@@ -238,8 +249,21 @@ fn group_problems(state: &State, attacks: &[(ObjectId, Target)]) -> Vec<Violatio
             }
         }
     }
-    for e in &state.effects {
+    for (i, e) in state.effects.iter().enumerate() {
         match e {
+            Effect::MaxAttackersAt { targets, max } => {
+                let k = attacks
+                    .iter()
+                    .filter(|(_, t)| targets.contains(state, *t))
+                    .count() as u32;
+                if k > *max {
+                    v.push(Violation::TooManyAttackersAt {
+                        effect: i,
+                        max: *max,
+                        declared: k,
+                    });
+                }
+            }
             Effect::MaxAttackers(max) if n > *max => v.push(Violation::TooManyAttackers {
                 max: *max,
                 declared: n,
@@ -539,8 +563,9 @@ fn possible_targets(state: &State, c: &Ctx) -> Vec<Target> {
 ///
 /// For one creature, two targets that nothing can tell apart are interchangeable, so only one
 /// of them is kept: the targets are told apart by whether each requirement's target set
-/// contains them and by every target an attack-count restriction names ("no more than N
-/// creatures can attack [player]"); restrictions on what that creature may attack and the
+/// contains them, by every target an attack-count restriction names ("no more than N
+/// creatures can attack [player]") and by whether each "no more than N creatures can attack
+/// [targets]" set contains them; restrictions on what that creature may attack and the
 /// costs are applied before (a target it can't attack, or only by paying a cost the checked
 /// declaration doesn't pay, isn't an option). Swapping one such target for another in a
 /// declaration changes no requirement's status and no restriction's verdict, so the maximum
@@ -555,7 +580,7 @@ fn maximize(
         return Ok((0, vec![]));
     }
     let counted: BTreeSet<Target> = counted_targets(state);
-    let sets: Vec<&Targets> = reqs
+    let mut sets: Vec<&Targets> = reqs
         .iter()
         .filter_map(|r| match r {
             Requirement::AttacksTarget { targets, .. }
@@ -563,6 +588,10 @@ fn maximize(
             _ => None,
         })
         .collect();
+    sets.extend(state.effects.iter().filter_map(|e| match e {
+        Effect::MaxAttackersAt { targets, .. } => Some(targets),
+        _ => None,
+    }));
     let class = |t: &Target| -> (Option<Target>, Vec<bool>) {
         (
             counted.contains(t).then_some(*t),

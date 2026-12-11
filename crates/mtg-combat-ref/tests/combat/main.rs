@@ -3,6 +3,7 @@
 mod helpers;
 
 mod assigners;
+mod attack_restrictions;
 mod attack_targets;
 mod attackers;
 mod banding;

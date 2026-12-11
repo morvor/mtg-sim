@@ -29,7 +29,9 @@ Covered:
   you control attacks, this creature also attacks if able", "if this creature attacks, all
   creatures you control attack if able"), restrictions needing others to attack ("can't
   attack unless [N] other [filter] creature(s) also attack"), restrictions on what a creature may attack ("can't attack [you / its owner /
-  planeswalkers you control]", "creatures [with a filter] can't attack [player]"), bands (508.1e,
+  planeswalkers you control]", "can attack only [X]", "creatures [with a filter] can't attack
+  [player]", "[player or permanent] can't be attacked", "no more than N creatures can attack
+  [a planeswalker / you]", "can't attack a player it has already attacked this turn"), bands (508.1e,
   702.22c–d), and costs to attack (508.1h: per-creature costs and taxes such as
   Propaganda, Archangel of Tithes, Norn's Annex, War Tax, Flooded Woodlands; generic,
   colored and Phyrexian mana, life, sacrifices, taps, discards and opaque "other" costs; a
@@ -193,7 +195,8 @@ A `State`:
   `colors` (`white` `blue` `black` `red` `green`), `power`, `toughness`, `loyalty`,
   `defense`, `damage` (marked), `deathtouch_damage`, `tapped`,
   `controlled_since_turn_start` (default `true`), `protector` (battles), `goaded_by` (the
-  players who goaded it, 701.15; duplicates count once), `abilities`. All but `id` and
+  players who goaded it, 701.15; duplicates count once), `attacked_players_this_turn` (the
+  players it attacked in earlier combats this turn), `abilities`. All but `id` and
   `controller` default.
 - `abilities`: strings for `flying`, `reach`, `menace`, `shadow`, `horsemanship`, `fear`,
   `intimidate`, `skulk`, `cant_be_blocked`, `cant_be_blocked_unless_all_block`,
@@ -218,6 +221,8 @@ A `State`:
   filter is within the bounds; `filter` defaults to `"any"`, `at_least` to 1), `{"attacks_if_able": targets}` ("attacks [targets] if able": one
   requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
   ("can't attack [targets]"; "can attack only X" is `{"not": X}`),
+  `"cant_attack_player_attacked_this_turn"` (Port Razer, Bloodthirster: reads
+  `attacked_players_this_turn`),
   `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
   Wall, Aether Web, Street Savvy), `{"can_block_as_though_had": {"ability": ability,
   "attackers": filter}}` (Dragon Hunter: `{"ability": "reach", "attackers": {"subtype":
@@ -264,6 +269,10 @@ A `State`:
   {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
   requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
   one of the targets).
+- `{"max_attackers_at": {"targets": targets, "max": n}}` ("no more than N creatures can attack
+  [targets]": Tomik gives each planeswalker one, `{"permanent": id}`; Mirri, Weatherlight
+  Duelist: you). "[Player or permanent] can't be attacked" is `cant_attack_target` with
+  `"creatures": "any"`.
 - `{"attack_requirement_if": {"creatures": filter, "if_attacks": filter}}` (Viashino Bey:
   `{"creatures": {"controlled_by": 1}, "if_attacks": {"ids": [bey]}}`; War's Toll): each
   matching creature of an attacking player attacks if able when another creature matching
@@ -529,6 +538,12 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     attacks nothing; its blockers still deal their damage (Outmaneuver, Predatory Focus and
     Indomitable Might rulings). Follows the rulings.
 
+32. **"Can't attack you"** stops attacks on that player only, not on their planeswalkers or
+    battles (Form of the Dragon, Reverence, Chronomantic Escape, Teferi's Moat, Personal
+    Decoy, Port Razer and Alexios rulings), and a restriction that starts applying after a
+    creature attacks doesn't remove it from combat (506.4a; The Aetherspark ruling). Follows
+    the rulings.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -565,7 +580,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 156 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 161 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 
