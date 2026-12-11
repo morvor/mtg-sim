@@ -63,15 +63,16 @@ forge-compare-2 no compiled ability held the mark any more; the change closes th
 future patterns rather than fixing a current card. (The sweep's `iterated` check confirms it: no
 `Iterated` outside a construct that iterates over players, in any of the 32,076 compiled cards.)
 
-**Test** `tests/cr/r608_002c_trigger_with_no_single_player.rs` (cites 608.2c, 118.12a; custom
-texts, since no real card has the shape any more):
+**Test** `tests/cr/r608_002c_trigger_with_no_single_player.rs` (cites 608.2c; the payer test
+also 118.12 and 118.12a; custom texts, since no real card has the shape any more):
 * nine bodies after "Whenever a source an opponent controls deals damage to you or a permanent
   you control, " whose pronoun has no antecedent ("you draw a card unless they pay {1}", "that
   player loses 2 life", "they lose 2 life", "look at the top card of that player's library", ...)
   stay unsupported;
-* three that name their player compile (Elesh Norn's "that source's controller ... unless they
-  pay {1}", a loop's "each player discards a card unless they pay {1}", "any player may pay
-  {2}");
+* three that name their player compile, and the payment is offered to the player they name
+  (Elesh Norn's "that source's controller ... unless they pay {1}": that source's controller; a
+  loop's "each player discards a card unless they pay {1}": each player in turn; "any player may
+  pay {2}": every player) (the payer assertions added by the review);
 * `has_no_referent` flags an ability holding `NoSinglePlayer`, not one holding `Iterated` or
   `TriggerPlayer`.
 
@@ -263,7 +264,11 @@ The tool changes no card. `target/names.txt` for the re-sweep would be empty.
 
 ## Tier changes
 
-_(For the reviewer.)_
+None (review). The whole-pool AST is byte-identical with and without the step 1 change (see
+Review), so no card's compiled abilities changed; the new and changed tests compile custom
+texts and call `has_no_referent` directly, playing no game, so they exercise no card's
+structure. No `--names` re-sweep was needed (`target/names.txt` would be empty), and
+`docs/verified-cards.tsv` and `docs/CARD_COVERAGE.md` were left as they are.
 
 ## Remaining gaps
 
@@ -298,3 +303,170 @@ few dozen interaction boards, not over the pool.
 with origin at e9da20d: 35,301 passed, 0 failed. `mtg-tools` unit tests: 2 new
 (`nearest_player_skips_you_as_a_relation`, `rows_of_real_cards`: Zenith Chronicler's "each other
 player", Say Its Name's graveyard zone and Elesh Norn's payer are read as correct).
+
+## Review (reviewer, Dec 11)
+
+### What was checked
+
+* **The engine change.** Every producer switched to `NoSinglePlayer` read in context: each is the
+  player member of a trigger condition with two or more events naming different players, or
+  none (`any_of`, `merge`, the either-event and event-list grammars, "becomes tapped or
+  activates", "creatures attack a player / one of your opponents or a planeswalker they
+  control", the lesser-power and "one or more creatures block" blocks, "deals damage" to
+  several recipients or to an object, "is dealt damage", "a player attacks"). Every
+  `PlayerRef::Iterated` left in the ten files that build trigger conditions (`Parsed`) and in
+  `oracle/*.rs` read: each is a loop's player (an `OverPlayers` life total, "did ... during
+  their last turn", "that player chose [word]", a coin flipped for each opponent), none a mark.
+  The consumers that test both values serve loop bodies too; the three that test only the new
+  value refused the mark before. The guard: `oracle::compile`'s `understood` filter applies
+  `has_no_referent` to every block not written by hand, so no pattern can bring the mark into a
+  compiled ability; the runtime matches with a wildcard (`prevention.rs`, `control_change.rs`)
+  never see it.
+* **Whole-pool AST diff, rebuilt here.** Release `mtg-tools` built with the branch's engine
+  edits reversed (`git diff 2b953bf HEAD -- crates/mtg-engine/src`, applied in reverse), dumped
+  with `--dump-ast`; edits restored, rebuilt, dumped again. The two dumps (41,401 faces of
+  38,186 cards: compiled abilities and unsupported reasons) are byte-identical (sha256
+  3e62044916ecee80...) and identical to the implementer's `ast-merged.jsonl`; neither holds
+  `NoSinglePlayer`. No card's abilities change and none becomes unsupported.
+* **The sweep** re-run with the HEAD build: identical to the implementer's (13,848 rows, 270
+  flagged).
+* **The test.** Citations read against the rules (608.2c, 118.12, 118.12a). The producers
+  reverted to `Iterated` (the rest kept): the first test fails ("you draw a card unless they pay
+  {1}." compiles: left 0, right 1). `unless_grammar::subject_player` made to answer "you": the
+  implementer's second test still passed (see Test errors); the strengthened one fails (left
+  `"You"`, right `{"ControllerOf":"TriggerOtherObject"}`). The third test calls
+  `has_no_referent` directly.
+
+### The 270 flagged rows: all confirmed correct
+
+Every flagged row was read against its compiled AST; where the AST names a construct rather
+than a player, the construct's engine code was read.
+
+* **other (17):** the 14 "untap during each other player's untap step" rows
+  (`untap_choice.rs` untaps a permanent whose controller isn't the active player when its
+  controller's own restriction says so: other than you, the antecedent); Guardian Beast
+  (`CantBe { ControlGainedByOthers }`); Hive Mind (named behaviour); Zevlor ("each other
+  opponent": `choices5:not the player that spell targets` excludes the targeted player and a
+  targeted permanent's controller, `kw/choices_5_filters.rs`).
+* **anaphor (41):** the attack and block taxes (Brainwash, Cowed by Wisdom, Oppressive Rays,
+  Whipgrass Entangler's granted ones, Nils, Awesome Presence) are paid by the creature's
+  controller by rule and their amounts are read from the restriction's controller
+  (`combat.rs::attack_costs`: Cowed by Wisdom's "your hand" is the Aura controller's); Hum of
+  the Radix's `TriggerPlayer` is the caster in a spell cost change
+  (`spell_cost_grammar::spell_and_caster`; pinned by its test); the "target player's" customs
+  name target 0 (Tahngarth's Glare's second look has target 0 looking at your library); Sauron's
+  Ransom: the chosen opponent separates, you choose the pile, and the `Dig` before takes no card,
+  so you aren't shown the cards (its ruling of 2023-06-16: "You choose just one opponent to look
+  at the top four cards of your library and put them into piles. Other players can't look, ...");
+  Mogg Assassin's second target `chosen_by: ControllerOf(Target(0))`; the rest as the
+  implementer says.
+* **payer (61):** the 10 "an opponent chooses" piles and cards reach `choosing_opponent::pick`
+  (`piles::one_player`, `dig_steps::take`): the controller picks the opponent (policy); the
+  40 no-payer-node rows are attack/block costs, Glass Asp's and Nafs Asp's
+  `OfferSpecialAction` to the damaged player, Rottenmouth Viper's loop, and "unless an opponent
+  has / you have" conditions, where `Condition::PlayerMatches` means "some player of the
+  reference" (`eval.rs`), so "unless an opponent has 10 or less life" is "if no opponent has";
+  Spectral Searchlight's and Stadium Vendors' color is chosen by the `AddMana.who` player.
+* **activator (7, and the other 46):** an activation's context is the activator's
+  (`casting.rs::activate_inner`, `Ctx::new(Some(src), p)`), so the costs ("Sacrifice a land",
+  "Discard a card") and "you" are the activator's (CR 109.5); Mercenaries' shield is stored with
+  `controller: ctx.controller` and matched with it (`replacement.rs`), so "damage to you" is the
+  activator's; Capricopian's `DefendingPlayer` is the player it attacks
+  (`defending_player_for`, from the source).
+* **zone (144):** haunt's second condition is a separate exile ability (Absolver Thrull and the
+  others); Cosima's and Uvilda's granted abilities function in exile; Quakebringer has a
+  battlefield ability and a graveyard one conditioned on a Giant; Hundred-Battle Veteran's
+  permission functions in the graveyard and its finality counter as it enters (113.6h); Astral
+  Drift's second trigger condition carries `SelMatches(This, Permanent)` ("while ~ is on the
+  battlefield", 113.6k); the eminence and "in your graveyard or on the battlefield" abilities
+  are `Anywhere` with that condition; discard and cycle triggers, the Aura returns (113.6m) and
+  Aether Vial (a false positive of "~ from your hand") as the implementer says.
+
+### Independent samples and scans
+
+None of the sampled rows is among the implementer's 150 sampled rows.
+
+* **other:** all 85 rows re-read, and the phrasings the class's pattern misses (11 abilities):
+  "each of your other opponents" (Feed the Machine, The Fate of the Flammable, May Civilization
+  Collapse, Surrender Your Thoughts: `Each(And(Opponent, Not(Ref(Target(0)))))`), "another
+  opponent" (Suppressor Skyguard: opponents of the attacking player but you; Exterminator
+  Magmarch: other than the targeted permanent's controller), "the other player" (Parker Luck,
+  Keen Duelist: the crossed life losses), "any other player" (Ice Cave, Zur's Weirding:
+  `Each(Not(Ref(TriggerPlayer)))`), "target players other than that player" (Curse of
+  Surveillance). Read to the engine: Mob Verdict's vote "for another player" (`kwa/vote.rs`:
+  other than the voter); Spikeshell Harrier's "that opponent" after the bounce (`Sel::Target`
+  keeps the old object, whose last known controller is read); the comparatives (Damping Engine,
+  Advice from the Fae, Peer Pressure, Battle Angels of Tyr, Rivalry, Greener Pastures:
+  `Not(PlayerMatches(Each(Not(Ref(X))), ... Ge ...))`); Stardew Valley and Discerning Financier
+  (a player chosen among `NotYou`); Confusion in the Ranks (`chosen_by:
+  ControllerOf(TriggerObject)`). All correct.
+* **anaphor:** 80 random unflagged rows (two draws), all correct. Every triggered ability whose
+  effect says "that player", "that opponent", "they", "their" or "them" (1,721 abilities) grouped by its
+  trigger event and compiled referent (285 groups) and each group's binding checked against the
+  event's player (`EventInfo.player`; e.g. a "becomes the target" trigger's is the targeting
+  spell's controller); every such trigger on "[object] an opponent controls / owns" (36): the
+  player fixed as it triggered (`ControllerAsTriggered`, the last known controller, the owner)
+  or the trigger's player. Every delayed trigger whose body refers to its event (137): each
+  means the delayed trigger's own event, as its text does (Nuka-Nuke Launcher's "whenever they
+  cast a spell" is locked to the defending player through a variable). A stricter scan for the
+  loop's player outside a loop than the tool's (whose loop test counts any node with a `who`
+  field): every `Iterated` of every compiled ability sits under a construct that binds
+  `ctx.iter_player` (`ForEachPlayer`, `OverPlayers`, `PlayerFilter::History`, `InTurnOrder`,
+  villainous choices and votes, searches, per-player target slots, a sacrifice's per-player
+  filter, `XOneOf`, coin flips, ...): none outside.
+* **payer:** every row whose subject isn't "you" (713): 141 "counter target spell unless its
+  controller pays" rows compiled to `ControllerOf(Target(0))` checked by pattern (the two modal
+  ones, Decisive Denial and Temur Charm, number targets per mode), the other 572 read row by
+  row ("unless they / that player" 80, other "unless [player]" 42, "[a single player] may" 160,
+  "any / each player / opponent may" 149, "[player] chooses" 141), plus 40 random unflagged
+  rows. Scarwood Bandits' "Unless an opponent pays {2}" offers every opponent the payment, as
+  the decided entry `unless-any-player-pays-offers-everyone` (the user, Nov 19) says for that
+  wording; Infernal Denizen's "an opponent may gain control" goes through the controller's pick
+  (`controller-picks-the-choosing-opponent`).
+* **activator:** all 53 rows, and Martyrdom, the one activation permission outside the class
+  (a granted ability whose "Only you may activate" is fixed as the spell resolves,
+  `granted_captures::CAPTURED_YOU`).
+* **zone:** 40 random unflagged rows, and every non-battlefield row accepted only because
+  `zone_explained` matched a keyword (250), read for a false match: none (casting statics,
+  CDAs, "from anywhere" replacements, suspend, haunt and plot triggers in exile, draft and
+  game-start abilities).
+
+### Bugs, fixes, corrected counts
+
+No misreading in any class: the implementer's result stands. Counts unchanged: 13,848 rows,
+270 flagged, all correct; misreadings 0. Rows read: the implementer's 606; by the review the
+270 flagged rows and all other and activator rows again, and about 980 rows the implementer
+hadn't read (613 payer, 141 of them checked by pattern; 80 anaphor; 290 zone), besides the
+whole-pool scans above. No compiler fix, no card test, no register entry; tiers unchanged.
+
+### Test errors (1)
+
+`a_player_the_text_names_after_such_a_trigger_is_understood` cited 118.12a but only checked
+that the three texts compile, so it passed with the payer wrong (shown above), and the first
+test cited 118.12a while checking only that a pronoun with no antecedent isn't understood. The
+second test (renamed `..._is_the_one_offered_the_payment`) now reads the player offered each
+payment through `AsPlayer` and `ForEachPlayer` and asserts it; 118.12 and 118.12a are cited
+there only.
+
+### Remaining gaps (review)
+
+* "That player" read as the loop's player is a fixed mapping in a few general patterns
+  (`choice_grammar_per_player::chose_condition`, "that player chose [word]"); no card uses one
+  outside a loop (the strict scan above), but nothing at compile time rejects `Iterated`
+  outside a loop: only the sweep's check, whose loop test is loose. A compile-time guard like
+  `has_no_referent` would need the binder list above.
+* The sweep's anaphor flags check that a referent of the right kind exists, not that it is the
+  antecedent; the trigger-event grouping and the delayed-trigger scan of this review are what
+  checked the antecedent of "that player", and they are scratch scripts, not part of the tool.
+
+### Phase 2 (the reviewer's view)
+
+Not now, and not against Forge. Static passes over referents have converged (forge-compare-2's
+4 in 662 rows, then 0 in 13,848 with the antecedent scans above). Of the three dynamic topics,
+layer dependencies already have a clean-room reference compared on 128,699 states
+(nversion-layers-2, one engine bug) and replacement ordering one under way
+(nversion-replacement-1/2); a Forge comparison would add Forge's own readings to triage
+(forge-compare-2 found 15 Forge deviations among 32,121 cards) for less than those references
+give. Simultaneous-trigger order (603.3b, APNAP 101.4) is the one gap without a reference; it is
+better served the same way, by a small clean-room reference of trigger collection and ordering
+compared on scripted multiplayer boards, than by driving Forge's engine.
