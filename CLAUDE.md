@@ -174,6 +174,7 @@ cargo run --release -p mtg-sim -- --games 200
 cargo run --release -p mtg-sim -- --random-decks --games 1000   # fuzz: random decks; panics/hangs print a repro command
 cargo run --release -p mtg-sim -- --properties --games 200 --jobs 3   # metamorphic properties (docs/PROPERTIES.md)
 cargo run --release -p mtg-tools -- verified --card "Shock"      # a card's tier and failed checks
+cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run
