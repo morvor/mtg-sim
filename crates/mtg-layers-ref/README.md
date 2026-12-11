@@ -508,11 +508,14 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  A ruling/CR tension for the harness to know about.
+  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
+  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
+  disagreement under that reading (nversion-layers-2).
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
-  has such an ability); the general point is covered by other Lignify rulings.
+  has such an ability); the general point is covered by other Lignify rulings. Logged as a
+  misleading ruling in `docs/RULING_DISCREPANCIES.md` (nversion-layers-2).
 - Arcane Adaptation's rulings are about replacement effects as creatures enter and about
   choosing the type, which this crate doesn't model; its test checks its Oracle text's reach.
 - Starfield of Nyx has no ruling about the layer system; its test cites CR 613.8 only.

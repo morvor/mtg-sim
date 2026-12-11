@@ -42,6 +42,26 @@ pub fn reading(state: &J, m: &Mismatch) -> Option<&'static str> {
     {
         return Some("full-text-undefined-mana-cost");
     }
+    // Harness limitation, not a reading: one sentence compiled into several abilities that
+    // share its text (Naked Singularity's five land-type replacements, a "protection from
+    // white and from black" pair); a text change rewrites the words of the one ability whose
+    // compiled form has the word, while the reference rewrites every ability whose name has
+    // it. Same number of abilities on both sides, on an object a text change affects.
+    if m.field == "abilities"
+        && m.engine.as_array().map(Vec::len) == m.reference.as_array().map(Vec::len)
+        && text_changed(state, &m.object)
+    {
+        return Some("harness: text shared by abilities compiled from one sentence");
+    }
+    // Harness limitation: a condition the reference can't evaluate is given as a constant
+    // this engine evaluates on the final characteristics; one that held as the effect
+    // started and stopped holding later in the computation (reading 2, register
+    // `started-effect-continues-after-its-condition-stops`) reads false at the end.
+    if matches!(m.field.as_str(), "abilities" | "power" | "toughness")
+        && o["printed"].to_string().contains("{\"const\":false}")
+    {
+        return Some("harness: condition given as a constant evaluated at the end");
+    }
     // A static ability's subtypes (or every creature type) given to an object while it
     // lacked the card type, which a later effect in layer 4 gives it: the engine checks
     // 205.3d at the end of layer 4 for static abilities, the reference as the subtype is
@@ -72,4 +92,18 @@ fn superset(a: &J, b: &J) -> bool {
 fn removes_creature_somewhere(state: &J) -> bool {
     let text = state.to_string();
     text.contains("\"remove_card_types\":[\"creature\"") || text.contains("\"set_card_types\"")
+}
+
+/// Whether a resolved text-changing effect affects the object.
+fn text_changed(state: &J, id: &str) -> bool {
+    state["effects"].as_array().into_iter().flatten().any(|e| {
+        e["mods"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|m| m.get("text_swap").is_some())
+            && e["affects"]["objects"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|x| x.as_str() == Some(id)))
+    })
 }

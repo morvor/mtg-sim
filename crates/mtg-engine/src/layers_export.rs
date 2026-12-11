@@ -282,6 +282,20 @@ impl Tx<'_> {
             if o.phased_out_indirectly && !o.phased_out {
                 return Err("phasing".into());
             }
+            if o.is_spell() {
+                // Text changes keywords make on their own spells (overload, bestow; applied
+                // after layer 3, `kw::spell_text_changes`): not modelled.
+                let paid = o
+                    .stack
+                    .as_deref()
+                    .map(|si| si.cast.paid.clone())
+                    .unwrap_or_default();
+                let mut c = o.base.clone();
+                crate::kw::apply_spell_text_changes(g, id, &paid, &mut c);
+                if serde_json::to_string(&c).ok() != serde_json::to_string(&o.base).ok() {
+                    return Err("keyword text change on a spell (overload, bestow)".into());
+                }
+            }
             if matches!(o.kind, ObjKind::Emblem) {
                 return Err("emblem".into());
             }
@@ -419,7 +433,9 @@ impl Tx<'_> {
         if o.kind == ObjKind::Token {
             m.insert("token".into(), json!(true));
         }
-        let exiled_face_down = o.face_down && o.zone == Zone::Exile;
+        // A face-down card outside the battlefield and the stack (exiled face down, a card
+        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
+        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
         let mut base = if exiled_face_down {
             Characteristics::default()
         } else {
@@ -496,25 +512,9 @@ impl Tx<'_> {
             m.insert("phased_out".into(), json!(true));
         }
         let mut choices = Map::new();
-        if let Some(c) = o.choices.color {
-            choices.insert("color".into(), json!(c.word()));
-        }
-        if let Some(t) = &o.choices.creature_type {
-            choices.insert("creature_type".into(), json!(t.as_str()));
-        }
-        if let Some(t) = &o.choices.basic_land_type {
-            choices.insert("basic_land_type".into(), json!(t.as_str()));
-        }
+        export_choices(&mut choices, &o.choices, "");
         for (link, ch) in &o.linked_choices {
-            if let Some(c) = ch.color {
-                choices.insert(format!("color#{link}"), json!(c.word()));
-            }
-            if let Some(t) = &ch.creature_type {
-                choices.insert(format!("creature_type#{link}"), json!(t.as_str()));
-            }
-            if let Some(t) = &ch.basic_land_type {
-                choices.insert(format!("basic_land_type#{link}"), json!(t.as_str()));
-            }
+            export_choices(&mut choices, ch, &format!("#{link}"));
         }
         if !choices.is_empty() {
             m.insert("choices".into(), J::Object(choices));
@@ -803,7 +803,9 @@ impl Tx<'_> {
     fn player_rel(&self, r: PlayerRel, ctx: &Ctx) -> Result<J, Skip> {
         Ok(match r {
             PlayerRel::You => json!("you"),
-            PlayerRel::Opponent if self.g.players.len() == 2 => json!("opponent"),
+            PlayerRel::Opponent if self.g.players.len() == 2 || self.g.config.teams.is_none() => {
+                json!("opponent")
+            }
             PlayerRel::Player(p) => json!({ "player": p.0 }),
             PlayerRel::NotYou => json!("opponent"),
             _ => {
@@ -811,6 +813,39 @@ impl Tx<'_> {
                 return Err(format!("player relation {r:?}"));
             }
         })
+    }
+
+    /// The players a relation picks now, for one that doesn't follow the source's
+    /// controller ("the chosen player"), or follows it while no control changes.
+    fn concrete_players(&self, r: PlayerRel, ctx: &Ctx) -> Result<Vec<u32>, Skip> {
+        if self.control_changes && !matches!(r, PlayerRel::Chosen | PlayerRel::Player(_)) {
+            return Err(format!("player relation {r:?} under a control change"));
+        }
+        Ok(self
+            .g
+            .players
+            .iter()
+            .filter(|p| p.in_game() && self.g.player_rel_matches(r, p.id, ctx))
+            .map(|p| p.id.0 as u32)
+            .collect())
+    }
+
+    /// "Controlled by" / "owned by" players given as a list.
+    fn players_filter(&self, key: &str, players: &[u32], off_bf: bool) -> J {
+        let alts: Vec<J> = players
+            .iter()
+            .map(|p| {
+                if key == "controller" && off_bf {
+                    json!({ "or": [
+                        { "and": [{ "zone": ["battlefield", "stack"] }, { "controller": { "player": p } }] },
+                        { "and": [{ "not": { "zone": ["battlefield", "stack"] } }, { "owner": { "player": p } }] }
+                    ] })
+                } else {
+                    json!({ key: { "player": p } })
+                }
+            })
+            .collect();
+        json!({ "or": alts })
     }
 
     fn filter(&mut self, f: &Filter, ctx: &Ctx, off_bf: bool, src: ObjectId) -> Result<J, Skip> {
@@ -866,10 +901,42 @@ impl Tx<'_> {
                 Some(j) => json!({ "color": j }),
                 None => return Err("chosen color".into()),
             },
-            Filter::ChosenType => match self.choice_ref(ctx, "creature_type") {
+            Filter::ChosenType
+                if self
+                    .g
+                    .source_choices(ctx)
+                    .is_some_and(|c| chosen_type(c).is_none() && c.card_type.is_some()) =>
+            {
+                return Err("chosen card type".into())
+            }
+            Filter::ChosenType => match self.choice_ref(ctx, "type") {
                 Some(j) => json!({ "subtype": j }),
                 None => return Err("chosen type".into()),
             },
+            Filter::ControlledBy(rel) if self.player_rel(*rel, ctx).is_err() => {
+                let ps = self.concrete_players(*rel, ctx)?;
+                self.players_filter("controller", &ps, off_bf)
+            }
+            Filter::OwnedBy(rel) if self.player_rel(*rel, ctx).is_err() => {
+                let ps = self.concrete_players(*rel, ctx)?;
+                self.players_filter("owner", &ps, off_bf)
+            }
+            Filter::ControlledByPlayer(r) | Filter::OwnedByPlayer(r)
+                if !self.control_changes || matches!(**r, PlayerRef::Player(_)) =>
+            {
+                let ps: Vec<u32> = g
+                    .eval_players(r, ctx)
+                    .iter()
+                    .filter(|p| g.player(**p).in_game())
+                    .map(|p| p.0 as u32)
+                    .collect();
+                let key = if matches!(f, Filter::ControlledByPlayer(_)) {
+                    "controller"
+                } else {
+                    "owner"
+                };
+                self.players_filter(key, &ps, off_bf)
+            }
             Filter::ControlledBy(rel) => {
                 let p = self.player_rel(*rel, ctx)?;
                 if off_bf {
@@ -949,24 +1016,12 @@ impl Tx<'_> {
     /// A chosen value of the ability's source: `{"chosen": key}` when it's the object's own
     /// choice (exported with it), the value itself for a linked choice.
     fn choice_ref(&self, ctx: &Ctx, key: &str) -> Option<J> {
-        let g = self.g;
-        if g.linked_choice(ctx).is_some() {
+        if self.g.linked_choice(ctx).is_some() {
             // A choice linked to the ability (CR 607.2d): exported with the object under
             // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling).
             return Some(json!({ "chosen": format!("{key}#{}", ctx.link) }));
         }
-        let s = ctx.source?;
-        let ch = &g.obj(s).choices;
-        let present = match key {
-            "color" => ch.color.is_some(),
-            "creature_type" => ch.creature_type.is_some(),
-            "basic_land_type" => ch.basic_land_type.is_some(),
-            _ => false,
-        };
-        if !present {
-            // Nothing chosen: refers to a choice that doesn't exist (matches nothing).
-            return Some(json!({ "chosen": key }));
-        }
+        // Nothing chosen: a key the object lacks, which matches nothing (CR 607.5a).
         Some(json!({ "chosen": key }))
     }
 
@@ -1249,12 +1304,13 @@ impl Tx<'_> {
             Modification::RemoveAllCreatureTypes => json!("lose_all_creature_types"),
             Modification::SetBasicLandType(ts) => json!({ "set_subtypes": Self::subtype_list(ts) }),
             Modification::AddChosenType => {
-                let key = match g.source_choices(ctx) {
-                    Some(ch) if ch.creature_type.is_some() => "creature_type",
-                    Some(ch) if ch.basic_land_type.is_some() => "basic_land_type",
-                    _ => return Ok(None),
-                };
-                json!({ "add_types": { "subtypes": [self.choice_ref(ctx, key)] } })
+                if !g
+                    .source_choices(ctx)
+                    .is_some_and(|c| c.creature_type.is_some() || c.basic_land_type.is_some())
+                {
+                    return Ok(None);
+                }
+                json!({ "add_types": { "subtypes": [self.choice_ref(ctx, "type")] } })
             }
             Modification::SetChosenBasicLandType => match self.choice_ref(ctx, "basic_land_type") {
                 Some(j)
@@ -1524,6 +1580,35 @@ impl Tx<'_> {
         }
         Ok(ex)
     }
+}
+
+/// Exports a set of choices under `key<suffix>`: "color", "creature_type",
+/// "basic_land_type", and "type", the subtype a "chosen type" refers to
+/// (`Filter::ChosenType`: a creature or land type, or a planeswalker type kept as a word).
+fn export_choices(out: &mut Map<String, J>, ch: &Choices, suffix: &str) {
+    if let Some(c) = ch.color {
+        out.insert(format!("color{suffix}"), json!(c.word()));
+    }
+    if let Some(t) = &ch.creature_type {
+        out.insert(format!("creature_type{suffix}"), json!(t.as_str()));
+    }
+    if let Some(t) = &ch.basic_land_type {
+        out.insert(format!("basic_land_type{suffix}"), json!(t.as_str()));
+    }
+    if let Some(t) = chosen_type(ch) {
+        out.insert(format!("type{suffix}"), json!(t.as_str()));
+    }
+}
+
+/// The subtype a "chosen type" means, as `Filter::ChosenType` reads the choices.
+fn chosen_type(ch: &Choices) -> Option<Subtype> {
+    ch.creature_type
+        .clone()
+        .or(ch.basic_land_type.clone())
+        .or(ch
+            .text
+            .clone()
+            .filter(|w| crate::types::is_planeswalker_type(w)))
 }
 
 /// Whether a number doesn't depend on any object's characteristics (so this engine's value

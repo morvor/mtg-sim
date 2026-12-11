@@ -272,6 +272,31 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Eldrazi Devastator");
             t.battlefield(P0, "Forest");
         }),
+        (
+            "a face-down creature under Glorious Anthem and a color effect",
+            |t| {
+                t.battlefield(P0, "Glorious Anthem");
+                t.lands(P0, "Swamp", 3);
+                let d = t.hand(P0, "Grinning Demon");
+                t.cast(P0, d)
+                    .method(mtg_engine::object::CastMethod::FaceDown(
+                        mtg_engine::keywords::KeywordKind::Morph,
+                    ))
+                    .go();
+                t.resolve_all();
+                t.battlefield(P1, "Painter's Servant");
+            },
+        ),
+        ("Rune of Flight on a creature and on an Equipment", |t| {
+            let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P0, "Rune of Flight");
+            attach(t, r, b);
+            let h = t.battlefield(P0, "Colossus Hammer");
+            let b2 = t.battlefield(P0, "Hill Giant");
+            attach(t, h, b2);
+            let r2 = t.battlefield(P0, "Rune of Flight");
+            attach(t, r2, h);
+        }),
         // The reference README's debatable readings (nversion-layers-2 report).
         (
             "reading 5b: a dependency loop waits for an effect outside it",
@@ -347,8 +372,9 @@ pub fn run(opts: &Opts) -> Tally {
 mod tests {
     use super::*;
 
-    /// Every stress board is exported and the engine agrees with the reference on it,
-    /// except the disagreements triaged as readings (see the nversion-layers-2 report).
+    /// Every stress board is exported and the engine agrees with the reference on it, except
+    /// where a registered reading explains the difference (the nversion-layers-2 report).
+    /// Runs in a few seconds (card loading); the long runs are `mtg-tools layers-diff`.
     #[test]
     fn stress_boards_export() {
         let opts = Opts {
@@ -358,7 +384,17 @@ mod tests {
             dump_all: false,
         };
         let t = run(&opts);
-        assert!(t.compared > 0);
         assert!(t.errors.is_empty(), "{:?}", t.errors);
+        assert!(t.skipped.is_empty(), "{:?}", t.skipped);
+        assert_eq!(t.compared, boards().len());
+        assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
+        // The disagreements registered readings explain (the report's table).
+        assert_eq!(
+            t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "full-text-undefined-mana-cost",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
+            ]
+        );
     }
 }
