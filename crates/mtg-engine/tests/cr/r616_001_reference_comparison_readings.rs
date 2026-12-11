@@ -62,10 +62,6 @@ fn mox_diamond_enters_when_rest_in_peace_exiles_the_discarded_land() {
     // Reference reading 4 ("if you do" after a cost replaced in part): the same.
     cr!("614.1a", "614.6", "701.9a");
     ruling!(
-        "Mox Diamond",
-        "If you don't discard a land card, Mox Diamond never enters."
-    );
-    ruling!(
         "Rest in Peace",
         "If a card is discarded while Rest in Peace is on the battlefield, abilities that function when a card is discarded (such as madness) still work, even though that card never reaches a graveyard."
     );
@@ -84,15 +80,17 @@ fn mox_diamond_enters_when_rest_in_peace_exiles_the_discarded_land() {
 
 #[test]
 fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_graveyard() {
-    cr!("608.2c", "608.2e", "614.11");
+    cr!("608.2c", "614.11");
     interp!("dig-chosen-then-rest-separate-moves");
-    ruling!(
-        "Underrealm Lich",
-        "you'll look at the top three cards of your library, put one into your hand, put the other two into your graveyard"
-    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Underrealm Lich");
-    let top: Vec<ObjectId> = t.g.players[0].library.iter().rev().take(3).copied().collect();
+    let top: Vec<ObjectId> = t.g.players[0]
+        .library
+        .iter()
+        .rev()
+        .take(3)
+        .copied()
+        .collect();
     t.answer_choose(P0, &[Entity::Object(top[0])]);
     // The replacement log records, for the draw Underrealm Lich replaces, the zone changes
     // its instruction makes and the simultaneous batch each one belongs to.
@@ -111,7 +109,10 @@ fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_gra
     let (hand, graveyard) = (batch_of("hand"), batch_of("graveyard"));
     assert_eq!((hand.len(), graveyard.len()), (1, 2), "{:?}", rec.nested);
     assert_eq!(graveyard[0], graveyard[1], "the rest move together");
-    assert_ne!(hand[0], graveyard[0], "the chosen card moves first, on its own");
+    assert_ne!(
+        hand[0], graveyard[0],
+        "the chosen card moves first, on its own"
+    );
     assert_eq!(t.hand_size(P0), 1);
     assert_eq!(t.graveyard_size(P0), 2);
 }
@@ -120,10 +121,6 @@ fn underrealm_lich_puts_the_chosen_card_into_the_hand_then_the_rest_into_the_gra
 fn kalitas_token_isnt_seen_entering_by_a_creature_dying_at_the_same_time() {
     cr!("614.6", "603.6a", "603.10");
     interp!("replacing-instructions-run-as-the-effect-applies");
-    ruling!(
-        "Rhythm of the Wild",
-        "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken creature enters the battlefield"
-    );
     ruling!(
         "Kalitas, Traitor of Ghet",
         "If Kalitas dies at the same time as creatures your opponents control, those creature cards will be exiled and you'll get that many Zombies."
@@ -143,12 +140,18 @@ fn kalitas_token_isnt_seen_entering_by_a_creature_dying_at_the_same_time() {
     t.cast(P0, doj).go();
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(bears)), Zone::Exile);
-    assert_eq!(t.named_on_battlefield("Zombie Token").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Zombie Token").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.life(P0), 20, "{}", t.dump_log());
     // Grumgully, the Generous ("Each other non-Human creature you control enters with an
     // additional +1/+1 counter on it.") dying in the same event still gives the Zombie its
     // counter, as a permanent leaving at the same time as a creature enters still gives it
-    // one (Rhythm of the Wild's ruling).
+    // one (by analogy with Rhythm of the Wild's ruling, 2019-05-03, which can't be tested
+    // here: Rhythm's riot is for nontoken creatures).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Kalitas, Traitor of Ghet");
     t.battlefield(P0, "Grumgully, the Generous");
@@ -168,10 +171,6 @@ fn notion_thief_doesnt_count_a_draw_attempted_from_an_empty_library() {
     // one they draw" in a draw step; our engine counts the cards drawn (CR 121.1).
     cr!("121.1", "121.4", "504.1");
     interp!("first-draw-in-draw-step-is-a-card-drawn");
-    ruling!(
-        "Notion Thief",
-        "If two or more players each control a Notion Thief and a player would draw a card other than the first one in their draw step"
-    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Notion Thief");
     // P1 can't lose the game, and has no library: their draw step's draw is an attempt.
@@ -198,7 +197,7 @@ fn life_floors_that_wouldnt_change_a_life_loss_arent_offered_to_order() {
     cr!("616.1", "616.1e", "614.1a");
     ruling!(
         "Fortune Thief",
-        "Fortune Thief's effect applies only if your life total is being reduced by damage."
+        "Fortune Thief's effect applies only if your life total is being reduced by damage. Other effects or costs (such as losing or paying life) can reduce your life total below 1 as normal."
     );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Worship");
@@ -228,6 +227,58 @@ fn life_floors_that_wouldnt_change_a_life_loss_arent_offered_to_order() {
     t.resolve_all();
     assert_eq!(t.life(P0), 1);
     assert_eq!(orders(&t, from), 1);
+    // Losing life that isn't the result of damage (Sign in Blood: "Target player draws two
+    // cards and loses 2 life.") reduces it below 1 as normal: neither applies, nothing is
+    // asked.
+    t.g.players[0].life = 1;
+    t.lands(P0, "Swamp", 2);
+    let sign = t.hand(P0, "Sign in Blood");
+    let from = t.asked().len();
+    t.cast(P0, sign).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), -1);
+    assert_eq!(orders(&t, from), 0);
+}
+
+#[test]
+fn a_life_floor_applies_once_another_effect_makes_the_loss_reduce_the_life_total_below_it() {
+    // Found by the review of nversion-replacement-2: a life floor offered while it wouldn't
+    // change the loss could be applied first, doing nothing, and then not again after
+    // another effect doubled the loss. It applies only once it would change the loss
+    // (CR 616.1f, 616.2).
+    cr!("616.1f", "616.2");
+    ruling!(
+        "Bloodletter of Aclazotz",
+        "Bloodletter of Aclazotz's last ability doesn't change the amount of damage dealt to opponents."
+    );
+    ruling!(
+        "Worship",
+        "It reduces your life total to 1, not the damage to 1."
+    );
+    // P1 (3 life) controls Worship and a creature; on P0's turn, with Bloodletter of
+    // Aclazotz, Shock deals 2 damage to P1: the 2 life loss alone wouldn't reduce 3 life to
+    // less than 1, so only Bloodletter applies (no order asked), making it 4; Worship now
+    // applies and P1 ends at 1. (Worship applied first, doing nothing, then Bloodletter:
+    // P1 would end at -1 and lose.)
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Worship");
+    t.battlefield(P1, "Grizzly Bears");
+    t.battlefield(P0, "Bloodletter of Aclazotz");
+    t.g.players[1].life = 3;
+    t.lands(P0, "Mountain", 1);
+    let shock = t.hand(P0, "Shock");
+    t.answer(P1, DecisionKind::Replacement, Answer::Index(0));
+    t.answer(P1, DecisionKind::Replacement, Answer::Index(0));
+    let from = t.asked().len();
+    t.cast(P0, shock).target(P1).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 1, "{}", t.dump_log());
+    assert!(!t.has_lost(P1));
+    let orders = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
+        .count();
+    assert_eq!(orders, 0);
 }
 
 #[test]
@@ -249,11 +300,10 @@ fn combat_damage_from_two_creatures_is_two_life_loss_events() {
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
     assert_eq!(t.life(P0), 25);
-    let lost = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::LifeLost { .. }))
-        .count();
+    let lost =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::LifeLost { .. }))
+            .count();
     assert_eq!(lost, 2);
 }

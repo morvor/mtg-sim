@@ -38,7 +38,7 @@ fn counters_that_cant_be_put_arent_modified_and_no_order_is_asked() {
 fn counters_another_effect_puts_instead_still_cant_be_put() {
     // Solemnity's ruling: a replacement effect that puts counters instead may still be
     // applied to its own event (Soul-Scar Mage); the counters it would put can't be put.
-    cr!("614.17", "614.17c");
+    cr!("614.17");
     ruling!(
         "Solemnity",
         "If a replacement effect allows a player to modify or replace an event by putting counters on an artifact, creature, enchantment, or land, that player may apply that replacement effect. Counters won't be put on the object, but if the original event is entirely replaced (such as by applying Soul-Scar Mage's replacement effect), the original event won't happen."
