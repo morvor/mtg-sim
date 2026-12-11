@@ -175,6 +175,15 @@ cards that are entering aren't milled or exiled (614.13c).
    move as they enter ("as enters" choices of objects: devour's sacrifices, Sutured
    Ghoul's exile) move at the same time, then those permanents enter together (until
    nversion-replacement-2 each moved in a step of its own).
+   A known defect of this linearization (found by nversion-replacement-2's review, not
+   fixed: it needs the restructure into one simultaneous step): a static ability of a
+   permanent that leaves in the step no longer applies to what a replacing sequence puts
+   onto the battlefield, against CR 614.4 and Rhythm of the Wild's ruling (2019-05-03,
+   "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken
+   creature enters the battlefield ..., that creature still gets a +1/+1 counter or
+   haste."): Kalitas's Zombie gets no counter from a Grumgully, the Generous destroyed at
+   the same time (our engine gives it one; register
+   `replacing-instructions-run-as-the-effect-applies`).
 4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
    even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
    payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
@@ -194,6 +203,10 @@ cards that are entering aren't milled or exiled (614.13c).
    the same time is one event; so are the -1/-1 counters on one creature (as Vizier of
    Remedies' ruling requires), the damage marked on one creature, and the life a
    lifelink source's controller gains per source.
+   (Our engine's register differs on two points: counters that different players put
+   are separate events, decided by the user on Nov 19,
+   `damage-counters-put-by-different-players-are-separate-events`; and the life lost to
+   each source is an event of its own, provisional, `damage-life-loss-per-source`.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
