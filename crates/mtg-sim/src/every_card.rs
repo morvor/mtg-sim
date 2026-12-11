@@ -16,6 +16,10 @@
 //! sweeps only the cards the file names (one name per line, `#` comments; the indices stay
 //! the full pool's), e.g. the cards a scope change newly counts, whose results
 //! `mtg-tools verified --fuzz-from docs/verified-cards.tsv --report FILE` merges in.
+//!
+//! Exit code: 0 when every game went well, 1 when some games failed (listed in the
+//! output and the report), 2 when the sweep stopped early because too many games hung:
+//! the report then covers only part of the range, and tiers computed from it are wrong.
 
 use crate::coverage::{tracked_abilities, Focus, Tracked, Usage, Use};
 use crate::decks::DeckList;
@@ -1279,14 +1283,38 @@ fn summarize(pool: &[PoolCard], results: &[CardResult], o: &Options, el: Duratio
             let _ = writeln!(f, "{o}");
         }
     }
-    if n_fail > 0 {
-        std::process::exit(1);
+    let code = exit_code(n_fail, aborted);
+    if code != 0 {
+        std::process::exit(code);
+    }
+}
+
+/// The sweep's exit code: 0 when every game went well, 1 when some failed (the report
+/// lists them), 2 when the sweep stopped early on too many hung games (the report covers
+/// only the cards swept until then, so it can't stand for the whole range).
+fn exit_code(failed_games: usize, aborted: bool) -> i32 {
+    if aborted {
+        2
+    } else if failed_games > 0 {
+        1
+    } else {
+        0
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sweep stopped early must not pass for one with failing cards: CI keeps going
+    /// on exit code 1 (the failures are what the report is for), not on 2.
+    #[test]
+    fn exit_codes() {
+        assert_eq!(exit_code(0, false), 0);
+        assert_eq!(exit_code(3, false), 1);
+        assert_eq!(exit_code(3, true), 2);
+        assert_eq!(exit_code(0, true), 2);
+    }
 
     fn wastes_for(name: &str) -> bool {
         let def = CardDb::global().get(name).expect(name);

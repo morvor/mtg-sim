@@ -174,12 +174,19 @@ cargo run --release -p mtg-sim -- --games 200
 cargo run --release -p mtg-sim -- --random-decks --games 1000   # fuzz: random decks; panics/hangs print a repro command
 cargo run --release -p mtg-sim -- --properties --games 200 --jobs 3   # metamorphic properties (docs/PROPERTIES.md)
 cargo run --release -p mtg-tools -- verified --card "Shock"      # a card's tier and failed checks
+cargo bench -p mtg-engine --bench engine         # benchmarks, baseline in docs/BENCHMARKS.md (--bench card_pool: the slow ones)
+# A new card set (docs/NEW_SET.md): download the Scryfall data and the CR into data/, then report the
+# tiers before/after, the new cards by tier (swept with --names) and new CR rules without tests, in
+# target/new-set/REPORT.md. --offline uses data/ files replaced by hand.
+scripts/new-set.sh
+scripts/new-set.sh --offline
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run
-# nothing else heavy alongside:
+# nothing else heavy alongside (a chunk exits 1 when some games failed, which the report records,
+# and 2 when it stopped early on hung games: that report is partial, so rerun the chunk):
 rm -rf target/structlog && MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace
 cargo run --release -p mtg-sim -- --every-card --threads 3 --from 0 --count 8500 --report target/every-card-0.tsv
 cargo run --release -p mtg-sim -- --every-card --threads 3 --from 8500 --count 8500 --report target/every-card-1.tsv
@@ -201,3 +208,6 @@ before/after numbers (report the after number and the base from an earlier measu
 
 Before committing: `cargo build --workspace --all-targets` must be warning-free enough to
 read, and `cargo test --workspace` must pass. Run `cargo fmt` on files you touch.
+CI (`.github/workflows/`, docs/CI.md) runs the build, the tests and `cargo fmt --check` on every
+landing (through the development branch's pull request); its nightly properties and random-deck
+runs and weekly every-card sweep start only once their workflow files are on the default branch.

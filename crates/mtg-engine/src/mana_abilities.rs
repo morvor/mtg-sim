@@ -634,6 +634,21 @@ fn produce_mana_replacements(
     v.into_iter().map(|(_, s, c, d)| (s, c, d)).collect()
 }
 
+/// Records in the structure log the static mana replacements that apply as `perm` is
+/// tapped for mana (each of them is applied).
+fn record_mana_replacements(g: &Game, perm: ObjectId) {
+    if !crate::structure::enabled() {
+        return;
+    }
+    for (s, c, _, a, d) in &g.statics.replacements {
+        if let ReplacementEvent::ProduceMana(f) = &d.event {
+            if g.matches(perm, f, &Ctx::new(Some(*s), *c)) {
+                crate::structure::record_replacement(g, *s, a.uid);
+            }
+        }
+    }
+}
+
 /// Applies one mana replacement to the produced types.
 fn apply_mana_replacement(d: &ReplacementDef, types: &[ManaType]) -> Vec<ManaType> {
     match &d.action {
@@ -1216,6 +1231,7 @@ fn add_mana_with(
         .filter(|s| Some(*s) == ctx.source && g.obj(*s).zone == Zone::Battlefield);
     if let (Some(perm), false) = (tapped, produced.is_empty()) {
         let mut reps = produce_mana_replacements(g, perm);
+        record_mana_replacements(g, perm);
         // Without a choice, an automatic payment gets the types it planned for (the order
         // that produces them), or the replacements apply in timestamp order.
         let mut preferred: Vec<usize> = g

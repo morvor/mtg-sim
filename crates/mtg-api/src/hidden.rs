@@ -354,8 +354,9 @@ pub fn check_game(
     seed: u64,
     every: u64,
 ) -> Result<HiddenSummary, String> {
-    let shared = Arc::new(Mutex::new(Shared::default()));
     let n = decks.len();
+    crate::decks::check_setup(&config, n, n).map_err(|e| e.to_string())?;
+    let shared = Arc::new(Mutex::new(Shared::default()));
     let agents: Vec<Box<dyn Agent>> = (0..n)
         .map(|i| {
             Box::new(Checker {
@@ -476,6 +477,7 @@ pub fn check_start_with_sideboards(
     seed: u64,
 ) -> Result<(), String> {
     let n = decks.len();
+    crate::decks::check_setup(config, n, n).map_err(|e| e.to_string())?;
     let mut config = config.clone();
     config.player_rng_keys = Some((0..n as u64).map(|i| seed ^ (0x5eed_0000 + i)).collect());
     let base = first_requests(&config, decks.to_vec(), sideboards);
