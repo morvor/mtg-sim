@@ -38,7 +38,7 @@ jobs:
     # Either exits 1 on a disagreement no registered reading (or named harness limit)
     # explains; both run, and the job fails if either did or a test failed.
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -59,6 +59,10 @@ jobs:
             cargo test --workspace --no-fail-fast
           echo "TESTS_EXIT=$?" >> "$GITHUB_ENV"
           du -sh target/weekly/* || true
+      - name: free the test build
+        # About 7 GB the rest doesn't use (it runs release binaries), before
+        # scripts/replace_compare.sh writes its games' logs (about 2 GB).
+        run: rm -rf target/debug && df -h .
       - name: scripts/replace_compare.sh
         env:
           GAMES: ${{ inputs.replace_games || 300 }}
