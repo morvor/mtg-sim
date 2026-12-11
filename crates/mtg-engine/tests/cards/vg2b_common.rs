@@ -253,3 +253,39 @@ pub fn predef(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     t.settle();
     tok
 }
+
+/// Puts the double-faced card `name` onto `p`'s battlefield with its back face up.
+pub fn back_face(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let id = t.battlefield(p, name);
+    let o = &mut t.g.objects[id.0 as usize];
+    o.face = mtg_engine::object::FaceState::Back;
+    o.base = o
+        .card
+        .clone()
+        .expect("a card")
+        .characteristics(mtg_engine::object::FaceState::Back);
+    t.g.recompute();
+    id
+}
+
+/// The last "choose entities" decision asked of `p` offered every one of `yes` and none
+/// of `no`.
+pub fn p_offers(t: &TestGame, p: PlayerId, yes: &[ObjectId], no: &[ObjectId]) {
+    let c = entity_choices(t, p)
+        .pop()
+        .expect("a choice asked of the player");
+    for y in yes {
+        assert!(
+            c.iter().any(|e| same_card(t, e, *y)),
+            "{} offered to {p:?}",
+            t.obj_now(*y).chars.name
+        );
+    }
+    for n in no {
+        assert!(
+            !c.iter().any(|e| same_card(t, e, *n)),
+            "{} not offered to {p:?}",
+            t.obj_now(*n).chars.name
+        );
+    }
+}
