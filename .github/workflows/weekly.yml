@@ -1,0 +1,109 @@
+# The clean-room references' comparisons that need the whole test suite run with a log on
+# (docs/CI.md): weekly and on demand, once this file is on the default branch.
+name: Weekly comparisons
+
+on:
+  schedule:
+    - cron: "41 5 * * 6" # Saturdays, 05:41 UTC
+  workflow_dispatch:
+    inputs:
+      replace_games:
+        description: Random-deck and corpus-deck games of scripts/replace_compare.sh (each)
+        type: number
+        default: 300
+
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "3"
+  # The same CARGO_* and RUST* variables as the other workflows: Swatinem/rust-cache keys
+  # its caches by them.
+  RUST_BACKTRACE: "1"
+
+jobs:
+  references:
+    name: replacement and combat against the references
+    # docs/agents/reports/nversion-replacement-2.md and nversion-combat-2.md. One run of the
+    # test suite records both the replacement log (MTG_REPLACE_LOG) and the combat snapshots
+    # (MTG_COMBAT_SNAPSHOT); then scripts/replace_compare.sh compares that log, its scenarios
+    # and its random-deck and corpus-deck games with crates/mtg-replace-ref, and
+    # `mtg-tools combat-diff --snapshots` compares the snapshots with crates/mtg-combat-ref.
+    # Either exits 1 on a disagreement no registered reading (or named harness limit)
+    # explains; both run, and the job fails if either did or a test failed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # ci.yml's dependencies (the test build); the release dependencies are rebuilt.
+          shared-key: debug
+          save-if: false
+      - run: cargo build --release -p mtg-replace-compare -p mtg-sim -p mtg-tools
+      - run: cargo test --workspace --no-run
+      - name: cargo test --workspace with the replacement log and the combat snapshots
+        # A failing test doesn't stop the comparisons (its log is still compared); the last
+        # step fails the job for it.
+        run: |
+          set +e
+          MTG_REPLACE_LOG="$PWD/target/weekly/replace-log" \
+            MTG_COMBAT_SNAPSHOT="$PWD/target/weekly/combat-snapshots" \
+            cargo test --workspace --no-fail-fast
+          echo "TESTS_EXIT=$?" >> "$GITHUB_ENV"
+          du -sh target/weekly/* || true
+      - name: free the test build
+        # About 7 GB the rest doesn't use (it runs release binaries), before
+        # scripts/replace_compare.sh writes its games' logs (about 2 GB).
+        run: rm -rf target/debug && df -h .
+      - name: scripts/replace_compare.sh
+        env:
+          GAMES: ${{ inputs.replace_games || 300 }}
+          REPLACE_COMPARE_TESTS_LOG: ${{ github.workspace }}/target/weekly/replace-log
+        # The reproduction empties the log directory first: each process adds a file of its
+        # own there, so an earlier run's records would be compared too.
+        run: |
+          scripts/replace_compare.sh "$GAMES" || {
+            echo "::error::scripts/replace_compare.sh: a disagreement with the replacement reference to triage, or an error (the replace-compare artifact has each source's output). Reproduce locally as this job does: rm -rf target/replace-log; MTG_REPLACE_LOG=\$PWD/target/replace-log cargo test --workspace --no-fail-fast; REPLACE_COMPARE_TESTS_LOG=\$PWD/target/replace-log scripts/replace_compare.sh $GAMES (without the variable the script logs only cargo test -p mtg-engine). One source: cargo run --release -p mtg-replace-compare -- scenarios -v, or logs DIR -v (--card NAME, --label TEST) with DIR target/replace-log or the script's target/replace-compare/log-sim or log-corpus (crates/mtg-replace-compare/README.md)."
+            exit 1
+          }
+      - name: mtg-tools combat-diff --snapshots
+        # After a failed comparison of the replacement log too (not when the tests didn't run).
+        # combat-diff compares no record, and passes, when the directory is empty or missing.
+        if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
+        run: |
+          ls target/weekly/combat-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no combat snapshots (MTG_COMBAT_SNAPSHOT): nothing to compare."
+            exit 1
+          }
+          cargo run --release -p mtg-tools -- combat-diff --snapshots target/weekly/combat-snapshots \
+            --quiet --dump target/weekly/combat-diff || {
+            echo "::error::combat-diff: a disagreement with the reference on the engine tests' combat snapshots, or an error. Reproduce locally: rm -rf target/combat-snapshots; MTG_COMBAT_SNAPSHOT=\$PWD/target/combat-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- combat-diff --snapshots target/combat-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the combat-diff-snapshots artifact."
+            exit 1
+          }
+      - name: the test suite passed
+        if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
+        run: |
+          if [ "$TESTS_EXIT" != 0 ]; then
+            echo "::error::cargo test --workspace exited with $TESTS_EXIT with the replacement log and the combat snapshots on (see that step). Reproduce locally with the same command and variables."
+            exit 1
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replace-compare
+          path: target/replace-compare/*.txt
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: combat-diff-snapshots
+          path: target/weekly/combat-diff
+          if-no-files-found: ignore
