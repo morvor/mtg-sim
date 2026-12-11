@@ -308,8 +308,7 @@ pub fn regen(setup: fn(&mut TestGame) -> Regen, text: &str) -> TestGame {
     t
 }
 
-/// The "choose entities" decision asked of `p` most recently offered every one of `yes`
-/// and none of `no`, and let between `min` and `max` be chosen.
+/// The (min, max) of the "choose entities" decision asked of `p` most recently.
 pub fn asked_bounds(t: &TestGame, p: PlayerId) -> (u32, u32) {
     t.asked()
         .into_iter()
@@ -348,8 +347,8 @@ pub fn types_of(t: &TestGame, id: ObjectId) -> Vec<CardType> {
     s
 }
 
-/// P0 attacks P1 with `attackers` and P1 blocks with `blocks`; then the combat damage is
-/// dealt (the game moves on to the end of combat step).
+/// Resolves the stack, then moves on to the active player's end of combat step (the combat
+/// damage is dealt) and checks state-based actions.
 pub fn fight_out(t: &mut TestGame) {
     t.resolve_all();
     t.advance_to(t.g.turn.active, Step::EndOfCombat);
