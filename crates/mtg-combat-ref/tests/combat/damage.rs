@@ -1,0 +1,561 @@
+//! Combat damage (CR 510, 506.4, 120.3, 702.2, 702.4, 702.7, 702.15, 702.19).
+
+use mtg_combat_ref::*;
+use mtg_data::cr;
+
+use crate::helpers::*;
+
+#[test]
+fn unblocked_creatures_damage_what_they_attack() {
+    cr!("510.1a", "510.1b", "510.2", "120.3a", "120.3c", "120.3h", "306.8", "310.6");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3),
+            creature(11, P1, 2, 2),
+            creature(12, P1, 4, 4),
+            creature(13, P1, 0, 4),
+            planeswalker(40, P2, 5),
+            battle(50, P1, P2, 6),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack(&[(10, pl(P2)), (11, pm(40)), (12, pm(50)), (13, pl(P2))]),
+        &block(&[]),
+    );
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(dealt(&r, 10, pl(P2)), 3);
+    assert_eq!(dealt(&r, 11, pm(40)), 2);
+    assert_eq!(dealt(&r, 12, pm(50)), 4);
+    assert_eq!(
+        r.no_damage,
+        vec![NoDamage {
+            source: 13,
+            reason: NoDamageReason::NoPower
+        }]
+    );
+    let after = apply_step(&s, &r);
+    assert_eq!(after.player(P2).unwrap().life, 17);
+    assert_eq!(after.permanent(40).unwrap().loyalty, 3);
+    assert_eq!(after.permanent(50).unwrap().defense, 2);
+}
+
+#[test]
+fn blocker_divides_damage_among_the_attackers_it_blocks() {
+    cr!("510.1d", "510.1c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 1, 2),
+            creature(11, P1, 1, 2),
+            creature(20, P2, 3, 5).with(Ability::CanBlockAdditional(1)),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10, 11]), &block(&[(20, &[10, 11])]));
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    // Active player announces first, then the defending player.
+    assert_eq!(r.decisions.len(), 2);
+    assert_eq!(r.decisions[0].0.chooser, P1);
+    assert_eq!(r.decisions[1].0.chooser, P2);
+    let req = &r.decisions[1].0;
+    let all = legal_assignments(&s, req, 1000).unwrap();
+    assert_eq!(all.len(), 4, "0/3, 1/2, 2/1, 3/0");
+    let ok = Assignment::of(&[(20, &[(pm(10), 3)])]);
+    let r = run_scripted(&s, &c, DamageStep::Only, vec![Assignment::default(), ok]).unwrap();
+    assert_eq!(dealt(&r, 20, pm(10)), 3);
+    assert_eq!(dealt(&r, 20, pm(11)), 0);
+    // Attackers' forced assignments may be omitted.
+    assert_eq!(dealt(&r, 10, pm(20)), 1);
+}
+
+#[test]
+fn a_blocked_creature_whose_blockers_are_gone_deals_no_damage() {
+    cr!("510.1c", "509.1h", "506.4");
+    let mut s = game();
+    add(&mut s, [creature(10, P1, 3, 3), creature(20, P2, 1, 1)]);
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10])]));
+    s.permanents.retain(|p| p.id != 20);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(r.removed_from_combat.len(), 1);
+    assert_eq!(
+        r.no_damage,
+        vec![NoDamage {
+            source: 10,
+            reason: NoDamageReason::NoBlockers
+        }]
+    );
+    assert!(r.events.is_empty());
+}
+
+#[test]
+fn trample_with_no_blockers_left_assigns_all_to_the_player() {
+    cr!("702.19d", "509.1h");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3).with(Ability::Trample),
+            creature(20, P2, 1, 1),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10])]));
+    s.permanents.retain(|p| p.id != 20);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(dealt(&r, 10, pl(P2)), 3);
+}
+
+#[test]
+fn removed_planeswalker_leaves_its_attacker_attacking_nothing() {
+    cr!("506.4", "506.4c", "510.1b", "702.19f");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3),
+            creature(11, P1, 5, 5).with(Ability::Trample),
+            creature(20, P2, 1, 1),
+            planeswalker(40, P2, 3),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack(&[(10, pm(40)), (11, pm(40))]),
+        &block(&[(20, &[11])]),
+    );
+    s.permanents.retain(|p| p.id != 40);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(r.removed_from_combat[0].id, 40);
+    assert!(r.no_damage.contains(&NoDamage {
+        source: 10,
+        reason: NoDamageReason::NotAttackingAnything
+    }));
+    // Trample (not over planeswalkers): nothing goes to the defending player.
+    let req = &r.decisions[0].0;
+    let all = legal_assignments(&s, req, 1000).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].amount(11, pm(20)), 5);
+    assert_eq!(dealt_to(&r, pl(P2)), 0);
+}
+
+#[test]
+fn trample_over_planeswalkers_after_the_planeswalker_leaves() {
+    cr!("702.19e");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5).with(Ability::TrampleOverPlaneswalkers),
+            creature(11, P1, 4, 4).with(Ability::TrampleOverPlaneswalkers),
+            creature(20, P2, 2, 2),
+            planeswalker(40, P2, 3),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack(&[(10, pm(40)), (11, pm(40))]),
+        &block(&[(20, &[10])]),
+    );
+    s.permanents.retain(|p| p.id != 40);
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    // Unblocked: all to the defending player. Blocked: lethal to the blocker first.
+    assert_eq!(dealt(&r, 11, pl(P2)), 4);
+    assert_eq!(dealt(&r, 10, pm(20)), 2);
+    assert_eq!(dealt(&r, 10, pl(P2)), 3);
+    let req = &r.decisions[0].0;
+    let bad = Assignment::of(&[(10, &[(pm(20), 1), (pl(P2), 4)]), (11, &[(pl(P2), 4)])]);
+    assert!(validate(&s, req, &bad).is_err());
+}
+
+#[test]
+fn trample_over_planeswalkers_unblocked_against_a_planeswalker() {
+    cr!("702.19c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 6, 6).with(Ability::TrampleOverPlaneswalkers),
+            planeswalker(40, P2, 4),
+        ],
+    );
+    let c = combat(&s, &attack(&[(10, pm(40))]), &block(&[]));
+    let req = only_request(&s, &c);
+    let all = legal_assignments(&s, &req, 1000).unwrap();
+    let mut splits: Vec<(u32, u32)> = all
+        .iter()
+        .map(|a| (a.amount(10, pm(40)), a.amount(10, pl(P2))))
+        .collect();
+    splits.sort();
+    assert_eq!(splits, vec![(4, 2), (5, 1), (6, 0)]);
+}
+
+#[test]
+fn trample_counts_damage_already_marked() {
+    cr!("702.19b", "120.6");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5).with(Ability::Trample),
+            creature(20, P2, 4, 4).damaged(3),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10])]));
+    let req = only_request(&s, &c);
+    let ok = Assignment::of(&[(10, &[(pm(20), 1), (pl(P2), 4)])]);
+    assert!(validate(&s, &req, &ok).is_ok());
+    assert_eq!(req.default, ok);
+}
+
+#[test]
+fn trample_need_not_assign_lethal_but_then_none_to_the_player() {
+    cr!("702.19b");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5).with(Ability::Trample),
+            creature(20, P2, 2, 2),
+            creature(21, P2, 2, 2),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10]), (21, &[10])]));
+    let req = only_request(&s, &c);
+    // All 5 to one blocker is fine.
+    assert!(validate(&s, &req, &Assignment::of(&[(10, &[(pm(20), 5)])])).is_ok());
+    // But 1 to the player needs 2 to each blocker.
+    assert!(validate(
+        &s,
+        &req,
+        &Assignment::of(&[(10, &[(pm(20), 4), (pl(P2), 1)])])
+    )
+    .is_err());
+    assert!(validate(
+        &s,
+        &req,
+        &Assignment::of(&[(10, &[(pm(20), 2), (pm(21), 2), (pl(P2), 1)])])
+    )
+    .is_ok());
+}
+
+#[test]
+fn deathtouch_makes_one_damage_lethal_for_trample() {
+    cr!("702.2c", "702.19b", "702.2b");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5)
+                .with(Ability::Trample)
+                .with(Ability::Deathtouch),
+            creature(20, P2, 4, 4),
+            creature(21, P2, 4, 4),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10]), (21, &[10])]));
+    let req = only_request(&s, &c);
+    assert_eq!(
+        req.default,
+        Assignment::of(&[(10, &[(pm(20), 1), (pm(21), 1), (pl(P2), 3)])])
+    );
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    let after = apply_step(&s, &r);
+    assert!(after.permanent(20).unwrap().deathtouch_damage);
+    assert!(after.permanent(21).unwrap().deathtouch_damage);
+    assert!(r
+        .events
+        .iter()
+        .filter(|e| e.source == 10)
+        .all(|e| e.deathtouch));
+    assert!(r
+        .events
+        .iter()
+        .filter(|e| e.source != 10)
+        .all(|e| !e.deathtouch));
+    // Deathtouch doesn't make damage to a planeswalker lethal (only creatures).
+    assert!(validate(
+        &s,
+        &req,
+        &Assignment::of(&[(10, &[(pm(20), 1), (pl(P2), 4)])])
+    )
+    .is_err());
+}
+
+#[test]
+fn first_strike_step_and_who_deals_damage_when() {
+    cr!("510.4", "702.7b", "702.4b", "506.1");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2).with(Ability::FirstStrike),
+            creature(11, P1, 2, 2).with(Ability::DoubleStrike),
+            creature(12, P1, 2, 2),
+            creature(20, P2, 1, 5),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10, 11, 12]), &block(&[(20, &[12])]));
+    assert!(has_first_strike_step(&s, &c));
+    assert_eq!(participants(&s, &c, &DamageStep::FirstStrike), vec![10, 11]);
+    let second = DamageStep::Second {
+        had_first_strike: vec![10, 11],
+    };
+    assert_eq!(participants(&s, &c, &second), vec![11, 12, 20]);
+    let mut policy = FirstLegal;
+    let out = run_combat_damage(&s, &c, &mut policy, &mut destroy_lethal).unwrap();
+    assert_eq!(out.steps.len(), 2);
+    assert_eq!(dealt_to(&out.steps[0], pl(P2)), 4);
+    assert_eq!(dealt_to(&out.steps[1], pl(P2)), 2);
+    assert_eq!(out.state.player(P2).unwrap().life, 14);
+
+    // No first strike anywhere: a single step.
+    let mut plain = game();
+    add(&mut plain, [creature(10, P1, 2, 2)]);
+    let c = combat(&plain, &attack_p2(&[10]), &block(&[]));
+    assert!(!has_first_strike_step(&plain, &c));
+    // A blocking first striker also makes a first-strike step.
+    let mut blk = game();
+    add(
+        &mut blk,
+        [
+            creature(10, P1, 2, 2),
+            creature(20, P2, 1, 1).with(Ability::FirstStrike),
+        ],
+    );
+    let c = combat(&blk, &attack_p2(&[10]), &block(&[(20, &[10])]));
+    assert!(has_first_strike_step(&blk, &c));
+}
+
+#[test]
+fn first_strike_kills_before_regular_damage() {
+    cr!("510.4", "702.7b");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2).with(Ability::FirstStrike),
+            creature(20, P2, 3, 2),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10])]));
+    let out = run_combat_damage(&s, &c, &mut FirstLegal, &mut destroy_lethal).unwrap();
+    assert_eq!(dealt(&out.steps[0], 10, pm(20)), 2);
+    assert!(out.steps[1].events.is_empty());
+    assert_eq!(out.steps[1].removed_from_combat[0].id, 20);
+    assert_eq!(out.state.permanent(10).unwrap().damage, 0);
+}
+
+#[test]
+fn gaining_or_losing_strikes_between_steps() {
+    cr!("702.4c", "702.4d", "702.7c");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 1, 1).with(Ability::DoubleStrike),
+            creature(11, P1, 1, 1).with(Ability::FirstStrike),
+            creature(12, P1, 1, 1).with(Ability::FirstStrike),
+            creature(13, P1, 1, 1),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10, 11, 12, 13]), &block(&[]));
+    let first = participants(&s, &c, &DamageStep::FirstStrike);
+    assert_eq!(first, vec![10, 11, 12]);
+    // After the first step: 10 loses double strike, 11 gains double strike, 12 loses
+    // first strike, 13 gains first strike.
+    let mut s2 = s.clone();
+    s2.permanent_mut(10).unwrap().abilities.clear();
+    s2.permanent_mut(11)
+        .unwrap()
+        .abilities
+        .push(Ability::DoubleStrike);
+    s2.permanent_mut(12).unwrap().abilities.clear();
+    s2.permanent_mut(13)
+        .unwrap()
+        .abilities
+        .push(Ability::FirstStrike);
+    let second = participants(
+        &s2,
+        &c,
+        &DamageStep::Second {
+            had_first_strike: first,
+        },
+    );
+    assert_eq!(second, vec![11, 13]);
+}
+
+#[test]
+fn damage_results_by_kind() {
+    cr!("120.3b", "120.3d", "120.3e", "702.90b", "702.90c", "702.80a");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2).with(Ability::Infect),
+            creature(11, P1, 2, 4).with(Ability::Wither),
+            creature(12, P1, 3, 3),
+            creature(20, P2, 1, 5),
+            creature(21, P2, 1, 5),
+        ],
+    );
+    let c = combat(
+        &s,
+        &attack_p2(&[10, 11, 12]),
+        &block(&[(20, &[11]), (21, &[12])]),
+    );
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    let results = |src: ObjectId| -> Vec<DamageResult> {
+        r.events
+            .iter()
+            .filter(|e| e.source == src)
+            .flat_map(|e| e.results.clone())
+            .collect()
+    };
+    assert_eq!(
+        results(10),
+        vec![DamageResult::PoisonFromInfect {
+            player: P2,
+            amount: 2
+        }]
+    );
+    assert_eq!(
+        results(11),
+        vec![DamageResult::MinusCounters {
+            permanent: 20,
+            amount: 2
+        }]
+    );
+    assert_eq!(
+        results(12),
+        vec![DamageResult::DamageMarked {
+            permanent: 21,
+            amount: 3
+        }]
+    );
+    let after = apply_step(&s, &r);
+    assert_eq!(after.player(P2).unwrap().poison, 2);
+    assert_eq!(after.player(P2).unwrap().life, 20);
+    assert_eq!(
+        (
+            after.permanent(20).unwrap().power,
+            after.permanent(20).unwrap().toughness
+        ),
+        (-1, 3)
+    );
+    assert_eq!(after.permanent(21).unwrap().damage, 3);
+}
+
+#[test]
+fn lifelink_from_one_source_is_one_event() {
+    cr!("702.15b", "120.3f");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 5, 5)
+                .with(Ability::Lifelink)
+                .with(Ability::Trample),
+            creature(20, P2, 1, 1),
+            creature(21, P2, 1, 1),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10]), (21, &[10])]));
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(r.events.iter().filter(|e| e.source == 10).count(), 3);
+    assert_eq!(
+        r.life_gained,
+        vec![LifeGain {
+            source: 10,
+            player: P1,
+            amount: 5
+        }]
+    );
+}
+
+#[test]
+fn removal_from_combat() {
+    cr!("506.4", "506.4a", "506.4b");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 2, 2),
+            creature(11, P1, 2, 2),
+            creature(12, P1, 2, 2),
+            creature(20, P2, 2, 2),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10, 11, 12]), &block(&[(20, &[10])]));
+    // 10 stops being a creature; 11 changes controller; 12 gets tapped and "can't attack".
+    s.permanent_mut(10).unwrap().types = vec![CardType::Artifact];
+    s.permanent_mut(11).unwrap().controller = P2;
+    s.permanent_mut(12).unwrap().tapped = true;
+    s.permanent_mut(12)
+        .unwrap()
+        .abilities
+        .push(Ability::CantAttack);
+    let (n, removed) = c.normalized(&s);
+    let ids: Vec<ObjectId> = removed.iter().map(|r| r.id).collect();
+    assert_eq!(ids, vec![10, 11]);
+    assert!(n.is_attacking(12));
+    // The blocker of a removed attacker blocks nothing and deals no damage.
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert!(r.no_damage.contains(&NoDamage {
+        source: 20,
+        reason: NoDamageReason::BlockingNothing
+    }));
+    assert_eq!(dealt(&r, 12, pl(P2)), 2);
+}
+
+#[test]
+fn scripted_policy_errors() {
+    cr!("510.1e");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3),
+            creature(20, P2, 1, 1),
+            creature(21, P2, 1, 1),
+        ],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[(20, &[10]), (21, &[10])]));
+    // Out of answers.
+    assert!(matches!(
+        run_scripted(&s, &c, DamageStep::Only, vec![]),
+        Err(CombatError::PolicyFailed(_))
+    ));
+    // Too little damage assigned.
+    let short = Assignment::of(&[(10, &[(pm(20), 2)])]);
+    assert!(matches!(
+        run_scripted(&s, &c, DamageStep::Only, vec![short]),
+        Err(CombatError::IllegalAnswer { decision: 0, .. })
+    ));
+    // Damage to the player without trample.
+    let player = Assignment::of(&[(10, &[(pm(20), 1), (pm(21), 1), (pl(P2), 1)])]);
+    assert!(run_scripted(&s, &c, DamageStep::Only, vec![player]).is_err());
+    // A creature that isn't the decision's.
+    let stranger = Assignment::of(&[(10, &[(pm(20), 3)]), (20, &[(pm(10), 1)])]);
+    assert!(run_scripted(&s, &c, DamageStep::Only, vec![stranger]).is_err());
+    // A legal answer, then the defending player's blockers (forced) by fallback.
+    let mut p = Scripted::assignments([Assignment::of(&[(10, &[(pm(21), 3)])])]);
+    p.fallback_to_first_legal = true;
+    let r = damage_step(&s, &c, DamageStep::Only, &mut p).unwrap();
+    assert_eq!(dealt(&r, 10, pm(21)), 3);
+    assert_eq!(p.asked.len(), 2);
+}
+
+#[test]
+fn assigns_damage_equal_to_toughness() {
+    cr!("510.1a");
+    let mut s = game();
+    add(
+        &mut s,
+        [creature(10, P1, 0, 5).with(Ability::AssignsDamageEqualToToughness)],
+    );
+    let c = combat(&s, &attack_p2(&[10]), &block(&[]));
+    let r = damage_step(&s, &c, DamageStep::Only, &mut FirstLegal).unwrap();
+    assert_eq!(dealt(&r, 10, pl(P2)), 5);
+}
