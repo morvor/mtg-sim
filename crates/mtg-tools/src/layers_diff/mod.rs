@@ -18,6 +18,7 @@
 //! disagreeing state there, `--quiet`.
 
 pub mod games;
+pub mod known;
 pub mod stress;
 
 use mtg_layers_ref::model::{Ability, Characteristics};
@@ -38,6 +39,8 @@ pub struct Mismatch {
 /// The outcome of comparing one exported state.
 pub struct Outcome {
     pub mismatches: Vec<Mismatch>,
+    /// Disagreements a registered reading explains, with its register id.
+    pub known: Vec<(Mismatch, &'static str)>,
     pub computed: ComputedState,
 }
 
@@ -237,6 +240,12 @@ pub fn compare(state: &J, observed: &J) -> Result<Outcome, String> {
         let Some(o) = observed.get(&c.id) else {
             continue;
         };
+        // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): its
+        // characteristics aren't observable, and the two implementations needn't agree on
+        // which effects reach it (the reference applies none, reading 18).
+        if c.phased_out {
+            continue;
+        }
         let name = o["name"].as_str().unwrap_or("").to_string();
         let e = engine_side(o);
         let r = reference_side(c);
@@ -278,8 +287,19 @@ pub fn compare(state: &J, observed: &J) -> Result<Outcome, String> {
             diff_sides(&mut mismatches, &c.id, &name, "copiable.", &ec, &rc);
         }
     }
+    let (known, mismatches): (Vec<_>, Vec<_>) = mismatches
+        .into_iter()
+        .map(|m| {
+            let r = known::reading(state, &m);
+            (m, r)
+        })
+        .partition(|(_, r)| r.is_some());
     Ok(Outcome {
-        mismatches,
+        mismatches: mismatches.into_iter().map(|(m, _)| m).collect(),
+        known: known
+            .into_iter()
+            .map(|(m, r)| (m, r.unwrap_or_default()))
+            .collect(),
         computed,
     })
 }
@@ -342,6 +362,8 @@ pub struct Tally {
     /// Disagreements grouped by (field, battlefield card names), with a sample label.
     pub groups: BTreeMap<String, (usize, String)>,
     pub reports: Vec<String>,
+    /// States whose only disagreements are explained by registered readings, by register id.
+    pub readings: BTreeMap<String, usize>,
 }
 
 impl Tally {
@@ -360,6 +382,12 @@ impl Tally {
             }
             Ok(out) => {
                 self.compared += 1;
+                let mut ids: Vec<&str> = out.known.iter().map(|(_, r)| *r).collect();
+                ids.sort();
+                ids.dedup();
+                for r in ids {
+                    *self.readings.entry(r.to_string()).or_default() += 1;
+                }
                 if out.mismatches.is_empty() {
                     self.agreed += 1;
                     if opts.dump_all {
@@ -415,6 +443,9 @@ impl Tally {
         for (k, v) in o.errors {
             *self.errors.entry(k).or_default() += v;
         }
+        for (k, v) in o.readings {
+            *self.readings.entry(k).or_default() += v;
+        }
         for (k, (n, l)) in o.groups {
             let e = self.groups.entry(k).or_insert((0, l));
             e.0 += n;
@@ -433,6 +464,12 @@ impl Tally {
             "compared {} states: {} agree, {} disagree",
             self.compared, self.agreed, self.disagreed
         );
+        if !self.readings.is_empty() {
+            println!("states with disagreements explained by registered readings:");
+            for (k, v) in &self.readings {
+                println!("  {v:>6}  {k}");
+            }
+        }
         let skipped: usize = self.skipped.values().sum();
         println!("skipped {skipped}:");
         let mut sk: Vec<_> = self.skipped.iter().collect();

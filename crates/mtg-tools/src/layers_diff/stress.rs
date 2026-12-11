@@ -12,6 +12,16 @@ fn choose_type(t: &mut TestGame, id: ObjectId, ty: &str) {
     t.g.dirty = true;
 }
 
+/// A Saproling token (Life and Limb's subtype).
+fn saproling(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let def = mtg_engine::card::CardDb::global()
+        .token("Saproling")
+        .expect("Saproling token");
+    let id = t.place_def(p, def, mtg_engine::object::Zone::Battlefield);
+    t.g.objects[id.0 as usize].kind = mtg_engine::object::ObjKind::Token;
+    id
+}
+
 fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
     t.g.objects[id.0 as usize].choices.color = Some(c);
     t.g.dirty = true;
@@ -262,6 +272,44 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Eldrazi Devastator");
             t.battlefield(P0, "Forest");
         }),
+        // The reference README's debatable readings (nversion-layers-2 report).
+        (
+            "reading 5b: a dependency loop waits for an effect outside it",
+            |t| {
+                t.battlefield(P0, "Life and Limb");
+                t.battlefield(P0, "Blood Moon");
+                t.battlefield(P0, "Prismatic Omen");
+                t.battlefield(P0, "Tropical Island");
+                t.battlefield(P0, "Gavony Township");
+                saproling(t, P1);
+            },
+        ),
+        (
+            "reading 5a: a dependent effect waits, not jumping ahead",
+            |t| {
+                let arbor = t.battlefield(P0, "Dryad Arbor");
+                t.battlefield(P0, "Prismatic Omen");
+                let l = t.battlefield(P1, "Lignify");
+                attach(t, l, arbor);
+                t.battlefield(P0, "Plains");
+                t.battlefield(P0, "Life and Limb");
+            },
+        ),
+        ("reading 11: a removed creature type and Opalescence", |t| {
+            t.battlefield(P0, "Heliod, God of the Sun");
+            t.battlefield(P0, "Opalescence");
+        }),
+        (
+            "reading 11: every creature type given to a noncreature",
+            |t| {
+                // The Axe was attached while Heliod's devotion made it a creature (the Axe's
+                // timestamp is earlier than Opalescence's); Opalescence keeps it a creature.
+                let h = t.battlefield(P0, "Heliod, God of the Sun");
+                let a = t.battlefield(P0, "Amorphous Axe");
+                t.g.objects[a.0 as usize].attached_to = Some(Entity::Object(h));
+                t.battlefield(P0, "Opalescence");
+            },
+        ),
         ("Glorious Anthem and counters", |t| {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Glorious Anthem");

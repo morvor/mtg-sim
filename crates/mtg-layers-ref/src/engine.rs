@@ -811,6 +811,13 @@ fn apply_exceptions(
         }
         for s in &add.subtypes {
             if let Some(s) = resolve_subtype(work, ctx, s) {
+                // CR 205.3d: not gained unless it corresponds to one of the copy's card
+                // types (Glasspool Mimic copying an animated land "won't be a Shapeshifter
+                // Rogue, even if it becomes a creature later"; found by the differential
+                // harness, nversion-layers-2).
+                if !subtypes::correlated(subtypes::kind(&s), &v.card_types) {
+                    continue;
+                }
                 if !v.subtypes.iter().any(|x| same_word(x, &s)) {
                     v.subtypes.push(s);
                 }
@@ -1080,9 +1087,13 @@ impl<'a> Engine<'a> {
                 };
                 let mods = match layer {
                     Layer::L6 => match keyword_counter(&c.kind) {
-                        Some(k) if c.count > 0 => {
-                            vec![Modification::AddAbilities(vec![Ability::named(&k)])]
-                        }
+                        // Each keyword counter is an instance of the keyword: "A creature
+                        // with multiple exalted counters will have that many instances of
+                        // exalted." (Emissary of Soulfire ruling, 2024-06-07).
+                        Some(k) if c.count > 0 => vec![Modification::AddAbilities(vec![
+                            Ability::named(&k);
+                            c.count.min(1000) as usize
+                        ])],
                         _ => continue,
                     },
                     Layer::L7c => {
@@ -1294,7 +1305,17 @@ impl<'a> Engine<'a> {
                     (None, Some(s)) => Self::copyable_read(work, s),
                     (None, None) => return RMod::Noop,
                 };
-                let (vals, retain) = apply_exceptions(work, ctx, base, &spec.except);
+                let copied_pt = base.power.is_some() || base.toughness.is_some();
+                let (mut vals, retain) = apply_exceptions(work, ctx, base, &spec.except);
+                // A copy exception can't give power and toughness to a copy whose copiable
+                // values don't make it a creature when what it copies has none (CR 208.3;
+                // Quicksilver Gargantuan copying an animated land "won't be 7/7"; Mindlink
+                // Mech: "a copy effect can't set the power and toughness of a permanent if
+                // being a creature isn't part of that permanent's copiable characteristics").
+                if !copied_pt && !vals.card_types.contains(&CardType::Creature) {
+                    vals.power = None;
+                    vals.toughness = None;
+                }
                 RMod::Copy { vals, retain }
             }
             M::Control(r) => match r {
@@ -1371,8 +1392,15 @@ impl<'a> Engine<'a> {
             .map(|&t| (t, self.resolve(work, e, layer, t)))
             .collect();
         for (t, rms) in ops {
-            for rm in rms {
-                apply_rmod(work, &e.key, e.ts, t, &rm);
+            for (mi, rm) in rms.iter().enumerate() {
+                // Each modification of the effect is its own: two "add abilities" parts of one
+                // effect ("has menace and trample" given as two) add both (their abilities'
+                // keys include the part's position).
+                if mi == 0 {
+                    apply_rmod(work, &e.key, e.ts, t, rm);
+                } else {
+                    apply_rmod(work, &format!("{}~{mi}", e.key), e.ts, t, rm);
+                }
             }
         }
         targets
@@ -1551,14 +1579,10 @@ impl<'a> Engine<'a> {
             }
             for (t, sym) in subtypes::BASIC_LAND_TYPES {
                 if o.ch.subtypes.iter().any(|s| same_word(s, t)) {
+                    // Added even if the object has its own ability with these words: a
+                    // Pendelhaven that is also a Forest has both (CR 305.6; found by the
+                    // differential harness, nversion-layers-2).
                     let name = format!("{{T}}: Add {sym}.");
-                    if o.ch
-                        .abilities
-                        .iter()
-                        .any(|a| a.ability.name.eq_ignore_ascii_case(&name))
-                    {
-                        continue;
-                    }
                     o.ch.abilities.push(AbInst {
                         key: format!("{}|land:{}", o.id, t),
                         ability: Ability::named(&name).with_text(&name),

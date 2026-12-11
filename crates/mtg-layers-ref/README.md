@@ -419,12 +419,15 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    by index, abilities by object and ability index). APNAP (613.7m) is the caller's job.
 8. **Counters** are not effects but are applied as one in their sublayer, with their
    timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
-   zone, 122.1a), keyword counters as a layer-6 grant, hone counters in 7c on the equipped
+   zone, 122.1a), keyword counters as a layer-6 grant of one instance of the keyword per counter
+   (Emissary of Soulfire ruling: "that many instances of exalted"), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
-   them). They are not added if an ability with the same name is already present — callers
-   should not list a basic land's mana ability as text.
+   them). They are added even if the object has its own ability with the same words (a
+   Pendelhaven that is also a Forest has its own "{T}: Add {G}." and the Forest's; changed
+   in nversion-layers-2, which found the reference deduplicating them), so callers must not
+   list a basic land's intrinsic mana ability among its printed abilities.
 10. **305.7** applies when an effect sets a land's subtypes and every land type it sets is a
     basic land type, judged after the card types the same effect sets (Song of the Dryads):
     the land loses every ability from its rules text, including abilities acquired through copy
@@ -515,6 +518,25 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 - Starfield of Nyx has no ruling about the layer system; its test cites CR 613.8 only.
 - The work item names "Mirrorweb": no such card exists; Mirrorweave's rulings are used.
 - No ruling was found to contradict the CR or Oracle text.
+
+## Differential harness (how to run)
+
+`mtg-tools layers-diff` (work item nversion-layers-2; `crates/mtg-tools/src/layers_diff/`)
+compares this crate with the engine's layer system. The engine exports a game state in this
+crate's JSON format with what it computed (`crates/mtg-engine/src/layers_export.rs`); the
+harness computes it here and compares names, types, subtypes, supertypes, colors, abilities,
+P/T, base P/T, controller and copiable values, printing this crate's per-layer trace of each
+disagreeing object. Disagreements a registered reading explains are counted apart
+(`layers_diff/known.rs`). This crate stays free of any engine dependency.
+
+```sh
+cargo run --release -p mtg-tools -- layers-diff --stress                 # the boards of this crate's tests, with real cards
+cargo run --release -p mtg-tools -- layers-diff --games 200 --jobs 2     # random layer-heavy games, every priority pass
+MTG_LAYERS_SNAPSHOT=$PWD/target/snap cargo test -p mtg-engine            # the engine's tests' final boards ...
+cargo run --release -p mtg-tools -- layers-diff --snapshots target/snap  # ... compared
+```
+Options: `--show N` (disagreements printed), `--dump DIR` (disagreeing states as JSON;
+`--dump-all` also the agreeing ones), `--state FILE` (re-run one dumped state), `--quiet`.
 
 ## Tests
 
