@@ -1,8 +1,10 @@
 //! Compares our engine's replacement and prevention pipeline (CR 614–616) with the
 //! clean-room reference `mtg-replace-ref` (README.md).
 
+pub mod ast;
 pub mod compare;
 pub mod corpus;
+pub mod pool;
 pub mod scenarios;
 pub mod translate;
 

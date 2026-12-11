@@ -163,12 +163,18 @@ impl Game {
             return;
         }
         let who = self.team_loss_replacer(p);
-        for e in self.replace(ReplEvent::LoseGame { player: who }) {
+        // (The replacement log: what a replacement effect does instead follows from it.)
+        let log = crate::replace_log::batch_begin();
+        let evs = self.replace(ReplEvent::LoseGame { player: who });
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        for e in evs {
             self.execute_repl_event(e);
         }
         // A replacement effect's card draws happen once it has been applied (CR 121.7),
         // e.g. "if you would lose the game, instead ... draw seven cards" (CR 704.7).
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
     }
 
     /// Whether a replacement effect would replace `p`'s loss of the game (CR 614.1a).

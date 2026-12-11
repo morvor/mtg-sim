@@ -13,6 +13,14 @@ impl Game {
     /// Performs state-based actions and puts triggered abilities on the stack until
     /// neither happens (CR 704.3, 117.5). Returns true if anything happened.
     pub fn settle(&mut self) -> bool {
+        // The differential harness's recording (`settle_export.rs`; off unless enabled).
+        let rec = crate::settle_export::begin(self);
+        let did = self.settle_loop();
+        crate::settle_export::end(self, rec, did);
+        did
+    }
+
+    fn settle_loop(&mut self) -> bool {
         let mut did = false;
         let mut settled = false;
         for _ in 0..1000 {
@@ -20,16 +28,21 @@ impl Game {
             // the effects giving others control of them end.
             did |= crate::multiplayer::exile_orphaned_objects(self);
             self.flush_events();
+            crate::settle_export::loop_top(self);
             if self.result.is_some() {
                 return did;
             }
-            if self.check_sbas() {
+            let performed = self.check_sbas();
+            crate::settle_export::after_check(self, performed);
+            if performed {
                 did = true;
                 continue;
             }
             self.check_state_triggers();
+            crate::settle_export::after_state_triggers(self);
             if !self.pending_triggers.is_empty() {
                 self.put_triggers_on_stack();
+                crate::settle_export::after_placement(self);
                 did = true;
                 continue;
             }
@@ -474,6 +487,12 @@ impl Game {
         // leaving keep their last known information from before (CR 704.3).
         let mut instead: Vec<ReplEvent> = Vec::new();
         let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
+        // (The replacement log: the destructions are a batch, the check's moves follow.)
+        let log = if to_destroy.is_empty() {
+            None
+        } else {
+            crate::replace_log::batch_begin()
+        };
         for id in &to_destroy {
             // Lethal damage destroys it: no spell or ability does (CR 701.8b, 704.5g–h).
             for e in self.replace(ReplEvent::Destroy {
@@ -498,6 +517,8 @@ impl Game {
                 }
             }
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         let regenerated = std::mem::replace(&mut self.zones.sba_regenerated, outer_regenerated)
             .unwrap_or_default();
         for id in &sacrifice {
@@ -582,6 +603,7 @@ impl Game {
                 self.regenerate_now(id);
             }
         }
+        crate::replace_log::followup_end(self, log);
         start_speeds(self, &speed_starts);
         crate::variants::variant_sbas(self);
         // Unattaching and removing counters happen at the same time as the zone changes

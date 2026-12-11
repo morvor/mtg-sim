@@ -1,0 +1,11 @@
+[package]
+name = "mtg-costs-ref"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Clean-room reference model of determining and paying the total cost of spells and abilities (CR 601.2b-h, 602.2, 606, 118, 107.3, 202.3)"
+
+[dependencies]
+
+[dev-dependencies]
+mtg-data = { path = "../mtg-data" }
