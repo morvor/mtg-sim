@@ -32,19 +32,18 @@ Effort high; every classification as our bug or a reading reviewed at max. Check
 before calling anything provisional; standing user policies apply. Parallel sessions: several. Merge the branch before
 landing. `cargo test --workspace` passes; yield row; notify the coordinator.
 
-STATUS (worker, Dec 11): done on `wip/nversion-replacement-2`, not landed; report
-docs/agents/reports/nversion-replacement-2.md. Opt-in pipeline log (`replace_log.rs`,
-`MTG_REPLACE_LOG`), harness crate `mtg-replace-compare` (README; `scripts/replace_compare.sh`;
-`cargo test -p mtg-replace-compare` checks every scenario). Final run: scenarios 82 compared
-(78 agree), engine tests 2007 (1995), corpus decks 4233 (4036), random decks 0 (34 groups
-with ≥ 2 effects, all outside the corpus); every remaining disagreement is at a registered
-reading. Our bugs fixed: "can't have counters" effects ordered among replacements and
-letting Hardened Scales/Doubling Season modify counters that can't be put (CR 614.17c);
-two such effects offered to order; life floors offered when they wouldn't apply. Reference
-bugs fixed: counters from noncombat wither doubled; devour sacrifices not simultaneous;
-shield counters against state-based destruction; blocked entering counters modified. Five
-provisional register entries (`dig-chosen-then-rest-separate-moves`,
-`replacing-instructions-run-as-the-effect-applies`,
-`life-floor-counts-life-gained-in-the-same-damage-event`,
-`first-draw-in-draw-step-is-a-card-drawn`, `damage-life-loss-per-source`) await the user.
-No yield row added (per the brief).
+STATUS (review, Dec 11): done. Opt-in pipeline log (`replace_log.rs`, `MTG_REPLACE_LOG`), harness crate
+`mtg-replace-compare` (README; `scripts/replace_compare.sh`; `cargo test -p mtg-replace-compare` checks every scenario).
+The review's re-run: scenarios 82 compared (78 agree), engine tests (`cargo test --workspace` with the log on, 35,445
+passing) 2,007 (1,995), corpus decks 4,233 (4,039), random decks 0 (34 groups with two or more effects, all outside the
+corpus); every disagreement is at a registered reading, in that reading's shape. Our bugs fixed (3): "can't have counters"
+effects ordered among replacements and letting Hardened Scales/Doubling Season modify counters that can't be put (CR
+614.17c); two such effects offered to order; life floors offered when they wouldn't apply, which could make a player
+lose (Worship with Bloodletter of Aclazotz). Reference bugs fixed (4): noncombat wither counters doubled, devour
+sacrifices not simultaneous, shield counters against state-based destruction, blocked entering counters modified; a
+fifth found by the review and documented, not fixed (reading 3's linearization: Grumgully's counter on Kalitas's
+Zombie; needs the restructure). Register: provisional, awaiting the user: `dig-chosen-then-rest-separate-moves`,
+`life-floor-counts-life-gained-in-the-same-damage-event`, `first-draw-in-draw-step-is-a-card-drawn`,
+`damage-life-loss-per-source`; `replacing-instructions-run-as-the-effect-applies` decided by the rules (614.6) in the
+review. Nightly: no; the script weekly and after pipeline changes. Report: docs/agents/reports/nversion-replacement-2.md
+(Review). Tier file untouched (1,010 pending round-trip to verified rises from merged tests, for the coordinator).

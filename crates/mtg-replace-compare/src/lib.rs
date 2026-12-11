@@ -83,7 +83,13 @@ impl Summary {
         }
         let mut v: Vec<(&String, &usize)> = self.skipped.iter().collect();
         v.sort_by(|a, b| b.1.cmp(a.1));
-        for (r, n) in v.iter().take(60) {
+        // Every reason other than an effect or restriction outside the corpus, then the
+        // largest of those.
+        let untranslated = |r: &str| r.starts_with("untranslated");
+        for (r, n) in v.iter().filter(|(r, _)| !untranslated(r)) {
+            println!("  skipped {n:6}  {r}");
+        }
+        for (r, n) in v.iter().filter(|(r, _)| untranslated(r)).take(60) {
             println!("  skipped {n:6}  {r}");
         }
     }
