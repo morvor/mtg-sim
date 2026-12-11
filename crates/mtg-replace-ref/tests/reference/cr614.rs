@@ -759,7 +759,7 @@ fn r614_13b_same_object_cant_be_chosen_twice() {
 
 #[test]
 fn r614_13b_creatures_entering_together_cant_share_a_devoured_creature() {
-    cr!("614.13a", "614.13a", "702.82a");
+    cr!("614.13a", "702.82a");
     ruling!(
         "Thunder-Thrash Elder",
         "the creature with devour can't devour that other creature"

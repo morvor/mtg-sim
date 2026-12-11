@@ -1,4 +1,4 @@
-//! CR 601.3e (709.3a, 712.11c, 715.3a, 718.3b, 702.37c, 406.3a): whether a card can be
+//! CR 601.3e (709.3a, 712.8c, 715.3a, 718.3b, 702.37c, 406.3a): whether a card can be
 //! cast (the legal actions a player is offered) is judged with the characteristics it would
 //! have as the spell cast that way, including the cost increases and reductions that would
 //! then apply to it — the same ones that apply once it is being cast (CR 601.2f).

@@ -87,8 +87,9 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     !types.contains(CardType::Instant) && !types.contains(CardType::Sorcery)
 }
 
-/// Whether `id` is represented by a double-faced card or a double-faced token (a meld
-/// card and a melded permanent included, CR 712.1), as opposed to a single-faced object
+/// Whether `id` is represented by a double-faced card or a double-faced token, or by a
+/// meld card or a melded permanent (no longer double-faced cards, CR 712.1, 713.1, but
+/// alike for turning face down, CR 712.13, 713.7), as opposed to a single-faced object
 /// that may be a copy of one (CR 712.7).
 pub fn is_double_faced_permanent(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);

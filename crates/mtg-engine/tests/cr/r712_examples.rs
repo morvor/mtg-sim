@@ -1,5 +1,5 @@
-//! The worked examples of CR 712 (double-faced cards, meld cards and melded permanents),
-//! played out as tests.
+//! The worked examples of CR 701.27 (transform), 712 (double-faced cards) and 713 (meld
+//! cards and melded permanents), played out as tests.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -53,7 +53,10 @@ fn yes_no_asked(t: &TestGame, p: PlayerId) -> usize {
 #[test]
 fn a_clone_copying_wildblood_pack_cant_transform() {
     cr!("712.7", "701.27d");
-    cr_example!("712.7", "A Clone enters the battlefield as a copy of Wildblood Pack");
+    cr_example!(
+        "701.27d",
+        "A Clone enters the battlefield as a copy of Wildblood Pack"
+    );
     supported(INSTIGATOR);
     supported("Clone");
     let mut t = TestGame::new(2);
@@ -80,8 +83,8 @@ fn a_clone_copying_wildblood_pack_cant_transform() {
 
 #[test]
 fn a_kruin_outlaw_copying_elite_vanguard_transforms_but_stays_a_copy_that_turn() {
-    cr!("712.7", "707.2");
-    cr_example!("712.7", "Cytoshape");
+    cr!("712.7", "701.27d", "707.2");
+    cr_example!("701.27d", "Cytoshape");
     supported(KRUIN);
     supported("Cytoshape");
     supported("Moonmist");
@@ -121,8 +124,8 @@ fn a_kruin_outlaw_copying_elite_vanguard_transforms_but_stays_a_copy_that_turn()
 
 #[test]
 fn village_ironsmith_keeps_its_pump_as_it_transforms_into_ironfang() {
-    cr!("712.15", "611.2c");
-    cr_example!("712.15", "Village Ironsmith");
+    cr!("712.15", "701.27c", "611.2c");
+    cr_example!("701.27c", "Village Ironsmith");
     supported(IRONSMITH);
     let mut t = TestGame::new(2);
     let smith = t.battlefield(P0, IRONSMITH);
@@ -216,7 +219,11 @@ fn otherworldly_journey_returns_both_cards_of_chittering_host_with_a_counter() {
     for name in ["Graf Rats", "Midnight Scavengers"] {
         let back = t.named_on_battlefield(name);
         assert_eq!(back.len(), 1, "{name} returned");
-        assert_eq!(t.obj_now(back[0]).controller, P1, "under its owner's control");
+        assert_eq!(
+            t.obj_now(back[0]).controller,
+            P1,
+            "under its owner's control"
+        );
         assert_eq!(t.counters(back[0], "+1/+1"), 1, "{name}");
     }
     assert!(t.named_on_battlefield("Chittering Host").is_empty());
@@ -270,7 +277,10 @@ fn leyline_of_the_void_or_wheel_of_sun_and_moon_moves_both_cards_of_chittering_h
             .iter()
             .filter(|(p, d)| *p == P0 && matches!(d, Decision::ChooseReplacement { .. }))
             .count();
-        assert_eq!(choices, 1, "the affected player chooses once for both cards");
+        assert_eq!(
+            choices, 1,
+            "the affected player chooses once for both cards"
+        );
         assert_eq!(t.graveyard_size(P0), 0);
         let exiled = cards_named(&t, Zone::Exile, "Graf Rats")
             + cards_named(&t, Zone::Exile, "Midnight Scavengers");

@@ -171,7 +171,7 @@ fn a_returned_face_down_card_returns_face_up_and_an_instant_stays_in_exile() {
 fn turning_a_tezzeret_card_face_up_ends_the_5_5_effect_but_an_instant_stays_face_down() {
     cr!("708.2", "708.8", "110.4");
     // The CR says this only for manifested, cloaked and merged permanents (701.40g,
-    // 701.58g, 730.2g); Tezzeret's face-down cards follow the same rule.
+    // 701.58g, 731.2g); Tezzeret's face-down cards follow the same rule.
     interp!("face-down-instant-or-sorcery-stays-face-down");
     ruling!(
         "Tezzeret, Cruel Machinist",

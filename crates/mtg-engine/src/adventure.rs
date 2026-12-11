@@ -54,7 +54,7 @@ pub fn inset_of(card: &CardDef) -> Option<Inset> {
 /// The inset spell the object `id` has — even if it doesn't currently use those
 /// characteristics (CR 716.2a, 721.2a) — from its copiable values (CR 716.2b, 721.2b).
 /// A spell on the stack as its inset spell has only those characteristics (CR 716.3b,
-/// 720.3b): it's an instant or sorcery spell that doesn't "have" an Adventure or Omen.
+/// 721.3b): it's an instant or sorcery spell that doesn't "have" an Adventure or Omen.
 pub fn inset(g: &Game, id: ObjectId) -> Option<Inset> {
     let o = g.obj(id);
     if o.face_down || on_stack_as(g, id).is_some() {

@@ -37,7 +37,12 @@ fn three_players() -> TestGame {
 
 /// `controller`'s Siege `name` entering the battlefield with `protector` chosen, its enters
 /// ability resolved.
-fn enter_siege(t: &mut TestGame, controller: PlayerId, protector: PlayerId, name: &str) -> ObjectId {
+fn enter_siege(
+    t: &mut TestGame,
+    controller: PlayerId,
+    protector: PlayerId,
+    name: &str,
+) -> ObjectId {
     t.answer_choose(controller, &[Entity::Player(protector)]);
     let id = t.enter(controller, name);
     t.g.flush_events();
@@ -378,7 +383,7 @@ fn a_copy_of_a_siege_thats_not_a_transforming_double_faced_card_stays_in_exile()
     // (The ruling's "a card that isn't represented by a transforming double-faced card"
     // predates the Marvel's Spider-Man CR update effective 2025-09-19: a modal
     // double-faced card that becomes a copy of a Siege is now cast transformed too, CR
-    // 712.11a, 712.11d — see
+    // 712.8a, 712.8d — see
     // `a_modal_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transformed` and
     // docs/rulings-exemptions/rulings-P225.tsv. The cards tested here are still right.)
     // A single-faced card (Grizzly Bears) and a meld card (Graf Rats) that became copies of
@@ -466,7 +471,8 @@ fn a_transforming_double_faced_card_that_became_a_copy_of_a_siege_is_cast_transf
     let rimebound = t.named_on_battlefield("Ashling, Rimebound");
     assert_eq!(rimebound.len(), 1);
     assert_eq!(t.obj(rimebound[0]).face, FaceState::Back);
-    assert!(t.obj(rimebound[0])
+    assert!(t
+        .obj(rimebound[0])
         .cast
         .as_ref()
         .is_some_and(|c| c.was_cast));

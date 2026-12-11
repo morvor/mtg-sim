@@ -1,7 +1,7 @@
 //! Item `rulings-residue-keywords` — transform and Treasure interactions: transforming
 //! permanents stay the same object (CR 712.15, 400.7), checks made as an ability resolves
 //! (608.2h), loyalty abilities once per turn per permanent (606.3), copies chosen as a
-//! permanent transforms (712.14), choices made by opponents in turn order (101.4), triggers
+//! permanent transforms (701.27i), choices made by opponents in turn order (101.4), triggers
 //! resolving before the spell that caused them (603.3), destroy-or-not (701.8), illegal
 //! targets (608.2b), comparisons on resolution, and tripled combat damage with trample.
 

@@ -1,7 +1,7 @@
 //! Mana value (CR 202.3): the total amount of mana in an object's mana cost, with the
 //! special cases for objects with no mana cost (CR 202.3a): the back face of a nonmodal
 //! double-faced card (CR 202.3b, 712.6b, 712.6d) and melded permanents (CR 202.3c,
-//! 712.8g). X is 0 except on the stack (CR 202.3e); hybrid and Phyrexian symbols are
+//! 713.5c). X is 0 except on the stack (CR 202.3e); hybrid and Phyrexian symbols are
 //! counted by [`crate::mana::ManaSymbol::mana_value`] (CR 202.3f, 202.3g); split cards
 //! get their combined or half's mana cost from their characteristics (CR 202.3d).
 

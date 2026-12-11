@@ -41,7 +41,7 @@ fn back_face_up(t: &mut TestGame, full: &str) -> ObjectId {
 
 #[test]
 fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_damage() {
-    cr!("701.28a", "712.15", "510.4", "702.4b");
+    cr!("701.28a", "701.28c", "510.4", "702.4b");
     ruling!(
         "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
         "After Blitzwing, Adaptive Assailant converts into Blitzwing, Cruel Tormentor, it's still an attacking creature in combat. It will still have any gained abilities, including the ability it gained at the beginning of combat. Notably, if it has somehow gained double strike, it will convert before dealing combat damage in the regular combat damage step."
@@ -53,7 +53,10 @@ fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_
     // convert it.") equipped with Fireshrieker (double strike). It deals 3 first-strike
     // damage, converts into Blitzwing, Cruel Tormentor (6/5), and deals 6 more.
     let mut t = TestGame::new(2);
-    let b = back_face_up(&mut t, "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant");
+    let b = back_face_up(
+        &mut t,
+        "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
+    );
     attach_new(&mut t, P0, "Fireshrieker", b);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
@@ -73,7 +76,7 @@ fn blitzwing_converted_by_first_strike_damage_keeps_attacking_and_deals_regular_
 
 #[test]
 fn cyclonus_converted_by_first_strike_damage_can_convert_again() {
-    cr!("701.28a", "712.15", "510.4", "702.4b", "701.50a");
+    cr!("701.28a", "701.28c", "510.4", "702.4b", "701.50a");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "After Cyclonus, Cybertronian Fighter converts into Cyclonus, the Saboteur, it's still an attacking creature in combat, and will still have any gained abilities. Notably, if it has somehow gained double strike, it will convert before dealing combat damage in the regular combat damage step. This may cause it to convert again when it deals combat damage to a player a second time."
@@ -106,7 +109,7 @@ fn cyclonus_converted_by_first_strike_damage_can_convert_again() {
 
 #[test]
 fn converting_into_blaster_morale_booster_gives_no_modular_counters() {
-    cr!("701.28a", "702.43a", "712.15");
+    cr!("701.28a", "702.43a", "701.28c");
     ruling!(
         "Blaster, Combat DJ // Blaster, Morale Booster",
         "Converting into Blaster, Morale Booster from Blaster, Combat DJ does not cause it to get counters from its modular ability."

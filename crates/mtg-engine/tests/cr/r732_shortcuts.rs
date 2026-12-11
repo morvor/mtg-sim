@@ -317,7 +317,7 @@ fn a_fragmented_loop_is_broken_by_the_first_player_in_turn_order_involved_in_it(
 
 /// Declining "you may pay 2 life. If you do, draw a card" (Erebos, Bleak-Hearted, which
 /// compiles to a payment that does nothing either way followed by "if you do") isn't
-/// declining the [B] of "[A] unless [B]" (732.6): paying is an optional action, and a loop
+/// declining the [B] of "[A] unless [B]" (733.6): paying is an optional action, and a loop
 /// in which it's declined each time around isn't a draw. (Erebos isn't a creature here,
 /// its devotion being 1; its ability triggers all the same, or the loop would be one of
 /// mandatory actions and a draw.)
@@ -364,7 +364,7 @@ fn a_loop_with_a_declined_if_you_do_payment_isnt_a_draw() {
     );
 }
 
-/// "You may pay {1}. If you don't, [A]" is read as "[A] unless you pay {1}" (732.6): a
+/// "You may pay {1}. If you don't, [A]" is read as "[A] unless you pay {1}" (733.6): a
 /// loop in which the payment is declined each time around continues as though [A] were
 /// mandatory, and the game is a draw. Also when the text names who may pay ("its owner
 /// may pay {1}. If that player doesn't, ...", the form of Mind Whip and Tidal Flats).
@@ -388,7 +388,7 @@ fn a_loop_with_a_declined_if_you_dont_payment_is_a_draw() {
 
 #[test]
 fn a_loop_with_a_declined_payment_that_isnt_an_unless_isnt_a_draw() {
-    // Unlike the [B] of "[A] unless [B]" (732.6), the payment of "if any player pays {1},
+    // Unlike the [B] of "[A] unless [B]" (733.6), the payment of "if any player pays {1},
     // [A]" is an optional action: both players declining it each time around keeps the
     // loop from being one of mandatory actions only.
     cr!("104.4b", "733.4");

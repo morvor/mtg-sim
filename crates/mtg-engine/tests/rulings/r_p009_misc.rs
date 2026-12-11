@@ -106,7 +106,7 @@ fn chandra_nalaar_x_is_at_most_her_loyalty() {
 
 #[test]
 fn nicol_bolas_transformed_can_activate_and_is_a_creature_card_elsewhere() {
-    cr!("712.6a", "606.3", "713.1");
+    cr!("712.6a", "606.3", "712.11a");
     ruling!(
         "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
         "You can activate one of the planeswalker's loyalty abilities the turn it enters the battlefield."

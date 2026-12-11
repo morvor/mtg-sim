@@ -58,7 +58,7 @@ fn is_creature(t: &mut TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn converting_turns_the_permanent_over_to_its_other_face() {
-    cr!("701.28a", "712.15");
+    cr!("701.28a", "701.28c");
     ruling!(
         "Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter",
         "The convert keyword action functions the same way as the transform keyword action found on some other cards; to convert a permanent on the battlefield, turn it over so that its other face is up."

@@ -53,7 +53,7 @@
 //!   before the activation can still fail; a keyword's cost is checked where the abilities
 //!   the keyword stands for pay it (`kw::derived`), and one they don't pay is a cost paid as
 //!   a spell is cast or a special action is taken, like (a)'s other costs. Casting a card
-//!   from the top of a library moves it to the stack, which 733.1 lets be reversed, and
+//!   from the top of a library moves it to the stack, which 734.1 lets be reversed, and
 //!   the next card isn't revealed until the spell is cast (CR 401.5):
 //!   `a_card_cast_from_the_top_of_a_library_goes_back_when_the_cast_is_reversed`.
 //! * **(e) Replacement effects and rules applied in the middle of a payment.** A

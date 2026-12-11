@@ -5858,7 +5858,7 @@ pub enum Effect {
     /// phase's end of combat step ends (CR 500.4).
     CombatMana(Box<Effect>),
     /// "This Class's level becomes N" (a class level bar's activated ability, CR 107.16a,
-    /// 716.2a).
+    /// 717.2a).
     SetClassLevel {
         level: u32,
     },

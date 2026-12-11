@@ -385,7 +385,7 @@ fn uldaros_theorix_a_copy_tried_too_early_may_be_cast_after_another() {
     interp!("capped-casts-one-at-a-time");
     // Twincast ("Copy target instant or sorcery spell.") and Divination among the copies.
     // Twincast's copy, tried first, has no spell to target, so trying is reversed (CR
-    // 733.1); once Divination's copy is cast, Twincast's may be cast targeting it: a total
+    // 734.1); once Divination's copy is cast, Twincast's may be cast targeting it: a total
     // of 2 + 3.
     let cards = ["Twincast", "Divination"];
     let mut t = TestGame::new(2);

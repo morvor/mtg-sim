@@ -169,7 +169,7 @@ fn a_card_drawn_while_a_reversed_spell_was_being_cast_is_revealed_as_it_is_rever
     interp!("illegal-action-reversal-restores-libraries");
     // P0 has no creature card for Offering's additional cost: once its mana is paid
     // (Drawing Well drawing Shock), the casting process is reversed. The draw stays
-    // (733.1), and Shock is no longer face down: P0 chooses then whether to reveal it for
+    // (734.1), and Shock is no longer face down: P0 chooses then whether to reveal it for
     // Inquisitor Eisenhorn's ability.
     for reveal in [true, false] {
         let (mut t, _) = casting_draws("Inquisitor Eisenhorn", &["Shock"]);

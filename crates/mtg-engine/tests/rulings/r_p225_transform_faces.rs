@@ -1,6 +1,6 @@
 //! Rulings batch P225 — the faces of double-faced cards: which face a card enters or is
 //! cast with (CR 712.8, 712.11), sorcery faces that can't be transformed into or put
-//! onto the battlefield (CR 701.27e, 701.27e, 712.11a), "transformed permanents"
+//! onto the battlefield (CR 701.27e, 712.11a, 712.11b), "transformed permanents"
 //! (CR 701.27h), face-down double-faced permanents (CR 701.27b, 712.12a), entering back
 //! face up isn't transforming (CR 701.27f, 701.27i), and planeswalker faces that a
 //! creature transforms into with no loyalty counters (CR 306.5b, 704.5i).
@@ -56,7 +56,7 @@ fn a_double_faced_card_enters_and_is_cast_front_face_up_by_default() {
 
 #[test]
 fn a_sorcery_front_face_cant_be_put_onto_the_battlefield_or_transformed_into() {
-    cr!("712.11a", "701.27e", "701.27e");
+    cr!("712.11a", "712.11b", "701.27e");
     ruling!(
         "Startled Awake // Persistent Nightmare",
         "If an effect instructs you to transform Persistent Nightmare, the instruction is ignored."
@@ -101,7 +101,7 @@ fn only_a_double_faced_permanent_back_face_up_is_transformed() {
     // (The 2023-04-14 rulings of Oculus Whelp and Corruption of Towashi that also exclude
     // modal double-faced permanents predate the Marvel's Spider-Man CR update effective
     // 2025-09-19, which let modal double-faced cards transform; the current CR 701.27a
-    // and 701.27g don't exclude them — see `transform_rules.rs` and
+    // and 701.27h don't exclude them — see `transform_rules.rs` and
     // docs/rulings-exemptions/rulings-P225.tsv.)
     supported("Oculus Whelp");
     let whelp_triggers = |t: &mut TestGame| {

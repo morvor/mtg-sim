@@ -20,7 +20,7 @@
 //! cast or not individually (CR 707.12a), and those not cast cease to exist (CR 704.5e).
 //!
 //! A spell whose casting can't be completed (it has no legal target) is reversed (CR
-//! 733.1): it isn't one of the spells the count allows, and it may be tried again once
+//! 734.1): it isn't one of the spells the count allows, and it may be tried again once
 //! another spell has been cast (CR 734.2).
 //!
 //! The effect is an `Effect::Custom` named by [`effect_name`]; the oracle phrase is parsed

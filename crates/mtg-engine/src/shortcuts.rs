@@ -2,7 +2,7 @@
 //!
 //! * A player with priority may propose a shortcut: a sequence of priority choices for
 //!   all players, possibly a loop repeated a number of times ([`propose`], CR 733.1b,
-//!   732.2a). Each other player in turn order accepts it or shortens it by naming a place
+//!   733.2a). Each other player in turn order accepts it or shortens it by naming a place
 //!   where they'll make a different choice (CR 733.2b); then the game advances through the
 //!   choices, and if it was shortened, the player who then has priority must make a
 //!   different choice than proposed (CR 733.2c).

@@ -3,7 +3,7 @@
 //! defines X (CR 107.3c, "X is the number of ... in an opponent's graveyard as you cast this
 //! spell"), a value it doesn't allow is never announced, even if it's the only one the
 //! player could pay for (the cost can't be paid and the casting is reversed, CR 601.2h,
-//! 733.1). The greatest X a spell could be cast with, offered and the default
+//! 734.1). The greatest X a spell could be cast with, offered and the default
 //! (`default-numbers`), is judged with the spell having that X: its mana value includes it
 //! (CR 202.3e) for the cost changes and prohibitions that look at it. Kills casting.rs
 //! mutation survivors of the fresh sample (docs/MUTATION.md, "casting.rs (fresh sample)").

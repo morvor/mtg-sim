@@ -73,7 +73,7 @@ fn there_are_three_kinds_of_double_faced_cards() {
 
 #[test]
 fn a_nonmodal_double_faced_card_transforms_with_its_own_abilities() {
-    cr!("712.2", "712.6", "712.15");
+    cr!("712.2", "712.6", "712.15", "701.27c");
     supported(PROWLER);
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -221,7 +221,7 @@ fn a_modal_double_faced_spell_or_permanent_has_the_face_that_is_up() {
 
 #[test]
 fn a_permanent_doesnt_transform_or_convert_into_an_instant_or_sorcery_face() {
-    cr!("701.27e");
+    cr!("701.27e", "701.28e");
     let mut t = TestGame::new(2);
     // Invasion of Kylem's back face, Valor's Reach Tag Team, is a sorcery.
     let kylem = t.battlefield(P0, "Invasion of Kylem // Valor's Reach Tag Team");
@@ -319,7 +319,7 @@ fn enters_transformed() -> CardDef {
 
 #[test]
 fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard() {
-    cr!("701.27j");
+    cr!("701.27j", "713.1c");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.custom(P0, enters_transformed(), Zone::Battlefield);
@@ -474,7 +474,7 @@ fn a_face_down_double_faced_card_has_the_face_down_characteristics() {
 
 #[test]
 fn double_faced_permanents_cant_be_turned_face_down() {
-    cr!("712.13");
+    cr!("712.13", "713.7");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, PROWLER);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -535,7 +535,7 @@ fn a_double_faced_card_exiled_face_down_stays_hidden() {
 
 #[test]
 fn either_face_name_may_be_chosen_but_not_both() {
-    cr!("712.16");
+    cr!("712.16", "713.9");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "If an effect instructs a player to choose a card name, the name of either face may be chosen"

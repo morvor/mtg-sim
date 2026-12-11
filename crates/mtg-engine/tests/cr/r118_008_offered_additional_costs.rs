@@ -138,7 +138,7 @@ fn each_object_offers_its_own_cost_once() {
 }
 
 /// "Any amount of mana" is an amount announced (CR 601.2b) and paid with the total cost
-/// (601.2f–h): an amount the player can't pay reverses the casting (733.1) even when the
+/// (601.2f–h): an amount the player can't pay reverses the casting (734.1) even when the
 /// spell itself costs nothing. (It was stopped at the mana available: Memnite was cast for
 /// three with four announced. Item ci-2.) An amount greater than any game could pay is
 /// reversed at once, as an X is.

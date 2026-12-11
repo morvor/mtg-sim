@@ -1098,7 +1098,7 @@ impl Game {
             }
         }
         // The monarch's and the initiative's inherent triggered abilities (CR 726.2,
-        // 726.2).
+        // 727.2).
         if !entering_off {
             crate::monarch_initiative::detect(self, ev);
             // Keywords' sourceless triggered abilities (e.g. speed's, CR 702.179d).

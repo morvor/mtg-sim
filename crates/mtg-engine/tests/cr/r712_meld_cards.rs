@@ -1,5 +1,5 @@
-//! CR 712: meld cards and melded permanents (CR 713.1, 713.2, 713.5a, 713.5c, 713.6,
-//! 712.21).
+//! CR 713: meld cards and melded permanents (CR 713.1, 713.2, 713.5, 713.5a, 713.5c,
+//! 713.6, 713.8).
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -28,7 +28,7 @@ fn cards_named(t: &TestGame, zone: Zone, name: &str) -> usize {
 
 #[test]
 fn a_meld_cards_back_face_is_half_of_the_melded_permanent() {
-    cr!("713.1", "713.1b");
+    cr!("713.1", "713.1b", "713.5a", "713.5b");
     ruling!(
         "Fang, Fearless l'Cie",
         "While a meld card is in any zone other than the battlefield, it has only the characteristics of its front face"
@@ -134,7 +134,7 @@ fn a_meld_card_on_the_stack_has_its_front_face() {
 
 #[test]
 fn a_melded_permanent_has_the_combined_back_face_and_its_front_faces_mana_value() {
-    cr!("712.6", "713.5c", "713.6");
+    cr!("713.5", "713.5c", "713.6");
     ruling!(
         "Mishra, Claimed by Gix",
         "While a melded permanent is on the battlefield, it has only the characteristics of its combined back face"

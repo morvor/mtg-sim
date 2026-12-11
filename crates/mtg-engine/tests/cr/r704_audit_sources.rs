@@ -1,7 +1,7 @@
 //! CR 704.5s / 704.5v audit: which triggered abilities on the stack keep a Saga or a
 //! Siege on the battlefield. A Saga waits only for its chapter abilities (704.5s); a Siege
 //! waits for any ability it's the source of (704.5v). A Saga with no chapter abilities
-//! isn't sacrificed at all (714.2d, 714.4).
+//! isn't sacrificed at all (715.2d, 715.4).
 
 use crate::r603_audit_common::*;
 use crate::r703_common::oracle_card;

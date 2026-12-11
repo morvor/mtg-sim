@@ -1,4 +1,4 @@
-//! CR 104.6 (and 727): Karn Liberated restarts the game.
+//! CR 104.6 (and 728): Karn Liberated restarts the game.
 
 use crate::r100_common::*;
 use mtg_engine::game::{GameConfig, Variant};

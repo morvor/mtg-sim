@@ -1001,7 +1001,7 @@ impl Game {
                                 // Its characteristics can depend on its counters.
                                 self.dirty = true;
                                 // Counters it's given as it enters are "put" on it (CR 122.6),
-                                // e.g. a Saga's first lore counter triggers chapter I (714.3a).
+                                // e.g. a Saga's first lore counter triggers chapter I (715.3a).
                                 if n > 0 {
                                     self.history.counters_put += n;
                                     self.emit(Event::CountersAdded {
@@ -1327,7 +1327,7 @@ impl Game {
     /// Draws without replacement effects (used for opening hands, CR 103.4). A player
     /// with fewer cards in their library than their opening hand attempted to draw from an
     /// empty library, and loses the next time state-based actions are checked (CR 704.5b,
-    /// 727.3, 729.3).
+    /// 728.3, 730.3).
     pub fn draw_card_raw(&mut self, p: PlayerId) -> Option<ObjectId> {
         let Some(top) = self.players[p.idx()].library.pop() else {
             self.players[p.idx()].drew_from_empty_library = true;

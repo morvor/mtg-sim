@@ -27,7 +27,7 @@ pub fn end_the_combat_phase_effect() -> Effect {
 }
 
 /// The first steps shared by ending the turn and ending the combat phase (CR 725.1a–c,
-/// 724.2a–c).
+/// 725.2a–c).
 fn begin_ending(g: &mut Game) {
     // (a) Abilities that triggered before this process began but haven't been put onto
     // the stack yet cease to exist.

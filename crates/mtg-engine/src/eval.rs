@@ -1693,7 +1693,7 @@ impl Game {
                 }
                 v
             }
-            // In timestamp order (CR 613.7d: the order they came to their zone; 712.21b: the
+            // In timestamp order (CR 613.7d: the order they came to their zone; 713.8b: the
             // cards of a melded permanent exiled in the order its controller chose): "the
             // last creature card exiled with it".
             Sel::Linked => ctx

@@ -149,8 +149,8 @@ fn magus_of_the_moon_keeps_making_mountains_after_losing_its_abilities() {
 fn urzas_saga_under_blood_moon_is_a_mountain_that_keeps_granted_abilities_and_stays() {
     // Blood Moon removes the Saga's rules text (its chapter abilities) but not the ability
     // chapter I granted (CR 305.7, a layer 6 effect). A Saga with no chapter abilities
-    // has final chapter number 0 (714.2d) but is neither sacrificed (714.4, 704.5s) nor
-    // given lore counters (714.3c): both rules apply only to Sagas with chapter abilities.
+    // has final chapter number 0 (715.2d) but is neither sacrificed (715.4, 704.5s) nor
+    // given lore counters (715.3c): both rules apply only to Sagas with chapter abilities.
     cr!("305.7", "613.1d", "613.1f", "715.2d", "715.3c", "715.4", "704.5s");
     ruling!("Urza's Saga", "It keeps those abilities for as long as it's on the battlefield");
     let mut t = TestGame::new(2);

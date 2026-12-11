@@ -25,7 +25,7 @@ fn pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value() {
     supported("Pyre of Heroes");
     // The ruling (2021-02-05, Kaldheim, whose double-faced cards are modal) agrees with the
     // CR: a permanent with its back face up has only its back face's characteristics (CR
-    // 712.8e, 712.8f), and its mana value "as it existed on the battlefield" is a modal
+    // 712.6d, 712.6e), and its mana value "as it existed on the battlefield" is a modal
     // back face's own, while a transforming back face's is calculated from its front face's
     // mana cost (CR 712.6d, 202.3b; Liliana, Heretical Healer's ruling of 2016-04-08 says
     // the same).

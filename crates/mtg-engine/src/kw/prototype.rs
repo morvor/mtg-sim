@@ -69,7 +69,7 @@ pub fn is_prototyped(o: &GameObject) -> bool {
 
 /// Layer 1: prototyped spells and permanents have the prototype's power, toughness, mana
 /// cost and color as their own characteristics, part of the copiable values (CR 719.2a,
-/// 718.3b). Called as characteristics are computed, before copy effects.
+/// 719.3b). Called as characteristics are computed, before copy effects.
 pub fn prototyped_characteristics(g: &mut Game, live: &[ObjectId]) {
     for id in live {
         let o = &g.objects[id.0 as usize];

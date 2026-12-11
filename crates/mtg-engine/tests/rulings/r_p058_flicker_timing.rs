@@ -1,6 +1,6 @@
 //! Rulings batch P058 — flicker effects: tokens that leave the battlefield cease to exist
 //! (CR 111.7, 111.8), double-faced and melded cards return front face up (CR 712.11,
-//! 712.21), "at the beginning of the next end step" when it's already the end step (CR
+//! 713.8), "at the beginning of the next end step" when it's already the end step (CR
 //! 603.7, 513.1), sources that leave before their abilities resolve (CR 610.3c,
 //! 113.7a), and exile effects that last until a permanent leaves (CR 610.3).
 
@@ -141,7 +141,11 @@ fn tokens_exiled_by_flicker_abilities_dont_return() {
     assert!(t.in_exile("Craw Wurm"));
     destroy(&mut t, network);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Craw Wurm").len(), 1, "only the card");
+    assert_eq!(
+        t.named_on_battlefield("Craw Wurm").len(),
+        1,
+        "only the card"
+    );
     assert!(t.g.permanents().all(|o| !o.is_token()));
 }
 
@@ -332,7 +336,10 @@ fn otherworldly_journey_counters_auras_and_equipment() {
 #[test]
 fn planar_guide_exiles_and_returns_all_creatures() {
     cr!("400.7", "603.6a", "708.10", "111.8", "704.5m");
-    ruling!("Planar Guide", "All \"enters\" abilities trigger as normal.");
+    ruling!(
+        "Planar Guide",
+        "All \"enters\" abilities trigger as normal."
+    );
     ruling!(
         "Planar Guide",
         "Creatures that were face down return to the battlefield face up."
@@ -643,7 +650,11 @@ fn the_princess_takes_flight_returns_every_exiled_card() {
     crate::r_s25_common::change_copy_targets(&mut t, P0, &[Some(Entity::Object(bears))]);
     activate_containing(&mut t, P0, resonator, "Copy target triggered").unwrap();
     t.resolve_all();
-    assert!(t.in_exile("Gray Ogre") && t.in_exile("Grizzly Bears"), "{}", t.dump_log());
+    assert!(
+        t.in_exile("Gray Ogre") && t.in_exile("Grizzly Bears"),
+        "{}",
+        t.dump_log()
+    );
     // Chapters II and III.
     crate::r_s19_common::add_lore(&mut t, saga, 1);
     t.answer_targets(P0, &[]);

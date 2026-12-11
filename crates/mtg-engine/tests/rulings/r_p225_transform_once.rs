@@ -2,7 +2,7 @@
 //! transformed since the ability was put on the stack (or a delayed ability was created)
 //! (CR 701.27g); another permanent's ability may transform it any number of times; and
 //! "activate only once each turn" follows the object across transformations (CR 602.5b,
-//! 712.18).
+//! 712.15).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_activate, create_token};

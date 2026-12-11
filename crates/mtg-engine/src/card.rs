@@ -89,7 +89,7 @@ impl Layout {
 
 /// The card a set of characteristics comes from ([`Characteristics::printed`]): its halves,
 /// faces and alternative characteristics are part of the copiable values (CR 709.5b,
-/// 715.2b, 720.2b, 722.2b).
+/// 716.2b, 721.2b, 723.2b).
 #[derive(Clone)]
 pub struct PrintedCard(pub Arc<CardDef>);
 
@@ -177,8 +177,8 @@ impl CardDef {
             .collect()
     }
 
-    /// Characteristics for the given face state (CR 709.4 for split cards, 712.8 for
-    /// double-faced cards, 715.4 for adventurers, 710 for flip cards).
+    /// Characteristics for the given face state (CR 709.4 for split cards, 712.6 for
+    /// double-faced cards, 716.4 for adventurers, 710 for flip cards).
     pub fn characteristics(&self, face: FaceState) -> Characteristics {
         match (self.layout, face) {
             (_, FaceState::Back) if self.faces.len() > 1 => self.faces[1].chars.clone(),

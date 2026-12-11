@@ -353,7 +353,7 @@ fn millikin_is_not_a_mana_ability() {
 fn deranged_assistant_mana_survives_a_reversed_cast() {
     // What remains of Deranged Assistant's (exempt, outdated) ruling under the current
     // rules: activated with priority before a cast (CR 605.1a, 2026-08-07: not a mana
-    // ability), its mana and the milled card stay when that cast is reversed (733.1).
+    // ability), its mana and the milled card stay when that cast is reversed (734.1).
     cr!("734.1", "605.1a");
     supported("Deranged Assistant");
     let mut t = TestGame::new(2);

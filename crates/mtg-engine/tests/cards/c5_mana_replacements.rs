@@ -129,7 +129,10 @@ fn mana_of_given_colors_spent_to_activate_or_cast_is_counted() {
 #[test]
 fn snowfall_lets_the_islands_controller_add_more_blue_for_cumulative_upkeep() {
     cr!("106.12a", "605.1b", "106.6");
-    ruling!("Snowfall", "is blue regardless of what type of mana the Island produces");
+    ruling!(
+        "Snowfall",
+        "is blue regardless of what type of mana the Island produces"
+    );
     assert_supported("Snowfall");
     // P1 taps an Island: P1 (not Snowfall's controller) chooses to add {U}.
     let mut t = TestGame::new(2);
@@ -140,7 +143,13 @@ fn snowfall_lets_the_islands_controller_add_more_blue_for_cumulative_upkeep() {
     assert_eq!(pool(&t, P1), vec![ManaType::U, ManaType::U]);
     assert!(pool(&t, P0).is_empty());
     // The extra mana can pay only cumulative upkeep costs.
-    let extra = t.g.player(P1).mana_pool.mana.iter().filter(|m| m.restriction.is_some()).count();
+    let extra =
+        t.g.player(P1)
+            .mana_pool
+            .mana
+            .iter()
+            .filter(|m| m.restriction.is_some())
+            .count();
     assert_eq!(extra, 1);
     // Declining adds nothing more.
     let mut t = TestGame::new(2);
@@ -337,7 +346,10 @@ fn several_words_shields_each_replace_one_draw() {
 #[test]
 fn zurs_weirding_reveals_the_draw_and_another_player_may_pay_to_mill_it() {
     cr!("614.6", "614.5", "118.12", "101.4");
-    ruling!("Zur's Weirding", "then the card was never drawn or discarded");
+    ruling!(
+        "Zur's Weirding",
+        "then the card was never drawn or discarded"
+    );
     assert_supported("Zur's Weirding");
     // P1 pays 2 life: P0's card goes to the graveyard.
     let mut t = TestGame::new(2);
@@ -516,12 +528,15 @@ fn land_equilibrium_makes_an_opponent_with_as_many_lands_sacrifice_one() {
 /// GI18: a modal double-faced card played as its land face is a land as it would exist on
 /// the battlefield, though in the hand it has only its front face's characteristics (an
 /// instant): Land Equilibrium's "would put a land onto the battlefield" applies to it (CR
-/// 614.12, 712.8a, 712.12).
+/// 614.12, 712.6a, 712.9).
 #[test]
 fn land_equilibrium_sees_a_modal_double_faced_card_played_as_its_land_face() {
     cr!("614.12", "712.6a", "712.9");
     interp!("zone-change-to-battlefield-as-it-would-exist");
-    ruling!("Land Equilibrium", "This effect applies no matter how the land would enter");
+    ruling!(
+        "Land Equilibrium",
+        "This effect applies no matter how the land would enter"
+    );
     assert_supported("Land Equilibrium");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Land Equilibrium");
@@ -543,7 +558,10 @@ fn land_equilibrium_sees_a_modal_double_faced_card_played_as_its_land_face() {
 #[test]
 fn land_equilibrium_applies_to_lands_put_onto_the_battlefield_by_effects() {
     cr!("614.1a", "305.4");
-    ruling!("Land Equilibrium", "This effect applies no matter how the land would enter");
+    ruling!(
+        "Land Equilibrium",
+        "This effect applies no matter how the land would enter"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Land Equilibrium");
     t.lands(P0, "Island", 1);
@@ -555,11 +573,10 @@ fn land_equilibrium_applies_to_lands_put_onto_the_battlefield_by_effects() {
     t.resolve_all();
     // Rampant Growth puts a basic land onto the battlefield: then one is sacrificed (two
     // tapped to cast it, two left plus the new one, less one).
-    let lands = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.is(types::CardType::Land))
-        .count();
+    let lands =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is(types::CardType::Land))
+            .count();
     assert_eq!(lands, 2);
 }
 
@@ -636,7 +653,11 @@ fn runesword_creatures_dealt_damage_by_the_target_cant_regenerate_and_are_exiled
         DecisionKind::Attackers,
         Answer::Attackers(vec![(giant, Entity::Player(P1))]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(skel, giant)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(skel, giant)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     t.activate(P0, sword, 0, &[Entity::Object(giant)]).unwrap();
     t.resolve_all();
@@ -753,7 +774,10 @@ fn land_equilibrium_applies_to_land_tokens_an_opponent_creates() {
     // Creating a token puts it onto the battlefield (CR 701.7a) under its creator's
     // control (CR 111.2): the creator "would put a land onto the battlefield".
     cr!("701.7a", "111.2", "614.1a");
-    ruling!("Land Equilibrium", "This effect applies no matter how the land would enter");
+    ruling!(
+        "Land Equilibrium",
+        "This effect applies no matter how the land would enter"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Land Equilibrium");
     t.lands(P0, "Island", 1);
@@ -764,11 +788,10 @@ fn land_equilibrium_applies_to_land_tokens_an_opponent_creates() {
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Awaken the Woods"));
     // Three Forests and a Forest Dryad token, less the land sacrificed.
-    let lands = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.is(types::CardType::Land))
-        .count();
+    let lands =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is(types::CardType::Land))
+            .count();
     assert_eq!(lands, 3);
 }
 

@@ -3,7 +3,7 @@
 //! (CR 205.1a), X chosen on the stack (CR 202.3e, 707.10), empty hands and libraries,
 //! redirected damage whose new recipient left (CR 614.1, 608.2h), ties, forced
 //! self-targets (CR 115.3), Phyrexian artifact creatures (CR 603.2c), Adventures (CR
-//! 715), noted mana values (CR 607.2e), suspend with no counters (CR 702.62), players
+//! 716), noted mana values (CR 607.2e), suspend with no counters (CR 702.62), players
 //! leaving the game (CR 800.4a), multiplayer opponents (CR 102.2), and a copy that died
 //! (CR 707.2, 400.7).
 
