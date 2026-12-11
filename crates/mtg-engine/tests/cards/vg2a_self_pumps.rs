@@ -839,7 +839,7 @@ fn vg2a_ace_fights_with_itself_after_the_counter() {
     // controls." "It" is Ace, named just before (CR 608.2c): Ace fights even when no
     // counter could be put on it. Regression (verified-gap-2 review): "it" compiled as
     // whatever the counter instruction affected, so with Solemnity out, no fight.
-    cr!("603.12", "701.14a", "608.2c");
+    cr!("603.12", "701.14a", "608.2c", "101.3");
     super::structure_seed_common::supported("Ace, Fearless Rebel");
     for solemnity in [false, true] {
         let mut t = TestGame::new(2);
