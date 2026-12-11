@@ -97,6 +97,7 @@ impl Game {
         // CR 616.1f–g: a player's permanents entering together have their replacement
         // effects applied in the order that player chooses, where it can matter; which
         // effects apply to each is determined as the event is proposed (CR 614.12).
+        let log = crate::replace_log::batch_begin();
         let mut chosen = crate::entry_replacement_order::EntryOrder::new(self, &moves, &order);
         for slot in order {
             let i = chosen.pick(self, &moves, slot);
@@ -140,6 +141,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
@@ -266,6 +268,7 @@ impl Game {
         self.recompute();
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
         self.entered_simultaneously(&entered);
+        crate::replace_log::followup_end(log);
         out
     }
 
@@ -2136,6 +2139,7 @@ impl Game {
             };
             apnap.iter().position(|x| *x == p).unwrap_or(usize::MAX)
         });
+        let log = crate::replace_log::batch_begin();
         // CR 615.7: which simultaneous damage a prevention shield prevents.
         crate::prevention::order_for_shields(self, &mut events, combat);
         let first_event = self.events.len();
@@ -2155,6 +2159,7 @@ impl Game {
             }));
         }
         self.zones.damage_batch_uses = prev_batch_uses;
+        let log = crate::replace_log::batch_end(&log);
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
@@ -2238,6 +2243,7 @@ impl Game {
             self.gain_life(p, n);
         }
         self.run_post_replacement_effects();
+        crate::replace_log::followup_end(log);
         self.recompute();
     }
 

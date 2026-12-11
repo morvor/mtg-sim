@@ -1455,6 +1455,7 @@ impl Game {
             .expect("agent mutex poisoned (re-entrant ask?)");
         let answer = guard[decider.idx()].decide(self, player, &decision);
         drop(guard);
+        crate::replace_log::decision(player, &decision, &answer);
         if decider != player {
             crate::player_control::check_answer(answer)
         } else {

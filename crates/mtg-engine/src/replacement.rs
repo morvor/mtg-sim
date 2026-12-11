@@ -415,9 +415,12 @@ impl Game {
         snap: Option<Rc<EntrySnapshot>>,
     ) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        let log = crate::replace_log::begin(self, &ev, "replace");
         // What replacement effects do is part of the event they modify: no trigger check
         // happens in the middle (see `trigger_timing`).
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None))
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, snap, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// [`Game::replace`] for the counters of one kind that a second (or later) player puts
@@ -446,7 +449,10 @@ impl Game {
             .map(|c| c.key)
             .collect();
         applied.extend(adders);
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+        let log = crate::replace_log::begin(self, &ev, "later_counters");
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
@@ -487,7 +493,10 @@ impl Game {
                 .collect();
             applied.extend(adders);
         }
-        self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None))
+        let log = crate::replace_log::begin(self, &ev, "later_tokens");
+        let out = self.atomically(|g| g.replace_rec(ev, applied, 0, false, None, None));
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// The replacement effects that would modify how the object `m` moving onto the
@@ -515,7 +524,10 @@ impl Game {
     /// Runs only self-replacement effects on an event that can't happen (CR 614.17c).
     pub fn replace_self_only(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        self.replace_rec(ev, applied, 0, true, None, None)
+        let log = crate::replace_log::begin(self, &ev, "self_only");
+        let out = self.replace_rec(ev, applied, 0, true, None, None);
+        crate::replace_log::end(self, log, &out);
+        out
     }
 
     /// `parts_of`: an ability (its source and text) one part of which was applied to the
@@ -705,6 +717,10 @@ impl Game {
                     _ => 0,
                 }
             };
+            if crate::replace_log::enabled() {
+                let asked = next_part.is_none() && options_of.len() > 1;
+                self.log_step(&ev, &cands, chooser, pick, asked);
+            }
             let cand = cands.swap_remove(pick);
             // The ability whose other parts are applied next: this one's, or the one whose
             // parts were waiting for a choice of an earlier class (CR 616.1a–d).
@@ -732,6 +748,7 @@ impl Game {
                 };
                 let prompt = format!("Apply: {}?{about}", cand.text);
                 if !self.ask_yes_no(who, cand.source, &prompt, true) {
+                    crate::replace_log::declined();
                     depth += 1;
                     parts_of = None;
                     continue;
@@ -762,6 +779,33 @@ impl Game {
             }
             return out;
         }
+    }
+
+    /// Notes a step of the pipeline in the replacement log (`replace_log`).
+    fn log_step(
+        &self,
+        ev: &ReplEvent,
+        cands: &[Candidate],
+        chooser: PlayerId,
+        pick: usize,
+        asked: bool,
+    ) {
+        let shown = cands
+            .iter()
+            .map(|c| crate::replace_log::CandSnap {
+                key: match c.key {
+                    ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
+                    ReplKey::Instance(i) => format!("instance:{i}"),
+                    ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
+                },
+                source: c.source.map(|s| s.0),
+                controller: c.controller.0,
+                text: c.text.clone(),
+                class: c.class,
+                optional: c.def.optional,
+            })
+            .collect();
+        crate::replace_log::step(self, ev, shown, chooser, pick, asked);
     }
 
     /// The options of a choice among replacement effects (CR 616.1): their texts, with the
