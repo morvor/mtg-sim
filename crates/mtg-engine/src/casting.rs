@@ -1478,6 +1478,11 @@ impl Game {
 
     /// Performs a priority action. Illegal actions leave the game unchanged.
     pub fn perform_action(&mut self, p: PlayerId, action: Action) -> Result<(), Illegal> {
+        // One naming an object the game never had, or taken by a player who isn't in it, is
+        // no action (`Game::ask` replaces such answers; this is for the other callers).
+        if p.idx() >= self.players.len() || !action.names_only_existing(self.objects.len()) {
+            return Err(Illegal("no such object or player".into()));
+        }
         let r = match action {
             Action::Pass => Ok(()),
             Action::Concede => {
@@ -2010,7 +2015,8 @@ impl Game {
                         repeatable: true,
                     },
                 ) {
-                    Answer::Number(n) if n >= 0 => (n as u32).min(most),
+                    // (Bounded before it's cut to 32 bits: 2³² + 1 isn't once.)
+                    Answer::Number(n) if n >= 0 => n.min(most as i64) as u32,
                     Answer::Bool(true) => 1,
                     _ => 0,
                 };

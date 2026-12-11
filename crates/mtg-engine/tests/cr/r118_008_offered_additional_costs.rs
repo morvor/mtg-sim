@@ -139,7 +139,7 @@ fn each_object_offers_its_own_cost_once() {
 
 #[test]
 fn an_amount_of_mana_paid_as_an_additional_cost_gives_counters() {
-    cr!("118.8", "601.2b", "601.2f", "614.1c", "122.6");
+    cr!("118.8", "601.2b", "601.2f", "601.2h", "733.1", "614.1c", "122.6");
     supported("Chorus of the Conclave");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Chorus of the Conclave");
@@ -153,6 +153,19 @@ fn an_amount_of_mana_paid_as_an_additional_cost_gives_counters() {
     let bears = t.named_on_battlefield("Grizzly Bears")[0];
     assert_eq!(t.counters(bears, "+1/+1"), 3);
     assert_eq!(t.pt(bears), (5, 5));
+    // More mana than the player has can't be paid (CR 601.2h): the casting is reversed,
+    // however great the amount (2³² + 3 was cut to 32 bits and paid as 3; found in the
+    // review of coverage-fuzz-1).
+    for amount in [4, (1 << 32) + 3, i64::MAX] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Chorus of the Conclave");
+        let bears = t.hand(P0, "Grizzly Bears");
+        add_mana(&mut t, P0, ManaType::G, 5);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(amount));
+        assert!(t.cast(P0, bears).try_go().is_err(), "{amount}");
+        assert_eq!(pool(&t, P0, ManaType::G), 5, "{amount}");
+        assert!(t.in_hand(P0, "Grizzly Bears"), "{amount}");
+    }
     // Paying nothing: no counters.
     let ogre = t.hand(P0, "Gray Ogre");
     add_mana(&mut t, P0, ManaType::R, 3);
