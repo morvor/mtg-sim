@@ -39,6 +39,11 @@ fn zone_replacements_in(rec: &J) -> bool {
         .any(|s| s["state"]["zone_replacements"] == true)
 }
 
+/// The destination of a move (`move <obj> <cause> -> <zone>`).
+fn destination(a: &str) -> Option<&str> {
+    a.strip_prefix("move ")?.rsplit_once(" -> ").map(|(_, z)| z)
+}
+
 fn zone_replacement_explains(m: &Mismatch) -> bool {
     match m.field.as_str() {
         "actions" => {
@@ -52,7 +57,19 @@ fn zone_replacement_explains(m: &Mismatch) -> bool {
                 .collect();
             e.sort();
             r.sort();
+            // The same objects moved, and each move that differs went elsewhere in the
+            // engine than the reference's graveyard: a replacement changed where it went
+            // (not only the cause with the same destination, which would be a real
+            // difference of rule, e.g. destroyed against put into a graveyard).
+            let (ea, ra) = (strings(&m.engine), strings(&m.reference));
             e == r
+                && ea.iter().filter(|a| !ra.contains(a)).all(|a| {
+                    destination(a).is_some_and(|z| z != "graveyard")
+                        && ra.iter().any(|b| {
+                            without_destination(b) == without_destination(a)
+                                && destination(b) == Some("graveyard")
+                        })
+                })
         }
         // The final zone differs only for objects a replacement moved elsewhere: the
         // engine's zone is not a graveyard, the reference's is.
@@ -178,6 +195,53 @@ fn multi_attachment_ids(rec: &J) -> Vec<String> {
     v
 }
 
+/// Objects attached to something, or with something attached to them, and cards in
+/// graveyards, in any of the record's states: what umbra armor (the Aura destroyed instead of
+/// what it enchants) and the other destruction replacements (an Emergence Aura sacrificed
+/// instead of its land, which returns a land card from a graveyard) move instead.
+fn replacement_ids(rec: &J) -> Vec<String> {
+    let mut v = std::collections::BTreeSet::new();
+    for st in rec["steps"].as_array().into_iter().flatten() {
+        for o in st["state"]["objects"].as_array().into_iter().flatten() {
+            if let Some(host) = o["attached_to"].get("object") {
+                v.insert(super::s(&o["id"]));
+                v.insert(super::s(host));
+            }
+            if o["zone"] == "graveyard" {
+                v.insert(super::s(&o["id"]));
+            }
+        }
+    }
+    v.into_iter().collect()
+}
+
+/// An "actions" or "final zones" difference made only of moves (or final zones) of `ids`.
+fn moves_only_about(m: &Mismatch, ids: &[String]) -> bool {
+    match m.field.as_str() {
+        "actions" => {
+            let e = strings(&m.engine);
+            let r = strings(&m.reference);
+            let diff: Vec<&String> = e
+                .iter()
+                .filter(|a| !r.contains(a))
+                .chain(r.iter().filter(|a| !e.contains(a)))
+                .collect();
+            !diff.is_empty()
+                && diff.iter().all(|a| {
+                    a.starts_with("move ")
+                        && a.split(' ')
+                            .nth(1)
+                            .is_some_and(|x| ids.iter().any(|i| i == x))
+                })
+        }
+        "final zones" => m
+            .engine
+            .as_object()
+            .is_some_and(|o| !o.is_empty() && o.keys().all(|k| ids.contains(k))),
+        _ => false,
+    }
+}
+
 /// Every difference is about one of `ids`.
 fn only_about(m: &Mismatch, ids: &[String]) -> bool {
     match m.field.as_str() {
@@ -259,12 +323,23 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     let umbra = flag_in(rec, "umbra_armor");
     let destroy_repl = flag_in(rec, "destroy_replacements");
     let multi = multi_attachment_ids(rec);
+    let lichs = lose_replacement_in(rec);
+    let repl_ids = replacement_ids(rec);
+    let moves = |m: &Mismatch| matches!(m.field.as_str(), "actions" | "final zones");
+    let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
+    // What a replacement demonstrably did in this loop: the differences in the abilities
+    // that triggered are put down to it only then.
+    let lichs_moved = lichs && out.mismatches.iter().any(library_instead_of_graveyard);
+    let destruction_replaced = (destroy_repl || umbra)
+        && out
+            .mismatches
+            .iter()
+            .any(|m| moves(m) && moves_only_about(m, &repl_ids));
     let ms = std::mem::take(&mut out.mismatches);
     for m in ms {
-        let lichs = lose_replacement_in(rec);
         let why: Option<&'static str> = if lichs
             && (library_instead_of_graveyard(&m)
-                || (matches!(m.field.as_str(), "triggered" | "stack order") && engine_subset(&m)))
+                || (lichs_moved && triggers(&m) && engine_subset(&m)))
         {
             Some(LICHS_MIRROR_CHOICE)
         } else if counters_on_leaving_explains(&m) {
@@ -274,24 +349,17 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if destroy_repl
-            && matches!(
-                m.field.as_str(),
-                "actions" | "triggered" | "stack order" | "final zones"
-            )
+            && ((moves(&m) && moves_only_about(&m, &repl_ids))
+                || (destruction_replaced && triggers(&m)))
         {
             Some(ZONE_REPLACEMENT)
         } else if zr && zone_replacement_explains(&m) {
             Some(ZONE_REPLACEMENT)
-        } else if redirect
-            && matches!(m.field.as_str(), "triggered" | "stack order")
-            && engine_subset(&m)
-        {
+        } else if redirect && triggers(&m) && engine_subset(&m) {
             Some(ZONE_REPLACEMENT)
         } else if umbra
-            && matches!(
-                m.field.as_str(),
-                "actions" | "triggered" | "stack order" | "final zones"
-            )
+            && ((moves(&m) && moves_only_about(&m, &repl_ids))
+                || (destruction_replaced && triggers(&m)))
         {
             Some(UMBRA_ARMOR)
         } else {
