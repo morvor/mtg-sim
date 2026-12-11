@@ -49,7 +49,10 @@ or `cargo run -p mtg-replace-ref < input.json > outcome.json`.
 ```
 
 Almost every field has a default (`zone` defaults to the battlefield, lists to empty,
-`origin.zones` to `["battlefield"]`). The types are documented in the source:
+`origin.zones` to `["battlefield"]`, a filter left out matches anything; but a player's
+`life` defaults to 0, and a `sacrifice` without `count` sacrifices every matching
+permanent while `discard` and `move_chosen` default to one). The types are documented
+in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
   cards drawn this step), `Object` (owner, controller, zone, token, `chars`, tapped,
@@ -81,7 +84,8 @@ The events of one step happen at the same time; steps happen in order.
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount`, `choose_target`), the
   rule giving the choice, the options, the bounds, what was chosen and whether the policy
-  defaulted. A choice with only one legal option isn't a decision and isn't recorded.
+  defaulted. A choice with only one legal answer (one option; all of them, or none, to
+  take) isn't a decision: it isn't recorded and takes no scripted answer.
 - `applications` — each effect applied, to which event (before), under which step of
   616.1, with what result.
 - `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17).
@@ -106,7 +110,10 @@ For each step:
 1. The events are taken in APNAP order of the player who makes their choices (616.1,
    101.4): the affected object's controller, its owner if it has none (a card outside the
    battlefield and stack), the affected player, or for an entering permanent the player
-   it would enter under the control of.
+   it would enter under the control of (Land Equilibrium's ruling: "the player who will
+   control that land chooses"; by default the player putting it there, 110.2a). A zone
+   change of an object that isn't in the zone it moves from (it moved earlier, 400.7)
+   never happens and no effect applies to it (614.7).
 2. For each event, the effects that apply are found (an effect exists if it's a resolved
    effect; a self-replacement of the spell that produced the event; or a static ability
    whose source is on the battlefield before the event — except "this permanent ..."
@@ -117,7 +124,12 @@ For each step:
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
    applicable (616.1f, 616.2). Zero damage, zero life gain and the like aren't events
-   (614.7a, 119.10).
+   (614.7a, 119.10). An instruction (`sacrifice`, `discard`, `mill`, `exile_top`,
+   `move_chosen`, `create_tokens`) is offered as a whole, then its events (the
+   instructed player choosing, APNAP) join the step's other events and are offered in
+   turn; a `draw` of N cards is N draws, one at a time (121.2, 121.2c). Events an
+   instruction or a replacement produces keep the effects already applied (614.5:
+   Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
    or replaces it with a sequence of new events, processed the same way.
 4. The surviving events happen together; restrictions are checked against the game before
@@ -147,8 +159,15 @@ cards that are entering aren't milled or exiled (614.13c).
 3. **Simultaneous events replaced by sequences.** When some events of a step are
    replaced by a sequence of events (Kalitas: exile and create a token), the unreplaced
    and modified events of the step happen first, together, then each sequence in APNAP
-   order. The rules say all of it happens "instead" at that moment; the reference
-   linearizes it.
+   order (as CR 121.7 has it for draws). The rules say all of it happens "instead" at
+   that moment; the reference linearizes it. The same holds for a permanent whose
+   entering requires paying or moving something (Breeding Pool's life, devour's
+   sacrifices, Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of
+   Yavimaya, Lotus Vale and Sheltered Valley): its cost happens, then it enters, after
+   the permanents entering at the same time without one, and such permanents one after
+   another. This deviates from Thunder-Thrash Elder's ruling that, when two creatures
+   with devour enter together, "All creatures devoured this way are sacrificed at the
+   same time".
 4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
    even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
    payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
@@ -167,7 +186,9 @@ cards that are entering aren't milled or exiled (614.13c).
    lifelink source's controller gains per source.
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
-   sacrifice).
+   sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
+   owner while it has no controller; the reference looks at the permanent as it would
+   exist on the battlefield, as 614.12 has replacement effects look at it).
 8. **Leaving and arriving permanents.** A static ability of a permanent applies to the
    event that moves that permanent off the battlefield (Rest in Peace destroyed is
    exiled; Kalitas dying with other creatures exiles them) but not to a permanent
@@ -181,6 +202,16 @@ cards that are entering aren't milled or exiled (614.13c).
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
+12. **A cost paid while a permanent enters comes first.** The cost an "as enters" or
+    "If this would enter" effect requires is paid as soon as that effect is applied, and
+    the remaining replacement effects are then applied (616.1f) to the game as it is
+    after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
+    counts the lands without the sacrificed Forest (applied before it, it counts the
+    Forest). Land Equilibrium's ruling ("After applying one, if the other one would
+    still be applicable, it's then applied") leaves the moment open.
+13. **"The first one they draw."** "Except the first one they draw in each of their
+    draw steps" (Notion Thief) counts the draws that happened, an attempted draw from an
+    empty library included, not a draw another effect replaced.
 
 ## What it covers
 
@@ -197,7 +228,9 @@ Torbran, Fog, Circle of Protection: Red, Worship, Containment Priest, Spelunking
 Laboratory Maniac, Notion Thief, Underrealm Lich, Anafenza, Kalitas, Clone, Phyrexian
 Metamorph, Heart of Yavimaya, Land Equilibrium, Lotus Vale, Mox Diamond, Sheltered Valley,
 the five "Words of", Pariah, Stuffy Doll, Gisela, Solemnity, Vizier of Remedies, Melira,
-and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands.
+and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands, Thought
+Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitchen
+Finks modeled without rulings).
 
 ## What it doesn't cover
 

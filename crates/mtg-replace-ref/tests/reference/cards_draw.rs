@@ -173,6 +173,44 @@ fn notion_thief_first_draw_in_their_draw_step() {
     s.step(vec![Event::draw(P1, 1)]);
     let out = s.run();
     assert_eq!(draws(&out), vec![P1, P0]);
+
+    // README reading 13: a draw another effect replaced isn't "the first one they
+    // draw". P1's first draw becomes 5 life (P1's "the next time you would draw a card
+    // this turn, you gain 5 life instead"); P1's next draw is still the first one
+    // drawn, which Notion Thief leaves alone.
+    let mut s = S::new(2);
+    notion_thief(&mut s, 1, 20, P0);
+    s.library(P0, 100, 2);
+    s.library(P1, 200, 3);
+    s.input.state.active_player = P1;
+    s.eff(
+        Effect::resolved(
+            2,
+            None,
+            P1,
+            Pattern::Draw {
+                player: PlayerRel::You,
+                except_first_in_own_draw_step: false,
+            },
+            Action::ReplaceWith {
+                events: vec![Template::GainLife {
+                    player: PlayerExpr::You,
+                    amount: AmountExpr::Fixed(5),
+                }],
+            },
+        )
+        .once(),
+    );
+    s.step(vec![Event::BeginStep {
+        player: P1,
+        step: Step::Draw,
+    }]);
+    s.step(vec![Event::draw(P1, 1)]);
+    s.step(vec![Event::draw(P1, 1)]);
+    s.step(vec![Event::draw(P1, 1)]);
+    let out = s.run();
+    assert_eq!(life(&out, P1), 25);
+    assert_eq!(draws(&out), vec![P1, P0]);
 }
 
 #[test]

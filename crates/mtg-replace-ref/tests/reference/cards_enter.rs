@@ -737,6 +737,25 @@ fn land_equilibrium_and_the_lands_own_replacement() {
         let order: Vec<ObjectId> = zone_changes(&out).iter().map(|z| z.object).collect();
         assert_eq!(order, vec![21, 10, 22], "first {first}");
     }
+
+    // README reading 12: Land Equilibrium's condition is checked when it's applied. P0
+    // controls a land and P1 one Forest. Heart of Yavimaya first: its Forest is
+    // sacrificed, then P1 controls fewer lands and Land Equilibrium no longer applies.
+    // Land Equilibrium first: it applies, and its rider sacrifices P1's only land left,
+    // the Heart.
+    for (first, heart) in [(2, Zone::Battlefield), (1, Zone::Graveyard)] {
+        let mut s = S::new(2);
+        land_equilibrium(&mut s, 1, 20, P0);
+        forest(&mut s, 23, P0);
+        heart_of_yavimaya(&mut s, 2, 10, P1, Zone::Hand);
+        forest(&mut s, 21, P1);
+        s.step(vec![Event::play_land(10, P1)]);
+        s.script(vec![pick_effect(first)]);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 21), Zone::Graveyard);
+        assert_eq!(zone_of(&out, 10), heart, "first {first}");
+        assert_eq!(out.applied().contains(&1), first == 1, "first {first}");
+    }
 }
 
 #[test]
