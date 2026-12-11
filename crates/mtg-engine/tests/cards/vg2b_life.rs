@@ -125,6 +125,7 @@ fn vg2b_life_each_opponent() {
             act(&mut t, P0, s, "each opponent", &[]).expect("activating");
             t.resolve_all();
             lives(&t, &[22, 19, 19]);
+            assert!(!lost_life(&t, P0), "P0 itself loses no life");
         }),
         ("Urborg Syphon-Mage", || {
             // "{2}{B}, {T}, Discard a card: Each other player loses 2 life. You gain life
@@ -141,6 +142,7 @@ fn vg2b_life_each_opponent() {
             assert!(now_in(&t, c, Zone::Graveyard(P0)));
             t.resolve_all();
             lives(&t, &[24, 18, 18]);
+            assert!(!lost_life(&t, P0), "P0 itself loses no life");
         }),
         ("Bubbling Cauldron", || {
             // "{1}, {T}, Sacrifice a creature named Festering Newt: Each opponent loses 4
@@ -157,6 +159,7 @@ fn vg2b_life_each_opponent() {
             chose_among(&t, newt, &[newt], &[bears, theirs]);
             t.resolve_all();
             lives(&t, &[28, 16, 16]);
+            assert!(!lost_life(&t, P0), "P0 itself loses no life");
         }),
         ("Dreg Recycler", || {
             // "{T}, Sacrifice an artifact or creature: Each opponent loses 1 life and you
@@ -519,10 +522,10 @@ fn vg2b_life_gain() {
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Kenrith, the Returned King");
             pay(&mut t, P0, "2W");
-            act(&mut t, P0, s, "gains 5", &[pl(P0)]).expect("activating");
+            act(&mut t, P0, s, "gains 5", &[pl(P1)]).expect("activating");
             offers_pl(&t, P0, &[P0, P1], &[]);
             t.resolve_all();
-            lives(&t, &[25, 20]);
+            lives(&t, &[20, 25]);
         }),
         ("Sophic Centaur", || {
             // "{2}{G}{G}, {T}, Discard a card: You gain 2 life for each card in your hand."
@@ -712,4 +715,11 @@ fn vg2b_life_gain() {
         }),
     ];
     run_rows(rows);
+}
+
+/// Whether `p` lost life this turn.
+fn lost_life(t: &TestGame, p: PlayerId) -> bool {
+    t.g.turn_events
+        .iter()
+        .any(|e| matches!(e, mtg_engine::events::Event::LifeLost { player, .. } if *player == p))
 }
