@@ -28,6 +28,65 @@ fn choices(r: &StepResult) -> Vec<&DamageEffectsRequest> {
     r.damage_effects.iter().map(|(q, _)| q).collect()
 }
 
+/// Answers like `FirstLegal`, recording each decision's index and the player who makes it.
+#[derive(Default)]
+struct Recorder {
+    asked: Vec<(usize, PlayerId)>,
+}
+
+impl Policy for Recorder {
+    fn decide(&mut self, index: usize, decision: &Decision) -> Result<Answer, String> {
+        let who = match decision {
+            Decision::AssignCombatDamage(r) => r.chooser,
+            Decision::ApplyDamageEffects(r) => r.chooser,
+        };
+        self.asked.push((index, who));
+        FirstLegal.decide(index, decision)
+    }
+}
+
+/// 616.1: the affected player, or the controller of the affected permanent, chooses how the
+/// effects apply to it, and when several players choose, they do so in APNAP order: here the
+/// attacking player for their blocked creature first, then the defending player for
+/// themselves and for their blocking creature.
+#[test]
+fn who_chooses_and_in_what_order() {
+    cr!("616.1", "101.4");
+    let mut s = game();
+    add(
+        &mut s,
+        [
+            creature(10, P1, 3, 3),
+            creature(11, P1, 2, 2),
+            creature(20, P2, 2, 4),
+        ],
+    );
+    s.effects.push(double(Filter::Any, Targets::Any, 2));
+    for t in [pm(10), pm(20), pl(P2)] {
+        s.effects.push(shield(t, 1));
+    }
+    let c = combat(&s, &attack_p2(&[10, 11]), &block(&[(20, &[10])]));
+    let mut policy = Recorder::default();
+    let r = damage_step(&s, &c, DamageStep::Only, &mut policy).unwrap();
+    let order: Vec<(Target, PlayerId)> = choices(&r)
+        .iter()
+        .map(|q| (q.recipient, q.chooser))
+        .collect();
+    assert_eq!(order, vec![(pm(10), P1), (pl(P2), P2), (pm(20), P2)]);
+    // Each choice has two outcomes (the shield or the doubling first), so each is asked, after
+    // the two damage assignments.
+    assert_eq!(
+        policy.asked,
+        vec![(0, P1), (1, P2), (2, P1), (3, P2), (4, P2)]
+    );
+    // A choice with one outcome isn't asked and takes no index: all damage to 10 prevented.
+    s.effects[1] = prevent(Filter::Any, Targets::Permanent(10));
+    let mut policy = Recorder::default();
+    let r = damage_step(&s, &c, DamageStep::Only, &mut policy).unwrap();
+    assert_eq!(choices(&r)[0].outcomes.len(), 1);
+    assert_eq!(policy.asked, vec![(0, P1), (1, P2), (2, P2), (3, P2)]);
+}
+
 /// 702.16e: damage from a source with the stated quality is prevented; lifelink and
 /// deathtouch follow the damage dealt (none).
 #[test]

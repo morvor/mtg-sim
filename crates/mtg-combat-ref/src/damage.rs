@@ -1037,11 +1037,14 @@ pub fn damage_step(
     let mut dealt = Dealt::new();
     let mut shields = BTreeMap::new();
     let mut damage_effects = vec![];
+    // Decisions are numbered as they're asked; a choice with one outcome isn't asked.
+    let mut asked = decisions.len();
     for req in damage_choices(state, &answers)? {
         let outcome = if req.outcomes.len() == 1 {
             req.outcomes[0].clone()
         } else {
-            let index = decisions.len() + damage_effects.len();
+            let index = asked;
+            asked += 1;
             let decision = Decision::ApplyDamageEffects(req.clone());
             match policy
                 .decide(index, &decision)
