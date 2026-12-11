@@ -890,10 +890,11 @@ impl<'a> Engine<'a> {
             Filter::Controller(r) => Self::player_matches(ctx, o.controller, r),
             Filter::Owner(r) => Self::player_matches(ctx, Some(o.owner), r),
             Filter::Zone(zs) => zs.contains(&o.zone),
+            // CR 702.11e: an effect looking for hexproof finds "hexproof from [quality]" too.
             Filter::HasAbility(n) => {
                 o.ch.abilities
                     .iter()
-                    .any(|a| a.ability.name.eq_ignore_ascii_case(n))
+                    .any(|a| ability_name_matches(&a.ability.name, n))
             }
             Filter::And(fs) => fs.iter().all(|f| Self::matches(work, ctx, oi, f)),
             Filter::Or(fs) => fs.iter().any(|f| Self::matches(work, ctx, oi, f)),

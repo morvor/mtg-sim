@@ -658,6 +658,32 @@ fn cant_have_blocks_later_grants() {
         ],
     );
     assert_eq!(out.o("bear").ability_names(), vec!["Reach"]);
+    // And an effect looking for hexproof finds "hexproof from [quality]".
+    let anthem =
+        Characteristics::card("Anthem", "{2}", &[Enchantment]).with_ability(Ability::static_(
+            "Creatures with hexproof get +1/+1.",
+            EffectSpec::new(
+                Affects::matching(Filter::and(vec![
+                    creatures(),
+                    Filter::HasAbility("Hexproof".into()),
+                ])),
+                vec![Modification::modify_pt(1, 1)],
+            ),
+        ));
+    let out = run(
+        vec![
+            perm("anthem", 1, anthem),
+            perm(
+                "bear",
+                2,
+                grizzly_bears().with_ability(kw("Hexproof from black")),
+            ),
+            perm("ogre", 3, gray_ogre()),
+        ],
+        vec![],
+    );
+    assert_eq!(out.o("bear").pt(), Some((3, 3)));
+    assert_eq!(out.o("ogre").pt(), Some((2, 2)));
 }
 
 #[test]
