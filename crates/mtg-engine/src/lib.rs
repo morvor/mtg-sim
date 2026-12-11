@@ -149,6 +149,7 @@ pub mod procedures;
 pub mod prohibitions;
 pub mod properties;
 pub mod radiation;
+pub mod record_file;
 pub mod relational;
 pub mod repeat_process;
 pub mod replace_log;

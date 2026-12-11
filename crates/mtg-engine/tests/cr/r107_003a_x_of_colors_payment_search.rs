@@ -82,6 +82,9 @@ fn white_gauntlet(t: &mut TestGame) {
     supported("Gauntlet of Power");
     let gauntlet = t.battlefield(P0, "Gauntlet of Power");
     t.g.objects[gauntlet.0 as usize].choices.color = Some(Color::White);
+    // The color is set directly, not chosen as it enters: recomputed as the game would, so
+    // "Creatures of the chosen color get +1/+1" applies to the board too.
+    t.g.recompute();
 }
 
 /// Atalya, 20 Plains, Gauntlet of Power naming white (a Plains tapped for {W} adds another
@@ -636,6 +639,9 @@ fn the_planned_payment_of_an_x_of_colors_is_found_whenever_one_exists() {
             let c = Color::ALL[rng.gen_range(0..5)];
             if name == "Gauntlet of Power" {
                 t.g.objects[id.0 as usize].choices.color = Some(c);
+                // Set directly, not chosen as it enters: recomputed as the game would (its
+                // "+1/+1" for creatures of that color; the layers comparison reads the board).
+                t.g.recompute();
             }
             board.push(format!("{name} ({who:?}, {c:?})"));
         }

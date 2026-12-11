@@ -144,33 +144,41 @@ Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus
 ## Nightly CI
 
 The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
-each from the committed seeds (`game_fast` from `seeds/game`) in fork mode (going on after a
-crash): `oracle` 15 minutes, `protocol` 20, `game` 25 and `game_fast` 40 (it reaches the most
-coverage a minute, see the campaigns below). It fails on any `crash-`, `timeout-` or `oom-`
-file in `fuzz/artifacts/`, which it uploads; libFuzzer's `slow-unit-` reports (inputs over
-10 seconds) don't fail it. With
-a corpus cached between nights (not done yet: the workflows pin each action, and no cache
-action is pinned), it would look like this:
+each from the committed seeds (`game_fast` from `seeds/game`) and the corpus it had at the
+end of the last night, in fork mode (going on after a crash): `oracle` 15 minutes,
+`protocol` 20, `game` 25 and `game_fast` 40 (it reaches the most coverage a minute, see the
+campaigns above). It fails on any `crash-`, `timeout-` or `oom-` file in `fuzz/artifacts/`,
+which it uploads; libFuzzer's `slow-unit-` reports (inputs over 10 seconds) don't fail it.
+The corpus is cached between nights (item harness-robustness-1): `actions/cache/restore`
+restores each target's newest `fuzz/corpus/<target>` before the fuzzing and
+`actions/cache/save` saves it after (a failing night included). libFuzzer replays the whole
+corpus first, within the target's minutes, so each corpus is cut to its newest inputs
+before fuzzing (at most `oracle` 10,000, `protocol` 2,000, `game` 2,500, `game_fast`
+8,000: about a third of each target's minutes of replay, from the rates above). The step,
+locally:
 
 ```sh
-cd fuzz
+cd fuzz || exit 1
 cargo +nightly fuzz build --sanitizer none -a
 failed=0
-for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
-  secs=${t#*:}; t=${t%:*}
-  mkdir -p corpus/$t
+for t in oracle:900:10000 protocol:1200:2000 game:1500:2500 game_fast:2400:8000; do
+  keep=${t##*:}; t=${t%:*}; secs=${t#*:}; t=${t%:*}
+  mkdir -p "corpus/$t"
+  # Keep the newest $keep inputs of a corpus kept from earlier runs.
+  find "corpus/$t" -type f -printf '%T@ %p\0' | sort -z -rn | tail -z -n +"$((keep + 1))" \
+    | cut -z -d' ' -f2- | xargs -0 -r rm -f
   # In fork mode libFuzzer exits with its last job's status: go on to the next target.
-  cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/${t%_fast} -- \
+  cargo +nightly fuzz run --sanitizer none -a "$t" "corpus/$t" "../crates/mtg-fuzz/seeds/${t%_fast}" -- \
       -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
       -rss_limit_mb=3072 -max_len=4096 || failed=1
 done
 # A crash, timeout or OOM input (not a slow-unit report):
 if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) | grep -q .; then failed=1; fi
-# Keep the cached corpus small between nights (minimized in place):
-for t in game game_fast protocol oracle; do
-  cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
-done
 exit $failed
 ```
+
+A minimized corpus (`cargo +nightly fuzz cmin --sanitizer none -a <target> corpus/<target> --
+-rss_limit_mb=3072 -timeout=30`) would keep more coverage in fewer inputs, but costs a
+replay of its own each night; it's not in the job.
 
 `cargo test --workspace` (every push) already replays the seeds on stable.

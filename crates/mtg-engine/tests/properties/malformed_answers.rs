@@ -552,3 +552,67 @@ fn special_actions_and_the_other_public_calls_refuse_what_doesnt_exist() {
     });
     assert_eq!(r, Ok(true));
 }
+
+/// The casting queries a caller outside `Game::ask` can name anything in (`cast_options`,
+/// `can_begin_cast`, `permitted_cards`): what doesn't exist gets nothing, as the action
+/// calls refuse it (`check_actor_and_object`), rather than a panic; what exists is
+/// answered as before.
+#[test]
+fn casting_queries_refuse_what_doesnt_exist() {
+    use mtg_engine::testing::*;
+    use mtg_engine::turn::Step;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    mtg_engine::cr!("400.7");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 2);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    let shock = t.hand(P0, "Shock");
+    // A permission to play the top card of one's library (CR 601.3).
+    t.battlefield(P0, "Future Sight");
+    let top = t.library_top(P0, "Grizzly Bears");
+    t.cast(P0, bolt).target(Entity::Player(P1)).go();
+    t.resolve_all();
+    assert!(!t.g.is_live(bolt));
+    t.g.turn.priority = Some(P0);
+    t.g.recompute();
+    // A live card in its owner's hand: a way to cast it, which can begin.
+    let ways = t.g.cast_options(P0, shock);
+    assert!(!ways.is_empty());
+    assert!(ways.iter().any(|w| t.g.can_begin_cast(P0, shock, w)));
+    let way = ways[0].clone();
+    let n = t.g.objects.len() as u32;
+    let g = &t.g;
+    let ask = |f: &dyn Fn() -> bool| catch_unwind(AssertUnwindSafe(f)).map_err(|_| ());
+    for o in [bolt, ObjectId(n), ObjectId(n + 1), ObjectId(u32::MAX)] {
+        for p in [P0, P1, PlayerId(2), PlayerId(255)] {
+            assert_eq!(
+                ask(&|| g.cast_options(p, o).is_empty()),
+                Ok(true),
+                "{o:?} {p:?}"
+            );
+            assert_eq!(
+                ask(&|| !g.can_begin_cast(p, o, &way)),
+                Ok(true),
+                "{o:?} {p:?}"
+            );
+        }
+    }
+    assert_eq!(g.permitted_cards(P0), vec![top]);
+    assert!(g.permitted_cards(P1).is_empty());
+    // The permission as though it were for any player, or for opponents: the queries
+    // about a player the game doesn't have still get nothing.
+    let mut any = t.g.clone();
+    any.statics.play_permissions[0].2.who = mtg_engine::ability::PlayerRel::Any;
+    let mut opponents = t.g.clone();
+    opponents.statics.play_permissions[0].2.who = mtg_engine::ability::PlayerRel::Opponent;
+    assert_eq!(any.permitted_cards(P1), opponents.permitted_cards(P1));
+    assert_eq!(any.permitted_cards(P1).len(), 1);
+    for p in [PlayerId(2), PlayerId(255)] {
+        assert_eq!(ask(&|| g.cast_options(p, shock).is_empty()), Ok(true));
+        assert_eq!(ask(&|| !g.can_begin_cast(p, shock, &way)), Ok(true));
+        for g in [g, &any, &opponents] {
+            assert_eq!(ask(&|| g.permitted_cards(p).is_empty()), Ok(true), "{p:?}");
+        }
+    }
+}
