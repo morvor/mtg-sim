@@ -209,17 +209,23 @@ fn export_state_inner(g: &Game) -> Result<J, String> {
         .as_ref()
         .and_then(|c| c.attacking_player)
         .unwrap_or(g.turn.active);
+    // (`global_skips` skipped the state otherwise.)
+    let ranges = ranges(g).unwrap_or_default();
     let players: Vec<J> = g
         .players
         .iter()
         .filter(|p| p.in_game())
         .map(|p| {
-            json!({
+            let mut j = json!({
                 "id": pid(p.id),
                 "team": p.team,
                 "life": p.life,
                 "poison": p.counters.get(counters::POISON).copied().unwrap_or(0),
-            })
+            });
+            if let Some(n) = ranges.get(&p.id) {
+                j["range_of_influence"] = json!(n);
+            }
+            j
         })
         .collect();
     let mut perms: BTreeMap<u32, Map<String, J>> = BTreeMap::new();
@@ -274,16 +280,16 @@ fn global_skips(g: &Game) -> Result<(), String> {
             return Err("a creature listed twice in combat (a test jumped steps)".into());
         }
     }
-    if crate::multiplayer::range::option_used(g) {
-        return Err("limited range of influence".into());
-    }
     if g.config.attack_side.is_some()
         || matches!(
             g.config.variant,
-            Variant::Emperor | Variant::AlternatingTeams
+            Variant::Emperor | Variant::AlternatingTeams | Variant::GrandMelee
         )
     {
         return Err("attack left/right or a seating variant".into());
+    }
+    if ranges(g).is_err() {
+        return Err("range of influence as measured when the turn began".into());
     }
     for r in crate::game_rules::active(g) {
         let why = match &r.rule {
@@ -318,6 +324,32 @@ fn global_skips(g: &Game) -> Result<(), String> {
     Ok(())
 }
 
+/// Each player's limited range of influence (CR 801.2), in seats, as the reference reads
+/// it: measured now over the players in the game. `Err` if the players the engine counts
+/// within a range (measured as the turn began, CR 801.2c) aren't those.
+fn ranges(g: &Game) -> Result<BTreeMap<PlayerId, u32>, ()> {
+    use crate::multiplayer::range;
+    let mut out = BTreeMap::new();
+    if !range::option_used(g) {
+        return Ok(out);
+    }
+    let seated = g.players_in_game();
+    for p in &seated {
+        let r = range::range_of(g, *p);
+        for q in &seated {
+            let reference = p == q
+                || r.is_none_or(|n| range::seat_distance(&seated, *p, *q).is_some_and(|d| d <= n));
+            if range::player_in_range(g, *p, *q) != reference {
+                return Err(());
+            }
+        }
+        if let Some(n) = r {
+            out.insert(*p, n);
+        }
+    }
+    Ok(out)
+}
+
 fn card_type(t: CardType) -> Option<&'static str> {
     Some(match t {
         CardType::Artifact => "artifact",
@@ -336,8 +368,19 @@ fn card_type(t: CardType) -> Option<&'static str> {
 fn custom_combat_static(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     // Optional costs as a creature attacks (exert, CR 508.1g) don't change which
-    // declarations are legal.
-    if n.contains("exert") {
+    // declarations are legal, nor does who makes the declaration: "you choose which
+    // creatures attack" (Master Warcraft) and "you choose how creatures block" (Odric,
+    // Master Tactician; Invasion Plans) follow the rules for attacking and blocking
+    // (`attack_choice`, `block_choice`; their requirements are exported apart).
+    if n.contains("exert")
+        || [
+            crate::attack_choice::CHOOSES_ATTACKERS,
+            crate::block_choice::CHOOSES_BLOCKS,
+            crate::block_choice::CHOOSES_OPPONENTS_BLOCKS,
+            crate::block_choice::ATTACKING_PLAYER_CHOOSES_BLOCKS,
+        ]
+        .contains(&name)
+    {
         return false;
     }
     (n.contains("attack") || n.contains("block") || n.contains("combat damage"))
@@ -1445,16 +1488,22 @@ fn results(g: &Game) -> J {
 }
 
 /// Whether a replacement or prevention effect could change the damage of `assigned` or
-/// its results (CR 120.3, 614, 615): a damage event, the life loss, poison and -1/-1
-/// counters it causes, and lifelink's life gain. The harness then doesn't compare results.
+/// its results (CR 120.3, 614, 615): a damage event, and the results that damage can have
+/// here: the life loss of a player dealt damage, poison counters from a source with infect
+/// or toxic, -1/-1 counters from one with infect or wither, and the life a source with
+/// lifelink gains. The harness then doesn't compare results. Effects on results that can't
+/// arise from this damage (a life gain replacement with no lifelink source, "you can't get
+/// poison counters" with no infect or toxic source) don't count.
 pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]) -> bool {
     use crate::replacement::ReplEvent;
     if !recording() {
         return false;
     }
-    // Rules and player effects that change results without being replacement effects:
-    // "your life total can't change", "you can't get poison counters", Deification's
-    // loyalty floor, "damage is dealt as though its source had infect", ...
+    let assigned: Vec<&(ObjectId, Entity, u32)> =
+        assigned.iter().filter(|(_, _, n)| *n > 0).collect();
+    // Rules that change results without being replacement effects: Deification's loyalty
+    // floor, "damage is dealt as though its source had infect", counters that can't be
+    // removed.
     let rules = crate::game_rules::active(g).any(|r| {
         matches!(
             r.rule,
@@ -1463,15 +1512,36 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
                 | GameRule::DamageLeavesOneLoyalty(_)
         )
     });
-    let players = g.players.iter().any(|p| {
-        g.cant_gain_life(p.id)
-            || g.cant_lose_life(p.id)
-            || p.has_mod(|m| {
-                matches!(m, PlayerModification::Custom(n)
-                if n.contains("poison") || n.contains("life"))
-            })
+    if rules {
+        return true;
+    }
+    let lifelink = |s: ObjectId| g.obj(s).has_keyword(KeywordKind::Lifelink);
+    let poisons = |s: ObjectId| {
+        let o = g.obj(s);
+        o.has_keyword(KeywordKind::Infect) || o.has_keyword(KeywordKind::Toxic)
+    };
+    let counters_on_creatures = |s: ObjectId| {
+        let o = g.obj(s);
+        o.has_keyword(KeywordKind::Infect) || crate::kw::wither::deals_damage_with_wither(g, o)
+    };
+    // Player effects on those results: "your life total can't change" (or "can't lose
+    // life") for a player dealt damage, "can't gain life" for a lifelink source's
+    // controller, "you can't get poison counters" for a player an infect or toxic source
+    // damages.
+    let cant_get_poison = |p: PlayerId| {
+        g.player(p).has_mod(|m| {
+            matches!(m, PlayerModification::Custom(n)
+                if n == crate::multiplayer::two_headed::CANT_GET_POISON)
+        })
+    };
+    let players = assigned.iter().any(|(s, t, _)| {
+        let damaged = match t {
+            Entity::Player(p) => g.cant_lose_life(*p) || (poisons(*s) && cant_get_poison(*p)),
+            Entity::Object(_) => false,
+        };
+        damaged || (lifelink(*s) && g.cant_gain_life(g.obj(*s).controller))
     });
-    if rules || players {
+    if players {
         return true;
     }
     let add_counters =
@@ -1483,7 +1553,7 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
             by: Some(g.obj(source).controller),
             origin: crate::events::CounterOrigin::Damage,
         };
-    assigned.iter().filter(|(_, _, n)| *n > 0).any(|(s, t, n)| {
+    assigned.iter().any(|(s, t, n)| {
         let mut evs = vec![ReplEvent::Damage {
             source: *s,
             target: *t,
@@ -1497,14 +1567,22 @@ pub(crate) fn results_replaceable(g: &Game, assigned: &[(ObjectId, Entity, u32)]
                     amount: *n,
                     from_damage: true,
                 });
-                evs.push(add_counters(*t, counters::POISON, *n, *s));
+                if poisons(*s) {
+                    evs.push(add_counters(*t, counters::POISON, *n, *s));
+                }
             }
-            Entity::Object(_) => evs.push(add_counters(*t, counters::MINUS1, *n, *s)),
+            Entity::Object(_) => {
+                if counters_on_creatures(*s) {
+                    evs.push(add_counters(*t, counters::MINUS1, *n, *s));
+                }
+            }
         }
-        evs.push(ReplEvent::GainLife {
-            player: g.obj(*s).controller,
-            amount: *n,
-        });
+        if lifelink(*s) {
+            evs.push(ReplEvent::GainLife {
+                player: g.obj(*s).controller,
+                amount: *n,
+            });
+        }
         evs.iter().any(|e| g.has_replacement_for(e))
     })
 }

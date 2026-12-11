@@ -380,20 +380,37 @@ fn compare_damage(rec: &J, state: &State, out: &mut Outcome) -> Result<(), Failu
     }
     // The engine's offered options against the reference's legal assignments, for a
     // creature whose damage depends on no other creature's (no other source assigns to
-    // its recipients in this step).
+    // the permanents among its recipients in this step).
     for o in rec["offers"].as_array().into_iter().flatten() {
         compare_offer(state, &result, o, out)?;
     }
-    // Results, unless prevention or a replacement changed the damage.
+    // Results, unless prevention, a replacement or a rule that changes results could have
+    // changed the damage or what it does (each reason counted apart).
     let dealt = by_pair(&rec["dealt"]);
-    if rec["prevented"].as_bool() == Some(true)
-        || rec["replaceable"].as_bool() == Some(true)
-        || rec["assignment_modified"].as_bool() == Some(true)
-        || rec["dealt"].is_null()
-        || dealt != engine
-    {
-        out.partial
-            .push("results: prevention or replacement changed the damage".into());
+    let why = if rec["prevented"].as_bool() == Some(true) {
+        Some("results: damage prevented")
+    } else if rec["assignment_modified"].as_bool() == Some(true) {
+        Some("results: the assignment changed before the damage was dealt")
+    } else if rec["dealt"].is_null() {
+        Some("results: the damage events weren't recorded")
+    } else if rec["replaceable"].as_bool() == Some(true) {
+        Some("results: a replacement or a rule could change them")
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        out.partial.push(why.into());
+        return Ok(());
+    }
+    // Nothing could change the damage: the engine must deal what it assigned.
+    out.checks += 1;
+    if dealt != engine {
+        out.mismatches.push(Mismatch {
+            field: "damage dealt differs from damage assigned".into(),
+            engine: pairs_json(&dealt),
+            reference: pairs_json(&engine),
+            detail: "no prevention, replacement or results-changing rule applies".into(),
+        });
         return Ok(());
     }
     compare_results(rec, state, &result, out);
@@ -429,14 +446,20 @@ fn compare_offer(
     let Some(src) = req.sources.iter().find(|s| s.source == creature) else {
         return Ok(());
     };
-    // Interplay: another source of the step assigning to one of its recipients.
-    let others = result.events.iter().any(|e| {
-        e.source != creature && (recipients.contains(&e.to) || src.recipients.contains(&e.to))
-    });
+    // Interplay: another source of the step assigning to one of its recipients that is a
+    // permanent (whose lethal damage or loyalty counts that damage, 702.19b-c; damage to a
+    // player changes no other source's options).
+    let shared_permanent = |t: &Target| {
+        matches!(t, Target::Permanent(_)) && (recipients.contains(t) || src.recipients.contains(t))
+    };
+    let others = result
+        .events
+        .iter()
+        .any(|e| e.source != creature && shared_permanent(&e.to));
     let shared = req
         .sources
         .iter()
-        .any(|o| o.source != creature && o.recipients.iter().any(|t| src.recipients.contains(t)));
+        .any(|o| o.source != creature && o.recipients.iter().any(shared_permanent));
     if others || shared || !req.prior.is_empty() {
         out.partial
             .push("offer: interplay with other sources".into());
