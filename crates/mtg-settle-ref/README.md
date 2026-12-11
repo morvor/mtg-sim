@@ -28,9 +28,7 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 
 - **State**: players in turn order; the active player; who would receive priority; variant
   flags (Two-Headed Giant, shared team turns, Commander, Archenemy, Planechase, Emperor,
-  Grand Melee); 2HG team
-  totals; objects; the
-  stack (bottom first); triggered abilities waiting to be put on the stack; input events not
+  Grand Melee); 2HG team totals; objects; the stack (bottom first); triggered abilities waiting to be put on the stack; input events not
   yet checked for triggers; whether this is a cleanup step; the next fresh object id; the
   outcome once the game is over.
 - **Player**: life, poison, "attempted to draw from an empty library since the last check",
@@ -54,7 +52,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   than N counters", dungeon venture marker on the bottommost room, battle protector, combat
   status (attacking, blocking, battle being attacked), space sculptor and sector, start
   your engines!, commander identity, put into its zone since the last check, face up
-  (schemes and phenomena), static abilities, triggered abilities.
+  (schemes and phenomena), other face and transformed, bestowed (see below), static
+  abilities, triggered abilities.
 - **Static abilities** the loop reads (function on the battlefield, or for emblems, schemes,
   planes and phenomena in the command zone, 113.6p; optional condition "as long as you
   control [filter]" or "if there are exactly N [filter] on the battlefield"):
@@ -178,7 +177,10 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 
 Every field not shown has a default (life 20, zone `battlefield`, empty lists, `false`).
 Enums are snake_case; tagged enums (`StaticEffect`, `TriggerEvent`, `Condition`,
-`StateCondition`, `Event`, `Decision`, `Answer`) carry a `"kind"` field. The output is
+`StateCondition`, `PlayerPredicate`, `TriggerCause`, `AbilitiesOf`, `LossInstruction`,
+`LossReplacementRef`, `Event`, `Decision`, `Answer`) carry a `"kind"` field; `Enchant`,
+`Attachment` and `Protection` are externally tagged (`{"object": 5}`). Fields added since
+the first version all default, so older inputs mean the same. The output is
 `{ "state": <final state>, "result": { "log": [...], "decisions": [...], "priority": 1,
 "cleanup_repeats": false, "game_over": null, "checks": 3, "error": null } }`.
 
