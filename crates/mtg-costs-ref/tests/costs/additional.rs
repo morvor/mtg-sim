@@ -23,8 +23,8 @@ fn kavu_titan_kicker_once() {
         "Kavu Titan",
         "add any cost increases (such as kicker), then apply any cost reductions"
     );
-    cr!("702.33a", "702.33d", "118.8a", "118.8b", "118.8d", "601.2b");
-    let g = Game::two_player();
+    cr!("702.33a", "702.33d", "118.8a", "118.8b", "118.8d", "601.2b", "601.2f");
+    let mut g = Game::two_player();
     let mut kavu = card(1, "Kavu Titan", "{1}{G}", &[CardType::Creature]);
     kavu.additional_costs
         .push(AddCostDef::kicker(CostSpec::mana(mc("{2}{G}"))));
@@ -40,6 +40,35 @@ fn kavu_titan_kicker_once() {
         try_total(&g, &kavu, Zone::Hand, &kicked(vec![1, 1])).unwrap_err(),
         CostError::TooManyAdditional
     );
+    // The kicker is added before reductions: Heartless Summoning's {2} takes the {1} of the
+    // mana cost and one of the kicker's {2} ({1}{G}{G}); reducing first would leave
+    // {2}{G}{G}.
+    oracle(
+        "Heartless Summoning",
+        "Creature spells you cast cost {2} less to cast.",
+    );
+    ruling!(
+        "Heartless Summoning",
+        "can only reduce the generic mana portion of a creature spell's cost"
+    );
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Heartless Summoning",
+        &[CardType::Enchantment],
+        CostEffect::spells(
+            SpellScope {
+                spell: Filter::types(&[CardType::Creature]).yours(),
+                ..SpellScope::default()
+            },
+            less(2),
+        ),
+    ));
+    assert_eq!(
+        mana_str(&g, &kavu, Zone::Hand, &kicked(vec![1])),
+        "{1}{G}{G}"
+    );
+    assert_eq!(mana_str(&g, &kavu, Zone::Hand, &ann()), "{G}");
 }
 
 #[test]
@@ -214,11 +243,11 @@ fn chorus_of_the_conclave_any_amount() {
         .contains(&(ObjId(60), ConvokePays::Color(Color::W))));
 }
 
+/// Reading 11: the announced amount N is {N} generic in the total cost, which reductions
+/// reduce like any generic mana (the creature's counters are N, not what was paid).
 #[test]
-fn chorus_amount_survives_reductions() {
-    // The amount announced is what the creature gets counters for; reductions reduce what
-    // is paid (reading 11).
-    cr!("601.2b", "601.2f");
+fn chorus_amount_is_reducible_generic_mana() {
+    cr!("601.2b", "601.2f", "118.7a");
     let mut g = Game::two_player();
     g.add_permanent(chorus(60));
     g.add_permanent(static_perm(
@@ -228,9 +257,18 @@ fn chorus_amount_survives_reductions() {
         &[CardType::Artifact],
         CostEffect::spells(SpellScope::default(), less(1)),
     ));
-    let c = card(2, "Bear", "{1}{G}", &[CardType::Creature]);
+    // {G}{G} has no generic mana of its own: Helm's {1} comes off the announced 4.
+    let c = card(2, "Two-Drop", "{G}{G}", &[CardType::Creature]);
     let out = total(&g, &c, Zone::Hand, &kicked(vec![4]));
-    assert_eq!(out.total.mana.to_string(), "{4}{G}");
+    assert_eq!(out.total.mana.to_string(), "{3}{G}{G}");
+    assert_eq!(out.mana_value, 2);
+    // An amount announced with no mana to pay it is still announced (not clamped): it can't
+    // be paid here, and convoke pays it in `chorus_of_the_conclave_any_amount`.
+    let mut g2 = g.clone();
+    lands(&mut g2, P0, 10, &[ManaType::G, ManaType::G]);
+    let big = total(&g2, &c, Zone::Hand, &kicked(vec![9])).total;
+    assert_eq!(big.mana.to_string(), "{8}{G}{G}");
+    assert!(!can_pay(&g2, &big).unwrap());
 }
 
 #[test]

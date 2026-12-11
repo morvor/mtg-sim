@@ -341,8 +341,11 @@ fn strive_without_paying_mana_cost() {
             per: Count::TargetsBeyondFirst,
         }));
     let i = alt_index(&g, &flare, Zone::Hand, "Omniscience");
+    // Three different target creatures.
     let a = Announcement {
-        targets: vec![Target::Player(P0), Target::Player(P1), Target::Player(P0)],
+        targets: (0..3)
+            .map(|i| Target::Object(creature(20 + i, P1, "Bear", &[Color::G], 2).chars()))
+            .collect(),
         ..alt(i)
     };
     assert_eq!(mana_str(&g, &flare, Zone::Hand, &a), "{R}{R}");

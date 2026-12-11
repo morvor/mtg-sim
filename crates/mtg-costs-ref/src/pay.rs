@@ -16,8 +16,10 @@
 use std::collections::BTreeSet;
 
 use crate::cost::{NonManaCost, TotalCost};
-use crate::mana::{ManaType, COLORS};
-use crate::model::{Card, CardType, Filter, Game, ManaSource, ManaUnit, ObjId, PaidFor, PlayerId};
+use crate::mana::{ManaCost, ManaType, Symbol, COLORS};
+use crate::model::{
+    Card, CardType, Filter, Game, ManaAbility, ManaSource, ManaUnit, ObjId, PaidFor, PlayerId,
+};
 use crate::policy::{
     Bucket, Choice, ConvokePays, Decision, DecisionKind, IllegalChoice, Policy, TraceEntry,
 };
@@ -374,7 +376,8 @@ impl<'a> Searcher<'a> {
                     if let Some(perm) = g.permanent(*id) {
                         if let Some(ab) = perm.mana_abilities.get(*i) {
                             let most = ab.outputs.iter().map(|o| o.len()).max().unwrap_or(0);
-                            p = p.saturating_add(most as u64);
+                            let times = self.max_activations(ab, pl.life);
+                            p = p.saturating_add((most as u64).saturating_mul(times));
                         }
                     }
                 }
@@ -390,6 +393,23 @@ impl<'a> Searcher<'a> {
             }
         }
         p
+    }
+
+    /// How many times a mana ability can be activated during this payment: once if its cost
+    /// taps or sacrifices its source; otherwise again and again (CR 605.3c only forbids
+    /// activating it again during its own activation), as long as the life can be paid and,
+    /// as a bound on the search, at most once per mana in the total cost (in a payment
+    /// listed by `payment_shapes(minimal: true)` every activation's mana is spent).
+    fn max_activations(&self, ab: &ManaAbility, life: i64) -> u64 {
+        if ab.cost.tap || ab.cost.sacrifice_self {
+            return 1;
+        }
+        let cap = self.tc.mana.total();
+        if ab.cost.life == 0 {
+            return cap;
+        }
+        let affordable = u64::try_from(life.max(0)).unwrap_or(0) / ab.cost.life;
+        affordable.min(cap)
     }
 
     fn tick(&mut self) -> Result<(), PayError> {
@@ -455,7 +475,12 @@ impl<'a> Searcher<'a> {
                     let sick = perm.is(CardType::Creature) && perm.summoning_sick && !perm.haste;
                     let usable = (!ab.cost.tap || (!perm.tapped && !sick))
                         && (ab.cost.life == 0 || (life >= 0 && life as u64 >= ab.cost.life));
-                    if !usable || ab.outputs.is_empty() {
+                    // An ability whose cost doesn't tap or sacrifice its source is offered
+                    // again after each activation (skipping it moves on).
+                    let repeatable = !ab.cost.tap && !ab.cost.sacrifice_self;
+                    let again = !repeatable
+                        || u64::from(st.sub.chosen) < self.max_activations(&ab, i64::MAX);
+                    if !usable || ab.outputs.is_empty() || !again {
                         st = Self::advance(st);
                         continue;
                     }
@@ -495,13 +520,19 @@ impl<'a> Searcher<'a> {
                             ability: i,
                             produced: units,
                         });
+                        let next = if repeatable {
+                            s.sub.chosen = s.sub.chosen.saturating_add(1);
+                            s
+                        } else {
+                            Self::advance(s)
+                        };
                         kids.push((
                             Choice::ActivateManaAbility {
                                 source: id,
                                 ability: i,
                                 output: out.clone(),
                             },
-                            Self::advance(s),
+                            next,
                         ));
                     }
                     return Ok(Expand::Branch(
@@ -1023,7 +1054,12 @@ fn sacrifice(g: &mut Game, id: ObjId, owner: PlayerId) {
     if p.token {
         return;
     }
-    let mut c = Card::new(p.id.0, owner, &p.name, None, &p.types);
+    // The card keeps the permanent's mana value (as a generic mana cost; its colors are kept
+    // separately below), so graveyard costs filtering by mana value see it.
+    let cost = (p.mana_value > 0).then(|| ManaCost {
+        symbols: vec![Symbol::Generic(p.mana_value)],
+    });
+    let mut c = Card::new(p.id.0, owner, &p.name, cost, &p.types);
     c.subtypes = p.subtypes.clone();
     c.colors_override = Some(p.colors.clone());
     c.snow = p.snow;

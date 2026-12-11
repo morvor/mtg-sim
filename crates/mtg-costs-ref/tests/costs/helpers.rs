@@ -7,16 +7,29 @@ pub const P0: PlayerId = PlayerId(0);
 pub const P1: PlayerId = PlayerId(1);
 
 /// Asserts the card's current Oracle text (or mana cost) contains `needle`, so the hand-built
-/// model follows today's wording.
+/// model follows today's wording. A multi-face card is searched face by face (`name` may be
+/// a face's name).
 pub fn oracle(name: &str, needle: &str) {
     let c = mtg_data::cards()
         .by_name(name)
         .unwrap_or_else(|| panic!("unknown card {name:?}"));
-    let text = format!(
-        "{} {}",
-        c.mana_cost.clone().unwrap_or_default(),
-        c.oracle_text.clone().unwrap_or_default()
-    );
+    let text = c
+        .faces()
+        .iter()
+        .filter(|f| {
+            c.faces().len() == 1
+                || c.name.eq_ignore_ascii_case(name)
+                || f.name.eq_ignore_ascii_case(name)
+        })
+        .map(|f| {
+            format!(
+                "{} {}",
+                f.mana_cost,
+                f.oracle_text.clone().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
     assert!(
         mtg_data::normalize_text(&text).contains(&mtg_data::normalize_text(needle)),
         "{name}: Oracle text {text:?} lacks {needle:?}"

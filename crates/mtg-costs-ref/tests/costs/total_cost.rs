@@ -657,9 +657,12 @@ fn fireball_per_target_increase() {
             cost: CostSpec::mana(mc("{1}")),
             per: Count::TargetsBeyondFirst,
         }));
-    let t = |n: u32| Announcement {
+    // "any number of targets": up to three different ones here (two players, a creature).
+    let bear = creature(20, P1, "Bear", &[Color::G], 2).chars();
+    let all = [Target::Player(P1), Target::Object(bear), Target::Player(P0)];
+    let t = |n: usize| Announcement {
         x: 5,
-        targets: (0..n).map(|i| Target::Player(PlayerId(i))).collect(),
+        targets: all[..n].to_vec(),
         ..ann()
     };
     let out = total(&g, &fb, Zone::Hand, &t(3));
@@ -704,7 +707,10 @@ fn ugins_conjurant_and_ugin() {
     // A reduction to {0} doesn't make X 0 (107.3b applies only to paying neither the mana
     // cost nor an alternative cost with X).
     let one = total(&g, &conj, Zone::Hand, &ann_x(1));
-    assert_eq!((one.total.mana.to_string(), one.mana_value), ("{0}".to_string(), 1));
+    assert_eq!(
+        (one.total.mana.to_string(), one.mana_value),
+        ("{0}".to_string(), 1)
+    );
     let two = card(2, "Mind Stone", "{2}", &[CardType::Artifact]);
     assert_eq!(mana_str(&g, &two, Zone::Hand, &ann()), "{0}");
     // A colored spell isn't reduced.
@@ -1002,6 +1008,107 @@ fn morophon_reduces_one_of_each_color() {
     assert_eq!(mana_str(&g, &s, Zone::Hand, &alt), "{0}");
 }
 
+fn wubrg_reducer(id: u32, name: &str, colored_only: bool, scope: SpellScope) -> Permanent {
+    static_perm(
+        id,
+        P0,
+        name,
+        &[CardType::Creature],
+        CostEffect::spells(
+            scope,
+            EffectKind::ReduceMana {
+                cost: mc("{W}{U}{B}{R}{G}"),
+                per: Count::One,
+                colored_only,
+            },
+        ),
+    )
+}
+
+/// Reading 1: a reduction that "reduces only the amount of colored mana you pay" and one that
+/// spills into generic mana don't commute, so their order (CR 601.2f: "in any order") is a
+/// decision. Morophon first leaves Aang's {W} and {U} nothing colored to take, so they
+/// reduce generic mana: {5}{W}{W}{U} costs {1}; Aang first costs {2}.
+#[test]
+fn colored_only_and_spilling_reductions_are_ordered_by_the_player() {
+    oracle(
+        "Morophon, the Boundless",
+        "This effect reduces only the amount of colored mana you pay.",
+    );
+    oracle(
+        "Aang, Master of Elements",
+        "Spells you cast cost {W}{U}{B}{R}{G} less to cast. (This can reduce generic costs.)",
+    );
+    ruling!(
+        "Morophon, the Boundless",
+        "Morophon's effect reduces the total cost by up to one mana of each color."
+    );
+    cr!("601.2f", "118.7b", "118.7c");
+    let mut g = Game::two_player();
+    let sliver_scope = SpellScope {
+        spell: Filter::subtype("Sliver").yours(),
+        ..SpellScope::default()
+    };
+    g.add_permanent(wubrg_reducer(
+        61,
+        "Aang, Master of Elements",
+        false,
+        yours(),
+    ));
+    g.add_permanent(wubrg_reducer(
+        60,
+        "Morophon, the Boundless",
+        true,
+        sliver_scope,
+    ));
+    let mut s = card(1, "Sliver", "{5}{W}{W}{U}", &[CardType::Creature]);
+    s.subtypes.push("Sliver".into());
+    let cast = SpellCast {
+        game: &g,
+        caster: P0,
+        card: &s,
+        zone: Zone::Hand,
+    };
+    let mut all: Vec<String> = all_spell_total_costs(&cast, &ann())
+        .unwrap()
+        .iter()
+        .map(|t| t.mana.to_string())
+        .collect();
+    all.sort();
+    assert_eq!(all, vec!["{1}", "{2}"]);
+    // The order is asked: Aang's reduction (index 0, battlefield order) first gives {2}.
+    let first = spell_total_cost(&cast, &ann(), &mut Policy::First).unwrap();
+    assert_eq!(first.total.mana.to_string(), "{2}");
+    assert_eq!(first.trace[0].decision.kind, DecisionKind::ReductionOrder);
+    let morophon_first = spell_total_cost(
+        &cast,
+        &ann(),
+        &mut Policy::scripted([Choice::ApplyReduction(1)]),
+    )
+    .unwrap();
+    assert_eq!(morophon_first.total.mana.to_string(), "{1}");
+    // Two reductions that both spill commute: no decision.
+    let mut g2 = Game::two_player();
+    g2.add_permanent(wubrg_reducer(
+        61,
+        "Aang, Master of Elements",
+        false,
+        yours(),
+    ));
+    g2.add_permanent(static_perm(
+        62,
+        P0,
+        "Helm of Awakening",
+        &[CardType::Artifact],
+        CostEffect::spells(SpellScope::default(), less(1)),
+    ));
+    let c2 = SpellCast { game: &g2, ..cast };
+    let out = spell_total_cost(&c2, &ann(), &mut Policy::First).unwrap();
+    // {5}{W}{W}{U}: Aang takes {W}, {U} and three generic for {B}{R}{G}, Helm one more.
+    assert_eq!(out.total.mana.to_string(), "{1}{W}");
+    assert!(out.trace.is_empty());
+}
+
 pub fn jodah(id: u32) -> Permanent {
     oracle(
         "Jodah, Archmage Eternal",
@@ -1151,8 +1258,11 @@ fn colored_increases_and_strive() {
             cost: CostSpec::mana(mc("{R}")),
             per: Count::TargetsBeyondFirst,
         }));
+    // "Any number of target creatures", each different.
     let three = Announcement {
-        targets: vec![Target::Player(P0), Target::Player(P1), Target::Player(P0)],
+        targets: (0..3)
+            .map(|i| Target::Object(creature(20 + i, P1, "Bear", &[Color::G], 2).chars()))
+            .collect(),
         ..ann()
     };
     let out = total(&g, &flare, Zone::Hand, &three);
@@ -1286,4 +1396,46 @@ fn reduced_to_nothing_is_zero_never_less() {
     let tc = total(&g, &c, Zone::Hand, &ann()).total;
     assert_eq!(tc.mana, ManaReq::default());
     assert_eq!(tc.mana.to_string(), "{0}");
+}
+
+/// An increase has no X of its own: an increase containing {X} or X life is refused rather
+/// than borrowing the spell's announced X (as hybrid and Phyrexian increases are).
+#[test]
+fn increases_with_x_or_hybrid_are_unsupported() {
+    cr!("601.2f", "107.3a");
+    let mut g = Game::two_player();
+    g.add_permanent(static_perm(
+        60,
+        P1,
+        "X Tax",
+        &[CardType::Artifact],
+        CostEffect::spells(
+            SpellScope::default(),
+            EffectKind::Increase {
+                cost: CostSpec::mana(mc("{X}")),
+                per: Count::One,
+            },
+        ),
+    ));
+    let fb = card(1, "Fireball", "{X}{R}", &[CardType::Sorcery]);
+    assert_eq!(
+        try_total(&g, &fb, Zone::Hand, &ann_x(3)).unwrap_err(),
+        CostError::UnsupportedIncrease(Symbol::X)
+    );
+    g.battlefield[0].cost_effects[0].kind = EffectKind::Increase {
+        cost: CostSpec::nothing().with_life(Amount::X),
+        per: Count::One,
+    };
+    assert_eq!(
+        try_total(&g, &fb, Zone::Hand, &ann_x(3)).unwrap_err(),
+        CostError::UnsupportedIncrease(Symbol::X)
+    );
+    g.battlefield[0].cost_effects[0].kind = EffectKind::Increase {
+        cost: CostSpec::mana(mc("{G/W}")),
+        per: Count::One,
+    };
+    assert!(matches!(
+        try_total(&g, &fb, Zone::Hand, &ann_x(3)),
+        Err(CostError::UnsupportedIncrease(Symbol::Hybrid(..)))
+    ));
 }

@@ -96,7 +96,15 @@ fn training_grounds_one_mana_floor() {
     let mut g = Game::two_player();
     g.add_permanent(training_grounds(60));
     let mut c = creature(20, P0, "Shaman", &[Color::B], 1);
-    for cost in ["{2}{G}", "{2}", "{R}{R}", "{0}", "{X}{B}{B}", "{3}{S}"] {
+    for cost in [
+        "{2}{G}",
+        "{2}",
+        "{R}{R}",
+        "{0}",
+        "{X}{B}{B}",
+        "{3}{S}",
+        "{2}{S}",
+    ] {
         c.abilities.push(mana_ab(cost));
     }
     g.add_permanent(c);
@@ -106,6 +114,8 @@ fn training_grounds_one_mana_floor() {
     assert_eq!(ab_cost(&g, 20, 3, &ann()).mana.to_string(), "{0}");
     assert_eq!(ab_cost(&g, 20, 4, &ann_x(5)).mana.to_string(), "{3}{B}{B}");
     assert_eq!(ab_cost(&g, 20, 5, &ann()).mana.to_string(), "{1}{S}");
+    // The {S} is one mana of the cost (reading 2): {2}{S} goes down to {S}.
+    assert_eq!(ab_cost(&g, 20, 6, &ann()).mana.to_string(), "{S}");
     // Crimson Hellkite: {X}, {T} with "Spend only red mana on X".
     oracle("Crimson Hellkite", "Spend only red mana on X.");
     let mut hk = creature(21, P0, "Crimson Hellkite", &[Color::R], 6);

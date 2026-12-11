@@ -256,25 +256,70 @@ fn convoke_then_sacrifice_the_same_creature() {
     assert_eq!(out.payment.shape.sacrificed, vec![ObjId(20)]);
 }
 
-#[test]
-fn a_mana_ability_is_activated_at_most_once_per_payment() {
-    // Reading 8.
-    cr!("601.2g");
-    let mut g = Game::two_player();
-    let mut ritual_land = Permanent::new(10, P0, "Life Font", &[CardType::Artifact]);
-    ritual_land.mana_abilities.push(ManaAbility {
+fn treasonous_ogre(id: u32) -> Permanent {
+    oracle("Treasonous Ogre", "Pay 3 life: Add {R}.");
+    let mut ogre = creature(id, P0, "Treasonous Ogre", &[Color::R], 2);
+    ogre.summoning_sick = true;
+    ogre.mana_abilities.push(ManaAbility {
         cost: ManaAbilityCost {
-            life: 1,
+            life: 3,
             ..Default::default()
         },
-        outputs: vec![vec![ManaType::B]],
+        outputs: vec![vec![ManaType::R]],
         restriction: None,
     });
-    g.add_permanent(ritual_land);
-    let one = card(1, "One", "{B}", &[CardType::Sorcery]);
-    let two = card(2, "Two", "{B}{B}", &[CardType::Sorcery]);
-    assert!(can_pay(&g, &total(&g, &one, Zone::Hand, &ann()).total).unwrap());
-    assert!(!can_pay(&g, &total(&g, &two, Zone::Hand, &ann()).total).unwrap());
+    ogre
+}
+
+/// Reading 8: a mana ability whose cost neither taps nor sacrifices its source can be
+/// activated again while paying (CR 605.3c only forbids activating it during its own
+/// activation); its life cost limits how often. Summoning sickness doesn't matter without
+/// {T} (602.5a).
+#[test]
+fn a_mana_ability_without_tap_can_be_activated_again() {
+    cr!("601.2g", "605.3a", "605.3c", "118.3b", "119.4", "602.5a");
+    let mut g = Game::two_player();
+    g.add_permanent(treasonous_ogre(10));
+    let three = card(1, "Three", "{1}{R}{R}", &[CardType::Sorcery]);
+    let tc = total(&g, &three, Zone::Hand, &ann()).total;
+    let p = pay(&g, &tc, &mut Policy::First).unwrap();
+    assert_eq!(p.shape.mana_abilities.len(), 3);
+    assert!(p.shape.mana_abilities.iter().all(|a| a.source == ObjId(10)));
+    assert_eq!(p.game.player(P0).unwrap().life, 11);
+    // Each activation is a decision (skip or activate), asked again after each one; here
+    // every activation is forced.
+    assert_eq!(p.trace.len(), 3 + 3);
+    assert!(p.trace.iter().all(|t| t.forced));
+    // At 8 life only two activations can be paid.
+    g.player_mut(P0).unwrap().life = 8;
+    assert!(!can_pay(&g, &tc).unwrap());
+    let two = card(2, "Two", "{R}{R}", &[CardType::Sorcery]);
+    let tc2 = total(&g, &two, Zone::Hand, &ann()).total;
+    assert!(can_pay(&g, &tc2).unwrap());
+    // With a Mountain too, {R}{R} is paid by the Ogre twice or by the Ogre and the Mountain;
+    // minimal shapes never activate it more often than the mana they spend.
+    g.player_mut(P0).unwrap().life = 20;
+    lands(&mut g, P0, 20, &[ManaType::R]);
+    let sh = shapes(&g, &tc2);
+    let ogre_uses: Vec<usize> = sh
+        .iter()
+        .map(|s| {
+            s.mana_abilities
+                .iter()
+                .filter(|a| a.source == ObjId(10))
+                .count()
+        })
+        .collect();
+    assert_eq!(sh.len(), 2, "{sh:?}");
+    assert!(sh.iter().all(|s| s.mana_abilities.len() == 2));
+    assert!(
+        ogre_uses.contains(&2) && ogre_uses.contains(&1),
+        "{ogre_uses:?}"
+    );
+    // A {T} mana ability is still activated once: a Mountain can't pay {R}{R}.
+    let mut g2 = Game::two_player();
+    lands(&mut g2, P0, 20, &[ManaType::R]);
+    assert!(!can_pay(&g2, &tc2).unwrap());
 }
 
 #[test]

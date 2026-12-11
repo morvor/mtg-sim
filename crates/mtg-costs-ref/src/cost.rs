@@ -444,16 +444,20 @@ impl fmt::Display for ManaReq {
         if g > 0 {
             write!(f, "{{{g}}}")?;
         }
-        for _ in 0..self.snow.min(64) {
-            write!(f, "{{S}}")?;
-        }
-        for _ in 0..self.colorless.min(64) {
-            write!(f, "{{C}}")?;
-        }
-        for c in COLORS {
-            for _ in 0..self.colored[c.index()].min(64) {
-                write!(f, "{}", Symbol::Color(c))?;
+        // Up to 64 copies of a symbol are written out; more are written `{S}×100`.
+        let run = |f: &mut fmt::Formatter<'_>, sym: Symbol, n: u64| -> fmt::Result {
+            if n > 64 {
+                return write!(f, "{sym}×{n}");
             }
+            for _ in 0..n {
+                write!(f, "{sym}")?;
+            }
+            Ok(())
+        };
+        run(f, Symbol::Snow, self.snow)?;
+        run(f, Symbol::Colorless, self.colorless)?;
+        for c in COLORS {
+            run(f, Symbol::Color(c), self.colored[c.index()])?;
         }
         Ok(())
     }
@@ -627,12 +631,15 @@ pub(crate) fn eval_count(c: &Count, game: &Game, a: &Applied<'_>, ann: &Announce
             .filter(|p| f.matches(&p.chars(), a.viewpoint))
             .count() as u64,
         Count::TotalPower(f) => {
+            // Summed exactly (i128 can't overflow for any number of i64 powers the
+            // battlefield can hold): a negative power subtracts from the others (Ghalta's
+            // ruling), and a negative total counts as 0.
             let t = game
                 .battlefield
                 .iter()
                 .filter(|p| f.matches(&p.chars(), a.viewpoint))
-                .fold(0i64, |acc, p| acc.saturating_add(p.power));
-            t.max(0) as u64
+                .fold(0i128, |acc, p| acc + i128::from(p.power));
+            u64::try_from(t.max(0)).unwrap_or(u64::MAX)
         }
         Count::CountersOnSource(kind) => a
             .source
@@ -958,6 +965,85 @@ fn apply_reduction(
     Ok(())
 }
 
+/// The types of mana (W, U, B, R, G, colorless) a reduction by these symbols can take from
+/// the colored or colorless components of a cost: its colored and colorless symbols, both
+/// colors of a hybrid or hybrid Phyrexian symbol, and a Phyrexian symbol's color.
+fn reduced_types(cost: &ManaCost) -> Vec<Option<Color>> {
+    let mut out = Vec::new();
+    let mut add = |t: Option<Color>| {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    };
+    for s in &cost.symbols {
+        match *s {
+            Symbol::Color(c) | Symbol::Phyrexian(c) => add(Some(c)),
+            Symbol::Colorless => add(None),
+            Symbol::HybridPhyrexian(a, b) => {
+                add(Some(a));
+                add(Some(b));
+            }
+            Symbol::Hybrid(a, b) => {
+                for h in [a, b] {
+                    match h {
+                        HybridHalf::Color(c) => add(Some(c)),
+                        HybridHalf::Colorless => add(None),
+                        HybridHalf::Generic(_) => {}
+                    }
+                }
+            }
+            Symbol::Generic(_) | Symbol::X | Symbol::Snow => {}
+        }
+    }
+    out
+}
+
+/// Whether the order in which the remaining reductions are applied can change the total
+/// cost (CR 601.2f: "the player may apply them in any order"). Generic reductions, and
+/// reductions by mana symbols that spill into generic mana (118.7b–d, g), each take a fixed
+/// amount from one component, so they commute. The order matters when one of them has a
+/// one-mana floor ("can't reduce the mana in that cost to less than one mana"), or when a
+/// reduction that "reduces only the amount of colored mana you pay" (Morophon, Edgewalker)
+/// shares a type of mana with one that spills into generic mana (Aang, Master of Elements,
+/// Khalni Hydra): applied first, the colored-only one leaves the other nothing of that type
+/// to reduce, so the other reduces generic mana instead.
+fn order_can_matter(reductions: &[Reduction], remaining: &[usize]) -> bool {
+    if remaining.len() < 2 {
+        return false;
+    }
+    let rs: Vec<&Reduction> = remaining.iter().map(|i| &reductions[*i]).collect();
+    if rs.iter().any(|r| {
+        matches!(
+            r,
+            Reduction::Generic {
+                floor_one: true,
+                ..
+            }
+        )
+    }) {
+        return true;
+    }
+    rs.iter().any(|a| {
+        let Reduction::Mana {
+            cost: ca,
+            colored_only: true,
+            ..
+        } = a
+        else {
+            return false;
+        };
+        let ta = reduced_types(ca);
+        rs.iter().any(|b| match b {
+            Reduction::Mana {
+                cost: cb,
+                colored_only: false,
+                ..
+            } => reduced_types(cb).iter().any(|t| ta.contains(t)),
+            _ => false,
+        })
+    })
+}
+
 struct Acc<'a> {
     req: &'a mut ManaReq,
     life: &'a mut u64,
@@ -966,6 +1052,8 @@ struct Acc<'a> {
 }
 
 /// Adds `times` copies of a cost; returns the hybrid and Phyrexian choices it needed.
+/// Without `cur` (a cost increase), X isn't supported: an increase has no announced X of its
+/// own (refused rather than borrowing the spell's).
 fn add_spec(
     spec: &CostSpec,
     times: u64,
@@ -974,6 +1062,9 @@ fn add_spec(
     acc: &mut Acc<'_>,
     cur: Option<&mut ChoiceCursor<'_>>,
 ) -> Result<(u64, u64), CostError> {
+    if cur.is_none() && spec.has_x() {
+        return Err(CostError::UnsupportedIncrease(Symbol::X));
+    }
     let mut needed = (0, 0);
     if let Some(m) = &spec.mana {
         if cur.is_some() {
@@ -1074,10 +1165,14 @@ pub(crate) fn determine(
                 if let Some(m) = max {
                     amt = amt.min(*m);
                 }
-                reductions.push(Reduction::Generic {
-                    amount: amt,
-                    floor_one: *floor_one,
-                });
+                // A reduction of nothing (a "for each" count of 0) changes nothing in any
+                // order: left out, so it doesn't make the order a decision.
+                if amt > 0 {
+                    reductions.push(Reduction::Generic {
+                        amount: amt,
+                        floor_one: *floor_one,
+                    });
+                }
             }
             EffectKind::ReduceMana {
                 cost,
@@ -1085,30 +1180,28 @@ pub(crate) fn determine(
                 colored_only,
             } => {
                 let n = eval_count(per, inp.game, a, inp.ann);
-                reductions.push(Reduction::Mana {
-                    cost: cost.clone(),
-                    times: n,
-                    colored_only: *colored_only,
-                });
+                if n > 0 && cost.mana_value(0) > 0 {
+                    reductions.push(Reduction::Mana {
+                        cost: cost.clone(),
+                        times: n,
+                        colored_only: *colored_only,
+                    });
+                }
             }
             _ => {}
         }
     }
-    reductions.extend(inp.extra_reductions.iter().cloned());
+    reductions.extend(
+        inp.extra_reductions
+            .iter()
+            .filter(|r| !matches!(r, Reduction::Generic { amount: 0, .. }))
+            .cloned(),
+    );
     // ... minus cost reductions, in an order the player chooses (asked only when it can
-    // matter: when one of the remaining reductions has a one-mana floor).
+    // matter: see `order_can_matter`).
     let mut remaining: Vec<usize> = (0..reductions.len()).collect();
     while !remaining.is_empty() {
-        let order_matters = remaining.len() >= 2
-            && remaining.iter().any(|i| {
-                matches!(
-                    reductions[*i],
-                    Reduction::Generic {
-                        floor_one: true,
-                        ..
-                    }
-                )
-            });
+        let order_matters = order_can_matter(&reductions, &remaining);
         let pick = if order_matters {
             let d = Decision {
                 kind: DecisionKind::ReductionOrder,
@@ -1139,6 +1232,11 @@ pub(crate) fn determine(
                 req.generic += min_total - t;
             }
         }
+    }
+    // A total amount of mana that doesn't fit in 64 bits is an error, not a cost (each
+    // component was checked as it was added; their sum is checked here).
+    if req.checked_total().is_none() {
+        return Err(CostError::Overflow);
     }
     Ok(Determined {
         unpayable,
