@@ -159,6 +159,20 @@ pub enum Ability {
     /// "All creatures able to block this creature do so." (Lure: one requirement per
     /// potential blocker)
     AllAbleMustBlock,
+    /// "This creature must be blocked by [a creature matching the filter / N or more
+    /// creatures / exactly one creature] if able" (Slayer's Cleaver: `{"filter": {"subtype":
+    /// "Eldrazi"}}`; Gorm the Great: `{"at_least": 2}`; Nacatl War-Pride: `{"at_most": 1}`):
+    /// one requirement per instance, obeyed when the number of creatures declared to block it
+    /// that match the filter is between `at_least` (default 1) and `at_most` (default no
+    /// limit).
+    MustBeBlockedBy {
+        #[serde(default = "any_filter")]
+        filter: Filter,
+        #[serde(default = "one")]
+        at_least: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
 
     // ---- abilities of the blocker ----
     /// "This creature can block an additional N creatures each combat." Cumulative.

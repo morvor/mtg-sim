@@ -48,7 +48,9 @@ Covered:
   creatures with [filter]", "can't block", "can't block alone", "can't block unless [N] other [filter]
   creature(s) also block", "no more than N can block",
   requirements ("blocks each combat if able", "blocks [creature] if able", Lure's "all
-  creatures able to block it do so", "must be blocked if able") maximized, and costs to
+  creatures able to block it do so", "must be blocked if able", "must be blocked by [a
+  creature with a quality / two or more creatures / exactly one creature] if able")
+  maximized, and costs to
   block (509.1d) as for attacks, including costs keyed to the attacker blocked (Hipparion's
   "can't block creatures with power 3 or greater unless you pay {1}", Awesome Presence's
   "can't be blocked unless defending player pays {3} for each creature blocking it", Heat
@@ -201,7 +203,11 @@ A `State`:
   `{"can_block_additional": n}`, `{"can_block_only": filter}`, `{"must_block_if_able":
   attacker_id}`, `{"block_cost": n}`, `{"attack_cost": n}`, `{"bands_with_other": filter}`,
   `{"toxic": n}`, `{"block_cost_against": {"attackers": filter, "cost": cost}}` (Hipparion),
-  `{"blockers_pay": cost}` (on the attacker: Awesome Presence), `{"attacks_if_able": targets}` ("attacks [targets] if able": one
+  `{"blockers_pay": cost}` (on the attacker: Awesome Presence), `{"must_be_blocked_by":
+  {"filter": filter, "at_least": n, "at_most": n}}` (Slayer's Cleaver: `{"filter":
+  {"subtype": "Eldrazi"}}`; Gorm the Great: `{"at_least": 2}`; Nacatl War-Pride:
+  `{"at_most": 1}`; obeyed when the number of creatures declared to block it that match the
+  filter is within the bounds; `filter` defaults to `"any"`, `at_least` to 1), `{"attacks_if_able": targets}` ("attacks [targets] if able": one
   requirement, obeyed only by attacking one of them), `{"cant_attack_targets": targets}`
   ("can't attack [targets]"; "can attack only X" is `{"not": X}`),
   `{"can_block_as_though_lacking": {"ability": ability_ref, "attackers": filter}}` (Aetherflame
@@ -487,6 +493,14 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     Follows the text; the payability model is simple by design (no mana abilities with
     costs, no hybrid or snow mana).
 
+28. **"Must be blocked by [N / a quality] if able"** is one requirement per instance, obeyed
+    when the number of declared blockers of that attacker matching the filter is at least N
+    (and, for "exactly one", at most one). One Eldrazi obeys every Slayer's Cleaver on a
+    creature (its ruling); a creature with "must be blocked if able" and "by two or more"
+    (Gorm) that only one creature can block is blocked by that one (its ruling); a War-Pride
+    that can't be blocked by exactly one may be blocked by several or by none (its ruling),
+    since neither obeys the requirement. Follows the rulings.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -523,7 +537,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 148 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 152 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 

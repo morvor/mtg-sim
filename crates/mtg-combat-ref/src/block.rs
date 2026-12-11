@@ -484,6 +484,16 @@ fn requirements(c: &Ctx) -> Vec<Requirement> {
                 Ability::MustBeBlockedIfAble => {
                     out.push(Requirement::IsBlocked { attacker: att.id })
                 }
+                Ability::MustBeBlockedBy {
+                    filter,
+                    at_least,
+                    at_most,
+                } => out.push(Requirement::IsBlockedBy {
+                    attacker: att.id,
+                    filter: filter.clone(),
+                    at_least: *at_least,
+                    at_most: *at_most,
+                }),
                 _ => {}
             }
         }
@@ -491,8 +501,22 @@ fn requirements(c: &Ctx) -> Vec<Requirement> {
     out
 }
 
-fn obeys(req: &Requirement, blocks: &[(ObjectId, Vec<ObjectId>)]) -> bool {
+fn obeys(state: &State, req: &Requirement, blocks: &[(ObjectId, Vec<ObjectId>)]) -> bool {
     match req {
+        Requirement::IsBlockedBy {
+            attacker,
+            filter,
+            at_least,
+            at_most,
+        } => {
+            let n = blocks
+                .iter()
+                .filter(|(b, a)| {
+                    a.contains(attacker) && state.permanent(*b).is_some_and(|p| filter.matches(p))
+                })
+                .count() as u32;
+            n >= *at_least && at_most.is_none_or(|m| n <= m)
+        }
         Requirement::Blocks { creature } => blocks.iter().any(|(b, _)| b == creature),
         Requirement::BlocksAttacker { creature, attacker } => blocks
             .iter()
@@ -572,7 +596,7 @@ pub fn check_blockers(
         .iter()
         .map(|r| RequirementStatus {
             requirement: r.clone(),
-            obeyed: obeys(r, &blocks),
+            obeyed: obeys(state, r, &blocks),
         })
         .collect();
     let obeyed = statuses.iter().filter(|s| s.obeyed).count() as u32;
@@ -709,7 +733,7 @@ fn search(
         if !group_problems(c, current).is_empty() {
             return;
         }
-        let n = reqs.iter().filter(|r| obeys(r, current)).count() as u32;
+        let n = reqs.iter().filter(|r| obeys(c.state, r, current)).count() as u32;
         if best.as_ref().is_none_or(|(b, _)| n > *b) {
             *best = Some((n, current.clone()));
         }

@@ -5,6 +5,7 @@ mod helpers;
 mod attack_targets;
 mod attackers;
 mod banding;
+mod block_requirements;
 mod blockers;
 mod cards;
 mod costs;

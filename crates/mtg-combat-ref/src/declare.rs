@@ -121,6 +121,15 @@ pub enum Requirement {
     },
     /// "[attacker] must be blocked if able"
     IsBlocked { attacker: ObjectId },
+    /// "[attacker] must be blocked by [filter / N or more / exactly one] if able": obeyed
+    /// when `at_least` <= (declared blockers of it matching `filter`) <= `at_most`.
+    IsBlockedBy {
+        attacker: ObjectId,
+        filter: Filter,
+        at_least: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
 }
 
 /// Whether a declaration obeys a requirement.
