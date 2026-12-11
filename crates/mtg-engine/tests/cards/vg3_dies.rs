@@ -5,9 +5,11 @@
 
 use super::vg3_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::{CardType, Color};
 use mtg_engine::*;
 
@@ -151,7 +153,10 @@ fn dies_discard_mill_draw_and_library_payoffs() {
             // The library had only fillers on top: the new hand is fillers unless a Bears
             // was shuffled into the top three, and the library still holds the rest.
             assert_eq!(t.library_size(P0), 30);
-            let back = cards.iter().filter(|c| t.zone(**c) == Zone::Library(P0)).count();
+            let back = cards
+                .iter()
+                .filter(|c| t.zone(**c) == Zone::Library(P0))
+                .count();
             assert!(back >= 1, "the hand went into the library");
         }),
     ]);
@@ -159,7 +164,7 @@ fn dies_discard_mill_draw_and_library_payoffs() {
 
 #[test]
 fn dies_life_and_damage_payoffs() {
-    cr!("603.6c", "119.3", "120.3a", "115.1");
+    cr!("603.6c", "119.3", "120.3a", "115.1", "608.2b");
     cases(&[
         // "When this creature dies, you may gain 3 life."
         ("Centaur Safeguard", |t, n| {
@@ -200,6 +205,21 @@ fn dies_life_and_damage_payoffs() {
             dies(t, n);
             assert_eq!(damage(t, b), 1);
             assert_eq!((t.life(P0), t.life(P1)), (21, 20));
+            // Its target gone as it would resolve: no damage, no life.
+            ruling!(
+                "Fear of Lost Teeth",
+                "If the target of Fear of Lost Teeth's ability is an illegal target as the ability tries to resolve, it won't resolve and none of its effects will happen. You won't gain life."
+            );
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.g.destroy(c, None);
+            t2.settle();
+            assert_eq!(t2.stack_len(), 1, "the trigger waits on the stack");
+            t2.g.move_object(b, Zone::Exile, MoveCause::Effect, None);
+            t2.resolve_all();
+            assert_eq!((t2.life(P0), t2.life(P1)), (20, 20));
         }),
         // "When this creature dies, it deals 6 damage to target opponent or planeswalker."
         ("Scuttling Doom Engine", |t, n| {
@@ -251,6 +271,9 @@ fn dies_life_and_damage_payoffs() {
             assert_eq!(t.life(P0), 22, "one Zubera died");
             dies(t, n);
             assert_eq!(t.life(P0), 26, "two Zubera died: 4 more");
+            next_turn(t);
+            dies(t, n);
+            assert_eq!(t.life(P0), 28, "one Zubera died this turn: 2");
         }),
         // "When this creature dies, it deals damage to any target equal to the number of
         // Zubera that died this turn."
@@ -261,6 +284,10 @@ fn dies_life_and_damage_payoffs() {
             t.answer_targets(P0, &[pl(P1)]);
             dies(t, n);
             assert_eq!(t.life(P1), 17);
+            next_turn(t);
+            t.answer_targets(P0, &[pl(P1)]);
+            dies(t, n);
+            assert_eq!(t.life(P1), 16, "one Zubera died this turn: 1");
         }),
     ]);
 }
@@ -301,13 +328,27 @@ fn dies_removal_and_pump_payoffs() {
         // "When this creature dies, you may destroy target creature with mana value 3 or
         // less."
         ("Noxious Dragon", |t, n| {
+            ruling!("Noxious Dragon", "If a creature on the battlefield has {X} in its mana cost, X is considered to be 0.");
             let b = t.battlefield(P1, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
+            let x = with_p1p1(t, P1, "Hangarback Walker", 2);
             t.answer_targets(P0, &[obj(b)]);
             t.answer_yes(P0, true);
             dies(t, n);
-            assert!(!offered(t).contains(&obj(g)), "mana value 4");
+            let ch = offered(t);
+            assert!(!ch.contains(&obj(g)), "mana value 4");
+            assert!(
+                ch.contains(&obj(x)),
+                "{{X}}{{X}} on the battlefield: mana value 0"
+            );
             assert!(!t.on_battlefield(b));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.answer_yes(P0, false);
+            dies(&mut t2, n);
+            assert!(t2.on_battlefield(b), "declined");
         }),
         // "When this creature dies, destroy target creature an opponent controls and you
         // gain 4 life."
@@ -351,6 +392,13 @@ fn dies_removal_and_pump_payoffs() {
             assert_eq!(t.pt(g), (1, 1));
             next_turn(t);
             assert_eq!(t.pt(g), (3, 3));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let g = t2.battlefield(P1, "Hill Giant");
+            t2.answer_targets(P0, &[obj(g)]);
+            t2.answer_yes(P0, false);
+            dies(&mut t2, n);
+            assert_eq!(t2.pt(g), (3, 3), "declined");
         }),
         // "When this creature dies, target creature you don't control gets -1/-1 until end
         // of turn."
@@ -361,6 +409,8 @@ fn dies_removal_and_pump_payoffs() {
             dies(t, n);
             assert!(!offered(t).contains(&obj(mine)));
             assert_eq!(t.pt(b), (1, 1));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "Hellbent — When this creature dies, if you have no cards in hand, target
         // creature gets -3/-3 until end of turn."
@@ -376,6 +426,13 @@ fn dies_removal_and_pump_payoffs() {
             t2.answer_targets(P0, &[obj(g)]);
             dies(&mut t2, n);
             assert_eq!(t2.pt(g), (3, 3));
+            let mut t3 = TestGame::new(2);
+            let w = t3.battlefield(P1, "Craw Wurm");
+            t3.answer_targets(P0, &[obj(w)]);
+            dies(&mut t3, n);
+            assert_eq!(t3.pt(w), (3, 1));
+            next_turn(&mut t3);
+            assert_eq!(t3.pt(w), (6, 4), "until end of turn");
         }),
         // "When this creature dies, put a -1/-1 counter on up to one target creature."
         ("Bile-Vial Boggart", |t, n| {
@@ -430,17 +487,22 @@ fn dies_removal_and_pump_payoffs() {
             kill(t, c);
             assert!(!offered(t).contains(&obj(theirs)));
             assert_eq!(t.counters(mine, "+1/+1"), 2);
+            assert_eq!(t.counters(mine, "shield"), 1, "its counters of every kind");
             assert_eq!(t.counters(theirs, "+1/+1"), 0);
         }),
         // "When this creature dies, choose one — • Target creature an opponent controls
         // gets -1/-1 until end of turn. • Create a Treasure token."
         ("Shambling Ghast", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
+            let mine = t.battlefield(P0, "Grizzly Bears");
             t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
             t.answer_targets(P0, &[obj(b)]);
             dies(t, n);
+            assert!(!offered(t).contains(&obj(mine)), "an opponent's creature");
             assert_eq!(t.pt(b), (1, 1));
             assert!(all_tokens(t, P0).is_empty());
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
             let mut t2 = TestGame::new(2);
             t2.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
             dies(&mut t2, n);
@@ -451,12 +513,14 @@ fn dies_removal_and_pump_payoffs() {
 
 #[test]
 fn dies_token_payoffs() {
-    cr!("603.6c", "111.1", "111.2", "701.7a");
+    cr!("603.6c", "111.1", "111.2", "701.7a", "702.147a");
     cases(&[
         // "When this creature dies, create a Food token."
         ("Mintstrosity", |t, n| {
+            ruling!("Mintstrosity", "Food is an artifact type. Even though it appears on some creatures, it's never a creature type.");
             dies(t, n);
-            assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
+            let f = assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact);
+            assert!(!t.obj_now(f[0]).chars.is(CardType::Creature));
             assert!(all_tokens(t, P1).is_empty());
         }),
         // "When this creature dies, create a Blood token."
@@ -467,8 +531,26 @@ fn dies_token_payoffs() {
         // "When this creature dies, create a tapped Powerstone token."
         ("Powerstone Engineer", |t, n| {
             dies(t, n);
+            ruling!(
+                "Powerstone Engineer",
+                "Powerstone tokens are a kind of predefined token."
+            );
             let p = assert_tokens(t, P0, 1, "Powerstone", None, &[], CardType::Artifact);
             assert!(t.obj_now(p[0]).tapped);
+            let texts: Vec<_> = t
+                .obj_now(p[0])
+                .chars
+                .abilities
+                .iter()
+                .map(|a| a.text.to_string())
+                .collect();
+            assert_eq!(
+                texts,
+                vec![
+                    "{T}: Add {C}. This mana can't be spent to cast a nonartifact spell."
+                        .to_string()
+                ]
+            );
         }),
         // "When this creature dies, each player creates a Lander token."
         ("Edge Rover", |t, n| {
@@ -486,26 +568,70 @@ fn dies_token_payoffs() {
         // "When this creature dies, create a 0/1 white Goat creature token."
         ("Discordant Piper", |t, n| {
             dies(t, n);
-            assert_tokens(t, P0, 1, "Goat", Some((0, 1)), &[Color::White], CardType::Creature);
+            assert_tokens(
+                t,
+                P0,
+                1,
+                "Goat",
+                Some((0, 1)),
+                &[Color::White],
+                CardType::Creature,
+            );
         }),
         // "When this creature dies, create a tapped 2/2 black Rogue creature token."
         ("Girder Goons", |t, n| {
             dies(t, n);
-            let r = assert_tokens(t, P0, 1, "Rogue", Some((2, 2)), &[Color::Black], CardType::Creature);
+            let r = assert_tokens(
+                t,
+                P0,
+                1,
+                "Rogue",
+                Some((2, 2)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(r[0]).tapped);
         }),
         // "When this creature dies, create a 2/1 black Villain creature token with menace."
         ("Agents of HYDRA", |t, n| {
             dies(t, n);
-            let v = assert_tokens(t, P0, 1, "Villain", Some((2, 1)), &[Color::Black], CardType::Creature);
+            let v = assert_tokens(
+                t,
+                P0,
+                1,
+                "Villain",
+                Some((2, 1)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(v[0]).has_keyword(KeywordKind::Menace));
         }),
         // "When this creature dies, create a 2/2 black Zombie creature token with decayed."
         ("Hobbling Zombie", |t, n| {
             dies(t, n);
-            let z = assert_tokens(t, P0, 1, "Zombie", Some((2, 2)), &[Color::Black], CardType::Creature);
+            let z = assert_tokens(
+                t,
+                P0,
+                1,
+                "Zombie",
+                Some((2, 2)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(z[0]).has_keyword(KeywordKind::Decayed));
             assert!(!t.obj_now(z[0]).has_keyword(KeywordKind::Deathtouch));
+            ruling!(
+                "Hobbling Zombie",
+                "Decayed represents a static ability and a triggered ability."
+            );
+            ruling!("Hobbling Zombie", "Decayed does not grant haste.");
+            assert!(!t.g.can_block_at_all(z[0]), "it can't block");
+            assert!(!t.g.can_attack(z[0]), "no haste");
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::PrecombatMain);
+            attack_p1(t, &[z[0]]);
+            assert_eq!(t.life(P1), 18);
+            assert!(!t.on_battlefield(z[0]), "sacrificed at end of combat");
         }),
         // "When this creature dies, create a 1/1 colorless Soldier artifact creature token."
         ("Conscripted Infantry", |t, n| {
@@ -526,7 +652,15 @@ fn dies_token_payoffs() {
         // token with trample."
         ("Ancient Stone Idol", |t, n| {
             dies(t, n);
-            let c = assert_tokens(t, P0, 1, "Construct", Some((6, 12)), &[], CardType::Artifact);
+            let c = assert_tokens(
+                t,
+                P0,
+                1,
+                "Construct",
+                Some((6, 12)),
+                &[],
+                CardType::Artifact,
+            );
             assert!(t.obj_now(c[0]).has_keyword(KeywordKind::Trample));
         }),
         // "When this creature dies, create two 2/2 green and white Elf Knight creature
@@ -551,7 +685,15 @@ fn dies_token_payoffs() {
         // then mill three cards."
         ("Eyeblight Cullers", |t, n| {
             dies(t, n);
-            let es = assert_tokens(t, P0, 3, "Elf", Some((1, 1)), &[Color::Green], CardType::Creature);
+            let es = assert_tokens(
+                t,
+                P0,
+                3,
+                "Elf",
+                Some((1, 1)),
+                &[Color::Green],
+                CardType::Creature,
+            );
             assert!(t.obj_now(es[0]).chars.has_subtype("Warrior"));
             assert_eq!(t.graveyard_size(P0), 4, "itself and three milled");
             assert_eq!(t.library_size(P0), 27);
@@ -561,7 +703,15 @@ fn dies_token_payoffs() {
         ("Haunted Angel", |t, n| {
             let c = dies(t, n);
             assert_eq!(t.zone(c), Zone::Exile);
-            let a = assert_tokens(t, P1, 1, "Angel", Some((3, 3)), &[Color::Black], CardType::Creature);
+            let a = assert_tokens(
+                t,
+                P1,
+                1,
+                "Angel",
+                Some((3, 3)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(a[0]).has_keyword(KeywordKind::Flying));
             assert!(all_tokens(t, P0).is_empty(), "each other player");
         }),
@@ -590,6 +740,13 @@ fn dies_token_payoffs() {
             assert_eq!(all_tokens(t, P0).len(), 1);
             dies(t, n);
             assert_tokens(t, P0, 3, "Spirit", Some((1, 1)), &[], CardType::Creature);
+            next_turn(t);
+            dies(t, n);
+            assert_eq!(
+                all_tokens(t, P0).len(),
+                4,
+                "one Zubera died this turn: one more"
+            );
         }),
     ]);
 }
@@ -684,6 +841,9 @@ fn dies_graveyard_payoffs() {
             assert_eq!(t.hand_size(P0), 1);
             dies(t, n);
             assert_eq!(t.hand_size(P0), 3, "two Zubera died: two more");
+            next_turn(t);
+            dies(t, n);
+            assert_eq!(t.hand_size(P0), 4, "one Zubera died this turn: one more");
         }),
         // "When this creature dies, target opponent discards a card for each Zubera that
         // died this turn."
@@ -696,6 +856,9 @@ fn dies_graveyard_payoffs() {
             assert_eq!(t.hand_size(P1), 4);
             dies(t, n);
             assert_eq!(t.hand_size(P1), 2);
+            next_turn(t);
+            dies(t, n);
+            assert_eq!(t.hand_size(P1), 1, "one Zubera died this turn: one card");
         }),
     ]);
 }

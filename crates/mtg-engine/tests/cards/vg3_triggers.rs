@@ -4,6 +4,7 @@
 //! round-trip card from being verified. Each case provokes its trigger (and, where cheap,
 //! a near miss) and checks the result, with a decoy for every target restriction.
 
+use super::structure_activated_2::act;
 use super::vg3_common::*;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
@@ -46,6 +47,12 @@ fn equipment_aura_and_leaves_triggers() {
             attack_p1(t, &[b]);
             assert_eq!(t.graveyard_size(P0), 2);
             assert_eq!(t.life(P1), 17, "+1/+0");
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let (_, b) = equipped(&mut t2, n);
+            t2.answer_yes(P0, false);
+            attack_p1(&mut t2, &[b]);
+            assert_eq!(t2.graveyard_size(P0), 0, "declined");
         }),
         // "Whenever equipped creature dies, each opponent loses 1 life."
         ("Lead Pipe", |t, n| {
@@ -60,7 +67,11 @@ fn equipment_aura_and_leaves_triggers() {
         ("Drossclaw", |t, n| {
             let (_, b) = equipped(t, n);
             attack_p1(t, &[b]);
-            assert_eq!(t.life(P1), 20 - 1 - 3, "1 from the trigger, 3 combat (+1/+0)");
+            assert_eq!(
+                t.life(P1),
+                20 - 1 - 3,
+                "1 from the trigger, 3 combat (+1/+0)"
+            );
         }),
         // "Whenever equipped creature attacks, tap up to one target creature."
         ("Baseball Bat", |t, n| {
@@ -91,7 +102,12 @@ fn equipment_aura_and_leaves_triggers() {
             let c = t.battlefield(P0, n);
             let g = t.graveyard(P1, "Grizzly Bears");
             t.answer_targets(P0, &[obj(g)]);
-            t.g.move_object(c, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+            t.g.move_object(
+                c,
+                Zone::Hand(P0),
+                mtg_engine::events::MoveCause::Effect,
+                None,
+            );
             t.resolve_all();
             assert_eq!(t.zone(g), Zone::Exile);
         }),
@@ -101,28 +117,51 @@ fn equipment_aura_and_leaves_triggers() {
             cast_resolve(t, P0, n, &[obj(b)]);
             let x = t.battlefield(P1, "Grizzly Bears");
             let y = t.battlefield(P1, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             kill(t, x);
             kill(t, y);
-            assert_eq!(t.counters(b, "+1/+1"), 2);
+            kill(t, r);
+            assert_eq!(t.counters(b, "+1/+1"), 2, "two creatures, not the Sol Ring");
         }),
         // "When you sacrifice ~, draw two cards." (Ordeal of Thassa)
         ("Ordeal of Thassa", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
             let o = t.named_on_battlefield(n)[0];
+            ruling!(
+                "Ordeal of Thassa",
+                "If you sacrifice the Ordeal in some other way, its last ability will trigger."
+            );
             t.g.sacrifice(o, P0);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 2);
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            cast_resolve(&mut t2, P0, n, &[obj(b)]);
+            let o = t2.named_on_battlefield(n)[0];
+            kill(&mut t2, o);
+            assert_eq!(t2.hand_size(P0), 0, "destroyed, not sacrificed");
         }),
         // "When you sacrifice ~, it deals 3 damage to any target."
         ("Ordeal of Purphoros", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
             cast_resolve(t, P0, n, &[obj(b)]);
             let o = t.named_on_battlefield(n)[0];
+            ruling!(
+                "Ordeal of Purphoros",
+                "If you sacrifice the Ordeal in some other way, its last ability will trigger."
+            );
             t.answer_targets(P0, &[pl(P1)]);
             t.g.sacrifice(o, P0);
             t.resolve_all();
             assert_eq!(t.life(P1), 17);
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            cast_resolve(&mut t2, P0, n, &[obj(b)]);
+            let o = t2.named_on_battlefield(n)[0];
+            t2.answer_targets(P0, &[pl(P1)]);
+            kill(&mut t2, o);
+            assert_eq!(t2.life(P1), 20, "destroyed, not sacrificed");
         }),
         // "When you sacrifice ~, target player discards two cards."
         ("Ordeal of Erebos", |t, n| {
@@ -132,10 +171,22 @@ fn equipment_aura_and_leaves_triggers() {
                 t.hand(P1, "Grizzly Bears");
             }
             let o = t.named_on_battlefield(n)[0];
+            ruling!(
+                "Ordeal of Erebos",
+                "If you sacrifice the Ordeal in some other way, its last ability will trigger."
+            );
             t.answer_targets(P0, &[pl(P1)]);
             t.g.sacrifice(o, P0);
             t.resolve_all();
             assert_eq!(t.hand_size(P1), 1);
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            cast_resolve(&mut t2, P0, n, &[obj(b)]);
+            t2.hand(P1, "Grizzly Bears");
+            let o = t2.named_on_battlefield(n)[0];
+            t2.answer_targets(P0, &[pl(P1)]);
+            kill(&mut t2, o);
+            assert_eq!(t2.hand_size(P1), 1, "destroyed, not sacrificed");
         }),
         // "Whenever this creature or another artifact enters, put a charge counter on
         // this artifact."
@@ -165,11 +216,13 @@ fn sacrifice_unless_and_state_triggers() {
         // "When this creature enters, sacrifice it unless you sacrifice a land."
         ("Scythe Tiger", |t, n| {
             let f = t.battlefield(P0, "Forest");
+            let theirs = t.battlefield(P1, "Forest");
             t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(f)]);
             let c = etb(t, P0, n);
             assert!(t.on_battlefield(c));
             assert_eq!(t.zone(f), Zone::Graveyard(P0));
+            assert!(!last_offered(t).contains(&obj(theirs)), "a land I control");
             let mut t2 = TestGame::new(2);
             let c = etb(&mut t2, P0, n);
             assert_eq!(t2.zone(c), Zone::Graveyard(P0), "no land to sacrifice");
@@ -185,7 +238,11 @@ fn sacrifice_unless_and_state_triggers() {
             let mut t2 = TestGame::new(2);
             t2.battlefield(P1, "Sol Ring");
             let c = etb(&mut t2, P0, n);
-            assert_eq!(t2.zone(c), Zone::Graveyard(P0), "an opponent's artifact doesn't count");
+            assert_eq!(
+                t2.zone(c),
+                Zone::Graveyard(P0),
+                "an opponent's artifact doesn't count"
+            );
         }),
         // "When you control no other artifacts, sacrifice this creature."
         ("Synod Centurion", |t, n| {
@@ -223,6 +280,17 @@ fn combat_and_turn_triggers() {
             let v = assert_tokens(t, P0, 1, "Vibranium", None, &[], CardType::Artifact);
             assert!(tapped(t, v[0]));
             assert!(t.obj_now(v[0]).has_keyword(KeywordKind::Indestructible));
+            // It attacks (crewed by a 2/2).
+            let mut t2 = TestGame::new(2);
+            let m = t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.answer_choose(P0, &[obj(b)]);
+            act(&mut t2, P0, m, "crew", &[]).unwrap();
+            t2.resolve_all();
+            attack_p1(&mut t2, &[m]);
+            assert_eq!(t2.life(P1), 14);
+            let v = assert_tokens(&t2, P0, 1, "Vibranium", None, &[], CardType::Artifact);
+            assert!(tapped(&t2, v[0]));
         }),
         // "Whenever this creature attacks, goad target creature an opponent controls."
         ("Taunting Kobold", |t, n| {
@@ -251,12 +319,21 @@ fn combat_and_turn_triggers() {
             t.answer_targets(P0, &[obj(b)]);
             go_combat(t);
             assert!(tapped(t, b));
+            // An opponent's combat too (P1's Bears untapped in its untap step).
+            t.answer_targets(P0, &[obj(b)]);
+            t.advance_to(P1, Step::BeginningOfCombat);
+            assert!(!tapped(t, b));
+            t.resolve_all();
+            assert!(tapped(t, b), "each combat");
         }),
         // "At the beginning of combat on your turn, create a Treasure token."
         ("Luke Cage, Hero for Hire", |t, n| {
             t.battlefield(P0, n);
             go_combat(t);
             assert_tokens(t, P0, 1, "Treasure", None, &[], CardType::Artifact);
+            t.advance_to(P1, Step::BeginningOfCombat);
+            t.resolve_all();
+            assert_eq!(all_tokens(t, P0).len(), 1, "an opponent's combat");
         }),
         // "Whenever this creature attacks, target creature gets +1/+0 until end of turn."
         ("Mayhem Patrol", |t, n| {
@@ -265,6 +342,8 @@ fn combat_and_turn_triggers() {
             t.answer_targets(P0, &[obj(b)]);
             attack_p1(t, &[c]);
             assert_eq!(t.pt(b), (3, 2));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "At the beginning of your end step, untap all Merfolk you control."
         ("Merrow Commerce", |t, n| {
@@ -278,6 +357,10 @@ fn combat_and_turn_triggers() {
             p0_end(t);
             assert!(!tapped(t, m));
             assert!(tapped(t, b) && tapped(t, theirs));
+            t.g.tap(m);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(tapped(t, m), "an opponent's end step");
         }),
         // "Whenever a Gate you control enters, this creature can't be blocked this turn."
         ("Gateway Sneak", |t, n| {
@@ -287,6 +370,10 @@ fn combat_and_turn_triggers() {
             etb(t, P0, "Azorius Guildgate");
             t.attack(&[(c, pl(P1))], &[(w, c)]);
             assert_eq!(t.life(P1), 19, "it couldn't be blocked");
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::PrecombatMain);
+            t.attack(&[(c, pl(P1))], &[(w, c)]);
+            assert_eq!(t.life(P1), 19, "blocked next turn: this turn only");
         }),
         // "Whenever this creature blocks, it deals 1 damage to target attacking creature."
         ("Elite Javelineer", |t, n| {
@@ -294,8 +381,14 @@ fn combat_and_turn_triggers() {
             t.set_step(P1, Step::PrecombatMain);
             let a = t.battlefield(P1, "Raging Goblin");
             let other = t.battlefield(P1, "Grizzly Bears");
+            let idle = t.battlefield(P1, "Hill Giant");
             t.answer_targets(P0, &[obj(other)]);
             t.attack(&[(a, pl(P0)), (other, pl(P0))], &[(c, a)]);
+            let ch = offered(t);
+            assert!(
+                ch.contains(&obj(a)) && !ch.contains(&obj(idle)),
+                "an attacking creature"
+            );
             assert_eq!(damage(t, other), 1);
         }),
         // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature."
@@ -312,7 +405,10 @@ fn combat_and_turn_triggers() {
             t2.g.recompute();
             t2.attack(&[(c, pl(P1))], &[(g, c)]);
             t2.resolve_all();
-            assert!(!t2.on_battlefield(g), "a 4/3 Goblin dealt 2 damage is destroyed");
+            assert!(
+                !t2.on_battlefield(g),
+                "a 4/3 Goblin dealt 2 damage is destroyed"
+            );
         }),
         // "Whenever this creature attacks, untap all creatures defending player
         // controls."
@@ -336,6 +432,14 @@ fn combat_and_turn_triggers() {
             t.resolve_all();
             assert!(!t.g.can_block(w, c));
             assert!(t.g.can_block(b, c));
+            // Next turn another creature attacks: the Wall can block again.
+            let o = t.battlefield(P0, "Grizzly Bears");
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::PrecombatMain);
+            declare(t, &[(o, pl(P1))]);
+            t.advance_to(P0, Step::DeclareAttackers);
+            t.resolve_all();
+            assert!(t.g.can_block(w, o), "this turn only");
         }),
         // "At the beginning of each end step, each player discards their hand."
         ("Sire of Insanity", |t, n| {
@@ -345,6 +449,14 @@ fn combat_and_turn_triggers() {
             t.hand(P1, "Grizzly Bears");
             p0_end(t);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 0));
+            t.hand(P0, "Grizzly Bears");
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert_eq!(
+                (t.hand_size(P0), t.hand_size(P1)),
+                (0, 0),
+                "an opponent's end step too"
+            );
         }),
         // "Whenever this creature attacks, put a +1/+1 counter on each attacking
         // creature."
@@ -379,6 +491,8 @@ fn combat_and_turn_triggers() {
             assert_eq!(t.pt(w), (3, 2));
             assert_eq!(t.pt(b), (2, 2));
             assert_eq!(t.pt(home), (2, 1));
+            next_turn(t);
+            assert_eq!(t.pt(w), (2, 1), "until end of turn");
         }),
         // "At the beginning of each player's upkeep, that player mills a card."
         ("Worry Beads", |t, n| {
@@ -423,6 +537,10 @@ fn combat_and_turn_triggers() {
             p0_end(t);
             assert!(!tapped(t, c) && !tapped(t, b));
             assert!(tapped(t, theirs) && tapped(t, f));
+            t.g.tap(b);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(tapped(t, b), "an opponent's end step");
         }),
         // "At the beginning of your end step, untap target Merfolk you control."
         ("Deepchannel Duelist", |t, n| {
@@ -435,6 +553,11 @@ fn combat_and_turn_triggers() {
             p0_end(t);
             assert!(!offered(t).contains(&obj(theirs)));
             assert!(!tapped(t, m));
+            t.g.tap(m);
+            t.answer_targets(P0, &[obj(m)]);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(tapped(t, m), "an opponent's end step");
         }),
         // "Whenever a creature with flying attacks you, this enchantment deals 4 damage to
         // it."
@@ -460,12 +583,25 @@ fn combat_and_turn_triggers() {
             assert!(!t.obj_now(c).phased_out);
             assert!(t.obj_now(f).phased_out);
             assert!(!t.obj_now(theirs).phased_out);
+            // Phased in during an opponent's upkeep: nothing.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let f2 = t2.battlefield(P0, "Island");
+            t2.advance_to(P1, Step::Upkeep);
+            t2.resolve_all();
+            assert!(!t2.obj_now(f2).phased_out, "an opponent's upkeep");
         }),
         // "At the beginning of your end step, this creature phases out."
         ("Crystal Golem", |t, n| {
             let c = t.battlefield(P0, n);
             p0_end(t);
             assert!(t.obj_now(c).phased_out);
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.set_step(P1, Step::PrecombatMain);
+            t2.advance_to(P1, Step::End);
+            t2.resolve_all();
+            assert!(!t2.obj_now(c).phased_out, "an opponent's end step");
         }),
     ]);
 }
@@ -484,11 +620,20 @@ fn landfall_cast_and_other_event_triggers() {
             t.answer_yes(P0, true);
             etb(t, P0, "Bonesplitter");
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, "Bonesplitter");
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "When this enchantment enters, create a Blood token for each opponent you have."
         ("Arterial Alchemy", |t, n| {
             etb(t, P0, n);
             assert_tokens(t, P0, 1, "Blood", None, &[], CardType::Artifact);
+            let mut t3 = TestGame::new(3);
+            etb(&mut t3, P0, n);
+            assert_tokens(&t3, P0, 2, "Blood", None, &[], CardType::Artifact);
         }),
         // "Whenever you cast a spell during an opponent's turn, surveil 2."
         ("Unwelcome Sprite", |t, n| {
@@ -526,7 +671,9 @@ fn landfall_cast_and_other_event_triggers() {
             t.resolve();
             assert_eq!(t.counters(c, "+1/+1"), 1);
             assert_eq!(
-                t.g.player(P0).mana_pool.count(mtg_engine::mana::ManaType::R),
+                t.g.player(P0)
+                    .mana_pool
+                    .count(mtg_engine::mana::ManaType::R),
                 1
             );
         }),
@@ -539,14 +686,26 @@ fn landfall_cast_and_other_event_triggers() {
             assert_eq!(t.hand_size(P0), 0);
             cast_resolve(t, P0, "Giant Growth", &[obj(c)]);
             assert_eq!(t.hand_size(P0), 1);
+            // An opponent's spell targeting it: no card.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Lightning Bolt", &[obj(c)]);
+            assert!(!t2.on_battlefield(c));
+            assert_eq!(t2.hand_size(P0), 0, "an opponent's spell");
         }),
         // "At the beginning of your upkeep, exile a card from your graveyard."
         ("Decaying Soil", |t, n| {
             t.battlefield(P0, n);
             let g = t.graveyard(P0, "Grizzly Bears");
+            let k = t.graveyard(P0, "Hill Giant");
             let theirs = t.graveyard(P1, "Grizzly Bears");
+            t.answer_choose(P0, &[obj(g)]);
             p0_upkeep(t);
+            let ch = last_offered(t);
+            assert!(ch.contains(&obj(g)) && ch.contains(&obj(k)) && !ch.contains(&obj(theirs)));
             assert_eq!(t.zone(g), Zone::Exile);
+            assert_eq!(t.zone(k), Zone::Graveyard(P0), "one card");
             assert_eq!(t.zone(theirs), Zone::Graveyard(P1));
         }),
         // "Whenever a creature you control with defender enters, draw a card."
@@ -560,7 +719,14 @@ fn landfall_cast_and_other_event_triggers() {
         }),
         // "Whenever another creature you control enters, you may gain 1 life."
         ("Suture Priest", |t, n| {
-            t.battlefield(P0, n);
+            t.answer_yes(P0, true);
+            etb(t, P0, n);
+            assert_eq!(t.life(P0), 20, "itself");
+            t.clear_answers();
+            // An opponent's creature: only its other ability (declined) triggers.
+            t.answer_yes(P0, false);
+            etb(t, P1, "Grizzly Bears");
+            assert_eq!((t.life(P0), t.life(P1)), (20, 20));
             t.answer_yes(P0, true);
             etb(t, P0, "Grizzly Bears");
             assert_eq!(t.life(P0), 21);
@@ -583,6 +749,8 @@ fn landfall_cast_and_other_event_triggers() {
             t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
             let r = t.battlefield(P1, "Sol Ring");
+            cast_resolve(t, P0, "Llanowar Elves", &[]);
+            assert!(target_choices(t, P0).is_empty(), "a creature spell");
             let c = pay(t, P0, "Lightning Bolt");
             t.cast(P0, c).target(pl(P1)).go();
             t.answer_targets(P0, &[obj(b)]);
@@ -608,12 +776,26 @@ fn landfall_cast_and_other_event_triggers() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Deduce", &[]);
             assert_eq!(t.hand_size(P0), 2, "Deduce's draw and the Clue's trigger");
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Deduce", &[]);
+            assert_eq!(t2.hand_size(P0), 1, "declined: Deduce's draw only");
         }),
         // "When this creature enters, create a 1/2 green Spider creature token with
         // reach."
         ("Twin-Silk Spider", |t, n| {
             etb(t, P0, n);
-            let s = assert_tokens(t, P0, 1, "Spider", Some((1, 2)), &[Color::Green], CardType::Creature);
+            let s = assert_tokens(
+                t,
+                P0,
+                1,
+                "Spider",
+                Some((1, 2)),
+                &[Color::Green],
+                CardType::Creature,
+            );
             assert!(t.obj_now(s[0]).has_keyword(KeywordKind::Reach));
         }),
         // "When this creature enters, return target card from your graveyard to your
@@ -631,18 +813,34 @@ fn landfall_cast_and_other_event_triggers() {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             t.g.tap(b);
+            cast_resolve(t, P0, "Llanowar Elves", &[]);
+            assert!(target_choices(t, P0).is_empty(), "not an artifact spell");
             let c = pay(t, P0, "Sol Ring");
             t.cast(P0, c).go();
             t.answer_yes(P0, true);
             t.answer_targets(P0, &[obj(b)]);
             t.resolve_all();
             assert!(!tapped(t, b));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.g.tap(b);
+            let c = pay(&mut t2, P0, "Sol Ring");
+            t2.cast(P0, c).go();
+            t2.answer_yes(P0, false);
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.resolve_all();
+            assert!(tapped(&t2, b), "declined");
         }),
         // "When this creature enters, draw cards equal to the number of opponents you
         // have."
         ("Inspired Sphinx", |t, n| {
             etb(t, P0, n);
             assert_eq!(t.hand_size(P0), 1);
+            let mut t3 = TestGame::new(3);
+            etb(&mut t3, P0, n);
+            assert_eq!(t3.hand_size(P0), 2, "two opponents");
         }),
         // "Whenever you cast a colorless spell, this enchantment deals 1 damage to any
         // target."
@@ -666,6 +864,13 @@ fn landfall_cast_and_other_event_triggers() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(b)), "power 2");
             assert!(!t.on_battlefield(e));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let e = t2.battlefield(P1, "Llanowar Elves");
+            t2.answer_targets(P0, &[obj(e)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(e), "declined");
         }),
         // "Whenever you sacrifice another creature, you gain 1 life and scry 1."
         ("Fleshtaker", |t, n| {

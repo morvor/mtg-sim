@@ -40,6 +40,9 @@ fn creatures_dying_or_entering() {
         // "Whenever a creature dies, scry 1."
         ("Shadows of the Past", |t, n| {
             t.battlefield(P0, n);
+            let r = t.battlefield(P1, "Sol Ring");
+            kill(t, r);
+            assert!(scries(t).is_empty(), "not a creature");
             let b = t.battlefield(P1, "Grizzly Bears");
             kill(t, b);
             assert_eq!(scries(t), vec![1]);
@@ -66,6 +69,9 @@ fn creatures_dying_or_entering() {
         ("Galvanic Juggernaut", |t, n| {
             let c = t.battlefield(P0, n);
             t.g.tap(c);
+            let r = t.battlefield(P1, "Sol Ring");
+            kill(t, r);
+            assert!(tapped(t, c), "not a creature");
             let b = t.battlefield(P1, "Grizzly Bears");
             kill(t, b);
             assert!(!tapped(t, c));
@@ -84,8 +90,17 @@ fn creatures_dying_or_entering() {
             let c = t.battlefield(P0, n);
             t.g.tap(c);
             t.answer_yes(P0, true);
+            etb(t, P1, "Sol Ring");
+            assert!(tapped(t, c), "not a creature");
             etb(t, P1, "Grizzly Bears");
             assert!(!tapped(t, c));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.g.tap(c);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Grizzly Bears");
+            assert!(tapped(&t2, c), "declined");
         }),
         // "Whenever a creature you control dies, scry 1."
         ("Phyrexian Vivisector", |t, n| {
@@ -106,6 +121,12 @@ fn creatures_dying_or_entering() {
             t.answer_yes(P0, true);
             etb(t, P1, "Leopard-Spotted Jiao");
             assert_eq!(t.life(P0), 23);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Leopard-Spotted Jiao");
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever a Beast enters, you may draw a card."
         ("Wirewood Savage", |t, n| {
@@ -116,6 +137,12 @@ fn creatures_dying_or_entering() {
             t.answer_yes(P0, true);
             etb(t, P1, "Leopard-Spotted Jiao");
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Leopard-Spotted Jiao");
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever a Phyrexian you control dies, surveil 1."
         ("Gift of Compleation", |t, n| {
@@ -131,6 +158,9 @@ fn creatures_dying_or_entering() {
         ("Yoke of the Damned", |t, n| {
             let g = t.battlefield(P1, "Hill Giant");
             cast_resolve(t, P0, n, &[obj(g)]);
+            let r = t.battlefield(P0, "Sol Ring");
+            kill(t, r);
+            assert!(t.on_battlefield(g), "not a creature");
             let b = t.battlefield(P0, "Grizzly Bears");
             kill(t, b);
             assert!(!t.on_battlefield(g));
@@ -158,18 +188,34 @@ fn creatures_dying_or_entering() {
         ("Deathgreeter", |t, n| {
             t.battlefield(P0, n);
             t.answer_yes(P0, true);
+            let r = t.battlefield(P1, "Sol Ring");
+            kill(t, r);
+            assert_eq!(t.life(P0), 20, "not a creature");
             let b = t.battlefield(P1, "Grizzly Bears");
             kill(t, b);
             assert_eq!(t.life(P0), 21);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            kill(&mut t2, b);
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever a creature dies, put a charge counter on this enchantment."
         ("Black Market", |t, n| {
             let c = t.battlefield(P0, n);
             let a = t.battlefield(P1, "Grizzly Bears");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let r = t.battlefield(P1, "Sol Ring");
             kill(t, a);
             kill(t, b);
-            assert_eq!(t.counters(c, "charge"), 2);
+            kill(t, r);
+            assert_eq!(
+                t.counters(c, "charge"),
+                2,
+                "two creatures, not the Sol Ring"
+            );
         }),
         // "Whenever a green creature you control enters, scry 1."
         ("Sylvan Anthem", |t, n| {
@@ -213,17 +259,23 @@ fn creatures_dying_or_entering() {
             t.g.tap(c);
             etb(t, P1, "Grizzly Bears");
             assert!(tapped(t, c), "an opponent's");
+            cast_resolve(t, P0, "Hard Evidence", &[]);
+            assert_eq!(tokens(t, P0, "Crab").len(), 1);
+            assert!(tapped(t, c), "a token");
             etb(t, P0, "Grizzly Bears");
             assert!(!tapped(t, c));
         }),
         // "Whenever this creature or another creature dies, target player mills a card."
         ("Selhoff Occultist", |t, n| {
-            t.battlefield(P0, n);
+            let c = t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer_targets(P0, &[pl(P1)]);
             kill(t, b);
             assert_eq!(t.graveyard_size(P1), 2, "the Bears and a milled card");
             assert_eq!(t.library_size(P1), 29);
+            t.answer_targets(P0, &[pl(P1)]);
+            kill(t, c);
+            assert_eq!(t.library_size(P1), 28, "this creature died");
         }),
         // "When enchanted creature dies, create two Treasure tokens."
         ("Most Wanted", |t, n| {
@@ -253,6 +305,13 @@ fn creatures_dying_or_entering() {
             t.answer_yes(P0, true);
             kill(t, theirs);
             assert_eq!(t.life(P0), 23);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            kill(&mut t2, b);
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
     ]);
 }
@@ -269,6 +328,12 @@ fn lands_and_artifacts_entering() {
             t.answer_yes(P0, true);
             etb(t, P0, "Grizzly Bears");
             assert_eq!(t.life(P0), 21);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Forest");
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Landfall — Whenever a land you control enters, untap this creature."
         ("Stone-Seeder Hierophant", |t, n| {
@@ -296,6 +361,12 @@ fn lands_and_artifacts_entering() {
             t.answer_yes(P0, true);
             etb(t, P0, "Grizzly Bears");
             assert_eq!(t.life(P0), 21);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Sol Ring");
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever an artifact you control enters, surveil 1."
         ("Golbez, Crystal Collector", |t, n| {
@@ -314,6 +385,12 @@ fn lands_and_artifacts_entering() {
             t.answer_yes(P0, true);
             etb(t, P0, "Forest");
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, "Forest");
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Landfall — Whenever a land you control enters, you may gain 2 life."
         ("Grazing Gladehart", |t, n| {
@@ -323,6 +400,12 @@ fn lands_and_artifacts_entering() {
             t.answer_yes(P0, true);
             etb(t, P0, "Forest");
             assert_eq!(t.life(P0), 22);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, "Forest");
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever an artifact enters, remove a +1/+1 counter from this creature."
         ("Karstoderm", |t, n| {
@@ -341,6 +424,12 @@ fn lands_and_artifacts_entering() {
             t.answer_yes(P0, true);
             etb(t, P1, "Forest");
             assert_eq!(t.life(P0), 23);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P1, "Forest");
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever a player plays a land, return this creature to its owner's hand."
         ("Pangosaur", |t, n| {
@@ -384,6 +473,13 @@ fn spells_being_cast() {
             t.answer_yes(P0, true);
             bolt_p1(t);
             assert!(!tapped(t, c));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.g.tap(c);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Lightning Bolt", &[pl(P1)]);
+            assert!(tapped(&t2, c), "declined");
         }),
         // "Whenever you cast a Hero spell, draw a card."
         ("Jarvis, Earth's Mightiest Butler", |t, n| {
@@ -428,6 +524,13 @@ fn spells_being_cast() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Prodigal Sorcerer", &[]);
             assert!(!tapped(t, c));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.g.tap(c);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Prodigal Sorcerer", &[]);
+            assert!(tapped(&t2, c), "declined");
         }),
         // "Whenever you cast a Spirit or Arcane spell, untap this creature."
         ("Innocence Kami", |t, n| {
@@ -456,6 +559,12 @@ fn spells_being_cast() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Llanowar Elves", &[]);
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Llanowar Elves", &[]);
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever you cast a creature spell, you may draw a card."
         ("Primordial Sage", |t, n| {
@@ -466,6 +575,12 @@ fn spells_being_cast() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Grizzly Bears", &[]);
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Grizzly Bears", &[]);
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever you cast an artifact or creature spell, untap Traxos."
         ("Traxos, Scourge Eternal", |t, n| {
@@ -523,8 +638,17 @@ fn spells_being_cast() {
             let c = t.battlefield(P0, n);
             t.g.tap(c);
             t.answer_yes(P0, true);
+            cast_resolve(t, P0, "Grizzly Bears", &[]);
+            assert!(tapped(t, c), "a creature spell");
             bolt_p1(t);
             assert!(!tapped(t, c));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.g.tap(c);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Lightning Bolt", &[pl(P1)]);
+            assert!(tapped(&t2, c), "declined");
         }),
         // "Whenever an opponent casts a spell, that player mills two cards."
         ("Memory Erosion", |t, n| {
@@ -543,19 +667,28 @@ fn spells_being_cast() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Gnarled Mass", &[]);
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Gnarled Mass", &[]);
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
     ]);
 }
 
 #[test]
 fn life_cards_and_tapping() {
-    cr!("603.2", "119.3", "121.1", "701.9a");
+    cr!("603.2", "603.2c", "119.3", "121.1", "701.9a");
     cases(&[
         // "Whenever you scry or surveil, draw a card."
         ("Matoya, Archon Elder", |t, n| {
             t.battlefield(P0, n);
             cast_resolve(t, P0, "Opt", &[]);
             assert_eq!(t.hand_size(P0), 2, "Opt's draw and Matoya's");
+            cast_resolve(t, P0, "Consider", &[]);
+            assert_eq!(surveils(t), vec![1]);
+            assert_eq!(t.hand_size(P0), 4, "Consider's draw and Matoya's");
         }),
         // "Whenever you scry, put a verse counter on this enchantment."
         ("Lost Isle Calling", |t, n| {
@@ -589,10 +722,20 @@ fn life_cards_and_tapping() {
             assert!(t.obj_now(c).has_keyword(KeywordKind::Flying));
             next_turn(t);
             assert!(!t.obj_now(c).has_keyword(KeywordKind::Flying));
+            ruling!(
+                "Kalastria Nightwatch",
+                "The ability triggers just once for each life-gaining event"
+            );
+            t.g.gain_life(P0, 7);
+            t.settle();
+            assert_eq!(t.stack_len(), 1, "7 life: one event, one trigger");
         }),
         // "Whenever you gain life, put that many +1/+1 counters on this creature."
         ("Ageless Entity", |t, n| {
             let c = t.battlefield(P0, n);
+            t.g.gain_life(P1, 2);
+            t.resolve_all();
+            assert_eq!(t.counters(c, "+1/+1"), 0, "an opponent gained it");
             t.g.gain_life(P0, 3);
             t.resolve_all();
             assert_eq!(t.counters(c, "+1/+1"), 3);
@@ -606,6 +749,18 @@ fn life_cards_and_tapping() {
             t.g.gain_life(P0, 1);
             t.resolve_all();
             assert!(t.obj_now(c).has_keyword(KeywordKind::Deathtouch));
+            next_turn(t);
+            assert!(
+                !t.obj_now(c).has_keyword(KeywordKind::Deathtouch),
+                "until end of turn"
+            );
+            ruling!(
+                "Nirkana Assassin",
+                "The ability triggers just once for each life-gaining event"
+            );
+            t.g.gain_life(P0, 7);
+            t.settle();
+            assert_eq!(t.stack_len(), 1, "7 life: one event, one trigger");
         }),
         // "Whenever an opponent discards a card, you may draw a card."
         ("Geth's Grimoire", |t, n| {
@@ -616,6 +771,23 @@ fn life_cards_and_tapping() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Mind Rot", &[pl(P1)]);
             assert_eq!(t.hand_size(P0), 2);
+            // I discard: no draw.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.hand(P0, "Grizzly Bears");
+            t2.hand(P0, "Grizzly Bears");
+            t2.answer_yes(P0, true);
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Mind Rot", &[pl(P0)]);
+            assert_eq!(t2.hand_size(P0), 0);
+            assert_eq!(t2.library_size(P0), 30);
+            // Declined: no card.
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            t3.hand(P1, "Grizzly Bears");
+            t3.answer_yes(P0, false);
+            cast_resolve(&mut t3, P0, "Mind Rot", &[pl(P1)]);
+            assert_eq!(t3.hand_size(P0), 0, "declined");
         }),
         // "Whenever a player discards a card, you may gain 1 life."
         ("Confessor", |t, n| {
@@ -626,6 +798,13 @@ fn life_cards_and_tapping() {
             t.answer_yes(P0, true);
             cast_resolve(t, P0, "Mind Rot", &[pl(P1)]);
             assert_eq!(t.life(P0), 22);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.hand(P1, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            cast_resolve(&mut t2, P0, "Mind Rot", &[pl(P1)]);
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever an opponent discards a card, you may gain 3 life."
         ("Sangromancer", |t, n| {
@@ -641,6 +820,13 @@ fn life_cards_and_tapping() {
             t.answer_yes(P0, true);
             cast_resolve(t, P1, "Mind Rot", &[pl(P0)]);
             assert_eq!(t.life(P0), 26, "I discarded");
+            // Declined: no life.
+            let mut t3 = TestGame::new(2);
+            t3.battlefield(P0, n);
+            t3.hand(P1, "Grizzly Bears");
+            t3.answer_yes(P0, false);
+            cast_resolve(&mut t3, P0, "Mind Rot", &[pl(P1)]);
+            assert_eq!(t3.life(P0), 20, "declined");
         }),
         // "Whenever you cycle or discard another card, scry 1."
         ("Curator of Mysteries", |t, n| {
@@ -650,11 +836,26 @@ fn life_cards_and_tapping() {
             t.set_step(P1, Step::PrecombatMain);
             cast_resolve(t, P1, "Mind Rot", &[pl(P0)]);
             assert_eq!(scries(t), vec![1, 1]);
+            ruling!(
+                "Curator of Mysteries",
+                "triggers only once if you cycle a card"
+            );
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let w = t2.hand(P0, "Street Wraith");
+            t2.activate(P0, w, 0, &[]).unwrap();
+            t2.resolve_all();
+            assert_eq!(scries(&t2), vec![1], "cycled: one scry");
+            assert_eq!(t2.hand_size(P0), 1, "cycling's draw");
         }),
         // "Whenever this creature becomes tapped, target opponent gains 2 life."
         ("Soldevi Steam Beast", |t, n| {
             let c = t.battlefield(P0, n);
-            t.attack(&[(c, pl(P1))], &[]);
+            declare(t, &[(c, pl(P1))]);
+            t.advance_to(P0, Step::DeclareAttackers);
+            t.resolve_all();
+            assert_eq!((t.life(P0), t.life(P1)), (20, 22), "tapped by attacking");
+            t.advance_to(P0, Step::EndOfCombat);
             assert_eq!(t.life(P1), 22 - 4);
             assert_eq!(t.life(P0), 20);
         }),
@@ -674,11 +875,26 @@ fn life_cards_and_tapping() {
             t.set_step(P1, Step::PrecombatMain);
             cast_resolve(t, P1, "Mind Rot", &[pl(P0)]);
             assert_eq!(t.hand_size(P0), 2, "a card for each");
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            t2.hand(P0, "Lightning Bolt");
+            t2.hand(P0, "Grizzly Bears");
+            t2.set_step(P1, Step::PrecombatMain);
+            cast_resolve(&mut t2, P1, "Mind Rot", &[pl(P0)]);
+            assert_eq!(
+                t2.hand_size(P0),
+                1,
+                "the Bolt's card only: a creature card isn't one"
+            );
+            assert_eq!(tokens(&t2, P0, "Zombie").len(), 1);
         }),
         // "Whenever you draw a card, put a +1/+1 counter on target creature."
         ("Lyla, Holographic Assistant", |t, n| {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            t.g.draw_cards(P1, 1);
+            t.resolve_all();
+            assert!(target_choices(t, P0).is_empty(), "an opponent drew");
             t.answer_targets(P0, &[obj(b)]);
             t.g.draw_cards(P0, 1);
             t.resolve_all();
@@ -696,6 +912,14 @@ fn life_cards_and_tapping() {
             t.g.sacrifice(b, P0);
             t.resolve_all();
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            t2.g.sacrifice(b, P0);
+            t2.resolve_all();
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever you sacrifice a Clue, you gain 3 life."
         ("Graf Mole", |t, n| {
@@ -723,7 +947,14 @@ fn life_cards_and_tapping() {
             t.g.move_object(a, Zone::Exile, MoveCause::Effect, None);
             t.resolve_all();
             assert_eq!(scries(t), vec![1]);
-            let _ = b;
+            ruling!(
+                "Stonebound Mentor",
+                "If multiple cards leave your graveyard as part of the same event"
+            );
+            t.graveyard(P0, "Grizzly Bears");
+            cast_resolve(t, P0, "Morningtide", &[]);
+            assert_eq!(t.zone(b), Zone::Exile);
+            assert_eq!(scries(t), vec![1, 1], "two cards, one event: one trigger");
         }),
     ]);
 }
@@ -735,6 +966,9 @@ fn upkeep_and_end_step() {
         // "At the beginning of your upkeep, tap this creature."
         ("Tiger-Seal", |t, n| {
             let c = t.battlefield(P0, n);
+            t.advance_to(P1, Step::Upkeep);
+            t.resolve_all();
+            assert!(!tapped(t, c), "an opponent's upkeep");
             p0_upkeep(t);
             assert!(tapped(t, c));
         }),
@@ -747,6 +981,9 @@ fn upkeep_and_end_step() {
         // "At the beginning of your upkeep, sacrifice this artifact."
         ("Goblin Boom Keg", |t, n| {
             let c = t.battlefield(P0, n);
+            t.advance_to(P1, Step::Upkeep);
+            t.resolve_all();
+            assert!(t.on_battlefield(c), "an opponent's upkeep");
             t.answer_targets(P0, &[pl(P1)]);
             p0_upkeep(t);
             assert_eq!(t.zone(c), Zone::Graveyard(P0));
@@ -757,6 +994,9 @@ fn upkeep_and_end_step() {
             t.battlefield(P0, n);
             p0_end(t);
             assert_eq!((t.life(P0), t.life(P1)), (16, 20));
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert_eq!(t.life(P0), 16, "an opponent's end step");
         }),
         // "At the beginning of each upkeep, tap enchanted creature."
         ("Curse of Chains", |t, n| {
@@ -764,7 +1004,10 @@ fn upkeep_and_end_step() {
             cast_resolve(t, P0, n, &[obj(b)]);
             t.advance_to(P1, Step::Upkeep);
             t.resolve_all();
-            assert!(tapped(t, b), "tapped in its controller's upkeep after the untap step");
+            assert!(
+                tapped(t, b),
+                "tapped in its controller's upkeep after the untap step"
+            );
         }),
         // "At the beginning of your upkeep, each player draws a card."
         ("Scrawling Crawler", |t, n| {
@@ -793,6 +1036,9 @@ fn upkeep_and_end_step() {
             t.battlefield(P0, n);
             p0_end(t);
             assert_tokens(t, P0, 1, "Treasure", None, &[], CardType::Artifact);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert_eq!(all_tokens(t, P0).len(), 1, "an opponent's end step");
         }),
         // "At the beginning of your upkeep, target player loses 1 life."
         ("Smoldering Tar", |t, n| {
@@ -816,6 +1062,15 @@ fn upkeep_and_end_step() {
             p0_end(t);
             assert!(mine.iter().all(|l| tapped(t, *l)));
             assert!(!tapped(t, theirs));
+            for l in &mine {
+                t.g.untap(*l);
+            }
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(
+                mine.iter().all(|l| !tapped(t, *l)),
+                "an opponent's end step"
+            );
         }),
         // "At the beginning of your end step, untap all lands you control."
         ("Wilderness Reclamation", |t, n| {
@@ -828,6 +1083,12 @@ fn upkeep_and_end_step() {
             p0_end(t);
             assert!(mine.iter().all(|l| !tapped(t, *l)));
             assert!(tapped(t, theirs));
+            for l in &mine {
+                t.g.tap(*l);
+            }
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(mine.iter().all(|l| tapped(t, *l)), "an opponent's end step");
         }),
         // "At the beginning of your upkeep, remove a -1/-1 counter from this creature."
         ("Lichenthrope", |t, n| {
@@ -840,6 +1101,10 @@ fn upkeep_and_end_step() {
         ("Form of the Dragon", |t, n| {
             t.battlefield(P0, n);
             let w = t.battlefield(P1, "Craw Wurm");
+            t.advance_to(P1, Step::Upkeep);
+            t.resolve_all();
+            assert!(target_choices(t, P0).is_empty(), "an opponent's upkeep");
+            assert_eq!(damage(t, w), 0);
             t.answer_targets(P0, &[obj(w)]);
             p0_upkeep(t);
             assert!(!t.on_battlefield(w));
@@ -858,6 +1123,10 @@ fn upkeep_and_end_step() {
             p0_end(t);
             assert!(!tapped(t, mine));
             assert!(tapped(t, theirs) && tapped(t, k));
+            t.g.tap(mine);
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert!(tapped(t, mine), "an opponent's end step");
         }),
         // "At the beginning of your upkeep, this creature deals 1 damage to each player."
         ("Rumbling Slum", |t, n| {
@@ -892,6 +1161,11 @@ fn upkeep_and_end_step() {
             t.hand(P1, "Grizzly Bears");
             p0_end(t);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 1));
+            t.hand(P0, "Grizzly Bears");
+            t.advance_to(P1, Step::End);
+            t.resolve_all();
+            assert_eq!(t.hand_size(P0), 0, "an opponent's end step too");
+            assert_eq!(t.hand_size(P1), 2, "its controller's hand only");
         }),
     ]);
 }

@@ -86,15 +86,30 @@ fn statics_class_keyword_grants() {
         }),
         // "Red creatures you control have first strike."
         ("Bloodmark Mentor", |_, n| {
-            class_keyword(n, "Raging Goblin", "Grizzly Bears", KeywordKind::FirstStrike)
+            class_keyword(
+                n,
+                "Raging Goblin",
+                "Grizzly Bears",
+                KeywordKind::FirstStrike,
+            )
         }),
         // "Other Knights you control have horsemanship."
         ("Herald of Hoofbeats", |_, n| {
-            class_keyword(n, "Attended Knight", "Grizzly Bears", KeywordKind::Horsemanship)
+            class_keyword(
+                n,
+                "Attended Knight",
+                "Grizzly Bears",
+                KeywordKind::Horsemanship,
+            )
         }),
         // "Other Minotaurs you control have first strike."
         ("Neheb, the Worthy", |_, n| {
-            class_keyword(n, "Felhide Minotaur", "Grizzly Bears", KeywordKind::FirstStrike)
+            class_keyword(
+                n,
+                "Felhide Minotaur",
+                "Grizzly Bears",
+                KeywordKind::FirstStrike,
+            )
         }),
         // "Multicolored creatures you control have haste." (and flying, trample,
         // vigilance, deathtouch)
@@ -111,15 +126,30 @@ fn statics_class_keyword_grants() {
             class_keyword(n, "Woolly Thoctar", "Grizzly Bears", KeywordKind::Vigilance)
         }),
         ("Maze Abomination", |_, n| {
-            class_keyword(n, "Woolly Thoctar", "Grizzly Bears", KeywordKind::Deathtouch)
+            class_keyword(
+                n,
+                "Woolly Thoctar",
+                "Grizzly Bears",
+                KeywordKind::Deathtouch,
+            )
         }),
         // "Other legendary creatures you control have menace."
         ("Shanid, Sleepers' Scourge", |_, n| {
-            class_keyword(n, "Isamaru, Hound of Konda", "Grizzly Bears", KeywordKind::Menace)
+            class_keyword(
+                n,
+                "Isamaru, Hound of Konda",
+                "Grizzly Bears",
+                KeywordKind::Menace,
+            )
         }),
         // "Other Minotaur creatures you control have deathtouch."
         ("Felhide Petrifier", |_, n| {
-            class_keyword(n, "Felhide Minotaur", "Grizzly Bears", KeywordKind::Deathtouch)
+            class_keyword(
+                n,
+                "Felhide Minotaur",
+                "Grizzly Bears",
+                KeywordKind::Deathtouch,
+            )
         }),
         // "Other artifact creatures you control have hexproof."
         ("Cryptothrall", |_, n| {
@@ -157,19 +187,25 @@ fn statics_class_keyword_grants() {
             t.battlefield(P0, n);
             let w = t.battlefield(P0, "Wall of Wood");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Wall of Wood");
             assert_eq!(t.pt(w), (1, 3));
             assert!(kw(t, w, KeywordKind::Banding));
             assert_eq!(t.pt(b), (2, 2));
             assert!(!kw(t, b, KeywordKind::Banding));
+            assert_eq!(t.pt(theirs), (0, 3), "an opponent's Wall");
+            assert!(!kw(t, theirs, KeywordKind::Banding));
         }),
         // "Skeletons you control get +1/+0 and have haste."
         ("Corpses of the Lost", |t, n| {
             t.battlefield(P0, n);
             let s = t.battlefield(P0, "Drudge Skeletons");
             let b = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Drudge Skeletons");
             assert_eq!(t.pt(s), (2, 1));
             assert!(kw(t, s, KeywordKind::Haste));
             assert!(!kw(t, b, KeywordKind::Haste));
+            assert_eq!(t.pt(theirs), (1, 1), "an opponent's Skeleton");
+            assert!(!kw(t, theirs, KeywordKind::Haste));
         }),
         // "Other Merfolk you control get +1/+0 and have flying."
         ("Mist Dancer", |t, n| {
@@ -607,7 +643,7 @@ fn statics_conditional_keywords_and_bonuses() {
 
 #[test]
 fn statics_targeting_evasion_and_entering() {
-    cr!("604.2", "115.4", "509.1b", "614.1c");
+    cr!("604.2", "115.4", "601.2c", "509.1b", "614.1d");
     cases(&[
         // "Creatures can't be the targets of spells."
         ("Dense Foliage", |t, n| {
@@ -616,6 +652,15 @@ fn statics_targeting_evasion_and_entering() {
             let ch = p1_spell_choices(t, "Lightning Bolt");
             assert!(!ch.contains(&obj(b)));
             assert!(ch.contains(&pl(P0)));
+            // Abilities can still target creatures.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            let s = t2.battlefield(P1, "Prodigal Sorcerer");
+            t2.set_step(P1, Step::PrecombatMain);
+            let _ = t2.activate(P1, s, 0, &[pl(P0)]);
+            let ch = target_choices(&t2, P1).pop().unwrap();
+            assert!(ch.contains(&obj(b)), "an ability's target");
         }),
         // "This creature can't be the target of blue or black spells."
         ("Karplusan Strider", |t, n| {
@@ -644,12 +689,25 @@ fn statics_targeting_evasion_and_entering() {
         }),
         // "Enchanted creatures you control have shroud."
         ("Greater Auramancy", |t, n| {
-            t.battlefield(P0, n);
+            let g1 = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let o = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             cast_resolve(t, P0, "Dragon Shadow", &[obj(b)]);
+            cast_resolve(t, P0, "Dragon Shadow", &[obj(theirs)]);
             assert!(kw(t, b, KeywordKind::Shroud));
             assert!(!kw(t, o, KeywordKind::Shroud));
+            assert!(
+                !kw(t, theirs, KeywordKind::Shroud),
+                "a creature I don't control"
+            );
+            ruling!("Greater Auramancy", "If you have two on the battlefield");
+            assert!(
+                !kw(t, g1, KeywordKind::Shroud),
+                "alone, it doesn't grant itself shroud"
+            );
+            let g2 = t.battlefield(P0, n);
+            assert!(kw(t, g1, KeywordKind::Shroud) && kw(t, g2, KeywordKind::Shroud));
         }),
         // "Blue creatures you control can't be blocked."
         ("Deepchannel Mentor", |t, n| {
@@ -659,6 +717,16 @@ fn statics_targeting_evasion_and_entering() {
             p0_declared(t, &[c, g]);
             assert!(!t.g.can_block(blocker, c));
             assert!(t.g.can_block(blocker, g));
+            // An opponent's blue creature can be blocked.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let mine = t2.battlefield(P0, "Grizzly Bears");
+            t2.set_step(P1, Step::PrecombatMain);
+            let theirs = t2.battlefield(P1, "Coral Merfolk");
+            declare(&mut t2, &[(theirs, pl(P0))]);
+            t2.advance_to(P1, Step::DeclareAttackers);
+            t2.resolve_all();
+            assert!(t2.g.can_block(mine, theirs), "an opponent's");
         }),
         // "Enchanted creature can't be blocked by Spirits."
         ("Field of Reality", |t, n| {

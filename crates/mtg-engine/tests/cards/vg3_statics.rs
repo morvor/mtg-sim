@@ -5,6 +5,7 @@
 //! with the engine's blocking rules during a real declare-attackers step.
 
 use super::vg3_common::*;
+use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -191,9 +192,11 @@ fn statics_blocking_restrictions_and_evasion() {
             let k = t.battlefield(P1, "Dross Crocodile");
             let b = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P0, "Dross Crocodile");
+            let g = t.battlefield(P0, "Grizzly Bears");
             assert!(!t.g.can_block_at_all(k));
             assert!(!t.g.can_attack(mine));
             assert!(t.g.can_block_at_all(b));
+            assert!(t.g.can_attack(g), "not black");
         }),
         // "This creature can't be blocked by creature tokens."
         ("Rubblebelt Runner", |t, n| {
@@ -255,7 +258,7 @@ fn statics_blocking_restrictions_and_evasion() {
 
 #[test]
 fn statics_keyword_grants() {
-    cr!("604.2", "613.1f");
+    cr!("604.2", "613.1f", "611.3a");
     cases(&[
         // "All artifacts have shroud."
         ("Hanna's Custody", |t, n| {
@@ -273,6 +276,11 @@ fn statics_keyword_grants() {
             cast_resolve(t, P0, "Pacifism", &[obj(victim)]);
             let aura = t.named_on_battlefield("Pacifism")[0];
             assert!(kw(t, aura, KeywordKind::Exalted));
+            let mine = t.battlefield(P0, "Hill Giant");
+            let theirs = t.battlefield(P1, "Pacifism");
+            assert!(t.g.attach(theirs, obj(mine)));
+            t.g.recompute();
+            assert!(!kw(t, theirs, KeywordKind::Exalted), "an opponent's Aura");
             let b = t.battlefield(P0, "Grizzly Bears");
             attack_p1(t, &[b]);
             assert_eq!(t.life(P1), 17, "exalted: +1/+1");
@@ -364,6 +372,19 @@ fn statics_keyword_grants() {
             let c = t.battlefield(P0, n);
             assert!(kw(t, c, KeywordKind::Defender));
             assert!(!t.g.can_attack(c));
+            // Made an Elf (its own ability), it isn't a Wall: no defender.
+            t.lands(P0, "Island", 1);
+            let elf = types::subtype_lists()
+                .creature
+                .iter()
+                .position(|s| s == "Elf")
+                .unwrap();
+            t.answer(P0, DecisionKind::Option, Answer::Index(elf));
+            t.activate(P0, c, 0, &[]).unwrap();
+            t.resolve_all();
+            assert!(t.obj_now(c).chars.has_subtype("Elf"));
+            assert!(!kw(t, c, KeywordKind::Defender), "not a Wall");
+            assert!(t.g.can_attack(c));
         }),
         // "Zombie tokens you control have flying."
         ("Eternal Skylord", |t, n| {
@@ -373,6 +394,25 @@ fn statics_keyword_grants() {
             assert!(kw(t, army, KeywordKind::Flying));
             let z = t.battlefield(P0, "Warpath Ghoul");
             assert!(!kw(t, z, KeywordKind::Flying), "not a token");
+            ruling!(
+                "Eternal Skylord",
+                "These affect any token that happens to be a Zombie"
+            );
+            dies(t, "Hobbling Zombie");
+            let other: Vec<_> = tokens(t, P0, "Zombie")
+                .into_iter()
+                .filter(|z| *z != army)
+                .collect();
+            assert_eq!(other.len(), 1);
+            assert!(
+                kw(t, other[0], KeywordKind::Flying),
+                "a Zombie token, not an Army"
+            );
+            let h = t.battlefield(P1, "Hobbling Zombie");
+            kill(t, h);
+            let theirs = tokens(t, P1, "Zombie");
+            assert_eq!(theirs.len(), 1);
+            assert!(!kw(t, theirs[0], KeywordKind::Flying), "an opponent's");
         }),
     ]);
 }
@@ -435,7 +475,10 @@ fn statics_pt_types_colors_and_costs() {
             cast_resolve(t, P0, n, &[obj(b)]);
             let o = t.obj_now(b);
             assert!(o.chars.has_subtype("Demon") && o.chars.has_subtype("Spirit"));
-            assert!(!o.chars.has_subtype("Bear"), "instead of its other creature types");
+            assert!(
+                !o.chars.has_subtype("Bear"),
+                "instead of its other creature types"
+            );
             assert_eq!(t.pt(b), (5, 5));
             assert!(kw(t, b, KeywordKind::Trample));
         }),

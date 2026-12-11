@@ -55,14 +55,21 @@ fn p1_spell(t: &mut TestGame, name: &str) -> ObjectId {
 
 #[test]
 fn spells_x_and_mana() {
-    cr!("608.2", "107.3a", "106.4");
+    cr!("608.2", "107.3a", "106.4", "611.2a");
     cases(&[
         // "Destroy X target artifacts."
         ("By Force", |t, n| {
             let a = t.battlefield(P1, "Sol Ring");
             let b = t.battlefield(P1, "Mind Stone");
             let c = t.battlefield(P1, "Sol Ring");
+            let bears = t.battlefield(P1, "Grizzly Bears");
             cast_x(t, n, 2, &[obj(a), obj(b)]);
+            assert!(
+                !target_choices(t, P0)
+                    .iter()
+                    .any(|ch| ch.contains(&obj(bears))),
+                "artifacts"
+            );
             assert!(!t.on_battlefield(a) && !t.on_battlefield(b));
             assert!(t.on_battlefield(c));
         }),
@@ -70,8 +77,10 @@ fn spells_x_and_mana() {
         ("Disembowel", |t, n| {
             let b = t.battlefield(P1, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
+            let e = t.battlefield(P1, "Llanowar Elves");
             cast_x(t, n, 2, &[obj(b)]);
             assert!(!offered(t).contains(&obj(g)), "mana value 4, not X");
+            assert!(!offered(t).contains(&obj(e)), "mana value 1, not X");
             assert!(!t.on_battlefield(b));
         }),
         // "All creatures get +X/-X until end of turn."
@@ -81,6 +90,8 @@ fn spells_x_and_mana() {
             cast_x(t, n, 1, &[]);
             assert_eq!(t.pt(b), (3, 1));
             assert!(!t.on_battlefield(e), "a 1/1 became 2/0");
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "Target player draws X cards and loses X life."
         ("Damnable Pact", |t, n| {
@@ -115,16 +126,25 @@ fn spells_x_and_mana() {
         // "Torch Breath deals X damage to target creature or planeswalker."
         ("Torch Breath", |t, n| {
             let g = t.battlefield(P1, "Hill Giant");
+            let r = t.battlefield(P1, "Sol Ring");
             cast_x(t, n, 3, &[obj(g)]);
             assert!(!offered(t).contains(&pl(P1)));
+            assert!(!offered(t).contains(&obj(r)), "a creature or planeswalker");
             assert!(!t.on_battlefield(g));
         }),
         // "As an additional cost to cast this spell, sacrifice a creature. Add
         // {B}{B}{B}{B}."
         ("Culling the Weak", |t, n| {
             let b = t.battlefield(P0, "Grizzly Bears");
+            let f = t.battlefield(P0, "Forest");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_choose(P0, &[obj(b)]);
             cast_resolve(t, P0, n, &[]);
+            assert_eq!(
+                last_offered(t),
+                vec![obj(b)],
+                "a creature I control: {f:?} {theirs:?}"
+            );
             assert_eq!(t.zone(b), Zone::Graveyard(P0));
             assert_eq!(pool(t, ManaType::B), 4);
         }),
@@ -184,7 +204,7 @@ fn spells_x_and_mana() {
 
 #[test]
 fn spells_removal_and_counters_part_3() {
-    cr!("608.2", "115.1", "701.8a", "701.6a");
+    cr!("608.2", "608.2b", "115.1", "701.8a", "701.6a");
     cases(&[
         // "Exile all creatures and Spacecraft."
         ("Beyond the Quiet", |t, n| {
@@ -200,9 +220,22 @@ fn spells_removal_and_counters_part_3() {
         // Destroy target creature or Spacecraft."
         ("Embrace Oblivion", |t, n| {
             let r = t.battlefield(P0, "Sol Ring");
+            let mine = t.battlefield(P0, "Llanowar Elves");
+            let f = t.battlefield(P0, "Forest");
             let b = t.battlefield(P1, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Sol Ring");
             t.answer_choose(P0, &[obj(r)]);
             cast_resolve(t, P0, n, &[obj(b)]);
+            let ch = last_offered(t);
+            assert!(
+                ch.contains(&obj(r)) && ch.contains(&obj(mine)),
+                "an artifact or creature"
+            );
+            assert!(!ch.contains(&obj(f)) && !ch.contains(&obj(theirs)));
+            assert!(
+                !offered(t).contains(&obj(theirs)),
+                "a creature or Spacecraft"
+            );
             assert_eq!(t.zone(r), Zone::Graveyard(P0));
             assert!(!t.on_battlefield(b));
         }),
@@ -247,40 +280,62 @@ fn spells_removal_and_counters_part_3() {
             assert!(!offered(t).contains(&obj(g)), "tapped");
             assert!(!t.on_battlefield(b));
             assert_eq!(scries(t), vec![2]);
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.g.tap(b);
+            let c = pay(&mut t2, P0, n);
+            t2.battlefield(P0, "Island");
+            t2.cast(P0, c).target(b).kicked(false).go();
+            t2.resolve_all();
+            assert!(!t2.on_battlefield(b));
+            assert!(scries(&t2).is_empty(), "not kicked");
         }),
         // "Destroy target nonblack creature that entered this turn."
         ("Cradle to Grave", |t, n| {
+            // The Giant entered last turn; the others this turn (P1's).
+            let old = t.battlefield(P1, "Hill Giant");
+            next_turn(t);
             let b = etb(t, P1, "Grizzly Bears");
             let k = etb(t, P1, "Dross Crocodile");
             cast_resolve(t, P0, n, &[obj(b)]);
             assert!(!offered(t).contains(&obj(k)), "nonblack");
+            assert!(!offered(t).contains(&obj(old)), "didn't enter this turn");
             assert!(!t.on_battlefield(b));
         }),
         // "Counter target noncreature spell. Untap up to three lands."
         ("Unwind", |t, n| {
+            let v = p1_spell(t, "Ambush Viper");
             let b = p1_spell(t, "Lightning Bolt");
+            let ring = t.battlefield(P0, "Sol Ring");
+            t.g.tap(ring);
             let c = pay(t, P0, n);
             t.cast(P0, c).target(b).go();
-            let mine: Vec<_> = t
-                .g
-                .battlefield
-                .iter()
-                .copied()
-                .filter(|id| t.obj_now(*id).controller == P0 && t.obj_now(*id).tapped)
-                .collect();
+            assert!(!offered(t).contains(&obj(v)), "a noncreature spell");
+            let mine: Vec<_> =
+                t.g.battlefield
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        t.obj_now(*id).controller == P0 && t.obj_now(*id).tapped && *id != ring
+                    })
+                    .collect();
             assert_eq!(mine.len(), 3);
             let es: Vec<_> = mine.iter().map(|l| obj(*l)).collect();
             t.answer_choose(P0, &es);
             t.resolve_all();
+            assert!(!last_offered(t).contains(&obj(ring)), "lands");
+            assert!(tapped(t, ring));
             assert_eq!(t.life(P0), 20);
             assert!(mine.iter().all(|l| !tapped(t, *l)));
         }),
         // "Counter target creature spell. Its controller loses 1 life."
         ("Psychic Barrier", |t, n| {
             let s = p1_spell(t, "Grizzly Bears");
+            let b = p1_spell(t, "Lightning Bolt");
             cast_resolve(t, P0, n, &[obj(s)]);
+            assert!(!offered(t).contains(&obj(b)), "a creature spell");
             assert!(t.in_graveyard(P1, "Grizzly Bears"));
-            assert_eq!((t.life(P0), t.life(P1)), (20, 19));
+            assert_eq!((t.life(P0), t.life(P1)), (17, 19), "the Bolt resolved");
         }),
         // "Exile target nonland permanent. Its controller draws a card."
         ("Introduction to Annihilation", |t, n| {
@@ -298,7 +353,23 @@ fn spells_removal_and_counters_part_3() {
             cast_resolve(t, P0, n, &[obj(f)]);
             assert!(!offered(t).contains(&obj(b)));
             assert!(!t.on_battlefield(f));
-            assert_tokens(t, P0, 1, "Goblin", Some((1, 1)), &[Color::Red], CardType::Creature);
+            assert_tokens(
+                t,
+                P0,
+                1,
+                "Goblin",
+                Some((1, 1)),
+                &[Color::Red],
+                CardType::Creature,
+            );
+            ruling!(
+                "Survey the Wreckage",
+                "If the target land is an illegal target when Survey the Wreckage tries to resolve"
+            );
+            let mut t2 = TestGame::new(2);
+            let f = t2.battlefield(P1, "Forest");
+            cast_losing_target(&mut t2, n, f);
+            assert!(all_tokens(&t2, P0).is_empty(), "no token");
         }),
         // "Destroy target artifact or enchantment. Create a Junk token."
         ("Break Down", |t, n| {
@@ -364,6 +435,13 @@ fn spells_removal_and_counters_part_3() {
             cast_resolve(t, P0, n, &[obj(s)]);
             assert_eq!(t.life(P0), 20);
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 1));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let s = p1_spell(&mut t2, "Lightning Bolt");
+            t2.answer_yes(P1, false);
+            cast_resolve(&mut t2, P0, n, &[obj(s)]);
+            assert_eq!(t2.life(P0), 20);
+            assert_eq!(t2.hand_size(P1), 0, "declined");
         }),
         // "Put target artifact or creature on top of its owner's library."
         ("Run Aground", |t, n| {
@@ -387,6 +465,21 @@ fn spells_removal_and_counters_part_3() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.zone(b), Zone::Hand(P1));
             assert_eq!(t.life(P0), 22);
+            ruling!(
+                "Dramatic Rescue",
+                "If the target creature is an illegal target when Dramatic Rescue tries to resolve"
+            );
+            ruling!(
+                "Dramatic Rescue",
+                "You must be able to target a creature to cast Dramatic Rescue."
+            );
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            cast_losing_target(&mut t2, n, b);
+            assert_eq!(t2.life(P0), 20, "no life");
+            let mut t3 = TestGame::new(2);
+            let c = pay(&mut t3, P0, n);
+            assert!(t3.cast(P0, c).try_go().is_err(), "no creature to target");
         }),
         // "Destroy target creature with power 2 or less. Investigate."
         ("Foul Play", |t, n| {
@@ -414,13 +507,25 @@ fn spells_removal_and_counters_part_3() {
             cast_resolve(t, P0, n, &[]);
             assert!(!t.on_battlefield(a));
             assert!(t.on_battlefield(home));
+            // A creature that dealt me damage last turn stays.
+            let mut t2 = TestGame::new(2);
+            t2.set_step(P1, Step::PrecombatMain);
+            let old = t2.battlefield(P1, "Grizzly Bears");
+            t2.attack(&[(old, pl(P0))], &[]);
+            t2.advance_to(P1, Step::PrecombatMain);
+            let a = t2.battlefield(P1, "Grizzly Bears");
+            t2.attack(&[(a, pl(P0))], &[]);
+            assert_eq!(t2.life(P0), 16);
+            cast_resolve(&mut t2, P0, n, &[]);
+            assert!(!t2.on_battlefield(a));
+            assert!(t2.on_battlefield(old), "it dealt damage to me last turn");
         }),
     ]);
 }
 
 #[test]
 fn spells_cards_life_pumps_and_mass() {
-    cr!("608.2", "611.2a", "121.1", "119.3");
+    cr!("608.2", "608.2b", "611.2a", "121.1", "119.3");
     cases(&[
         // "Draw a card for each attacking creature."
         ("Keep Watch", |t, n| {
@@ -483,7 +588,15 @@ fn spells_cards_life_pumps_and_mass() {
         // "Create thirteen tapped 2/2 black Zombie creature tokens."
         ("Army of the Damned", |t, n| {
             cast_resolve(t, P0, n, &[]);
-            let zs = assert_tokens(t, P0, 13, "Zombie", Some((2, 2)), &[Color::Black], CardType::Creature);
+            let zs = assert_tokens(
+                t,
+                P0,
+                13,
+                "Zombie",
+                Some((2, 2)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(zs.iter().all(|z| tapped(t, *z)));
         }),
         // "You gain 2 life for each creature target player controls."
@@ -516,6 +629,11 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[]);
             assert!(!t.g.can_block_at_all(g) && !t.g.can_block_at_all(w));
             assert!(t.g.can_block_at_all(r));
+            next_turn(t);
+            assert!(
+                t.g.can_block_at_all(g) && t.g.can_block_at_all(w),
+                "this turn only"
+            );
         }),
         // "Target creature gets +2/+2 until end of turn. Investigate."
         ("Auspicious Arrival", |t, n| {
@@ -523,6 +641,8 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (4, 4));
             assert_tokens(t, P0, 1, "Clue", None, &[], CardType::Artifact);
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "You gain 2 life for each Mountain target opponent controls."
         ("Renewing Dawn", |t, n| {
@@ -549,17 +669,24 @@ fn spells_cards_life_pumps_and_mass() {
             assert_eq!(t.pt(g), (3, 3));
             assert_eq!(t.pt(r), (2, 1));
             assert_eq!(t.pt(theirs), (2, 2));
+            next_turn(t);
+            assert_eq!((t.pt(g), t.pt(r)), ((2, 2), (1, 1)), "until end of turn");
         }),
         // "Support 2. Untap each creature you control with a +1/+1 counter on it."
         ("Unity of Purpose", |t, n| {
             let a = t.battlefield(P0, "Grizzly Bears");
             let b = t.battlefield(P0, "Hill Giant");
+            let theirs = t.battlefield(P1, "Grizzly Bears");
             t.g.tap(a);
             t.g.tap(b);
-            cast_multi(t, n, &[obj(a)]);
+            t.g.tap(theirs);
+            ruling!("Unity of Purpose", "Support can target a creature you don");
+            cast_multi(t, n, &[obj(a), obj(theirs)]);
             assert_eq!(t.counters(a, "+1/+1"), 1);
+            assert_eq!(t.counters(theirs, "+1/+1"), 1);
             assert!(!tapped(t, a));
             assert!(tapped(t, b), "no +1/+1 counter");
+            assert!(tapped(t, theirs), "not a creature I control");
         }),
         // "Target creature gets +2/+0 and gains fear until end of turn."
         ("Breach", |t, n| {
@@ -567,6 +694,9 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (4, 2));
             assert!(t.obj_now(b).has_keyword(KeywordKind::Fear));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
+            assert!(!t.obj_now(b).has_keyword(KeywordKind::Fear));
         }),
         // "Creatures you control gain indestructible until end of turn."
         ("Flawless Maneuver", |t, n| {
@@ -575,11 +705,24 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[]);
             assert!(t.obj_now(b).has_keyword(KeywordKind::Indestructible));
             assert!(!t.obj_now(theirs).has_keyword(KeywordKind::Indestructible));
+            next_turn(t);
+            assert!(
+                !t.obj_now(b).has_keyword(KeywordKind::Indestructible),
+                "until end of turn"
+            );
         }),
         // "Create two 3/3 green Insect creature tokens. You gain 2 life."
         ("Rise of the Ants", |t, n| {
             cast_resolve(t, P0, n, &[]);
-            assert_tokens(t, P0, 2, "Insect", Some((3, 3)), &[Color::Green], CardType::Creature);
+            assert_tokens(
+                t,
+                P0,
+                2,
+                "Insect",
+                Some((3, 3)),
+                &[Color::Green],
+                CardType::Creature,
+            );
             assert_eq!(t.life(P0), 22);
         }),
         // "Artifact creatures you control gain flying until end of turn."
@@ -591,6 +734,11 @@ fn spells_cards_life_pumps_and_mass() {
             assert!(t.obj_now(s).has_keyword(KeywordKind::Flying));
             assert!(!t.obj_now(b).has_keyword(KeywordKind::Flying));
             assert!(!t.obj_now(theirs).has_keyword(KeywordKind::Flying));
+            next_turn(t);
+            assert!(
+                !t.obj_now(s).has_keyword(KeywordKind::Flying),
+                "until end of turn"
+            );
         }),
         // "Target creature gets +1/+1 and gains haste until end of turn."
         ("Maximize Velocity", |t, n| {
@@ -598,6 +746,9 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (3, 3));
             assert!(t.obj_now(b).has_keyword(KeywordKind::Haste));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
+            assert!(!t.obj_now(b).has_keyword(KeywordKind::Haste));
         }),
         // "Target creature gets +1/-1 and gains haste until end of turn."
         ("Flowstone Strike", |t, n| {
@@ -605,6 +756,9 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (3, 1));
             assert!(t.obj_now(b).has_keyword(KeywordKind::Haste));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
+            assert!(!t.obj_now(b).has_keyword(KeywordKind::Haste));
         }),
         // "Creatures target player controls get -2/-2 until end of turn."
         ("Arms of Hadar", |t, n| {
@@ -615,6 +769,8 @@ fn spells_cards_life_pumps_and_mass() {
             assert_eq!(t.pt(g), (1, 1));
             assert!(!t.on_battlefield(b));
             assert_eq!(t.pt(mine), (2, 2));
+            next_turn(t);
+            assert_eq!(t.pt(g), (3, 3), "until end of turn");
         }),
         // "Target creature gets +0/+5 and gains reach until end of turn."
         ("Shape the Sands", |t, n| {
@@ -622,6 +778,9 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (2, 7));
             assert!(t.obj_now(b).has_keyword(KeywordKind::Reach));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
+            assert!(!t.obj_now(b).has_keyword(KeywordKind::Reach));
         }),
         // "Target creature gets -3/-3 until end of turn. You lose 3 life."
         ("Ulcerate", |t, n| {
@@ -629,6 +788,13 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(w)]);
             assert_eq!(t.pt(w), (3, 1));
             assert_eq!(t.life(P0), 17);
+            next_turn(t);
+            assert_eq!(t.pt(w), (6, 4), "until end of turn");
+            ruling!("Ulcerate", "The loss of life isn't a cost.");
+            let mut t2 = TestGame::new(2);
+            let w = t2.battlefield(P1, "Craw Wurm");
+            cast_losing_target(&mut t2, n, w);
+            assert_eq!(t2.life(P0), 20, "no life lost");
         }),
         // "Target creature gets +3/+3 until end of turn. You get {E}{E}."
         ("Highspire Infusion", |t, n| {
@@ -636,6 +802,17 @@ fn spells_cards_life_pumps_and_mass() {
             cast_resolve(t, P0, n, &[obj(b)]);
             assert_eq!(t.pt(b), (5, 5));
             assert_eq!(t.g.player(P0).counters.get("energy").copied(), Some(2));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
+            ruling!("Highspire Infusion", "You won't get {E}{E}.");
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            cast_losing_target(&mut t2, n, b);
+            assert_eq!(
+                t2.g.player(P0).counters.get("energy").copied().unwrap_or(0),
+                0,
+                "no energy"
+            );
         }),
         // "Green creatures you control gain forestwalk until end of turn."
         ("Nature's Cloak", |t, n| {
@@ -649,6 +826,11 @@ fn spells_cards_life_pumps_and_mass() {
             t.resolve_all();
             assert!(!t.g.can_block(blocker, g));
             assert!(t.g.can_block(blocker, r));
+            next_turn(t);
+            assert!(
+                !t.obj_now(g).has_keyword(KeywordKind::Landwalk),
+                "until end of turn"
+            );
         }),
         // "Prevent all damage that would be dealt to creatures this turn."
         ("Forfend", |t, n| {
@@ -659,6 +841,9 @@ fn spells_cards_life_pumps_and_mass() {
             assert!(t.on_battlefield(b));
             assert_eq!(damage(t, b), 0);
             assert_eq!(t.life(P1), 17, "players aren't protected");
+            next_turn(t);
+            cast_resolve(t, P0, "Lightning Bolt", &[obj(b)]);
+            assert!(!t.on_battlefield(b), "this turn only");
         }),
         // "Put a +1/+1 counter and a lifelink counter on target creature."
         ("Unexpected Fangs", |t, n| {

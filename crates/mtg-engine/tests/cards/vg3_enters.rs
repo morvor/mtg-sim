@@ -6,6 +6,7 @@
 
 use super::vg3_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -57,7 +58,10 @@ fn enters_tap_and_untap() {
             let mine = t.battlefield(P0, "Grizzly Bears");
             let c = etb(t, P0, n);
             assert!(tapped(t, b) && tapped(t, mine));
-            assert!(!tapped(t, l) && !tapped(t, c), "white creatures stay untapped");
+            assert!(
+                !tapped(t, l) && !tapped(t, c),
+                "white creatures stay untapped"
+            );
         }),
         // "When this Vehicle enters, tap up to one target creature."
         ("High-Speed Hoverbike", |t, n| {
@@ -104,6 +108,14 @@ fn enters_tap_and_untap() {
             t2.answer_targets(P0, &[obj(r)]);
             etb(&mut t2, P0, n);
             assert!(!t2.obj_now(r).tapped, "untapped");
+            // Declined: nothing happens.
+            let mut t3 = TestGame::new(2);
+            let r = t3.battlefield(P1, "Sol Ring");
+            t3.answer_yes(P0, false);
+            t3.answer(P0, DecisionKind::Option, Answer::Index(0));
+            t3.answer_targets(P0, &[obj(r)]);
+            etb(&mut t3, P0, n);
+            assert!(!t3.obj_now(r).tapped, "declined");
         }),
         // "When this creature enters, untap each other Merfolk you control."
         ("Deepway Navigator", |t, n| {
@@ -186,6 +198,13 @@ fn enters_destroy_exile_and_bounce() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(r)), "an Equipment");
             assert!(!t.on_battlefield(e));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let e = t2.battlefield(P1, "Bonesplitter");
+            t2.answer_targets(P0, &[obj(e)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(e), "declined");
         }),
         // "When this creature enters, you may destroy target Aura."
         ("Setessan Starbreaker", |t, n| {
@@ -199,6 +218,15 @@ fn enters_destroy_exile_and_bounce() {
             assert!(!offered(t).contains(&obj(anthem)), "an Aura");
             assert!(!t.on_battlefield(aura));
             assert!(t.on_battlefield(anthem));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            cast_resolve(&mut t2, P0, "Pacifism", &[obj(b)]);
+            let aura = t2.named_on_battlefield("Pacifism")[0];
+            t2.answer_targets(P0, &[obj(aura)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(aura), "declined");
         }),
         // "When this creature enters, destroy up to one target artifact."
         ("Powder Ganger", |t, n| {
@@ -273,6 +301,13 @@ fn enters_destroy_exile_and_bounce() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(k)), "nonblack");
             assert!(!t.on_battlefield(b));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(b), "declined");
         }),
         // "When this creature enters, destroy target token an opponent controls."
         ("Kraul Whipcracker", |t, n| {
@@ -335,6 +370,13 @@ fn enters_destroy_exile_and_bounce() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(b)));
             assert_eq!(t.zone(f), Zone::Hand(P1));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let l = t2.battlefield(P1, "Forest");
+            t2.answer_targets(P0, &[obj(l)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(l), "declined");
         }),
         // "When this creature enters, return target Sliver to its owner's hand."
         ("Vedalken Aethermage", |t, n| {
@@ -362,6 +404,13 @@ fn enters_destroy_exile_and_bounce() {
             etb(t, P0, n);
             assert!(!offered(t).contains(&obj(b)));
             assert_eq!(t.zone(r), Zone::Hand(P1));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let r = t2.battlefield(P1, "Sol Ring");
+            t2.answer_targets(P0, &[obj(r)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(r), "declined");
         }),
         // "When this creature enters, put target artifact on top of its owner's library."
         ("Looming Hoverguard", |t, n| {
@@ -494,6 +543,9 @@ fn enters_draw_discard_mill_and_life() {
             kill(t, b);
             etb(t, P0, n);
             assert_eq!(t.life(P0), 25);
+            next_turn(t);
+            etb(t, P0, n);
+            assert_eq!(t.life(P0), 25, "a creature died last turn, none this turn");
         }),
         // "Raid — When this creature enters, you lose 4 life unless you attacked this
         // turn."
@@ -505,6 +557,10 @@ fn enters_draw_discard_mill_and_life() {
             attack_p1(&mut t2, &[b]);
             etb(&mut t2, P0, n);
             assert_eq!(t2.life(P0), 20, "attacked this turn");
+            t2.advance_to(P1, Step::Upkeep);
+            t2.advance_to(P0, Step::PrecombatMain);
+            etb(&mut t2, P0, n);
+            assert_eq!(t2.life(P0), 16, "attacked last turn, not this one");
         }),
         // "When this creature enters, if you control another Spirit, you gain 3 life."
         ("Apothecary Geist", |t, n| {
@@ -604,6 +660,12 @@ fn enters_damage_pumps_and_tokens() {
             t.attack(&[(b, pl(P1))], &[(w, b)]);
             assert_eq!(t.life(P1), 18, "it couldn't be blocked");
             assert_eq!(damage(t, w), 0);
+            // This turn only: blocked in P0's next combat.
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::PrecombatMain);
+            t.attack(&[(b, pl(P1))], &[(w, b)]);
+            assert_eq!(t.life(P1), 18, "blocked");
+            assert_eq!(damage(t, w), 2);
         }),
         // "When this creature enters, target creature gains fear until end of turn."
         ("Spiderwig Boggart", |t, n| {
@@ -626,6 +688,24 @@ fn enters_damage_pumps_and_tokens() {
             assert_eq!(t.pt(theirs), (5, 1));
             assert_eq!(t.pt(c), (5, 2));
             assert_eq!(t.pt(b), (2, 2));
+            // Gone before the end step: the Goblins survive it, and the bonus ends with the
+            // turn.
+            ruling!(
+                "Goblin Pyromancer",
+                "It only destroys goblins if it is on the battlefield at the end of turn."
+            );
+            t.g.move_object(c, Zone::Exile, MoveCause::Effect, None);
+            next_turn(t);
+            assert_eq!(t.pt(g), (2, 1), "until end of turn");
+            assert_eq!(t.pt(theirs), (2, 1));
+            // Still there at the end step: it destroys all Goblins, itself too.
+            let mut t2 = TestGame::new(2);
+            let g2 = t2.battlefield(P0, "Goblin Piker");
+            let b2 = t2.battlefield(P0, "Grizzly Bears");
+            let c2 = etb(&mut t2, P0, n);
+            p0_end(&mut t2);
+            assert!(!t2.on_battlefield(g2) && !t2.on_battlefield(c2));
+            assert!(t2.on_battlefield(b2));
         }),
         // "When this creature enters, it deals 6 damage to each creature with flying."
         ("Tornado Elemental", |t, n| {
@@ -643,6 +723,14 @@ fn enters_damage_pumps_and_tokens() {
             etb(t, P0, n);
             assert!(!t.on_battlefield(b));
             assert_eq!(t.life(P1), 20);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            t2.answer_yes(P0, false);
+            etb(&mut t2, P0, n);
+            assert!(t2.on_battlefield(b), "declined");
+            assert_eq!(damage(&t2, b), 0);
         }),
         // "When this creature enters, it deals 3 damage to target creature you control."
         ("Whiptail Moloch", |t, n| {
@@ -674,14 +762,30 @@ fn enters_damage_pumps_and_tokens() {
         // "When this creature enters, create two 0/1 green Dinosaur Egg creature tokens."
         ("Palani's Hatcher", |t, n| {
             etb(t, P0, n);
-            let es = assert_tokens(t, P0, 2, "Egg", Some((0, 1)), &[Color::Green], CardType::Creature);
+            let es = assert_tokens(
+                t,
+                P0,
+                2,
+                "Egg",
+                Some((0, 1)),
+                &[Color::Green],
+                CardType::Creature,
+            );
             assert!(t.obj_now(es[0]).chars.has_subtype("Dinosaur"));
         }),
         // "When this enchantment enters, create a 1/1 red Soldier creature token with
         // haste."
         ("Frontline Heroism", |t, n| {
             etb(t, P0, n);
-            let s = assert_tokens(t, P0, 1, "Soldier", Some((1, 1)), &[Color::Red], CardType::Creature);
+            let s = assert_tokens(
+                t,
+                P0,
+                1,
+                "Soldier",
+                Some((1, 1)),
+                &[Color::Red],
+                CardType::Creature,
+            );
             assert!(t.obj_now(s[0]).has_keyword(KeywordKind::Haste));
         }),
     ]);

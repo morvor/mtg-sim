@@ -40,7 +40,7 @@ fn bolt(t: &mut TestGame, target: ObjectId) {
 
 #[test]
 fn attack_triggers() {
-    cr!("508.1m", "508.2a", "603.2");
+    cr!("508.1m", "508.2a", "509.1i", "603.2", "603.6a", "506.4");
     cases(&[
         // "Whenever this creature attacks, bolster 1."
         ("Dromoka Captain", |t, n| {
@@ -51,12 +51,26 @@ fn attack_triggers() {
             assert_eq!(t.counters(e, "+1/+1"), 1, "the least toughness");
             assert_eq!(t.counters(c, "+1/+1"), 1);
             assert_eq!(t.counters(b, "+1/+1"), 0);
+            ruling!(
+                "Dromoka Captain",
+                "That could be the creature with the bolster ability"
+            );
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            attack_p1(&mut t2, &[c]);
+            assert_eq!(t2.counters(c, "+1/+1"), 1, "a 1/1: itself");
+            assert_eq!(t2.counters(b, "+1/+1"), 0);
         }),
         // "Whenever this creature attacks or blocks, scry 2."
         ("Sapphire Dragon // Psionic Pulse", |t, n| {
             let c = t.battlefield(P0, n);
             attack_p1(t, &[c]);
             assert_eq!(scries(t), vec![2]);
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            p1_attacks(&mut t2, "Grizzly Bears", c);
+            assert_eq!(scries(&t2), vec![2], "it blocked");
         }),
         // "Whenever this creature attacks, tap all artifacts."
         ("Roaring Slagwurm", |t, n| {
@@ -81,6 +95,13 @@ fn attack_triggers() {
             t.answer_yes(P0, true);
             attack_p1(t, &[b]);
             assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (1, 29));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            attack_p1(&mut t2, &[b]);
+            assert_eq!(t2.graveyard_size(P0), 0, "declined");
         }),
         // "Whenever this creature attacks or blocks, sacrifice a land."
         ("Lesser Gargadon", |t, n| {
@@ -90,6 +111,11 @@ fn attack_triggers() {
             attack_p1(t, &[c]);
             assert_eq!(count_named(t, P0, "Forest"), 1);
             assert_eq!(count_named(t, P1, "Forest"), 1);
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.lands(P0, "Forest", 2);
+            p1_attacks(&mut t2, "Grizzly Bears", c);
+            assert_eq!(count_named(&t2, P0, "Forest"), 1, "it blocked");
         }),
         // "Whenever this creature attacks, untap target nonland permanent."
         ("Thistledown Players", |t, n| {
@@ -149,8 +175,20 @@ fn attack_triggers() {
             let theirs = t.battlefield(P1, "Grizzly Bears");
             t.answer_choose(P0, &[obj(b)]);
             attack_p1(t, &[c]);
+            let ch = last_offered(t);
+            assert!(
+                ch.contains(&obj(b)) && ch.contains(&obj(c)),
+                "a creature it controls"
+            );
+            assert!(!ch.contains(&obj(theirs)));
             assert_eq!(t.zone(b), Zone::Graveyard(P0));
             assert!(t.on_battlefield(c) && t.on_battlefield(theirs));
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.answer_choose(P0, &[obj(b)]);
+            p1_attacks(&mut t2, "Raging Goblin", c);
+            assert_eq!(t2.zone(b), Zone::Graveyard(P0), "it blocked");
         }),
         // "Whenever this creature attacks, untap target artifact or creature."
         ("Cat-Owl", |t, n| {
@@ -166,6 +204,10 @@ fn attack_triggers() {
         }),
         // "Whenever you attack, draw a card, then discard a card."
         ("Boosted Sloop", |t, n| {
+            ruling!(
+                "Boosted Sloop",
+                "Attacking with any creature will cause the second ability to trigger"
+            );
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.hand(P0, "Hill Giant");
@@ -187,6 +229,14 @@ fn attack_triggers() {
             let c = t.battlefield(P0, n);
             attack_p1(t, &[c]);
             assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), (1, 1));
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            p1_attacks(&mut t2, "Hill Giant", c);
+            assert_eq!(
+                (t2.graveyard_size(P0), t2.graveyard_size(P1)),
+                (1, 1),
+                "it blocked"
+            );
         }),
         // "Whenever this creature attacks, each player creates a Treasure token."
         ("Marching Duodrone", |t, n| {
@@ -224,6 +274,14 @@ fn attack_triggers() {
             attack_p1(t, &[c]);
             assert!(tapped(t, a) && tapped(t, b));
             assert!(!tapped(t, d));
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let a = t2.battlefield(P1, "Grizzly Bears");
+            t2.answer_yes(P0, false);
+            t2.answer_targets(P0, &[obj(a)]);
+            attack_p1(&mut t2, &[c]);
+            assert!(!tapped(&t2, a), "declined");
         }),
         // "Whenever Rhys attacks, you gain 1 life for each Elf you control."
         ("Rhys the Exiled", |t, n| {
@@ -265,6 +323,15 @@ fn attack_triggers() {
             let ch = offered(t);
             assert!(!ch.contains(&obj(c)) && !ch.contains(&obj(theirs)));
             assert!(!tapped(t, b));
+            // An attacker it untaps stays in combat.
+            ruling!("Tenth District Veteran", "Untapping an attacking creature");
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            t2.answer_targets(P0, &[obj(b)]);
+            attack_p1(&mut t2, &[c, b]);
+            assert!(!tapped(&t2, b));
+            assert_eq!(t2.life(P1), 16, "both dealt combat damage");
         }),
         // "Whenever this permanent enters or attacks, it deals 4 damage to any target."
         ("Overlord of the Boilerbilges", |t, n| {
@@ -274,9 +341,14 @@ fn attack_triggers() {
             attack_p1(t, &[c]);
             assert!(!t.on_battlefield(b));
             assert_eq!(t.life(P1), 15, "combat damage only");
+            let mut t2 = TestGame::new(2);
+            t2.answer_targets(P0, &[pl(P1)]);
+            etb(&mut t2, P0, n);
+            assert_eq!(t2.life(P1), 16, "it entered");
         }),
         // "Whenever this creature attacks, double the number of +1/+1 counters on it."
         ("Big Mother Mouser", |t, n| {
+            ruling!("Big Mother Mouser", "To double the number of +1/+1 counters on a creature, put a number of +1/+1 counters on it equal to the number it already has.");
             let c = with_p1p1(t, P0, n, 2);
             attack_p1(t, &[c]);
             assert_eq!(t.counters(c, "+1/+1"), 4);
@@ -290,6 +362,8 @@ fn attack_triggers() {
             attack_p1(t, &[c]);
             assert_eq!(t.pt(b), (2, 5));
             assert_eq!(t.pt(c), (3, 3));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "Whenever this creature attacks, exile up to one target card from a graveyard."
         ("Afterthought Sentry", |t, n| {
@@ -318,7 +392,15 @@ fn attack_triggers() {
             t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             attack_p1(t, &[b]);
-            let a = assert_tokens(t, P0, 1, "Army", Some((2, 2)), &[Color::Black], CardType::Creature);
+            let a = assert_tokens(
+                t,
+                P0,
+                1,
+                "Army",
+                Some((2, 2)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(a[0]).chars.has_subtype("Goblin"));
             assert_eq!(t.counters(a[0], "+1/+1"), 2);
         }),
@@ -348,6 +430,12 @@ fn block_and_blocked_triggers() {
             t.answer_yes(P0, true);
             p1_attacks(t, "Raging Goblin", c);
             assert_eq!(t.life(P0), 24);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            p1_attacks(&mut t2, "Raging Goblin", c);
+            assert_eq!(t2.life(P0), 20, "declined");
         }),
         // "Whenever this creature blocks, you may draw a card."
         ("Psychic Membrane", |t, n| {
@@ -355,6 +443,12 @@ fn block_and_blocked_triggers() {
             t.answer_yes(P0, true);
             p1_attacks(t, "Grizzly Bears", c);
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            p1_attacks(&mut t2, "Grizzly Bears", c);
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever this creature blocks, it deals 1 damage to you."
         ("Horde Ambusher", |t, n| {
@@ -381,6 +475,14 @@ fn block_and_blocked_triggers() {
             let c = t.battlefield(P0, n);
             let a = p1_attacks(t, "Hill Giant", c);
             assert!(!t.on_battlefield(a), "3 damage killed the 3/3");
+            // A 0-power attacker: it survives, and the bonus ends with the turn.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            let a = p1_attacks(&mut t2, "Phyrexian Walker", c);
+            assert!(!t2.on_battlefield(a), "3 damage killed the 0/3");
+            assert_eq!(t2.pt(c), (3, 1));
+            next_turn(&mut t2);
+            assert_eq!(t2.pt(c), (1, 1), "until end of turn");
         }),
         // "Whenever this creature becomes blocked, it gets +2/+0 until end of turn."
         ("Deepwood Wolverine", |t, n| {
@@ -389,6 +491,8 @@ fn block_and_blocked_triggers() {
             blocked_by(t, c, w);
             assert_eq!(damage(t, w), 3);
             assert_eq!(t.pt(c), (3, 1));
+            next_turn(t);
+            assert_eq!(t.pt(c), (1, 1), "until end of turn");
         }),
         // "Whenever a creature attacks or blocks, this enchantment deals 2 damage to it."
         ("Powerstone Minefield", |t, n| {
@@ -398,7 +502,10 @@ fn block_and_blocked_triggers() {
             let home = t.battlefield(P0, "Craw Wurm");
             blocked_by(t, a, w);
             assert_eq!(damage(t, a), 2, "it attacked");
-            assert!(!t.on_battlefield(w), "2 when it blocked and 6 combat damage: lethal");
+            assert!(
+                !t.on_battlefield(w),
+                "2 when it blocked and 6 combat damage: lethal"
+            );
             assert_eq!(damage(t, home), 0);
         }),
         // "Whenever this creature becomes blocked, defending player mills three cards."
@@ -435,7 +542,15 @@ fn deals_damage_and_dealt_damage_triggers() {
         ("Corsairs of Umbar", |t, n| {
             let c = t.battlefield(P0, n);
             attack_p1(t, &[c]);
-            let a = assert_tokens(t, P0, 1, "Army", Some((3, 3)), &[Color::Black], CardType::Creature);
+            let a = assert_tokens(
+                t,
+                P0,
+                1,
+                "Army",
+                Some((3, 3)),
+                &[Color::Black],
+                CardType::Creature,
+            );
             assert!(t.obj_now(a[0]).chars.has_subtype("Orc"));
         }),
         // "Whenever this creature deals combat damage, you gain that much life."
@@ -489,6 +604,13 @@ fn deals_damage_and_dealt_damage_triggers() {
             t.answer_yes(P0, true);
             attack_p1(t, &[c]);
             assert_eq!(t.hand_size(P0), 1);
+            // Declined: nothing happens.
+            let mut t2 = TestGame::new(2);
+            let c = t2.battlefield(P0, n);
+            t2.answer_yes(P0, false);
+            attack_p1(&mut t2, &[c]);
+            assert_eq!(t2.life(P1), 15);
+            assert_eq!(t2.hand_size(P0), 0, "declined");
         }),
         // "Whenever this creature is dealt damage, each opponent gains that much life."
         ("Grollub", |t, n| {
@@ -501,6 +623,7 @@ fn deals_damage_and_dealt_damage_triggers() {
             let c = t.battlefield(P0, n);
             t.g.tap(c);
             bolt(t, c);
+            assert!(t.on_battlefield(c));
             assert!(!tapped(t, c));
         }),
         // "Enrage — Whenever this creature is dealt damage, untap target permanent."

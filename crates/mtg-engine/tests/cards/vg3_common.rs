@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 pub use super::vg1b_common::*;
+use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -117,4 +118,15 @@ pub fn attack_p1(t: &mut TestGame, attackers: &[ObjectId]) {
 
 pub fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
+}
+
+/// Casts `name` from P0's hand (paid with the lands `pay` adds) at `target`, exiles the
+/// target before the spell resolves, and resolves the stack: its only target is illegal,
+/// so the spell doesn't resolve and none of its effects happen (CR 608.2b).
+pub fn cast_losing_target(t: &mut TestGame, name: &str, target: ObjectId) {
+    let c = pay(t, P0, name);
+    t.cast(P0, c).target(target).go();
+    t.g.move_object(target, Zone::Exile, MoveCause::Effect, None);
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, name), "{name} is put into the graveyard");
 }

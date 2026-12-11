@@ -3,7 +3,9 @@
 //! what it did, with a decoy for every target restriction (the candidates offered are
 //! checked) and every "each"/"all" filter.
 
+use super::structure_activated_2::act;
 use super::vg3_common::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -48,8 +50,7 @@ fn p1_bolt(t: &mut TestGame) -> ObjectId {
 }
 
 fn controlled(t: &TestGame, p: PlayerId) -> usize {
-    t.g
-        .battlefield
+    t.g.battlefield
         .iter()
         .filter(|id| t.obj_now(**id).controller == p)
         .count()
@@ -57,7 +58,7 @@ fn controlled(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn spells_removal_part_2() {
-    cr!("608.2", "115.1", "701.8a", "701.13a");
+    cr!("608.2", "608.2b", "115.1", "701.8a", "701.13a", "701.19c");
     cases(&[
         // "Return target tapped creature to its owner's hand. Draw a card."
         ("Galestrike", |t, n| {
@@ -68,6 +69,12 @@ fn spells_removal_part_2() {
             assert!(!offered(t).contains(&obj(g)), "tapped");
             assert_eq!(t.zone(b), Zone::Hand(P1));
             assert_eq!(t.hand_size(P0), 1);
+            ruling!("Galestrike", "If the target creature is an illegal target by the time Galestrike tries to resolve, the spell doesn't resolve. You don't draw a card.");
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            t2.g.tap(b);
+            cast_losing_target(&mut t2, n, b);
+            assert_eq!(t2.hand_size(P0), 0, "no card");
         }),
         // "Destroy target attacking creature. You gain 3 life."
         ("Silverstrike", |t, n| {
@@ -116,6 +123,12 @@ fn spells_removal_part_2() {
             assert!(!offered(t).contains(&obj(b)));
             assert!(!t.on_battlefield(f));
             assert_eq!((t.hand_size(P0), t.hand_size(P1)), (1, 0));
+            ruling!("Desecrated Earth", "the entire spell doesn");
+            let mut t2 = TestGame::new(2);
+            let f = t2.battlefield(P1, "Forest");
+            t2.hand(P1, "Hill Giant");
+            cast_losing_target(&mut t2, n, f);
+            assert_eq!(t2.hand_size(P1), 1, "no discard");
         }),
         // "Put target enchantment on top of its owner's library."
         ("Aura Extraction", |t, n| {
@@ -149,17 +162,28 @@ fn spells_removal_part_2() {
             let b = t.battlefield(P1, "Grizzly Bears");
             let e = t.battlefield(P0, "Llanowar Elves");
             let g = t.battlefield(P1, "Raging Goblin");
+            cast_resolve(t, P1, "Regenerate", &[obj(b)]);
             cast_resolve(t, P0, n, &[]);
-            assert!(!t.on_battlefield(b) && !t.on_battlefield(e));
+            assert!(
+                !t.on_battlefield(b) && !t.on_battlefield(e),
+                "they can't be regenerated"
+            );
             assert!(t.on_battlefield(g));
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P1, "Grizzly Bears");
+            cast_resolve(&mut t2, P1, "Regenerate", &[obj(b)]);
+            t2.g.destroy(b, None);
+            assert!(t2.on_battlefield(b), "the shield works on a plain destroy");
         }),
         // "Destroy target attacking creature with power 3 or less."
         ("Terashi's Verdict", |t, n| {
             let a = t.battlefield(P1, "Grizzly Bears");
             let w = t.battlefield(P1, "Craw Wurm");
+            let home = t.battlefield(P1, "Grizzly Bears");
             p1_in_combat(t, &[a, w], &[]);
             cast_resolve(t, P0, n, &[obj(a)]);
             assert!(!offered(t).contains(&obj(w)), "power 6");
+            assert!(!offered(t).contains(&obj(home)), "not attacking");
             assert!(!t.on_battlefield(a));
         }),
         // "Return all artifacts you control to their owner's hand."
@@ -194,17 +218,22 @@ fn spells_removal_part_2() {
             let r = t.battlefield(P1, "Sol Ring");
             let w = t.battlefield(P1, "Wurmcoil Engine");
             let s = t.battlefield(P0, "Metallic Sliver");
+            let seat = t.battlefield(P1, "Seat of the Synod");
             cast_resolve(t, P0, n, &[]);
             assert!(!t.on_battlefield(r) && !t.on_battlefield(s));
             assert!(t.on_battlefield(w), "mana value 6");
+            assert!(t.on_battlefield(seat), "an artifact land");
         }),
         // "Destroy target artifact or land. It can't be regenerated."
         ("Pillage", |t, n| {
             let r = t.battlefield(P1, "Sol Ring");
             let b = t.battlefield(P1, "Grizzly Bears");
+            let jar = t.battlefield(P1, "Welding Jar");
+            act(t, P1, jar, "regenerate", &[obj(r)]).unwrap();
+            t.resolve_all();
             cast_resolve(t, P0, n, &[obj(r)]);
             assert!(!offered(t).contains(&obj(b)));
-            assert!(!t.on_battlefield(r));
+            assert!(!t.on_battlefield(r), "it can't be regenerated");
         }),
         // "Destroy target creature or land. It can't be regenerated."
         ("Fissure", |t, n| {
@@ -213,6 +242,11 @@ fn spells_removal_part_2() {
             cast_resolve(t, P0, n, &[obj(f)]);
             assert!(!offered(t).contains(&obj(r)));
             assert!(!t.on_battlefield(f));
+            let mut t2 = TestGame::new(2);
+            let g = t2.battlefield(P1, "Hill Giant");
+            cast_resolve(&mut t2, P1, "Regenerate", &[obj(g)]);
+            cast_resolve(&mut t2, P0, n, &[obj(g)]);
+            assert!(!t2.on_battlefield(g), "it can't be regenerated");
         }),
         // "Exile target creature, Vehicle, or nonbasic land. Scry 1."
         ("Ray of Ruin", |t, n| {
@@ -287,6 +321,19 @@ fn spells_counters_sacrifices_and_cards() {
             let b = t.battlefield(P1, "Grizzly Bears");
             t.answer_choose(P0, &[obj(r)]);
             cast_resolve(t, P0, n, &[]);
+            let mine: Vec<Entity> = t
+                .asked()
+                .into_iter()
+                .filter_map(|(p, d)| match d {
+                    Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            assert!(
+                mine.contains(&obj(r)) && !mine.contains(&obj(b)),
+                "P0 chooses among its own"
+            );
             assert_eq!(t.zone(r), Zone::Graveyard(P0));
             assert_eq!(t.zone(b), Zone::Graveyard(P1));
             assert_eq!(controlled(t, P0), 1, "the Mountain that paid stays");
@@ -324,6 +371,7 @@ fn spells_counters_sacrifices_and_cards() {
                 t.hand(P1, "Grizzly Bears");
             }
             cast_resolve(t, P0, n, &[pl(P1)]);
+            assert_eq!(offered(t), vec![pl(P1)], "an opponent");
             assert_eq!(t.hand_size(P1), 1);
             assert_eq!(t.library_size(P0), 28);
             assert_eq!(t.library_size(P1), 30);
@@ -356,7 +404,7 @@ fn spells_counters_sacrifices_and_cards() {
 
 #[test]
 fn spells_life_tokens_and_pumps() {
-    cr!("608.2", "611.2a", "119.3", "111.1");
+    cr!("608.2", "608.2b", "611.2a", "119.3", "111.1");
     cases(&[
         // "Target player untaps all basic lands they control."
         ("Early Harvest", |t, n| {
@@ -397,6 +445,11 @@ fn spells_life_tokens_and_pumps() {
             cast_resolve(t, P0, n, &[]);
             assert!(t.obj_now(b).has_keyword(KeywordKind::Shroud));
             assert!(!t.obj_now(theirs).has_keyword(KeywordKind::Shroud));
+            next_turn(t);
+            assert!(
+                !t.obj_now(b).has_keyword(KeywordKind::Shroud),
+                "until end of turn"
+            );
         }),
         // "Target creature without flying can't block this turn."
         ("Ground Rift", |t, n| {
@@ -406,23 +459,39 @@ fn spells_life_tokens_and_pumps() {
             assert!(!offered(t).contains(&obj(d)), "without flying");
             assert!(!t.g.can_block_at_all(b));
             assert!(t.g.can_block_at_all(d));
+            next_turn(t);
+            assert!(t.g.can_block_at_all(b), "this turn only");
         }),
         // "Create a 1/1 white Knight creature token with banding."
         ("Errand of Duty", |t, n| {
             cast_resolve(t, P0, n, &[]);
-            let k = assert_tokens(t, P0, 1, "Knight", Some((1, 1)), &[Color::White], CardType::Creature);
+            let k = assert_tokens(
+                t,
+                P0,
+                1,
+                "Knight",
+                Some((1, 1)),
+                &[Color::White],
+                CardType::Creature,
+            );
             assert!(t.obj_now(k[0]).has_keyword(KeywordKind::Banding));
         }),
         // "Blocking creatures gain first strike until end of turn."
         ("Ambush", |t, n| {
             let a = t.battlefield(P1, "Hill Giant");
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Craw Wurm");
             let home = t.battlefield(P0, "Grizzly Bears");
             p1_in_combat(t, &[a], &[(b, a)]);
             cast_resolve(t, P0, n, &[]);
             assert!(t.obj_now(b).has_keyword(KeywordKind::FirstStrike));
             assert!(!t.obj_now(home).has_keyword(KeywordKind::FirstStrike));
             assert!(!t.obj_now(a).has_keyword(KeywordKind::FirstStrike));
+            next_turn(t);
+            assert!(t.on_battlefield(b));
+            assert!(
+                !t.obj_now(b).has_keyword(KeywordKind::FirstStrike),
+                "until end of turn"
+            );
         }),
         // "Attacking creatures gain first strike until end of turn."
         ("Headlong Rush", |t, n| {
@@ -434,6 +503,11 @@ fn spells_life_tokens_and_pumps() {
             cast_resolve(t, P0, n, &[]);
             assert!(t.obj_now(a).has_keyword(KeywordKind::FirstStrike));
             assert!(!t.obj_now(home).has_keyword(KeywordKind::FirstStrike));
+            next_turn(t);
+            assert!(
+                !t.obj_now(a).has_keyword(KeywordKind::FirstStrike),
+                "until end of turn"
+            );
         }),
         // "Create three tapped Powerstone tokens. You gain 3 life."
         ("Fallaji Excavation", |t, n| {
@@ -445,7 +519,15 @@ fn spells_life_tokens_and_pumps() {
         // "Create a 2/2 blue Djinn Monk creature token with flying." (Rebound: exiled.)
         ("Ojutai's Summons", |t, n| {
             cast_resolve(t, P0, n, &[]);
-            let d = assert_tokens(t, P0, 1, "Djinn", Some((2, 2)), &[Color::Blue], CardType::Creature);
+            let d = assert_tokens(
+                t,
+                P0,
+                1,
+                "Djinn",
+                Some((2, 2)),
+                &[Color::Blue],
+                CardType::Creature,
+            );
             assert!(t.obj_now(d[0]).chars.has_subtype("Monk"));
             assert!(t.obj_now(d[0]).has_keyword(KeywordKind::Flying));
             assert!(t.in_exile(n), "rebound");
@@ -459,6 +541,8 @@ fn spells_life_tokens_and_pumps() {
             assert!(!offered(t).contains(&obj(theirs)));
             assert_eq!(t.pt(b), (4, 2));
             assert_eq!(t.pt(o), (2, 2));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "You gain 2 life for each creature card in your graveyard."
         ("Gnaw to the Bone", |t, n| {
@@ -477,6 +561,8 @@ fn spells_life_tokens_and_pumps() {
             assert!(!offered(t).contains(&obj(theirs)));
             assert_eq!(t.pt(b), (4, 4));
             assert_eq!(t.pt(theirs), (2, 2));
+            next_turn(t);
+            assert_eq!(t.pt(b), (2, 2), "until end of turn");
         }),
         // "Target creature gains trample and haste until end of turn. Draw a card."
         ("Impolite Entrance", |t, n| {
@@ -485,6 +571,17 @@ fn spells_life_tokens_and_pumps() {
             assert!(t.obj_now(b).has_keyword(KeywordKind::Trample));
             assert!(t.obj_now(b).has_keyword(KeywordKind::Haste));
             assert_eq!(t.hand_size(P0), 1);
+            next_turn(t);
+            assert!(
+                !t.obj_now(b).has_keyword(KeywordKind::Trample),
+                "until end of turn"
+            );
+            assert!(!t.obj_now(b).has_keyword(KeywordKind::Haste));
+            ruling!("Impolite Entrance", "You won't draw a card.");
+            let mut t2 = TestGame::new(2);
+            let b = t2.battlefield(P0, "Grizzly Bears");
+            cast_losing_target(&mut t2, n, b);
+            assert_eq!(t2.hand_size(P0), 0, "no card");
         }),
     ]);
 }
