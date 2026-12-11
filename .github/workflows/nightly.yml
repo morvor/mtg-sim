@@ -105,9 +105,11 @@ jobs:
 
   fuzz:
     name: coverage-guided fuzzing
-    # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target for 20
-    # minutes from its committed seeds (game_fast reads game's), going on after a crash; any
-    # crash, timeout or out-of-memory input fails the job and is kept as an artifact.
+    # crates/mtg-fuzz/README.md: libFuzzer through cargo-fuzz (nightly), each target from its
+    # committed seeds (game_fast reads game's): oracle 15 minutes, protocol 20, game 25,
+    # game_fast 40 (the most coverage a minute), going on after a crash; any crash, timeout
+    # or out-of-memory input fails the job and is kept as an artifact (slow-unit reports,
+    # inputs over 10 s, don't).
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -129,14 +131,18 @@ jobs:
         # if a run failed or left an input in artifacts/.
         run: |
           failed=0
-          for t in oracle protocol game game_fast; do
+          for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+            secs=${t#*:}
+            t=${t%:*}
             mkdir -p corpus/$t
             seeds=../crates/mtg-fuzz/seeds/${t%_fast}
             cargo +nightly fuzz run --sanitizer none -a $t corpus/$t "$seeds" -- \
-              -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+              -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
               -rss_limit_mb=3072 -max_len=4096 || failed=1
           done
-          if ls artifacts/*/* >/dev/null 2>&1; then ls -l artifacts/*; failed=1; fi
+          if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) 2>/dev/null | grep -q .; then
+            ls -l artifacts/*; failed=1
+          fi
           exit $failed
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

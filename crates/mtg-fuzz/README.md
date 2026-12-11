@@ -103,6 +103,30 @@ which doesn't load the card database: its corpus grows to thousands of inputs) i
 40-minute run.
 Keep to two workers on a 4-core, 15 GB machine, and don't fuzz while building.
 
+### Campaigns
+
+Item coverage-fuzz-2 (Dec 11), two processes each (`-fork=2`), with the targets built from the
+second input format. cov/ft are libFuzzer's edge and feature counts at the end, corpus the inputs
+it kept (`fuzz/corpus/<target>`, not committed):
+
+| Target | Time | Execs | cov | ft | Corpus | Crashes |
+|---|---|---|---|---|---|---|
+| `game_fast`, first input format only (before) | 15 min, from the seeds | 8,032 | 110,460 | 379,161 | 2,023 | 0 |
+| `game_fast`, both formats (after) | 15 min, from the seeds | 5,185 | 125,961 | 482,708 | 1,752 | 1: rollback identity (a harness bug, `seeds/game/crash-rollback-malformed-action-answer`) |
+| `game_fast`, run 1 | 60 min, from the 15-minute corpus | 16,875 | 152,697 | 612,783 | 5,000 | 0 |
+| `game_fast`, run 2 | 60 min, from run 1's corpus | 11,510 | 158,088 | 635,910 | 5,623 | 0 |
+| `game` | 60 min, from the seeds | 17,517 | 154,581 | 639,447 | 5,138 | 0 |
+| `protocol` | 30 min, from the seeds | 18,500 | 132,980 | 444,141 | 3,685 | 0 |
+| `oracle` | 30 min, from the seeds | 143,170 | 46,237 | 193,775 | 5,735 | 1: a quote before a group subject's verb (`seeds/oracle/crash-group-subject-quote-before-the-verb`) |
+| `oracle`, after the fix | 20 min, from the 30-minute corpus | 76,140 | 47,381 | 206,823 | 5,617 | 0 |
+
+The second format reaches more on the same budget (+14% cov, +27% ft) with fewer executions:
+its games have more players, starting boards and rarer cards. The engine bugs it found are in
+item coverage-fuzz-2's file (docs/agents/items/). A few inputs run for over 10 seconds
+(libFuzzer's `slow-unit-` reports, not failures): one 9-second two-player game with
+rare-mechanics starting boards spends its time recomputing layers (`static_affected`,
+`depends_on`), a cost of many continuous effects, not a hang.
+
 A crash leaves `fuzz/artifacts/<target>/crash-<hash>` (or `timeout-`, `oom-`). Then:
 
 ```sh
@@ -120,8 +144,11 @@ Coverage of a corpus: `cargo +nightly fuzz coverage --sanitizer none game corpus
 ## Nightly CI
 
 The `fuzz` job of `.github/workflows/nightly.yml` (docs/CI.md) builds the targets and runs
-each for 20 minutes from the committed seeds (`game_fast` from `seeds/game`) in fork mode
-(going on after a crash), failing on any file in `fuzz/artifacts/`, which it uploads. With
+each from the committed seeds (`game_fast` from `seeds/game`) in fork mode (going on after a
+crash): `oracle` 15 minutes, `protocol` 20, `game` 25 and `game_fast` 40 (it reaches the most
+coverage a minute, see the campaigns below). It fails on any `crash-`, `timeout-` or `oom-`
+file in `fuzz/artifacts/`, which it uploads; libFuzzer's `slow-unit-` reports (inputs over
+10 seconds) don't fail it. With
 a corpus cached between nights (not done yet: the workflows pin each action, and no cache
 action is pinned), it would look like this:
 
@@ -129,14 +156,16 @@ action is pinned), it would look like this:
 cd fuzz
 cargo +nightly fuzz build --sanitizer none -a
 failed=0
-for t in game game_fast protocol oracle; do
+for t in oracle:900 protocol:1200 game:1500 game_fast:2400; do
+  secs=${t#*:}; t=${t%:*}
   mkdir -p corpus/$t
   # In fork mode libFuzzer exits with its last job's status: go on to the next target.
   cargo +nightly fuzz run --sanitizer none -a $t corpus/$t ../crates/mtg-fuzz/seeds/${t%_fast} -- \
-      -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time=1200 -timeout=30 \
+      -fork=2 -ignore_crashes=1 -ignore_timeouts=1 -max_total_time="$secs" -timeout=30 \
       -rss_limit_mb=3072 -max_len=4096 || failed=1
 done
-if ls artifacts/*/* >/dev/null 2>&1; then failed=1; fi   # a crash, timeout or OOM input
+# A crash, timeout or OOM input (not a slow-unit report):
+if find artifacts -type f \( -name 'crash-*' -o -name 'timeout-*' -o -name 'oom-*' \) | grep -q .; then failed=1; fi
 # Keep the cached corpus small between nights (minimized in place):
 for t in game game_fast protocol oracle; do
   cargo +nightly fuzz cmin --sanitizer none -a $t corpus/$t -- -rss_limit_mb=3072 -timeout=30
