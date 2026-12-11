@@ -357,6 +357,9 @@ Run (b) and (c) nightly, (a) weekly or before milestones.
 - Replay: 26 records of (a) exceeded the backtracking budget (boards with many equivalent
   units of mana).
 - (c) is two-player only; Two-Headed Giant (reading 19) is covered by the engine's test.
+- `costs-diff --games` has no per-game wall-clock guard yet (harness-robustness-1's
+  `game_guard`, adopted by the other three harnesses); its per-record panic guard and the
+  recorder's whole-line writes were adopted by the review.
 - Tier files weren't regenerated (no fresh structure log).
 
 ## Review
@@ -517,5 +520,15 @@ Drana): `mtg-sim --every-card --threads 2 --names`: 74 games, all 37 cast, 19 of
 abilities used (Avatar Aang's back face's beginning-of-combat trigger never triggered), 0
 failures. Tier files not regenerated.
 
+**After merging harness-robustness-1** (landed while this review ran): the costs recorder now
+writes each record with one `write_all` (`record_file::write_record`), and `costs-diff
+--snapshots` catches a panic per record as the other three harnesses do (`snapshots_with`,
+`record_guard`; an unreadable line is now an error, not a skip; the guard's test covers
+costs-diff too). Not adopted: the per-game wall-clock guard of `--games`
+(`game_guard`), which needs the agents wrapped and the games run on threads of their own;
+until a follow-up does it, a hang in a costs-diff game (a mana-solver hang, as
+mana-solver-x-color-hang's) would hold the job until its timeout.
+
 **CI**: as recommended above; the review's mutants show (b) and (c) are complementary, and
-(a) adds little a failing test doesn't already show, so weekly is enough for it.
+(a) adds little a failing test doesn't already show, so weekly is enough for it. Add the
+game guard to `costs-diff --games` before scheduling (c) nightly.

@@ -1511,6 +1511,17 @@ fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 }
 
 pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
+    snapshots_with(dir, opts, &|t, label, v, opts| t.record(label, v, opts))
+}
+
+/// [`snapshots`], comparing each record with `record`. A record whose comparison panics is
+/// an error of the run (dumped as `panic_<label>.json`), and the run goes on (as the other
+/// harnesses do, `record_guard`).
+pub(crate) fn snapshots_with(
+    dir: &str,
+    opts: &Opts,
+    record: &dyn Fn(&mut Tally, &str, &J, &Opts),
+) -> Tally {
     let mut t = Tally::default();
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
@@ -1522,7 +1533,7 @@ pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
         };
         for line in text.lines() {
             let Ok(v) = serde_json::from_str::<J>(line) else {
-                t.skip("?", "unreadable line");
+                t.error("unreadable line");
                 continue;
             };
             let test = v["test"].as_str().unwrap_or("?").to_string();
@@ -1530,7 +1541,12 @@ pub fn snapshots(dir: &str, opts: &Opts) -> Tally {
                 continue;
             }
             let label = format!("{test} #{}", v["index"]);
-            t.record(&label, &v, opts);
+            if let Err(m) = crate::record_guard::catch(|| record(&mut t, &label, &v, opts)) {
+                t.error(&format!("comparison panicked ({label}): {m}"));
+                if let Some(dir) = &opts.dump {
+                    dump(dir, &format!("panic_{label}"), &v);
+                }
+            }
         }
     }
     t
