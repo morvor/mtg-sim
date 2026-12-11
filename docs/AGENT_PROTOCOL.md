@@ -416,6 +416,14 @@ while let Some(request) = session.next() {
 println!("{:?}", session.result());
 ```
 
+`Session::start` checks the setup before starting a game: one seat per deck, at least
+one and at most 255 players, and a configured starting player or first-turn chooser that
+is in the game (`DeckError::Setup` otherwise); `parse_decklist` refuses counts above
+10,000 copies (`DeckError::BadCount`). Answering when no decision is pending, for another
+seat, or after the game is over is a `SessionError`. If the engine fails during the game
+(an internal error), `session.next()` returns `None`, `session.result()` is `None`, and
+`session.failure()` says what went wrong.
+
 `session.answer_json(seat, line)` takes a line of JSON. `ProtocolOptions` sets the lowest
 card tier the decks may hold (`min_card_tier`, see above), the retry count
 (`max_retries`), `auto_pass`, whether requests carry the observation and events,
