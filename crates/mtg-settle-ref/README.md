@@ -27,7 +27,8 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
 ## The model (`src/model.rs`)
 
 - **State**: players in turn order; the active player; who would receive priority; variant
-  flags (Two-Headed Giant, Commander, Archenemy, Planechase); 2HG team totals; objects; the
+  flags (Two-Headed Giant, shared team turns, Commander, Archenemy, Planechase); 2HG team
+  totals; objects; the
   stack (bottom first); triggered abilities waiting to be put on the stack; input events not
   yet checked for triggers; whether this is a cleanup step; the next fresh object id; the
   outcome once the game is over.
@@ -52,13 +53,16 @@ does not depend on, and was written without reading, `crates/mtg-engine` or the 
   `modify_pt` (layer 7c, so 704.5f/g see "creatures get -1/-1" sources come and go),
   `legend_rule_doesnt_apply`, `cant_lose`, `opponents_cant_win` (never read: no
   state-based action makes a player win), `dont_lose_for_zero_life`, `lose_replacement`
-  (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov).
+  (Lich's Mirror), `dying_triggers_additional_time` (Teysa Karlov: abilities of permanents
+  only, not of emblems).
 - **Triggered abilities** the loop detects itself: `dies`,
   `put_into_graveyard_from_battlefield`, `leaves_battlefield`, `sacrificed`,
-  `player_loses_game`, `becomes_unattached`, `chapter` (714.2b), `final_chapter_triggers`
+  `player_loses_game`, `becomes_unattached` (704.5n/p unattaching it, or it leaving the
+  battlefield while attached, 603.10c), `chapter` (714.2b), `final_chapter_triggers`
   (an ability triggering on another ability triggering: 603.3b's second part), `state`
   (603.8: "you control no [filter]", "you have no cards in hand", "you have N or less
-  life"). Each has an `intervening_if` boolean supplied by the caller (603.4).
+  life"; in Two-Headed Giant "your life" is the team's, 810.9a). Each has an
+  `intervening_if` boolean supplied by the caller (603.4).
 - **Filters**: card types (any of), subtypes (any of), supertypes (all of), name, controller
   and owner relative to the ability's controller (`any`, `you`, `opponent`, `not_you`),
   colors / not colors, token, "this" / "other", without a counter kind (undying, read from
@@ -104,10 +108,10 @@ first listed option, and records `{ decision, answer, fallback }`:
 |---|---|---|
 | `legend_rule { player, name, options }` → `object` | 704.5j | first in object order |
 | `role_to_keep { player, attached_to, options }` → `object` | 704.5z (tie at the newest timestamp) | first |
-| `protector { player, battle, options }` → `player` | 704.5x, 704.5y | first in turn order |
+| `protector { player, battle, options }` → `player` | 704.5x, 704.5y | first in seat order (`players`) |
 | `sector { player, object }` → `sector` | 704.5u | alpha |
 | `commander_to_command_zone { player, object }` → `yes` | 704.6d | yes |
-| `trigger_order { player, part, triggers }` → `order` | 603.3b | listed order (the first goes on the stack first, so the last listed ends on top) |
+| `trigger_order { player, part, triggers }` → `order` | 603.3b, 805.7 | listed order (the first goes on the stack first, so the last listed ends on top) |
 
 `Scripted` answers decisions in the order they are asked, which is: each player in APNAP
 order makes their legend-rule, Role, protector and commander choices (101.4); then the
@@ -115,43 +119,63 @@ sector choices (704.5u's order); later, at each trigger placement, each player i
 order, part 1 then part 2. The world rule involves no choice (704.5k decides ties: all go),
 so it has no decision point.
 
+With shared team turns (`variant.shared_team_turns`, always on with `two_headed_giant`;
+set it for the default Archenemy setup, 904.2), APNAP order goes team by team: the active
+team's players first, then each other team's in turn order (805.6). Trigger placement is
+one `trigger_order` decision per team holding all the abilities its players control, which
+the team may interleave (805.7); it is asked of the team's first player in APNAP order
+(the model doesn't know seats, so not necessarily the primary player of 805.2).
+
 ## Coverage
 
 State-based actions: 704.5a, b, c, d, e, f, g, h, i, j, k, m, n, p, q, r, s, t, u, v, w, x,
 y, z, aa; 704.6a, b, c, d, e, f (each as an option of the variant); 704.7 (one regeneration
 shield, or one loss replacement, for every simultaneous action with that result); 704.8
 (last known information from before the whole check). Indestructible (702.12b),
-regeneration (701.19a, b), protection and Auras/Equipment (702.16c, d, j, k), Equipment
+regeneration (701.19a, b, c), protection and Auras/Equipment (702.16c, d, j, k), Equipment
 and Fortification legality (301.5c, 301.6), Aura legality (303.4c, d), Roles (303.7a),
 battles (310.7–310.12), Sagas (714.2b, d, e, 714.4), dungeons (309.6), speed (702.179a),
 space sculptor (702.158c).
 
 The loop: 117.5 / 704.3 (repeat while actions are performed; then triggers; then check
 again; cleanup-step variant of 704.3 and 514.3a), 603.3b (two parts, APNAP, each player
-orders their own), 101.4 (APNAP, also for choices), 603.3a (controller), 603.2c (one trigger
-per occurrence), 603.2d (additional triggers from a creature dying), 603.4 (intervening if
-as given), 603.6c, 603.10a, c, f (look back), 603.8 (state triggers don't retrigger while
-waiting or on the stack).
+orders their own), 101.4 (APNAP, also for choices), 805.6 and 805.7 (shared team turns:
+APNAP by team, each team orders all its players' abilities), 603.3a (controller), 603.2c
+(one trigger per occurrence), 603.2d (additional triggers from a creature dying), 603.4
+(intervening if as given), 603.6c, 603.10a, c, f (look back), 603.8 (state triggers, also
+in the state the loop starts from; they don't retrigger while waiting or on the stack).
 
-End of the game and leaving: 104.2a, 104.2c, 104.3a–d, g, 104.4a, 104.4d, 104.5, 810.8a,
-810.8c, 810.8d, 903.10a, 800.4a (owned objects leave, control effects end, stack objects
-not represented by cards cease, remaining controlled objects exiled), 800.4d, 800.4j.
+End of the game and leaving: 104.2a, 104.2c, 104.3b–d, g, 104.4a, 104.4d, 104.5, 810.8a
+(including its Transcendence example), 810.8c, 810.8d, 810.9a (state triggers), 810.11
+(poison), 903.10a, 800.4a (owned objects leave, control effects end, stack objects not
+represented by cards cease, remaining permanents and spells they control exiled), 800.4d,
+800.4j, 800.4n. Also 102.3 (teammates aren't opponents), 108.4 (only permanents and spells
+have controllers), 201.2a (objects with no name share no name).
 
 ## Not covered
 
 - Layers: characteristics are the caller's, except counters and `modify_pt` (additive
-  layer 7c). Replacement effects other than regeneration and "if you would lose the game,
+  layer 7c; P/T switching, layer 7d, isn't modeled: pass such an object's final toughness
+  and no P/T counters). Control-changing effects are only "the object goes back to its
+  default controller when its controller leaves the game": an effect that ends because its
+  source left the game with its owner (an Aura that a third player controls) isn't
+  recomputed. Replacement effects other than regeneration and "if you would lose the game,
   instead" (e.g. "if it would die, exile it instead", the commander replacement of 903.9b,
   Rest in Peace). The Lich's Mirror replacement does its zone moves and life total, not its
   "draw seven cards"; its ruling that a creature dying in the same check lets that
-  creature's controller choose between the graveyard and the library is not modeled (the
-  graveyard wins).
+  creature's controller choose between the graveyard and the library is not a decision
+  point: the graveyard is always taken (pinned by a test).
+- Abilities that function from zones other than the battlefield and, for emblems, schemes,
+  planes and phenomena, the command zone (Bridge from Below's graveyard trigger): pass them
+  as `pending_triggers`. Auras that enchant something other than a permanent or a player
+  (a card in a graveyard). Objects with two or more names (201.2a; `name` is one string).
 - Resolving anything; damage and life changes; modes and targets as abilities are put on
   the stack (603.3c, 603.3d); delayed and reflexive triggers being created; enters triggers,
   "becomes" triggers and every other trigger event the list above doesn't name (pass them as
   `pending_triggers`); 603.2d beyond creatures dying.
 - 104.4b loops (the loop stops with an error after 10,000 iterations), limited range of
-  influence (801), Emperor, 800.4b, c, e–i, k, m, n (the ante zone is only spared), p.
+  influence (801), Emperor, 800.4b, c, e–i, k, m, p; 805.2's primary player (see
+  "Decisions").
 - 702.158b (sectors are lost when no player controls a space sculptor permanent — not a
   state-based action); planeswalking itself (704.6f moves the phenomenon and records the
   planeswalk); 704.6e beyond setting the scheme aside.
@@ -188,9 +212,12 @@ not represented by cards cease, remaining controlled objects exiled), 800.4d, 80
 7. **Roles with the same newest timestamp**: 704.5z doesn't say; the Witch's Mark ruling
    ("that player chooses which one to keep") is followed.
 8. **Two-Headed Giant losses**: a player's "you can't lose the game" protects the whole team
-   (810.8a). "You don't lose the game for having 0 or less life" exempts only that player
-   from 704.6a; if the teammate loses, the team loses (810.8a). One "if you would lose the
-   game" replacement replaces the team's loss (Lich's Mirror's 2HG ruling, 704.7).
+   (810.8a), and so does a player's "you don't lose the game for having 0 or less life"
+   against 704.6a (810.8a's Transcendence example) — but not against the other ways to
+   lose (a teammate's attempted draw from an empty library still loses for the team).
+   Individual life totals and poison counters aren't read in 2HG: 704.5a and 704.5c are
+   read through the team totals (704.6a, 704.6b; 810.9a). One "if you would lose the game"
+   replacement replaces the team's loss (Lich's Mirror's 2HG ruling, 704.7).
 9. **"Can't lose" before replacements**: a player who can't lose doesn't have a loss to
    replace (Lich's Mirror ruling).
 10. **Leaving the game** (800.4a): all leaving players are processed together, in the rule's
@@ -209,31 +236,47 @@ not represented by cards cease, remaining controlled objects exiled), 800.4d, 80
     effects say (104.2a). When every remaining player loses at once, the game is a draw
     (104.4a).
 13. **Listing order of triggered abilities** (only the default policy and the log depend on
-    it): waiting abilities given as input first; then those triggered by input events; then,
-    per check, by event in the order performed (rule order 704.5a…704.6f, then object
-    order), by source in object order, by ability in definition order; additional
-    instances (603.2d) adjacent.
+    it): waiting abilities given as input first; then those triggered by input events; then
+    state triggers of the starting state; then, per check, by event in the order performed
+    (game losses; counters removed; unattachments; sectors, protectors, speed; permanents
+    put into graveyards in object order, whatever rule moved them; tokens and copies
+    ceasing; dungeons; commanders, schemes, phenomena; loss replacements; then what players
+    leaving did), by source in object order, by ability in definition order; additional
+    instances (603.2d) adjacent; abilities triggering on these triggering last.
 14. **Additional triggers from a creature dying** (Teysa Karlov): counted from the look-back
     state, so a Teysa leaving at the same time still counts (Teysa rulings); applied to dies,
-    put-into-a-graveyard and leaves-the-battlefield abilities triggered by a creature dying,
-    not to "whenever you sacrifice" abilities.
+    put-into-a-graveyard and leaves-the-battlefield abilities of permanents (not emblems:
+    "a triggered ability of a permanent you control") triggered by a creature dying, not
+    to "whenever you sacrifice" abilities.
 15. **Input events** are checked for triggers against the current state plus the last known
     information of the objects the events say left the battlefield (so objects that left
     together see each other, 603.10a). Waiting abilities given as input are taken as
     complete: abilities that trigger on them triggering are not derived.
-16. **State triggers** are checked after every check; one doesn't trigger again while an
-    instance of it (same source, same label) waits or is on the stack (603.8).
+16. **State triggers** are checked on the state the loop starts from (a game state like any
+    other: what the first check changes — a life total Lich's Mirror sets, control coming
+    back when a player leaves — doesn't undo the triggering) and after every check; one
+    doesn't trigger again while an instance of it (same source, same label) waits or is on
+    the stack (603.8). The states between a check's actions and the leaving it causes
+    aren't examined.
 17. **Regeneration** replaces a destruction only when every action of the check that moves
     the permanent is a destruction (704.5g/h); with 704.5f, the legend rule etc. it goes.
 18. **Counters on a permanent leaving in the same check** (704.5q, r) are still removed and
     logged; last known information is from before the check (704.8).
 19. **Object identity**: every zone change gives the object a new id (400.7); events carry the
-    old id, the new id and the last known information.
+    old id, the new id and the last known information. New ids are above every id in use,
+    including sources of abilities on the stack or waiting.
+20. **704.5q with 704.5r** on the same counters: performed together, 704.5r counts what
+    704.5q leaves, so the permanent ends with N counters of the kind (not fewer, as adding
+    the two removals would give).
+21. **Shared team turns** (805.6, 805.7): the decider for a team's trigger order is its first
+    player in APNAP order; the team's abilities may be interleaved in any order (part one
+    and part two of 603.3b stay separate).
 
 ## Tests
 
 `cargo test -p mtg-settle-ref`: CR 704 sub-rules and the examples of 704.4, 704.7, 704.8
 (`tests/cr704_sbas.rs`); the loop, trigger placement and detection with the examples of
 603.2c, 603.8, 603.10a, 800.4d (`tests/cr603_117_loop.rs`); the end of the game, 800.4a's
-four examples, 2HG, Commander, Archenemy and Planechase (`tests/multiplayer_and_variants.rs`);
+four examples, 810.8a's Transcendence example, 2HG and shared team turns, Commander,
+Archenemy and Planechase (`tests/multiplayer_and_variants.rs`, `tests/cr603_117_loop.rs`);
 card rulings (`tests/rulings.rs`); the JSON format (`tests/json.rs`).

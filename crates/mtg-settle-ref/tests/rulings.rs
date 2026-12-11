@@ -1294,6 +1294,62 @@ fn cadric_tokens_are_exempt() {
     );
 }
 
+#[test]
+fn spider_verse_spiders_are_exempt() {
+    cr!("704.5j");
+    ruling!(
+        "Spider-Verse",
+        "a legendary Spider permanent and a single legendary non-Spider permanent"
+    );
+    ruling!(
+        "Spider-Verse",
+        "the legend rule applies to only the non-Spider permanents"
+    );
+    // Spider-Verse — "The 'legend rule' doesn't apply to Spiders you control." (Cadric's
+    // ruling with a subtype instead of tokens.)
+    let verse = || {
+        legend_rule_doesnt_apply(
+            permanent(1, "Spider-Verse", P1, &[CardType::Enchantment]),
+            Filter {
+                subtypes: vec!["Spider".into()],
+                controller: Rel::You,
+                ..Filter::default()
+            },
+        )
+    };
+    let spider = |id: ObjId| {
+        let mut c = legendary(creature(id, "Peter Parker", P1, 1, 1));
+        c.subtypes.extend(["Human".into(), "Spider".into()]);
+        c
+    };
+    let human = |id: ObjId| {
+        let mut c = legendary(creature(id, "Peter Parker", P1, 1, 1));
+        c.subtypes.push("Human".into());
+        c
+    };
+    let mut s = game(2);
+    s.objects.extend([verse(), spider(2), human(3)]);
+    assert!(checks(&run(&mut s)).is_empty());
+    let mut s = game(2);
+    s.objects.extend([verse(), spider(2), human(3), human(4)]);
+    let r = run(&mut s);
+    assert_eq!(
+        r.decisions[0].decision,
+        Decision::LegendRule {
+            player: P1,
+            name: "Peter Parker".into(),
+            options: vec![3, 4]
+        }
+    );
+    let kept: Vec<ObjId> = s
+        .objects
+        .iter()
+        .filter(|o| o.zone == Zone::Battlefield && o.name == "Peter Parker")
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(kept, vec![2, 3]);
+}
+
 fn anthem(id: ObjId, name: &str, c: PlayerId, pt: i64, affects: Filter) -> Object {
     legendary(statics(
         permanent(id, name, c, &[CardType::Enchantment]),
