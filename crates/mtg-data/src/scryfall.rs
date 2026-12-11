@@ -111,6 +111,10 @@ pub struct ScryfallCard {
     pub edhrec_rank: Option<u32>,
     #[serde(default)]
     pub attraction_lights: Option<Vec<u32>>,
+    /// MTG Arena's id (`grpId`) of the printing in the bulk file, if it is on Arena. One
+    /// printing per Oracle card, so other printings' Arena ids aren't here.
+    #[serde(default)]
+    pub arena_id: Option<u32>,
 }
 
 /// The Scryfall formats played with paper cards. A card legal, restricted or banned in one
