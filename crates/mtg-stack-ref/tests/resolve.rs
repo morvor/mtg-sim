@@ -108,6 +108,7 @@ fn electrolyze_partly_illegal_deals_only_the_legal_share() {
     let elves2 = g.move_to(elves, Zone::Hand).unwrap();
     let ev = g.resolve(id);
     assert_eq!(damage_to(&ev, o(bear)), 1);
+    assert_eq!(damage_to(&ev, o(elves)), 0);
     assert_eq!(g.players[P0].cards_drawn, 1);
     // Every target illegal: no damage, no card.
     let elves3 = g.move_to(elves2, Zone::Battlefield).unwrap();
@@ -129,9 +130,12 @@ fn arc_lightning_keeps_the_original_division() {
     let elves = g.add_permanent(P1, cards::llanowar_elves());
     let ann = Announcement::targets(ts(&[o(bear), o(elves), p(P1)])).division(vec![vec![1, 1, 1]]);
     let id = cast(&mut g, P0, cards::arc_lightning(), ann);
-    g.move_to(elves, Zone::Graveyard);
+    // The elves become illegal but stay on the battlefield.
+    g.obj_mut(elves).chars.shroud = true;
     let ev = g.resolve(id);
     assert_eq!(damage_to(&ev, o(bear)), 1);
+    assert_eq!(damage_to(&ev, o(elves)), 0);
+    assert_eq!(g.obj(elves).damage, 0);
     assert_eq!(damage_to(&ev, p(P1)), 1);
     assert_eq!(g.players[P1].life, 19);
 }
@@ -153,9 +157,10 @@ fn fiery_justice_life_gain_happens_with_every_damage_target_illegal() {
             .division(vec![vec![3, 2], vec![]])
     };
     let id = cast(&mut g, P0, cards::fiery_justice(), ann());
-    g.move_to(elves, Zone::Graveyard);
+    g.obj_mut(elves).chars.shroud = true;
     let ev = g.resolve(id);
     assert_eq!(damage_to(&ev, o(bear)), 3);
+    assert_eq!(damage_to(&ev, o(elves)), 0);
     assert_eq!(g.players[P1].life, 25);
     // Every damage target illegal, the opponent still legal.
     let elves = g.add_permanent(P1, cards::llanowar_elves());
@@ -190,14 +195,16 @@ fn abzan_charm_loses_the_illegal_targets_counter() {
         .modes(&[2])
         .division(vec![vec![1, 1]]);
     let id = cast(&mut g, P0, cards::abzan_charm(), ann);
-    g.move_to(elves, Zone::Hand);
-    g.resolve(id);
+    g.obj_mut(elves).chars.shroud = true;
+    let ev = g.resolve(id);
     assert_eq!(g.obj(bear).counters, 1);
+    assert_eq!(g.obj(elves).counters, 0);
+    assert!(!ev.contains(&Event::Counters { obj: elves, n: 1 }));
 }
 
 #[test]
 fn fireball_divides_evenly_among_the_targets_legal_on_resolution() {
-    cr!("608.2b", "608.2c");
+    cr!("608.2b");
     ruling!("Fireball", "Fireball's damage is divided as Fireball resolves, not as it's cast, because there are no choices involved. The division involves only targets that are still legal as Fireball resolves.");
     ruling!("Fireball", "If those creatures are all still legal targets as Fireball resolves, it deals 1 damage to each of them.");
     ruling!("Fireball", "if the number of legal targets at the time Fireball resolves is greater than X, none of them will be dealt any damage.");
@@ -297,17 +304,68 @@ fn swords_to_plowshares_uses_the_power_it_last_had() {
 }
 
 #[test]
-fn fling_deals_the_sacrificed_creatures_power() {
-    cr!("608.2h");
-    ruling!("Fling", "Use the sacrificed creature's power as it last existed on the battlefield to determine how much damage Fling deals.");
+fn a_negative_or_zero_amount_does_nothing() {
+    cr!("107.1b", "119.9", "120.8");
     let mut g = Game::new(2);
+    // Swords to Plowshares on a creature with power -2: its controller gains no life (zero is
+    // used), and gaining 0 life is no life gain event.
+    let bear = g.add_permanent(P1, cards::grizzly_bears());
+    g.obj_mut(bear).pt_mod = (-4, 0);
+    let id = cast(
+        &mut g,
+        P0,
+        cards::swords_to_plowshares(),
+        Announcement::targets(ts(&[o(bear)])),
+    );
+    let ev = g.resolve(id);
+    assert!(ev.contains(&Event::Exiled(bear)));
+    assert_eq!(g.players[P1].life, 20);
+    assert!(!ev.iter().any(|e| matches!(e, Event::LifeGained { .. })));
+    // Fling sacrificing a 0-power Ornithopter deals no damage at all.
+    let thopter = g.add_permanent(P0, cards::ornithopter());
+    g.move_to(thopter, Zone::Graveyard);
     let id = cast(
         &mut g,
         P0,
         cards::fling(),
-        Announcement::targets(ts(&[p(P1)])).sacrificed(5),
+        Announcement::targets(ts(&[p(P1)])).sacrificed(thopter),
     );
-    g.resolve(id);
+    let ev = g.resolve(id);
+    assert!(resolved(&ev, id));
+    assert!(!ev.iter().any(|e| matches!(e, Event::Damage { .. })));
+    // A creature with power -1 sacrificed: no damage, and no life gained by the target.
+    let elves = g.add_permanent(P0, cards::llanowar_elves());
+    g.obj_mut(elves).pt_mod = (-2, 0);
+    g.move_to(elves, Zone::Graveyard);
+    let id = cast(
+        &mut g,
+        P0,
+        cards::fling(),
+        Announcement::targets(ts(&[p(P1)])).sacrificed(elves),
+    );
+    let ev = g.resolve(id);
+    assert!(!ev.iter().any(|e| matches!(e, Event::Damage { .. })));
+    assert_eq!(g.players[P1].life, 20);
+}
+
+#[test]
+fn fling_deals_the_sacrificed_creatures_power() {
+    cr!("608.2h");
+    ruling!("Fling", "Use the sacrificed creature's power as it last existed on the battlefield to determine how much damage Fling deals.");
+    let mut g = Game::new(2);
+    // A Grizzly Bears pumped to 5/5 is sacrificed: the card in the graveyard is a 2/2.
+    let bear = g.add_permanent(P0, cards::grizzly_bears());
+    g.obj_mut(bear).pt_mod = (3, 3);
+    let card = g.move_to(bear, Zone::Graveyard).unwrap();
+    assert_eq!(g.obj(card).power(), 2);
+    let id = cast(
+        &mut g,
+        P0,
+        cards::fling(),
+        Announcement::targets(ts(&[p(P1)])).sacrificed(bear),
+    );
+    let ev = g.resolve(id);
+    assert_eq!(damage_to(&ev, p(P1)), 5);
     assert_eq!(g.players[P1].life, 15);
 }
 
@@ -358,6 +416,61 @@ fn orims_thunder_needs_the_artifacts_information() {
     g.move_to(bear, Zone::Hand);
     let ev = g.resolve(id);
     assert!(ev.contains(&Event::DidNotResolve(id)));
+}
+
+#[test]
+fn a_target_moved_by_an_earlier_part_isnt_affected_by_later_parts() {
+    // Orim's Thunder kicked, with one artifact creature as both targets: the instructions are
+    // followed in order, so it is destroyed first; "target creature" is then a card in a
+    // graveyard (a new object), which can't be dealt the damage.
+    cr!("608.2c", "400.7");
+    let mut g = Game::new(2);
+    let skite = g.add_permanent(P1, cards::spellskite());
+    let id = cast(
+        &mut g,
+        P0,
+        cards::orims_thunder(),
+        Announcement::targets(vec![vec![o(skite)], vec![o(skite)]]).kicks(1),
+    );
+    let ev = g.resolve(id);
+    assert!(resolved(&ev, id));
+    assert!(ev.contains(&Event::Destroyed(skite)));
+    assert!(
+        !ev.iter().any(|e| matches!(e, Event::Damage { .. })),
+        "no damage to a creature that is gone: {ev:?}"
+    );
+    assert_eq!(g.obj(skite).damage, 0);
+    // "Return target creature to its owner's hand. Target creature gets +2/+2 until end of
+    // turn." with one creature for both: the creature in the hand isn't pumped.
+    let bear = g.add_permanent(P1, cards::grizzly_bears());
+    let bounce_and_pump = (
+        Characteristics::new("Bounce and Pump", &[CardType::Instant], &[Color::Blue]),
+        SpellDef {
+            name: "Bounce and Pump".into(),
+            slots: vec![
+                TargetSlot::one(Filter::Permanent(Pred::Type(CardType::Creature))),
+                TargetSlot::one(Filter::Permanent(Pred::Type(CardType::Creature))),
+            ],
+            instrs: vec![
+                Instr::ReturnToHand { slot: 0 },
+                Instr::Pump {
+                    slot: 1,
+                    power: 2,
+                    toughness: 2,
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let id = cast(
+        &mut g,
+        P0,
+        bounce_and_pump,
+        Announcement::targets(vec![vec![o(bear)], vec![o(bear)]]),
+    );
+    let ev = g.resolve(id);
+    assert!(ev.contains(&Event::ReturnedToHand(bear)));
+    assert!(!ev.iter().any(|e| matches!(e, Event::Pumped { .. })));
 }
 
 #[test]
@@ -501,7 +614,7 @@ fn a_dependent_target_that_changed_controller_is_illegal() {
 
 #[test]
 fn shifting_loyalties_exchanges_only_with_both_targets_legal() {
-    cr!("608.2b", "701.12a");
+    cr!("608.2b", "701.12a", "701.12b");
     ruling!("Shifting Loyalties", "If one of the target permanents is an illegal target when Shifting Loyalties resolves, the exchange won’t happen. If both permanents are illegal targets (perhaps because they no longer share a card type), Shifting Loyalties won’t resolve.");
     ruling!("Shifting Loyalties", "If the same player controls both permanents when Shifting Loyalties resolves, nothing happens.");
     let mut g = Game::new(2);
@@ -566,6 +679,20 @@ fn an_aura_spell_with_an_illegal_target_goes_to_the_graveyard() {
     cr!("115.1b", "303.4a", "608.3b", "608.3c", "702.5a");
     let mut g = Game::new(2);
     let bear = g.add_permanent(P1, cards::grizzly_bears());
+    let stone = g.add_permanent(P1, cards::mind_stone());
+    // "Enchant creature" restricts what it can target.
+    assert!(!legal(
+        &mut g,
+        P0,
+        cards::pacifism(),
+        Announcement::targets(ts(&[o(stone)]))
+    ));
+    assert!(!legal(
+        &mut g,
+        P0,
+        cards::pacifism(),
+        Announcement::targets(ts(&[p(P1)]))
+    ));
     let id = cast(
         &mut g,
         P0,
@@ -609,6 +736,18 @@ fn an_aura_that_enchants_a_player() {
         cards::curse_of_the_pierced_heart(),
         Announcement::targets(ts(&[o(bear)]))
     ));
+    let id = cast(
+        &mut g,
+        P0,
+        cards::curse_of_the_pierced_heart(),
+        Announcement::targets(ts(&[p(P1)])),
+    );
+    let ev = g.resolve(id);
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        Event::EnteredBattlefield { attached_to: Some(t), .. } if *t == p(P1)
+    )));
+    // The player gains hexproof before it resolves: it doesn't resolve.
     let id = cast(
         &mut g,
         P0,
@@ -678,10 +817,12 @@ fn hexproof_gained_against_the_spells_controller_after_a_control_change() {
 
 #[test]
 fn an_untargeted_ability_affects_creatures_it_couldnt_target() {
-    cr!("115.10", "115.10a", "608.2b");
+    cr!("115.10", "115.10a", "608.2h");
     ruling!("Odric, Lunarch Marshal", "The set of creatures affected by Odric's ability and how they are affected is determined as the ability resolves.");
     let mut g = Game::new(2);
     let odric = g.add_permanent(P0, cards::odric());
+    // A creature P0 controls has hexproof (the trigger's condition for that keyword).
+    g.add_permanent(P0, cards::gladecover_scout());
     let id = g
         .trigger(odric, P0, cards::odric_trigger(), Announcement::default())
         .unwrap();
@@ -700,4 +841,22 @@ fn an_untargeted_ability_affects_creatures_it_couldnt_target() {
     assert!(!ev
         .iter()
         .any(|e| matches!(e, Event::GainedKeyword { obj, .. } if *obj == theirs)));
+}
+
+#[test]
+fn hexproof_a_creature_gained_stops_opponents_from_targeting_it() {
+    cr!("702.11b");
+    let mut g = Game::new(2);
+    let odric = g.add_permanent(P0, cards::odric());
+    // A creature P0 controls has hexproof, so Odric's trigger grants it.
+    g.add_permanent(P0, cards::gladecover_scout());
+    let bear = g.add_permanent(P0, cards::grizzly_bears());
+    let shock = || Announcement::targets(ts(&[o(bear)]));
+    assert!(legal(&mut g, P1, cards::shock(), shock()));
+    let id = g
+        .trigger(odric, P0, cards::odric_trigger(), Announcement::default())
+        .unwrap();
+    g.resolve(id);
+    assert!(!legal(&mut g, P1, cards::shock(), shock()));
+    assert!(legal(&mut g, P0, cards::shock(), shock()));
 }

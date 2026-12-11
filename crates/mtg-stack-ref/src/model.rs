@@ -329,7 +329,8 @@ impl TargetSlot {
 pub enum Amount {
     Fixed(i32),
     X,
-    /// The power of the creature sacrificed to cast the spell (Fling).
+    /// The power of the creature sacrificed to cast the spell (Fling), as it last existed on
+    /// the battlefield (CR 608.2h).
     SacrificedPower,
     /// The mana value of the target of this slot (needs information about it, CR 608.2b).
     ManaValueOf(usize),
@@ -490,7 +491,9 @@ pub struct StackItem {
     pub modes: Vec<usize>,
     pub x: i32,
     pub kicks: u32,
-    pub sacrificed_power: Option<i32>,
+    /// The creature sacrificed to cast the spell, by the id it had on the battlefield (its
+    /// record is the last known information); a copy keeps the original's (707.10).
+    pub sacrificed: Option<ObjId>,
     pub chosen: Vec<Chosen>,
 }
 
@@ -530,6 +533,19 @@ pub struct Object {
 impl Object {
     pub fn power(&self) -> i32 {
         self.chars.power + self.counters + self.pt_mod.0
+    }
+    /// Whether it has gained a keyword from a resolved effect (Odric's trigger).
+    pub fn gained(&self, keyword: &str) -> bool {
+        self.gained_keywords.iter().any(|k| k == keyword)
+    }
+    pub fn has_flying(&self) -> bool {
+        self.chars.flying || self.gained("flying")
+    }
+    pub fn has_hexproof(&self) -> bool {
+        self.chars.hexproof || self.gained("hexproof")
+    }
+    pub fn has_shroud(&self) -> bool {
+        self.chars.shroud || self.gained("shroud")
     }
 }
 

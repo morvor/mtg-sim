@@ -43,7 +43,9 @@ pub struct Announcement {
     pub modes: Vec<usize>,
     pub x: i32,
     pub kicks: u32,
-    pub sacrificed_power: Option<i32>,
+    /// The creature sacrificed as a cost, by the id it had on the battlefield: the caller
+    /// sacrifices it (costs aren't modelled) and the spell reads its last known information.
+    pub sacrificed: Option<ObjId>,
     /// One list per target instance, in the order [`Game::instances`] gives.
     pub targets: Vec<Vec<TargetRef>>,
     /// One list per target instance (empty for instances that don't divide).
@@ -69,8 +71,8 @@ impl Announcement {
         self.kicks = k;
         self
     }
-    pub fn sacrificed(mut self, power: i32) -> Self {
-        self.sacrificed_power = Some(power);
+    pub fn sacrificed(mut self, creature: ObjId) -> Self {
+        self.sacrificed = Some(creature);
         self
     }
     pub fn division(mut self, d: Vec<Vec<i32>>) -> Self {
@@ -227,8 +229,8 @@ impl Game {
                 }
                 let c = &ob.chars;
                 let opp = ob.controller != ctl;
-                !(c.shroud
-                    || (c.hexproof && opp)
+                !(ob.has_shroud()
+                    || (ob.has_hexproof() && opp)
                     || (opp && c.hexproof_from.iter().any(|q| q.matches(src)))
                     || c.protection.iter().any(|q| q.matches(src))
                     || c.bans.iter().any(|b| {
@@ -247,7 +249,7 @@ impl Game {
             Pred::Subtype(s) => ob.chars.subtypes.iter().any(|x| x == s),
             Pred::Color(c) => ob.chars.colors.contains(c),
             Pred::PowerAtLeast(n) => ob.power() >= *n,
-            Pred::Flying => ob.chars.flying || ob.gained_keywords.iter().any(|k| k == "flying"),
+            Pred::Flying => ob.has_flying(),
             Pred::YouControl => ob.controller == ctl,
             Pred::ControlledByBound => Some(ob.controller) == bound,
             Pred::SingleTarget => ob.item.as_ref().is_some_and(|i| i.all_targets().len() == 1),
@@ -463,7 +465,7 @@ impl Game {
             modes: Vec::new(),
             x: 0,
             kicks: 0,
-            sacrificed_power: None,
+            sacrificed: None,
             chosen: Vec::new(),
         };
         self.obj_mut(id).item = Some(item);
@@ -563,7 +565,7 @@ impl Game {
         it.modes = ann.modes.clone();
         it.x = ann.x;
         it.kicks = ann.kicks;
-        it.sacrificed_power = ann.sacrificed_power;
+        it.sacrificed = ann.sacrificed;
     }
 
     fn announce(&mut self, id: ObjId, ann: &Announcement) -> Result<ObjId, String> {
@@ -609,7 +611,8 @@ impl Game {
     }
 
     /// Puts a triggered ability of `source` on the stack (CR 603.3d). If it has no legal
-    /// choices it is removed from the stack.
+    /// choices (for a modal one, no mode it could choose, 700.2b) it is removed from the
+    /// stack; if it has some, an illegal announcement is refused like an illegal cast.
     pub fn trigger(
         &mut self,
         source: ObjId,
@@ -620,7 +623,7 @@ impl Game {
         let chars = Characteristics::new(&def.name, &[], &[]);
         let id = self.push_item(controller, chars, ItemKind::Triggered, Some(source), def);
         self.set_choices(id, &ann);
-        if !self.has_legal_choice(id) {
+        if !self.has_any_legal_choice(id) {
             self.pop_item(id);
             self.events.push(Event::RemovedFromStack(id));
             return Err("no legal targets: removed from the stack (603.3d)".into());
@@ -666,11 +669,30 @@ impl Game {
         self.first_legal_choice(id).is_some()
     }
 
+    /// Whether some legal choice of modes and targets exists for the item's kicks: for a
+    /// modal item, some combination of different modes it may choose (CR 700.2a–b).
+    pub fn has_any_legal_choice(&self, id: ObjId) -> bool {
+        let def = &self.item(id).def;
+        if def.modes == 0 {
+            return self.has_legal_choice(id);
+        }
+        let all: Vec<usize> = (0..def.modes).collect();
+        (def.mode_min..=def.mode_max.min(def.modes)).any(|k| {
+            combinations(&all, k)
+                .iter()
+                .any(|modes| self.first_legal_choice_with(id, modes).is_some())
+        })
+    }
+
     /// The first legal choice of targets (each instance with its minimum count) for the
     /// item's modes and kicks, if any.
     pub fn first_legal_choice(&self, id: ObjId) -> Option<Vec<Chosen>> {
+        self.first_legal_choice_with(id, &self.item(id).modes)
+    }
+
+    fn first_legal_choice_with(&self, id: ObjId, modes: &[usize]) -> Option<Vec<Chosen>> {
         let it = self.item(id);
-        let insts = self.instances(&it.def, &it.modes, it.kicks, it.controller);
+        let insts = self.instances(&it.def, modes, it.kicks, it.controller);
         let mut acc = Vec::new();
         if self.search(id, &insts, &mut acc) {
             Some(acc)

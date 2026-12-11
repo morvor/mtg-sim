@@ -779,6 +779,45 @@ pub fn odric_trigger() -> SpellDef {
     )
 }
 
+/// Knight of Autumn, and "When this creature enters, choose one — • Put two +1/+1 counters on
+/// this creature. • Destroy target artifact or enchantment. • You gain 4 life." (the counters
+/// are a note).
+pub fn knight_of_autumn() -> Characteristics {
+    Characteristics::creature("Knight of Autumn", &[Green, White], 2, 1)
+        .mv(3)
+        .subtype("Dryad")
+        .subtype("Knight")
+}
+pub fn knight_of_autumn_trigger() -> SpellDef {
+    modal(
+        def(
+            "Knight of Autumn trigger",
+            vec![TargetSlot::one(perm(Pred::Or(vec![
+                Pred::Type(Artifact),
+                Pred::Type(Enchantment),
+            ])))
+            .in_mode(1)],
+            vec![
+                Instr::InMode(
+                    0,
+                    Box::new(Instr::Note("two +1/+1 counters on this creature".into())),
+                ),
+                Instr::InMode(1, Box::new(Instr::Destroy { slots: vec![0] })),
+                Instr::InMode(
+                    2,
+                    Box::new(Instr::GainLife {
+                        who: Who::You,
+                        amount: Amount::Fixed(4),
+                    }),
+                ),
+            ],
+        ),
+        3,
+        1,
+        1,
+    )
+}
+
 // ----- permanents -----------------------------------------------------------------------------
 
 pub fn grizzly_bears() -> Characteristics {

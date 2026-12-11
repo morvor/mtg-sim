@@ -90,6 +90,34 @@ fn one_instance_of_target_takes_different_targets_several_instances_may_repeat()
         tap_two,
         Announcement::targets(ts(&[o(bear), o(elves)]))
     ));
+    // "Destroy target artifact and target land": one artifact land for both instances.
+    let seat = g.add_permanent(
+        P1,
+        Characteristics::new(
+            "Seat of the Synod",
+            &[CardType::Artifact, CardType::Land],
+            &[],
+        ),
+    );
+    let destroy_two = (
+        Characteristics::new("Destroy Two", &[CardType::Sorcery], &[Color::Red]),
+        SpellDef {
+            name: "Destroy Two".into(),
+            slots: vec![
+                TargetSlot::one(Filter::Permanent(Pred::Type(CardType::Artifact))),
+                TargetSlot::one(Filter::Permanent(Pred::Type(CardType::Land))),
+            ],
+            instrs: vec![Instr::Destroy { slots: vec![0, 1] }],
+            ..Default::default()
+        },
+    );
+    let id = cast(
+        &mut g,
+        P0,
+        destroy_two,
+        Announcement::targets(vec![vec![o(seat)], vec![o(seat)]]),
+    );
+    assert!(g.resolve(id).contains(&Event::Destroyed(seat)));
 }
 
 #[test]
@@ -180,6 +208,14 @@ fn another_target_must_differ_from_the_first() {
         P0,
         cards::arc_trail(),
         Announcement::targets(vec![vec![o(bear)], vec![p(P1)]])
+    ));
+    // Not a noncreature artifact.
+    let stone = g.add_permanent(P1, cards::mind_stone());
+    assert!(!legal(
+        &mut g,
+        P0,
+        cards::arc_trail(),
+        Announcement::targets(vec![vec![o(bear)], vec![o(stone)]])
     ));
 }
 
@@ -357,7 +393,7 @@ fn fire_covenant_with_x_zero_has_no_targets() {
 
 #[test]
 fn fiery_justice_needs_a_target_opponent_and_may_also_damage_them() {
-    cr!("601.2c", "601.2d", "115.3", "702.11c");
+    cr!("601.2c", "601.2d", "115.3", "702.11c", "608.2c");
     ruling!("Fiery Justice", "You choose how many targets Fiery Justice has and how the damage is divided as you cast it.");
     ruling!("Fiery Justice", "The target opponent for the life-gaining effect may also be a target for the damage-dealing effect.");
     let mut g = Game::new(2);
@@ -782,15 +818,6 @@ fn a_spell_with_a_single_target() {
             Announcement::targets(ts(&[o(t)]))
         ));
     }
-    let willbender = g.add_permanent(P0, cards::willbender());
-    assert!(g
-        .trigger(
-            willbender,
-            P0,
-            cards::willbender_trigger(),
-            Announcement::targets(ts(&[o(seeds)]))
-        )
-        .is_err());
     // A single target that is now illegal still makes a spell with a single target.
     let bolt = cast(
         &mut g,
@@ -805,6 +832,32 @@ fn a_spell_with_a_single_target() {
         cards::misdirection(),
         Announcement::targets(ts(&[o(bolt)]))
     ));
+    // Willbender's trigger: the Lightning Bolt is a legal choice, so the trigger stays and an
+    // announcement targeting Seeds of Strength or Electrolyze is refused.
+    let willbender = g.add_permanent(P0, cards::willbender());
+    for t in [seeds, electro] {
+        let n = g.events.len();
+        assert!(g
+            .trigger(
+                willbender,
+                P0,
+                cards::willbender_trigger(),
+                Announcement::targets(ts(&[o(t)]))
+            )
+            .is_err());
+        assert!(!g.events[n..]
+            .iter()
+            .any(|e| matches!(e, Event::RemovedFromStack(_))));
+    }
+    let wb = g
+        .trigger(
+            willbender,
+            P0,
+            cards::willbender_trigger(),
+            Announcement::targets(ts(&[o(bolt)])),
+        )
+        .unwrap();
+    assert_eq!(g.item(wb).all_targets(), vec![o(bolt)]);
 }
 
 #[test]
@@ -821,6 +874,51 @@ fn a_triggered_ability_without_legal_targets_is_removed() {
     assert!(r.is_err());
     assert!(g.stack.is_empty());
     assert!(matches!(g.events.last(), Some(Event::RemovedFromStack(_))));
+}
+
+#[test]
+fn a_modal_trigger_isnt_removed_for_an_illegal_mode_while_another_mode_is_legal() {
+    cr!("700.2b", "603.3d");
+    let mut g = Game::new(2);
+    let knight = g.add_permanent(P0, cards::knight_of_autumn());
+    // No artifact or enchantment: the destroy mode can't be chosen, but the others can, so
+    // announcing it is refused and the ability isn't removed from the stack.
+    let r = g.trigger(
+        knight,
+        P0,
+        cards::knight_of_autumn_trigger(),
+        Announcement::targets(vec![vec![]]).modes(&[1]),
+    );
+    assert!(r.is_err());
+    assert!(g.stack.is_empty());
+    assert!(
+        !g.events
+            .iter()
+            .any(|e| matches!(e, Event::RemovedFromStack(_))),
+        "a legal mode exists: {:?}",
+        g.events
+    );
+    let id = g
+        .trigger(
+            knight,
+            P0,
+            cards::knight_of_autumn_trigger(),
+            Announcement::default().modes(&[2]),
+        )
+        .unwrap();
+    g.resolve(id);
+    assert_eq!(g.players[P0].life, 24);
+    // With an artifact, the destroy mode can be chosen.
+    let stone = g.add_permanent(P1, cards::mind_stone());
+    let id = g
+        .trigger(
+            knight,
+            P0,
+            cards::knight_of_autumn_trigger(),
+            Announcement::targets(ts(&[o(stone)])).modes(&[1]),
+        )
+        .unwrap();
+    assert!(g.resolve(id).contains(&Event::Destroyed(stone)));
 }
 
 #[test]

@@ -5,11 +5,21 @@ use common::*;
 use mtg_data::{cr, cr_example, ruling};
 
 fn pick_copy(g: &mut Game, original: ObjId, want: &[Vec<TargetRef>]) {
-    // The copy's options are the original's: the copy is a new object, but which final
-    // sets are legal is computed for it when it is made. Find the index on a dry run.
+    pick_copy_as(g, original, P0, None, want)
+}
+
+/// Scripts the policy to pick the copy's option whose final targets are `want`: the options
+/// are computed for the copy as it is made, so find the index on a dry run.
+fn pick_copy_as(
+    g: &mut Game,
+    original: ObjId,
+    controller: PlayerId,
+    color: Option<Color>,
+    want: &[Vec<TargetRef>],
+) {
     let mut dry = g.clone();
     dry.policy = Policy::First;
-    let copy = dry.copy_spell(original, P0, false, None);
+    let copy = dry.copy_spell(original, controller, false, color);
     let opts = dry.new_target_options(copy, true);
     let idx = opts
         .iter()
@@ -76,11 +86,15 @@ fn a_copy_of_fling_uses_the_original_sacrifice() {
     cr_example!("707.10", "Fling is an instant that reads");
     ruling!("Reverberate", "if a player sacrifices a 3/3 creature to cast Fling, and you copy it with Reverberate, the copy of Fling will also deal 3 damage to its target.");
     let mut g = Game::new(2);
+    // P1 sacrifices a 3/3 (a pumped Grizzly Bears) to cast Fling.
+    let bear = g.add_permanent(P1, cards::grizzly_bears());
+    g.obj_mut(bear).pt_mod = (1, 1);
+    g.move_to(bear, Zone::Graveyard);
     let fling = cast(
         &mut g,
         P1,
         cards::fling(),
-        Announcement::targets(ts(&[p(P0)])).sacrificed(3),
+        Announcement::targets(ts(&[p(P0)])).sacrificed(bear),
     );
     let rev = cast(
         &mut g,
@@ -225,7 +239,7 @@ fn a_copy_of_a_kicked_spell_is_kicked_and_has_its_extra_target() {
         cards::fork(),
         Announcement::targets(ts(&[o(rr)])),
     );
-    pick_copy(&mut g, rr, &[vec![o(c)], vec![o(d)]]);
+    pick_copy_as(&mut g, rr, P0, Some(Color::Red), &[vec![o(c)], vec![o(d)]]);
     let copy = copy_of(&g.resolve(fork));
     assert_eq!(g.item(copy).kicks, 1);
     let ev = g.resolve(copy);
@@ -254,7 +268,18 @@ fn you_on_a_copy_is_the_copys_controller() {
     );
     pick_copy(&mut g, pb, &[vec![p(P1)]]);
     let copy = copy_of(&g.resolve(rev));
-    g.resolve(copy);
+    let ev = g.resolve(copy);
+    // The copy is a spell, the source of its damage.
+    assert!(ev.contains(&Event::Damage {
+        source: copy,
+        to: p(P1),
+        amount: 4
+    }));
+    assert!(ev.contains(&Event::Damage {
+        source: copy,
+        to: p(P0),
+        amount: 2
+    }));
     assert_eq!(g.players[P1].life, 16);
     assert_eq!(g.players[P0].life, 18);
 }
@@ -286,8 +311,19 @@ fn a_copied_counterspell_may_target_fork_and_keeps_its_number_of_targets() {
         cards::fork(),
         Announcement::targets(ts(&[o(cancel)])),
     );
-    pick_copy(&mut g, cancel, &[vec![o(fork)]]);
+    // The copy may target Fork or the original Cancel, never itself.
+    let mut dry = g.clone();
+    let dry_copy = dry.copy_spell(cancel, P0, false, Some(Color::Red));
+    let opts: Vec<Vec<TargetRef>> = dry
+        .new_target_options(dry_copy, true)
+        .into_iter()
+        .map(|x| x[0].targets.clone())
+        .collect();
+    assert!(opts.contains(&vec![o(fork)]) && opts.contains(&vec![o(cancel)]));
+    assert!(!opts.contains(&vec![o(dry_copy)]));
+    pick_copy_as(&mut g, cancel, P0, Some(Color::Red), &[vec![o(fork)]]);
     let copy = copy_of(&g.resolve(fork));
+    assert_eq!(copy, dry_copy);
     assert_eq!(g.item(copy).all_targets(), vec![o(fork)]);
     assert!(g.resolve(copy).contains(&Event::DidNotResolve(copy)));
     // Arc Lightning with two targets: every option for the copy has two.
@@ -426,4 +462,97 @@ fn what_other_objects_see_of_a_spells_targets() {
     assert_eq!(g.current_targets(seeds), vec![]);
     assert_eq!(g.only_target(seeds), None);
     assert_eq!(g.number_of_targets(seeds), 3);
+}
+
+#[test]
+fn a_copys_new_targets_cant_make_an_unchanged_target_illegal() {
+    // Reading: 115.7d's "must not cause any unchanged targets to become illegal" holds for a
+    // copy's new targets too (707.10c doesn't repeat it; Shifting Loyalties' ruling covers
+    // copies).
+    cr!("707.10c", "115.7e");
+    ruling!(
+        "Shifting Loyalties",
+        "perhaps copy it and choose new targets for the copy"
+    );
+    // A copy of Arc Trail: changing only its first target to the second one's would make the
+    // unchanged "any other target" illegal; swapping them is fine.
+    let mut g = Game::new(3);
+    let bear = g.add_permanent(P0, cards::runeclaw_bear());
+    let elves = g.add_permanent(P0, cards::llanowar_elves());
+    let trail = cast(
+        &mut g,
+        P1,
+        cards::arc_trail(),
+        Announcement::targets(vec![vec![o(bear)], vec![o(elves)]]),
+    );
+    let mut dry = g.clone();
+    let copy = dry.copy_spell(trail, P0, false, None);
+    let opts: Vec<Vec<Vec<TargetRef>>> = dry
+        .new_target_options(copy, true)
+        .into_iter()
+        .map(|x| x.into_iter().map(|c| c.targets).collect())
+        .collect();
+    assert!(!opts.contains(&vec![vec![o(elves)], vec![o(elves)]]));
+    assert!(opts.contains(&vec![vec![o(elves)], vec![o(bear)]]));
+    assert!(opts.contains(&vec![vec![o(bear)], vec![p(P1)]]));
+    // A copy of Shifting Loyalties: the final set must still share a card type.
+    let mine = g.add_permanent(P0, cards::grizzly_bears());
+    let theirs = g.add_permanent(P1, cards::runeclaw_bear());
+    let stone1 = g.add_permanent(P1, cards::mind_stone());
+    let other = g.add_permanent(P2, cards::llanowar_elves());
+    let stone2 = g.add_permanent(P2, cards::mind_stone());
+    let sl = cast(
+        &mut g,
+        P1,
+        cards::shifting_loyalties(),
+        Announcement::targets(ts(&[o(mine), o(theirs)])),
+    );
+    let mut dry = g.clone();
+    let copy = dry.copy_spell(sl, P0, false, None);
+    let opts: Vec<Vec<TargetRef>> = dry
+        .new_target_options(copy, true)
+        .into_iter()
+        .map(|x| x[0].targets.clone())
+        .collect();
+    assert_eq!(opts[0], vec![o(mine), o(theirs)]);
+    assert!(!opts.contains(&vec![o(mine), o(stone1)]));
+    assert!(opts.contains(&vec![o(mine), o(other)]));
+    assert!(opts.contains(&vec![o(stone1), o(stone2)]));
+}
+
+#[test]
+fn a_copys_opponent_is_an_opponent_of_the_copys_controller() {
+    cr!("707.10", "707.10c");
+    ruling!(
+        "Reverberate",
+        "it affects an opponent of the copy's controller, not an opponent of the original spell's controller"
+    );
+    let mut g = Game::new(2);
+    // P0's Fiery Justice: 5 damage to P1, and P1 is the target opponent.
+    let fj = cast(
+        &mut g,
+        P0,
+        cards::fiery_justice(),
+        Announcement::targets(vec![vec![p(P1)], vec![p(P1)]]).division(vec![vec![5], vec![]]),
+    );
+    let rev = cast(
+        &mut g,
+        P1,
+        cards::reverberate(),
+        Announcement::targets(ts(&[o(fj)])),
+    );
+    // For P1's copy the target opponent can be P0, not P1.
+    let mut dry = g.clone();
+    let copy = dry.copy_spell(fj, P1, false, None);
+    assert_eq!(dry.candidates(copy, 1, None), vec![p(P0)]);
+    let opts = dry.new_target_options(copy, true);
+    assert!(opts.iter().any(|x| x[1].targets == vec![p(P0)]));
+    // P1 leaves the targets unchanged: P1 isn't an opponent of the copy's controller, so only
+    // the damage happens.
+    let copy = copy_of(&g.resolve(rev));
+    assert_eq!(g.item(copy).controller, P1);
+    let ev = g.resolve(copy);
+    assert!(resolved(&ev, copy));
+    assert_eq!(damage_to(&ev, p(P1)), 5);
+    assert!(!ev.iter().any(|e| matches!(e, Event::LifeGained { .. })));
 }

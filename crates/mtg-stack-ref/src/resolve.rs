@@ -111,18 +111,21 @@ impl Game {
         }
     }
 
+    /// The amount, or None when it needs information about an illegal target (608.2b). A
+    /// negative result is 0 (CR 107.1b: a creature's power can be negative).
     fn amount(&self, it: &StackItem, legal: &Legal, a: &Amount) -> Option<i32> {
         let info_obj = |slot: usize| match legal.info(slot) {
             Some(TargetRef::Object(o)) => Some(self.obj(o)),
             _ => None,
         };
-        match a {
+        let n = match a {
             Amount::Fixed(n) => Some(*n),
             Amount::X => Some(it.x),
-            Amount::SacrificedPower => it.sacrificed_power,
+            Amount::SacrificedPower => it.sacrificed.map(|o| self.obj(o).power()),
             Amount::ManaValueOf(s) => info_obj(*s).map(|o| o.chars.mana_value),
             Amount::PowerOf(s) => info_obj(*s).map(|o| o.power()),
-        }
+        };
+        n.map(|n| n.max(0))
     }
 
     fn who(&self, it: &StackItem, legal: &Legal, w: &Who) -> Vec<TargetRef> {
@@ -137,19 +140,28 @@ impl Game {
         }
     }
 
+    /// Deals damage. Dealing 0 damage is dealing no damage at all (CR 120.8), and an object that
+    /// has left the zone it was in (an earlier part of this effect may have moved it) is a new
+    /// object that isn't dealt the damage (400.7).
     fn deal_damage(&mut self, source: ObjId, to: TargetRef, amount: i32) {
+        if amount <= 0 {
+            return;
+        }
         match to {
             TargetRef::Player(pl) => self.players[pl].life -= amount,
-            TargetRef::Object(o) => self.obj_mut(o).damage += amount,
+            TargetRef::Object(o) if self.obj(o).exists => self.obj_mut(o).damage += amount,
+            TargetRef::Object(_) => return,
         }
         self.events.push(Event::Damage { source, to, amount });
     }
 
-    fn objects_of(targets: Vec<TargetRef>) -> Vec<ObjId> {
+    /// The objects among these targets that are still where they were: one moved by an earlier
+    /// part of this effect is a new object the later parts can't act on (CR 400.7, 608.2c).
+    fn objects_of(&self, targets: Vec<TargetRef>) -> Vec<ObjId> {
         targets
             .into_iter()
             .filter_map(|t| match t {
-                TargetRef::Object(o) => Some(o),
+                TargetRef::Object(o) if self.obj(o).exists => Some(o),
                 _ => None,
             })
             .collect()
@@ -198,13 +210,14 @@ impl Game {
             Instr::Destroy { slots } => {
                 let mut objs = Vec::new();
                 for s in slots {
-                    for o in Self::objects_of(legal.of(*s)) {
+                    for o in self.objects_of(legal.of(*s)) {
                         if !objs.contains(&o) {
                             objs.push(o);
                         }
                     }
                 }
                 for o in objs {
+                    // Each is checked as it is destroyed: one object can be several targets.
                     if self.obj(o).exists {
                         self.move_to(o, Zone::Graveyard);
                         self.events.push(Event::Destroyed(o));
@@ -212,19 +225,19 @@ impl Game {
                 }
             }
             Instr::Exile { slot } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.move_to(o, Zone::Exile);
                     self.events.push(Event::Exiled(o));
                 }
             }
             Instr::ReturnToHand { slot } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.move_to(o, Zone::Hand);
                     self.events.push(Event::ReturnedToHand(o));
                 }
             }
             Instr::GainControl { slot } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.obj_mut(o).controller = it.controller;
                     self.events.push(Event::ControlChanged {
                         obj: o,
@@ -237,7 +250,7 @@ impl Game {
                 power,
                 toughness,
             } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     let ob = self.obj_mut(o);
                     ob.pt_mod.0 += power;
                     ob.pt_mod.1 += toughness;
@@ -250,14 +263,14 @@ impl Game {
             }
             Instr::DistributeCounters { slot } => {
                 for (t, n) in legal.divided(*slot) {
-                    if let TargetRef::Object(o) = t {
+                    for o in self.objects_of(vec![t]) {
                         self.obj_mut(o).counters += n;
                         self.events.push(Event::Counters { obj: o, n });
                     }
                 }
             }
             Instr::Untap { slot } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.obj_mut(o).tapped = false;
                     self.events.push(Event::Untapped(o));
                 }
@@ -307,6 +320,9 @@ impl Game {
                 let Some(n) = self.amount(it, legal, amount) else {
                     return;
                 };
+                if n == 0 {
+                    return; // gaining 0 life is no life gain event (119.9)
+                }
                 for t in self.who(it, legal, who) {
                     if let TargetRef::Player(pl) = t {
                         self.players[pl].life += n;
@@ -318,6 +334,9 @@ impl Game {
                 let Some(n) = self.amount(it, legal, amount) else {
                     return;
                 };
+                if n == 0 {
+                    return; // losing 0 life is no event either
+                }
                 for t in self.who(it, legal, who) {
                     if let TargetRef::Player(pl) = t {
                         self.players[pl].life -= n;
@@ -332,7 +351,7 @@ impl Game {
                     .filter(|c| c.slot == *slot)
                     .map(|c| c.targets.len())
                     .sum();
-                let objs = Self::objects_of(legal.of(*slot));
+                let objs = self.objects_of(legal.of(*slot));
                 if all != 2 || objs.len() != 2 {
                     return;
                 }
@@ -355,15 +374,15 @@ impl Game {
                 }
             }
             Instr::Counter { slot } => {
-                for o in Self::objects_of(legal.of(*slot)) {
-                    if self.obj(o).zone == Zone::Stack && self.obj(o).exists {
+                for o in self.objects_of(legal.of(*slot)) {
+                    if self.obj(o).zone == Zone::Stack {
                         self.events.push(Event::Countered(o));
                         self.move_to(o, Zone::Graveyard);
                     }
                 }
             }
             Instr::ChangeTargets { slot, kind } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.change_targets(o, kind, it.source);
                 }
             }
@@ -372,7 +391,7 @@ impl Game {
                 new_targets,
                 color,
             } => {
-                for o in Self::objects_of(legal.of(*slot)) {
+                for o in self.objects_of(legal.of(*slot)) {
                     self.copy_spell(o, it.controller, *new_targets, *color);
                 }
             }

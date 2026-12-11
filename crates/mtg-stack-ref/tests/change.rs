@@ -146,6 +146,23 @@ fn redirect_an_aura_spell_and_a_spell_without_targets() {
     let ev = g.resolve(r);
     assert_eq!(g.decisions.len(), n);
     assert!(!ev.iter().any(|e| matches!(e, Event::TargetsChanged { .. })));
+    // Fireball cast with zero targets isn't targeted: Redirect can't give it any.
+    let fb = cast(
+        &mut g,
+        P1,
+        cards::fireball(),
+        Announcement::targets(vec![vec![]]).x(3),
+    );
+    let r = cast(
+        &mut g,
+        P0,
+        cards::redirect(),
+        Announcement::targets(ts(&[o(fb)])),
+    );
+    let ev = g.resolve(r);
+    assert_eq!(g.decisions.len(), n);
+    assert!(!ev.iter().any(|e| matches!(e, Event::TargetsChanged { .. })));
+    assert!(!g.item(fb).is_targeted());
 }
 
 #[test]
@@ -383,45 +400,43 @@ fn deflection_may_point_a_counterspell_at_itself_or_another_spell() {
         "Misdirection",
         "You can’t make a spell which is on the stack target itself."
     );
-    let mut g = Game::new(2);
-    let bolt = cast(
-        &mut g,
-        P0,
-        cards::lightning_bolt(),
-        Announcement::targets(ts(&[p(P1)])),
-    );
-    let cancel = cast(
-        &mut g,
-        P1,
-        cards::cancel(),
-        Announcement::targets(ts(&[o(bolt)])),
-    );
-    let shock = cast(
-        &mut g,
-        P0,
-        cards::shock(),
-        Announcement::targets(ts(&[p(P1)])),
-    );
-    let d = cast(
-        &mut g,
-        P0,
-        cards::misdirection(),
-        Announcement::targets(ts(&[o(cancel)])),
-    );
-    let opts: Vec<Vec<TargetRef>> = g
-        .new_target_options(cancel, false)
-        .into_iter()
-        .map(|x| x[0].targets.clone())
-        .collect();
-    assert!(opts.contains(&vec![o(d)]));
-    assert!(opts.contains(&vec![o(shock)]));
-    assert!(!opts.contains(&vec![o(cancel)]));
-    assert!(!opts.contains(&vec![o(bolt)]));
-    // Point it at Misdirection itself: it won't resolve.
-    pick(&mut g, cancel, false, &[vec![o(d)]]);
-    g.resolve(d);
-    g.resolve(shock);
-    assert!(g.resolve(cancel).contains(&Event::DidNotResolve(cancel)));
+    for card in [cards::deflection(), cards::misdirection()] {
+        let mut g = Game::new(2);
+        let bolt = cast(
+            &mut g,
+            P0,
+            cards::lightning_bolt(),
+            Announcement::targets(ts(&[p(P1)])),
+        );
+        let cancel = cast(
+            &mut g,
+            P1,
+            cards::cancel(),
+            Announcement::targets(ts(&[o(bolt)])),
+        );
+        let shock = cast(
+            &mut g,
+            P0,
+            cards::shock(),
+            Announcement::targets(ts(&[p(P1)])),
+        );
+        let d = cast(&mut g, P0, card, Announcement::targets(ts(&[o(cancel)])));
+        let opts: Vec<Vec<TargetRef>> = g
+            .new_target_options(cancel, false)
+            .into_iter()
+            .map(|x| x[0].targets.clone())
+            .collect();
+        assert!(opts.contains(&vec![o(d)]));
+        assert!(opts.contains(&vec![o(shock)]));
+        assert!(!opts.contains(&vec![o(cancel)]));
+        assert!(!opts.contains(&vec![o(bolt)]));
+        // Point it at the Deflection or Misdirection itself: it won't resolve.
+        pick(&mut g, cancel, false, &[vec![o(d)]]);
+        g.resolve(d);
+        assert_eq!(g.item(cancel).all_targets(), vec![o(d)]);
+        g.resolve(shock);
+        assert!(g.resolve(cancel).contains(&Event::DidNotResolve(cancel)));
+    }
 }
 
 #[test]
@@ -461,6 +476,40 @@ fn the_new_target_becomes_a_target_and_hexproof_counts_for_the_spells_controller
         trigger: "ward {2}".into(),
         item: thirst
     }));
+}
+
+#[test]
+fn only_a_changed_target_becomes_a_target_again() {
+    // Reading: a target that stays unchanged doesn't "become the target" again.
+    cr!("115.7b", "702.21a");
+    let mut g = Game::new(2);
+    let aerialist = g.add_permanent(P0, cards::waterfall_aerialist());
+    let skite = g.add_permanent(P0, cards::spellskite());
+    let ward = |g: &Game| {
+        g.events
+            .iter()
+            .filter(|e| matches!(e, Event::TargetTriggered { permanent, .. } if *permanent == aerialist))
+            .count()
+    };
+    let ann = Announcement::targets(ts(&[o(aerialist), p(P0)])).division(vec![vec![1, 1]]);
+    let el = cast(&mut g, P1, cards::electrolyze(), ann);
+    assert_eq!(ward(&g), 1);
+    let ab = g
+        .activate(
+            skite,
+            cards::spellskite_ability(),
+            Announcement::targets(ts(&[o(el)])),
+        )
+        .unwrap();
+    // Change the player target, not the Aerialist.
+    g.policy = Policy::Scripted(vec![1].into());
+    g.resolve(ab);
+    assert_eq!(g.item(el).chosen[0].targets, vec![o(aerialist), o(skite)]);
+    assert!(g.events.contains(&Event::BecameTarget {
+        item: el,
+        target: o(skite)
+    }));
+    assert_eq!(ward(&g), 1);
 }
 
 #[test]
