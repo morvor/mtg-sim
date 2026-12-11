@@ -422,6 +422,9 @@ pub struct Permanent {
     /// it has already attacked this turn").
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacked_players_this_turn: Vec<PlayerId>,
+    /// Its sector designation (702.158b: "alpha", "beta" or "gamma"), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<String>,
 }
 
 fn yes() -> bool {
@@ -509,6 +512,10 @@ pub enum Effect {
     /// one effect per planeswalker; Mirri, Weatherlight Duelist and Judoon Enforcers: you).
     /// Counts the creatures attacking one of the targets.
     MaxAttackersAt { targets: Targets, max: u32 },
+    /// "Creatures in each sector can be blocked this turn only by creatures in the same
+    /// sector." (Space Beleren's +1, 702.158e): an attacker with a sector designation can be
+    /// blocked only by creatures with the same one.
+    BlockedOnlyWithinSector,
     /// "Creatures matching [filter] can't attack." (Ensnaring Bridge: power greater than N)
     CantAttack(Filter),
     /// "Creatures matching [filter] can't block."
@@ -594,8 +601,20 @@ pub struct GameOptions {
     /// 805: the active team attacks the other team(s) as a group (Two-Headed Giant).
     #[serde(default)]
     pub shared_team_turns: bool,
+    /// 803.1a: the active player can attack only the opponent seated immediately to their
+    /// left (the next player in seat order), or nobody if that player is a teammate. Grand
+    /// Melee (807.2b) uses it with a range of influence of 1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_left: bool,
+    /// 803.1b: likewise to the right (the previous player in seat order).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_right: bool,
+    /// 809.3c (Emperor): a player can attack only an opponent seated immediately next to them
+    /// (and that opponent's planeswalkers and the battles they protect).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attack_adjacent_only: bool,
     /// 506.2a / 507.1: the defending player chosen at the beginning of combat. Needed in a
-    /// multiplayer game without either option above.
+    /// multiplayer game without any option above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defending_player: Option<PlayerId>,
 }

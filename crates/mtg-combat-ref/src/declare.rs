@@ -291,6 +291,11 @@ pub enum Violation {
         attacker: ObjectId,
         blocker: ObjectId,
     },
+    /// "can be blocked only by creatures in the same sector" (702.158e)
+    OtherSector {
+        attacker: ObjectId,
+        blocker: ObjectId,
+    },
     /// "can block only creatures with [filter]"
     CanBlockOnly {
         attacker: ObjectId,

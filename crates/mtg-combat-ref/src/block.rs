@@ -187,6 +187,16 @@ fn pair_problems(
             _ => {}
         }
     }
+    if let Some(sector) = &a.sector {
+        let within = c
+            .state
+            .effects
+            .iter()
+            .any(|e| *e == Effect::BlockedOnlyWithinSector);
+        if within && b.sector.as_ref() != Some(sector) {
+            v.push(Violation::OtherSector { attacker, blocker });
+        }
+    }
     for ab in &b.abilities {
         if let Ability::CanBlockOnly(f) = ab {
             if !f.matches(a) {

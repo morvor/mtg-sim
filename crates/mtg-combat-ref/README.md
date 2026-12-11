@@ -17,7 +17,10 @@ Covered:
 - **Declare attackers (508.1)**: who can attack (508.1a: untapped, not a battle, haste or
   continuous control since the turn began, 302.6), what can be attacked (506.2, 508.1b:
   defending players, planeswalkers they control, battles they protect; 310.9b; 801.3 range
-  of influence; 802 attack multiple players; 805.10 shared team turns), restrictions
+  of influence; 802 attack multiple players; 803 attack left and attack right, so Grand
+  Melee's combats (807.2: range of influence 1 and attack left; each turn marker's combat is
+  a state of its own); 809.3c Emperor's "only an opponent seated immediately next to them";
+  805.10 shared team turns), restrictions
   (defender, "can't attack", "can't attack alone", "can only attack alone", "no more than N
   creatures can attack (you)", can't-attack effects with a filter such as Ensnaring Bridge),
   requirements ("attacks each combat if able", every instance counted; requirements about a
@@ -196,7 +199,8 @@ A `State`:
   `defense`, `damage` (marked), `deathtouch_damage`, `tapped`,
   `controlled_since_turn_start` (default `true`), `protector` (battles), `goaded_by` (the
   players who goaded it, 701.15; duplicates count once), `attacked_players_this_turn` (the
-  players it attacked in earlier combats this turn), `abilities`. All but `id` and
+  players it attacked in earlier combats this turn), `sector` (702.158b: `"alpha"`, `"beta"`,
+  `"gamma"`), `abilities`. All but `id` and
   `controller` default.
 - `abilities`: strings for `flying`, `reach`, `menace`, `shadow`, `horsemanship`, `fear`,
   `intimidate`, `skulk`, `cant_be_blocked`, `cant_be_blocked_unless_all_block`,
@@ -269,6 +273,8 @@ A `State`:
   {"player": p, "targets": targets}}` (Trove of Temptation, Seeker of Slaanesh: one
   requirement while `p` is an attacking player, obeyed by any creature `p` controls attacking
   one of the targets).
+- `"blocked_only_within_sector"` (Space Beleren's +1: an attacker with a sector can be
+  blocked only by creatures in the same sector, 702.158e).
 - `{"max_attackers_at": {"targets": targets, "max": n}}` ("no more than N creatures can attack
   [targets]": Tomik gives each planeswalker one, `{"permanent": id}`; Mirri, Weatherlight
   Duelist: you). "[Player or permanent] can't be attacked" is `cant_attack_target` with
@@ -285,7 +291,9 @@ A `State`:
   other than you if able" from a non-goad effect (Kardur, Maximum Carnage) is two
   `attack_requirement` effects (`"any"`, `{"player_other_than": [you]}`) or the abilities
   `"attacks_each_combat_if_able"` and `{"attacks_if_able": {"player_other_than": [you]}}`.
-- `options`: `attack_multiple_players`, `shared_team_turns`, `defending_player` (the
+- `options`: `attack_multiple_players`, `shared_team_turns`, `attack_left`, `attack_right`
+  (803.1: the only defending player is the neighbor in that direction, if an opponent),
+  `attack_adjacent_only` (809.3c), `defending_player` (the
   opponent chosen at the beginning of combat, 506.2a).
 
 Declarations:
@@ -544,6 +552,17 @@ follow the text or a ruling closely, or are implementation notes (3, 10, 11).
     creature attacks doesn't remove it from combat (506.4a; The Aetherspark ruling). Follows
     the rulings.
 
+33. **Multiplayer variants (803, 807, 809).** "Seated to their left" is the next player in the
+    state's seat (turn) order (103.1: turn order proceeds clockwise; 807.4c passes turn
+    markers to the left). Under attack left or right the neighbor in that direction is the
+    only defending player, and if it's a teammate nobody can be attacked (803.1a-b). Grand
+    Melee's several simultaneous turns don't share a combat: each active player's combat is
+    checked as its own state (807.4, 807.5 give each turn marker its own stack; 807 says
+    nothing else about combat). Not covered: 807.4h (players on either side of departed
+    players stay out of each other's range of influence until the next turn: the state has
+    no record of departed seats) and 804 (deploy creatures is an activated ability, not a
+    combat rule). Follows the text.
+
 Standing policies: rulings that predate battles give way to the CR (Benalish Hero's
 "must all attack the same player or planeswalker" is applied to battles too, 702.22d); a
 ruling contradicting the Oracle text with no dated change gives way to the Oracle text (none
@@ -580,7 +599,7 @@ Banding Sliver.
 
 ## Tests
 
-`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 161 tests): CR examples,
+`cargo test -p mtg-combat-ref` (one test binary, `tests/combat/`, 166 tests): CR examples,
 attackers, blockers and evasion, damage, banding, card rulings, and the JSON format round
 trip. The last four tests of `damage.rs` come from the differential harness (below).
 
