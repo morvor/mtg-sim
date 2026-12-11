@@ -3297,6 +3297,11 @@ impl<'a> Planner<'a> {
     /// The most units matching `f` that could still be used together: exact for generic
     /// mana, and an upper bound for pruning otherwise.
     fn capacity(&self, f: &dyn Fn(&Unit) -> bool) -> usize {
+        self.capacity_of(&|u| f(&self.units[u]))
+    }
+
+    /// [`Planner::capacity`] of the units (by index) `f` accepts.
+    fn capacity_of(&self, f: &dyn Fn(usize) -> bool) -> usize {
         let blocked = self.sac_blocked_all();
         let free = |s: usize| {
             if blocked[s] {
@@ -3304,11 +3309,11 @@ impl<'a> Planner<'a> {
             }
             self.source_units[s]
                 .iter()
-                .filter(|&&u| self.open(u) && f(&self.units[u]))
+                .filter(|&&u| self.open(u) && f(u))
                 .count()
         };
         let pool = (0..self.units.len())
-            .filter(|&u| self.units[u].source.is_none() && self.open(u) && f(&self.units[u]))
+            .filter(|&u| self.units[u].source.is_none() && self.open(u) && f(u))
             .count();
         // Sources not in use that would take objects some cost could sacrifice or exile
         // (their own, or others): together they can't take more objects than are left. An
@@ -3456,14 +3461,17 @@ impl<'a> Planner<'a> {
         if snow > 0 && self.capacity(&|u| u.snow && u.generic_ok) < snow {
             return false;
         }
-        self.enough_for_x(rest)
+        self.enough_for_x(i)
     }
 
-    /// Whether enough units are left for the rest of X (CR 107.3a, 601.2h): units that may
-    /// pay generic mana and make mana of one of the colors X may be paid with (one not used
-    /// for X yet, if each must differ); and with each mana of a different color, as many such
-    /// colors as there are units of X left.
-    fn enough_for_x(&self, rest: &[Req]) -> bool {
+    /// Whether enough units are left for the rest of X from symbol `i` on (CR 107.3a,
+    /// 601.2h): units that may pay generic mana and make mana of one of the colors X may be
+    /// paid with (one not used for X yet, if each must differ), and once X is being paid,
+    /// only those its next unit may still be taken from ([`Planner::pay_x`]: those at or
+    /// after `x_next`); and with each mana of a different color, as many such colors as
+    /// there are units of X left.
+    fn enough_for_x(&self, i: usize) -> bool {
+        let rest = &self.reqs[i..];
         let Some(colors) = rest.iter().find_map(|r| match r {
             Req::XOf(c) => Some(*c),
             _ => None,
@@ -3476,14 +3484,20 @@ impl<'a> Planner<'a> {
             .filter(|c| colors.contains(**c) && !(self.x_distinct && self.x_used.contains(**c)))
             .map(|c| ManaType::from_color(*c))
             .collect();
-        let pays = |u: &Unit, t: &ManaType| u.generic_ok && u.types.contains(t);
-        if self.capacity(&|u| open.iter().any(|t| pays(u, t))) < n {
+        let paying = i > 0 && matches!(self.reqs[i - 1], Req::XOf(_));
+        let ahead =
+            |u: usize| !paying || (self.x_pos[u] != usize::MAX && self.x_pos[u] >= self.x_next);
+        let pays = |u: usize, t: &ManaType| {
+            let unit = &self.units[u];
+            ahead(u) && unit.generic_ok && unit.types.contains(t)
+        };
+        if self.capacity_of(&|u| open.iter().any(|t| pays(u, t))) < n {
             return false;
         }
         !self.x_distinct
             || open
                 .iter()
-                .filter(|t| self.capacity(&|u| pays(u, t)) > 0)
+                .filter(|t| self.capacity_of(&|u| pays(u, t)) > 0)
                 .count()
                 >= n
     }
@@ -3592,8 +3606,9 @@ impl<'a> Planner<'a> {
     /// white mana on X" with two dozen Plains hung `mtg-sim`). Instead:
     ///
     /// - (order) The units that could pay X are put in one order `x_order` as the first
-    ///   unit of X is paid (by [`Planner::x_order_key`], each source's units together, a
-    ///   source in use before one that isn't), and the units paying X are taken in that
+    ///   unit of X is paid (those that can make the first of X's colors first, then by
+    ///   [`Planner::x_order_key`]: each source's units together, a source in use before
+    ///   one that isn't), and the units paying X are taken in that
     ///   order: each one after the one before it (`x_next`). So each set of units is tried
     ///   once, not once per ordering.
     /// - (R1) Of a source's units that are alike (or of the pool's), the earlier ones are
@@ -3719,7 +3734,25 @@ impl<'a> Planner<'a> {
                 self.open(u) && unit.generic_ok && unit.types.iter().any(|t| allowed.contains(t))
             })
             .collect();
-        order.sort_by_key(|&u| (self.x_order_key(u), u));
+        // The units of a source (or the pool's unit) that can make the first of X's colors
+        // come first, as each unit pays X as the first of them it can (Soul Burn: "the
+        // amount of {B} spent on X").
+        let first = |v: usize| {
+            let unit = &self.units[v];
+            allowed
+                .iter()
+                .position(|t| unit.generic_ok && unit.types.contains(t))
+                .unwrap_or(usize::MAX)
+        };
+        let first_of = |u: usize| match self.units[u].source {
+            None => first(u),
+            Some(s) => self.source_units[s]
+                .iter()
+                .map(|&v| first(v))
+                .min()
+                .unwrap_or(usize::MAX),
+        };
+        order.sort_by_key(|&u| (first_of(u), self.x_order_key(u), u));
         self.x_pos.iter_mut().for_each(|p| *p = usize::MAX);
         for (q, &u) in order.iter().enumerate() {
             self.x_pos[u] = q;
