@@ -54,12 +54,6 @@ pub fn without_ability_uids<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// Whether abilities are being formatted without their uids on this thread (inside
-/// [`without_ability_uids`]).
-pub(crate) fn ability_uids_hidden() -> bool {
-    UIDS_HIDDEN.with(|h| h.get())
-}
-
 /// One ability (CR 113).
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AbilityDef {

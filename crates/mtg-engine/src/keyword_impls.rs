@@ -87,45 +87,29 @@ pub fn expand_keywords(chars: &mut Characteristics) {
 /// adds all derived abilities to the characteristics after layer 6 (see
 /// `Game::compute_characteristics`).
 pub fn derived_by_keyword(chars: &Characteristics) -> Vec<(u64, Ability)> {
-    // Characteristics are computed again and again, and effects grant keyword abilities
-    // anew each time: formatting each keyword to find the key of its abilities took much
-    // of the time. What's worked out for a keyword ability is kept (see `DerivedMemo`),
-    // except while abilities are formatted without their uids, which changes the keys.
-    if crate::ability::ability_uids_hidden() {
-        return derived_by_keyword_memo(chars, &mut DerivedMemo::default());
-    }
-    const MAX: usize = 8192;
-    // Taken out while in use: should working out a keyword's abilities come back here,
-    // that call starts from an empty memo.
-    let mut memo = DERIVED_MEMO.with(|m| std::mem::take(&mut *m.borrow_mut()));
-    if memo.by_keyword.len() > MAX {
-        memo.by_keyword.clear();
-    }
-    let out = derived_by_keyword_memo(chars, &mut memo);
-    DERIVED_MEMO.with(|m| *m.borrow_mut() = memo);
-    out
+    derived_by_keyword_memo(chars, &mut DerivedMemo::default())
 }
 
-std::thread_local! {
-    static DERIVED_MEMO: std::cell::RefCell<DerivedMemo> =
-        std::cell::RefCell::new(DerivedMemo::default());
-}
-
-/// What [`derived_by_keyword_memo`] has worked out, by keyword ability (by its
-/// allocation: the ability is kept alive here, so that no other ability takes its place,
-/// and as it's shared it's never changed in place): its keyword's debug text (the key of
-/// its instances' abilities), and the abilities of its `n`th instance among the identical
-/// instances on an object. Each is the same whenever it's worked out for that keyword
-/// ability (the cache of [`derived_abilities_keyed`] keeps the first abilities made for a
-/// key, `linked_derived` the first linked copy).
+/// What [`derived_by_keyword_memo`] has worked out during one computation of
+/// characteristics, by keyword ability (by its allocation: the ability is kept alive here,
+/// so that no other ability takes its place, and as it's shared it's never changed in
+/// place): its keyword's debug text (the key of its instances' abilities, which took most
+/// of the time), and the abilities of its `n`th instance among the identical instances on
+/// an object. Each is the same whenever it's worked out for that keyword ability (the cache
+/// of [`derived_abilities_keyed`] keeps the first abilities made for a key,
+/// `linked_derived` the first linked copy). Effects grant keyword abilities anew as they
+/// apply, and an object's keywords are looked at again each time one is granted to it.
 #[derive(Default)]
-struct DerivedMemo {
+pub(crate) struct DerivedMemo {
     by_keyword: HashMap<usize, (Ability, String, Vec<Option<Vec<Ability>>>)>,
 }
 
 /// [`derived_by_keyword`], with what's already been worked out for the same keyword
 /// abilities in `memo`.
-fn derived_by_keyword_memo(chars: &Characteristics, memo: &mut DerivedMemo) -> Vec<(u64, Ability)> {
+pub(crate) fn derived_by_keyword_memo(
+    chars: &Characteristics,
+    memo: &mut DerivedMemo,
+) -> Vec<(u64, Ability)> {
     let mut out: Vec<(u64, Ability)> = Vec::new();
     // Instances of each keyword seen so far (an effect can grant hundreds, e.g. a {0}
     // ability activated again and again).

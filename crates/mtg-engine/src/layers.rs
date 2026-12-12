@@ -105,24 +105,32 @@ struct LayerState {
     /// object.
     derived: FastMap<Vec<u64>, Derived>,
     derived_of: FastMap<ObjectId, (Vec<u64>, Derived)>,
+    /// What's been worked out for each keyword ability on the way.
+    keyword_memo: crate::keyword_impls::DerivedMemo,
     /// The position of each object (by id) in the objects whose characteristics are
     /// computed (its first, if it were there twice), plus one; 0 for the others.
     positions: Vec<u32>,
+    /// Whether an object is there twice (never, as the objects are listed by zone).
+    duplicates: bool,
 }
 
 impl LayerState {
     fn new(live: &[ObjectId]) -> Self {
         let mut positions = vec![0u32; live.iter().map(|id| id.0 as usize + 1).max().unwrap_or(0)];
+        let mut duplicates = false;
         for (pos, id) in live.iter().enumerate().rev() {
+            duplicates |= positions[id.0 as usize] != 0;
             positions[id.0 as usize] = pos as u32 + 1;
         }
         LayerState {
             positions,
+            duplicates,
             ..Default::default()
         }
     }
 
     /// The position of `id` among the objects whose characteristics are computed.
+    #[inline]
     fn live_position(&self, id: ObjectId) -> Option<usize> {
         match self.positions.get(id.0 as usize) {
             Some(p) if *p > 0 => Some(*p as usize - 1),
@@ -142,7 +150,10 @@ struct LayerCandidates {
     /// The effects of each object of `live` (by position), gathered when the layer began
     /// or since the last effect applied to it.
     objects: Vec<Vec<LayerEff>>,
-    /// The positions whose effects are to be gathered (again), each once (`scheduled`).
+    /// Whether every object's effects are still to be gathered (the layer's first
+    /// iteration); then the positions whose effects are to be gathered again, each once
+    /// (`scheduled`).
+    first_pass: bool,
     to_scan: Vec<usize>,
     scheduled: Vec<bool>,
     /// The positions with effects in `objects`, and where each is in that list, plus one
@@ -153,6 +164,56 @@ struct LayerCandidates {
     started_by_src: FastMap<ObjectId, Vec<EffKey>>,
     /// Those whose source isn't in `live`.
     orphans: Vec<EffKey>,
+    /// How many objects there are (`objects`, `scheduled` and `in_nonempty` are made only
+    /// once an object has effects in the layer or one was applied to: most layers of most
+    /// computations have none).
+    len: usize,
+}
+
+impl LayerCandidates {
+    fn allocate(&mut self) {
+        if self.objects.len() != self.len {
+            self.objects = vec![Vec::new(); self.len];
+            self.scheduled = vec![false; self.len];
+            self.in_nonempty = vec![0; self.len];
+        }
+    }
+
+    /// Keeps `list` as the effects of the object at `pos`.
+    #[inline]
+    fn set(&mut self, pos: usize, list: Vec<LayerEff>) {
+        if list.is_empty() && self.objects.is_empty() {
+            return;
+        }
+        self.allocate();
+        match (list.is_empty(), self.in_nonempty[pos]) {
+            (false, 0) => {
+                self.nonempty.push(pos);
+                self.in_nonempty[pos] = self.nonempty.len();
+            }
+            (true, i) if i > 0 => {
+                self.nonempty.swap_remove(i - 1);
+                if let Some(moved) = self.nonempty.get(i - 1) {
+                    self.in_nonempty[*moved] = i;
+                }
+                self.in_nonempty[pos] = 0;
+            }
+            _ => {}
+        }
+        self.objects[pos] = list;
+    }
+
+    /// The effects of the object at `pos` are to be gathered again.
+    fn schedule(&mut self, pos: usize) {
+        if self.first_pass {
+            return;
+        }
+        self.allocate();
+        if !self.scheduled[pos] {
+            self.scheduled[pos] = true;
+            self.to_scan.push(pos);
+        }
+    }
 }
 
 /// What an effect's dependencies are judged by (see [`Game::effect_footprint`]): whether
@@ -204,7 +265,12 @@ fn keyword_derived(g: &Game, id: ObjectId, st: &mut LayerState) -> Option<Derive
     let d = st
         .derived
         .entry(sig.clone())
-        .or_insert_with(|| Arc::new(crate::keyword_impls::derived_by_keyword(c)))
+        .or_insert_with(|| {
+            Arc::new(crate::keyword_impls::derived_by_keyword_memo(
+                c,
+                &mut st.keyword_memo,
+            ))
+        })
         .clone();
     st.derived_of.insert(id, (sig, d.clone()));
     Some(d)
@@ -1062,28 +1128,31 @@ impl Game {
         done: &FastSet<EffKey>,
         cands: &mut LayerCandidates,
     ) -> Vec<LayerEff> {
-        let mut to_scan = std::mem::take(&mut cands.to_scan);
-        to_scan.sort_unstable();
-        for pos in to_scan {
-            cands.scheduled[pos] = false;
-            let id = live[pos];
-            let started = cands.started_by_src.get(&id).map_or(&[][..], |v| &v[..]);
-            let list = self.object_candidates(layer, id, st, done, started);
-            match (list.is_empty(), cands.in_nonempty[pos]) {
-                (false, 0) => {
-                    cands.nonempty.push(pos);
-                    cands.in_nonempty[pos] = cands.nonempty.len();
+        if cands.first_pass {
+            cands.first_pass = false;
+            for (pos, id) in live.iter().enumerate() {
+                // The same object twice: its effects are gathered at its first position.
+                if st.duplicates && st.live_position(*id) != Some(pos) {
+                    continue;
                 }
-                (true, i) if i > 0 => {
-                    cands.nonempty.swap_remove(i - 1);
-                    if let Some(moved) = cands.nonempty.get(i - 1) {
-                        cands.in_nonempty[*moved] = i;
-                    }
-                    cands.in_nonempty[pos] = 0;
+                let started = cands.started_by_src.get(id).map_or(&[][..], |v| &v[..]);
+                let list = self.object_candidates(layer, *id, st, done, started);
+                if !list.is_empty() || !cands.objects.is_empty() {
+                    cands.set(pos, list);
                 }
-                _ => {}
             }
-            cands.objects[pos] = list;
+        } else {
+            let mut to_scan = std::mem::take(&mut cands.to_scan);
+            to_scan.sort_unstable();
+            for pos in to_scan {
+                cands.scheduled[pos] = false;
+                let id = live[pos];
+                let started = cands.started_by_src.get(&id).map_or(&[][..], |v| &v[..]);
+                let list = self.object_candidates(layer, id, st, done, started);
+                if !list.is_empty() || !cands.objects.is_empty() {
+                    cands.set(pos, list);
+                }
+            }
         }
         let mut effs: Vec<LayerEff> = Vec::new();
         for pos in &cands.nonempty {
@@ -1115,6 +1184,7 @@ impl Game {
     /// effects `started` (with it as their source) that started in an earlier layer and
     /// continue even if the ability generating them was removed (CR 613.6), and those of
     /// its keyword counters in layer 6.
+    #[inline(always)]
     fn object_candidates(
         &self,
         layer: Layer,
@@ -1262,22 +1332,16 @@ impl Game {
                 }
             }
         }
-        // Each object once (its first position, were it there twice).
-        let to_scan: Vec<usize> = (0..live.len())
-            .filter(|pos| st.live_position(live[*pos]) == Some(*pos))
-            .collect();
-        let mut scheduled = vec![false; live.len()];
-        for pos in &to_scan {
-            scheduled[*pos] = true;
-        }
         LayerCandidates {
             resolved,
             next_resolved: 0,
-            objects: vec![Vec::new(); live.len()],
-            to_scan,
-            scheduled,
+            objects: Vec::new(),
+            first_pass: true,
+            to_scan: Vec::new(),
+            scheduled: Vec::new(),
             nonempty: Vec::new(),
-            in_nonempty: vec![0; live.len()],
+            in_nonempty: Vec::new(),
+            len: live.len(),
             started_by_src,
             orphans,
         }
@@ -1362,10 +1426,7 @@ impl Game {
             // The objects it was applied to have their effects gathered again.
             for t in self.apply_effect_in_layer(&e, layer, live, st, false) {
                 if let Some(pos) = st.live_position(t) {
-                    if !cands.scheduled[pos] {
-                        cands.scheduled[pos] = true;
-                        cands.to_scan.push(pos);
-                    }
+                    cands.schedule(pos);
                 }
             }
         }

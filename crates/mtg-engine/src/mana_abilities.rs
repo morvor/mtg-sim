@@ -1446,18 +1446,16 @@ fn source_restriction_ok(g: &Game, p: PlayerId, source: &ManaSource, spend: &Spe
 /// Brass) and what they add depends on the type chosen, each way of choosing the types is an
 /// alternative of its own, with what they add for it (one is used: it's one activation),
 /// as long as there are only a few ways (`each_choice`).
+///
+/// `any_triggers`: whether any permanent has a triggered mana ability
+/// ([`any_triggered_mana_abilities`]).
 fn with_triggered_mana(
     g: &Game,
     p: PlayerId,
     obj: ObjectId,
     mut units: Vec<Vec<ManaType>>,
+    any_triggers: bool,
 ) -> Vec<Vec<Vec<ManaType>>> {
-    let any_triggers = g.permanents().any(|s| {
-        s.chars
-            .abilities
-            .iter()
-            .any(|a| matches!(&a.kind, AbilityKind::Triggered(t) if t.is_mana_ability))
-    });
     if !any_triggers {
         return vec![units];
     }
@@ -1484,6 +1482,16 @@ fn with_triggered_mana(
     }
     units.extend(extra);
     vec![units]
+}
+
+/// Whether a permanent has a triggered mana ability (CR 605.1b).
+fn any_triggered_mana_abilities(g: &Game) -> bool {
+    g.permanents().any(|s| {
+        s.chars
+            .abilities
+            .iter()
+            .any(|a| matches!(&a.kind, AbilityKind::Triggered(t) if t.is_mana_ability))
+    })
 }
 
 /// Extra mana units that triggered mana abilities would add to `p`'s pool when `obj`
@@ -1733,6 +1741,7 @@ fn sources_inner(
     repeats: usize,
 ) -> Vec<ManaSource> {
     let mut out = Vec::new();
+    let any_triggers = std::cell::LazyCell::new(|| any_triggered_mana_abilities(g));
     // A player casting a spell "if able" who chose to activate no mana abilities for it
     // (Wild Evocation's ruling, `cost_rules::agrees_to_activate_mana_abilities`).
     if g.special.pool_only == Some(p) {
@@ -2032,7 +2041,7 @@ fn sources_inner(
                         .into_iter()
                         // CR 605.4a: triggered mana abilities that trigger on tapping it
                         // for mana add their mana right away, so they help pay too.
-                        .flat_map(|units| with_triggered_mana(g, p, o.id, units))
+                        .flat_map(|units| with_triggered_mana(g, p, o.id, units, *any_triggers))
                         .collect()
                 } else {
                     vec![units]
