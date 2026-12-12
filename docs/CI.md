@@ -401,11 +401,11 @@ records (23,602) agree; the 36,077 tests pass.
 
 ## Not in CI
 
-* nversion-settle-3 (in progress when ci-5 landed): the settle comparison's next widening.
-  If its report recommends runs of new configurations (`settle-diff` options or snapshot
-  passes), they are to be added to the `settle-diff` job or the weekly `references` job the
-  way ci-5 added the combat configurations and the costs snapshots.
-
+* nversion-settle-3 landed while ci-5 was under way: its report recommends no new runs, and
+  `settle-diff` has no new options; its widened comparison runs in the existing nightly
+  `settle-diff` job and the weekly `settle-diff --snapshots`. nversion-stack-1 added the
+  clean-room stack reference `crates/mtg-stack-ref`, whose comparison with the engine
+  (`mtg-tools stack-diff`) is nversion-stack-2's work, not yet written: no job runs it.
 * Benchmarks: compiled by `ci.yml` (`--all-targets`), not run, since shared runners are
   too noisy to compare timings (docs/BENCHMARKS.md).
 * `mtg-tools cr-coverage --check` fails while any rule is uncovered, which is the normal

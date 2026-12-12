@@ -41,7 +41,7 @@ timeout 150 min (seven guarded runs). (3) weekly.yml `references`: MTG_COSTS_SNA
 11.0 GB under target/, costs records 134 MB; everything agrees (costs 49,548 records). (4) `scripts/fmt.sh [--check]`:
 rustfmt over every Rust file git knows of; ci.yml's fmt job and land.sh run the check; the 2,185 files cargo fmt never
 reached (src/kw, src/kwa, src/oracle/patterns, tests/*) formatted in their own commit (717dc3953; coverage tools'
-outputs identical). (5) nversion-settle-3 hadn't landed: listed in docs/CI.md "Not in CI". (6) actionlint 1.7.12 +
+outputs identical). (5) nversion-settle-3 landed during the work: no new runs recommended, no new settle-diff options (docs/CI.md "Not in CI" says so, with nversion-stack-2's coming stack-diff). (6) actionlint 1.7.12 +
 ShellCheck 0.11.0 clean; stub runs of every edited step (review).
 FOUND (for triage, not fixed here): costs-diff at the first night's seed fails, game 1,000,674 records 9 and 12
 (Sarevok's Tome, `paid`: the auto-payer tapped Victory Chimes, "a player of your choice adds {C}", the random agent
