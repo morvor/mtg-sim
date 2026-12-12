@@ -908,7 +908,10 @@ fn r614_15_self_replacement_effects_apply_first() {
         Some(50),
         P0,
         Pattern::to_graveyard(ObjFilter::any()),
-        Action::ChangeDestination { to: Zone::Library },
+        Action::ChangeDestination {
+            to: Zone::Library,
+            counters: Default::default(),
+        },
     );
     own.origin = Origin::SelfReplacement { spell: 50 };
     own.timestamp = 99;
@@ -983,6 +986,7 @@ fn r614_16_tokens_and_counters_from_replacement_effects() {
         counter: "loyalty".into(),
         amount: 1,
         by_effect: false,
+        by: None,
     }]);
     s.step(vec![Event::put_counters(Target::Object(10), "loyalty", 1)]);
     let out = s.run();

@@ -82,6 +82,59 @@ fn zname(z: Zone) -> String {
         .unwrap_or_default()
 }
 
+/// The objects a destruction offered inside a record's replacement (a nested event: umbra
+/// armor's "destroy this Aura") became a zone change of, offered there too: the zone change
+/// stands for the destruction (as `superseded` for a group's own destructions).
+fn nested_superseded(rec: &Record) -> Vec<u32> {
+    rec.nested
+        .iter()
+        .filter_map(|n| match &n.event {
+            EvSnap::Move { obj, from, .. } if from == "battlefield" => Some(*obj),
+            _ => None,
+        })
+        .collect()
+}
+
+fn destroyed_in(e: &EvSnap, gone: &[u32]) -> bool {
+    matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj))
+}
+
+/// Counters our engine puts on a card as it moves it to a zone other than the battlefield
+/// ("exile it with a void counter on it": the move, then the counters) are part of the
+/// move, as the reference's `with_counters` has them.
+fn fold_counters_put_with_a_move(v: Vec<N>) -> Vec<N> {
+    let moved = |o: &str| -> Option<usize> {
+        let id: u32 = o.strip_prefix('#')?.parse().ok()?;
+        v.iter()
+            .position(|n| matches!(n, N::Move { obj, to, .. } if *obj == id && to != "battlefield"))
+    };
+    let folds: Vec<(usize, usize)> = v
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| match n {
+            N::Counters { on, .. } => moved(on).map(|m| (i, m)),
+            _ => None,
+        })
+        .collect();
+    let mut out = v.clone();
+    for (i, m) in &folds {
+        if let (N::Counters { kind, n, .. }, N::Move { counters, .. }) =
+            (v[*i].clone(), &mut out[*m])
+        {
+            match counters.iter_mut().find(|(k, _)| *k == kind) {
+                Some(c) => c.1 += n,
+                None => counters.push((kind, n)),
+            }
+            counters.sort();
+        }
+    }
+    out.into_iter()
+        .enumerate()
+        .filter(|(i, _)| !folds.iter().any(|(c, _)| c == i))
+        .map(|(_, n)| n)
+        .collect()
+}
+
 /// Ours: what one of our pipeline's output events is. `None`: not an event the
 /// comparison looks at (a creation, which is compared as the tokens entering).
 fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
@@ -335,16 +388,17 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
                 obj: z.object,
                 to: zname(z.to),
                 tapped: bf && z.enter.tapped,
+                // (Elsewhere, the counters it's put there with: "exile it with a void
+                // counter on it", `with_counters`.)
                 counters: if bf {
-                    z.enter
-                        .counters
-                        .clone()
-                        .into_iter()
-                        .filter(|(_, n)| *n > 0)
-                        .collect()
+                    &z.enter.counters
                 } else {
-                    vec![]
-                },
+                    &z.with_counters
+                }
+                .clone()
+                .into_iter()
+                .filter(|(_, n)| *n > 0)
+                .collect(),
                 controller: if bf { ctl } else { None },
                 copy_of: if bf { z.enter.copy_of } else { None },
                 back: bf && z.enter.back_face_up,
@@ -455,6 +509,15 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
         "replacing-instructions-run-as-the-effect-applies",
         GroupingShape::SequencesMoved,
     ),
+    // Permanents entering together, some with a cost paid as they enter ("As ~ enters,
+    // you may pay 2 life", Breeding Pool, Watery Grave; a modified event, CR 614.1c,
+    // 614.6, 614.12b): they enter at the same time as the others; the reference's reading
+    // 3 has each one that paid enter after them.
+    (
+        "] replaced",
+        "replacing-instructions-run-as-the-effect-applies",
+        GroupingShape::EntriesSplit,
+    ),
     // A destruction among several replaced by a zone change ("If this creature would be
     // destroyed, exile it instead.", a test's custom card: no real card has one) is
     // performed as the effect applies, before the other permanents are destroyed.
@@ -479,6 +542,11 @@ enum GroupingShape {
     /// the rest, which make it up (`replacing-instructions-run-as-the-effect-applies`: a
     /// modified event performed as its effect applies).
     LoneFirst,
+    /// Where ours has one group of permanents entering the battlefield, the reference has
+    /// two or more in a row that make it up (`replacing-instructions-run-as-the-effect-applies`:
+    /// a permanent whose entering is modified by an effect with a cost enters with the
+    /// others).
+    EntriesSplit,
 }
 
 impl GroupingShape {
@@ -540,6 +608,42 @@ impl GroupingShape {
                 }
                 splits > 0 && i == ours.len() && j == theirs.len()
             }
+            GroupingShape::EntriesSplit => {
+                let entering = |g: &[N]| {
+                    g.iter()
+                        .all(|n| matches!(n, N::Move { to, .. } if to == "battlefield"))
+                };
+                let (mut i, mut j, mut splits) = (0, 0, 0);
+                while i < ours.len() && j < theirs.len() {
+                    if ours[i] == theirs[j] {
+                        i += 1;
+                        j += 1;
+                        continue;
+                    }
+                    if !entering(&ours[i]) {
+                        return false;
+                    }
+                    // theirs[j..=k] make up ours[i].
+                    let mut k = j;
+                    let mut found = None;
+                    while k < theirs.len() && entering(&theirs[k]) {
+                        let mut all: Vec<N> = theirs[j..=k].iter().flatten().cloned().collect();
+                        all.sort();
+                        if k > j && all == ours[i] {
+                            found = Some(k);
+                            break;
+                        }
+                        k += 1;
+                    }
+                    let Some(k) = found else {
+                        return false;
+                    };
+                    splits += 1;
+                    i += 1;
+                    j = k + 1;
+                }
+                splits > 0 && i == ours.len() && j == theirs.len()
+            }
             GroupingShape::SequencesMoved => {
                 let mut a = ours.to_vec();
                 let mut b = theirs.to_vec();
@@ -596,6 +700,7 @@ fn registered_reading(
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
     kinds: &EffectKinds,
+    facts: &LabelFacts,
 ) -> Option<&'static str> {
     // The effects that modify how many counters are put applied to a permanent's entry
     // after all its "enters with" effects, without a choice between the two kinds (decided
@@ -730,21 +835,46 @@ fn registered_reading(
     {
         return Some("life-floor-counts-life-gained-in-the-same-damage-event");
     }
-    // Counters damage dealt at the same time causes, put by different players (Vizier of
-    // Remedies): ours has more events of the same counters on the same object.
-    if kinds_in(&["events"])
-        && only(&oa, |n| matches!(n, N::Counters { .. }))
-        && only(&ob, |n| matches!(n, N::Counters { .. }))
-        && oa.len() > ob.len()
-        && ref_applied
-            .iter()
-            .any(|a| a.starts_with("Vizier of Remedies"))
-        && oa.iter().chain(ob.iter()).all(|n| {
-            matches!((n, &oa[0]), (N::Counters { on, kind, .. }, N::Counters { on: o, kind: k, .. })
-                if on == o && kind == k)
-        })
+    // (Counters damage dealt at the same time causes, put by different players, were
+    // labelled `damage-counters-put-by-different-players-are-separate-events` until
+    // nversion-replacement-4: the reference now has them separate events too, its reading
+    // 6, so a difference there is a finding.)
+    // A token a replacing sequence creates (Kalitas's Zombie) gets the counters of an
+    // "enters with" effect whose source left the battlefield in the same event (Grumgully,
+    // the Generous dying with the creature Kalitas exiles): ours applies the effects that
+    // existed as the event was proposed (614.4, Rhythm of the Wild's ruling); the
+    // reference's reading 3 performs the sequence after the event, when the source is gone
+    // (`replacing-instructions-run-as-the-effect-applies`, its alternative A).
     {
-        return Some("damage-counters-put-by-different-players-are-separate-events");
+        let (oa, ob) = multiset_diff(ours, theirs);
+        let tokens = |v: &[N]| -> Option<Vec<(u32, bool)>> {
+            v.iter()
+                .map(|n| match n {
+                    N::TokenEnters {
+                        controller, tapped, ..
+                    } => Some((*controller, *tapped)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let count = |v: &[N]| -> u32 {
+            v.iter()
+                .map(|n| match n {
+                    N::TokenEnters { counters, .. } => counters.iter().map(|(_, k)| *k).sum(),
+                    _ => 0,
+                })
+                .sum()
+        };
+        if kinds_in(&["events"])
+            && !oa.is_empty()
+            && tokens(&oa).is_some()
+            && tokens(&oa) == tokens(&ob)
+            && count(&oa) > count(&ob)
+            && ref_applied.iter().any(|a| a.ends_with("] replaced"))
+            && facts.entry_counters_of_a_source_that_left
+        {
+            return Some("replacing-instructions-run-as-the-effect-applies");
+        }
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
@@ -755,10 +885,27 @@ fn registered_reading(
                     .iter()
                     .any(|a| a.starts_with(card) || (card.starts_with(']') && a.contains(card)))
                     && shape.matches(o, t)
+                    // (Permanents entering apart in the reference: only because one of them
+                    // paid a cost as it entered, its reading 3.)
+                    && (!matches!(shape, GroupingShape::EntriesSplit) || facts.entry_cost)
             })
             .map(|(_, id, _)| *id);
     }
     None
+}
+
+/// What a label needs beyond the events and the effects' names: the kinds of effects the
+/// two sides applied (so that a label requires its reading's shape, not just a card).
+#[derive(Default)]
+struct LabelFacts {
+    /// The reference applied an entering cost ("As ~ enters, you may pay 2 life. If you
+    /// don't, it enters tapped": `enter_optional_cost`), whose permanent its reading 3 has
+    /// enter after the step's others.
+    entry_cost: bool,
+    /// Ours applied an "enters with ... counters" effect that the reference didn't, whose
+    /// source left the battlefield in the group's events (Grumgully, the Generous dying
+    /// in the event whose replacement creates Kalitas's Zombie).
+    entry_counters_of_a_source_that_left: bool,
 }
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
@@ -803,6 +950,10 @@ enum Pick {
     Targets(Vec<Target>),
     /// The order of simultaneous damage a prevention shield applies to (sources).
     ShieldOrder(Vec<u32>),
+    /// How much of the damage to each recipient a "the next N damage ... is dealt to ...
+    /// instead" effect redirects (Harm's Way: ours asks it as a division of N among the
+    /// recipients).
+    Divide(Vec<(Target, i64)>),
 }
 
 /// Whether a decision of ours is one a replacement or prevention effect offered: made in
@@ -817,6 +968,14 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
         || g.primary.iter().any(|r| match &r.event {
             EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => *obj == src,
             _ => false,
+        })
+        // (A permanent entering as a copy of a permanent: its abilities are the copied
+        // permanent's, `translate`.)
+        || g.all().any(|r| {
+            std::iter::once(&r.event).chain(r.results.iter()).any(|e| {
+                matches!(e, EvSnap::Move { obj, copy_of: Some(x), .. }
+                    if *obj == src && t.input.effects.iter().any(|e| e.source == Some(*x)))
+            })
         })
 }
 
@@ -965,6 +1124,65 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                             .collect(),
                     ));
                 }
+                // The division of a redirection's N among the recipients of simultaneous
+                // damage (Harm's Way's ruling: "You choose which 2 damage is redirected").
+                Some("Divide")
+                    if t.input
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e.action, r::Action::RedirectNext { .. })) =>
+                {
+                    let recipients = body
+                        .get("recipients")
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    let numbers = ans
+                        .get("Numbers")
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    let target = |r: &serde_json::Value| {
+                        if let Some(o) = r.get("Object").and_then(|o| o.as_u64()) {
+                            Some(Target::Object(o as u32))
+                        } else {
+                            r.get("Player")
+                                .and_then(|p| p.as_u64())
+                                .map(|p| Target::Player(p as u32))
+                        }
+                    };
+                    let split: Vec<(Target, i64)> = if numbers.len() == recipients.len() {
+                        recipients
+                            .iter()
+                            .zip(numbers.iter())
+                            .filter_map(|(r, n)| Some((target(r)?, n.as_i64()?)))
+                            .collect()
+                    } else {
+                        // A default answer: no division, so the effect takes the damage
+                        // in the order our pipeline offers it, as much as it can.
+                        let ts: Vec<Target> = recipients.iter().filter_map(target).collect();
+                        let mut left = body.get("total").and_then(|t| t.as_i64()).unwrap_or(0);
+                        let mut v: Vec<(Target, i64)> = ts.iter().map(|t| (*t, 0)).collect();
+                        for rec in &g.primary {
+                            if let EvSnap::Damage {
+                                target: tg, amount, ..
+                            } = &rec.event
+                            {
+                                let tg = match tg {
+                                    EntSnap::Object(o) => Target::Object(*o),
+                                    EntSnap::Player(p) => Target::Player(*p as u32),
+                                };
+                                if let Some(x) = v.iter_mut().find(|x| x.0 == tg) {
+                                    let n = left.min(i64::from(*amount));
+                                    x.1 += n;
+                                    left -= n;
+                                }
+                            }
+                        }
+                        v
+                    };
+                    out.push(Pick::Divide(split));
+                }
                 Some("ChooseOption") => {
                     let opts = body
                         .get("options")
@@ -1043,6 +1261,31 @@ fn answer_for(d: &r::Decision, pool: &[Pick], used: &mut [bool]) -> Option<Answe
             }
             (DecisionKind::CopyChoice, Pick::Objects(os)) if os.is_empty() => {
                 Some(Answer::Value(OptionValue::No))
+            }
+            (DecisionKind::ShieldAmount, Pick::Divide(split)) if d.rule == "614.9" => {
+                // The amount ours redirected from the damage to that recipient. (Not used
+                // up: it answers each event's amount.)
+                let about = serde_json::from_str::<serde_json::Value>(&d.about).ok();
+                let recipient = about.as_ref().and_then(|v| v.get("recipient"));
+                let who = recipient.and_then(|r| {
+                    r.get("object")
+                        .and_then(|o| o.as_u64())
+                        .map(|o| Target::Object(o as u32))
+                        .or_else(|| {
+                            r.get("player")
+                                .and_then(|p| p.as_u64())
+                                .map(|p| Target::Player(p as u32))
+                        })
+                });
+                let n = split
+                    .iter()
+                    .find(|(t, _)| Some(*t) == who)
+                    .map_or(0, |(_, n)| *n);
+                let v = OptionValue::Amount(n);
+                if d.options.contains(&v) {
+                    return Some(Answer::Value(v));
+                }
+                continue;
             }
             (DecisionKind::ShieldAmount, Pick::ShieldOrder(order)) => {
                 // Spend as much as possible on the damage ours put first, as little as
@@ -1403,8 +1646,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         for e in rec.results.iter().filter(|e| kept(e)) {
             ours_v.extend(ours(e, rec));
         }
+        let gone = nested_superseded(rec);
         for n in &rec.nested {
-            for e in &n.results {
+            for e in n.results.iter().filter(|e| !destroyed_in(e, &gone)) {
                 ours_v.extend(ours(e, rec));
             }
         }
@@ -1444,13 +1688,13 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 .collect(),
         )
     };
-    let ours_v: Vec<N> = merge_entering_counters(
+    let ours_v: Vec<N> = fold_counters_put_with_a_move(merge_entering_counters(
         ours_v
             .into_iter()
             .map(|n| back_to_original(n, &back))
             .collect(),
         actual,
-    );
+    ));
     // Life a "can't gain/lose life" effect stops: our pipeline passes the event on and
     // the life total doesn't change as it's performed (CR 119.7, 119.8); the reference
     // stops the event. Not an event of ours either (the life totals afterwards are
@@ -1470,12 +1714,44 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             }
         })
     };
+    // A permanent entering that a "can't enter" effect stops (CR 614.17d): our pipeline's
+    // output is the entering as replaced, which our engine then checks against those
+    // effects and doesn't perform (the permanent spell goes to its owner's graveyard, CR
+    // 608.3e, which the reference doesn't model); the reference stops it as a restriction.
+    // Where the reference stopped it and it isn't on the battlefield in our game afterwards,
+    // our entering didn't happen either.
+    let on_bf_after = |o: u32| -> bool {
+        let Some(a) = after else { return true };
+        a.renamed
+            .iter()
+            .filter(|(from, _)| *from == o)
+            .map(|(_, n)| *n)
+            .chain(std::iter::once(o))
+            .any(|id| {
+                a.state
+                    .objects
+                    .iter()
+                    .any(|x| x.id == id && x.zone == "battlefield")
+            })
+    };
+    let refused: Vec<u32> = out
+        .ignored
+        .iter()
+        .filter(|i| i.reason.contains("restriction"))
+        .filter_map(|i| match &i.event {
+            Event::ZoneChange(z) if z.to == Zone::Battlefield && !on_bf_after(z.object) => {
+                Some(z.object)
+            }
+            _ => None,
+        })
+        .collect();
+    let entering_refused = |n: &N| matches!(n, N::Move { obj, to, .. } if to == "battlefield" && refused.contains(obj));
     let ours_v: Vec<N> = ours_v
         .into_iter()
         .filter(|n| match n {
             N::GainLife { player, .. } => !life_cant(true, *player),
             N::LoseLife { player, .. } => !life_cant(false, *player),
-            _ => true,
+            _ => !entering_refused(n),
         })
         .collect();
     c.ours = ours_v.clone();
@@ -1516,8 +1792,14 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         let mut ours_groups: Vec<Vec<N>> = Vec::new();
         for rec in &g.primary {
             let mut last: Option<u64> = None;
+            let gone = nested_superseded(rec);
             for n in &rec.nested {
-                let ns: Vec<N> = n.results.iter().filter_map(|e| ours(e, rec)).collect();
+                let ns: Vec<N> = n
+                    .results
+                    .iter()
+                    .filter(|e| !destroyed_in(e, &gone))
+                    .filter_map(|e| ours(e, rec))
+                    .collect();
                 match ours_groups.last_mut() {
                     Some(x) if n.batch.is_some() && n.batch == last => x.extend(ns),
                     _ => ours_groups.push(ns),
@@ -1621,7 +1903,12 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         };
         let ours_seq = seq(ours_groups
             .into_iter()
-            .map(|v| v.into_iter().map(|n| back_to_original(n, &back)).collect())
+            .map(|v| {
+                v.into_iter()
+                    .map(|n| back_to_original(n, &back))
+                    .filter(|n| !entering_refused(n))
+                    .collect()
+            })
             .collect());
         let theirs_seq = seq(out
             .groups
@@ -1688,7 +1975,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         if !used[i]
             && !matches!(
                 p,
-                Pick::Effect(..) | Pick::Targets(_) | Pick::ShieldOrder(_)
+                Pick::Effect(..) | Pick::Targets(_) | Pick::ShieldOrder(_) | Pick::Divide(_)
             )
         {
             findings.push(Finding {
@@ -1750,6 +2037,53 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
+        let ref_effect = |id: r::EffectId| t.input.effects.iter().find(|e| e.id == id);
+        let entry_cost = out.applications.iter().any(|a| {
+            a.result == "replaced"
+                && ref_effect(a.effect)
+                    .is_some_and(|e| matches!(e.action, r::Action::EnterOptionalCost { .. }))
+        });
+        // Objects that left the battlefield in the group's events.
+        let left: Vec<u32> = g
+            .all()
+            .flat_map(|r| {
+                std::iter::once(&r.event).chain(r.results.iter()).chain(
+                    r.nested
+                        .iter()
+                        .flat_map(|n| std::iter::once(&n.event).chain(n.results.iter())),
+                )
+            })
+            .filter_map(|e| match e {
+                EvSnap::Move { obj, from, to, .. }
+                    if from == "battlefield" && to != "battlefield" =>
+                {
+                    Some(*obj)
+                }
+                _ => None,
+            })
+            .collect();
+        let enters_with = |a: &r::Action| match a {
+            r::Action::EnterWithCounters { .. } => true,
+            r::Action::All { actions } => actions
+                .iter()
+                .any(|x| matches!(x, r::Action::EnterWithCounters { .. })),
+            _ => false,
+        };
+        let entry_counters_of_a_source_that_left = g
+            .steps()
+            .filter(|s| !s.declined)
+            .filter_map(|s| s.cands.get(s.picked))
+            .any(|cand| {
+                cand.source.is_some_and(|src| left.contains(&src))
+                    && t.effect_of(cand).is_some_and(|id| {
+                        !out.applications.iter().any(|a| a.effect == id)
+                            && ref_effect(id).is_some_and(|e| enters_with(&e.action))
+                    })
+            });
+        let facts = LabelFacts {
+            entry_cost,
+            entry_counters_of_a_source_that_left,
+        };
         c.reading = registered_reading(
             &findings,
             &ours_v,
@@ -1759,7 +2093,59 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &c.ref_applied,
             grouping.as_ref(),
             &EffectKinds::of(&t.input),
+            &facts,
         );
+        // A card put onto the battlefield face down, which a "can't enter" effect looking at
+        // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
+        // as the face-down card the effect makes it (Yedora, Grave Gardener's face-down
+        // Forest): only our entering differs.
+        if c.reading.is_none() && findings.iter().all(|f| f.kind == "events") {
+            let (oa, ob) = multiset_diff(&ours_v, &theirs_v);
+            let face_down = |o: u32| {
+                g.all().any(|r| {
+                    std::iter::once(&r.event).chain(r.results.iter()).any(|e| {
+                        matches!(e, EvSnap::Move { obj, face_down: true, to, .. }
+                            if *obj == o && to == "battlefield")
+                    })
+                })
+            };
+            // Stopped by a restriction that looks at the card where it is (the reference's
+            // reading 19, Grafdigger's Cage's ruling) and is about cards of a type other than
+            // land ("Creature cards", "Nonland permanent cards"): one the face-down land card
+            // would meet too (Soulless Jailer's "Permanent cards") is the entry's own case,
+            // where ours stops it as well.
+            let face_up_only = |rid: r::EffectId| {
+                t.input.restrictions.iter().any(|x| {
+                    x.id == rid
+                        && matches!(&x.pattern, r::Pattern::ZoneChange {
+                            object,
+                            object_in_from_zone: true,
+                            ..
+                        } if (!object.types.is_empty() && !object.types.contains(&r::CardType::Land))
+                            || object.not_types.contains(&r::CardType::Land))
+                })
+            };
+            let stopped = |o: u32| {
+                out.ignored.iter().any(|i| {
+                    matches!(&i.event, Event::ZoneChange(z) if z.object == o)
+                        && i.reason
+                            .split("restriction ")
+                            .nth(1)
+                            .and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next())
+                            .and_then(|n| n.parse::<r::EffectId>().ok())
+                            .is_some_and(face_up_only)
+                })
+            };
+            if ob.is_empty()
+                && !oa.is_empty()
+                && oa.iter().all(|n| {
+                    matches!(n, N::Move { obj, to, .. }
+                        if to == "battlefield" && face_down(*obj) && stopped(*obj))
+                })
+            {
+                c.reading = Some("face-down-entry-checked-as-the-face-down-card");
+            }
+        }
     }
     c.status = if findings.is_empty() {
         Status::Agree
@@ -1771,7 +2157,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{GroupingShape, N};
+    use super::{registered_reading, EffectKinds, Finding, GroupingShape, LabelFacts, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -1844,5 +2230,108 @@ mod tests {
         ];
         assert!(!SequencesMoved.matches(&deaths_split, &kalitas_ref));
         assert!(!SequencesMoved.matches(&split, &together));
+        // Breeding Pool and Watery Grave entering together: the reference has the one that
+        // paid enter after the other.
+        let lands = |o: u32, tapped: bool| N::Move {
+            obj: o,
+            to: "battlefield".into(),
+            tapped,
+            counters: vec![],
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let pools_ours = vec![sorted(vec![lands(60, true), lands(61, false)])];
+        let pools_ref = vec![vec![lands(60, true)], vec![lands(61, false)]];
+        assert!(EntriesSplit.matches(&pools_ours, &pools_ref));
+        // Not when one side enters something else, or splits what isn't entering.
+        let other_ref = vec![vec![lands(60, true)], vec![lands(61, true)]];
+        assert!(!EntriesSplit.matches(&pools_ours, &other_ref));
+        assert!(!EntriesSplit.matches(&together, &split));
+        assert!(!EntriesSplit.matches(&pools_ref, &pools_ours));
+    }
+
+    #[test]
+    fn the_token_counter_label_needs_an_effect_whose_source_left() {
+        // Kalitas's Zombie with Grumgully's counter in ours, without in the reference.
+        let ours = vec![N::TokenEnters {
+            controller: 0,
+            tapped: false,
+            counters: vec![("+1/+1".into(), 1)],
+            obj: 0,
+        }];
+        let theirs = vec![token()];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Kalitas, Traitor of Ghet [616.1e] replaced".to_string()];
+        let label = |facts: &LabelFacts| {
+            registered_reading(
+                &findings,
+                &ours,
+                &theirs,
+                &[],
+                &[],
+                &applied,
+                None,
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let left = LabelFacts {
+            entry_counters_of_a_source_that_left: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            label(&left),
+            Some("replacing-instructions-run-as-the-effect-applies")
+        );
+        // A counter ours gives for any other reason is a finding.
+        assert_eq!(label(&LabelFacts::default()), None);
+    }
+
+    #[test]
+    fn the_entries_split_label_needs_an_entering_cost() {
+        let lands = |o: u32, tapped: bool| N::Move {
+            obj: o,
+            to: "battlefield".into(),
+            tapped,
+            counters: vec![],
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let groups = (
+            vec![sorted(vec![lands(60, true), lands(61, false)])],
+            vec![vec![lands(60, true)], vec![lands(61, false)]],
+        );
+        let findings = vec![Finding {
+            kind: "grouping".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Breeding Pool [616.1e] replaced".to_string()];
+        let label = |facts: &LabelFacts| {
+            registered_reading(
+                &findings,
+                &[],
+                &[],
+                &[],
+                &[],
+                &applied,
+                Some(&groups),
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let cost = LabelFacts {
+            entry_cost: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            label(&cost),
+            Some("replacing-instructions-run-as-the-effect-applies")
+        );
+        assert_eq!(label(&LabelFacts::default()), None);
     }
 }

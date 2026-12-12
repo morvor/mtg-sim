@@ -48,7 +48,9 @@ fn as_enters_note(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Abil
     let s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
         event: ReplacementEvent::EntersBattlefield(Filter::Source),
         action: ReplacementAction::AsEnters(Box::new(Effect::Note { value })),
-        self_replacement: true,
+        // A static ability's replacement effect (CR 614.1c), not a self-replacement
+        // effect (614.15): ordered with the others on its entering (616.1e).
+        self_replacement: false,
         optional: false,
     }));
     Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])

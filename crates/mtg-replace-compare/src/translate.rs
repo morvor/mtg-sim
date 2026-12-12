@@ -327,8 +327,9 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             kind,
             n,
             origin,
-            ..
+            by,
         } => Event::PutCounters {
+            by: by.map(u32::from),
             target: target(*t),
             counter: kind.clone(),
             amount: *n,
@@ -565,6 +566,148 @@ fn locked_object(v: &serde_json::Value) -> Option<u32> {
     }
 }
 
+/// "Can't" effects (CR 614.17, and the rules' other prohibitions) about things none of the
+/// reference's events are: attacking, blocking, casting, activating, targeting, untapping,
+/// countering, playing lands ... (by the restriction's kind, not its words: "can't be
+/// countered" isn't about counters).
+const NOT_ABOUT_EVENTS: &[&str] = &[
+    "AssignAsThoughUnblocked",
+    "AssignsNoCombatDamage",
+    "AttackAsThoughHaste",
+    "AttackCost",
+    "AttackDespiteDefender",
+    "AttackOnlyAlone",
+    "AttackOnlyNearestOpponent",
+    "AttackPlayersDespiteDefender",
+    "AttackTogether",
+    "BlockAsThoughUntapped",
+    "BlockCost",
+    "BlockCostAgainst",
+    "BlockerCountRequirement",
+    "CanBlockOnly",
+    "CantActivate",
+    "CantAttack",
+    "CantAttackAlone",
+    "CantAttackOrBlock",
+    "CantAttackPermanentsOf",
+    "CantAttackPlayer",
+    "CantBe",
+    "CantBeBlocked",
+    "CantBeBlockedBy",
+    "CantBeCopied",
+    "CantBeCountered",
+    "CantBeTargeted",
+    "CantBlock",
+    "CantBlockAlone",
+    "CantCast",
+    "CantPayToCastOrActivate",
+    "CantPlayLandCards",
+    "CantPlayLands",
+    "CantSearch",
+    "CantTransform",
+    "CantTurnFaceUp",
+    "DamageByToughness",
+    "DoesntUntap",
+    "DoesntUntapDuringUntapStepOf",
+    "ExtraBlocks",
+    "Goaded",
+    "MaxAttackers",
+    "MaxAttackersAgainst",
+    "MaxBlockedBy",
+    "MaxBlockers",
+    "MaxSpellsOfKindPerTurn",
+    "MaxSpellsPerTurn",
+    "MaxUntaps",
+    "MinBlockers",
+    "MinBlockersCounted",
+    "MustAttack",
+    "MustAttackObject",
+    "MustAttackOtherThan",
+    "MustAttackPlayer",
+    "MustBeBlocked",
+    "MustBeBlockedBy",
+    "MustBeBlockedByAll",
+    "MustBlock",
+    "MustBlockAttacker",
+    "MustTarget",
+    "PlayerCantBeTargeted",
+    "PlayerMustAttack",
+    "SorcerySpeedOnly",
+    "TargetableAsThoughNo",
+    "UntapDuringOthersUntapSteps",
+];
+
+/// Whether a "can't" effect the corpus doesn't translate has nothing to do with the
+/// group's events, so that it's left out of the reference's input: one about something the
+/// reference's events never are (`NOT_ABOUT_EVENTS`; a custom rule about untapping,
+/// combat or activating); "spells and abilities your opponents control can't cause you to
+/// sacrifice permanents" (Sigarda, Host of Herons), which our engine applies as the
+/// instruction is carried out, before any event is proposed, when none of the group's
+/// effects makes a player sacrifice; "[cards] can't enter the battlefield" (CR 614.17d,
+/// Grafdigger's Cage), which ours checks before a zone change is proposed, when nothing in
+/// the group enters the battlefield (from the zones it names).
+fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
+    let (kind, body) = match &r.restriction {
+        serde_json::Value::String(k) => (k.as_str(), serde_json::Value::Null),
+        serde_json::Value::Object(m) if m.len() == 1 => {
+            let (k, v) = m.iter().next().unwrap();
+            (k.as_str(), v.clone())
+        }
+        _ => return false,
+    };
+    if NOT_ABOUT_EVENTS.contains(&kind) {
+        return true;
+    }
+    let events = || {
+        g.all().flat_map(|rec| {
+            std::iter::once(&rec.event).chain(rec.results.iter()).chain(
+                rec.nested
+                    .iter()
+                    .flat_map(|n| std::iter::once(&n.event).chain(n.results.iter())),
+            )
+        })
+    };
+    match kind {
+        "Custom" => body.as_str().is_some_and(|c| {
+            c.starts_with("untap:") || c.starts_with("combat:") || c.contains("activate")
+        }),
+        // (Ours checks it as the instruction to sacrifice is carried out, before any event
+        // is proposed. Left out only when it can't matter: no effect of the group makes a
+        // player sacrifice, and no event of the group is a sacrifice, which the reference
+        // without the restriction would let happen whatever caused it.)
+        "CantCauseSacrifice" => {
+            !g.all().any(|rec| {
+                rec.statics
+                    .iter()
+                    .any(|st| st.def.to_string().contains("\"Sacrifice\""))
+                    || rec
+                        .instances
+                        .iter()
+                        .any(|i| i.def.to_string().contains("\"Sacrifice\""))
+            }) && !events().any(|e| matches!(e, EvSnap::Move { cause, .. } if cause == "Sacrifice"))
+        }
+        "CantEnterFrom" | "CantEnter" | "CantEnterBattlefield" => {
+            let zones: Vec<String> = body
+                .get("zones")
+                .and_then(|z| z.as_array())
+                .map(|v| {
+                    v.iter()
+                        .filter_map(|z| z.as_str().map(|s| s.to_lowercase()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            !events().any(|e| match e {
+                EvSnap::Move { from, to, .. } => {
+                    to == "battlefield" && (zones.is_empty() || zones.contains(from))
+                }
+                EvSnap::CreateTokens { .. } => zones.is_empty(),
+                _ => false,
+            })
+        }
+        _ => false,
+    }
+}
+
 /// Builds the reference's input for a group (without the policy, see `compare`).
 pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Skip> {
     let first = g.primary[0];
@@ -676,6 +819,9 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         if corpus::is_corpus(&r.source_name) {
             continue;
         }
+        if restriction_elsewhere(r, g) {
+            continue;
+        }
         let shaped = match r.kind.as_str() {
             "static" | "rule" => {
                 serde_json::from_value::<mtg_engine::ability::Restriction>(r.restriction.clone())
@@ -775,10 +921,14 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                             kind,
                             n,
                             origin,
-                            ..
+                            by,
                         } if origin == "Effect"
                             && back.get(t).copied().unwrap_or(*t) == z.object =>
                         {
+                            // Who puts them (CR 122.6a: Vorinclex's ruling).
+                            if let Some(p) = by {
+                                z.enter.counters_by.insert(kind.clone(), u32::from(*p));
+                            }
                             Some((kind.clone(), *n))
                         }
                         _ => None,
@@ -952,24 +1102,36 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             None => abilities.push((st.source, &st.text, vec![st])),
         }
     }
-    for (source, text, parts) in &abilities {
+    for (source, _, parts) in &abilities {
         if done.contains(source) {
             continue;
         }
-        // A static ability with a condition ("while you have no cards in hand", "as long
-        // as ..."): logged while it holds, but it may stop holding during the group (two
-        // Phials of Galadriel drawing three), which the reference's input can't say.
-        // A condition on how the source itself was cast (flashback's "if it was cast with
-        // flashback, exile it instead") can't change during the group: translated.
+        // A static ability with a condition ("as long as ..."): logged while it holds (our
+        // engine's statics are those whose condition holds), but it may stop holding during
+        // the group (two Phials of Galadriel drawing three), which the reference's input
+        // can't say. So it's translated (as an effect without a condition) when it was
+        // logged as each of the group's events was proposed, and none of them was
+        // replaced with instructions (events offered while it was being replaced, which
+        // no snapshot shows: Blood Scrivener's "while you have no cards in hand, instead
+        // you draw two cards", whose draws aren't made with an empty hand). A condition on
+        // how the source itself was cast (flashback's "if it was cast with flashback,
+        // exile it instead") can't change during the group.
         let fixed = |st: &&StaticSnap| {
             st.condition
                 .as_ref()
                 .is_some_and(|c| c.get("CostPaid").is_some())
         };
-        let t = text.to_lowercase();
-        if parts.iter().any(|st| st.conditional && !fixed(st))
-            || t.contains(" while ")
-            || t.contains("as long as")
+        let held_throughout = |st: &&StaticSnap| {
+            g.all().all(|r| {
+                r.nested.is_empty()
+                    && r.statics
+                        .iter()
+                        .any(|x| x.source == st.source && x.uid == st.uid)
+            })
+        };
+        if parts
+            .iter()
+            .any(|st| st.conditional && !fixed(st) && !held_throughout(st))
         {
             continue;
         }
@@ -1083,6 +1245,64 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             );
         }
     }
+    // Cards in a graveyard or in exile a permanent may enter as a copy of (Body Double,
+    // Echoing Deeps, the log gives them with their replacement abilities): their "this
+    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12).
+    let mut copy_keys: Vec<KeyMap> = Vec::new();
+    for o in first
+        .state
+        .objects
+        .iter()
+        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty())
+    {
+        let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
+        for x in o.repls.iter().filter(|x| !x.conditional) {
+            match abilities.iter_mut().find(|(t, _)| *t == x.text) {
+                Some(a) => a.1.push(x),
+                None => abilities.push((&x.text, vec![x])),
+            }
+        }
+        for (_, parts) in &abilities {
+            let Some(defs) = parts
+                .iter()
+                .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            next += 1;
+            let Some(mut eff) = crate::ast::effect_of_parts(
+                &defs,
+                next,
+                o.owner as u32,
+                o.timestamp,
+                &crate::ast::Cx {
+                    src: o.id,
+                    attached: None,
+                },
+                crate::ast::From::Static,
+            ) else {
+                continue;
+            };
+            let Origin::Static {
+                self_only: true,
+                zones,
+            } = &mut eff.origin
+            else {
+                continue;
+            };
+            *zones = vec![zone(&o.zone)];
+            for x in parts {
+                copy_keys.push(KeyMap {
+                    key: format!("static:{}:{}", o.id, x.uid),
+                    name: String::new(),
+                    hint: String::new(),
+                    effect: next,
+                });
+            }
+            effects.push(eff.named(&o.name));
+        }
+    }
     // The entering objects' own abilities ("as this enters ...", "if this would enter").
     for rec in &g.primary {
         if let (
@@ -1156,7 +1376,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             for (_, parts) in &abilities {
                 let Some(defs) = parts
                     .iter()
-                    .map(|x| crate::ast::def_with_amount(&x.def, x.amount))
+                    .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
                     .collect::<Option<Vec<_>>>()
                 else {
                     continue;
@@ -1390,7 +1610,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 |a| matches!(a, Action::EnterChoose { label, .. } if label.contains("Type"))))
     }) && effects.iter().any(|e| {
         matches!(&e.pattern, Pattern::ZoneChange { object, to, .. }
-            if to.contains(&Zone::Battlefield) && !object.subtypes.is_empty())
+            if to.contains(&Zone::Battlefield)
+                && !(object.subtypes.is_empty() && object.not_subtypes.is_empty()))
     }) {
         return Err(
             "an \"as enters\" choice of a type other effects on the entering look at (CR 614.12; layers aren't in the reference)"
@@ -1440,6 +1661,85 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             });
         }
     }
+    // A permanent entering as a copy of a permanent (a Clone that became one as it
+    // entered, a token copy entering after the event creating it): its own "this
+    // permanent ..." abilities are the copied permanent's, which the reference applies to
+    // it as it enters (CR 614.12, 707.2); our candidates name the entering object: they map
+    // to the copied permanent's effects.
+    keymap.extend(copy_keys);
+    let mut aliases: Vec<KeyMap> = Vec::new();
+    let copies: Vec<(u32, u32)> = g
+        .all()
+        .flat_map(|rec| std::iter::once(&rec.event).chain(rec.results.iter()))
+        .filter_map(|e| match e {
+            EvSnap::Move {
+                obj,
+                to,
+                copy_of: Some(x),
+                ..
+            } if to == "battlefield"
+                && (on_bf(*x)
+                    || first
+                        .state
+                        .objects
+                        .iter()
+                        .any(|o| o.id == *x && !o.repls.is_empty())) =>
+            {
+                Some((*obj, *x))
+            }
+            _ => None,
+        })
+        .collect();
+    // (Our candidate's text is "[the copied card's name]: [the ability's text]". An effect
+    // with an amount evaluated for the copied permanent — "a +1/+1 counter for each creature
+    // card in your graveyard", "for each mana spent to cast it" — isn't the copy's: not
+    // mapped, so the group stays untranslated.)
+    let x_name = |x: u32| {
+        first
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == x)
+            .map(|o| o.name.clone())
+            .unwrap_or_default()
+    };
+    for (obj, x) in copies {
+        let prefix = format!("static:{x}:");
+        for k in keymap.iter().filter(|k| k.key.starts_with(&prefix)) {
+            let (name, hint) = match k.key[prefix.len()..].parse::<u64>() {
+                Ok(uid) => {
+                    // (A permanent's static, or a card's ability the log gives with it.)
+                    let text = match first
+                        .statics
+                        .iter()
+                        .find(|st| st.source == x && st.uid == uid)
+                    {
+                        Some(st) if st.amount.is_some() => continue,
+                        Some(st) => st.text.clone(),
+                        None => match first
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == x)
+                            .and_then(|o| o.repls.iter().find(|r| r.uid == uid))
+                        {
+                            Some(r) => r.text.clone(),
+                            None => continue,
+                        },
+                    };
+                    (x_name(x), format!(": {}", text.to_lowercase()))
+                }
+                Err(_) => (k.name.clone(), k.hint.clone()),
+            };
+            aliases.push(KeyMap {
+                key: format!("static:{obj}:"),
+                name,
+                hint,
+                effect: k.effect,
+            });
+        }
+    }
+    keymap.extend(aliases);
     let _ = (Origin::Resolved,);
     let input = Input {
         state: r::GameState {

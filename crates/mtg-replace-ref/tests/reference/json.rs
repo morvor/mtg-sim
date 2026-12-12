@@ -140,3 +140,192 @@ fn json_huge_numbers_dont_panic() {
         1
     );
 }
+
+/// The JSON forms of the constructs added by nversion-replacement-4, exactly as the README
+/// gives them, parse to the constructs the tests build.
+#[test]
+fn json_forms_of_the_nversion_replacement_4_constructs() {
+    cr!("614.1c", "614.17d", "614.9", "702.89a");
+    fn parse<T: serde::de::DeserializeOwned>(s: &str) -> T {
+        serde_json::from_str(s).unwrap_or_else(|e| panic!("{s}: {e}"))
+    }
+    // Vesuva.
+    let a: Action = parse(
+        r#"{"kind": "enter_as_copy", "of": {"types": ["land"]}, "optional": true, "tapped": true}"#,
+    );
+    assert_eq!(
+        a,
+        Action::EnterAsCopy {
+            of: ObjFilter::typed(Land),
+            optional: true,
+            add_types: vec![],
+            tapped: true,
+        }
+    );
+    // Body Double; one given object.
+    let a: Action = parse(
+        r#"{"kind": "enter_as_copy", "of": {"types": ["creature"], "zone": "graveyard"}, "optional": true}"#,
+    );
+    let Action::EnterAsCopy { of, tapped, .. } = a else {
+        panic!()
+    };
+    assert_eq!(
+        (of.zone, of.types, tapped),
+        (Some(Zone::Graveyard), vec![Creature], false)
+    );
+    let a: Action = parse(r#"{"kind": "enter_as_copy", "of": {"is": 40}}"#);
+    assert!(matches!(a, Action::EnterAsCopy { of, optional: false, .. } if of.is == Some(40)));
+    // Grafdigger's Cage.
+    let r: Restriction = parse(
+        r#"{"id": 9, "source": 50, "controller": 1, "origin": {"kind": "static"},
+            "pattern": {"kind": "zone_change", "object": {"types": ["creature"]},
+                        "from": ["graveyard", "library"], "to": ["battlefield"],
+                        "object_in_from_zone": true}}"#,
+    );
+    assert!(matches!(
+        r.pattern,
+        Pattern::ZoneChange {
+            object_in_from_zone: true,
+            ..
+        }
+    ));
+    // Vorinclex.
+    let p: Pattern = parse(
+        r#"{"kind": "put_counters", "on": {"player": "any", "object": {"zone": "battlefield"}}, "by": "opponent"}"#,
+    );
+    assert!(matches!(
+        p,
+        Pattern::PutCounters {
+            by: Some(PlayerRel::Opponent),
+            ..
+        }
+    ));
+    let a: Action = parse(r#"{"kind": "modify_count", "multiply": 1, "divide": 2, "add": 0}"#);
+    assert_eq!(
+        a,
+        Action::ModifyCount {
+            multiply: 1,
+            divide: 2,
+            add: 0
+        }
+    );
+    let a: Action = parse(r#"{"kind": "modify_count", "multiply": 2, "add": 0}"#);
+    assert!(matches!(a, Action::ModifyCount { divide: 1, .. }));
+    let e: Event = parse(
+        r#"{"kind": "put_counters", "target": {"object": 30}, "counter": "+1/+1", "amount": 3, "by": 0}"#,
+    );
+    assert!(matches!(
+        e,
+        Event::PutCounters {
+            by: Some(0),
+            by_effect: true,
+            ..
+        }
+    ));
+    let e: Event = parse(
+        r#"{"kind": "zone_change", "object": 10, "from": "hand", "to": "battlefield", "by": 1,
+            "enter": {"counters": {"+1/+1": 3}, "counters_by": {"+1/+1": 0}}}"#,
+    );
+    let Event::ZoneChange(z) = e else { panic!() };
+    assert_eq!(z.enter.counters_by.get("+1/+1"), Some(&0));
+    // Harm's Way.
+    let eff: Effect = parse(
+        r#"{"id": 1, "controller": 0, "origin": {"kind": "resolved"}, "shield": 2,
+            "pattern": {"kind": "damage", "source": {"is": 30},
+                        "recipient": {"player": "you", "object": {"controller": "you"}}},
+            "action": {"kind": "redirect_next", "to": {"player": 1}}}"#,
+    );
+    assert_eq!(
+        (eff.action, eff.shield),
+        (
+            Action::RedirectNext {
+                to: Target::Player(1)
+            },
+            Some(2)
+        )
+    );
+    // Dauthi Voidwalker.
+    let a: Action =
+        parse(r#"{"kind": "change_destination", "to": "exile", "counters": {"void": 1}}"#);
+    assert!(
+        matches!(a, Action::ChangeDestination { to: Zone::Exile, counters } if counters["void"] == 1)
+    );
+    let a: Action = parse(r#"{"kind": "change_destination", "to": "exile"}"#);
+    assert!(matches!(a, Action::ChangeDestination { counters, .. } if counters.is_empty()));
+    // Grumgully.
+    let f: ObjFilter = parse(
+        r#"{"types": ["creature"], "controller": "you", "not_subtypes": ["Human"], "other": true}"#,
+    );
+    assert_eq!(f.not_subtypes, vec!["Human".to_string()]);
+    // Umbra armor.
+    let a: Action = parse(
+        r#"{"kind": "replace_with", "events": [{"kind": "remove_all_damage", "object": "event_object"},
+                                               {"kind": "destroy", "object": "source"}]}"#,
+    );
+    assert_eq!(
+        a,
+        Action::ReplaceWith {
+            events: vec![
+                Template::RemoveAllDamage {
+                    object: ObjExpr::EventObject
+                },
+                Template::Destroy {
+                    object: ObjExpr::Source
+                },
+            ]
+        }
+    );
+    // Port Town, Theorist's Sanctum.
+    let a: Action = parse(
+        r#"{"kind": "enter_optional_cost", "cost": [{"kind": "reveal", "player": "you",
+            "filter": {"subtypes": ["Plains", "Island"]}}]}"#,
+    );
+    assert!(
+        matches!(a, Action::EnterOptionalCost { cost } if matches!(cost[0], Template::Reveal { behold: false, .. }))
+    );
+    let t: Template = parse(
+        r#"{"kind": "reveal", "player": "you", "filter": {"subtypes": ["Jace"]}, "behold": true}"#,
+    );
+    assert!(matches!(t, Template::Reveal { behold: true, .. }));
+}
+
+/// A whole run in JSON: Harm's Way redirecting 2 of Pyroclasm's damage, then Dauthi
+/// Voidwalker exiling the opponent's creature it kills with a void counter.
+#[test]
+fn json_harms_way_and_dauthi_voidwalker_run() {
+    cr!("614.9", "614.1a");
+    let input = r#"{
+  "state": {
+    "players": [{"id": 0, "life": 20}, {"id": 1, "life": 20}],
+    "objects": [
+      {"id": 11, "owner": 0, "controller": 0, "chars": {"name": "Wall", "types": ["creature"], "toughness": 4}},
+      {"id": 20, "owner": 0, "controller": 0, "chars": {"name": "Dauthi Voidwalker", "types": ["creature"]}},
+      {"id": 30, "owner": 1, "zone": "stack", "chars": {"name": "Pyroclasm", "types": ["sorcery"]}},
+      {"id": 40, "owner": 1, "controller": 1, "chars": {"name": "Bear", "types": ["creature"], "toughness": 2}}
+    ]
+  },
+  "effects": [
+    {"id": 1, "controller": 0, "origin": {"kind": "resolved"}, "shield": 2,
+     "pattern": {"kind": "damage", "source": {"is": 30},
+                 "recipient": {"player": "you", "object": {"controller": "you"}}},
+     "action": {"kind": "redirect_next", "to": {"object": 40}}},
+    {"id": 2, "source": 20, "controller": 0, "origin": {"kind": "static"},
+     "pattern": {"kind": "zone_change", "object": {"token": false, "owner": "opponent"}, "to": ["graveyard"]},
+     "action": {"kind": "change_destination", "to": "exile", "counters": {"void": 1}}}
+  ],
+  "steps": [
+    [{"kind": "damage", "source": 30, "recipient": {"object": 11}, "amount": 3}],
+    [{"kind": "zone_change", "object": 40, "from": "battlefield", "to": "graveyard", "cause": "state_based_destroy"}]
+  ]
+}"#;
+    let out: serde_json::Value = serde_json::from_str(&run_json(input).unwrap()).unwrap();
+    let objects = out["state"]["objects"].as_array().unwrap();
+    let obj = |id: u64| objects.iter().find(|o| o["id"] == id).unwrap();
+    assert_eq!(obj(11)["damage"], 1);
+    assert_eq!(obj(40)["zone"], "exile");
+    assert_eq!(obj(40)["counters"], serde_json::json!({"void": 1}));
+    assert_eq!(out["effects"][0]["shield"], 0);
+    let last = out["groups"].as_array().unwrap().last().unwrap();
+    assert_eq!(last[0]["kind"], "zone_change");
+    assert_eq!(last[0]["with_counters"], serde_json::json!({"void": 1}));
+}

@@ -513,6 +513,15 @@ impl Game {
         // CR 701.19) happens with the check's zone changes, after them, so the permanents
         // leaving keep their last known information from before (CR 704.3).
         let mut instead: Vec<ReplEvent> = Vec::new();
+        // CR 614.4: the static replacement effects that exist as the check's events are
+        // proposed apply to all of them (umbra armor's "destroy this Aura instead" for one
+        // destruction doesn't take the Aura's effects from the others), as in
+        // `move_objects`.
+        let prev_batch_statics = if to_destroy.is_empty() {
+            None
+        } else {
+            Some(self.open_batch_statics(to_destroy.len() + moves.len() > 1))
+        };
         let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
         // (The replacement log: the destructions are a batch, the check's moves follow.)
         let log = if to_destroy.is_empty() {
@@ -621,6 +630,9 @@ impl Game {
                     });
                 }
             }
+        }
+        if let Some(prev) = prev_batch_statics {
+            self.zones.batch_statics = prev;
         }
         for e in instead {
             self.execute_repl_event(e);

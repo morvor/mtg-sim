@@ -60,6 +60,9 @@ pub struct EnterStatus {
     pub controller: Option<PlayerId>,
     pub tapped: bool,
     pub counters: BTreeMap<String, u32>,
+    /// Who puts the counters of a kind it enters with, when the effect giving them names
+    /// a player (CR 122.6a); a kind not listed: the permanent's controller.
+    pub counters_by: BTreeMap<String, PlayerId>,
     /// It enters as a copy of this object (CR 707, 616.1c).
     pub copy_of: Option<ObjectId>,
     /// Types the copy effect adds ("except it's an artifact in addition ...").
@@ -93,6 +96,11 @@ pub struct ZoneChange {
     /// "It can't be regenerated" (CR 701.19c).
     #[serde(default)]
     pub cant_be_regenerated: bool,
+    /// Counters the object has in its new zone when that isn't the battlefield ("exile it
+    /// with a void counter on it", CR 122.1); it has no others (it's a new object, 400.7).
+    /// (Counters a permanent enters the battlefield with are `enter.counters`.)
+    #[serde(default)]
+    pub with_counters: BTreeMap<String, u32>,
     /// The resolving spell or ability whose instruction this is (for its
     /// self-replacement effects, CR 614.15).
     #[serde(default)]
@@ -154,6 +162,11 @@ pub enum Event {
         /// effect), not as a cost (CR 614.16).
         #[serde(default = "yes")]
         by_effect: bool,
+        /// The player putting them (Vorinclex, Monstrous Raider). Left out: the player
+        /// who controls the object they're put on, or the player they're put on (README
+        /// reading 16).
+        #[serde(default)]
+        by: Option<PlayerId>,
     },
     RemoveCounters {
         target: Target,
@@ -319,6 +332,7 @@ impl ZoneChange {
             by: None,
             enter: EnterStatus::default(),
             cant_be_regenerated: false,
+            with_counters: BTreeMap::new(),
             produced_by: None,
         }
     }
@@ -405,6 +419,7 @@ impl Event {
             counter: counter.into(),
             amount,
             by_effect: true,
+            by: None,
         }
     }
 }
