@@ -30,7 +30,7 @@ fn loads_all_data() {
     eprintln!("rulings loaded in {:?}: {}", t.elapsed(), rulings.len());
     let r = mtg_data::ruling!("Tarmogoyf", "card types");
     assert!(!r.is_empty());
-    assert_eq!(rules.numbered_rules().count(), 3166);
+    assert_eq!(rules.numbered_rules().count(), 3183);
 }
 
 #[test]

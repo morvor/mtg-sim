@@ -3726,6 +3726,9 @@ pub enum ObjectAction {
     /// "can't be enchanted. This effect doesn't remove Auras already attached to [them]"
     /// (Guardian Beast): no Aura can become attached to it; Auras already attached stay.
     NewlyEnchanted,
+    /// "can't be beamed up" (CR 702.196b): it can't be returned to its owner's hand to pay
+    /// a beam me up cost.
+    BeamedUp,
     /// "other players can't gain control of [them]" (Guardian Beast): effects that would
     /// give a player other than the restriction's controller control of it don't (its
     /// rulings: sacrificing it isn't stopped).
@@ -6347,6 +6350,8 @@ pub enum KeywordAction {
     Waterbend,
     Blight,
     Heal,
+    /// CR 701.72 (`kwa/assimilate.rs`).
+    Assimilate,
     Recruit,
     EmpowerJace,
     Behold,

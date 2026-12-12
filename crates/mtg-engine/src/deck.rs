@@ -435,7 +435,9 @@ pub(crate) fn check_commander_cards(
         // CR 903.5c: every color in its color identity is in the commander's — except
         // Brawl's basic lands for a colorless commander (CR 903.12e).
         let identity = crate::commander_rules::color_identity(commander);
-        if crate::commander_rules::brawl_basic_exception(c, &identity, brawl) {
+        if crate::commander_rules::brawl_basic_exception(c, &identity, brawl)
+            || crate::commander_rules::commander_allows_any_identity(commander, c)
+        {
             continue;
         }
         let ci = crate::commander_rules::color_identity(c);

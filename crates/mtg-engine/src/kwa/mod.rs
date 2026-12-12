@@ -235,6 +235,8 @@ pub mod kvars {
     /// The card "exile it and collect evidence N" exiled (other than the evidence), which
     /// the rest of the effect can find in exile (CR 400.7j).
     pub const EXILED_WITH_EVIDENCE: Var = vars::USER + 1059;
+    /// The object being assimilated (CR 701.72), one at a time.
+    pub const ASSIMILATING: Var = vars::USER + 1072;
 }
 
 /// Reports that a player performed a keyword action (for "whenever you [action]"

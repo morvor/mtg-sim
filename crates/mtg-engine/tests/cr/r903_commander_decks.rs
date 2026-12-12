@@ -365,6 +365,55 @@ fn a_card_with_basic_land_types_must_make_only_the_commanders_colors() {
 }
 
 #[test]
+fn a_deck_construction_ability_of_the_commander() {
+    // CR 903.5e (the CR of 2026-11-06) and its example: Seluma, Light of Aysen (white):
+    // "Rulebreaker — A deck with this commander can have Angel cards of any color identity
+    // and any basic land cards." (Seluma is a playtest card legal in no format,
+    // docs/DEFERRED.md.)
+    cr!("903.5e");
+    cr_example!("903.5e", "Seluma, Light of Aysen");
+    let seluma = card("Seluma, Light of Aysen");
+    assert!(seluma.is_fully_supported(), "{:?}", seluma.unsupported_text());
+    // Angels of any color identity (Fallen Angel is black, Gisela, Blade of Goldnight red
+    // and white), and any basic land cards.
+    let angels = vec![card("Baneslayer Angel"), card("Fallen Angel")];
+    let mut d = deck(&seluma, angels, "Plains");
+    for (i, land) in ["Island", "Swamp", "Mountain", "Forest"].iter().enumerate() {
+        d[10 + i] = card(land);
+    }
+    let black_angel = card("Gisela, Blade of Goldnight");
+    d[20] = black_angel;
+    assert!(
+        check_commander(&d, &seluma, &[], false).is_empty(),
+        "{:?}",
+        check_commander(&d, &seluma, &[], false)
+    );
+    // Other cards still follow the color identity rules, and nonbasic lands with basic
+    // land types still follow CR 903.5d.
+    let mut d = deck(&seluma, vec![card("Lightning Bolt")], "Plains");
+    d[10] = typed_land("Test Bayou", "Swamp Forest");
+    let problems = check_commander(&d, &seluma, &[], false);
+    assert!(outside_identity(&problems, "Lightning Bolt"));
+    assert!(has(&problems, |p| matches!(
+        p,
+        DeckProblem::ManaOutsideColorIdentity { name } if name == "Test Bayou"
+    )));
+    // The ability applies only to the deck's commander: with another white commander, a
+    // Seluma in the deck lets nothing in.
+    let isamaru = card("Isamaru, Hound of Konda");
+    let d = deck(
+        &isamaru,
+        vec![seluma.clone(), card("Gisela, Blade of Goldnight")],
+        "Plains",
+    );
+    let problems = check_commander(&d, &isamaru, &[], false);
+    assert!(outside_identity(&problems, "Gisela, Blade of Goldnight"));
+    // "artifact creature and Equipment cards" (The Everforger): either group.
+    let everforger = card("The Everforger");
+    assert!(everforger.is_fully_supported(), "{:?}", everforger.unsupported_text());
+}
+
+#[test]
 fn commander_games_do_not_use_sideboards() {
     cr!("903.5f");
     let isamaru = card("Isamaru, Hound of Konda");

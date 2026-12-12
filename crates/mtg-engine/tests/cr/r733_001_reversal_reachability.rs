@@ -351,6 +351,8 @@ fn keyword_action(a: KeywordAction) -> (Option<(LibKind, &'static str)>, Option<
         // A melded permanent enters the battlefield (CR 701.42a); converting transforms one
         // (CR 701.28a).
         Meld => (None, Some(Ev::Enters)),
+        // A permanent card in another zone enters the battlefield (CR 701.72b).
+        Assimilate => (None, Some(Ev::Enters)),
         Convert => (None, Some(Ev::Transform)),
         // Counters, tokens with no abilities, designations, other decks (attractions,
         // planes, schemes, contraptions, dungeons), graveyards, hands and permanents.

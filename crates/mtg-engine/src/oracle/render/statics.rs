@@ -3103,6 +3103,7 @@ impl Renderer<'_> {
                     ObjectAction::Equipped => "can't be equipped",
                     ObjectAction::EnchantedByOtherAuras => "can't be enchanted by other Auras",
                     ObjectAction::Suspected => "can't become suspected",
+                    ObjectAction::BeamedUp => "can't be beamed up",
                     ObjectAction::Enchanted => "can't be enchanted",
                     ObjectAction::NewlyEnchanted => {
                         "can't be enchanted. This effect doesn't remove Auras already attached to {alt:it|them|those permanents}"
