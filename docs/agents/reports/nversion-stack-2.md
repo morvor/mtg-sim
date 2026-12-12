@@ -604,7 +604,9 @@ agrees; 2–9 agree; 10 agrees since the reference's fix and #16; 11 agrees (#3,
 (2 explained by the decided reading), 2,588 skipped, 191,465 checks; (b) 228 records of 77
 scenarios, 227 compared, all agreeing (1 explained), 609 checks; (c) 12,893 records of 1,000
 random games (seeds 1000–1999, 2 jobs, 55 s), 11,363 compared, all agreeing, 35,073 checks.
-No error, no panic, no HANG; the details are under "Records compared and skipped".
+No error, no panic, no HANG; the details are under "Records compared and skipped". After
+merging the PR branch (library-reveal-fixes), (b) and (c) were run again: the same
+records, all agreeing.
 
 **Checks**: `interpretations --check`, `rulings-coverage --check`, `manual-check`: pass;
 `cargo test --workspace`: 36,326 tests passing (with `MTG_STACK_SNAPSHOT` set); `cargo build --workspace
