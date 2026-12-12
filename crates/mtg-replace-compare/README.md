@@ -49,7 +49,8 @@ afterwards).
    casting, activating, targeting, untapping, countering, playing lands: by the
    restriction's kind, `translate::NOT_ABOUT_EVENTS`) are left out, and so are "can't
    cause you to sacrifice" (Sigarda, Host of Herons: ours applies it before any event is
-   proposed) when none of the group's effects makes a player sacrifice, and "can't enter
+   proposed) when none of the group's effects makes a player sacrifice and none of its
+   events is a sacrifice, and "can't enter
    the battlefield" (Grafdigger's Cage, CR 614.17d) when nothing in the group enters from
    the zones it names (nversion-replacement-4).
    Also added by nversion-replacement-4: a static ability with a condition ("as long as
@@ -133,7 +134,11 @@ afterwards).
    counter of a Grumgully dying in the same event, which the reference's reading 3 has
    enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; a
    face-down card the reference's Grafdigger's Cage stops and ours lets enter,
-   `face-down-entry-checked-as-the-face-down-card`), and the summary counts
+   `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
+   `LabelFacts`, since the review: an entering cost the reference applied, an "enters
+   with" effect ours applied and the reference didn't whose source left the battlefield in
+   the event, a restriction looking at the card where it is about a type other than land),
+   and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand

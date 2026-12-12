@@ -700,6 +700,7 @@ fn registered_reading(
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
     kinds: &EffectKinds,
+    facts: &LabelFacts,
 ) -> Option<&'static str> {
     // The effects that modify how many counters are put applied to a permanent's entry
     // after all its "enters with" effects, without a choice between the two kinds (decided
@@ -870,6 +871,7 @@ fn registered_reading(
             && tokens(&oa) == tokens(&ob)
             && count(&oa) > count(&ob)
             && ref_applied.iter().any(|a| a.ends_with("] replaced"))
+            && facts.entry_counters_of_a_source_that_left
         {
             return Some("replacing-instructions-run-as-the-effect-applies");
         }
@@ -883,10 +885,27 @@ fn registered_reading(
                     .iter()
                     .any(|a| a.starts_with(card) || (card.starts_with(']') && a.contains(card)))
                     && shape.matches(o, t)
+                    // (Permanents entering apart in the reference: only because one of them
+                    // paid a cost as it entered, its reading 3.)
+                    && (!matches!(shape, GroupingShape::EntriesSplit) || facts.entry_cost)
             })
             .map(|(_, id, _)| *id);
     }
     None
+}
+
+/// What a label needs beyond the events and the effects' names: the kinds of effects the
+/// two sides applied (so that a label requires its reading's shape, not just a card).
+#[derive(Default)]
+struct LabelFacts {
+    /// The reference applied an entering cost ("As ~ enters, you may pay 2 life. If you
+    /// don't, it enters tapped": `enter_optional_cost`), whose permanent its reading 3 has
+    /// enter after the step's others.
+    entry_cost: bool,
+    /// Ours applied an "enters with ... counters" effect that the reference didn't, whose
+    /// source left the battlefield in the group's events (Grumgully, the Generous dying
+    /// in the event whose replacement creates Kalitas's Zombie).
+    entry_counters_of_a_source_that_left: bool,
 }
 
 /// The reference effects a permanent's entry can involve: "enters with N counters"
@@ -2018,6 +2037,53 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
+        let ref_effect = |id: r::EffectId| t.input.effects.iter().find(|e| e.id == id);
+        let entry_cost = out.applications.iter().any(|a| {
+            a.result == "replaced"
+                && ref_effect(a.effect)
+                    .is_some_and(|e| matches!(e.action, r::Action::EnterOptionalCost { .. }))
+        });
+        // Objects that left the battlefield in the group's events.
+        let left: Vec<u32> = g
+            .all()
+            .flat_map(|r| {
+                std::iter::once(&r.event).chain(r.results.iter()).chain(
+                    r.nested
+                        .iter()
+                        .flat_map(|n| std::iter::once(&n.event).chain(n.results.iter())),
+                )
+            })
+            .filter_map(|e| match e {
+                EvSnap::Move { obj, from, to, .. }
+                    if from == "battlefield" && to != "battlefield" =>
+                {
+                    Some(*obj)
+                }
+                _ => None,
+            })
+            .collect();
+        let enters_with = |a: &r::Action| match a {
+            r::Action::EnterWithCounters { .. } => true,
+            r::Action::All { actions } => actions
+                .iter()
+                .any(|x| matches!(x, r::Action::EnterWithCounters { .. })),
+            _ => false,
+        };
+        let entry_counters_of_a_source_that_left = g
+            .steps()
+            .filter(|s| !s.declined)
+            .filter_map(|s| s.cands.get(s.picked))
+            .any(|cand| {
+                cand.source.is_some_and(|src| left.contains(&src))
+                    && t.effect_of(cand).is_some_and(|id| {
+                        !out.applications.iter().any(|a| a.effect == id)
+                            && ref_effect(id).is_some_and(|e| enters_with(&e.action))
+                    })
+            });
+        let facts = LabelFacts {
+            entry_cost,
+            entry_counters_of_a_source_that_left,
+        };
         c.reading = registered_reading(
             &findings,
             &ours_v,
@@ -2027,6 +2093,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &c.ref_applied,
             grouping.as_ref(),
             &EffectKinds::of(&t.input),
+            &facts,
         );
         // A card put onto the battlefield face down, which a "can't enter" effect looking at
         // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
@@ -2042,10 +2109,31 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     })
                 })
             };
+            // Stopped by a restriction that looks at the card where it is (the reference's
+            // reading 19, Grafdigger's Cage's ruling) and is about cards of a type other than
+            // land ("Creature cards", "Nonland permanent cards"): one the face-down land card
+            // would meet too (Soulless Jailer's "Permanent cards") is the entry's own case,
+            // where ours stops it as well.
+            let face_up_only = |rid: r::EffectId| {
+                t.input.restrictions.iter().any(|x| {
+                    x.id == rid
+                        && matches!(&x.pattern, r::Pattern::ZoneChange {
+                            object,
+                            object_in_from_zone: true,
+                            ..
+                        } if (!object.types.is_empty() && !object.types.contains(&r::CardType::Land))
+                            || object.not_types.contains(&r::CardType::Land))
+                })
+            };
             let stopped = |o: u32| {
                 out.ignored.iter().any(|i| {
-                    i.reason.contains("restriction")
-                        && matches!(&i.event, Event::ZoneChange(z) if z.object == o)
+                    matches!(&i.event, Event::ZoneChange(z) if z.object == o)
+                        && i.reason
+                            .split("restriction ")
+                            .nth(1)
+                            .and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next())
+                            .and_then(|n| n.parse::<r::EffectId>().ok())
+                            .is_some_and(face_up_only)
                 })
             };
             if ob.is_empty()
@@ -2069,7 +2157,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
 
 #[cfg(test)]
 mod tests {
-    use super::{GroupingShape, N};
+    use super::{registered_reading, EffectKinds, Finding, GroupingShape, LabelFacts, N};
 
     fn mv(obj: u32, to: &str) -> N {
         N::Move {
@@ -2142,5 +2230,108 @@ mod tests {
         ];
         assert!(!SequencesMoved.matches(&deaths_split, &kalitas_ref));
         assert!(!SequencesMoved.matches(&split, &together));
+        // Breeding Pool and Watery Grave entering together: the reference has the one that
+        // paid enter after the other.
+        let lands = |o: u32, tapped: bool| N::Move {
+            obj: o,
+            to: "battlefield".into(),
+            tapped,
+            counters: vec![],
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let pools_ours = vec![sorted(vec![lands(60, true), lands(61, false)])];
+        let pools_ref = vec![vec![lands(60, true)], vec![lands(61, false)]];
+        assert!(EntriesSplit.matches(&pools_ours, &pools_ref));
+        // Not when one side enters something else, or splits what isn't entering.
+        let other_ref = vec![vec![lands(60, true)], vec![lands(61, true)]];
+        assert!(!EntriesSplit.matches(&pools_ours, &other_ref));
+        assert!(!EntriesSplit.matches(&together, &split));
+        assert!(!EntriesSplit.matches(&pools_ref, &pools_ours));
+    }
+
+    #[test]
+    fn the_token_counter_label_needs_an_effect_whose_source_left() {
+        // Kalitas's Zombie with Grumgully's counter in ours, without in the reference.
+        let ours = vec![N::TokenEnters {
+            controller: 0,
+            tapped: false,
+            counters: vec![("+1/+1".into(), 1)],
+            obj: 0,
+        }];
+        let theirs = vec![token()];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Kalitas, Traitor of Ghet [616.1e] replaced".to_string()];
+        let label = |facts: &LabelFacts| {
+            registered_reading(
+                &findings,
+                &ours,
+                &theirs,
+                &[],
+                &[],
+                &applied,
+                None,
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let left = LabelFacts {
+            entry_counters_of_a_source_that_left: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            label(&left),
+            Some("replacing-instructions-run-as-the-effect-applies")
+        );
+        // A counter ours gives for any other reason is a finding.
+        assert_eq!(label(&LabelFacts::default()), None);
+    }
+
+    #[test]
+    fn the_entries_split_label_needs_an_entering_cost() {
+        let lands = |o: u32, tapped: bool| N::Move {
+            obj: o,
+            to: "battlefield".into(),
+            tapped,
+            counters: vec![],
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let groups = (
+            vec![sorted(vec![lands(60, true), lands(61, false)])],
+            vec![vec![lands(60, true)], vec![lands(61, false)]],
+        );
+        let findings = vec![Finding {
+            kind: "grouping".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Breeding Pool [616.1e] replaced".to_string()];
+        let label = |facts: &LabelFacts| {
+            registered_reading(
+                &findings,
+                &[],
+                &[],
+                &[],
+                &[],
+                &applied,
+                Some(&groups),
+                &EffectKinds::default(),
+                facts,
+            )
+        };
+        let cost = LabelFacts {
+            entry_cost: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            label(&cost),
+            Some("replacing-instructions-run-as-the-effect-applies")
+        );
+        assert_eq!(label(&LabelFacts::default()), None);
     }
 }

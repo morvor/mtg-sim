@@ -671,18 +671,21 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
         "Custom" => body.as_str().is_some_and(|c| {
             c.starts_with("untap:") || c.starts_with("combat:") || c.contains("activate")
         }),
-        // (Ours checks it as the instruction to sacrifice is carried out: an event in the
-        // group is a sacrifice it allowed. Only instructions a replacement effect gives
-        // could differ: none of ours translated make a player sacrifice but Dralnu's own.)
-        "CantCauseSacrifice" => !g.all().any(|rec| {
-            rec.statics
-                .iter()
-                .any(|st| st.def.to_string().contains("\"Sacrifice\""))
-                || rec
-                    .instances
+        // (Ours checks it as the instruction to sacrifice is carried out, before any event
+        // is proposed. Left out only when it can't matter: no effect of the group makes a
+        // player sacrifice, and no event of the group is a sacrifice, which the reference
+        // without the restriction would let happen whatever caused it.)
+        "CantCauseSacrifice" => {
+            !g.all().any(|rec| {
+                rec.statics
                     .iter()
-                    .any(|i| i.def.to_string().contains("\"Sacrifice\""))
-        }),
+                    .any(|st| st.def.to_string().contains("\"Sacrifice\""))
+                    || rec
+                        .instances
+                        .iter()
+                        .any(|i| i.def.to_string().contains("\"Sacrifice\""))
+            }) && !events().any(|e| matches!(e, EvSnap::Move { cause, .. } if cause == "Sacrifice"))
+        }
         "CantEnterFrom" | "CantEnter" | "CantEnterBattlefield" => {
             let zones: Vec<String> = body
                 .get("zones")
