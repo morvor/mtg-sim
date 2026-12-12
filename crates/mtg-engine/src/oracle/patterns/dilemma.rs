@@ -15,7 +15,11 @@ fn faces_a_dilemma(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         "an opponent faces a dilemma" => PlayerRel::Opponent,
         _ => return None,
     };
-    Some((dilemma::trigger(who), Sel::TriggerObject, PlayerRef::TriggerPlayer))
+    Some((
+        dilemma::trigger(who),
+        Sel::TriggerObject,
+        PlayerRef::TriggerPlayer,
+    ))
 }
 
 inventory::submit! { TriggerPattern { name: "700.17 face a dilemma", priority: 60, parse: faces_a_dilemma } }
