@@ -1,5 +1,5 @@
 //! A panic while comparing one record of the `--snapshots` comparisons (`settle-diff`,
-//! `layers-diff`, `combat-diff`, `costs-diff`) is caught and counted as an error of the run
+//! `layers-diff`, `combat-diff`, `costs-diff`, `stack-diff`) is caught and counted as an error of the run
 //! (which then exits 1), so one bad record doesn't hide the summary of every other one (work
 //! item harness-robustness-1).
 
@@ -147,6 +147,28 @@ mod tests {
             let k = t.errors.keys().next().unwrap();
             assert!(k.starts_with("comparison panicked (a::test #1)"), "{k}");
             assert!(std::path::Path::new(&format!("{dump}/panic_a__test__1.json")).exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        // stack-diff (nversion-stack-2)
+        {
+            use crate::stack_diff::*;
+            let dir = dir_with("stack", &lines);
+            let dump = format!("{dir}/dump");
+            let opts = Opts {
+                show: 20,
+                dump: Some(dump.clone()),
+                quiet: true,
+                show_known: false,
+            };
+            let t = snapshots_with(&dir, &opts, &|t, _, v, _| {
+                panics_on_the_doctored(v);
+                t.agreed += 1;
+            });
+            assert_eq!(t.agreed, 2);
+            assert_eq!(t.errors.len(), 1, "{:?}", t.errors);
+            let k = t.errors.keys().next().unwrap();
+            assert!(k.starts_with("comparison panicked (a::test #2)"), "{k}");
+            assert!(std::path::Path::new(&format!("{dump}/panic_a__test__2.json")).exists());
             let _ = std::fs::remove_dir_all(&dir);
         }
     }

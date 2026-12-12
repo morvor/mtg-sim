@@ -738,6 +738,20 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
     ]
 }
 
+/// The records of the scenario labelled `label`.
+#[cfg(test)]
+pub fn records_of(label: &str) -> Vec<serde_json::Value> {
+    let (_, build) = scenarios()
+        .into_iter()
+        .find(|(l, _)| *l == label)
+        .expect("no such scenario");
+    mtg_engine::stack_export::start();
+    let mut t = TestGame::new(2);
+    build(&mut t);
+    drop(t);
+    mtg_engine::stack_export::finish()
+}
+
 /// Runs every scenario; with `write`, also writes every record (one JSON line each) there.
 pub fn run(opts: &Opts) -> Tally {
     run_writing(opts, None)
@@ -773,4 +787,46 @@ pub fn run_writing(opts: &Opts, write: Option<&str>) -> Tally {
         let _ = std::fs::write(f, lines);
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every scenario is recorded and the engine agrees with the reference on it, except
+    /// where a registered reading or a written-up reference bug explains the difference
+    /// (the nversion-stack-2 report).
+    #[test]
+    fn scenarios_agree() {
+        let opts = Opts {
+            show: 50,
+            dump: None,
+            quiet: false,
+            show_known: false,
+        };
+        let t = run(&opts);
+        for r in &t.reports {
+            eprintln!("{r}");
+        }
+        assert!(t.errors.is_empty(), "{:?}", t.errors);
+        assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
+        assert!(
+            t.skipped.keys().all(|k| k == "announce: no target slots"),
+            "{:?}",
+            t.skipped
+        );
+        assert!(t.total_compared() >= scenarios().len());
+        assert_eq!(
+            t.readings
+                .iter()
+                .map(|(k, v)| (k.as_str(), *v))
+                .collect::<Vec<_>>(),
+            vec![
+                (super::super::known::READING_LKI_RELATION, 1),
+                (super::super::known::REFBUG_NO_MODE_TRIGGER, 2),
+                (super::super::known::REFBUG_DIVISION_COUNT, 1),
+                (super::super::known::REFBUG_GRAVEYARD_BANS, 1),
+            ]
+        );
+    }
 }

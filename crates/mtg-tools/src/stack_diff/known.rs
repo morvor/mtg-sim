@@ -183,3 +183,113 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     }
     out.mismatches = keep;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::scenarios::records_of;
+    use super::super::*;
+    use super::{explain, REFBUG_GRAVEYARD_BANS};
+
+    fn outcome(rec: &J) -> Outcome {
+        let mut out = compare_record(rec);
+        explain(rec, &mut out);
+        out
+    }
+
+    /// The last-known-information reading explains Chaos Mutation's resolution only while
+    /// the target that left had the other one's controller; doctored, it doesn't.
+    #[test]
+    fn lki_relation_is_matched_narrowly() {
+        let recs = records_of(
+            "Chaos Mutation: one target gone, the other now under its last controller",
+        );
+        let rec = recs
+            .iter()
+            .find(|r| r["kind"] == "resolve" && r["item"]["name"] == "Chaos Mutation")
+            .expect("its resolution")
+            .clone();
+        let out = outcome(&rec);
+        assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
+        assert_eq!(out.known.len(), 2);
+        // The creature that left last had another controller: the reading no longer
+        // predicts the engine's verdict.
+        let mut doctored = rec.clone();
+        for o in doctored["board"]["objects"].as_array_mut().unwrap() {
+            if o["exists"] == false && o["types"][0] == "creature" {
+                o["controller"] = json!(0);
+            }
+        }
+        let out = outcome(&doctored);
+        assert!(!out.mismatches.is_empty());
+    }
+
+    /// Reference bug 3 explains only differences made of cards in graveyards with bans.
+    #[test]
+    fn graveyard_bans_are_matched_narrowly() {
+        let recs = records_of("Dennick, Pious Apprentice stops Raise Dead");
+        let rec = recs
+            .iter()
+            .find(|r| r["kind"] == "announce" && r["item"]["name"] == "Raise Dead")
+            .expect("its announcement")
+            .clone();
+        let out = outcome(&rec);
+        assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
+        assert!(out.known.iter().all(|(_, w)| *w == REFBUG_GRAVEYARD_BANS));
+        let mut doctored = rec.clone();
+        for o in doctored["board"]["objects"].as_array_mut().unwrap() {
+            o["bans"] = json!([]);
+        }
+        let out = outcome(&doctored);
+        assert!(!out.mismatches.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod doctored {
+    use super::super::scenarios::records_of;
+    use super::super::*;
+
+    /// Each check sees a doctored engine verdict: a legal target left out, a target found
+    /// legal on resolution that isn't, a change the reference wouldn't allow.
+    #[test]
+    fn the_checks_see_doctored_engine_verdicts() {
+        let recs = records_of("Hexproof, shroud, protection and bans");
+        let mut rec = recs
+            .iter()
+            .find(|r| r["kind"] == "announce" && r["item"]["name"] == "Doom Blade")
+            .unwrap()
+            .clone();
+        assert!(compare_record(&rec).mismatches.is_empty());
+        rec["engine"]["candidates"][0]["targets"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        let m = compare_record(&rec).mismatches;
+        assert!(m.iter().any(|m| m.check.starts_with("candidates")), "{m:?}");
+
+        let recs = records_of("Sorin's Thirst with an illegal target");
+        let mut rec = recs
+            .iter()
+            .find(|r| r["kind"] == "resolve" && r["item"]["name"] == "Sorin's Thirst")
+            .unwrap()
+            .clone();
+        assert!(compare_record(&rec).mismatches.is_empty());
+        rec["engine"]["legal"] = json!([[true]]);
+        rec["engine"]["resolved"] = json!(true);
+        let m = compare_record(&rec).mismatches;
+        assert_eq!(m.len(), 2, "{m:?}");
+
+        let recs = records_of("Deflection: a spell with a single target");
+        let mut rec = recs
+            .iter()
+            .find(|r| r["kind"] == "change")
+            .unwrap()
+            .clone();
+        assert!(compare_record(&rec).mismatches.is_empty());
+        // The spell's own target kept as its "new" target.
+        rec["engine"]["after"] = rec["chosen"][0]["targets"].clone();
+        rec["engine"]["changed"] = json!(true);
+        let m = compare_record(&rec).mismatches;
+        assert!(m.iter().any(|m| m.check == "change made"), "{m:?}");
+    }
+}
