@@ -23,3 +23,55 @@ Check EVERY ruling of the cards involved before calling anything provisional; a 
 provisional. Report: fixes, tests, re-sweeps, entries. Effort high; reviewer at max on every engine fix. Merge the branch
 before landing (cr-update-2026-11 is renumbering citations in parallel: merge carefully, cite the new rule numbers if it
 has landed). `cargo test --workspace` passes; yield row; notify.
+
+## Done (library-reveal-fixes, Dec 12)
+
+1. **Winds of Abandon** (`oracle/patterns/search_grammar_2.rs`, `those_players_put_found`): the
+   "for each creature exiled this way, its controller searches ... Those players put those cards onto the
+   battlefield tapped, then shuffle" construct now compiles to one `SearchCards` whose searchers are the
+   controllers of those creatures (APNAP, CR 701.23i), each searching once for as many cards as creatures
+   they controlled (CR 701.23h), the cards entering together under their owners' control, then one shuffle
+   per searcher. Found by AST shape (every loop containing a search, over all cards): Winds of Abandon is
+   the only card with a loop that can search the same library twice before shuffling; Krenko's Buzzcrusher
+   (one land per player), From the Ashes and Wave of Vitriol (each search moves its card at once, one
+   shuffle after), Clarion Ultimatum (`search each same name`, one search) and the per-player loops
+   (Scholarship Sponsor, Jace, Architect of Thought, Natural Balance, ...) were already right. Test:
+   `tests/actions/a701_023_search.rs` `winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player`.
+2. **Expired reveal records** (`reveal.rs`): the reorder hook prunes ended reveals first and makes new
+   objects only of cards revealed at that moment (`is_revealed`). Test:
+   `a_card_no_longer_revealed_stays_the_same_object_when_its_library_is_reordered` (Lurking Predators).
+3. **CR 701.20d hook** `reveal::reordered(g, p, cards)`: the revealed reordered cards (reveal records,
+   the revealed top card, top-card play permissions) become new objects in place. Which cards an
+   instruction reorders is `library::rearranged` (register `library-reorder-which-cards`, provisional:
+   two or more cards put in a position together always, one card if its place changed; cards only looked
+   at don't become new objects). Tests: `tests/actions/a701_020_reveal.rs` (Lurking Predators, Recross
+   the Paths, Animist's Awakening, Courser of Kruphix with Temple of Mystery and Sage Owl, Spin into Myth,
+   Telling Time, Munda, Ambush Leader).
+4. **Sweep of the class** — every library reorder now goes through the hook:
+   - shuffles (`Game::shuffle_library_by`, and the rollback replay in `reversal.rs`): all the cards;
+   - `library::set_top` / `to_bottom` (`put_on_top`, `put_on_bottom`): scry, surveil's top part, dig's
+     `place_rest` (top / bottom / random bottom), `dig_steps::rearrange`, Doomsday's found cards on top,
+     "then shuffle and put that card on top", look-at-top reorders (`kw/basic_effects.rs`), procedures
+     (`procedures.rs`), ripple;
+   - fixed: `search_rules::place_in_library` "Nth from the top" and fateseal/clash's `arrange` rearranged
+     the library vector directly (now `library::put_from_top`, `put_on_top_and_bottom`);
+   - fixed: an `Effect::Move` of cards already in their owner's library to a position of it (Telling
+     Time, Munda, Cream of the Crop, Lantern of Revealing, Kaboom!, Cosmic Cube, Voda Sea Scavenger, ...:
+     49 cards by AST shape) was a zone change (new objects for every card, a library-to-library
+     zone-change event); it now rearranges them (`dig_steps::rearrange_in_libraries`, no zone change,
+     CR 400.7) and keeps them out of a following "the rest";
+   - fixed: `dig_steps::rearrange` left cards put "Nth from the top" where they were;
+   - fixed: clash didn't reveal the clashed cards (no `revealed` event, no reveal record); it does now
+     (CR 701.30a), so a clashed card put on the bottom becomes a new object;
+   - not reorders: Brainstorm-style put-backs and other cards put into a library from another zone (zone
+     changes), game setup (`start.rs`, `mulligan.rs`, `subgame.rs`), rollback's `reorder_library` (undoing
+     an attempt, not a game action), CR 401.6's new top-card objects (`zones.rs`).
+   Existing tests that assumed revealed cards keep their objects when put back follow them now
+   (`g.current`): Crown of Convergence, Lurking Predators, Truth or Tale, Clifftop Lookout, Raph & Mikey,
+   Lost in the Woods, Memories Returning, Temporal Aperture, clash.
+
+Left: cards only looked at (701.20e) aren't tracked, so they never become new objects when reordered
+(part (3) of the register entry, provisional); a search that leaves found cards in the library and is
+repeated before a shuffle by a construct other than Winds of Abandon's would still be able to find a card
+twice (none compiles that way today; `search_rules` could exclude cards found earlier in the same open
+search).

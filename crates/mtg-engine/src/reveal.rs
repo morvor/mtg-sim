@@ -165,8 +165,12 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
 /// `p`'s library was shuffled: every card in it is reordered (CR 701.20d), see
 /// [`reordered`].
 pub fn library_reordered(g: &mut Game, p: PlayerId) {
-    let all = g.player(p).library.clone();
-    reordered(g, p, &all);
+    // Only these can be revealed in a library: the cards an effect revealed, and the top
+    // card (revealed as the top card or while a permission to play it lasts).
+    let mut cards: Vec<ObjectId> = g.reveals.revealed.iter().map(|r| r.card).collect();
+    cards.extend(crate::zones::revealed_top(g, p));
+    cards.extend(g.library_top(p));
+    reordered(g, p, &cards);
 }
 
 /// The hook every reordering of a library goes through (CR 701.20d: "If cards in a

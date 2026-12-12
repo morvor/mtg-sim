@@ -81,29 +81,36 @@ fn in_library_now(g: &Game, p: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
 /// Reorders the library so `top_first` are on top in that order.
 fn set_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
     let top_first = in_library_now(g, p, top_first);
-    let before = g.player(p).library.clone();
+    let before = place_of_one(g, p, &top_first);
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !top_first.contains(c));
     for c in top_first.iter().rev() {
         lib.push(*c);
     }
-    rearranged(g, p, &top_first, &before);
+    rearranged(g, p, &top_first, before);
+}
+
+/// Where the one card of `cards` is in `p`'s library (`None` if there are several).
+fn place_of_one(g: &Game, p: PlayerId, cards: &[ObjectId]) -> Option<usize> {
+    match cards {
+        [c] => g.player(p).library.iter().position(|x| x == c),
+        _ => None,
+    }
 }
 
 /// CR 701.20d, 401.4: `cards`, in `p`'s library, were just put in positions of it by one
-/// instruction (`before`: the library before). They're reordered (register
+/// instruction (`before`: where the card was, if there's one). They're reordered (register
 /// `library-reorder-which-cards`): two or more cards put there together, in an order a
 /// player chose or at random (which the other players don't learn, CR 401.4), are
 /// reordered even if they end up where they were; one card alone is reordered if its
 /// place in the library changed. The revealed ones become new objects
 /// ([`crate::reveal::reordered`]). Every rearrangement of cards in a library goes through
 /// here or through a shuffle ([`Game::shuffle_library_by`]).
-fn rearranged(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: &[ObjectId]) {
+fn rearranged(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Option<usize>) {
     let moved: Vec<ObjectId> = match cards {
         [] => return,
         [c] => {
-            let at = |lib: &[ObjectId]| lib.iter().position(|x| x == c);
-            if at(before) == at(&g.player(p).library) {
+            if before == g.player(p).library.iter().position(|x| x == c) {
                 return;
             }
             vec![*c]
@@ -122,13 +129,13 @@ pub fn put_on_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
 
 fn to_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
     let cards = in_library_now(g, p, cards);
-    let before = g.player(p).library.clone();
+    let before = place_of_one(g, p, &cards);
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !cards.contains(c));
     for (i, c) in cards.iter().enumerate() {
         lib.insert(i, *c);
     }
-    rearranged(g, p, &cards, &before);
+    rearranged(g, p, &cards, before);
 }
 
 /// Puts cards already in `p`'s library `n`th from the top of it (0: on top), the first
@@ -137,14 +144,14 @@ fn to_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
 /// card that became a new object there (CR 401.6) is followed.
 pub fn put_from_top(g: &mut Game, p: PlayerId, cards: &[ObjectId], n: u32) {
     let cards = in_library_now(g, p, cards);
-    let before = g.player(p).library.clone();
+    let before = place_of_one(g, p, &cards);
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !cards.contains(c));
     let idx = lib.len().saturating_sub(n as usize);
     for c in cards.iter() {
         lib.insert(idx, *c);
     }
-    rearranged(g, p, &cards, &before);
+    rearranged(g, p, &cards, before);
 }
 
 /// Puts cards already in `p`'s library on its bottom (`bottom`, the first at the very
