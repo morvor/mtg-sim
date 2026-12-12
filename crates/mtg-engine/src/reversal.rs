@@ -120,7 +120,9 @@ struct Replay<'a> {
 
 impl Replay<'_> {
     /// The restored game's object for the attempt's `id`: the same card (CR 400.7: the
-    /// objects it was are followed back through the attempt's zone changes).
+    /// objects it was are followed back through the attempt's zone changes, and through
+    /// the new objects it became without changing zones: a revealed card reordered in its
+    /// library, CR 701.20d, or a top card revealed again, CR 401.6).
     fn map(&self, g: &Game, mut id: ObjectId) -> Option<ObjectId> {
         loop {
             if let Some(m) = self.made.get(&id) {
@@ -129,7 +131,10 @@ impl Replay<'_> {
             if (id.0 as usize) < self.known {
                 return Some(g.current(id));
             }
-            id = *self.previous.get(&id)?;
+            id = match self.previous.get(&id) {
+                Some(old) => *old,
+                None => self.attempted.try_obj(id)?.prev?,
+            };
         }
     }
 }
@@ -172,8 +177,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.shuffled = true;
                 r.kept += 1;
                 // CR 401.6, 701.20d, 701.23h: what shuffling ends.
-                crate::zones::library_shuffled(g, *player);
                 crate::reveal::library_reordered(g, *player);
+                crate::zones::library_shuffled(g, *player);
                 crate::search_rules::library_shuffled(g, *player);
                 g.emit(Event::Shuffled { player: *player });
             }
@@ -181,8 +186,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.libraries.insert(*library);
                 r.shuffled = true;
                 r.kept += 1;
-                crate::zones::library_shuffled(g, *library);
                 crate::reveal::library_reordered(g, *library);
+                crate::zones::library_shuffled(g, *library);
                 crate::search_rules::library_shuffled(g, *library);
                 g.emit(Event::ShuffledByAnother {
                     library: *library,

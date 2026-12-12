@@ -478,6 +478,38 @@ fn nth_from_the_top_of_a_short_library_is_the_bottom() {
     assert_eq!(lib[0], t.g.current(giant));
 }
 
+/// A card already in the library put "third from the top" of it is rearranged there: it
+/// doesn't change zones, so it stays the same object (CR 400.7), and in a library of fewer
+/// than three cards it goes to the bottom (CR 401.7).
+#[test]
+fn a_card_in_the_library_put_nth_from_the_top_is_rearranged_there() {
+    cr!("401.7", "400.7");
+    for size in [5, 2] {
+        let mut t = TestGame::new(2);
+        t.g.players[P0.idx()].library.clear();
+        let cards: Vec<ObjectId> = (0..size).map(|_| t.library_top(P0, "Forest")).collect();
+        let top = cards[size - 1];
+        let mut to = Destination::zone(ZoneKind::Library);
+        to.position = LibraryPosition::FromTop(2);
+        // "Put the top card of your library third from the top."
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            Effect::Move {
+                what: Sel::TopOfLibrary(PlayerRef::You, Value::c(1)),
+                to,
+            },
+            &[],
+        );
+        let lib = t.g.player(P0).library.clone();
+        assert_eq!(lib.len(), size);
+        assert!(t.is_live(top), "{size}");
+        let at = if size == 5 { size - 3 } else { 0 };
+        assert_eq!(lib[at], top, "{size}");
+    }
+}
+
 #[test]
 fn nth_from_the_top_is_compiled_from_oracle_text() {
     cr!("401.7");

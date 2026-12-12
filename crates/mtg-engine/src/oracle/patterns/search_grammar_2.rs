@@ -470,14 +470,16 @@ fn shares_land_type<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str
 
 inventory::submit! { super::FilterSuffixPattern { name: "that shares / doesn't share a land type with [objects]", priority: 100, parse: shares_land_type } }
 
-/// The cards several players' searches found (Winds of Abandon).
-const FOUND_BY_EACH: Var = vars::USER + 2316;
+/// The objects of "for each creature exiled this way" (Winds of Abandon).
+const EACH_OF: Var = vars::USER + 2316;
 
 /// "Those players put those cards onto the battlefield tapped, then shuffle." after "For
 /// each creature exiled this way, its controller searches their library for a basic land
-/// card." (Winds of Abandon): each searcher shuffles their library (CR 701.23), and every
-/// card found is put onto the battlefield under its owner's control (the player who found
-/// it, CR 110.2a) at the same time.
+/// card." (Winds of Abandon). Each player's searches before the shuffle are one search for
+/// all those cards (CR 701.23h): each controller of those creatures searches once, for as
+/// many cards as they controlled of them, the players searching at once (CR 701.23i); the
+/// cards found are put onto the battlefield under their owners' control (the players who
+/// found them, CR 110.2a) at the same time; then each searcher shuffles once (CR 701.24a).
 fn those_players_put_found(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let tapped = match end(l) {
         "those players put those cards onto the battlefield tapped, then shuffle" => true,
@@ -489,40 +491,60 @@ fn those_players_put_found(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
         Effect::Seq(v) => v.last_mut(),
         e => Some(e),
     };
-    let Some(Effect::ForEach { effect, .. }) = last else {
+    let Some(Effect::ForEach { sel, var, effect }) = last else {
         return false;
     };
-    let Effect::SearchCards(spec) = &mut **effect else {
+    let Effect::SearchCards(spec) = &**effect else {
         return false;
     };
-    if !spec.dests.is_empty() || spec.shuffle != SearchShuffle::No {
+    // "its controller searches their library for a [card]".
+    let v = *var;
+    let its_controller = |r: &PlayerRef| matches!(r, PlayerRef::ControllerOf(s) if matches!(**s, Sel::Var(x) if x == v));
+    let one = matches!(spec.parts.as_slice(), [p] if matches!(p.count, Value::Const(1)) && !p.all && !p.exactly);
+    if !spec.dests.is_empty()
+        || spec.shuffle != SearchShuffle::No
+        || !its_controller(&spec.who)
+        || !its_controller(&spec.whose)
+        || spec.zones != [ZoneKind::Library]
+        || !one
+    {
         return false;
     }
-    spec.shuffle = SearchShuffle::After;
-    let search = std::mem::replace(&mut **effect, Effect::Noop);
-    **effect = Effect::seq(vec![
-        search,
-        Effect::Store {
-            var: FOUND_BY_EACH,
-            sel: Sel::Union(vec![Sel::Var(FOUND_BY_EACH), Sel::Var(vars::IT)]),
-        },
-    ]);
+    let mut spec = spec.clone();
+    let each_of = std::mem::replace(sel, Sel::None);
+    // Each of those players, once, for the number of those objects they controlled.
+    spec.who = PlayerRef::Each(PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(
+        Box::new(Sel::Var(EACH_OF)),
+    ))));
+    spec.whose = PlayerRef::Iterated;
+    spec.parts[0].count = Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::Var(EACH_OF)),
+        Filter::ControlledBy(PlayerRel::Iterated),
+    )));
     let mut to = Destination::battlefield();
     to.tapped = tapped;
-    // Each under its owner's control (the player who found it).
-    to.controller = Some(PlayerRef::OwnerOf(Box::new(Sel::Var(FOUND_BY_EACH))));
-    let old = std::mem::take(prev);
-    *prev = Effect::seq(vec![
+    // Under its owner's control (the player who found it).
+    to.controller = Some(PlayerRef::Iterated);
+    spec.dests = vec![SearchDest {
+        count: None,
+        to,
+        or: vec![],
+    }];
+    spec.shuffle = SearchShuffle::After;
+    let replacement = Effect::seq(vec![
         Effect::Store {
-            var: FOUND_BY_EACH,
-            sel: Sel::None,
+            var: EACH_OF,
+            sel: each_of,
         },
-        old,
-        Effect::Move {
-            what: Sel::Var(FOUND_BY_EACH),
-            to,
-        },
+        Effect::SearchCards(spec),
     ]);
+    match &mut *prev {
+        Effect::Seq(v) => {
+            v.pop();
+            v.push(replacement);
+        }
+        e => *e = replacement,
+    }
     let _ = b;
     true
 }
