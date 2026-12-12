@@ -1430,8 +1430,62 @@ fn source_restriction_ok(g: &Game, p: PlayerId, source: &ManaSource, spend: &Spe
     })
 }
 
+/// The units of mana `p` gets when `obj` is tapped for mana making `units` (after
+/// replacement effects), with the mana the triggered mana abilities that trigger then add
+/// (CR 605.1b, 605.4a), as the alternatives a payment can choose from.
+///
+/// What those abilities add can depend on the type of mana the permanent made: "one mana of
+/// any type that land produced" (Heartbeat of Spring, Mana Flare) is mana of the type the
+/// land actually made (CR 106.12a; "you choose one type that was produced"), and an ability
+/// that triggers when it's tapped "for mana of the chosen color" or "for {C}" triggers only
+/// if it made that type (CR 106.12a). So when a unit could be one of several types (City of
+/// Brass) and what they add depends on the type chosen, each way of choosing the types is an
+/// alternative of its own, with what they add for it (one is used: it's one activation),
+/// as long as there are only a few ways (`each_choice`).
+fn with_triggered_mana(
+    g: &Game,
+    p: PlayerId,
+    obj: ObjectId,
+    mut units: Vec<Vec<ManaType>>,
+) -> Vec<Vec<Vec<ManaType>>> {
+    let any_triggers = g.permanents().any(|s| {
+        s.chars
+            .abilities
+            .iter()
+            .any(|a| matches!(&a.kind, AbilityKind::Triggered(t) if t.is_mana_ability))
+    });
+    if !any_triggers {
+        return vec![units];
+    }
+    let extra = triggered_mana_units(g, p, obj, &units);
+    if units.iter().any(|u| u.len() > 1) {
+        if let Some(choices) = each_choice(&units) {
+            let each: Vec<(Vec<Vec<ManaType>>, Vec<Vec<ManaType>>)> = choices
+                .into_iter()
+                .map(|c| {
+                    let e = triggered_mana_units(g, p, obj, &c);
+                    (c, e)
+                })
+                .collect();
+            if each.iter().any(|(_, e)| *e != extra) {
+                return each
+                    .into_iter()
+                    .map(|(mut c, e)| {
+                        c.extend(e);
+                        c
+                    })
+                    .collect();
+            }
+        }
+    }
+    units.extend(extra);
+    vec![units]
+}
+
 /// Extra mana units that triggered mana abilities would add to `p`'s pool when `obj`
-/// (producing `units`) is tapped for mana (CR 605.1b, 605.4a).
+/// (producing `units`) is tapped for mana (CR 605.1b, 605.4a). A triggered ability whose
+/// trigger depends on the type of mana made (the type of a unit that could be one of
+/// several, chosen as the mana is made) isn't counted: see [`with_triggered_mana`].
 fn triggered_mana_units(
     g: &Game,
     p: PlayerId,
@@ -1465,12 +1519,17 @@ fn triggered_mana_units(
             if cond.is_some() && units.iter().any(|u| u.len() != 1) {
                 continue;
             }
-            let TriggerCond::TappedForMana {
-                who: tapper,
-                filter: f,
-            } = trigger
-            else {
-                continue;
+            let (tapper, f) = match trigger {
+                TriggerCond::TappedForMana { who, filter } => (Some(*who), filter),
+                // "Whenever you tap a permanent for {C}" (Forsaken Monument): only if that
+                // type of mana is made (CR 106.12a), known only when a unit is of it alone.
+                TriggerCond::TappedForManaOfType { filter, mana } => {
+                    if !units.iter().any(|u| u.as_slice() == [*mana]) {
+                        continue;
+                    }
+                    (None, filter)
+                }
+                _ => continue,
             };
             let mut ctx = Ctx::new(Some(s.id), s.controller);
             ctx.link = a.link;
@@ -1481,9 +1540,15 @@ fn triggered_mana_units(
                 mana: produced.clone(),
                 ..Default::default()
             });
-            if !g.player_rel_matches(*tapper, p, &ctx)
+            if tapper.is_some_and(|w| !g.player_rel_matches(w, p, &ctx))
                 || !g.matches(obj, f, &ctx)
                 || cond.is_some_and(|c| !g.eval_cond(c, &ctx))
+                // An intervening "if" clause (CR 603.4): "if this creature is tapped"
+                // (Barbflare Gremlin), "if there are three or more tide counters on ~".
+                || t
+                    .intervening_if
+                    .as_ref()
+                    .is_some_and(|c| !g.eval_cond(c, &ctx))
             {
                 continue;
             }
@@ -1961,13 +2026,9 @@ fn sources_inner(
                     // change what it makes ("it produces {B} instead").
                     replaced_units(g, o.id, units)
                         .into_iter()
-                        .map(|mut units| {
-                            // CR 605.4a: triggered mana abilities that trigger on tapping
-                            // it for mana add their mana right away, so they help pay too.
-                            let extra = triggered_mana_units(g, p, o.id, &units);
-                            units.extend(extra);
-                            units
-                        })
+                        // CR 605.4a: triggered mana abilities that trigger on tapping it
+                        // for mana add their mana right away, so they help pay too.
+                        .flat_map(|units| with_triggered_mana(g, p, o.id, units))
                         .collect()
                 } else {
                     vec![units]
