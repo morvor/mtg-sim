@@ -25,7 +25,9 @@ fn next_upkeep(t: &mut TestGame, p: PlayerId) {
 fn pay_questions(t: &TestGame, p: PlayerId) -> usize {
     t.asked()
         .iter()
-        .filter(|(q, d)| *q == p && matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay")))
+        .filter(|(q, d)| {
+            *q == p && matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Pay"))
+        })
         .count()
 }
 

@@ -109,7 +109,7 @@ fn soldiers(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn undercellar_sweep_creates_soldiers_when_the_attacked_player_has_the_initiative() {
-    cr!("508.6", "603.4", "725.1");
+    cr!("508.6", "603.4", "726.1");
     supported("Undercellar Sweep");
     let mut t = multi(3);
     t.battlefield(P0, "Undercellar Sweep");

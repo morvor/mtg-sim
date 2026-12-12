@@ -381,10 +381,7 @@ fn whenever_a_saddled_creature_you_control_attacks() {
     t.set_step(P0, Step::BeginningOfCombat);
     declare_attackers(
         &mut t,
-        &[
-            (armodon, Entity::Player(P1)),
-            (elves, Entity::Player(P1)),
-        ],
+        &[(armodon, Entity::Player(P1)), (elves, Entity::Player(P1))],
     );
     t.resolve_all();
     assert_eq!(t.pt(armodon), (5, 5));

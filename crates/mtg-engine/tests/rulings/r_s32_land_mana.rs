@@ -101,7 +101,10 @@ fn changing_a_lands_type_changes_what_it_could_produce() {
     assert!(tap_for_mana(&mut t, P0, naga, "Add one mana"));
     // Only blue was possible.
     for opts in options_offered(&t, from) {
-        assert!(!opts.iter().any(|o| o.contains('G') || o.contains("green")), "{opts:?}");
+        assert!(
+            !opts.iter().any(|o| o.contains('G') || o.contains("green")),
+            "{opts:?}"
+        );
     }
     assert_eq!(pool_now(&t, P0), vec![(ManaType::U, 1)]);
 }

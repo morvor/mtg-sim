@@ -147,8 +147,8 @@ For each step:
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that
 would apply there). "As enters" choices are made before it enters (614.12a), never
-choosing objects entering at the same time or already chosen (614.13a–b), and a library's
-cards that are entering aren't milled or exiled (614.13c).
+choosing objects entering at the same time or already chosen (614.13a), and a library's
+cards that are entering aren't milled or exiled (614.13b).
 
 ## Readings where the rules leave room (judgment calls)
 
@@ -253,7 +253,7 @@ cards that are entering aren't milled or exiled (614.13c).
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
 regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a draws,
-614.12 and 614.12a–c, 614.13a–c), 614.15 self-replacement, 614.16, 614.17/614.17c; 615.1
+614.12 and 614.12a–c, 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c; 615.1
 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
 (122.1c–d, 122.1h), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b, 701.19.
 
@@ -309,7 +309,7 @@ is (reading 9; `cr616::r616_1g_a_destruction_contains_the_zone_change_it_is`), a
 - (Found by nversion-replacement-3, left out:) an object two simultaneous events would
   move to different zones (CR 400.6: its controller chooses; Lich's Mirror's ruling with a
   creature dying at the same time); which objects can enter transformed and what a
-  permanent entering transformed has (712.13a, 712.14a; the caller gives `enter.chars`
+  permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed); "can't enter the battlefield" effects (614.17d).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you

@@ -1,14 +1,14 @@
 //! Rulings batch S22 — assorted rulings about casting spells: colored artifacts
 //! (CR 105.2, 202.2), casting a commander from the command zone isn't casting it from a
 //! hand (CR 903.8), "can't have or gain" abilities and effects of resolving spells
-//! (CR 113.11), controlling another player (CR 723), miracle (CR 702.94), rebound and
+//! (CR 113.11), controlling another player (CR 724), miracle (CR 702.94), rebound and
 //! buyback (CR 616.1), and abilities that trigger during a cleanup step (CR 514.3a).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
+use crate::r_s04_common::spell_targets;
 use crate::r_s06_common::has_kw;
 use crate::r_s13_common::{commander, commander_game};
-use crate::r_s04_common::spell_targets;
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -49,7 +49,8 @@ fn glaze_fiend_a_colored_artifact_is_colored_everywhere_and_still_an_artifact() 
     let n = ravager_counters(&t, ravager);
     assert_eq!(n, 1);
     t.answer_choose(P0, &[Entity::Object(fiend)]);
-    t.activate(P0, ravager, 0, &[]).expect("sacrifice an artifact");
+    t.activate(P0, ravager, 0, &[])
+        .expect("sacrifice an artifact");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Glaze Fiend"));
     assert_eq!(ravager_counters(&t, ravager), n + 1);
@@ -127,7 +128,7 @@ fn archetype_of_courage_a_resolved_grant_of_first_strike_never_applies() {
 
 #[test]
 fn worst_fears_the_controller_makes_all_the_controlled_players_decisions() {
-    cr!("723.5", "723.1");
+    cr!("724.5", "724.1");
     ruling!(
         "Worst Fears",
         "While controlling another player, you make all choices and decisions that player is allowed to make or is told to make during that turn. This includes choices about what spells to cast or what abilities to activate, as well as any decisions called for by triggered abilities or for any other reason."
@@ -159,9 +160,9 @@ fn worst_fears_the_controller_makes_all_the_controlled_players_decisions() {
         }),
     );
     t.answer_targets(P0, &[Entity::Object(giant)]);
-    let ok = t
-        .g
-        .run_until(1000, |g| !g.find_in_zone(Zone::Graveyard(P1), "Hill Giant").is_empty());
+    let ok = t.g.run_until(1000, |g| {
+        !g.find_in_zone(Zone::Graveyard(P1), "Hill Giant").is_empty()
+    });
     assert!(ok);
     assert!(t.on_battlefield(mine));
     assert_eq!(t.named_on_battlefield("Flametongue Kavu").len(), 1);
@@ -313,7 +314,7 @@ fn archfiend_of_ifnir_a_discard_in_cleanup_triggers_and_players_get_priority() {
 
 #[test]
 fn discontinuity_triggers_while_ending_the_turn_go_on_the_stack_in_cleanup() {
-    cr!("724.1", "724.1d", "514.3a");
+    cr!("725.1", "725.1d", "514.3a");
     ruling!(
         "Discontinuity",
         "If any triggered abilities do trigger during this process, they're put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn is over."
@@ -484,7 +485,10 @@ fn comply_names_one_half_of_a_split_card_and_the_other_can_still_be_cast() {
     let (mut t, fi) = comply("Fire");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let methods = crate::r_s08_common::legal_cast_methods(&mut t, P1, fi);
-    assert!(!methods.contains(&CastMethod::Half(0)), "Fire can't be cast");
+    assert!(
+        !methods.contains(&CastMethod::Half(0)),
+        "Fire can't be cast"
+    );
     assert!(methods.contains(&CastMethod::Half(1)), "Ice can");
     // Ice: "Tap target permanent. Draw a card."
     let hand = t.hand_size(P1);

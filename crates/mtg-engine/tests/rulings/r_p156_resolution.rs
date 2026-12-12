@@ -125,7 +125,11 @@ fn believe_puts_the_card_into_hand_unrevealed_unless_put_onto_the_battlefield() 
         "If you don't put the top card of your library onto the battlefield, you don't reveal it before putting it into your hand."
     );
     supported("Reason // Believe");
-    for (top, put) in [("Grizzly Bears", false), ("Island", true), ("Grizzly Bears", true)] {
+    for (top, put) in [
+        ("Grizzly Bears", false),
+        ("Island", true),
+        ("Grizzly Bears", true),
+    ] {
         let mut t = TestGame::new(2);
         let card = t.library_top(P0, top);
         let believe = t.graveyard(P0, "Reason // Believe");
@@ -425,7 +429,10 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
     let card = t.hand(P0, "Burst Lightning");
     t.answer_yes(P0, false);
     let from = t.asked().len();
-    t.cast(P0, card).kicked(true).target(Entity::Player(P1)).go();
+    t.cast(P0, card)
+        .kicked(true)
+        .target(Entity::Player(P1))
+        .go();
     t.settle();
     t.resolve_all();
     let optional = asked_count(&t, from, |d| matches!(d, Decision::OptionalCost { .. }));
@@ -435,7 +442,7 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
 
 #[test]
 fn medomais_prophecy_with_no_name_chosen_never_triggers() {
-    cr!("714.2b", "603.7", "201.4");
+    cr!("715.2b", "603.7", "201.4");
     ruling!(
         "Medomai's Prophecy",
         "If the third chapter ability somehow resolves with no name chosen for the second chapter ability, it creates a delayed triggered ability that can’t possibly trigger, even if you cast a spell with no name."
@@ -492,7 +499,11 @@ fn revealed_top_card_is_the_card_drawn() {
     );
     supported("Nissa's Revelation");
     supported("Track Down");
-    for (top, draws, life) in [("Grizzly Bears", 2, 2), ("Ornithopter", 0, 2), ("Shock", 0, 0)] {
+    for (top, draws, life) in [
+        ("Grizzly Bears", 2, 2),
+        ("Ornithopter", 0, 2),
+        ("Shock", 0, 0),
+    ] {
         let mut t = TestGame::new(2);
         let card = t.library_top(P0, top);
         let hand = t.hand_size(P0);
@@ -630,7 +641,10 @@ fn modes_cant_repeat_and_x_is_fixed_as_the_mode_is_performed() {
     t.resolve_all();
     let asked = modes_asked(&t, from);
     assert!(!asked.is_empty());
-    assert!(asked.iter().all(|(max, rep)| *max <= 3 && !rep), "{asked:?}");
+    assert!(
+        asked.iter().all(|(max, rep)| *max <= 3 && !rep),
+        "{asked:?}"
+    );
     assert!(t.counters(bumi, "+1/+1") <= 3);
     // Control: mode one once gives three counters.
     let mut t = TestGame::new(2);
@@ -881,7 +895,7 @@ fn gods_willing_chooses_a_color_as_it_resolves() {
 
 #[test]
 fn biolume_egg_and_serpent() {
-    cr!("701.21a", "712.14a", "205.3i");
+    cr!("701.21a", "712.11a", "205.3i");
     ruling!(
         "Biolume Egg // Biolume Serpent",
         "You can't sacrifice Biolume Egg unless another effect allows you to."
@@ -928,11 +942,25 @@ fn petals_of_insight_returns_from_the_stack_directly() {
     t.resolve_all();
     assert_eq!(t.zone(spell), Zone::Hand(P0));
     let to_gy = t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::ZoneChange { from: Zone::Stack, to: Zone::Graveyard(_), .. })
+        matches!(
+            e,
+            Event::ZoneChange {
+                from: Zone::Stack,
+                to: Zone::Graveyard(_),
+                ..
+            }
+        )
     });
     assert!(!to_gy);
     let gy = t.g.turn_events.iter().any(|e| {
-        matches!(e, Event::ZoneChange { from: Zone::Stack, to: Zone::Hand(_), .. })
+        matches!(
+            e,
+            Event::ZoneChange {
+                from: Zone::Stack,
+                to: Zone::Hand(_),
+                ..
+            }
+        )
     });
     assert!(gy);
 }
@@ -996,7 +1024,7 @@ fn threefold_signal_adds_a_second_replicate_ability() {
 
 #[test]
 fn vault_13_owner_orders_their_cards_put_on_the_bottom() {
-    cr!("401.4", "714.2b");
+    cr!("401.4", "715.2b");
     ruling!(
         "Vault 13: Dweller's Journey",
         "In the unusual case where one player owns multiple cards exiled with Vault 13 that are being put on the bottom of their library with its third chapter ability, the owner of those cards chooses the order in which they are put on the bottom of their library."

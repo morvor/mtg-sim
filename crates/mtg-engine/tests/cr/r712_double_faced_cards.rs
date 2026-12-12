@@ -42,17 +42,18 @@ fn value(t: &mut TestGame, p: PlayerId, v: Value) -> i64 {
 }
 
 #[test]
-fn there_are_three_kinds_of_double_faced_cards() {
-    cr!("712.1");
-    for (name, layout) in [
-        (PROWLER, Layout::Transform),
-        (MAMMOTH, Layout::ModalDfc),
-        ("Graf Rats", Layout::Meld),
-    ] {
+fn there_are_two_kinds_of_double_faced_cards() {
+    // Since the CR of 2026-11-06, nonmodal and modal: meld cards aren't double-faced cards
+    // (CR 713.1).
+    cr!("712.1", "713.1");
+    for (name, layout) in [(PROWLER, Layout::Transform), (MAMMOTH, Layout::ModalDfc)] {
         let d = card(name);
         assert_eq!(d.layout, layout, "{name}");
         assert!(d.layout.is_double_faced(), "{name}");
     }
+    let rats = card("Graf Rats");
+    assert_eq!(rats.layout, Layout::Meld);
+    assert!(!rats.layout.is_double_faced());
     // Split, flip and adventurer cards have a normal card back.
     for name in [
         "Fire // Ice",
@@ -61,7 +62,7 @@ fn there_are_three_kinds_of_double_faced_cards() {
     ] {
         assert!(!card(name).layout.is_double_faced(), "{name}");
     }
-    // Each kind behaves differently: a nonmodal one transforms, a meld card doesn't.
+    // A nonmodal one transforms, a meld card doesn't (CR 713.1c).
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, PROWLER);
     let rats = t.battlefield(P0, "Graf Rats");
@@ -72,8 +73,32 @@ fn there_are_three_kinds_of_double_faced_cards() {
 }
 
 #[test]
+fn a_meld_card_isnt_a_double_faced_card_for_effects_that_name_them() {
+    // Tetzin, Gnome Champion: "Whenever Tetzin or another double-faced artifact you control
+    // enters, mill three cards. ..." The Mightstone and Weakstone, a meld artifact, isn't
+    // a double-faced artifact (CR 712.1, 713.1); Treasure Map is.
+    cr!("712.1", "713.1");
+    supported("Tetzin, Gnome Champion // The Golden-Gear Colossus");
+    supported("The Mightstone and Weakstone");
+    supported("Treasure Map // Treasure Cove");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tetzin, Gnome Champion // The Golden-Gear Colossus");
+    for _ in 0..10 {
+        t.library_top(P0, "Island");
+    }
+    // (The Mightstone and Weakstone's own trigger draws two cards: count the milled ones.)
+    t.answer_choose(P0, &[]);
+    t.enter(P0, "The Mightstone and Weakstone");
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 0, "no trigger for a meld card");
+    t.enter(P0, "Treasure Map // Treasure Cove");
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 3, "a double-faced artifact");
+}
+
+#[test]
 fn a_nonmodal_double_faced_card_transforms_with_its_own_abilities() {
-    cr!("712.2", "712.8", "712.18");
+    cr!("712.2", "712.6", "712.15", "701.27c");
     supported(PROWLER);
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -154,7 +179,7 @@ fn a_modal_double_faced_cards_faces_are_independent() {
 
 #[test]
 fn outside_the_battlefield_and_stack_a_double_faced_card_has_only_its_front_face() {
-    cr!("712.8a");
+    cr!("712.6a");
     ruling!(
         "Azusa's Many Journeys // Likeness of the Seeker",
         "In every zone other than the battlefield, consider only the characteristics of its front face"
@@ -189,7 +214,7 @@ fn outside_the_battlefield_and_stack_a_double_faced_card_has_only_its_front_face
 
 #[test]
 fn a_modal_double_faced_spell_or_permanent_has_the_face_that_is_up() {
-    cr!("712.8f", "712.11b", "712.13");
+    cr!("712.6e", "712.8b", "712.10");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "On the stack and battlefield, consider whichever face is up"
@@ -221,7 +246,7 @@ fn a_modal_double_faced_spell_or_permanent_has_the_face_that_is_up() {
 
 #[test]
 fn a_permanent_doesnt_transform_or_convert_into_an_instant_or_sorcery_face() {
-    cr!("712.10");
+    cr!("701.27e", "701.28e");
     let mut t = TestGame::new(2);
     // Invasion of Kylem's back face, Valor's Reach Tag Team, is a sorcery.
     let kylem = t.battlefield(P0, "Invasion of Kylem // Valor's Reach Tag Team");
@@ -250,7 +275,7 @@ fn a_permanent_doesnt_transform_or_convert_into_an_instant_or_sorcery_face() {
 
 #[test]
 fn a_double_faced_spell_is_cast_with_its_front_face_up_by_default() {
-    cr!("712.11", "712.13");
+    cr!("712.8", "712.10");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.lands(P0, "Forest", 1);
@@ -266,7 +291,7 @@ fn a_double_faced_spell_is_cast_with_its_front_face_up_by_default() {
 
 #[test]
 fn a_spell_cast_transformed_has_its_back_face_up() {
-    cr!("712.11a", "712.11d", "712.13", "712.8c");
+    cr!("712.8a", "712.8d", "712.10", "712.6b");
     ruling!(
         "Lunarch Veteran // Luminous Phantom",
         "the card is put onto the stack with its back face up"
@@ -299,7 +324,13 @@ fn a_spell_cast_transformed_has_its_back_face_up() {
 
 /// An enchantment: "Battles and creatures you control enter transformed."
 fn enters_transformed() -> CardDef {
-    CB::new("Warp Gate")
+    enters_back_face_up("Warp Gate")
+}
+
+/// An enchantment named `name` whose replacement effect has battles and creatures its
+/// controller controls enter with their back face up.
+fn enters_back_face_up(name: &str) -> CardDef {
+    CB::new(name)
         .enchantment()
         .cost("{0}")
         .ability(stat(StaticEffect::Replacement(ReplacementDef {
@@ -319,7 +350,10 @@ fn enters_transformed() -> CardDef {
 
 #[test]
 fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the_graveyard() {
-    cr!("712.13a");
+    // The card stays on the stack, its current zone, so it's put into its owner's
+    // graveyard instead (CR 712.11b). (Entering converted: see
+    // `a_copy_of_a_spell_entering_converted_with_a_sorcery_back_face_ceases_to_exist`.)
+    cr!("701.27j", "712.11b", "713.1c");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.custom(P0, enters_transformed(), Zone::Battlefield);
@@ -364,9 +398,59 @@ fn a_spell_entering_transformed_with_an_instant_or_sorcery_back_face_goes_to_the
     assert_eq!(t.named_on_battlefield("Invasion of Kylem").len(), 1);
 }
 
+/// An enchantment: "Battles and creatures you control enter converted." (Entering
+/// converted is entering with the back face up, as entering transformed is, CR 712.11a,
+/// 701.28a.)
+fn enters_converted() -> CardDef {
+    enters_back_face_up("Conversion Field")
+}
+
+#[test]
+fn a_copy_of_a_spell_entering_converted_with_a_sorcery_back_face_ceases_to_exist() {
+    // CR 701.28h (and 701.27j for "transformed"): "... or that spell is a copy of a
+    // double-faced card created with an instant or sorcery back face, it doesn't enter the
+    // battlefield and is instead put into its owner's graveyard." A copy of Invasion of
+    // Kylem (a Siege whose back face is a sorcery) entering converted is put into the
+    // graveyard, where the spell copy ceases to exist (CR 704.5e); the card goes there too
+    // (CR 712.11b). The engine has one "enters with its back face up" for both words, so the
+    // two effects below run the same path; Invasion of Kylem stands in for a convert card.
+    cr!("701.28h", "701.27j", "712.11b", "704.5e");
+    for effect in [enters_converted(), enters_transformed()] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.custom(P0, effect, Zone::Battlefield);
+        t.lands(P0, "Mountain", 3);
+        t.lands(P0, "Plains", 1);
+        let kylem = t.hand(P0, "Invasion of Kylem // Valor's Reach Tag Team");
+        let spell = t.cast(P0, kylem).go();
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(spell)],
+            Effect::CopySpell {
+                what: Sel::Target(0),
+                count: Value::c(1),
+                new_targets: false,
+            },
+        );
+        assert_eq!(t.stack_len(), 2);
+        let copy = t.g.stack[1];
+        assert_ne!(copy, spell);
+        t.resolve_all();
+        assert!(t.named_on_battlefield("Invasion of Kylem").is_empty());
+        assert!(t.named_on_battlefield("Valor's Reach Tag Team").is_empty());
+        // Only the card is in the graveyard; the copy has ceased to exist.
+        let yard: Vec<ObjectId> = t.g.player(P0).graveyard.clone();
+        assert_eq!(yard.len(), 1, "{yard:?}");
+        assert_eq!(t.obj(yard[0]).kind, ObjKind::Card);
+        assert_eq!(t.obj(yard[0]).chars.name, "Invasion of Kylem");
+    }
+}
+
 #[test]
 fn a_double_faced_card_put_onto_the_battlefield_enters_front_face_up() {
-    cr!("712.14");
+    cr!("712.11");
     let mut t = TestGame::new(2);
     let prowler = t.graveyard(P0, PROWLER);
     run_effect(
@@ -387,7 +471,7 @@ fn a_double_faced_card_put_onto_the_battlefield_enters_front_face_up() {
 
 #[test]
 fn a_card_put_onto_the_battlefield_transformed() {
-    cr!("712.14a");
+    cr!("712.11a");
     ruling!(
         "Azusa's Many Journeys // Likeness of the Seeker",
         "if a single-faced card is a copy of Azusa's Many Journeys, the chapter III ability will cause it to be exiled and then remain in exile"
@@ -421,7 +505,7 @@ fn a_card_put_onto_the_battlefield_transformed() {
 
 #[test]
 fn a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is() {
-    cr!("712.14b");
+    cr!("712.11b");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "If that front face can't be put onto the battlefield, it doesn't enter the battlefield"
@@ -441,11 +525,31 @@ fn a_modal_double_faced_card_whose_front_face_isnt_a_permanent_stays_where_it_is
     assert!(t.g.is_live(gate));
     assert_eq!(t.zone(gate), Zone::Graveyard(P0));
     assert!(t.g.battlefield.is_empty());
+    // Since the CR of 2026-11-06, the same for any double-faced card put onto the
+    // battlefield with an instant or sorcery face up: Invasion of Kylem, a Siege whose back
+    // face is a sorcery, returned to the battlefield transformed (or converted, CR
+    // 712.11a) stays in the graveyard.
+    let kylem = t.graveyard(P0, "Invasion of Kylem // Valor's Reach Tag Team");
+    let mut to = Destination::battlefield();
+    to.transformed = true;
+    run_effect(
+        &mut t,
+        P0,
+        None,
+        &[Entity::Object(kylem)],
+        Effect::Move {
+            what: Sel::Target(0),
+            to,
+        },
+    );
+    assert!(t.g.is_live(kylem));
+    assert_eq!(t.zone(kylem), Zone::Graveyard(P0));
+    assert!(t.g.battlefield.is_empty());
 }
 
 #[test]
 fn a_face_down_double_faced_card_has_the_face_down_characteristics() {
-    cr!("712.15", "712.15a");
+    cr!("712.12", "712.12a");
     supported("Soul Summons");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -474,7 +578,7 @@ fn a_face_down_double_faced_card_has_the_face_down_characteristics() {
 
 #[test]
 fn double_faced_permanents_cant_be_turned_face_down() {
-    cr!("712.16");
+    cr!("712.13", "713.7");
     let mut t = TestGame::new(2);
     let prowler = t.battlefield(P0, PROWLER);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -510,8 +614,67 @@ fn double_faced_permanents_cant_be_turned_face_down() {
 }
 
 #[test]
+fn token_copies_of_meld_cards_and_melded_permanents_can_be_turned_face_down() {
+    // A token copy of a meld card or of a melded permanent is neither a double-faced token
+    // (707.8a makes one only of a double-faced permanent or card) nor a meld card (713.1,
+    // 713.7): it can be turned face down. The meld card itself can't.
+    cr!("707.8a", "713.7");
+    let mut t = TestGame::new(2);
+    let rats = t.battlefield(P0, "Graf Rats");
+    let host = {
+        let r = t.exile(P0, "Graf Rats");
+        let s = t.exile(P0, "Midnight Scavengers");
+        let host = mtg_engine::merge::meld(&mut t.g, r, s, card("Chittering Host"), P0).unwrap();
+        t.g.recompute();
+        host
+    };
+    let mut tokens = Vec::new();
+    for (of, name) in [(rats, "Graf Rats"), (host, "Chittering Host")] {
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(of)],
+            Effect::CreateTokenCopy {
+                of: Sel::Target(0),
+                count: Value::c(1),
+                controller: PlayerRef::You,
+                tapped: false,
+                attacking: false,
+                mods: vec![],
+            },
+        );
+        let token = t
+            .named_on_battlefield(name)
+            .into_iter()
+            .find(|id| t.obj_now(*id).is_token())
+            .expect("token copy");
+        tokens.push(token);
+    }
+    for id in [rats, host, tokens[0], tokens[1]] {
+        run_effect(
+            &mut t,
+            P0,
+            None,
+            &[Entity::Object(id)],
+            Effect::TurnFaceDown {
+                what: Sel::Target(0),
+            },
+        );
+    }
+    assert!(!t.obj(rats).face_down);
+    assert!(!t.obj(host).face_down);
+    assert_eq!(t.obj(host).chars.name, "Chittering Host");
+    for token in tokens {
+        assert!(t.obj(token).face_down);
+        assert_eq!(t.pt(token), (2, 2));
+        assert!(t.obj(token).chars.name.is_empty());
+    }
+}
+
+#[test]
 fn a_double_faced_card_exiled_face_down_stays_hidden() {
-    cr!("712.17");
+    cr!("712.14");
     let mut t = TestGame::new(2);
     let prowler = t.hand(P0, PROWLER);
     run_effect(
@@ -535,7 +698,7 @@ fn a_double_faced_card_exiled_face_down_stays_hidden() {
 
 #[test]
 fn either_face_name_may_be_chosen_but_not_both() {
-    cr!("712.19");
+    cr!("712.16", "713.9");
     ruling!(
         "Kazandu Mammoth // Kazandu Valley",
         "If an effect instructs a player to choose a card name, the name of either face may be chosen"
@@ -577,7 +740,7 @@ fn either_face_name_may_be_chosen_but_not_both() {
 
 #[test]
 fn an_as_this_transforms_ability_applies_while_it_transforms() {
-    cr!("712.20");
+    cr!("701.27i");
     // Sephiroth, One-Winged Angel: "Super Nova — As this creature transforms into
     // Sephiroth, One-Winged Angel, you get an emblem with 'Whenever a creature dies,
     // target opponent loses 1 life and you gain 1 life.'"

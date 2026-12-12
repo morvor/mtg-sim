@@ -14,9 +14,7 @@ use crate::oracle::phrases::end;
 fn controlled_since_your_turn(c: &str) -> Option<Condition> {
     (end(c) == "you've controlled ~ continuously since the beginning of your most recent turn")
         .then(|| {
-            Condition::Custom(
-                crate::kw::control_since_your_turn::CONTROLLED_SINCE_YOUR_TURN.into(),
-            )
+            Condition::Custom(crate::kw::control_since_your_turn::CONTROLLED_SINCE_YOUR_TURN.into())
         })
 }
 

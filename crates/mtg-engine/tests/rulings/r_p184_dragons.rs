@@ -314,9 +314,7 @@ fn sentinels(reveal: bool, control: bool, in_hand: usize, copy: bool) -> Vec<u32
     if control {
         t.battlefield(P0, "Shivan Dragon");
     }
-    let cards: Vec<ObjectId> = (0..in_hand)
-        .map(|_| t.hand(P0, "Shivan Dragon"))
-        .collect();
+    let cards: Vec<ObjectId> = (0..in_hand).map(|_| t.hand(P0, "Shivan Dragon")).collect();
     t.lands(P0, "Forest", 2);
     let card = t.hand(P0, "Scaleguard Sentinels");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(reveal));
@@ -341,7 +339,9 @@ fn sentinels(reveal: bool, control: bool, in_hand: usize, copy: bool) -> Vec<u32
     t.resolve_all();
     let mut ids = t.named_on_battlefield("Scaleguard Sentinels");
     ids.sort_by_key(|id| t.obj(*id).is_token());
-    ids.iter().map(|id| t.counters(*id, counters::PLUS1)).collect()
+    ids.iter()
+        .map(|id| t.counters(*id, counters::PLUS1))
+        .collect()
 }
 
 #[test]
@@ -552,7 +552,10 @@ fn ojutai_the_permanent_stays_tapped_for_one_untap_step_only() {
     ojutai_attack(&mut t, true, bears);
     assert!(t.obj_now(bears).tapped);
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.obj_now(bears).tapped, "not untapped in P1's next untap step");
+    assert!(
+        t.obj_now(bears).tapped,
+        "not untapped in P1's next untap step"
+    );
     t.advance_to(P0, Step::Upkeep);
     t.advance_to(P1, Step::Upkeep);
     assert!(!t.obj_now(bears).tapped, "untapped in the one after");
@@ -583,7 +586,10 @@ fn ojutai_the_effect_follows_the_permanent_to_its_new_controller() {
     give_control(&mut t, bears, P0);
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
-    assert!(t.obj_now(bears).tapped, "not untapped in P0's next untap step");
+    assert!(
+        t.obj_now(bears).tapped,
+        "not untapped in P0's next untap step"
+    );
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
     assert!(!t.obj_now(bears).tapped);

@@ -53,7 +53,10 @@ fn a_creature_required_to_block_a_menace_creature_needs_another_blocker_with_it(
     b.sort();
     let mut want = vec![(x, brute), (y, brute)];
     want.sort();
-    assert_eq!(b, want, "the illegal declaration was replaced by the legal one");
+    assert_eq!(
+        b, want,
+        "the illegal declaration was replaced by the legal one"
+    );
 
     // If no other creature can block the Brute (the Ogre is tapped), the Elves may block
     // another creature or not block at all.
@@ -172,7 +175,7 @@ fn impetuous_devils_target_doesnt_block_if_tapped() {
 
 #[test]
 fn fighter_class_can_require_one_creature_to_block_two_attackers() {
-    cr!("509.1c", "716.2a");
+    cr!("509.1c", "717.2a");
     ruling!(
         "Fighter Class",
         "If the last triggered ability triggers more than once in the same combat, a single creature may be required to block more than one creature."

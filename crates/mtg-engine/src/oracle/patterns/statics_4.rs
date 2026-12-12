@@ -40,7 +40,10 @@ fn split_duration(l: &str) -> (Duration, String) {
     for (p, d) in [
         ("until your next turn, ", Duration::UntilYourNextTurn),
         ("until end of turn, ", Duration::EndOfTurn),
-        ("until the end of your next turn, ", Duration::UntilEndOfYourNextTurn),
+        (
+            "until the end of your next turn, ",
+            Duration::UntilEndOfYourNextTurn,
+        ),
     ] {
         if let Some(r) = l.strip_prefix(p) {
             return (d, r.to_string());
@@ -49,7 +52,10 @@ fn split_duration(l: &str) -> (Duration, String) {
     for (s, d) in [
         (" until your next turn", Duration::UntilYourNextTurn),
         (" until end of turn", Duration::EndOfTurn),
-        (" until the end of your next turn", Duration::UntilEndOfYourNextTurn),
+        (
+            " until the end of your next turn",
+            Duration::UntilEndOfYourNextTurn,
+        ),
     ] {
         if let Some(r) = l.strip_suffix(s) {
             return (d, r.to_string());
@@ -115,9 +121,7 @@ inventory::submit! { EffectPattern { name: "statics 4: you and [permanents] gain
 /// "[target] gains snow landwalk of the chosen type [duration]".
 fn p_landwalk_of(l: &str, b: &mut Builder) -> Option<Effect> {
     let (duration, l) = split_duration(end(l.trim()));
-    let (subject, kw) = l
-        .split_once(" gains ")
-        .or_else(|| l.split_once(" gain "))?;
+    let (subject, kw) = l.split_once(" gains ").or_else(|| l.split_once(" gain "))?;
     let k = match kw {
         "landwalk of each of the land types of the sacrificed land" => keyword(
             KeywordKind::Landwalk,
@@ -165,10 +169,14 @@ fn f_they_cant_phase_in(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !phases_out(prev) {
         return false;
     }
-    let rewritten = ["they can't phase in", "those creatures can't phase in", "those permanents can't phase in"]
-        .iter()
-        .find(|p| l.contains(*p))
-        .map(|p| l.replacen(p, "it can't phase in", 1));
+    let rewritten = [
+        "they can't phase in",
+        "those creatures can't phase in",
+        "those permanents can't phase in",
+    ]
+    .iter()
+    .find(|p| l.contains(*p))
+    .map(|p| l.replacen(p, "it can't phase in", 1));
     let Some(rewritten) = rewritten else {
         return false;
     };
@@ -227,7 +235,10 @@ fn s_in_graveyard_has_keyword(
     // Keywords that work from the graveyard and need their cost written out.
     if !matches!(
         kw.kind,
-        KeywordKind::Flashback | KeywordKind::Unearth | KeywordKind::Embalm | KeywordKind::Eternalize
+        KeywordKind::Flashback
+            | KeywordKind::Unearth
+            | KeywordKind::Embalm
+            | KeywordKind::Eternalize
     ) || kw.cost.is_none()
     {
         return None;
@@ -276,7 +287,10 @@ fn f_loses_all_other_abilities(l: &str, prev: &mut Effect, b: &mut Builder) -> b
             b,
         );
     }
-    if !matches!(l, "~ loses all other abilities" | "it loses all other abilities") {
+    if !matches!(
+        l,
+        "~ loses all other abilities" | "it loses all other abilities"
+    ) {
         return false;
     }
     let Some(to) = super::characteristic_riders::last_battlefield_move(prev) else {
@@ -306,7 +320,10 @@ const EXCHANGE_WITH: Var = vars::USER + 13374;
 /// "As ~ enters, you may exchange his text box and another creature's." (Deadpool, Trading
 /// Card): as it enters, its controller may choose another creature; the two exchange text
 /// boxes (CR 612.5) from then on.
-fn as_enters_exchange_text_box(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn as_enters_exchange_text_box(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() || block.contains('\n') {
         return None;
     }
@@ -320,7 +337,10 @@ fn as_enters_exchange_text_box(block: &str, ctx: &crate::oracle::CompileContext)
             | "her text box and another creature's"
             | "its text box and another creature's"
             | "~'s text box and another creature's"
-    ) || !ctx.type_line.card_types.contains(crate::types::CardType::Creature)
+    ) || !ctx
+        .type_line
+        .card_types
+        .contains(crate::types::CardType::Creature)
     {
         return None;
     }

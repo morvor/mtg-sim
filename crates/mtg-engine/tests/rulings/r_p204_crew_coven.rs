@@ -233,7 +233,11 @@ fn coven_is_checked_as_it_triggers_and_as_it_resolves() {
     // Choir (3), Bears (2), Ornithopter (0). Before the trigger resolves the Bears is
     // destroyed (only two powers: nothing returns), or destroyed and replaced by Llanowar
     // Elves (1): a different set of three powers still counts.
-    for (swap, kill_only, returns) in [(false, false, true), (true, false, true), (false, true, false)] {
+    for (swap, kill_only, returns) in [
+        (false, false, true),
+        (true, false, true),
+        (false, true, false),
+    ] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let ornithopter = t.battlefield(P0, "Ornithopter");
@@ -271,4 +275,3 @@ fn coven_is_checked_as_it_triggers_and_as_it_resolves() {
     t.settle();
     assert_eq!(t.stack_len(), 0);
 }
-

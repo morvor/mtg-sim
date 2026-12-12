@@ -16,13 +16,19 @@ fn bog_initiate_filters_generic_mana_into_black() {
     supported("Bog Initiate");
     let mut t = TestGame::new(2);
     let b = t.battlefield_sick(P0, "Bog Initiate");
-    assert!(act(&mut t, P0, b, "add {b}", &[]).is_err(), "nothing to pay {{1}} with");
+    assert!(
+        act(&mut t, P0, b, "add {b}", &[]).is_err(),
+        "nothing to pay {{1}} with"
+    );
     t.clear_answers();
     t.lands(P0, "Wastes", 2);
     act(&mut t, P0, b, "add {b}", &[]).unwrap();
     assert_eq!(t.stack_len(), 0, "a mana ability doesn't use the stack");
     assert_eq!(untapped(&t, P0, "Wastes"), 1, "{{1}} paid");
-    assert!(!t.obj_now(b).tapped, "no {{T}}: summoning sickness doesn't matter");
+    assert!(
+        !t.obj_now(b).tapped,
+        "no {{T}}: summoning sickness doesn't matter"
+    );
     assert_eq!(pool(&t, P0, ManaType::B), 1);
     assert_eq!(pool_size(&t, P0), 1, "the {{C}} was spent");
     t.g.player_mut(P0).mana_pool.mana.clear();
@@ -39,7 +45,10 @@ fn cascading_cataracts_adds_five_mana_in_any_combination_of_colors() {
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Cascading Cataracts");
     t.lands(P0, "Wastes", 4);
-    assert!(act(&mut t, P0, c, "five mana", &[]).is_err(), "{{5}} needs five mana");
+    assert!(
+        act(&mut t, P0, c, "five mana", &[]).is_err(),
+        "{{5}} needs five mana"
+    );
     t.clear_answers();
     t.lands(P0, "Wastes", 1);
     // W, U, B, R, G: two white, one blue, two green.

@@ -47,7 +47,9 @@ impl KeywordRules for ExileProvenance {
         let in_exile = o.zone == Zone::Exile;
         match name {
             EXILED_BY_YOU => Some(in_exile && o.moved_by == Some(ctx.controller)),
-            EXILED_BY_THEM => Some(in_exile && o.moved_by.is_some() && o.moved_by == ctx.iter_player),
+            EXILED_BY_THEM => {
+                Some(in_exile && o.moved_by.is_some() && o.moved_by == ctx.iter_player)
+            }
             EXILED_THIS_TURN => Some(in_exile && o.entered_turn == g.turn.number),
             _ => None,
         }

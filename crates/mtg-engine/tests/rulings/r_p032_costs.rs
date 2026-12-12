@@ -26,7 +26,12 @@ fn main_phase(n: usize) -> TestGame {
 
 /// P0 casts `name` from hand with `method` (lands already given); returns the spell and
 /// the number of lands tapped for it.
-fn cast_paying(t: &mut TestGame, name: &str, method: CastMethod, targets: &[Entity]) -> (ObjectId, usize) {
+fn cast_paying(
+    t: &mut TestGame,
+    name: &str,
+    method: CastMethod,
+    targets: &[Entity],
+) -> (ObjectId, usize) {
     let before = tapped_lands(t, P0);
     let card = t.hand(P0, name);
     let mut b = t.cast(P0, card).method(method);
@@ -168,8 +173,14 @@ fn naming_a_card_with_a_mana_ability_stops_only_its_other_abilities() {
         naming(&mut t, P1, stopper, "Mind Stone");
         let stone = t.battlefield(P0, "Mind Stone");
         t.lands(P0, "Wastes", 1);
-        assert!(!can_activate_containing(&mut t, P0, stone, "Draw a card"), "{stopper}");
-        assert!(can_activate_containing(&mut t, P0, stone, "Add {C}"), "{stopper}");
+        assert!(
+            !can_activate_containing(&mut t, P0, stone, "Draw a card"),
+            "{stopper}"
+        );
+        assert!(
+            can_activate_containing(&mut t, P0, stone, "Add {C}"),
+            "{stopper}"
+        );
     }
     // Petrified Hamlet names a land card: Mutavault ("{T}: Add {C}." and "{1}: Until end
     // of turn, this land becomes a 2/2 ...").
@@ -231,10 +242,7 @@ fn disruptor_flute_cant_name_a_token_only_name() {
     // works. "Ornithopter" is a card name.
     let mut t = main_phase(2);
     let flute = naming(&mut t, P1, "Disruptor Flute", "Food");
-    assert_ne!(
-        t.obj_now(flute).choices.card_name.as_deref(),
-        Some("Food")
-    );
+    assert_ne!(t.obj_now(flute).choices.card_name.as_deref(), Some("Food"));
     let food = crate::r_s02_common::create_token(&mut t, P0, "Food");
     t.lands(P0, "Wastes", 2);
     assert!(can_activate(&mut t, P0, food));
@@ -310,7 +318,10 @@ fn noncreature_and_nonartifact_taxes_apply_to_your_own_spells() {
         t.battlefield(P0, taxer);
         crate::r_s01_common::give_mana_for(&mut t, P0, untaxed);
         let card = t.hand(P0, untaxed);
-        assert!(can_cast(&mut t, P0, card, CastMethod::Normal), "{taxer}: {untaxed}");
+        assert!(
+            can_cast(&mut t, P0, card, CastMethod::Normal),
+            "{taxer}: {untaxed}"
+        );
     }
 }
 
@@ -339,7 +350,11 @@ fn lodestone_golem_changes_the_total_cost_only() {
     t.lands(P0, "Wastes", 5);
     let life = t.life(P1);
     let card = t.hand(P0, "Burst Lightning");
-    let spell = t.cast(P0, card).kicked(true).target(Entity::Player(P1)).go();
+    let spell = t
+        .cast(P0, card)
+        .kicked(true)
+        .target(Entity::Player(P1))
+        .go();
     assert_eq!(tapped_lands(&t, P0), 6);
     assert_eq!(mana_value(&t, spell), 1);
     t.resolve_all();
@@ -414,7 +429,11 @@ fn generic_reductions_dont_reduce_colored_requirements() {
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::BeginningOfCombat);
     let fan = t.battlefield(P0, "Cheering Fanatic");
-    t.answer(P0, DecisionKind::Name, Answer::Text("Llanowar Elves".into()));
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Llanowar Elves".into()),
+    );
     crate::r_s01_common::attack_with(&mut t, &[(fan, Entity::Player(P1))]);
     t.resolve_all();
     t.set_step(P0, Step::PostcombatMain);
@@ -587,8 +606,18 @@ fn semblance_anvil_and_umori_use_card_types_only() {
         })
         .collect();
     assert_eq!(options.len(), 1);
-    for w in ["Artifact", "Creature", "Enchantment", "Instant", "Planeswalker", "Sorcery"] {
-        assert!(options[0].iter().any(|o| o.eq_ignore_ascii_case(w)), "{w}: {options:?}");
+    for w in [
+        "Artifact",
+        "Creature",
+        "Enchantment",
+        "Instant",
+        "Planeswalker",
+        "Sorcery",
+    ] {
+        assert!(
+            options[0].iter().any(|o| o.eq_ignore_ascii_case(w)),
+            "{w}: {options:?}"
+        );
     }
     for w in ["Legendary", "Ooze", "Basic", "Snow"] {
         assert!(!options[0].iter().any(|o| o.eq_ignore_ascii_case(w)), "{w}");
@@ -667,11 +696,10 @@ fn academy_loremaster_increase_applies_before_reductions() {
     t.lands(P1, "Plains", 2);
     let card = t.hand(P1, "Argivian Phalanx");
     t.cast(P1, card).go();
-    let tapped = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.is(CardType::Land) && o.tapped)
-        .count();
+    let tapped =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is(CardType::Land) && o.tapped)
+            .count();
     assert_eq!(tapped, 1);
 }
 
@@ -688,18 +716,20 @@ fn academy_loremaster_taxes_alternative_and_free_casts() {
     let card = t.hand(P1, "Craw Wurm");
     t.lands(P1, "Wastes", 1);
     let methods = crate::r_s08_common::legal_cast_methods(&mut t, P1, card);
-    assert!(methods.iter().all(|m| *m == CastMethod::Normal), "{methods:?}");
+    assert!(
+        methods.iter().all(|m| *m == CastMethod::Normal),
+        "{methods:?}"
+    );
     t.lands(P1, "Wastes", 1);
     let free = crate::r_s08_common::legal_cast_methods(&mut t, P1, card)
         .into_iter()
         .find(|m| *m != CastMethod::Normal)
         .expect("free cast paying {2}");
     t.cast(P1, card).method(free).go();
-    let tapped = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1 && o.is(CardType::Land) && o.tapped)
-        .count();
+    let tapped =
+        t.g.permanents()
+            .filter(|o| o.controller == P1 && o.is(CardType::Land) && o.tapped)
+            .count();
     assert_eq!(tapped, 2);
     // Without the additional draw, no tax: a second game where P1 declines.
     let mut t = main_phase(2);

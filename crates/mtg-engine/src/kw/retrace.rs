@@ -22,7 +22,13 @@ impl KeywordRules for Retrace {
         &[KeywordKind::Retrace]
     }
 
-    fn cast_options(&self, g: &Game, p: PlayerId, card: ObjectId, _kw: &Keyword) -> Vec<CastOption> {
+    fn cast_options(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        _kw: &Keyword,
+    ) -> Vec<CastOption> {
         if !crate::as_though::in_graveyard_for(g, p, card) {
             return vec![];
         }

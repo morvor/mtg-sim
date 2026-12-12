@@ -20,13 +20,24 @@ use mtg_engine::*;
 
 /// P0 casts `name` targeting `mine` and `theirs`, then `theirs` (or `mine` when
 /// `mine_illegal`) is bounced to its owner's hand in response, and the spell resolves.
-fn fight_with_one_illegal(t: &mut TestGame, name: &str, mine: ObjectId, theirs: ObjectId, mine_illegal: bool) {
+fn fight_with_one_illegal(
+    t: &mut TestGame,
+    name: &str,
+    mine: ObjectId,
+    theirs: ObjectId,
+    mine_illegal: bool,
+) {
     // Four Forests: Outmuscle's adamant is on.
     t.lands(P0, "Forest", 4);
     let c = t.hand(P0, name);
     t.cast(P0, c).target(obj(mine)).target(obj(theirs)).go();
     let gone = if mine_illegal { mine } else { theirs };
-    t.g.move_object(gone, Zone::Hand(t.obj_now(gone).owner), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        gone,
+        Zone::Hand(t.obj_now(gone).owner),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.flush_events();
     t.resolve_all();
 }
@@ -73,7 +84,12 @@ fn fight_spells_with_an_illegal_target_dont_fight() {
     let theirs = t.battlefield(P1, "Hill Giant");
     let c = t.hand(P0, "Blizzard Brawl");
     t.cast(P0, c).target(obj(mine)).target(obj(theirs)).go();
-    t.g.move_object(theirs, Zone::Hand(P1), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        theirs,
+        Zone::Hand(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.flush_events();
     t.resolve_all();
     assert_eq!(t.pt(mine), (3, 2));
@@ -190,7 +206,10 @@ fn arwen_dies_to_earlier_damage_once_the_counter_is_removed() {
     t.answer_targets(P0, &[obj(bears)]);
     activate_containing(&mut t, P0, arwen, "Remove an indestructible counter").unwrap();
     t.settle();
-    assert!(!t.on_battlefield(arwen), "destroyed before the ability resolves");
+    assert!(
+        !t.on_battlefield(arwen),
+        "destroyed before the ability resolves"
+    );
     t.resolve_all();
     assert!(kw(&t, bears, INDESTRUCTIBLE));
     assert_eq!(t.counters(bears, "+1/+1"), 1);
@@ -215,7 +234,10 @@ fn renegades_getaway_makes_no_servo_without_its_target() {
     let servos = crate::r_s05_common::tokens_with_subtype(&t, P0, "Servo");
     assert_eq!(servos.len(), 1);
     assert!(kw(&t, bears, INDESTRUCTIBLE));
-    assert!(!kw(&t, servos[0], INDESTRUCTIBLE), "the target was chosen before it existed");
+    assert!(
+        !kw(&t, servos[0], INDESTRUCTIBLE),
+        "the target was chosen before it existed"
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     crate::r_p079_common::cast_card(&mut t, P0, "Renegade's Getaway", &[obj(bears)]).unwrap();
@@ -238,7 +260,7 @@ fn oath_chapter_three(t: &mut TestGame, target: Option<ObjectId>) -> ObjectId {
 
 #[test]
 fn oath_of_eorl_monarch_needs_its_target_only_if_one_was_chosen() {
-    cr!("608.2b", "115.1d", "725.1");
+    cr!("608.2b", "115.1d", "726.1");
     ruling!(
         "Oath of Eorl",
         "When Oath of Eorl's final chapter ability triggers, you can choose not to target a Human just to become the monarch. However, if you do choose a target, and that target is illegal at the time the ability tries to resolve, the ability won't resolve and none of its effects will happen. You won't become the monarch."
@@ -316,7 +338,12 @@ fn collective_resistance_modes_with_illegal_targets() {
         .go();
     // {1}{G} plus escalate {G} for each of the two extra modes.
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 4);
-    t.g.move_object(relic, Zone::Hand(P1), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        relic,
+        Zone::Hand(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.flush_events();
     t.resolve_all();
     assert!(crate::r_s07_common::resolved(&t, spell));
@@ -335,8 +362,18 @@ fn collective_resistance_modes_with_illegal_targets() {
         .target(obj(bears))
         .go();
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3);
-    t.g.move_object(relic, Zone::Hand(P1), mtg_engine::events::MoveCause::Effect, None);
-    t.g.move_object(bears, Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        relic,
+        Zone::Hand(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
+    t.g.move_object(
+        bears,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.flush_events();
     t.resolve_all();
     assert!(!crate::r_s07_common::resolved(&t, spell));
@@ -404,7 +441,10 @@ fn collective_resistance_triggers_wait_until_it_finishes_resolving() {
     assert!(t.in_graveyard(P1, "Perilous Myr"));
     let cands = crate::r_s02_common::target_candidates(&t, P1, from);
     assert_eq!(cands.len(), 1);
-    assert!(!cands[0].contains(&obj(bears)), "the Bears had hexproof already");
+    assert!(
+        !cands[0].contains(&obj(bears)),
+        "the Bears had hexproof already"
+    );
     assert!(cands[0].contains(&pl(P0)));
 }
 
@@ -419,7 +459,10 @@ fn aegis_angel_destroyed_together_with_the_permanent() {
         "Aegis Angel",
         "If Aegis Angel and the permanent would be destroyed simultaneously, only Aegis Angel will be destroyed."
     );
-    ruling!("Aegis Angel", "If Aegis Angel leaves the battlefield, you no longer control it.");
+    ruling!(
+        "Aegis Angel",
+        "If Aegis Angel leaves the battlefield, you no longer control it."
+    );
     supported("Aegis Angel");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

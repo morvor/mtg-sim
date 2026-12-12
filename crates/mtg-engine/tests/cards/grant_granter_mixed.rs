@@ -293,7 +293,9 @@ fn shifting_shadow_moves_to_the_new_creature_even_if_the_old_one_survives() {
         t.obj_now(shadow).attached_to,
         Some(Entity::Object(giant[0]))
     );
-    assert!(t.obj_now(giant[0]).has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(t
+        .obj_now(giant[0])
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
 }
 
 #[test]

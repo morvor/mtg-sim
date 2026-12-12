@@ -71,9 +71,11 @@ fn one_of_those_in_the_block(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let raw = crate::oracle::raw_text().to_lowercase();
-    let other = if raw.contains("whenever equipped creature blocks or becomes blocked by one or more creatures,")
-        || raw.contains("whenever enchanted creature blocks or becomes blocked by one or more creatures,")
-    {
+    let other = if raw
+        .contains("whenever equipped creature blocks or becomes blocked by one or more creatures,")
+        || raw.contains(
+            "whenever enchanted creature blocks or becomes blocked by one or more creatures,",
+        ) {
         Sel::AttachedTo
     } else if raw.contains("whenever ~ blocks or becomes blocked by one or more creatures,") {
         Sel::This

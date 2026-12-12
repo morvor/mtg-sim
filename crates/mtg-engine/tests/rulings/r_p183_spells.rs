@@ -126,7 +126,7 @@ fn kalitas_cant_sacrifice_itself() {
 
 #[test]
 fn brightcap_badger_is_a_creature_card_outside_the_stack() {
-    cr!("715.4", "202.3");
+    cr!("716.4", "202.3");
     ruling!(
         "Brightcap Badger // Fungus Frolic",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure. Ignore its alternative characteristics in those cases. For example, while it's in your graveyard, Brightcap Badger is a green creature card whose mana value is 4."
@@ -148,7 +148,7 @@ fn brightcap_badger_is_a_creature_card_outside_the_stack() {
 
 #[test]
 fn johann_can_cast_only_the_adventure_of_brightcap_badger() {
-    cr!("715.3a", "601.3e");
+    cr!("716.3a", "601.3e");
     ruling!(
         "Brightcap Badger // Fungus Frolic",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell. For example, if you control Johann, Apprentice Sorcerer (\"Once each turn, you may cast an instant or sorcery spell from the top of your library\") and Brightcap Badger is on top of your library, you can cast Fungus Frolic, but not Brightcap Badger."
@@ -160,15 +160,14 @@ fn johann_can_cast_only_the_adventure_of_brightcap_badger() {
     let b = t.library_top(P0, "Brightcap Badger // Fungus Frolic");
     t.g.turn.priority = Some(P0);
     t.g.recompute();
-    let methods: Vec<CastMethod> = t
-        .g
-        .legal_actions(P0)
-        .into_iter()
-        .filter_map(|a| match a {
-            Action::Cast { card, method } if card == b => Some(method),
-            _ => None,
-        })
-        .collect();
+    let methods: Vec<CastMethod> =
+        t.g.legal_actions(P0)
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Cast { card, method } if card == b => Some(method),
+                _ => None,
+            })
+            .collect();
     assert!(!methods.is_empty());
     assert!(methods.iter().all(|m| matches!(m, CastMethod::Half(_))));
     t.cast(P0, b).method(methods[0].clone()).go();
@@ -225,7 +224,11 @@ fn splash_portal_checks_the_creature_types_of_the_returned_permanent() {
         cast_new(&mut t, P0, "Splash Portal", &[obj(clone)]);
         t.resolve_all();
         assert_eq!(t.obj_now(clone).chars.name, after);
-        assert_eq!(t.hand_size(P0), hand + draws as usize, "{before} -> {after}");
+        assert_eq!(
+            t.hand_size(P0),
+            hand + draws as usize,
+            "{before} -> {after}"
+        );
     }
 }
 
@@ -360,7 +363,11 @@ fn thurids_copy_resolves_first_even_if_the_spell_is_countered() {
         assert!(t.in_graveyard(P0, "Mesa Pegasus"));
         t.resolve_all();
         let pegasi: Vec<ObjectId> = t.named_on_battlefield("Mesa Pegasus");
-        assert_eq!(pegasi.len(), 1, "countered before the trigger: {counter_before_trigger}");
+        assert_eq!(
+            pegasi.len(),
+            1,
+            "countered before the trigger: {counter_before_trigger}"
+        );
         assert!(t.obj_now(pegasi[0]).is_token());
     }
 }
@@ -568,7 +575,10 @@ fn defy_death_checks_for_an_angel_with_no_chance_to_act() {
     t.settle();
     let from = t.asked().len();
     t.g.resolve_top();
-    assert!(asked_since(&t, from).is_empty(), "no decision during the resolution");
+    assert!(
+        asked_since(&t, from).is_empty(),
+        "no decision during the resolution"
+    );
     assert_eq!(t.counters(angel, counters::PLUS1), 2);
 }
 
@@ -657,20 +667,17 @@ fn patriarchs_bidding_types_can_repeat_and_need_no_cards() {
         let asked: Vec<(PlayerId, usize)> = asked_since(&t, from)
             .into_iter()
             .filter_map(|(p, d)| match d {
-                Decision::ChooseOption { prompt, options, .. }
-                    if prompt == "Choose a creature type" =>
-                {
-                    Some((p, options.len()))
-                }
+                Decision::ChooseOption {
+                    prompt, options, ..
+                } if prompt == "Choose a creature type" => Some((p, options.len())),
                 _ => None,
             })
             .collect();
-        let mut back: Vec<String> = t
-            .g
-            .permanents()
-            .filter(|o| o.is(CardType::Creature))
-            .map(|o| o.chars.name.to_string())
-            .collect();
+        let mut back: Vec<String> =
+            t.g.permanents()
+                .filter(|o| o.is(CardType::Creature))
+                .map(|o| o.chars.name.to_string())
+                .collect();
         back.sort();
         (asked, back)
     };
@@ -758,7 +765,8 @@ fn kaheeras_condition_allows_mixed_and_extra_types_and_ignores_noncreatures() {
             },
             vec![deck(extra), copies("Plains", 60)],
         );
-        let side = t.g.add_to_sideboard(P0, vec![card("Kaheera, the Orphanguard")]);
+        let side =
+            t.g.add_to_sideboard(P0, vec![card("Kaheera, the Orphanguard")]);
         t.answer_choose(P0, &[obj(side[0])]);
         t.g.start();
         assert_eq!(t.g.companion_of(P0) == Some(side[0]), ok, "{extra:?}");

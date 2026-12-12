@@ -137,10 +137,7 @@ fn each_lifelink_source_is_a_separate_life_gain_event() {
     let a = t.battlefield(P0, "Child of Night");
     let b = t.battlefield(P0, "Child of Night");
     t.set_step(P0, Step::BeginningOfCombat);
-    t.attack(
-        &[(a, Entity::Player(P1)), (b, Entity::Player(P1))],
-        &[],
-    );
+    t.attack(&[(a, Entity::Player(P1)), (b, Entity::Player(P1))], &[]);
     t.resolve_all();
     assert_eq!(t.life(P0), 24);
     assert_eq!(t.counters(pridemate, "+1/+1"), 2);

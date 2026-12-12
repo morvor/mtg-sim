@@ -327,7 +327,11 @@ fn gilgamesh_cant_attach_equipment_that_cant_legally_be_attached() {
             })
             .expect("a creature was chosen");
         assert!(offered.contains(&obj(gil)), "{equipment}");
-        assert_eq!(offered.contains(&obj(retainer)), onto_retainer, "{equipment}");
+        assert_eq!(
+            offered.contains(&obj(retainer)),
+            onto_retainer,
+            "{equipment}"
+        );
         assert_eq!(t.obj_now(eq).attached_to, Some(obj(onto)), "{equipment}");
     }
 }
@@ -492,7 +496,7 @@ fn cabal_therapist_names_the_card_as_the_reflexive_ability_resolves() {
 
 #[test]
 fn the_rise_of_sozin_targets_on_trigger_and_names_on_resolution() {
-    cr!("603.3d", "608.2", "714.2b");
+    cr!("603.3d", "608.2", "715.2b");
     ruling!(
         "The Rise of Sozin // Fire Lord Sozin",
         "You target an opponent when The Rise of Sozin's second chapter ability is put on the stack, but you don't name a card until it resolves. Notably, this means that players don't get to respond to the ability knowing what card you will name."

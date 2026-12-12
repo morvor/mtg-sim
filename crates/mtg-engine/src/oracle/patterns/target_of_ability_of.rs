@@ -20,7 +20,13 @@ fn target_of_ability_of(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let (base, it, player) = crate::oracle::triggers::parse_trigger_condition(&format!(
         "whenever {subj} becomes the target of a spell or ability"
     ))?;
-    if !matches!(base, TriggerCond::BecomesTarget { by: PlayerRel::Any, .. }) {
+    if !matches!(
+        base,
+        TriggerCond::BecomesTarget {
+            by: PlayerRel::Any,
+            ..
+        }
+    ) {
         return None;
     }
     Some((

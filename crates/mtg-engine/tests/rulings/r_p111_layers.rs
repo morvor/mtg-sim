@@ -175,7 +175,10 @@ fn frodo_checks_its_creature_types_however_it_got_them() {
     let mut t = TestGame::new(2);
     let frodo = t.battlefield(P0, "Frodo, Sauron's Bane");
     act(&mut t, frodo, "BBB", "Rogue", &[]);
-    assert!(!t.obj_now(frodo).chars.has_subtype("Rogue"), "control: not a Scout");
+    assert!(
+        !t.obj_now(frodo).chars.has_subtype("Rogue"),
+        "control: not a Scout"
+    );
     // Maskwood Nexus: "Creatures you control are every creature type."
     t.battlefield(P0, "Maskwood Nexus");
     act(&mut t, frodo, "BBB", "Rogue", &[]);

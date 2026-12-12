@@ -208,10 +208,7 @@ fn trample_has_no_effect_on_noncombat_damage() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Forest", 2);
     let prey = t.hand(P0, "Prey Upon");
-    t.cast(P0, prey)
-        .target(maw)
-        .target(bears)
-        .go();
+    t.cast(P0, prey).target(maw).target(bears).go();
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.life(P1), 20);
@@ -262,7 +259,11 @@ fn trample_over_planeswalkers_assigns_excess_to_the_controller() {
     let d = damage_decisions(&t);
     assert_eq!(
         d[0].2,
-        vec![Entity::Object(giant), Entity::Object(jace), Entity::Player(P1)]
+        vec![
+            Entity::Object(giant),
+            Entity::Object(jace),
+            Entity::Player(P1)
+        ]
     );
     assert!(!t.on_battlefield(giant));
     assert!(!t.on_battlefield(jace));
@@ -335,7 +336,13 @@ fn trample_over_planeswalkers_when_the_planeswalker_is_removed() {
     t.g.destroy(jace, None);
     t.resolve_all();
     // Thrasta isn't attacking the player.
-    let target = t.g.combat.as_ref().unwrap().attacker(thrasta).unwrap().target;
+    let target =
+        t.g.combat
+            .as_ref()
+            .unwrap()
+            .attacker(thrasta)
+            .unwrap()
+            .target;
     assert_ne!(target, Some(Entity::Player(P1)));
     t.advance_to(P0, Step::EndOfCombat);
     // Lethal damage to the blocker, the rest to the defending player.

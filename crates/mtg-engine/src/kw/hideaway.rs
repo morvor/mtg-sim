@@ -105,7 +105,9 @@ impl KeywordRules for Hideaway {
             for c in o.linked.values().flatten() {
                 let c = g.current(*c);
                 let e = g.obj(c);
-                if e.zone == Zone::Exile && e.face_down && !crate::zones::may_look(g, o.controller, c)
+                if e.zone == Zone::Exile
+                    && e.face_down
+                    && !crate::zones::may_look(g, o.controller, c)
                 {
                     allow.push((o.controller, c));
                 }

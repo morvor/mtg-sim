@@ -48,4 +48,3 @@ fn graveyard_play_swap(l: &str, _b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "other players can't play from their graveyards; you may play from theirs as though yours", priority: 100, parse: graveyard_play_swap } }
-

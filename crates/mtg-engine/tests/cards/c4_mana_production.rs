@@ -42,7 +42,7 @@ fn activate_uid(t: &mut TestGame, p: PlayerId, src: ObjectId, uid: u64) {
 
 #[test]
 fn esper_terra_chapter_four_adds_two_mana_of_each_color() {
-    cr!("106.1", "714.2b");
+    cr!("106.1", "715.2b");
     ruling!(
         "Terra, Magical Adept // Esper Terra",
         "fourth chapter ability isn't a mana ability"
@@ -281,7 +281,10 @@ fn bigger_on_the_inside_targeting_an_opponent_waits_for_their_spell() {
 #[test]
 fn hall_of_gemstone_makes_lands_produce_the_upkeep_players_color() {
     cr!("106.12b", "614.1a", "607.2d");
-    ruling!("Hall of Gemstone", "Any colorless mana that's produced isn't affected");
+    ruling!(
+        "Hall of Gemstone",
+        "Any colorless mana that's produced isn't affected"
+    );
     assert_supported(&["Hall of Gemstone"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Hall of Gemstone");

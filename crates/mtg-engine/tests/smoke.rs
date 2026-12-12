@@ -36,7 +36,7 @@ fn cant_cast_without_mana() {
     let mut t = TestGame::new(2);
     let bolt = t.hand(P0, "Lightning Bolt");
     assert!(t.cast(P0, bolt).target(P1).try_go().is_err());
-    // The card is still in hand (the casting was reversed, CR 733).
+    // The card is still in hand (the casting was reversed, CR 734).
     assert!(t.in_hand(P0, "Lightning Bolt"));
 }
 
@@ -173,7 +173,7 @@ fn an_event_observer_sees_every_event_without_changing_the_game() {
 
 #[test]
 fn an_event_observer_is_told_when_an_illegal_action_is_reversed() {
-    cr!("733.1");
+    cr!("734.1");
     use mtg_engine::game::EventObserver;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;

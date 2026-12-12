@@ -92,10 +92,7 @@ fn counter_recipients(s: &str) -> Option<Filter> {
         .unwrap_or(s);
     let (f, plural, tail) = parse_object_phrase(s)?;
     // "permanent" names the battlefield itself; any other zone isn't about permanents.
-    if plural
-        || !tail.trim().is_empty()
-        || f.zone().is_some_and(|z| z != ZoneKind::Battlefield)
-    {
+    if plural || !tail.trim().is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
         return None;
     }
     Some(f)

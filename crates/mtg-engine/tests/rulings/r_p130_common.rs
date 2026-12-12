@@ -5,8 +5,8 @@
 #![allow(dead_code)]
 
 use mtg_engine::object::StackKind;
-use mtg_engine::types::counters;
 use mtg_engine::testing::*;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 pub use crate::r_p108_common::{obj, resolved};
@@ -48,7 +48,11 @@ pub fn no_target_yet(t: &TestGame, p: PlayerId, from: usize) {
 pub fn resolve_into_reflexive(t: &mut TestGame, expect: &[Entity]) -> ObjectId {
     let before = t.stack_len();
     t.resolve();
-    assert_eq!(t.stack_len(), before, "no reflexive trigger went on the stack");
+    assert_eq!(
+        t.stack_len(),
+        before,
+        "no reflexive trigger went on the stack"
+    );
     let r = top(t);
     assert!(is_trigger(t, r), "the top of the stack isn't a trigger");
     assert_eq!(targets_of(t, r), expect.to_vec());

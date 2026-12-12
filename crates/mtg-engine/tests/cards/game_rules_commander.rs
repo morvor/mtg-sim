@@ -4,13 +4,13 @@
 //! in the command zone, a flashback cost reduction "this way", "your commander" in a
 //! mana restriction, and commander casts counted for another player.
 
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::game::Variant;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::*;
 use mtg_engine::types::counters;
+use mtg_engine::*;
 
 fn assert_supported(names: &[&str]) {
     for n in names {
@@ -176,7 +176,10 @@ fn derevi_enters_from_the_command_zone() {
     t.lands(P0, "Island", 1);
     t.activate(P0, d, 0, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Derevi, Empyrial Tactician").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Derevi, Empyrial Tactician").len(),
+        1
+    );
 }
 
 #[test]

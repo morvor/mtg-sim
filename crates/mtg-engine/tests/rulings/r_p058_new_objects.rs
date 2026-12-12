@@ -106,7 +106,7 @@ fn spells_that_flicker_your_creature() {
 
 #[test]
 fn settle_beyond_reality_and_rescue_the_foal() {
-    cr!("400.7", "704.5m", "704.5n", "715.3");
+    cr!("400.7", "704.5m", "704.5n", "716.3");
     ruling!(
         "Settle Beyond Reality",
         "Once the exiled creature you control returns, it's considered a new object with no relation to the object that it was."
@@ -131,7 +131,9 @@ fn settle_beyond_reality_and_rescue_the_foal() {
             .target(bears)
             .go();
         t.resolve_all();
-        assert!(t.in_exile("Pegasus Guardian // Rescue the Foal") || t.in_exile("Pegasus Guardian"));
+        assert!(
+            t.in_exile("Pegasus Guardian // Rescue the Foal") || t.in_exile("Pegasus Guardian")
+        );
     });
 }
 

@@ -48,5 +48,9 @@ fn spell_then_this_turn_trigger(block: &str, ctx: &CompileContext) -> Option<Vec
             once: false,
         },
     ]);
-    Some(vec![AbilityDef::with_link(AbilityKind::Spell(s), t, a.link)])
+    Some(vec![AbilityDef::with_link(
+        AbilityKind::Spell(s),
+        t,
+        a.link,
+    )])
 }

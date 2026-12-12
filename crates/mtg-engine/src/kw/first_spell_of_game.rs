@@ -21,7 +21,12 @@ fn spells_cast_this_game(g: &Game, p: PlayerId) -> usize {
         .iter()
         .filter(|e| matches!(e, Event::SpellCast { player, .. } if *player == p))
         .count();
-    earlier + g.history.spells_cast.iter().filter(|(q, _)| *q == p).count()
+    earlier
+        + g.history
+            .spells_cast
+            .iter()
+            .filter(|(q, _)| *q == p)
+            .count()
 }
 
 struct FirstSpellOfGame;

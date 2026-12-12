@@ -1,5 +1,5 @@
-//! Designations: the monarch (CR 725), the initiative (CR 726), and prepared
-//! permanents (CR 722.3).
+//! Designations: the monarch (CR 726), the initiative (CR 727), and prepared
+//! permanents (CR 723.3).
 
 use crate::events::Event;
 use crate::game::Game;
@@ -32,11 +32,11 @@ pub fn take_initiative(g: &mut Game, p: PlayerId) {
 }
 
 // ---------------------------------------------------------------------------
-// Prepared (CR 722.3)
+// Prepared (CR 723.3)
 // ---------------------------------------------------------------------------
 
 /// The preparation card whose prepare spell the object `o` has: the alternative
-/// characteristics are part of its copiable values (CR 722.2a, 722.2b), so a copy of a
+/// characteristics are part of its copiable values (CR 723.2a, 723.2b), so a copy of a
 /// preparation card's permanent has them too.
 fn prepare_card(g: &Game, o: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
     let ob = g.obj(o);
@@ -49,14 +49,14 @@ fn prepare_card(g: &Game, o: ObjectId) -> Option<std::sync::Arc<crate::card::Car
     (card.layout == crate::card::Layout::Prepare && card.faces.len() > 1).then_some(card)
 }
 
-/// Whether an object has a prepare spell (CR 722.2a), even if it doesn't use it.
+/// Whether an object has a prepare spell (CR 723.2a), even if it doesn't use it.
 pub fn has_prepare_spell(g: &Game, o: ObjectId) -> bool {
     prepare_card(g, o).is_some()
 }
 
-/// The permanent becomes prepared (CR 722.3a): if it has a prepare spell and isn't
+/// The permanent becomes prepared (CR 723.3a): if it has a prepare spell and isn't
 /// already prepared, it gains the designation and its controller creates a copy of it in
-/// exile with only the prepare spell's characteristics (CR 722.3c).
+/// exile with only the prepare spell's characteristics (CR 723.3c).
 pub fn become_prepared(g: &mut Game, o: ObjectId) {
     if !g.is_live(o)
         || g.obj(o).zone != Zone::Battlefield
@@ -71,7 +71,7 @@ pub fn become_prepared(g: &mut Game, o: ObjectId) {
     }
 }
 
-/// A prepared permanent phased in (CR 722.3c: "as a permanent with a prepare spell ...
+/// A prepared permanent phased in (CR 723.3c: "as a permanent with a prepare spell ...
 /// phases in prepared, its controller creates a copy of that object in exile"). Its copy
 /// ceased to exist while it was phased out, treated as though it didn't exist (CR
 /// 702.26b, 704.5e; [`is_prepared_copy`]); it stays prepared, and gets a new copy if it
@@ -91,13 +91,13 @@ pub fn phased_in(g: &mut Game, o: ObjectId) {
 }
 
 /// Creates the copy of permanent `o` in exile with only its prepare spell's
-/// characteristics (CR 722.3c), controlled by its controller. `None` if it has no
+/// characteristics (CR 723.3c), controlled by its controller. `None` if it has no
 /// prepare spell.
 fn create_prepare_copy(g: &mut Game, o: ObjectId) -> Option<ObjectId> {
     let card = prepare_card(g, o)?;
     let controller = g.obj(o).controller;
     // Only the prepare spell's characteristics, ignoring copy exceptions that apply to
-    // the permanent (CR 722.3c).
+    // the permanent (CR 723.3c).
     let chars = card.faces[1].chars.clone();
     let id = g.create_card_object(card, controller, Zone::Exile);
     {
@@ -116,8 +116,8 @@ fn create_prepare_copy(g: &mut Game, o: ObjectId) -> Option<ObjectId> {
     Some(id)
 }
 
-/// The permanent becomes unprepared (CR 722.3b). Its prepare-spell copy then ceases to
-/// exist (CR 722.3c, 704.5e).
+/// The permanent becomes unprepared (CR 723.3b). Its prepare-spell copy then ceases to
+/// exist (CR 723.3c, 704.5e).
 pub fn become_unprepared(g: &mut Game, o: ObjectId) {
     if g.objects[o.0 as usize].prepared.take().is_some() {
         g.dirty = true;
@@ -125,7 +125,7 @@ pub fn become_unprepared(g: &mut Game, o: ObjectId) {
 }
 
 /// Whether an exiled card copy is the prepare-spell copy of a prepared permanent (the
-/// exception to CR 704.5e in CR 722.3c). Not while that permanent is phased out: it's
+/// exception to CR 704.5e in CR 723.3c). Not while that permanent is phased out: it's
 /// treated as though it doesn't exist (CR 702.26b), so it doesn't remain on the
 /// battlefield, and the copy ceases to exist (it gets a new one as it phases in prepared,
 /// [`phased_in`]).
@@ -136,7 +136,7 @@ pub fn is_prepared_copy(g: &Game, copy: ObjectId) -> bool {
 }
 
 /// A prepare-spell copy left exile (it was cast): the permanent loses the prepared
-/// designation (CR 722.3c, 601.2i).
+/// designation (CR 723.3c, 601.2i).
 pub fn prepared_copy_left_exile(g: &mut Game, copy: ObjectId) {
     for p in g.battlefield.clone() {
         if g.obj(p).prepared == Some(copy) {
@@ -146,7 +146,7 @@ pub fn prepared_copy_left_exile(g: &mut Game, copy: ObjectId) {
 }
 
 /// Prepare-spell copies the player may cast: those of prepared permanents they control
-/// (CR 722.3c), phased in (CR 702.26b).
+/// (CR 723.3c), phased in (CR 702.26b).
 pub fn castable_prepared_copies(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.battlefield
         .iter()
@@ -157,7 +157,7 @@ pub fn castable_prepared_copies(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 }
 
 /// A prepared permanent's prepare-spell copy `copy` was cast as the spell `spell`: it's
-/// a spell cast as a prepare spell (CR 722.3c, 722.3d).
+/// a spell cast as a prepare spell (CR 723.3c, 723.3d).
 pub fn prepare_spell_cast(g: &mut Game, copy: ObjectId, spell: ObjectId) {
     if is_prepared_copy(g, copy) {
         g.special.prepare_spells.push(spell);
@@ -165,7 +165,7 @@ pub fn prepare_spell_cast(g: &mut Game, copy: ObjectId, spell: ObjectId) {
 }
 
 /// A spell was copied (CR 707.10): a copy of a prepare spell is a prepare spell too
-/// (CR 722.3d).
+/// (CR 723.3d).
 pub fn spell_copied(g: &mut Game, spell: ObjectId, copy: ObjectId) {
     if g.special.prepare_spells.contains(&spell) {
         g.special.prepare_spells.push(copy);
@@ -173,7 +173,7 @@ pub fn spell_copied(g: &mut Game, spell: ObjectId, copy: ObjectId) {
 }
 
 /// Whether the spell `id` was cast as a prepare spell, or is a copy of such a spell
-/// (CR 722.3d).
+/// (CR 723.3d).
 pub fn is_prepare_spell(g: &Game, id: ObjectId) -> bool {
     g.obj(id).zone == Zone::Stack && g.special.prepare_spells.contains(&id)
 }

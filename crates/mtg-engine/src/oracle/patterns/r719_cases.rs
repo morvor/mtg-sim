@@ -1,4 +1,4 @@
-//! Case cards (CR 719.3): "To solve — [Condition]" and "Solved — [Ability]".
+//! Case cards (CR 720.3): "To solve — [Condition]" and "Solved — [Ability]".
 
 use super::AbilityPattern;
 use crate::ability::*;
@@ -6,7 +6,7 @@ use crate::cases::{SOLVE, SOLVED};
 use crate::oracle::CompileContext;
 
 /// "To solve — [Condition]": "At the beginning of your end step, if [condition] and this
-/// Case is not solved, this Case becomes solved." (CR 719.3a).
+/// Case is not solved, this Case becomes solved." (CR 720.3a).
 fn to_solve(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = block.trim().strip_prefix("To solve — ")?;
     let cond = crate::oracle::statics::parse_condition(&r.to_lowercase(), ctx)?;
@@ -25,7 +25,7 @@ fn to_solve(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
 }
 
 /// "Solved — [Ability]": the ability functions only while this Case is solved
-/// (CR 719.3c, 702.169a). A static ability applies "as long as this Case is solved"
+/// (CR 720.3c, 702.169a). A static ability applies "as long as this Case is solved"
 /// (CR 702.169b), in whatever layer its effect belongs to ("This Case is a 4/4 Gorgon
 /// creature ...", Case of the Gorgon's Kiss); the Case has a triggered or activated one as
 /// long as it's solved (CR 702.169c–d).

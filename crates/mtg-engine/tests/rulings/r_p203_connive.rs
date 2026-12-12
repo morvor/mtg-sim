@@ -163,7 +163,10 @@ fn nobody_can_act_while_spymasters_vault_has_a_creature_connive() {
     assert_eq!(t.counters(giant, counters::PLUS1), 2);
     let seen = seen.lock().unwrap().clone();
     assert!(seen.contains(&(0, 0)));
-    assert!(seen.iter().all(|s| *s == (0, 0) || *s == (2, 2)), "{seen:?}");
+    assert!(
+        seen.iter().all(|s| *s == (0, 0) || *s == (2, 2)),
+        "{seen:?}"
+    );
 }
 
 #[test]
@@ -227,8 +230,10 @@ fn copycrook_copying_nothing_is_a_0_0_without_the_connive_ability() {
     assert!(t.on_battlefield(c));
     assert_eq!(t.pt(c), (1, 1));
     // (Only its own enter-as-a-copy replacement ability mentions conniving.)
-    assert!(!t.obj_now(c).chars.abilities.iter().any(|a| matches!(
-        a.kind,
-        mtg_engine::ability::AbilityKind::Triggered(_)
-    )));
+    assert!(!t
+        .obj_now(c)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Triggered(_))));
 }

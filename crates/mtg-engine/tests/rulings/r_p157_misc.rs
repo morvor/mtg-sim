@@ -50,7 +50,7 @@ fn sefris_must_be_on_the_battlefield_not_its_own_death() {
 
 #[test]
 fn sefris_looks_at_the_card_in_the_graveyard() {
-    cr!("603.6c", "715.4", "400.7");
+    cr!("603.6c", "716.4", "400.7");
     ruling!(
         "Sefris of the Hidden Ways",
         "Sefris of the Hidden Ways' first ability looks only at the type the card has in the graveyard, not the type it had in any other zone. For example, animated lands dying won't cause the ability to trigger. The opposite is also true. For example, if a creature that was cast as an Adventure is countered, it's a creature card in the graveyard and the first ability will trigger."
@@ -549,13 +549,12 @@ fn the_necrobloom_dredge_any_draw_one_dredge_per_draw() {
     t.settle();
     assert_eq!(t.hand_size(P0), hand + 1);
     assert_eq!(t.library_size(P0), lib - 2);
-    let lands_in_hand = t
-        .g
-        .player(P0)
-        .hand
-        .iter()
-        .filter(|c| t.g.obj(**c).is(mtg_engine::types::CardType::Land))
-        .count();
+    let lands_in_hand =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .filter(|c| t.g.obj(**c).is(mtg_engine::types::CardType::Land))
+            .count();
     assert_eq!(lands_in_hand, 1);
     assert_eq!(t.graveyard_size(P0), 3);
 }
@@ -700,9 +699,15 @@ fn haunting_voyage_chooses_on_resolution_without_targeting() {
     let m = mark(&t);
     t.answer_choose_moved(P0, &[obj(z[0]), obj(z[1])]);
     cast_at(&mut t, P0, "Haunting Voyage", &[]);
-    assert!(seen.lock().unwrap().is_empty(), "no type chosen as it's cast");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "no type chosen as it's cast"
+    );
     t.resolve_all();
-    assert!(!seen.lock().unwrap().is_empty(), "the type was chosen on resolution");
+    assert!(
+        !seen.lock().unwrap().is_empty(),
+        "the type was chosen on resolution"
+    );
     assert!(target_choices(&t, P0, m, "").is_empty(), "no targets");
     assert_eq!(t.named_on_battlefield("Walking Corpse").len(), 2);
     assert!(t.in_graveyard(P0, "Grizzly Bears"));

@@ -160,7 +160,11 @@ fn older_amass_cards_amass_zombies() {
         "Previous cards with amass have received errata to say \"amass Zombies N.\""
     );
     supported("Dreadhorde Invasion");
-    let text = card("Dreadhorde Invasion").front().chars.rules_text.to_string();
+    let text = card("Dreadhorde Invasion")
+        .front()
+        .chars
+        .rules_text
+        .to_string();
     assert!(text.contains("amass Zombies 1"), "{text}");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Dreadhorde Invasion");

@@ -45,7 +45,13 @@ fn you_cant_be_attacked_at_all() {
     cr!("508.1c");
     interp!("player-cant-be-attacked-at-declaration");
     let mut t = TestGame::new(2);
-    let c = card_from_text("Decoy Ward", "{0}", "Enchantment", None, "You can't be attacked.");
+    let c = card_from_text(
+        "Decoy Ward",
+        "{0}",
+        "Enchantment",
+        None,
+        "You can't be attacked.",
+    );
     t.custom(P0, c, Zone::Battlefield);
     let crow = t.battlefield(P1, "Storm Crow");
     t.set_step(P1, Step::DeclareAttackers);
@@ -67,7 +73,10 @@ fn a_resolved_effect_makes_another_player_unattackable_until_your_next_turn() {
     );
     // The rule is worded for the player it's for (`game_rule_effect`).
     let lines = mtg_engine::oracle::render::render_card(&c)[0].lines.clone();
-    assert_eq!(lines, vec!["Target player can't be attacked until your next turn."]);
+    assert_eq!(
+        lines,
+        vec!["Target player can't be attacked until your next turn."]
+    );
     let mut t = TestGame::new(3);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let card = t.custom(P0, c, Zone::Hand(P0));
@@ -139,15 +148,14 @@ fn a_token_entering_attacking_may_attack_a_player_who_cant_be_attacked() {
     t.answer_yes(P1, true);
     t.answer_choose(P1, &[pl(P0)]);
     t.attack(&[(bears, pl(P2))], &[]);
-    let tokens = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| {
-            let o = t.g.obj(**o);
-            o.kind == mtg_engine::object::ObjKind::Token && o.controller == P1
-        })
-        .count();
+    let tokens =
+        t.g.battlefield
+            .iter()
+            .filter(|o| {
+                let o = t.g.obj(**o);
+                o.kind == mtg_engine::object::ObjKind::Token && o.controller == P1
+            })
+            .count();
     assert_eq!(tokens, 1);
     assert_eq!((t.life(P0), t.life(P2)), (19, 18));
 }

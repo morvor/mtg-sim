@@ -58,7 +58,11 @@ fn muse_seeker_discards_unless_five_or_more_mana_was_spent() {
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.hand_size(P0), 1);
-    assert_eq!(t.graveyard_size(P0), 2, "Lightning Bolt and the discarded card");
+    assert_eq!(
+        t.graveyard_size(P0),
+        2,
+        "Lightning Bolt and the discarded card"
+    );
     // Blaze with X = 4 (five mana): draw, no discard.
     t.lands(P0, "Mountain", 5);
     let blaze = t.hand(P0, "Blaze");

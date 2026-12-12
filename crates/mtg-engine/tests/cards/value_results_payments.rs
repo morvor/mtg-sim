@@ -271,11 +271,10 @@ fn well_of_lost_dreams_x_is_at_most_the_life_gained() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), before + 3);
     // Three lands were tapped to pay {3}.
-    let tapped = t
-        .g
-        .permanents_controlled_by(P0)
-        .into_iter()
-        .filter(|o| t.g.obj(*o).tapped)
-        .count();
+    let tapped =
+        t.g.permanents_controlled_by(P0)
+            .into_iter()
+            .filter(|o| t.g.obj(*o).tapped)
+            .count();
     assert_eq!(tapped, 3);
 }

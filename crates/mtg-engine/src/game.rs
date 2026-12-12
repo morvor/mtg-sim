@@ -597,7 +597,7 @@ impl std::fmt::Debug for Agents {
 
 /// Callbacks that see every event as [`Game::flush_events`] processes it, with the game
 /// as it is then (before triggered abilities are detected for it), and each return to an
-/// earlier state after an illegal action (CR 733.1), whose events never happened. For
+/// earlier state after an illegal action (CR 734.1), whose events never happened. For
 /// simulations and coverage tools: they don't change the game. Cloning a [`Game`] shares
 /// the observer; clear it on a clone used to look ahead.
 #[derive(Clone)]
@@ -748,7 +748,7 @@ pub struct Game {
     /// game's turn order."): play proceeds to the right instead of to the left
     /// (CR 101.4). Seats don't move (`seats.rs`).
     pub turn_order_reversed: bool,
-    /// Day/night (CR 731): None = neither.
+    /// Day/night (CR 732): None = neither.
     pub day: Option<bool>,
     /// Number of spells the active player cast last turn, for day/night (with shared
     /// team turns, the most any player of the active team cast, CR 502.2a).
@@ -847,7 +847,7 @@ pub struct Game {
     /// (CR 614.10b).
     pub step_start_actions: Vec<(crate::eval::Ctx, Effect)>,
     /// Objects entering the battlefield simultaneously right now: effects modifying how
-    /// they enter can't choose them to change zones (CR 614.13a, 614.13c).
+    /// they enter can't choose them to change zones (CR 614.13a, 614.13b).
     pub entering: Vec<ObjectId>,
     /// While the replacement effects that would apply to a permanent entering the
     /// battlefield are looked for from where it is: its characteristics as it would exist
@@ -900,15 +900,15 @@ pub struct Game {
     pub reveals: crate::reveal::RevealState,
     /// Library searches in progress (CR 701.23h).
     pub searches: crate::search_rules::SearchState,
-    /// When permanents last transformed (CR 701.27f).
+    /// When permanents last transformed (CR 701.27g).
     pub transforms: crate::transform_rules::TransformState,
-    /// Players controlling other players (CR 723).
+    /// Players controlling other players (CR 724).
     pub player_control: crate::player_control::PlayerControlState,
-    /// Merged permanents that left the battlefield (CR 730.3).
+    /// Merged permanents that left the battlefield (CR 731.3).
     pub merges: crate::merge::MergeState,
-    /// Subgames (CR 729).
+    /// Subgames (CR 730).
     pub subgames: crate::subgame::SubgameState,
-    /// Shortcuts and loops (CR 732).
+    /// Shortcuts and loops (CR 733).
     pub shortcuts: crate::shortcuts::ShortcutState,
     /// Modes chosen for modal abilities ("choose one that hasn't been chosen", CR 700.2).
     pub modal_history: crate::modal_history::ModalHistory,
@@ -941,7 +941,7 @@ pub struct Game {
     /// Likewise, a reduction of the generic mana those spells cost ("you may cast the copy.
     /// That copy costs {2} less to cast", CR 601.2f).
     pub resolution_cost_reduction: u32,
-    /// Bookkeeping about reversed illegal actions (CR 733.1, `reversal.rs`).
+    /// Bookkeeping about reversed illegal actions (CR 734.1, `reversal.rs`).
     pub reversals: crate::reversal::ReversalState,
 }
 
@@ -1125,7 +1125,7 @@ impl Game {
 
     /// Replaces the agents (e.g. on a cloned game used for search).
     /// Returns to `snapshot`, a copy of the game taken before an action that turned out
-    /// to be illegal (CR 733.1), keeping the agents and the library actions the attempt
+    /// to be illegal (CR 734.1), keeping the agents and the library actions the attempt
     /// took, which can't be reversed (`reversal::keep_library_actions`).
     pub fn roll_back(&mut self, snapshot: Game) {
         let attempted = std::mem::replace(self, snapshot);
@@ -1385,7 +1385,7 @@ impl Game {
         n.card = o.card.clone();
         n.face = match o.face {
             // Cards return to their front face when they leave the battlefield/stack
-            // (CR 712.14, 709.4), except that some effects put cards into zones transformed.
+            // (CR 712.11, 709.4), except that some effects put cards into zones transformed.
             FaceState::Half(_)
             | FaceState::Fused
             | FaceState::Flipped
@@ -1396,7 +1396,7 @@ impl Game {
         if let Some(card) = &n.card {
             n.base = card.characteristics(n.face);
             // Until characteristics are next computed (never, for most cards in a
-            // library): the card's own (e.g. a transformed card's front face, CR 712.8a).
+            // library): the card's own (e.g. a transformed card's front face, CR 712.6a).
             n.chars = n.base.clone();
             n.copiable = n.base.clone();
         }
@@ -1441,7 +1441,7 @@ impl Game {
         self.note_forced_decision(&decision);
         // CR 800.4g, 800.4h: another player makes a choice a player who left would make.
         let player = crate::multiplayer::substitute_chooser(self, player, &decision);
-        // CR 723.5: the decisions of a player controlled by another player are made by
+        // CR 724.5: the decisions of a player controlled by another player are made by
         // that other player.
         let decider = crate::player_control::decider(self, player);
         let decision = if decider != player {
@@ -1639,13 +1639,15 @@ impl Game {
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
         use rand::seq::SliceRandom;
+        // CR 701.20d: revealed cards that are reordered stop being revealed and become new
+        // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
+        // revealed is taken before the shuffle moves them.
+        let revealed = crate::reveal::revealed_library_cards(self, p);
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
-        // CR 401.6: a revealed top card stops being revealed.
+        crate::reveal::reordered(self, p, &revealed);
         crate::zones::library_shuffled(self, p);
-        // CR 701.20d: revealed cards that are reordered stop being revealed.
-        crate::reveal::library_reordered(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.

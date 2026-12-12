@@ -100,7 +100,9 @@ fn several_parts_are_found_separately_and_needn_t_all_be_found() {
     );
     assert_supported("Conflux");
     let mut t = TestGame::new(2);
-    for l in ["Plains", "Plains", "Plains", "Plains", "Island", "Swamp", "Mountain", "Forest"] {
+    for l in [
+        "Plains", "Plains", "Plains", "Plains", "Island", "Swamp", "Mountain", "Forest",
+    ] {
         t.battlefield(P0, l);
     }
     let azorius1 = t.library_top(P0, "Azorius Guildmage"); // white and blue
@@ -132,8 +134,14 @@ fn several_parts_are_found_separately_and_needn_t_all_be_found() {
 #[test]
 fn a_land_card_of_each_basic_land_type() {
     cr!("701.23b", "205.3i");
-    ruling!("Gaea's Balance", "You can find a nonbasic land card this way as long as it has a basic land type");
-    ruling!("Gaea's Balance", "You can fail to find a land card for any or all basic land types");
+    ruling!(
+        "Gaea's Balance",
+        "You can find a nonbasic land card this way as long as it has a basic land type"
+    );
+    ruling!(
+        "Gaea's Balance",
+        "You can fail to find a land card for any or all basic land types"
+    );
     assert_supported("Gaea's Balance");
     let mut t = TestGame::new(2);
     for _ in 0..5 {
@@ -163,7 +171,10 @@ fn a_card_named_forest_isn_t_any_forest() {
         "Nissa's Encouragement",
         "can't be used to find a card with the land type Forest that isn't also named Forest"
     );
-    ruling!("Nissa's Encouragement", "You can find any or all of the cards listed");
+    ruling!(
+        "Nissa's Encouragement",
+        "You can find any or all of the cards listed"
+    );
     assert_supported("Nissa's Encouragement");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 5);
@@ -185,11 +196,16 @@ fn a_card_named_forest_isn_t_any_forest() {
 #[test]
 fn cards_not_named_this_with_different_names() {
     cr!("701.23a", "201.2");
-    ruling!("Tiamat", "A Dragon card is a card with the creature type Dragon in its type line.");
+    ruling!(
+        "Tiamat",
+        "A Dragon card is a card with the creature type Dragon in its type line."
+    );
     assert_supported("Tiamat");
     for valid in [true, false] {
         let mut t = TestGame::new(2);
-        for l in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Forest", "Forest"] {
+        for l in [
+            "Plains", "Island", "Swamp", "Mountain", "Forest", "Forest", "Forest",
+        ] {
             t.battlefield(P0, l);
         }
         let other_tiamat = t.library_top(P0, "Tiamat");
@@ -207,13 +223,12 @@ fn cards_not_named_this_with_different_names() {
         t.cast(P0, tiamat).go();
         t.resolve_all();
         assert!(!choice_candidates(&t, 0).contains(&Entity::Object(other_tiamat)));
-        let shivans = t
-            .g
-            .player(P0)
-            .hand
-            .iter()
-            .filter(|c| t.g.obj(**c).chars.name == "Shivan Dragon")
-            .count();
+        let shivans =
+            t.g.player(P0)
+                .hand
+                .iter()
+                .filter(|c| t.g.obj(**c).chars.name == "Shivan Dragon")
+                .count();
         assert_eq!(shivans, 1);
         assert!(t.in_hand(P0, "Thundermaw Hellkite"));
         assert_eq!(shuffles(&t, P0), 1);
@@ -223,7 +238,10 @@ fn cards_not_named_this_with_different_names() {
 #[test]
 fn split_destinations_one_tapped_onto_the_battlefield_and_the_other_into_hand() {
     cr!("701.23a", "701.23e");
-    ruling!("Cultivate", "If you choose to find only one basic land card, you put it onto the battlefield tapped.");
+    ruling!(
+        "Cultivate",
+        "If you choose to find only one basic land card, you put it onto the battlefield tapped."
+    );
     assert_supported("Cultivate");
     // Two found: the player chooses which one goes onto the battlefield.
     let mut t = TestGame::new(2);
@@ -389,7 +407,10 @@ fn x_or_less_where_x_is_defined_and_the_spell_s_x() {
 #[test]
 fn searching_another_player_s_graveyard_hand_and_library() {
     cr!("701.23a", "701.23b");
-    ruling!("Memoricide", "you can opt to find all of them, none of them, or any number in between");
+    ruling!(
+        "Memoricide",
+        "you can opt to find all of them, none of them, or any number in between"
+    );
     assert_supported("Memoricide");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);
@@ -443,9 +464,7 @@ fn all_cards_with_that_name_in_the_graveyard_are_found() {
         .asked()
         .iter()
         .flat_map(|(_, d)| match d {
-            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => {
-                candidates.clone()
-            }
+            mtg_engine::decision::Decision::ChooseEntities { candidates, .. } => candidates.clone(),
             _ => vec![],
         })
         .collect();
@@ -464,12 +483,20 @@ fn that_player_draws_a_card_for_each_card_exiled_from_their_hand() {
     let lib = t.library_top(P1, "Grizzly Bears");
     let spell = t.hand(P0, "Lost Legacy");
     t.answer(P0, DecisionKind::Name, Answer::Text("Grizzly Bears".into()));
-    t.answer_choose(P0, &[Entity::Object(h1), Entity::Object(h2), Entity::Object(lib)]);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(h1), Entity::Object(h2), Entity::Object(lib)],
+    );
     t.cast(P0, spell).target(P1).go();
     t.resolve_all();
     // Three exiled, two of them from the hand: two cards drawn.
     assert_eq!(t.hand_size(P1), 2);
-    assert!(t.g.player(P1).hand.iter().all(|c| t.g.obj(*c).chars.name == "Filler"));
+    assert!(t
+        .g
+        .player(P1)
+        .hand
+        .iter()
+        .all(|c| t.g.obj(*c).chars.name == "Filler"));
     assert_eq!(shuffles(&t, P1), 1);
 }
 
@@ -527,7 +554,8 @@ fn any_number_of_target_players_may_each_search() {
     t.answer_choose(P0, &[Entity::Object(mine)]);
     t.answer_choose(P1, &[Entity::Object(theirs)]);
     t.g.turn.priority = Some(P0);
-    t.g.cast_spell(P0, spell, mtg_engine::object::CastMethod::Normal).unwrap();
+    t.g.cast_spell(P0, spell, mtg_engine::object::CastMethod::Normal)
+        .unwrap();
     t.resolve_all();
     assert_ne!(t.zone(mine), Zone::Library(P0));
     assert_eq!(t.named_on_battlefield("Forest").len(), 4);
@@ -556,13 +584,12 @@ fn an_additional_card_if_a_condition_holds_on_resolution() {
         t.answer_choose(P0, &[Entity::Object(p2)]);
         t.cast(P0, spell).target(P1).go();
         t.resolve_all();
-        let in_hand = t
-            .g
-            .player(P0)
-            .hand
-            .iter()
-            .filter(|c| t.g.obj(**c).chars.name == "Plains")
-            .count();
+        let in_hand =
+            t.g.player(P0)
+                .hand
+                .iter()
+                .filter(|c| t.g.obj(**c).chars.name == "Plains")
+                .count();
         assert_eq!(in_hand, if opponent_lands > 2 { 2 } else { 1 });
     }
 }
@@ -593,7 +620,10 @@ fn instead_search_for_something_else() {
 #[test]
 fn an_instruction_between_putting_the_card_and_shuffling() {
     cr!("701.23a");
-    ruling!("Gamble", "You might end up discarding the card you searched for.");
+    ruling!(
+        "Gamble",
+        "You might end up discarding the card you searched for."
+    );
     assert_supported("Gamble");
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);
@@ -690,7 +720,10 @@ fn each_player_who_searched_their_library_this_way_shuffles() {
         t.answer_choose(P1, &[Entity::Object(bears)]);
         t.enter(P0, "Boldwyr Heavyweights");
         t.resolve_all();
-        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), usize::from(accept));
+        assert_eq!(
+            t.named_on_battlefield("Grizzly Bears").len(),
+            usize::from(accept)
+        );
         assert_eq!(shuffles(&t, P1), usize::from(accept));
         assert_eq!(shuffles(&t, P0), 0);
     }
@@ -714,15 +747,14 @@ fn the_exiled_found_cards_may_be_cast_this_turn() {
     let bears = t.library_top(P0, "Grizzly Bears");
     t.answer_choose(P0, &[Entity::Object(bolt), Entity::Object(shock)]);
     // The -9 ability, whichever of its other abilities compile.
-    let search = t
-        .g
-        .obj(chandra)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
-        .position(|a| a.text.contains("Search"))
-        .expect("the -9 ability");
+    let search =
+        t.g.obj(chandra)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, ability::AbilityKind::Activated(_)))
+            .position(|a| a.text.contains("Search"))
+            .expect("the -9 ability");
     t.activate(P0, chandra, search, &[]).unwrap();
     t.resolve_all();
     let offered = choice_candidates(&t, 0);
@@ -730,13 +762,12 @@ fn the_exiled_found_cards_may_be_cast_this_turn() {
     assert!(!offered.contains(&Entity::Object(bears)));
     assert_eq!(shuffles(&t, P0), 1);
     // Both are exiled, and one can be cast with the red mana the ability added.
-    let exiled: Vec<ObjectId> = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .filter(|o| matches!(&*t.g.obj(*o).chars.name, "Lightning Bolt" | "Shock"))
-        .collect();
+    let exiled: Vec<ObjectId> =
+        t.g.exile
+            .iter()
+            .copied()
+            .filter(|o| matches!(&*t.g.obj(*o).chars.name, "Lightning Bolt" | "Shock"))
+            .collect();
     assert_eq!(exiled.len(), 2);
     let bolt_now = *exiled
         .iter()
@@ -771,22 +802,30 @@ fn doomsday_keeps_five_cards_and_exiles_the_rest() {
         assert!(offered.contains(&Entity::Object(o)), "{o:?} not offered");
     }
     assert!(t.in_exile("Forest"));
-    let lib: Vec<String> = t
-        .g
-        .player(P0)
-        .library
-        .iter()
-        .map(|o| t.g.obj(*o).chars.name.to_string())
-        .collect();
+    let lib: Vec<String> =
+        t.g.player(P0)
+            .library
+            .iter()
+            .map(|o| t.g.obj(*o).chars.name.to_string())
+            .collect();
     assert_eq!(lib.len(), 5, "{lib:?}");
-    for n in ["Lightning Bolt", "Grizzly Bears", "Shock", "Savannah Lions", "Island"] {
+    for n in [
+        "Lightning Bolt",
+        "Grizzly Bears",
+        "Shock",
+        "Savannah Lions",
+        "Island",
+    ] {
         assert!(lib.iter().any(|x| x == n), "{n} not in {lib:?}");
     }
     // The cards already in the library stayed the same objects (no zone change).
     for o in [a, b, c] {
         assert_eq!(t.zone(o), Zone::Library(P0));
     }
-    assert!(t.asked().iter().any(|(_, d)| matches!(d, Decision::Order { .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::Order { .. })));
     assert_eq!(shuffles(&t, P0), 0);
     assert_eq!(t.life(P0), 10);
     // Spells left the graveyard: the graveyard holds only Doomsday itself.
@@ -796,7 +835,10 @@ fn doomsday_keeps_five_cards_and_exiles_the_rest() {
 #[test]
 fn doomsday_with_fewer_than_five_cards_keeps_them_all_in_the_chosen_order() {
     cr!("701.23d", "401.4");
-    ruling!("Doomsday", "all of those cards will wind up in your library");
+    ruling!(
+        "Doomsday",
+        "all of those cards will wind up in your library"
+    );
     let mut t = TestGame::new(2);
     t.g.players[0].library.clear();
     t.lands(P0, "Swamp", 3);
@@ -818,7 +860,10 @@ fn doomsday_with_fewer_than_five_cards_keeps_them_all_in_the_chosen_order() {
 fn x_is_the_number_of_players_with_at_least_two_more_lands() {
     cr!("701.23a", "107.3c");
     ruling!("Surveyor's Scope", "You count the number of players who control at least two more lands than you when the ability resolves.");
-    ruling!("Surveyor's Scope", "you'll still search and shuffle your library");
+    ruling!(
+        "Surveyor's Scope",
+        "you'll still search and shuffle your library"
+    );
     assert_supported("Surveyor's Scope");
     let mut t = TestGame::new(3);
     t.lands(P0, "Plains", 1);
@@ -831,12 +876,11 @@ fn x_is_the_number_of_players_with_at_least_two_more_lands() {
     t.activate(P0, scope, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.zone(f2), Zone::Library(P0)); // shuffled, still in the library
-    let forests = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.g.obj(**o).chars.name == "Forest")
-        .count();
+    let forests =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).chars.name == "Forest")
+            .count();
     assert_eq!(forests, 1);
     assert_eq!(shuffles(&t, P0), 1);
 
@@ -848,7 +892,11 @@ fn x_is_the_number_of_players_with_at_least_two_more_lands() {
     t.library_top(P0, "Forest");
     t.activate(P0, scope, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(!t.g.battlefield.iter().any(|o| t.g.obj(*o).chars.name == "Forest"));
+    assert!(!t
+        .g
+        .battlefield
+        .iter()
+        .any(|o| t.g.obj(*o).chars.name == "Forest"));
     assert_eq!(shuffles(&t, P0), 1);
 }
 
@@ -918,11 +966,10 @@ fn if_you_reveal_a_card_named_this_way_put_it_onto_the_battlefield() {
         t.answer_choose(P0, &[Entity::Object(eq)]);
         t.cast(P0, nazahn).go();
         t.resolve_all();
-        let in_play = t
-            .g
-            .battlefield
-            .iter()
-            .any(|o| t.g.obj(*o).chars.name == equipment);
+        let in_play =
+            t.g.battlefield
+                .iter()
+                .any(|o| t.g.obj(*o).chars.name == equipment);
         assert_eq!(in_play, on_battlefield, "{equipment}");
         assert_eq!(t.in_hand(P0, equipment), !on_battlefield, "{equipment}");
         assert_eq!(shuffles(&t, P0), 1);
@@ -950,11 +997,10 @@ fn if_it_has_six_quest_counters_sacrifice_it_and_if_you_do_search() {
         if !sacrificed {
             assert_eq!(t.counters(light, "quest"), before + 1);
         }
-        let in_play = t
-            .g
-            .battlefield
-            .iter()
-            .any(|o| t.g.obj(*o).chars.name == "Shivan Dragon");
+        let in_play =
+            t.g.battlefield
+                .iter()
+                .any(|o| t.g.obj(*o).chars.name == "Shivan Dragon");
         assert_eq!(in_play, sacrificed);
         assert_eq!(t.on_battlefield(t.g.current(mountain)), true);
     }

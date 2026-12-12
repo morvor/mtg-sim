@@ -112,7 +112,13 @@ fn rolling_to_visit_visits_the_attractions_with_the_result_lit_up() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let roll = |t: &mut TestGame, n: u32| {
         t.g.dice.loaded.push_back(n);
-        run(t, P0, None, ka(KeywordAction::RollAttractions, Sel::None, 1), &[]);
+        run(
+            t,
+            P0,
+            None,
+            ka(KeywordAction::RollAttractions, Sel::None, 1),
+            &[],
+        );
         t.resolve_all();
     };
     let hand = t.hand_size(P0);
@@ -135,7 +141,13 @@ fn rolling_to_visit_visits_the_attractions_with_the_result_lit_up() {
     t.battlefield(P1, "Information Booth");
     let hand = t.hand_size(P1);
     t.g.dice.loaded.push_back(2);
-    run(&mut t, P0, None, ka(KeywordAction::RollAttractions, Sel::None, 1), &[]);
+    run(
+        &mut t,
+        P0,
+        None,
+        ka(KeywordAction::RollAttractions, Sel::None, 1),
+        &[],
+    );
     t.resolve_all();
     assert_eq!(t.hand_size(P1), hand);
 }

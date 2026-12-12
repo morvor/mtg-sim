@@ -186,7 +186,7 @@ fn chandra_roaring_flame_emblems_belong_to_their_players() {
 
 #[test]
 fn nicol_bolas_uses_only_the_face_thats_up() {
-    cr!("712.8d", "712.8e");
+    cr!("712.6c", "712.6d");
     ruling!(
         "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
         "Each face of a double-faced card has its own set of characteristics: name, types, subtypes, abilities, and so on. While a double-faced card is on the battlefield, consider only the characteristics of the face that's currently up."

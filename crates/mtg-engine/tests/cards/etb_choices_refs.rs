@@ -81,14 +81,14 @@ fn meddling_mage_stops_casting_the_named_spell() {
 
 #[test]
 fn chosen_name_must_satisfy_the_restriction() {
-    cr!("201.4", "201.4a", "607.5a", "722.5");
+    cr!("201.4", "201.4a", "607.5a", "723.5");
     let mut t = TestGame::new(2);
     // "Choose a nonland card name": a land's name isn't a legal choice, so nothing is
     // named.
     name_card(&mut t, P0, "Forest");
     let m = t.enter(P0, "Meddling Mage");
     assert_eq!(t.obj_now(m).choices.card_name.as_deref(), Some(""));
-    // A prepare spell's name may be chosen (CR 722.5).
+    // A prepare spell's name may be chosen (CR 723.5).
     name_card(&mut t, P0, "Have a Bite");
     let m2 = t.enter(P0, "Meddling Mage");
     assert_eq!(

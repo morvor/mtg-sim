@@ -176,16 +176,10 @@ fn the_payment_chooses_which_ability_of_each_dual_land_to_activate() {
     // Sliver Queen ({W}{U}{B}{R}{G}) with a ring of five dual lands, each sharing one
     // color with the next: only two of the 32 ways to tap them pay the cost.
     let mut t = TestGame::new(2);
-    let duals: Vec<ObjectId> = [
-        "Tundra",
-        "Underground Sea",
-        "Badlands",
-        "Taiga",
-        "Savannah",
-    ]
-    .iter()
-    .map(|n| t.battlefield(P0, n))
-    .collect();
+    let duals: Vec<ObjectId> = ["Tundra", "Underground Sea", "Badlands", "Taiga", "Savannah"]
+        .iter()
+        .map(|n| t.battlefield(P0, n))
+        .collect();
     let queen = t.hand(P0, "Sliver Queen");
     assert!(can_cast(&mut t, P0, queen));
     t.cast(P0, queen).go();
@@ -334,7 +328,11 @@ fn a_replacement_for_tapping_for_mana_changes_what_a_dual_land_pays_with() {
     let bolt = t.hand(P0, "Lightning Bolt");
     let ritual = t.hand(P0, "Dark Ritual");
     assert!(!can_cast(&mut t, P0, bolt));
-    assert!(t.cast(P0, bolt).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, bolt)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert!(!tapped(&t, island));
     assert!(can_cast(&mut t, P0, ritual));
     t.cast(P0, ritual).go();

@@ -21,7 +21,10 @@ fn rod_ability(t: &mut TestGame) -> (ObjectId, ObjectId) {
 #[test]
 fn rust_counters_an_activated_ability_from_an_artifact_source() {
     cr!("701.6a", "113.7");
-    ruling!("Rust", "Can’t be used on mana abilities because they don’t use the stack");
+    ruling!(
+        "Rust",
+        "Can’t be used on mana abilities because they don’t use the stack"
+    );
     assert_supported("Rust");
     let mut t = TestGame::new(2);
     let (ab, _) = rod_ability(&mut t);
@@ -95,7 +98,10 @@ fn green_slime_destroys_the_permanent_whose_ability_it_counters() {
 #[test]
 fn interdict_stops_further_activations_this_turn() {
     cr!("701.6a", "602.5a");
-    ruling!("Interdict", "This card targets the ability, and not the permanent itself.");
+    ruling!(
+        "Interdict",
+        "This card targets the ability, and not the permanent itself."
+    );
     assert_supported("Interdict");
     let mut t = TestGame::new(2);
     let (ab, rod) = rod_ability(&mut t);
@@ -248,7 +254,10 @@ fn thassas_intervention_demands_twice_x() {
 #[test]
 fn summary_dismissal_exiles_other_spells_and_counters_abilities() {
     cr!("701.6a");
-    ruling!("Summary Dismissal", "Spells that can’t be countered are exiled by Summary Dismissal.");
+    ruling!(
+        "Summary Dismissal",
+        "Spells that can’t be countered are exiled by Summary Dismissal."
+    );
     assert_supported("Summary Dismissal");
     let mut t = TestGame::new(2);
     let (_ab, _) = rod_ability(&mut t);

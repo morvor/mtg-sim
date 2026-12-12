@@ -23,7 +23,10 @@ fn target_candidates(t: &TestGame) -> Vec<(Vec<Entity>, u32, u32)> {
 #[test]
 fn support_on_a_spell_puts_a_counter_on_each_of_up_to_n_target_creatures() {
     cr!("701.41a");
-    ruling!("Gladehart Cavalry", "Support can target a creature you don’t control.");
+    ruling!(
+        "Gladehart Cavalry",
+        "Support can target a creature you don’t control."
+    );
     supported("Shoulder to Shoulder");
     // "Support 2. Draw a card."
     let mut t = TestGame::new(2);

@@ -91,7 +91,10 @@ fn several_sources_each_have_their_own_lifelink_and_infect() {
 fn several_sources_deathtouch_comes_from_its_own_source() {
     cr!("120.2", "702.2b", "120.3f");
     // 4 damage to a 2/10, but 2 of it from Vampire Nighthawk (deathtouch, lifelink).
-    let (t, _, anc) = kamahls_will(&["Vampire Nighthawk", "Grizzly Bears"], "Indomitable Ancients");
+    let (t, _, anc) = kamahls_will(
+        &["Vampire Nighthawk", "Grizzly Bears"],
+        "Indomitable Ancients",
+    );
     assert!(!t.on_battlefield(anc));
     assert_eq!(t.life(P0), 22);
     // Without the Nighthawk, the same 4 damage doesn't destroy it.
@@ -246,7 +249,7 @@ fn signature_slam_with_one_illegal_target() {
 
 #[test]
 fn the_bears_of_littjara_each_big_creature_deals_its_power() {
-    cr!("120.2", "608.2h", "714.2b");
+    cr!("120.2", "608.2h", "715.2b");
     supported("The Bears of Littjara");
     let mut t = TestGame::new(2);
     let saga = t.battlefield(P0, "The Bears of Littjara");

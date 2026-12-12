@@ -665,10 +665,9 @@ fn kotis_sees_itself_enter_from_a_graveyard() {
     // doesn't look back isn't checked against it.)
     let mut t = TestGame::new(2);
     let dead = t.graveyard(P0, "Kotis, Sibsig Champion");
-    let kotis = t
-        .g
-        .move_object(dead, Zone::Battlefield, events::MoveCause::Effect, Some(P0))
-        .expect("Kotis returns to the battlefield");
+    let kotis =
+        t.g.move_object(dead, Zone::Battlefield, events::MoveCause::Effect, Some(P0))
+            .expect("Kotis returns to the battlefield");
     t.g.flush_events();
     t.resolve_all();
     assert_eq!(t.counters(kotis, "+1/+1"), 2);
@@ -1245,7 +1244,12 @@ fn hallowed_respite_checks_who_controls_the_returned_creature() {
         t.resolve_all();
         let b = t.named_on_battlefield("Grizzly Bears");
         assert_eq!(b.len(), 1, "{}", t.dump_log());
-        assert_eq!(t.counters(b[0], "+1/+1"), counter as u32, "{}", t.dump_log());
+        assert_eq!(
+            t.counters(b[0], "+1/+1"),
+            counter as u32,
+            "{}",
+            t.dump_log()
+        );
         assert_eq!(t.g.obj(b[0]).tapped, !counter);
     }
 }

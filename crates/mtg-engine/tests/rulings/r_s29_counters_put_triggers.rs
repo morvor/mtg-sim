@@ -49,10 +49,7 @@ fn a_planeswalker_entering_with_the_hydra_triggers_it_but_isnt_counted() {
     // "This creature enters with a +1/+1 counter on it for each loyalty counter on
     // planeswalkers you control."
     let mut t = TestGame::new(2);
-    let ids = enter_together(
-        &mut t,
-        &[(P0, "Bioessence Hydra"), (P0, "Jace Beleren")],
-    );
+    let ids = enter_together(&mut t, &[(P0, "Bioessence Hydra"), (P0, "Jace Beleren")]);
     let (hydra, jace) = (ids[0], ids[1]);
     assert_eq!(t.counters(jace, counters::LOYALTY), 3);
     assert_eq!(t.counters(hydra, counters::PLUS1), 0);

@@ -121,11 +121,7 @@ fn during_its_controllers_next(l: &str, b: &mut Builder) -> Option<Effect> {
     let e = waiting(&inner, b, part == NextTurnPart::CombatPhase)?;
     // "its": the object the instruction is about.
     let obj = restricted_object(&e)?;
-    Some(during(
-        PlayerRef::ControllerOf(Box::new(obj)),
-        part,
-        e,
-    ))
+    Some(during(PlayerRef::ControllerOf(Box::new(obj)), part, e))
 }
 
 inventory::submit! { EffectPattern { name: "durations players: during its controller's next turn", priority: 120, parse: during_its_controllers_next } }

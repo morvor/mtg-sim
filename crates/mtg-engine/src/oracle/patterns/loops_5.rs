@@ -25,7 +25,13 @@ fn as_many_times_as_you_choose(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let pass = parse_sentence(r, b)?;
-    if !matches!(pass, Effect::Exile { what: Sel::TopOfLibrary(..), .. }) {
+    if !matches!(
+        pass,
+        Effect::Exile {
+            what: Sel::TopOfLibrary(..),
+            ..
+        }
+    ) {
         return None;
     }
     let body = Effect::May {
@@ -39,7 +45,11 @@ fn as_many_times_as_you_choose(l: &str, b: &mut Builder) -> Option<Effect> {
             Effect::RepeatThisProcess,
         ])),
     };
-    for n in ["the cards exiled this way", "those cards", "cards exiled this way"] {
+    for n in [
+        "the cards exiled this way",
+        "those cards",
+        "cards exiled this way",
+    ] {
         b.named.push((n.into(), Sel::Var(EXILED_BY_PASSES)));
     }
     b.it = Sel::Var(EXILED_BY_PASSES);
@@ -119,7 +129,13 @@ fn put_unless_same_name(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     else {
         return false;
     };
-    if !matches!(prev, Effect::Exile { what: Sel::TopOfLibrary(..), .. }) {
+    if !matches!(
+        prev,
+        Effect::Exile {
+            what: Sel::TopOfLibrary(..),
+            ..
+        }
+    ) {
         return false;
     }
     let Some(e) = parse_sentence(put, b) else {
@@ -159,8 +175,10 @@ fn put_unless_same_name(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             }),
         },
     ]);
-    b.named
-        .push(("the cards exiled this way".into(), Sel::Var(EXILED_BY_PASSES)));
+    b.named.push((
+        "the cards exiled this way".into(),
+        Sel::Var(EXILED_BY_PASSES),
+    ));
     true
 }
 
@@ -265,8 +283,10 @@ fn they_then_you_exile_from_hand(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let mut v = pick(THEIR_PICK, PlayerRef::Target(slot), THEY_EXILED);
     v.extend(pick(YOUR_PICK, PlayerRef::You, YOU_EXILED));
-    b.named
-        .push(("the cards they exiled this way".into(), Sel::Var(THEY_EXILED)));
+    b.named.push((
+        "the cards they exiled this way".into(),
+        Sel::Var(THEY_EXILED),
+    ));
     b.named.push(("the rest".into(), Sel::Var(YOU_EXILED)));
     Some(Effect::seq(v))
 }
@@ -288,13 +308,16 @@ fn repeat_until_hand_exiled(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     // The pass: from the first pick to what you exiled being kept (the sequence the
     // sentence compiled to, flattened into the ability's).
     let store_of = |e: &Effect, var: Var| matches!(e, Effect::Store { var: x, .. } if *x == var);
-    let keep_of = |e: &Effect, var: Var| {
-        matches!(e, Effect::Custom(n) if *n == format!("{}{var}", crate::kw::choices_5_filters::KEEP_AFFECTED))
-    };
+    let keep_of = |e: &Effect, var: Var| matches!(e, Effect::Custom(n) if *n == format!("{}{var}", crate::kw::choices_5_filters::KEEP_AFFECTED));
     let Some(i) = v.iter().position(|e| store_of(e, THEIR_PICK)) else {
         return false;
     };
-    let Some(j) = v.iter().skip(i).position(|e| keep_of(e, YOU_EXILED)).map(|k| i + k) else {
+    let Some(j) = v
+        .iter()
+        .skip(i)
+        .position(|e| keep_of(e, YOU_EXILED))
+        .map(|k| i + k)
+    else {
         return false;
     };
     let pass = Effect::Seq(v.drain(i..=j).collect());

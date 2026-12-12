@@ -36,7 +36,10 @@ fn not_the_monarch_loses_life_normally() {
 #[test]
 fn damage_still_has_its_other_effects() {
     cr!("120.3a", "702.15b");
-    ruling!("Archon of Coronation", "if the source has lifelink, its controller still gains life");
+    ruling!(
+        "Archon of Coronation",
+        "if the source has lifelink, its controller still gains life"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Archon of Coronation");
     t.g.monarch = Some(P0);

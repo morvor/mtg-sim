@@ -15,9 +15,7 @@ fn targeted(s: &str) -> Option<Filter> {
     if s == "~" {
         return Some(Filter::Source);
     }
-    let r = s
-        .strip_prefix("a ")
-        .or_else(|| s.strip_prefix("an "))?;
+    let r = s.strip_prefix("a ").or_else(|| s.strip_prefix("an "))?;
     let (f, _, tail) = parse_object_phrase(r)?;
     end(tail).is_empty().then_some(f)
 }

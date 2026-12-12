@@ -67,7 +67,10 @@ fn a_quoted_restriction_is_part_of_the_tokens_definition() {
     // "This token can't block": the token can't block, but the card itself can.
     assert!(!t.g.can_block_at_all(rat), "the Rat token can't block");
     let vermin = t.named_on_battlefield("Voracious Vermin")[0];
-    assert!(t.g.can_block_at_all(vermin), "the card's own creature can block");
+    assert!(
+        t.g.can_block_at_all(vermin),
+        "the card's own creature can block"
+    );
 }
 
 #[test]
@@ -220,7 +223,10 @@ fn a_named_token_is_destroyed_at_the_next_end_step() {
     assert!(o.chars.has_subtype("Insect"));
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert!(!t.on_battlefield(hornet), "destroyed at the beginning of the end step");
+    assert!(
+        !t.on_battlefield(hornet),
+        "destroyed at the beginning of the end step"
+    );
 }
 
 #[test]
@@ -256,7 +262,11 @@ fn a_tokens_name_can_contain_the_cards_own_name() {
     t.activate(P0, keep, 1, &[]).unwrap();
     t.resolve();
     let kobolds = tokens_named(&t, "Kobolds of Kher Keep");
-    assert_eq!(kobolds.len(), 1, "named after the card, not \"Kobold Token\"");
+    assert_eq!(
+        kobolds.len(),
+        1,
+        "named after the card, not \"Kobold Token\""
+    );
     assert_eq!(t.pt(kobolds[0]), (0, 1));
     assert!(t.g.obj(kobolds[0]).chars.has_subtype("Kobold"));
 }
@@ -304,7 +314,11 @@ fn a_named_token_that_is_all_colors_with_a_follow_up_ability_list() {
     assert_eq!(o.chars.colors, types::ColorSet::ALL, "that's all colors");
     assert_eq!(t.pt(dragons[0]), (4, 4));
     assert!(o.chars.has_keyword(KeywordKind::Flying) && o.chars.has_keyword(KeywordKind::Lifelink));
-    assert_eq!(t.life(P1), 17, "\"When this token enters, it deals 3 damage to any target.\"");
+    assert_eq!(
+        t.life(P1),
+        17,
+        "\"When this token enters, it deals 3 damage to any target.\""
+    );
 }
 
 #[test]
@@ -346,7 +360,11 @@ fn another_player_creates_a_described_token_with_quoted_abilities() {
     let goblins = tokens_named(&t, "Goblin Construct Token");
     assert_eq!(goblins.len(), 1);
     let g = goblins[0];
-    assert_eq!(t.g.obj(g).controller, P1, "the player who creates it controls it");
+    assert_eq!(
+        t.g.obj(g).controller,
+        P1,
+        "the player who creates it controls it"
+    );
     assert_eq!(t.g.obj(g).owner, P1);
     assert!(!t.g.can_block_at_all(g), "\"This token can't block\"");
     // "At the beginning of your upkeep, this token deals 1 damage to you": "you" is the

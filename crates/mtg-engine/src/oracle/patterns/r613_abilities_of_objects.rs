@@ -29,9 +29,7 @@ fn exiled_with_source() -> Filter {
 /// "all activated abilities of [rest]", "all activated and triggered abilities of",
 /// "the activated abilities of", "all loyalty abilities of".
 fn which_abilities(r: &str) -> Option<(AbilitySelection, &str)> {
-    let r = r
-        .strip_prefix("all ")
-        .or_else(|| r.strip_prefix("the "))?;
+    let r = r.strip_prefix("all ").or_else(|| r.strip_prefix("the "))?;
     for (p, which) in [
         (
             "activated and triggered abilities of ",
@@ -75,13 +73,12 @@ fn except_suffix(s: &str) -> (Option<AbilityClass>, &str) {
 fn from_objects(s: &str, top_card: bool) -> Option<Sel> {
     let s = s.trim();
     match s {
-        "the exiled card" | "the exiled cards" | "all cards exiled with ~"
-        | "all cards exiled with it" | "cards exiled with ~" => {
-            return Some(Sel::All(exiled_with_source()))
-        }
-        "that card" if top_card => {
-            return Some(Sel::TopOfLibrary(PlayerRef::You, Value::c(1)))
-        }
+        "the exiled card"
+        | "the exiled cards"
+        | "all cards exiled with ~"
+        | "all cards exiled with it"
+        | "cards exiled with ~" => return Some(Sel::All(exiled_with_source())),
+        "that card" if top_card => return Some(Sel::TopOfLibrary(PlayerRef::You, Value::c(1))),
         // The card the linked ability chose most recently (Koh, the Face Stealer; see
         // `r607_linked_targets`).
         "the last chosen card" => return Some(Sel::LinkedNoted),
@@ -176,28 +173,29 @@ fn has_abilities_of(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abi
         return Some(vec![AbilityDef::new(AbilityKind::Static(st), text)]);
     }
     let l = end(l);
-    let (cond, top_card, body) = if let Some(r) = l.strip_prefix("as long as ~ is on the battlefield, ") {
-        (None, false, r)
-    } else if let Some(r) = l.strip_prefix("as long as the top card of your library is ") {
-        let (card, body) = r.split_once(", ")?;
-        let card = card
-            .strip_prefix("a ")
-            .or_else(|| card.strip_prefix("an "))?;
-        let (f, plural, tail) = parse_object_phrase(card)?;
-        if plural || !end(tail).is_empty() {
-            return None;
-        }
-        (
-            Some(Condition::SelMatches(
-                Sel::TopOfLibrary(PlayerRef::You, Value::c(1)),
-                f,
-            )),
-            true,
-            body,
-        )
-    } else {
-        (None, false, l)
-    };
+    let (cond, top_card, body) =
+        if let Some(r) = l.strip_prefix("as long as ~ is on the battlefield, ") {
+            (None, false, r)
+        } else if let Some(r) = l.strip_prefix("as long as the top card of your library is ") {
+            let (card, body) = r.split_once(", ")?;
+            let card = card
+                .strip_prefix("a ")
+                .or_else(|| card.strip_prefix("an "))?;
+            let (f, plural, tail) = parse_object_phrase(card)?;
+            if plural || !end(tail).is_empty() {
+                return None;
+            }
+            (
+                Some(Condition::SelMatches(
+                    Sel::TopOfLibrary(PlayerRef::You, Value::c(1)),
+                    f,
+                )),
+                true,
+                body,
+            )
+        } else {
+            (None, false, l)
+        };
     let (subj, rest) = body
         .split_once(" has ")
         .or_else(|| body.split_once(" have "))?;
@@ -240,9 +238,7 @@ inventory::submit! { StaticPattern { name: "r613: has all activated abilities of
 /// end of turn".
 fn gains_abilities_of(l: &str, b: &mut Builder) -> Option<Effect> {
     let (duration, l) = duration_suffix(l);
-    let (subj, rest) = l
-        .split_once(" gains ")
-        .or_else(|| l.split_once(" gain "))?;
+    let (subj, rest) = l.split_once(" gains ").or_else(|| l.split_once(" gain "))?;
     let (which, rest) = which_abilities(rest)?;
     let (what, tail) = object_ref(subj, b)?;
     if !end(&tail).is_empty() {

@@ -35,7 +35,10 @@ fn that_much_mana_compiles() {
     // "That much" after another instruction ("discard any number of cards. If you do,
     // draw that many cards and add that much {R}") isn't the event's amount: it's the
     // number of cards discarded (tests/cards/hand_graveyard_grammar.rs).
-    let neheb = format!("{:?}", card("Neheb, Dreadhorde Champion").faces[0].chars.abilities);
+    let neheb = format!(
+        "{:?}",
+        card("Neheb, Dreadhorde Champion").faces[0].chars.abilities
+    );
     assert!(!neheb.contains("EventAmount"), "{neheb}");
     let seism = format!("{:?}", card("Mana Seism").faces[0].chars.abilities);
     assert!(!seism.contains("EventAmount"), "{seism}");

@@ -152,10 +152,16 @@ pub fn perform(
     // ...and then the cards move at the same time.
     let mut to_graveyard: Vec<MoveEv> = Vec::new();
     for (p, (top, rest)) in players.iter().zip(&splits) {
-        crate::library::put_on_top(g, *p, top);
-        looked_result.on_top.extend(top.iter().copied());
         match kind {
-            Look::Scry => crate::library::put_on_bottom(g, *p, rest),
+            Look::Scry => crate::library::put_on_top_and_bottom(g, *p, top, rest),
+            Look::Surveil => crate::library::put_on_top(g, *p, top),
+        }
+        // (Revealed cards put back become new objects, CR 701.20d.)
+        looked_result
+            .on_top
+            .extend(top.iter().map(|c| g.current(*c)));
+        match kind {
+            Look::Scry => {}
             Look::Surveil => to_graveyard.extend(rest.iter().map(|c| MoveEv {
                 obj: *c,
                 to: Zone::Graveyard(*p),

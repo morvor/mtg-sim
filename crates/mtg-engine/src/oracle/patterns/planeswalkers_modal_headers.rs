@@ -155,7 +155,11 @@ fn conditional_count(h: &str, ctx: &CompileContext) -> Option<ModalHeader> {
         .unwrap_or(cond);
     // "When you cast ~, choose one. If it was kicked, choose both instead." (Depth
     // Defiler): the spell, the only thing "it" can name in a header.
-    let cond = if cond == "it was kicked" { "~ was kicked" } else { cond };
+    let cond = if cond == "it was kicked" {
+        "~ was kicked"
+    } else {
+        cond
+    };
     // "it" in the condition would have no referent in the header.
     if cond.split_whitespace().any(|w| w == "it" || w == "it's") {
         return None;
@@ -165,7 +169,11 @@ fn conditional_count(h: &str, ctx: &CompileContext) -> Option<ModalHeader> {
         if a == b {
             Value::c(a)
         } else {
-            Value::If(Box::new(cond.clone()), Box::new(Value::c(a)), Box::new(Value::c(b)))
+            Value::If(
+                Box::new(cond.clone()),
+                Box::new(Value::c(a)),
+                Box::new(Value::c(b)),
+            )
         }
     };
     let min = if optional { Value::c(1) } else { when(min, 1) };

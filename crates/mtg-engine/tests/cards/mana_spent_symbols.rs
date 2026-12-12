@@ -132,9 +132,11 @@ fn each_instruction_checks_its_own_color() {
     // of turn if {G} was spent to cast this spell, and creatures you control gain flying
     // until end of turn if {U} was spent to cast this spell."
     assert_supported("Invert the Skies");
-    for (forests, islands, theirs_fly, mine_fly) in
-        [(4, 0, false, false), (0, 4, true, true), (2, 2, false, true)]
-    {
+    for (forests, islands, theirs_fly, mine_fly) in [
+        (4, 0, false, false),
+        (0, 4, true, true),
+        (2, 2, false, true),
+    ] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let bird = t.battlefield(P1, "Suntail Hawk");
@@ -145,7 +147,9 @@ fn each_instruction_checks_its_own_color() {
         t.resolve_all();
         let spent = format!("{forests} Forests, {islands} Islands");
         assert_eq!(
-            t.obj_now(bird).chars.has_keyword(keywords::KeywordKind::Flying),
+            t.obj_now(bird)
+                .chars
+                .has_keyword(keywords::KeywordKind::Flying),
             theirs_fly,
             "{spent}"
         );

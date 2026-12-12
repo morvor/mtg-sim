@@ -111,8 +111,8 @@ fn think_twice_choice(permanent: &str, countered: bool) -> (Vec<String>, usize, 
 }
 
 #[test]
-fn a_countered_flashback_spell_under_rest_in_peace_is_exiled_by_the_effect_its_controller_chooses(
-) {
+fn a_countered_flashback_spell_under_rest_in_peace_is_exiled_by_the_effect_its_controller_chooses()
+{
     cr!("701.6a", "702.34a", "616.1", "616.1e", "616.1f");
     interp!(
         "leaving-the-stack-exile-among-other-replacements",
@@ -142,8 +142,8 @@ fn a_countered_flashback_spell_under_rest_in_peace_is_exiled_by_the_effect_its_c
 /// first, it's exiled with a void counter (and flashback's no longer applies to a card
 /// already going to exile), whether it's countered or resolves.
 #[test]
-fn a_flashback_spell_leaving_the_stack_under_dauthi_voidwalker_gets_a_void_counter_only_if_chosen(
-) {
+fn a_flashback_spell_leaving_the_stack_under_dauthi_voidwalker_gets_a_void_counter_only_if_chosen()
+{
     cr!("701.6a", "608.2n", "702.34a", "616.1", "616.1e", "616.1f");
     interp!("leaving-the-stack-exile-among-other-replacements");
     ruling!(
@@ -183,10 +183,34 @@ fn by_default_a_spell_leaving_the_stack_is_exiled_by_its_own_keyword_with_no_voi
     supported("Unending Whisper");
     supported("Cut // Ribbons");
     let cases = [
-        ("Think Twice", KeywordKind::Flashback, "Island", 3, "Flashback"),
-        ("Radical Idea", KeywordKind::JumpStart, "Island", 2, "Jump-Start"),
-        ("Unending Whisper", KeywordKind::Harmonize, "Island", 6, "Harmonize"),
-        ("Cut // Ribbons", KeywordKind::Aftermath, "Swamp", 2, "Aftermath"),
+        (
+            "Think Twice",
+            KeywordKind::Flashback,
+            "Island",
+            3,
+            "Flashback",
+        ),
+        (
+            "Radical Idea",
+            KeywordKind::JumpStart,
+            "Island",
+            2,
+            "Jump-Start",
+        ),
+        (
+            "Unending Whisper",
+            KeywordKind::Harmonize,
+            "Island",
+            6,
+            "Harmonize",
+        ),
+        (
+            "Cut // Ribbons",
+            KeywordKind::Aftermath,
+            "Swamp",
+            2,
+            "Aftermath",
+        ),
     ];
     for (name, kw, land, lands, label) in cases {
         for countered in [true, false] {
@@ -217,7 +241,10 @@ fn by_default_a_spell_leaving_the_stack_is_exiled_by_its_own_keyword_with_no_voi
             assert_eq!(*who, P0, "{what}");
             assert_eq!(options.len(), 2, "{what}: {options:?}");
             assert!(options[0].contains(label), "{what}: {options:?}");
-            assert!(options[1].starts_with("Dauthi Voidwalker"), "{what}: {options:?}");
+            assert!(
+                options[1].starts_with("Dauthi Voidwalker"),
+                "{what}: {options:?}"
+            );
             let now = t.g.current(spell);
             assert_eq!(t.zone(now), Zone::Exile, "{what}");
             assert_eq!(t.counters(now, "void"), 0, "{what}");

@@ -3,7 +3,7 @@
 //! and sorcery cards in your graveyard" (`Value::ManaValuesAmong`), and the condition
 //! "there are five or more mana values among cards in your graveyard". Each card has one
 //! mana value: a split card's is its halves' total (CR 202.3d, 709.4), a double-faced
-//! card's is its front face's (CR 202.3b, 712.8a), a land card's is 0 and X is 0 off the
+//! card's is its front face's (CR 202.3b, 712.6a), a land card's is 0 and X is 0 off the
 //! stack (CR 202.3e).
 
 use super::ConditionPattern;

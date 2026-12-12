@@ -131,7 +131,9 @@ fn can_block_additional(l: &str, b: &mut Builder) -> Option<Effect> {
         "an additional creature" => Some(1),
         "any number of creatures" => None,
         _ => {
-            let r = r.strip_prefix("up to ")?.strip_suffix(" additional creatures")?;
+            let r = r
+                .strip_prefix("up to ")?
+                .strip_suffix(" additional creatures")?;
             let (n, rest) = parse_number(r)?;
             if !rest.is_empty() {
                 return None;
@@ -188,9 +190,7 @@ fn look_at_top_of_library(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = r.trim_start().strip_prefix("cards of ")?;
     let (lib, r) = r.split_once(" library, then ")?;
     let (exile, reorder) = match (r, third) {
-        ("put them back in any order", false) | ("puts them back in any order", true) => {
-            (0, true)
-        }
+        ("put them back in any order", false) | ("puts them back in any order", true) => (0, true),
         ("exile one of them", false) => (1, false),
         _ => return None,
     };
@@ -341,7 +341,9 @@ inventory::submit! { EffectPattern { name: "basic effects: loses keywords", prio
 /// behold (CR 701.4a), then exile what was beheld; the exiled card is exiled to pay the
 /// cost (CR 607.2q).
 fn behold_and_exile(p: &str) -> Option<CostPart> {
-    let r = end(p).strip_prefix("behold ")?.strip_suffix(" and exile it")?;
+    let r = end(p)
+        .strip_prefix("behold ")?
+        .strip_suffix(" and exile it")?;
     let (n, r) = parse_number(r)?;
     if n.as_const() != Some(1) {
         return None;
@@ -411,9 +413,8 @@ inventory::submit! { EffectPattern { name: "basic effects: [effect] or [effect]"
 /// "clash with defending player" (Marvo, Deep Operative): with that player, not an
 /// opponent of your choice (CR 701.30a).
 fn clash_with_defending_player(l: &str, _b: &mut Builder) -> Option<Effect> {
-    (end(l) == "clash with defending player").then(|| {
-        Effect::Custom(crate::kw::basic_effects::CLASH_WITH_DEFENDING_PLAYER.into())
-    })
+    (end(l) == "clash with defending player")
+        .then(|| Effect::Custom(crate::kw::basic_effects::CLASH_WITH_DEFENDING_PLAYER.into()))
 }
 
 inventory::submit! { EffectPattern { name: "basic effects: clash with defending player", priority: 80, parse: clash_with_defending_player } }

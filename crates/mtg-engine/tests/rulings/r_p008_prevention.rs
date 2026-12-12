@@ -67,12 +67,11 @@ fn nicol_bolas_discard_and_sacrifice_dont_depend_on_the_damage() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.hand(P1, "Grizzly Bears");
     safe_passage(&mut t);
-    let lands: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P1)
-        .map(|o| o.id)
-        .collect();
+    let lands: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P1)
+            .map(|o| o.id)
+            .collect();
     let b = pw(&mut t, P0, "Nicol Bolas, Planeswalker", 9);
     loyalty(&mut t, P0, b, 2, &[pl(P1)]);
     t.resolve_all();
@@ -128,13 +127,12 @@ fn roaring_flame(t: &mut TestGame, loyalty: u32) -> ObjectId {
 
 /// The owners of the emblems in the command zone.
 fn emblem_owners(t: &TestGame) -> Vec<PlayerId> {
-    let mut v: Vec<PlayerId> = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.kind == ObjKind::Emblem && o.zone == Zone::Command)
-        .map(|o| o.owner)
-        .collect();
+    let mut v: Vec<PlayerId> =
+        t.g.objects
+            .iter()
+            .filter(|o| o.kind == ObjKind::Emblem && o.zone == Zone::Command)
+            .map(|o| o.owner)
+            .collect();
     v.sort();
     v
 }
@@ -179,7 +177,14 @@ fn bonfire_damage_to_creatures_doesnt_depend_on_the_player_damage() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     salve(&mut t, pl(P1));
     t.lands(P0, "Wastes", 2);
-    cast_x(&mut t, P0, "Bonfire of the Damned", NORMAL, Some(2), &[pl(P1)]);
+    cast_x(
+        &mut t,
+        P0,
+        "Bonfire of the Damned",
+        NORMAL,
+        Some(2),
+        &[pl(P1)],
+    );
     t.resolve_all();
     assert_eq!((t.life(P1), dmg(&t, wurm)), (20, 2));
     // Increased: Fiendish Duo doubles damage dealt to P0's opponents only.
@@ -187,7 +192,14 @@ fn bonfire_damage_to_creatures_doesnt_depend_on_the_player_damage() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.battlefield(P0, "Fiendish Duo");
     t.lands(P0, "Wastes", 2);
-    cast_x(&mut t, P0, "Bonfire of the Damned", NORMAL, Some(2), &[pl(P1)]);
+    cast_x(
+        &mut t,
+        P0,
+        "Bonfire of the Damned",
+        NORMAL,
+        Some(2),
+        &[pl(P1)],
+    );
     t.resolve_all();
     assert_eq!((t.life(P1), dmg(&t, wurm)), (16, 2));
 }
@@ -361,7 +373,8 @@ fn vengeful_archon_you_choose_which_combat_damage_to_prevent() {
         t.lands(P0, "Wastes", 3);
         t.answer(P0, DecisionKind::X, Answer::Number(3));
         t.g.turn.priority = Some(P0);
-        t.activate(P0, archon, 0, &[pl(P1)]).expect("Vengeful Archon");
+        t.activate(P0, archon, 0, &[pl(P1)])
+            .expect("Vengeful Archon");
         t.resolve_all();
         let hand = t.hand_size(P1);
         // The order is asked only as the damage is dealt.
@@ -438,7 +451,8 @@ fn stensia_bloodhall_deals_colorless_damage() {
     t.lands(P0, "Wastes", 3);
     t.lands(P0, "Swamp", 1);
     t.lands(P0, "Mountain", 1);
-    t.activate(P0, hall, 1, &[pl(P1)]).expect("Stensia Bloodhall");
+    t.activate(P0, hall, 1, &[pl(P1)])
+        .expect("Stensia Bloodhall");
     t.resolve_all();
     assert!(crate::r_s05_common::colorless(&t, hall));
     assert_eq!(t.life(P1), 18, "not a red source");

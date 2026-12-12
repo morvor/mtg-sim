@@ -84,7 +84,10 @@ fn moratorium_stone_exiles_the_card_its_namesakes_and_permanents_with_that_name(
 #[test]
 fn endless_detour_puts_a_spell_on_the_bottom_of_its_owners_library() {
     cr!("115.1");
-    ruling!("Endless Detour", "The card's owner chooses whether to put it on the top or bottom");
+    ruling!(
+        "Endless Detour",
+        "The card's owner chooses whether to put it on the top or bottom"
+    );
     assert_supported("Endless Detour");
     let mut t = TestGame::new(2);
     for _ in 0..3 {
@@ -120,7 +123,10 @@ fn endless_detour_puts_a_spell_on_the_bottom_of_its_owners_library() {
     assert!(!candidates.contains(&Entity::Object(land)));
     t.resolve();
     // The default choice is the top (the library's last card).
-    assert_eq!(t.g.obj(*t.g.player(P1).library.last().unwrap()).name(), "Forest");
+    assert_eq!(
+        t.g.obj(*t.g.player(P1).library.last().unwrap()).name(),
+        "Forest"
+    );
 }
 
 #[test]
@@ -141,14 +147,22 @@ fn endless_detour_moves_a_spell_that_cant_be_countered() {
     t.resolve();
     // Abrupt Decay left the stack for its owner's library; it never resolved.
     assert_eq!(t.stack_len(), 0);
-    assert!(t.g.player(P1).library.iter().any(|o| t.g.obj(*o).name() == "Abrupt Decay"));
+    assert!(t
+        .g
+        .player(P1)
+        .library
+        .iter()
+        .any(|o| t.g.obj(*o).name() == "Abrupt Decay"));
     assert!(t.on_battlefield(bears));
 }
 
 #[test]
 fn spinning_darkness_exiles_the_top_three_black_cards_of_your_graveyard() {
     cr!("404.2", "118.9");
-    ruling!("Spinning Darkness", "The “top” card of your graveyard is the card that was put there most recently");
+    ruling!(
+        "Spinning Darkness",
+        "The “top” card of your graveyard is the card that was put there most recently"
+    );
     assert_supported("Spinning Darkness");
     let mut t = TestGame::new(2);
     // Bottom to top: a black card, then black, red, black, black.
@@ -164,7 +178,10 @@ fn spinning_darkness_exiles_the_top_three_black_cards_of_your_graveyard() {
         .map(|o| o.method)
         .find(|m| matches!(m, CastMethod::Alternative(_)))
         .expect("the alternative cost is offered");
-    t.cast(P0, sd).method(alt).target(Entity::Object(bears)).go();
+    t.cast(P0, sd)
+        .method(alt)
+        .target(Entity::Object(bears))
+        .go();
     t.resolve();
     assert!(!t.on_battlefield(bears));
     assert_eq!(t.life(P0), 23);
@@ -189,7 +206,12 @@ fn spinning_darkness_needs_three_black_cards() {
         .find(|m| matches!(m, CastMethod::Alternative(_)));
     if let Some(alt) = alt {
         let bears = t.battlefield(P1, "Grizzly Bears");
-        assert!(t.cast(P0, sd).method(alt).target(Entity::Object(bears)).try_go().is_err());
+        assert!(t
+            .cast(P0, sd)
+            .method(alt)
+            .target(Entity::Object(bears))
+            .try_go()
+            .is_err());
     }
     assert_eq!(t.graveyard_size(P0), 3);
 }
@@ -197,7 +219,10 @@ fn spinning_darkness_needs_three_black_cards() {
 #[test]
 fn phyrexian_grimoire_opponent_chooses_one_of_the_top_two_cards() {
     cr!("404.2");
-    ruling!("Phyrexian Grimoire", "It does not target the cards, but it targets the opponent");
+    ruling!(
+        "Phyrexian Grimoire",
+        "It does not target the cards, but it targets the opponent"
+    );
     assert_supported("Phyrexian Grimoire");
     let mut t = TestGame::new(2);
     t.graveyard(P0, "Hill Giant");
@@ -224,7 +249,10 @@ fn phyrexian_grimoire_opponent_chooses_one_of_the_top_two_cards() {
 #[test]
 fn phyrexian_grimoire_with_one_card_exiles_it() {
     cr!("404.2");
-    ruling!("Phyrexian Grimoire", "If there is only one card in your graveyard");
+    ruling!(
+        "Phyrexian Grimoire",
+        "If there is only one card in your graveyard"
+    );
     let mut t = TestGame::new(2);
     t.graveyard(P0, "Grizzly Bears");
     let g = t.battlefield(P0, "Phyrexian Grimoire");
@@ -238,7 +266,10 @@ fn phyrexian_grimoire_with_one_card_exiles_it() {
 #[test]
 fn canoptek_wraith_finds_basic_lands_which_have_the_chosen_lands_name() {
     cr!("201.2a", "701.23a");
-    ruling!("Canoptek Wraith", "the two lands must have the same name as each other");
+    ruling!(
+        "Canoptek Wraith",
+        "the two lands must have the same name as each other"
+    );
     assert_supported("Canoptek Wraith");
     let mut t = TestGame::new(2);
     let w = t.battlefield(P0, "Canoptek Wraith");
@@ -260,7 +291,12 @@ fn canoptek_wraith_finds_basic_lands_which_have_the_chosen_lands_name() {
     assert_eq!(islands.len(), 3);
     let new: Vec<_> = islands.iter().filter(|i| **i != island).collect();
     assert!(new.iter().all(|i| t.obj_now(**i).tapped));
-    let names: Vec<&str> = t.g.player(P0).library.iter().map(|i| t.g.obj(*i).name()).collect();
+    let names: Vec<&str> =
+        t.g.player(P0)
+            .library
+            .iter()
+            .map(|i| t.g.obj(*i).name())
+            .collect();
     assert!(!names.contains(&"Island"));
     assert!(names.contains(&"Plains"));
 }

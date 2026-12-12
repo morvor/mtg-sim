@@ -23,7 +23,10 @@ use crate::oracle::phrases::end;
 /// "the creature", "the targeted creature", "that creature": the ability's only target, a
 /// creature (Runesword's "target attacking creature").
 fn the_creature(s: &str, b: &Builder) -> Option<Sel> {
-    if !matches!(s, "the creature" | "the targeted creature" | "that creature") {
+    if !matches!(
+        s,
+        "the creature" | "the targeted creature" | "that creature"
+    ) {
         return None;
     }
     let creatures: Vec<usize> = b
@@ -175,8 +178,7 @@ fn whenever_prevented_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> b
     for p in ["that creature", "that source", "the source"] {
         b.named.push((p.into(), Sel::TriggerOtherObject));
     }
-    let effect =
-        super::replacement_grammar::instructions(body, b.ctx, Sel::TriggerOtherObject);
+    let effect = super::replacement_grammar::instructions(body, b.ctx, Sel::TriggerOtherObject);
     b.named.truncate(named);
     let Some(effect) = effect else {
         return false;

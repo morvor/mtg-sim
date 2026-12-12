@@ -51,7 +51,11 @@ pub fn quality_filter(lower: &str, raw: &str) -> Option<Filter> {
         if !end(tail).is_empty() {
             return None;
         }
-        let name = raw.trim().get(i + " named ".len()..)?.trim().trim_end_matches('.');
+        let name = raw
+            .trim()
+            .get(i + " named ".len()..)?
+            .trim()
+            .trim_end_matches('.');
         return Some(Filter::and(vec![f, Filter::Named(SmolStr::new(name))]));
     }
     let (f, _, tail) = parse_object_phrase(lower)?;
@@ -89,10 +93,8 @@ pub fn announce_bands(
     let mut next = 1u32;
     for (a, t) in declared {
         let a = *a;
-        let can_lead = has_banding(g, a)
-            || bands_with_other(g, a)
-                .iter()
-                .any(|q| is_quality(g, a, q));
+        let can_lead =
+            has_banding(g, a) || bands_with_other(g, a).iter().any(|q| is_quality(g, a, q));
         if !can_lead || out.iter().any(|(x, _)| *x == a) {
             continue;
         }
@@ -153,10 +155,7 @@ fn banding_group(g: &Game, creatures: &[ObjectId]) -> bool {
     creatures.iter().any(|c| has_banding(g, *c))
         || creatures.iter().any(|c| {
             bands_with_other(g, *c).iter().any(|q| {
-                is_quality(g, *c, q)
-                    && creatures
-                        .iter()
-                        .any(|o| o != c && is_quality(g, *o, q))
+                is_quality(g, *c, q) && creatures.iter().any(|o| o != c && is_quality(g, *o, q))
             })
         })
 }

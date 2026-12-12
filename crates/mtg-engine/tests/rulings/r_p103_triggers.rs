@@ -349,7 +349,7 @@ fn scavengers_talent_sees_itself_sacrificed_with_others() {
 
 #[test]
 fn scavengers_talent_may_return_a_creature_it_just_sacrificed() {
-    cr!("716.2a", "608.2c", "400.7");
+    cr!("717.2a", "608.2c", "400.7");
     ruling!(
         "Scavenger's Talent",
         "The creature card you return from your graveyard with Scavenger's Talent's level 3 class ability may be one of the nonland permanents you sacrificed."

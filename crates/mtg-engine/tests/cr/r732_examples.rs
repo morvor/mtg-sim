@@ -1,4 +1,4 @@
-//! The worked examples of CR 732 (taking shortcuts, and loops), played out as tests.
+//! The worked examples of CR 733 (taking shortcuts, and loops), played out as tests.
 
 use crate::r506_common::custom_card;
 use mtg_engine::ability::AbilityKind;
@@ -31,8 +31,8 @@ fn elf_warriors(t: &TestGame) -> usize {
 
 #[test]
 fn a_shortcut_creates_many_tokens_with_presence_of_gond_and_intruder_alarm() {
-    cr!("732.2", "732.2c", "732.1b");
-    cr_example!("732.2a", "Presence of Gond");
+    cr!("733.2", "733.2c", "733.1b");
+    cr_example!("733.2a", "Presence of Gond");
     for name in ["Presence of Gond", "Intruder Alarm"] {
         let d = mtg_engine::card::card(name);
         assert!(d.is_fully_supported(), "{name}: {:?}", d.unsupported_text());
@@ -82,8 +82,8 @@ fn a_shortcut_creates_many_tokens_with_presence_of_gond_and_intruder_alarm() {
 
 #[test]
 fn a_go_shortened_to_the_beginning_of_combat_for_into_the_fray() {
-    cr!("732.2a", "732.2c");
-    cr_example!("732.2b", "Into the Fray");
+    cr!("733.2a", "733.2c");
+    cr_example!("733.2b", "Into the Fray");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let fray = t.hand(P1, "Into the Fray");
@@ -159,9 +159,7 @@ impl Agent for FlyingLooper {
                     Answer::Action(Action::Pass)
                 }
             }
-            Decision::ChooseTargets { .. } => {
-                Answer::Entities(vec![Entity::Object(self.creature)])
-            }
+            Decision::ChooseTargets { .. } => Answer::Entities(vec![Entity::Object(self.creature)]),
             Decision::DeclareAttackers { .. } => Answer::Attackers(vec![]),
             Decision::DeclareBlockers { .. } => Answer::Blockers(vec![]),
             _ => Answer::Default,
@@ -209,9 +207,8 @@ fn flying_loop(nap_loops: bool) -> TestGame {
             }),
         );
     }
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);
@@ -220,8 +217,8 @@ fn flying_loop(nap_loops: bool) -> TestGame {
 
 #[test]
 fn a_fragmented_flying_loop_ends_with_the_creature_not_flying() {
-    cr!("732.3");
-    cr_example!("732.3", "This creature gains flying");
+    cr!("733.3");
+    cr_example!("733.3", "This creature gains flying");
     let t = flying_loop(true);
     let creature = t.g.battlefield[0];
     assert_eq!(t.obj(creature).chars.name, "Wing Seeker");
@@ -239,8 +236,8 @@ fn a_fragmented_flying_loop_ends_with_the_creature_not_flying() {
 
 #[test]
 fn seal_of_cleansing_isnt_forced_to_end_a_mandatory_loop_with_an_artifact() {
-    cr!("732.4", "104.4b");
-    cr_example!("732.5", "Seal of Cleansing");
+    cr!("733.4", "104.4b");
+    cr_example!("733.5", "Seal of Cleansing");
     let d = mtg_engine::card::card("Seal of Cleansing");
     assert!(d.is_fully_supported(), "{:?}", d.unsupported_text());
     let mut t = TestGame::new(2);
@@ -317,9 +314,7 @@ impl Agent for Pumper {
                 }
                 Answer::Action(Action::Pass)
             }
-            Decision::ChooseTargets { .. } => {
-                Answer::Entities(vec![Entity::Object(self.creature)])
-            }
+            Decision::ChooseTargets { .. } => Answer::Entities(vec![Entity::Object(self.creature)]),
             Decision::DeclareAttackers { .. } => Answer::Attackers(vec![]),
             Decision::DeclareBlockers { .. } => Answer::Blockers(vec![]),
             _ => Answer::Default,
@@ -329,7 +324,7 @@ impl Agent for Pumper {
 
 #[test]
 fn a_repetition_that_grows_a_creature_never_returns_to_an_earlier_state() {
-    cr!("732.3");
+    cr!("733.3");
     // Both players act each time around, and the piled-up "+1/+1" effects are identical,
     // but the creature grows: the game never reaches the same state twice, so it isn't a
     // fragmented loop and nobody is made to stop.
@@ -360,9 +355,8 @@ fn a_repetition_that_grows_a_creature_never_returns_to_an_earlier_state() {
     };
     t.g.set_agent(P0, Box::new(agent()));
     t.g.set_agent(P1, Box::new(agent()));
-    let ok = t
-        .g
-        .run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
+    let ok =
+        t.g.run_until(3000, |g| g.turn.step != Step::PrecombatMain || g.is_over());
     assert!(ok);
     assert_eq!(t.g.result, None);
     assert_eq!(t.g.turn.step, Step::BeginningOfCombat);

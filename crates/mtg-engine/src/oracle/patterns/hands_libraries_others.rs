@@ -52,7 +52,9 @@ fn bottom_card_moves(l: &str, b: &mut Builder) -> Option<Effect> {
     // "Put the bottom card of your library into your graveyard."
     if let Some(r) = l.strip_prefix("put ") {
         let (what, rest) = bottom_card(r, &PlayerRef::You)?;
-        if !matches!(what, Sel::BottomOfLibrary(PlayerRef::You, _)) || rest != " into your graveyard" {
+        if !matches!(what, Sel::BottomOfLibrary(PlayerRef::You, _))
+            || rest != " into your graveyard"
+        {
             return None;
         }
         b.it = Sel::Var(vars::IT);
@@ -950,7 +952,9 @@ inventory::submit! { EffectPattern { name: "[player] exiles the top card of thei
 /// "the owner of each card exiled with ~ puts that card on the bottom of their library"
 /// (Trial of a Time Lord).
 fn owners_put_exiled_on_bottom(l: &str, _b: &mut Builder) -> Option<Effect> {
-    if end(l) != "the owner of each card exiled with ~ puts that card on the bottom of their library" {
+    if end(l)
+        != "the owner of each card exiled with ~ puts that card on the bottom of their library"
+    {
         return None;
     }
     Some(Effect::Move {
@@ -978,8 +982,7 @@ fn choose_land_or_nonland(l: &str, b: &mut Builder) -> Option<Effect> {
     {
         return None;
     }
-    b.named
-        .push(("\u{1}chosen kind".to_string(), Sel::None));
+    b.named.push(("\u{1}chosen kind".to_string(), Sel::None));
     Some(Effect::ChooseOne {
         who: PlayerRef::You,
         options: vec![
@@ -1006,7 +1009,8 @@ inventory::submit! { EffectPattern { name: "choose land or nonland (for a card o
 /// "Reveal cards from the top of your library until you reveal a card of the chosen kind."
 /// after [`choose_land_or_nonland`].
 fn reveal_until_chosen_kind(l: &str, b: &mut Builder) -> Option<Effect> {
-    if end(l) != "reveal cards from the top of your library until you reveal a card of the chosen kind"
+    if end(l)
+        != "reveal cards from the top of your library until you reveal a card of the chosen kind"
     {
         return None;
     }

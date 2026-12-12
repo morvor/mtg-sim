@@ -34,7 +34,7 @@ pub struct Violation {
 pub struct Ledger {
     /// Set by [`Ledger::baseline`]: nothing is checked before.
     started: bool,
-    /// The turn number of the last event seen (a restarted game starts over, CR 727).
+    /// The turn number of the last event seen (a restarted game starts over, CR 728).
     turn: u32,
     /// Each player's life total implied by the events seen.
     life: Vec<i64>,
@@ -194,7 +194,7 @@ pub fn observer(
         }
     })
     .with_rollback(move |g| {
-        // The events since the snapshot never happened (CR 733.1).
+        // The events since the snapshot never happened (CR 734.1).
         let mut l = ledger2.lock().unwrap_or_else(|e| e.into_inner());
         if l.started && g.subgames.depth == 0 {
             l.baseline(g);
@@ -209,12 +209,12 @@ pub fn observer(
 /// * no permanent has damage marked when a turn begins: it's removed in the cleanup step
 ///   (CR 514.2).
 pub fn observe(g: &Game, ev: &Event, ledger: &mut Ledger) {
-    // Subgames (CR 729) have their own life totals and objects.
+    // Subgames (CR 730) have their own life totals and objects.
     if g.subgames.depth > 0 || !ledger.started {
         return;
     }
     if g.turn.number < ledger.turn {
-        // The game restarted (CR 727).
+        // The game restarted (CR 728).
         ledger.baseline(g);
     }
     ledger.turn = g.turn.number;
@@ -700,7 +700,7 @@ mod tests {
         assert!(what.contains("poison"), "{what}");
         t.g.players[0].counters.clear();
         assert_eq!(ledger.lock().unwrap().check(&t.g), None);
-        // The events of an action that was reversed never happened (CR 733.1).
+        // The events of an action that was reversed never happened (CR 734.1).
         let snapshot = t.g.clone();
         t.g.lose_life(P1, 2);
         t.g.flush_events();

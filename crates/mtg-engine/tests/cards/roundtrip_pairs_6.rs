@@ -96,7 +96,10 @@ fn blinding_beam_lasts_through_the_targeted_players_next_untap_step() {
     assert!(t.obj_now(bears).tapped);
     // P1's next untap step: the Bears stay tapped.
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.obj_now(bears).tapped, "doesn't untap during P1's next untap step");
+    assert!(
+        t.obj_now(bears).tapped,
+        "doesn't untap during P1's next untap step"
+    );
     // The untap step after that: they untap.
     t.advance_to(P1, Step::PrecombatMain);
     t.advance_to(P0, Step::Upkeep);
@@ -144,7 +147,10 @@ fn chain_of_plasma_lets_a_targeted_player_discard() {
     t.cast(P0, chain).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "the targeted player discarded");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "the targeted player discarded"
+    );
 }
 
 // Review: the "Remaining" cards whose ASTs or wordings left room for a different behavior,
@@ -247,7 +253,10 @@ fn ogre_battlecaster_pumps_itself_only_when_the_spell_is_cast() {
         t.attack(&[(ogre, Entity::Player(P1))], &[]);
         if cast {
             assert_eq!(t.pt(ogre).0, 4, "+1/+0: the Bolt's mana value");
-            assert!(t.in_exile("Lightning Bolt"), "exiled instead of going to the graveyard");
+            assert!(
+                t.in_exile("Lightning Bolt"),
+                "exiled instead of going to the graveyard"
+            );
             assert!(!t.in_graveyard(P0, "Lightning Bolt"));
             assert_eq!(t.life(P1), 20 - 3 - 4);
         } else {
@@ -261,7 +270,10 @@ fn ogre_battlecaster_pumps_itself_only_when_the_spell_is_cast() {
 #[test]
 fn kalitas_token_has_the_destroyed_creatures_last_known_power_and_toughness() {
     cr!("608.2h");
-    ruling!("Kalitas, Bloodchief of Ghet", "last existence on the battlefield");
+    ruling!(
+        "Kalitas, Bloodchief of Ghet",
+        "last existence on the battlefield"
+    );
     ruling!(
         "Kalitas, Bloodchief of Ghet",
         "You get the token, not the player who controlled the creature."
@@ -279,12 +291,17 @@ fn kalitas_token_has_the_destroyed_creatures_last_known_power_and_toughness() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.g.add_counters(Entity::Object(bears), "+1/+1", 2, None);
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P0, kalitas, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, kalitas, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     let tokens = t.named_on_battlefield("Vampire Token");
     assert_eq!(tokens.len(), 1);
-    assert_eq!(t.pt(tokens[0]), (4, 4), "as the Bears last existed on the battlefield");
+    assert_eq!(
+        t.pt(tokens[0]),
+        (4, 4),
+        "as the Bears last existed on the battlefield"
+    );
     assert_eq!(t.obj_now(tokens[0]).controller, P0);
     // An indestructible creature isn't destroyed: no token.
     let mut t = TestGame::new(2);
@@ -318,6 +335,10 @@ fn rashmi_puts_a_revealed_land_into_your_hand() {
     t.cast(P0, bears).go();
     t.resolve_all();
     assert_eq!(t.zone(forest), mtg_engine::object::Zone::Hand(P0));
-    assert_eq!(t.named_on_battlefield("Forest").len(), 2, "not put onto the battlefield");
+    assert_eq!(
+        t.named_on_battlefield("Forest").len(),
+        2,
+        "not put onto the battlefield"
+    );
     assert!(t.on_battlefield(bears));
 }

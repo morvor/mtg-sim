@@ -101,7 +101,11 @@ fn ertai_counters(t: &mut TestGame, what: ObjectId) {
     t.answer(P1, DecisionKind::Modes, Answer::Indices(vec![0]));
     t.answer_targets(P1, &[Entity::Object(what)]);
     t.resolve();
-    assert!(on_stack(&t, "Counter target spell") == 1, "{:?}", stack_items(t));
+    assert!(
+        on_stack(&t, "Counter target spell") == 1,
+        "{:?}",
+        stack_items(t)
+    );
     t.resolve();
 }
 
@@ -210,7 +214,9 @@ fn with_teferi_creature_cards_can_be_suspended_any_time_you_could_cast_an_instan
     assert!(!actions_of(&mut t, P0).contains(&suspend));
     assert!(!can_cast(&mut t, P0, baloth, CastMethod::Normal));
     t.battlefield(P0, "Teferi, Mage of Zhalfir");
-    assert!(t.obj(baloth).has_keyword(mtg_engine::keywords::KeywordKind::Flash));
+    assert!(t
+        .obj(baloth)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flash));
     assert!(actions_of(&mut t, P0).contains(&suspend));
     assert!(can_cast(&mut t, P0, baloth, CastMethod::Normal));
     t.g.take_action(P0, suspend);
@@ -221,6 +227,10 @@ fn with_teferi_creature_cards_can_be_suspended_any_time_you_could_cast_an_instan
     let theirs = t.hand(P1, "Durkwood Baloth");
     let sorcery = t.hand(P0, "Divination");
     t.g.recompute();
-    assert!(!t.obj(theirs).has_keyword(mtg_engine::keywords::KeywordKind::Flash));
-    assert!(!t.obj(sorcery).has_keyword(mtg_engine::keywords::KeywordKind::Flash));
+    assert!(!t
+        .obj(theirs)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flash));
+    assert!(!t
+        .obj(sorcery)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flash));
 }

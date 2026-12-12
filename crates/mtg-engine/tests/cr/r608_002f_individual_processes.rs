@@ -201,7 +201,9 @@ fn what_records_a_planned_part_stays_with_it_when_the_objects_are_reordered() {
     t.resolve_all();
     let orders = t.asked()[asked..]
         .iter()
-        .filter(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. }))
+        .filter(|(p, d)| {
+            *p == P0 && matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })
+        })
         .count();
     assert_eq!(orders, 1, "P0 ordered the lands");
     assert_eq!(t.g.obj(bears).damage, 1);

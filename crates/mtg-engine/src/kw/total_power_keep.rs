@@ -32,7 +32,10 @@ impl KeywordRules for TotalPowerKeep {
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
-        let Some(max) = name.strip_prefix(PREFIX).and_then(|n| n.parse::<i32>().ok()) else {
+        let Some(max) = name
+            .strip_prefix(PREFIX)
+            .and_then(|n| n.parse::<i32>().ok())
+        else {
             return false;
         };
         keep_total_power(g, ctx, max);

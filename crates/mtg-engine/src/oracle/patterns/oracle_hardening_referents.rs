@@ -290,11 +290,7 @@ pub fn note_introduced(e: &mut Effect, b: &mut Builder, intro: &mut Introduced) 
 /// found cards, or removes them and restores "it" otherwise (so the compiled
 /// ability is unchanged for texts without such a pronoun). Done for each instruction before
 /// they are joined into one effect, so each keeps its own shape.
-pub fn finish_introduced(
-    effects: Vec<Effect>,
-    b: &mut Builder,
-    intro: Introduced,
-) -> Vec<Effect> {
+pub fn finish_introduced(effects: Vec<Effect>, b: &mut Builder, intro: Introduced) -> Vec<Effect> {
     let Some(before) = intro.0 else {
         return effects;
     };

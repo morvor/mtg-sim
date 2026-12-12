@@ -30,10 +30,7 @@ fn planar_outburst_for_its_mana_cost_only_destroys_creatures() {
     t.cast(P0, c).go();
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
-    assert!(t
-        .g
-        .permanents()
-        .all(|o| !o.is(CardType::Creature)));
+    assert!(t.g.permanents().all(|o| !o.is(CardType::Creature)));
 
     // Awaken cost: both effects; the awakened land survives (it's a land creature, and it
     // became a creature after the destruction anyway).

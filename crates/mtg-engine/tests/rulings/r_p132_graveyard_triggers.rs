@@ -321,11 +321,7 @@ fn unshakable_tail_investigates_once_for_a_simultaneous_mill() {
     );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Unshakable Tail");
-    crate::r_s01_common::stack_library(
-        &mut t,
-        P0,
-        &["Grizzly Bears", "Hill Giant", "Forest"],
-    );
+    crate::r_s01_common::stack_library(&mut t, P0, &["Grizzly Bears", "Hill Giant", "Forest"]);
     t.g.mill(P0, 3);
     flush(&mut t);
     t.resolve_all();
@@ -346,8 +342,11 @@ fn pyrewild_shaman_triggers_per_player_but_returns_only_the_card_that_triggered(
     let b = t.battlefield(P0, "Grizzly Bears");
     attack_with(&mut t, &[(a, pl(P1)), (b, pl(P2))]);
     t.advance_to(P0, Step::CombatDamage);
-        t.settle();
-    assert_eq!(crate::r_s01_common::triggers_on_stack(&t, "combat damage"), 2);
+    t.settle();
+    assert_eq!(
+        crate::r_s01_common::triggers_on_stack(&t, "combat damage"),
+        2
+    );
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.resolve();
@@ -379,7 +378,7 @@ fn pyrewild_shaman_dying_in_the_same_combat_damage_doesnt_trigger() {
         Answer::Blockers(vec![(giant, shaman)]),
     );
     t.advance_to(P0, Step::CombatDamage);
-        t.settle();
+    t.settle();
     assert_eq!(t.life(P1), 18);
     assert_eq!(where_is(&t, shaman), "graveyard");
     assert_eq!(t.stack_len(), 0);
@@ -553,7 +552,11 @@ fn relentless_dead_both_abilities_trigger_and_each_payment_is_chosen_on_resoluti
             _ => None,
         })
         .collect();
-    assert_eq!(order, vec!["x", "targets"], "X before targets, no payment yet");
+    assert_eq!(
+        order,
+        vec!["x", "targets"],
+        "X before targets, no payment yet"
+    );
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.resolve_all();
@@ -632,7 +635,7 @@ fn aunties_snitch_checks_the_graveyard_on_trigger_and_resolution() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     attack_with(&mut t, &[(bears, pl(P1))]);
     t.advance_to(P0, Step::CombatDamage);
-        t.settle();
+    t.settle();
     assert_eq!(t.stack_len(), 0);
 }
 
@@ -691,10 +694,9 @@ fn blood_speaker_returns_however_it_got_into_the_graveyard() {
     for how in [MoveCause::Discard, MoveCause::Mill, MoveCause::Destroy] {
         let mut t = TestGame::new(2);
         let bs = t.hand(P0, "Blood Speaker");
-        let bs = t
-            .g
-            .move_object(bs, Zone::Graveyard(P0), how, Some(P0))
-            .unwrap();
+        let bs =
+            t.g.move_object(bs, Zone::Graveyard(P0), how, Some(P0))
+                .unwrap();
         flush(&mut t);
         t.enter(P0, "Abyssal Persecutor");
         flush(&mut t);

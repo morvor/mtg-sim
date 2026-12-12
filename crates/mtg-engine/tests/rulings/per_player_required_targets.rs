@@ -79,7 +79,11 @@ fn vaevictis_ability_is_removed_from_the_stack_if_a_player_controls_no_permanent
     t.resolve_all();
     assert!(t.on_battlefield(forest), "nothing is sacrificed");
     assert!(t.on_battlefield(v));
-    assert_eq!(t.zone(top), Zone::Library(P0), "nothing is revealed or put onto the battlefield");
+    assert_eq!(
+        t.zone(top),
+        Zone::Library(P0),
+        "nothing is revealed or put onto the battlefield"
+    );
 
     // In a multiplayer game, one player without a permanent is enough.
     let mut t = TestGame::new(3);
@@ -119,7 +123,10 @@ fn vaevictis_must_target_one_of_your_own_permanents_too() {
     assert_eq!(targets.len(), 2);
     assert!(targets.contains(&obj(bears)));
     let mine = targets[0];
-    assert!(mine == obj(v) || mine == obj(forest), "P0's own permanent: {mine:?}");
+    assert!(
+        mine == obj(v) || mine == obj(forest),
+        "P0's own permanent: {mine:?}"
+    );
     t.resolve();
     assert!(!t.on_battlefield(bears));
     assert_ne!(
@@ -185,13 +192,38 @@ fn enters_abilities_with_a_required_target_for_each_player_need_one_for_every_pl
         // "for each opponent, destroy target noncreature permanent that player controls"
         ("Sylvan Primordial", 3, &[(P1, "Forest")], None),
         // A creature isn't a noncreature permanent.
-        ("Sylvan Primordial", 3, &[(P1, "Forest"), (P2, "Grizzly Bears")], None),
-        ("Sylvan Primordial", 3, &[(P1, "Forest"), (P2, "Island")], Some(2)),
+        (
+            "Sylvan Primordial",
+            3,
+            &[(P1, "Forest"), (P2, "Grizzly Bears")],
+            None,
+        ),
+        (
+            "Sylvan Primordial",
+            3,
+            &[(P1, "Forest"), (P2, "Island")],
+            Some(2),
+        ),
         // "for each opponent, goad target creature that player controls": a creature
         // with hexproof isn't a legal target.
-        ("Frenzied Gorespawn", 3, &[(P1, "Grizzly Bears"), (P2, "Forest")], None),
-        ("Frenzied Gorespawn", 3, &[(P1, "Grizzly Bears"), (P2, "Gladecover Scout")], None),
-        ("Frenzied Gorespawn", 3, &[(P1, "Grizzly Bears"), (P2, "Hill Giant")], Some(2)),
+        (
+            "Frenzied Gorespawn",
+            3,
+            &[(P1, "Grizzly Bears"), (P2, "Forest")],
+            None,
+        ),
+        (
+            "Frenzied Gorespawn",
+            3,
+            &[(P1, "Grizzly Bears"), (P2, "Gladecover Scout")],
+            None,
+        ),
+        (
+            "Frenzied Gorespawn",
+            3,
+            &[(P1, "Grizzly Bears"), (P2, "Hill Giant")],
+            Some(2),
+        ),
         // "for each player, put a contested counter on target land that player controls":
         // its controller too.
         ("Turf War", 2, &[(P1, "Forest")], None),
@@ -226,7 +258,7 @@ fn turf_war_counters_go_on_a_land_of_each_player() {
 
 #[test]
 fn blatant_thievery_cant_be_cast_unless_each_opponent_has_a_legal_target() {
-    cr!("601.2", "601.2c", "115.1a", "733.1");
+    cr!("601.2", "601.2c", "115.1a", "734.1");
     interp!("per-player-required-targets");
     supported("Blatant Thievery");
     // "For each opponent, gain control of target permanent that player controls." P2

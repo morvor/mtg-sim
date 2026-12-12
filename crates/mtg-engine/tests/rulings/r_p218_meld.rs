@@ -1,4 +1,4 @@
-//! Rulings batch P218 — meld (CR 701.42, 712.4) in the Commander variant (CR 903.3b,
+//! Rulings batch P218 — meld (CR 701.42, 713.1) in the Commander variant (CR 903.3b,
 //! 903.9).
 
 use crate::r_s01_common::supported;

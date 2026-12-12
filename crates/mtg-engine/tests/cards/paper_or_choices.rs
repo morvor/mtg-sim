@@ -56,7 +56,8 @@ fn urborg_removes_first_strike_or_swampwalk_not_both() {
         let wraith = t.battlefield(P1, "Bog Wraith");
         assert!(landwalk(&t, wraith));
         // Urborg's second ability (the first is its mana ability).
-        t.activate(P0, urborg, 1, &[Entity::Object(wraith)]).unwrap();
+        t.activate(P0, urborg, 1, &[Entity::Object(wraith)])
+            .unwrap();
         t.answer(P0, DecisionKind::Option, Answer::Index(choice));
         t.resolve();
         // Bog Wraith has swampwalk only: the swampwalk option removes it, the first
@@ -68,7 +69,8 @@ fn urborg_removes_first_strike_or_swampwalk_not_both() {
     t.set_step(P0, Step::PrecombatMain);
     let urborg = t.battlefield(P0, "Urborg");
     let knight = t.battlefield(P1, "White Knight");
-    t.activate(P0, urborg, 1, &[Entity::Object(knight)]).unwrap();
+    t.activate(P0, urborg, 1, &[Entity::Object(knight)])
+        .unwrap();
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     t.resolve();
     assert!(!has(&t, knight, KeywordKind::FirstStrike));

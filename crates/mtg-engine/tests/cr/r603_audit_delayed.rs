@@ -46,7 +46,10 @@ fn a_delayed_sacrifice_doesnt_follow_the_creature_to_a_new_object() {
     let giant = t.g.current(giant);
     assert!(t.on_battlefield(giant));
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.on_battlefield(giant), "the returned Giant is a new object");
+    assert!(
+        t.on_battlefield(giant),
+        "the returned Giant is a new object"
+    );
 }
 
 #[test]
@@ -84,7 +87,10 @@ fn a_delayed_sacrifice_is_done_by_its_controller_only_if_they_still_control_it()
     t.resolve_all();
     assert_eq!(t.obj_now(giant).controller, P1);
     t.advance_to(P1, Step::Upkeep);
-    assert!(t.on_battlefield(giant), "P0 couldn't sacrifice P1's creature");
+    assert!(
+        t.on_battlefield(giant),
+        "P0 couldn't sacrifice P1's creature"
+    );
     assert_eq!(t.obj_now(giant).controller, P0, "back to P0 after the turn");
 }
 

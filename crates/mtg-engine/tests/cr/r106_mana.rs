@@ -152,7 +152,10 @@ fn mana_pool_empties_between_steps_of_the_same_phase() {
 #[test]
 fn undefined_mana_type_produces_no_mana() {
     cr!("106.5");
-    cr_example!("106.5", "activating Meteor Crater's mana ability produces no mana");
+    cr_example!(
+        "106.5",
+        "activating Meteor Crater's mana ability produces no mana"
+    );
     ruling!(
         "Exotic Orchard",
         "Exotic Orchard can't be tapped for colorless mana"

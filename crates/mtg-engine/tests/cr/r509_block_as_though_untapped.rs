@@ -35,7 +35,10 @@ fn tapped_creatures_can_block_as_though_untapped() {
         t.g.tap(c);
     }
     to_combat(&mut t, P0);
-    declare(&mut t, &[(bears, Entity::Player(P1)), (angel, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        &[(bears, Entity::Player(P1)), (angel, Entity::Player(P1))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     // Without Masako, tapped creatures can't block.
     assert!(!t.g.can_block_at_all(giant));
@@ -50,7 +53,10 @@ fn tapped_creatures_can_block_as_though_untapped() {
     assert!(t.g.is_blocking(giant));
     assert!(t.obj_now(giant).tapped, "it blocks while still tapped");
     go_to(&mut t, Step::EndOfCombat);
-    assert!(!t.on_battlefield(bears), "a tapped blocker deals combat damage");
+    assert!(
+        !t.on_battlefield(bears),
+        "a tapped blocker deals combat damage"
+    );
     assert_eq!(t.life(P1), 16);
 }
 

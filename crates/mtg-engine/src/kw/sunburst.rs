@@ -46,9 +46,7 @@ impl KeywordRules for Sunburst {
     fn derived(&self, _kw: &Keyword) -> Option<Vec<Ability>> {
         let s = StaticAbility::new(StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::EntersBattlefield(Filter::Source),
-            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(
-                SUNBURST,
-            )))),
+            action: ReplacementAction::AsEnters(Box::new(Effect::Custom(SmolStr::new(SUNBURST)))),
             self_replacement: false,
             optional: false,
         }));

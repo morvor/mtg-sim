@@ -90,7 +90,9 @@ fn group_restrictions_apply_to_all_attackers_and_player_ones_to_that_player() {
     t.set_step(P0, Step::BeginningOfCombat);
     declare(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Player(P2))]);
     go_to(&mut t, Step::DeclareAttackers);
-    assert!(attacking(&t).iter().all(|(_, e)| *e != Some(Entity::Player(P1))));
+    assert!(attacking(&t)
+        .iter()
+        .all(|(_, e)| *e != Some(Entity::Player(P1))));
     // Silent Arbiter: "No more than one creature can attack each combat." It doesn't
     // concern a particular player, so it counts the whole group of attackers.
     let mut t = ffa4();
@@ -100,7 +102,10 @@ fn group_restrictions_apply_to_all_attackers_and_player_ones_to_that_player() {
     t.set_step(P0, Step::BeginningOfCombat);
     declare(&mut t, &[(a, Entity::Player(P1)), (b, Entity::Player(P2))]);
     go_to(&mut t, Step::DeclareAttackers);
-    assert!(attacking(&t).len() < 2, "the declaration as a whole is illegal");
+    assert!(
+        attacking(&t).len() < 2,
+        "the declaration as a whole is illegal"
+    );
     let mut t = ffa4();
     t.battlefield(P3, "Silent Arbiter");
     let a = bear(&mut t, P0);
@@ -120,7 +125,10 @@ fn creatures_in_a_band_cant_attack_different_players() {
     // P0 wants the Bear in the Hero's band, but they attack different players.
     t.answer_choose(P0, &[Entity::Object(other)]);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(hero, Entity::Player(P1)), (other, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(hero, Entity::Player(P1)), (other, Entity::Player(P2))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     let c = t.g.combat.as_ref().unwrap();
     assert!(c.attacker(hero).unwrap().band.is_none());
@@ -131,11 +139,17 @@ fn creatures_in_a_band_cant_attack_different_players() {
     let other = bear(&mut t, P0);
     t.answer_choose(P0, &[Entity::Object(other)]);
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(hero, Entity::Player(P1)), (other, Entity::Player(P1))]);
+    declare(
+        &mut t,
+        &[(hero, Entity::Player(P1)), (other, Entity::Player(P1))],
+    );
     go_to(&mut t, Step::DeclareAttackers);
     let c = t.g.combat.as_ref().unwrap();
     assert!(c.attacker(hero).unwrap().band.is_some());
-    assert_eq!(c.attacker(hero).unwrap().band, c.attacker(other).unwrap().band);
+    assert_eq!(
+        c.attacker(hero).unwrap().band,
+        c.attacker(other).unwrap().band
+    );
 }
 
 #[test]
@@ -148,7 +162,10 @@ fn each_defending_player_declares_blockers_in_apnap_order() {
     let b2 = bear(&mut t, P2);
     t.battlefield(P3, "Grizzly Bears");
     t.set_step(P0, Step::BeginningOfCombat);
-    declare(&mut t, &[(a1, Entity::Player(P1)), (a2, Entity::Player(P2))]);
+    declare(
+        &mut t,
+        &[(a1, Entity::Player(P1)), (a2, Entity::Player(P2))],
+    );
     block(&mut t, P1, &[(b1, a1)]);
     block(&mut t, P2, &[(b2, a2)]);
     go_to(&mut t, Step::DeclareBlockers);
@@ -192,7 +209,13 @@ fn block_legality_ignores_other_players_attackers_and_blockers() {
     t.set_step(P0, Step::BeginningOfCombat);
     declare(&mut t, &[(a1, Entity::Player(P1))]);
     go_to(&mut t, Step::DeclareAttackers);
-    let a2 = enter_with(&mut t, P0, vanilla("Late Raider", 2, 2), Some(Entity::Player(P2)), None);
+    let a2 = enter_with(
+        &mut t,
+        P0,
+        vanilla("Late Raider", 2, 2),
+        Some(Entity::Player(P2)),
+        None,
+    );
     block(&mut t, P1, &[(b1, a1)]);
     block(&mut t, P2, &[(b2, a2)]);
     go_to(&mut t, Step::DeclareBlockers);

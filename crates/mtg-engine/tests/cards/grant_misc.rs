@@ -106,18 +106,18 @@ fn armed_with_proof_clues_are_equipment_with_equip() {
     let s = t.hand(P0, "Armed with Proof");
     t.cast(P0, s).go();
     t.resolve_all();
-    let clues: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|id| t.obj_now(*id).chars.has_subtype("Clue"))
-        .collect();
+    let clues: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|id| t.obj_now(*id).chars.has_subtype("Clue"))
+            .collect();
     assert_eq!(clues.len(), 2);
     assert!(t.obj_now(clues[0]).chars.has_subtype("Equipment"));
     t.set_step(P0, Step::PrecombatMain);
     let i = activated_index(&mut t, clues[0], "equip");
-    t.activate(P0, clues[0], i, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, clues[0], i, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.pt(bears), (4, 2));
 }

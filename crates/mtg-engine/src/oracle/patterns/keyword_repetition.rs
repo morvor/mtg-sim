@@ -211,7 +211,8 @@ fn variant_counters(e: &mut Effect) {
             then,
             otherwise,
         } if matches!(**otherwise, Effect::Noop)
-            && f.iter().any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
+            && f.iter()
+                .any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
             && matches!(&**then, Effect::Seq(v) if matches!(v.first(),
                 Some(Effect::AddCounters { kind, what: Sel::Choose { .. }, .. }) if kind == "hexproof")) =>
         {
@@ -250,7 +251,8 @@ fn variant_entry_counters(e: &mut Effect) {
             then,
             otherwise,
         } if matches!(**otherwise, Effect::Noop)
-            && f.iter().any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
+            && f.iter()
+                .any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
             && matches!(&**then, Effect::EnterWithCounters { kind, n: Value::Const(1) } if kind == "hexproof") =>
         {
             let sources = Filter::And(f.clone());

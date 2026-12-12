@@ -10,7 +10,7 @@ use mtg_engine::*;
 
 #[test]
 fn jetfire_casts_converted_for_its_more_than_meets_the_eye_cost() {
-    cr!("702.162a", "712.8c");
+    cr!("702.162a", "712.6b");
     // "More Than Meets the Eye {3}{U}" on a {4}{U} front face.
     supported("Jetfire, Ingenious Scientist // Jetfire, Air Guardian");
 

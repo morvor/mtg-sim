@@ -119,11 +119,15 @@ fn the_planeswalker_commander_starts_in_the_command_zone() {
             skip_mulligans: true,
             ..Default::default()
         },
-        vec![deck(&freyalise, "Forest", 39), deck(&card("Isamaru, Hound of Konda"), "Plains", 39)],
+        vec![
+            deck(&freyalise, "Forest", 39),
+            deck(&card("Isamaru, Hound of Konda"), "Plains", 39),
+        ],
     );
     assert!(t.g.designate_commander(P0, "Freyalise, Llanowar's Fury"));
     t.g.start();
-    let ids = t.g.find_in_zone(Zone::Command, "Freyalise, Llanowar's Fury");
+    let ids =
+        t.g.find_in_zone(Zone::Command, "Freyalise, Llanowar's Fury");
     assert_eq!(ids.len(), 1);
     assert!(t.g.obj(ids[0]).is_commander);
 }
@@ -156,10 +160,7 @@ fn the_planeswalker_commander_is_cast_from_the_command_zone() {
 #[test]
 fn a_sorcery_that_says_any_number_ignores_the_four_copy_limit() {
     cr!("100.2a", "113.6n");
-    ruling!(
-        "Dragon's Approach",
-        "lets you ignore the \"four-of\" rule"
-    );
+    ruling!("Dragon's Approach", "lets you ignore the \"four-of\" rule");
     let approach = card("Dragon's Approach");
     assert!(approach
         .unsupported_text()

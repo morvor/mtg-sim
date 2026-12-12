@@ -253,7 +253,10 @@ fn panoptic_mirror_imprints_a_split_card_by_its_combined_mana_value_and_casts_on
             _ => None,
         })
         .collect();
-    assert_eq!(ways, vec![vec!["Cast Fire".to_string(), "Cast Ice".to_string()]]);
+    assert_eq!(
+        ways,
+        vec![vec!["Cast Fire".to_string(), "Cast Ice".to_string()]]
+    );
     assert_eq!(t.g.history.spells_cast.len(), 1);
     assert!(t.obj_now(giant).tapped);
     // Fire wasn't cast too.

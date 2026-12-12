@@ -1263,7 +1263,7 @@ fn stormwing_dragon_counters_other_dragons_when_turned_face_up() {
 
 #[test]
 fn invasion_of_the_giants_chapter_one_scries_2() {
-    cr!("714.2b", "714.3a", "701.22a");
+    cr!("715.2b", "715.3a", "701.22a");
     // "I — Scry 2."
     supported("Invasion of the Giants");
     let mut t = TestGame::new(2);

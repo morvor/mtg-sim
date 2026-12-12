@@ -39,7 +39,11 @@ fn custom_card(name: &str, type_line: &str, pt: Option<(i32, i32)>, text: &str) 
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     CardDef::custom(Characteristics {
         name: SmolStr::new(name),
         card_types: tl.card_types,
@@ -155,7 +159,8 @@ fn players_gain_hexproof_until_end_of_turn() {
     let bolt = t.hand(P1, "Lightning Bolt");
     t.g.recompute();
     let spec = t.g.spell_body(bolt).targets[0].clone();
-    let targets = t.g.legal_target_candidates(&spec, &Ctx::new(Some(bolt), P1), bolt);
+    let targets =
+        t.g.legal_target_candidates(&spec, &Ctx::new(Some(bolt), P1), bolt);
     assert!(!targets.contains(&Entity::Player(P0)));
     assert!(targets.contains(&Entity::Player(P1)));
 }
@@ -387,12 +392,7 @@ fn red_hulk_deals_the_reflexive_damage_himself() {
     // One +1/+1 counter, then Red Hulk (not the Bears) deals 1 damage to P1.
     assert_eq!(t.pt(hulk), (7, 8));
     assert_eq!(t.life(P1), 19);
-    assert!(t
-        .g
-        .history
-        .damage_sources
-        .iter()
-        .any(|(s, _)| *s == hulk));
+    assert!(t.g.history.damage_sources.iter().any(|(s, _)| *s == hulk));
 }
 
 /// Desculpting Blast: "If it was attacking" uses the returned permanent's last known
@@ -418,12 +418,11 @@ fn desculpting_blast_makes_a_drone_only_for_an_attacker() {
         t.cast(P0, blast).target(bears).go();
         t.resolve_all();
         assert!(t.in_hand(P1, "Grizzly Bears"));
-        let drones: Vec<ObjectId> = t
-            .g
-            .permanents()
-            .filter(|o| o.chars.has_subtype("Drone"))
-            .map(|o| o.id)
-            .collect();
+        let drones: Vec<ObjectId> =
+            t.g.permanents()
+                .filter(|o| o.chars.has_subtype("Drone"))
+                .map(|o| o.id)
+                .collect();
         assert_eq!(drones.len(), usize::from(attacking));
         if attacking {
             let d = t.obj_now(drones[0]);

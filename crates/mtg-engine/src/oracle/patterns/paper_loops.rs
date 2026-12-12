@@ -164,7 +164,10 @@ fn exclude_chosen(body: &mut Effect) -> bool {
 /// last chosen card into your hand." (Forgotten Lore): each pass's choice excludes the
 /// cards chosen in earlier passes (only for this spell, its ruling); when you stop paying,
 /// the card chosen last goes to your hand.
-fn repeat_except_already_chosen(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
+fn repeat_except_already_chosen(
+    block: &str,
+    ctx: &crate::oracle::CompileContext,
+) -> Option<Vec<Ability>> {
     const EXCEPT: &str = " except that opponent can't choose a card already chosen for ~.";
     const LAST: &str = " Then put the last chosen card into your hand.";
     let t = block.trim();

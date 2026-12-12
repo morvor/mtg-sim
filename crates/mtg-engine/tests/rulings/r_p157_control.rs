@@ -100,7 +100,11 @@ fn rainbow_vale_the_activating_player_chooses_the_opponent_as_the_trigger_resolv
     assert_eq!(ctl(&t, vale), P1);
     to_end_step(&mut t, P1);
     let trig = *t.g.stack.last().unwrap();
-    assert_eq!(t.g.obj(trig).controller, P0, "the activating player's trigger");
+    assert_eq!(
+        t.g.obj(trig).controller,
+        P0,
+        "the activating player's trigger"
+    );
     // No opponent has been chosen yet; P0 chooses among P0's opponents as it resolves.
     let m = mark(&t);
     assert!(t.asked().iter().all(|(_, d)| !matches!(d,
@@ -115,7 +119,10 @@ fn rainbow_vale_the_activating_player_chooses_the_opponent_as_the_trigger_resolv
             .any(|c| c.contains(&pl(P1)) && c.contains(&pl(P2)) && !c.contains(&pl(P0))),
         "P0 chose among their opponents: {asked:?}"
     );
-    assert!(choices(&t, P1, m, "").is_empty(), "not the current controller");
+    assert!(
+        choices(&t, P1, m, "").is_empty(),
+        "not the current controller"
+    );
     assert_eq!(ctl(&t, vale), P2);
 }
 
@@ -198,7 +205,11 @@ fn wishclaw_talisman_opponent_chosen_on_resolution_control_returns_when_they_lea
     t.settle();
     let m = mark(&t);
     // The search (any card), then the opponent.
-    t.answer(P0, DecisionKind::Entities, mtg_engine::decision::Answer::Default);
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        mtg_engine::decision::Answer::Default,
+    );
     t.answer_choose(P0, &[pl(P2)]);
     act(&mut t, P0, w, 0, &[]);
     assert!(

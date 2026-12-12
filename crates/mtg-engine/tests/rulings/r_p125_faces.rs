@@ -1,7 +1,7 @@
 //! Rulings batch P125 — transforming double-faced cards (CR 712): the back face can't be
-//! cast and has no mana cost, mana value from the front face (CR 712.8e), color indicator
+//! cast and has no mana cost, mana value from the front face (CR 712.6d), color indicator
 //! (CR 204), loyalty abilities the turn it transforms (CR 606.3); adventurer cards outside
-//! the stack (CR 715.4); total cost with an alternative cost (CR 601.2f).
+//! the stack (CR 716.4); total cost with an alternative cost (CR 601.2f).
 
 use crate::r_p125_common::*;
 use crate::r_s01_common::watch;
@@ -32,7 +32,7 @@ fn liliana_walker(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn liliana_back_face_cant_be_cast() {
-    cr!("712.8", "712.11");
+    cr!("712.6", "712.8");
     ruling!("Liliana, Heretical Healer // Liliana, Defiant Necromancer", "The back face of a double-faced card (in the case of Magic Origins, the planeswalker face) can’t be cast.");
     supported(LILIANA);
     let mut t = TestGame::new(2);
@@ -47,7 +47,7 @@ fn liliana_back_face_cant_be_cast() {
 
 #[test]
 fn liliana_back_face_has_no_mana_cost_but_a_mana_value_and_color() {
-    cr!("712.8e", "204.2", "202.3b");
+    cr!("712.6d", "204.2", "202.3b");
     ruling!("Liliana, Heretical Healer // Liliana, Defiant Necromancer", "The back face of a double-faced card doesn’t have a mana cost. A double-faced permanent with its back face up has a converted mana cost equal to the converted mana cost of its front face. Each back face has a color indicator that defines its color.");
     let mut t = TestGame::new(2);
     let walker = liliana_walker(&mut t);
@@ -60,7 +60,7 @@ fn liliana_back_face_has_no_mana_cost_but_a_mana_value_and_color() {
 
 #[test]
 fn liliana_mana_value_off_the_battlefield_is_the_front_faces() {
-    cr!("712.8a", "202.3");
+    cr!("712.6a", "202.3");
     ruling!("Liliana, Heretical Healer // Liliana, Defiant Necromancer", "The converted mana cost of a double-faced card not on the battlefield is the converted mana cost of its front face.");
     let mut t = TestGame::new(2);
     let hand = t.hand(P0, LILIANA);
@@ -89,7 +89,8 @@ fn liliana_loyalty_abilities_need_a_main_phase_and_empty_stack() {
     assert!(!can_activate(&mut t, P0, walker));
     t.resolve_all();
     assert!(can_activate(&mut t, P0, walker));
-    t.activate(P0, walker, 0, &[]).expect("+2 the turn it transformed");
+    t.activate(P0, walker, 0, &[])
+        .expect("+2 the turn it transformed");
 }
 
 #[test]
@@ -104,8 +105,18 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
     t.hand(P2, "Savannah Lions");
     t.hand(P2, "Llanowar Elves");
     // When P1 and P2 choose, nobody's card has been discarded yet.
-    let seen1 = watch(&mut t, P1, |d| matches!(d, Decision::ChooseEntities { .. }), |g| g.player(PlayerId(0)).graveyard.len());
-    let seen2 = watch(&mut t, P2, |d| matches!(d, Decision::ChooseEntities { .. }), |g| g.player(PlayerId(1)).graveyard.len());
+    let seen1 = watch(
+        &mut t,
+        P1,
+        |d| matches!(d, Decision::ChooseEntities { .. }),
+        |g| g.player(PlayerId(0)).graveyard.len(),
+    );
+    let seen2 = watch(
+        &mut t,
+        P2,
+        |d| matches!(d, Decision::ChooseEntities { .. }),
+        |g| g.player(PlayerId(1)).graveyard.len(),
+    );
     let yard0 = t.graveyard_size(P0);
     let yard1 = t.graveyard_size(P1);
     let from = t.asked().len();
@@ -116,7 +127,11 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)
         .collect();
-    assert_eq!(order, vec![P0, P1, P2], "P0 chooses first, then the others in turn order");
+    assert_eq!(
+        order,
+        vec![P0, P1, P2],
+        "P0 chooses first, then the others in turn order"
+    );
     assert_eq!(*seen1.lock().unwrap(), vec![yard0]);
     assert_eq!(*seen2.lock().unwrap(), vec![yard1]);
     assert_eq!(t.graveyard_size(P0), yard0 + 1);
@@ -126,7 +141,7 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
 
 #[test]
 fn karvanista_is_a_creature_card_outside_the_stack() {
-    cr!("715.4", "202.3");
+    cr!("716.4", "202.3");
     ruling!(
         "Karvanista, Loyal Lupari // Lupari Shield",
         "This adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure."

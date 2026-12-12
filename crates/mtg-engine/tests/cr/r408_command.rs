@@ -116,7 +116,8 @@ fn variants_start_their_special_cards_in_the_command_zone() {
     assert!(t.g.designate_commander(P0, "Isamaru, Hound of Konda"));
     t.g.start();
     assert_eq!(
-        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda").len(),
+        t.g.find_in_zone(Zone::Command, "Isamaru, Hound of Konda")
+            .len(),
         1
     );
     // Planechase: the planar deck (and the face-up starting plane).
@@ -133,18 +134,17 @@ fn variants_start_their_special_cards_in_the_command_zone() {
         vec![deck, fillers(20)],
     );
     t.g.start();
-    let planes: Vec<ObjectId> = t
-        .g
-        .command
-        .iter()
-        .copied()
-        .filter(|id| {
-            t.obj(*id)
-                .card
-                .as_ref()
-                .is_some_and(|c| c.front().chars.is(CardType::Plane))
-        })
-        .collect();
+    let planes: Vec<ObjectId> =
+        t.g.command
+            .iter()
+            .copied()
+            .filter(|id| {
+                t.obj(*id)
+                    .card
+                    .as_ref()
+                    .is_some_and(|c| c.front().chars.is(CardType::Plane))
+            })
+            .collect();
     assert_eq!(planes.len(), 2);
     assert!(t.g.player(P0).library.iter().all(|id| !planes.contains(id)));
     // Vanguard: the vanguard card.
@@ -173,13 +173,12 @@ fn variants_start_their_special_cards_in_the_command_zone() {
         vec![fillers(40), deck, fillers(40)],
     );
     t.g.start();
-    let schemes: Vec<ObjectId> = t
-        .g
-        .command
-        .iter()
-        .copied()
-        .filter(|id| t.obj(*id).owner == P1)
-        .collect();
+    let schemes: Vec<ObjectId> =
+        t.g.command
+            .iter()
+            .copied()
+            .filter(|id| t.obj(*id).owner == P1)
+            .collect();
     assert_eq!(schemes.len(), 1);
     // Conspiracy Draft: a conspiracy put into the command zone before the game.
     let conspiracy = oracle_card("Idle Conspiracy", "Conspiracy", "", None, "");

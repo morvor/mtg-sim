@@ -144,7 +144,14 @@ fn default_targets_are_the_first_legal_ones() {
             Decision::ChooseTargets { candidates, .. } => Some(candidates),
             _ => None,
         })
-        .map(|c| (c.clone(), t.g.obj(spell).stack.as_ref().unwrap().chosen[0].targets.clone()))
+        .map(|c| {
+            (
+                c.clone(),
+                t.g.obj(spell).stack.as_ref().unwrap().chosen[0]
+                    .targets
+                    .clone(),
+            )
+        })
         .expect("asked for a target");
     assert_eq!(chosen, vec![vec![cands[0]]]);
 }
@@ -215,7 +222,8 @@ fn a_default_order_keeps_the_listed_order() {
     assert!(items[0].contains(&text(t.g.stack[0])), "{items:?}");
     assert!(items[1].contains(&text(t.g.stack[1])), "{items:?}");
     // The default for ask_order itself.
-    let order = t.g.ask_order(P0, "Order", vec!["a".into(), "b".into(), "c".into()]);
+    let order =
+        t.g.ask_order(P0, "Order", vec!["a".into(), "b".into(), "c".into()]);
     assert_eq!(order, vec![0, 1, 2]);
 }
 
@@ -492,5 +500,11 @@ fn random_results_come_from_the_games_seed() {
         t.g.player(P0).library.clone()
     };
     assert_eq!(order(7), order(7), "the same seed, the same shuffle");
-    assert!((0..8).map(order).collect::<std::collections::BTreeSet<_>>().len() > 1);
+    assert!(
+        (0..8)
+            .map(order)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            > 1
+    );
 }

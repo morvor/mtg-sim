@@ -410,7 +410,7 @@ fn essence_symbiote_gains_life_even_without_the_creature() {
 
 #[test]
 fn obsessive_astronomer_may_discard_no_cards() {
-    cr!("731.1a", "608.2d");
+    cr!("732.1a", "608.2d");
     ruling!(
         "Obsessive Astronomer",
         "You may choose to discard no cards when the Obsessive Astronomer's triggered ability resolves."

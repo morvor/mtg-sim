@@ -348,7 +348,7 @@ fn an_effect_casting_a_card_free_offers_each_way_to_cast_it_by_name() {
 
 #[test]
 fn a_repeatable_additional_cost_is_paid_a_whole_number_of_times() {
-    cr!("702.33c", "601.2b", "601.2h", "733.1");
+    cr!("702.33c", "601.2b", "601.2h", "734.1");
     supported("Everflowing Chalice");
     // Everflowing Chalice ({0}, multikicker {2}) with four Wastes: kicked twice, it enters
     // with two charge counters. An answer of -1 times isn't a number of times it can be

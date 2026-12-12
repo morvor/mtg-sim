@@ -43,7 +43,11 @@ fn a_card_with_devoid_is_colorless_in_every_zone() {
         t.graveyard(P0, "Forerunner of Slaughter"),
         t.exile(P0, "Forerunner of Slaughter"),
         t.battlefield(P0, "Forerunner of Slaughter"),
-        t.custom(P0, (*card("Forerunner of Slaughter")).clone(), Zone::Outside(P0)),
+        t.custom(
+            P0,
+            (*card("Forerunner of Slaughter")).clone(),
+            Zone::Outside(P0),
+        ),
     ];
     for id in ids {
         let o = t.g.obj(id);

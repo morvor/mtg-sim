@@ -61,7 +61,7 @@ fn flare_of_duplication_s_copy_doesnt_trigger_cast_abilities() {
 
 #[test]
 fn the_mirari_conjecture_s_copies_dont_trigger_it_again() {
-    cr!("707.10", "603.2", "714.2b");
+    cr!("707.10", "603.2", "715.2b");
     ruling!(
         "The Mirari Conjecture",
         "The copy is created on the stack, so it’s not “cast.” Abilities that trigger when a player casts a spell won’t trigger."

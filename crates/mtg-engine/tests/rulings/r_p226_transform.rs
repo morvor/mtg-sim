@@ -1,7 +1,7 @@
 //! Rulings batch P226 — transforming permanents (CR 701.27, 712): effects keep applying
-//! to a permanent that transforms (CR 712.18), "transform" instructions that are part of
+//! to a permanent that transforms (CR 712.15), "transform" instructions that are part of
 //! a resolving ability (CR 608.2), intervening "if" clauses (CR 603.4), abilities that
-//! already transformed their source (CR 701.27f), and planeswalkers that transform.
+//! already transformed their source (CR 701.27g), and planeswalkers that transform.
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_activate, create_token, destroy};
@@ -37,7 +37,7 @@ fn cast_bolt(t: &mut TestGame, p: PlayerId, target: impl Into<Entity>) -> Object
 
 #[test]
 fn okos_creature_types_effect_outlasts_the_turn_and_oko_himself() {
-    cr!("611.2a", "712.18");
+    cr!("611.2a", "712.15");
     ruling!(
         "Oko, Lorwyn Liege // Oko, Shadowmoor Scion",
         "The effect of Oko, Lorwyn Liege's first loyalty ability lasts indefinitely. It doesn't expire during the cleanup step or when Oko leaves the battlefield or transforms."
@@ -67,7 +67,7 @@ fn okos_creature_types_effect_outlasts_the_turn_and_oko_himself() {
 
 #[test]
 fn bloodsworn_knight_keeps_the_squires_indestructibility() {
-    cr!("712.18", "611.2a");
+    cr!("712.15", "611.2a");
     ruling!(
         "Bloodsworn Squire // Bloodsworn Knight",
         "The effect that makes Bloodsworn Squire indestructible until end of turn continues to apply after it transforms into Bloodsworn Knight."
@@ -98,7 +98,7 @@ fn bloodsworn_knight_keeps_the_squires_indestructibility() {
 
 #[test]
 fn norns_inquisitor_triggers_in_either_direction_if_the_result_is_phyrexian() {
-    cr!("701.27e", "603.2");
+    cr!("701.27f", "603.2");
     ruling!(
         "Norn's Inquisitor",
         "The last ability of Norn's Inquisitor will trigger if a permanent you control transforms in either direction, going from front face up to back face up or vice versa, as long as it's a Phyrexian after doing so."
@@ -133,7 +133,7 @@ fn norns_inquisitor_triggers_in_either_direction_if_the_result_is_phyrexian() {
 
 #[test]
 fn a_transformed_cards_mana_value_is_its_front_faces() {
-    cr!("202.3b", "712.8e");
+    cr!("202.3b", "712.6d");
     ruling!(
         "Hidetsugu Consumes All // Vessel of the All-Consuming",
         "The mana value of a transforming double-faced card with its back face up is the mana value of the front face."
@@ -150,7 +150,7 @@ fn a_transformed_cards_mana_value_is_its_front_faces() {
 
 #[test]
 fn final_iteration_doesnt_see_the_spell_that_transformed_docent() {
-    cr!("603.2", "712.18");
+    cr!("603.2", "712.15");
     ruling!(
         "Docent of Perfection // Final Iteration",
         "When Docent of Perfection transforms into Final Iteration, the instant or sorcery spell that’s on the stack doesn’t cause Final Iteration’s triggered ability to trigger."
@@ -230,7 +230,7 @@ fn chalice_of_life_checks_your_life_total_only_as_its_ability_resolves() {
 
 #[test]
 fn wolfbitten_captive_and_krallenhorde_killer_each_activate_once_per_turn() {
-    cr!("602.5b", "712.18", "701.27a");
+    cr!("602.5b", "712.15", "701.27a");
     ruling!(
         "Wolfbitten Captive // Krallenhorde Killer",
         "You can activate Wolfbitten Captive's ability, let it transform into Krallenhorde Killer, then activate Krallenhorde Killer's ability, all on the same turn, and vice versa."
@@ -266,7 +266,7 @@ fn wolfbitten_captive_and_krallenhorde_killer_each_activate_once_per_turn() {
 
 #[test]
 fn wedding_announcement_transforms_only_as_its_trigger_resolves_and_keeps_its_counters() {
-    cr!("608.2c", "712.18");
+    cr!("608.2c", "712.15");
     ruling!(
         "Wedding Announcement // Wedding Festivity",
         "Transforming is part of the triggered ability that puts invitation counters on Wedding Announcement. If some other effect causes Wedding Announcement to have three or more invitation counters on it, it won't transform until the next time its triggered ability resolves."
@@ -314,7 +314,7 @@ fn the_wedding_draws_a_card_after_an_attack_with_two_creatures() {
 
 #[test]
 fn only_the_first_elusive_tormentor_activation_to_resolve_transforms_it() {
-    cr!("701.27f", "602.2");
+    cr!("701.27g", "602.2");
     ruling!(
         "Elusive Tormentor // Insidious Mist",
         "You can activate Elusive Tormentor's ability multiple times to discard multiple cards. Only the first instance of the ability to resolve will cause it to transform."
@@ -339,7 +339,7 @@ fn only_the_first_elusive_tormentor_activation_to_resolve_transforms_it() {
 
 #[test]
 fn elusive_tormentor_attacks_turns_to_mist_and_back_and_deals_four() {
-    cr!("506.4", "509.1h", "712.18", "510.1");
+    cr!("506.4", "509.1h", "712.15", "510.1");
     ruling!(
         "Elusive Tormentor // Insidious Mist",
         "You can, all within one turn, attack with Elusive Tormentor, transform it into Insidious Mist before blockers are chosen, transform it back as its triggered ability resolves, and have it deal 4 combat damage."

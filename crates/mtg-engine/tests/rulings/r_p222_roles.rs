@@ -38,8 +38,16 @@ fn spells_whose_second_target_is_not_chosen_create_no_role() {
     ruling!("Cut In", "If you don't choose a second target for Cut In, the Young Hero Role token won't be created.");
     ruling!("Shatter the Oath", "If you don't choose a second target for Shatter the Oath or that target is illegal as the spell resolves, the Wicked Role token won't be created.");
     ruling!("Twisted Fealty", "If you don't choose a second target for Twisted Fealty or that target is illegal as the spell resolves, the Wicked Role token won't be created.");
-    ruling!("Eriette's Whisper", "If you don't choose a target creature, the Wicked Role token won't be created.");
-    for name in ["Cut In", "Shatter the Oath", "Twisted Fealty", "Eriette's Whisper"] {
+    ruling!(
+        "Eriette's Whisper",
+        "If you don't choose a target creature, the Wicked Role token won't be created."
+    );
+    for name in [
+        "Cut In",
+        "Shatter the Oath",
+        "Twisted Fealty",
+        "Eriette's Whisper",
+    ] {
         supported(name);
         // 0: no second target; 1: a second target that becomes illegal; 2: a legal one.
         for case in 0..3 {
@@ -56,7 +64,11 @@ fn spells_whose_second_target_is_not_chosen_create_no_role() {
                 t.battlefield(P1, "Hill Giant").into()
             };
             let mine = t.battlefield(P0, "Grizzly Bears");
-            let second: &[Entity] = if case == 0 { &[] } else { &[Entity::Object(mine)] };
+            let second: &[Entity] = if case == 0 {
+                &[]
+            } else {
+                &[Entity::Object(mine)]
+            };
             cast_slots(&mut t, P0, name, &[&[first], second]);
             if case == 1 {
                 destroy(&mut t, mine);
@@ -66,7 +78,9 @@ fn spells_whose_second_target_is_not_chosen_create_no_role() {
             match name {
                 "Eriette's Whisper" => assert_eq!(t.hand_size(P1), 0, "{name}"),
                 "Twisted Fealty" => {
-                    let Entity::Object(g) = first else { unreachable!() };
+                    let Entity::Object(g) = first else {
+                        unreachable!()
+                    };
                     assert_eq!(t.obj_now(g).controller, P0, "{name}");
                 }
                 _ => assert!(t.in_graveyard(P1, "Hill Giant"), "{name}"),
@@ -82,17 +96,28 @@ fn spells_whose_second_target_is_not_chosen_create_no_role() {
 #[test]
 fn abilities_with_no_target_chosen_create_no_role() {
     cr!("601.2c", "602.2b", "603.3d");
-    ruling!("Living Lectern", "If you don't choose a target creature, the Sorcerer Role token won't be created.");
+    ruling!(
+        "Living Lectern",
+        "If you don't choose a target creature, the Sorcerer Role token won't be created."
+    );
     ruling!("Protective Parents", "If you don't choose a target for Protective Parents's ability, the Young Hero Role token won't be created.");
     ruling!("Splashy Spellcaster", "If you don't choose a target for Splashy Spellcaster's ability, the Sorcerer Role token won't be created.");
-    for name in ["Living Lectern", "Protective Parents", "Splashy Spellcaster"] {
+    for name in [
+        "Living Lectern",
+        "Protective Parents",
+        "Splashy Spellcaster",
+    ] {
         supported(name);
         for chosen in [false, true] {
             let mut t = TestGame::new(2);
             t.set_step(P0, Step::PrecombatMain);
             let src = t.battlefield(P0, name);
             let bears = t.battlefield(P0, "Grizzly Bears");
-            let tgt: &[Entity] = if chosen { &[Entity::Object(bears)] } else { &[] };
+            let tgt: &[Entity] = if chosen {
+                &[Entity::Object(bears)]
+            } else {
+                &[]
+            };
             let hand = t.hand_size(P0);
             match name {
                 "Living Lectern" => {
@@ -126,14 +151,18 @@ fn abilities_with_no_target_chosen_create_no_role() {
 
 #[test]
 fn gadwicks_first_duel_chapter_one_without_a_target() {
-    cr!("714.2b", "603.3d");
+    cr!("715.2b", "603.3d");
     ruling!("Gadwick's First Duel", "If you don't choose a target for the first chapter ability, the Cursed Role token won't be created.");
     supported("Gadwick's First Duel");
     for chosen in [false, true] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         let giant = t.battlefield(P1, "Hill Giant");
-        let tgt: &[Entity] = if chosen { &[Entity::Object(giant)] } else { &[] };
+        let tgt: &[Entity] = if chosen {
+            &[Entity::Object(giant)]
+        } else {
+            &[]
+        };
         t.answer_targets(P0, tgt);
         cast_slots(&mut t, P0, "Gadwick's First Duel", &[]);
         t.resolve_all();
@@ -151,7 +180,11 @@ fn giant_inheritance_without_an_attacking_target() {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         attach_new(&mut t, P0, "Giant Inheritance", bears);
-        let tgt: &[Entity] = if chosen { &[Entity::Object(bears)] } else { &[] };
+        let tgt: &[Entity] = if chosen {
+            &[Entity::Object(bears)]
+        } else {
+            &[]
+        };
         t.answer_targets(P0, tgt);
         t.set_step(P0, Step::BeginningOfCombat);
         attack_with(&mut t, &[(bears, Entity::Player(P1))]);
@@ -166,7 +199,10 @@ fn giant_inheritance_without_an_attacking_target() {
 #[test]
 fn witchs_mark_without_a_target_or_with_an_illegal_one() {
     cr!("608.2b", "601.2c");
-    ruling!("Witch's Mark", "If you don't choose a target for Witch's Mark, the Wicked Role token won't be created.");
+    ruling!(
+        "Witch's Mark",
+        "If you don't choose a target for Witch's Mark, the Wicked Role token won't be created."
+    );
     ruling!("Witch's Mark", "You can cast Witch's Mark without a target just to discard a card and draw two cards. However, if you do choose a target, and that target is illegal at the time Witch's Mark tries to resolve, the spell won't resolve and none of its effects will happen. You won't discard, draw, or create a Wicked Role token.");
     supported("Witch's Mark");
     // 0: no target; 1: a target that becomes illegal; 2: a legal target.
@@ -175,7 +211,11 @@ fn witchs_mark_without_a_target_or_with_an_illegal_one() {
         t.set_step(P0, Step::PrecombatMain);
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.hand(P0, "Forest");
-        let tgt: &[Entity] = if case == 0 { &[] } else { &[Entity::Object(bears)] };
+        let tgt: &[Entity] = if case == 0 {
+            &[]
+        } else {
+            &[Entity::Object(bears)]
+        };
         cast_slots(&mut t, P0, "Witch's Mark", &[tgt]);
         if case == 1 {
             destroy(&mut t, bears);
@@ -263,7 +303,7 @@ fn not_dead_after_all_needs_a_returned_creature() {
 
 #[test]
 fn not_dead_after_all_on_a_melded_permanent_creates_a_role_for_each_card() {
-    cr!("712.4", "603.10a", "111.10m");
+    cr!("713.8c", "603.10a", "111.10m");
     ruling!("Not Dead After All", "If multiple creatures return to the battlefield (possibly because Not Dead After All targeted a melded permanent), a Wicked Role token will be created attached to each of them.");
     supported("Not Dead After All");
     let mut t = TestGame::new(2);

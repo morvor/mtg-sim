@@ -168,5 +168,10 @@ fn deicide_checks_the_card_in_exile_not_the_god_the_permanent_was() {
     t.resolve_all();
     assert!(exiled(&t, copy), "{}", t.dump_log());
     assert_eq!(t.obj_now(copy).chars.name, "Copy Enchantment");
-    assert_eq!(t.zone(in_graveyard), Zone::Graveyard(P1), "{}", t.dump_log());
+    assert_eq!(
+        t.zone(in_graveyard),
+        Zone::Graveyard(P1),
+        "{}",
+        t.dump_log()
+    );
 }

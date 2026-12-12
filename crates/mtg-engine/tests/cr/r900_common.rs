@@ -2,7 +2,9 @@
 
 #![allow(dead_code)]
 
-pub use crate::r107_planechase::{add_planar_deck, face_up_names, force_next_roll, planechase_game, roll};
+pub use crate::r107_planechase::{
+    add_planar_deck, face_up_names, force_next_roll, planechase_game, roll,
+};
 use crate::r703_common::oracle_card;
 use mtg_engine::card::CardDef;
 use mtg_engine::events::Event;

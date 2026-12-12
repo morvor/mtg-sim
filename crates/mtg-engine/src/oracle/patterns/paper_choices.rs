@@ -94,9 +94,15 @@ fn player_subject(s: &str) -> bool {
 /// Whether a clause starts with a subject that names an object ("~ gains ...", "that
 /// creature gains ...", "it gets ...").
 fn object_subject(s: &str) -> bool {
-    ["~ ", "it ", "that creature ", "that permanent ", "the creature "]
-        .iter()
-        .any(|p| s.starts_with(p))
+    [
+        "~ ",
+        "it ",
+        "that creature ",
+        "that permanent ",
+        "the creature ",
+    ]
+    .iter()
+    .any(|p| s.starts_with(p))
 }
 
 /// "[instruction] or [instruction with its own object subject]": the controller chooses
@@ -202,7 +208,9 @@ fn sacrifice_of_an_opponents_choice(l: &str, _b: &mut Builder) -> Option<Effect>
     let l = end(l);
     let r = l.strip_prefix("sacrifice ")?;
     let noun = r.strip_suffix(" of an opponent's choice")?;
-    let noun = noun.strip_prefix("a ").or_else(|| noun.strip_prefix("an "))?;
+    let noun = noun
+        .strip_prefix("a ")
+        .or_else(|| noun.strip_prefix("an "))?;
     let (f, false, tail) = parse_object_phrase(noun)? else {
         return None;
     };
@@ -240,7 +248,9 @@ fn may_attach_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     let (subj, r) = l.split_once(" may attach ")?;
     let (what, r) = r.split_once(" to ")?;
     let noun = r.strip_suffix(" of their choice")?;
-    let noun = noun.strip_prefix("a ").or_else(|| noun.strip_prefix("an "))?;
+    let noun = noun
+        .strip_prefix("a ")
+        .or_else(|| noun.strip_prefix("an "))?;
     let first = b.targets.len();
     let (who, rest) = player_ref(subj, b)?;
     if !rest.trim().is_empty() || b.targets.len() != first || matches!(who, PlayerRef::You) {

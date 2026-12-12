@@ -21,7 +21,12 @@ use mtg_engine::*;
 fn library_down_to(t: &mut TestGame, p: PlayerId, n: usize) {
     while t.library_size(p) > n {
         let top = *t.g.player(p).library.last().unwrap();
-        t.g.move_object(top, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+        t.g.move_object(
+            top,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
     }
     t.g.flush_events();
 }
@@ -204,7 +209,10 @@ fn elemental_resonance_adds_the_mana_cost() {
     );
     supported("Elemental Resonance");
     for (name, expect) in [
-        ("Thunderclap Wyvern", vec![(ManaType::C, 2), (ManaType::W, 1), (ManaType::U, 1)]),
+        (
+            "Thunderclap Wyvern",
+            vec![(ManaType::C, 2), (ManaType::W, 1), (ManaType::U, 1)],
+        ),
         ("Jadelight Spelunker", vec![(ManaType::G, 1)]),
     ] {
         let mut t = TestGame::new(2);
@@ -276,11 +284,21 @@ fn paradox_haze_twice_gives_two_additional_upkeeps() {
     t.settle();
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
-    let upkeeps = t.g.turn.schedule.iter().filter(|s| **s == Step::Upkeep).count();
+    let upkeeps =
+        t.g.turn
+            .schedule
+            .iter()
+            .filter(|s| **s == Step::Upkeep)
+            .count();
     assert_eq!(upkeeps, 2);
     // The additional upkeeps aren't "first": no more triggers.
     t.advance_to_step(Step::Draw);
-    let upkeeps = t.g.turn.schedule.iter().filter(|s| **s == Step::Upkeep).count();
+    let upkeeps =
+        t.g.turn
+            .schedule
+            .iter()
+            .filter(|s| **s == Step::Upkeep)
+            .count();
     assert_eq!(upkeeps, 0);
     assert_eq!(t.g.turn.active, P1);
 }
@@ -453,7 +471,7 @@ fn invocation_of_saint_traft_token_is_exiled_even_without_the_aura() {
 
 #[test]
 fn fealty_to_the_realm_new_monarch_gains_control() {
-    cr!("725.4", "800.4a");
+    cr!("726.4", "800.4a");
     ruling!(
         "Fealty to the Realm",
         "If the monarch leaves the game, and that player is not the owner of Fealty to the Realm, the active player or the next player in turn order becomes the monarch and thus gains control of the enchanted creature."
@@ -476,7 +494,7 @@ fn fealty_to_the_realm_new_monarch_gains_control() {
 
 #[test]
 fn fealty_to_the_realm_owner_monarch_leaving_returns_control_to_the_owner() {
-    cr!("725.4", "800.4a");
+    cr!("726.4", "800.4a");
     ruling!(
         "Fealty to the Realm",
         "If the monarch leaves the game, and that player is the owner of Fealty to the Realm, the active player or the next player in turn order becomes the monarch."

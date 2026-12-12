@@ -43,7 +43,11 @@ fn dies_triggers_of_auras_destroyed_with_their_creature_still_trigger() {
     let toks = tokens(&t, P0);
     assert_eq!(toks.len(), 1);
     assert_eq!(t.pt(toks[0]), (2, 2));
-    assert!(has_kw(&t, toks[0], mtg_engine::keywords::KeywordKind::Flying));
+    assert!(has_kw(
+        &t,
+        toks[0],
+        mtg_engine::keywords::KeywordKind::Flying
+    ));
 
     supported("Fool's Demise");
     let mut t = TestGame::new(2);

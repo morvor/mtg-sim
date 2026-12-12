@@ -1,6 +1,6 @@
-//! Reversing an illegal action (CR 733.1), keeping its library actions.
+//! Reversing an illegal action (CR 734.1), keeping its library actions.
 //!
-//! CR 733.1: "If a player takes an illegal action or starts to take an action but can't
+//! CR 734.1: "If a player takes an illegal action or starts to take an action but can't
 //! legally complete it, the entire action is reversed and any payments already made are
 //! canceled. No abilities trigger and no effects apply as a result of an undone action.
 //! ... Players may not reverse actions that moved cards to a library, moved cards from a
@@ -24,7 +24,7 @@
 //!
 //! Everything else the attempt did is undone: the payments, the mana abilities activated
 //! for them (`reversal-undoes-mana-abilities`), life, damage, counters, the other zone
-//! changes (a card cast from a library goes back to it, CR 733.1's "other than the
+//! changes (a card cast from a library goes back to it, CR 734.1's "other than the
 //! stack"). The kept actions are actions that happened: abilities trigger on them as on
 //! any other (a draw, a card leaving the battlefield, a mill, a shuffle), but not on the
 //! undone part of the event they were part of (the sacrifice or discard that a replacement
@@ -42,11 +42,11 @@ use std::sync::Arc;
 /// Bookkeeping about reversals (for the properties and tests; not game state).
 #[derive(Clone, Debug, Default)]
 pub struct ReversalState {
-    /// The library actions kept by reversals so far this game (CR 733.1).
+    /// The library actions kept by reversals so far this game (CR 734.1).
     pub kept: u64,
 }
 
-/// Whether a zone change is one CR 733.1 says can't be reversed: to a library, or from a
+/// Whether a zone change is one CR 734.1 says can't be reversed: to a library, or from a
 /// library to any zone other than the stack.
 pub fn is_library_move(from: Zone, to: Zone) -> bool {
     matches!(to, Zone::Library(_)) || matches!(from, Zone::Library(_)) && to != Zone::Stack
@@ -120,7 +120,9 @@ struct Replay<'a> {
 
 impl Replay<'_> {
     /// The restored game's object for the attempt's `id`: the same card (CR 400.7: the
-    /// objects it was are followed back through the attempt's zone changes).
+    /// objects it was are followed back through the attempt's zone changes, and through
+    /// the new objects it became without changing zones: a revealed card reordered in its
+    /// library, CR 701.20d, or a top card revealed again, CR 401.6).
     fn map(&self, g: &Game, mut id: ObjectId) -> Option<ObjectId> {
         loop {
             if let Some(m) = self.made.get(&id) {
@@ -129,14 +131,17 @@ impl Replay<'_> {
             if (id.0 as usize) < self.known {
                 return Some(g.current(id));
             }
-            id = *self.previous.get(&id)?;
+            id = match self.previous.get(&id) {
+                Some(old) => *old,
+                None => self.attempted.try_obj(id)?.prev?,
+            };
         }
     }
 }
 
 /// After `g` was restored from a snapshot taken before an action that turned out to be
 /// illegal, performs again the library actions the attempt (`attempted`, the game as the
-/// attempt left it) took, which CR 733.1 says can't be reversed. See the module docs.
+/// attempt left it) took, which CR 734.1 says can't be reversed. See the module docs.
 pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
     let events = attempt_events(g, attempted);
     if events.is_empty() {
@@ -172,8 +177,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.shuffled = true;
                 r.kept += 1;
                 // CR 401.6, 701.20d, 701.23h: what shuffling ends.
-                crate::zones::library_shuffled(g, *player);
                 crate::reveal::library_reordered(g, *player);
+                crate::zones::library_shuffled(g, *player);
                 crate::search_rules::library_shuffled(g, *player);
                 g.emit(Event::Shuffled { player: *player });
             }
@@ -181,8 +186,8 @@ pub fn keep_library_actions(g: &mut Game, attempted: &Game) {
                 r.libraries.insert(*library);
                 r.shuffled = true;
                 r.kept += 1;
-                crate::zones::library_shuffled(g, *library);
                 crate::reveal::library_reordered(g, *library);
+                crate::zones::library_shuffled(g, *library);
                 crate::search_rules::library_shuffled(g, *library);
                 g.emit(Event::ShuffledByAnother {
                     library: *library,
@@ -312,7 +317,7 @@ fn move_again(
 }
 
 /// Puts `p`'s library in the order the attempt left it in. A card whose leaving the
-/// library was undone (one cast from it, which goes back, CR 733.1) keeps its place
+/// library was undone (one cast from it, which goes back, CR 734.1) keeps its place
 /// counted from the top.
 fn reorder_library(g: &mut Game, r: &Replay, p: PlayerId) {
     let now = g.players[p.idx()].library.clone();

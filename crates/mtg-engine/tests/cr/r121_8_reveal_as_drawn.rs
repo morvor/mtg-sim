@@ -118,8 +118,14 @@ fn inquisitor_eisenhorn_triggers_for_a_card_revealed_after_the_spell_becomes_cas
         assert_eq!(is_revealed(&t.g, shock), reveal);
         if reveal {
             // Above the spell: it triggered after the spell became cast.
-            assert_eq!(triggers_on_stack(&t), vec!["Inquisitor Eisenhorn".to_string()]);
-            assert_eq!(t.g.obj(*t.g.stack.last().unwrap()).kind, ObjKind::StackAbility);
+            assert_eq!(
+                triggers_on_stack(&t),
+                vec!["Inquisitor Eisenhorn".to_string()]
+            );
+            assert_eq!(
+                t.g.obj(*t.g.stack.last().unwrap()).kind,
+                ObjKind::StackAbility
+            );
         } else {
             assert!(triggers_on_stack(&t).is_empty());
         }
@@ -164,12 +170,12 @@ fn offering() -> CardDef {
 
 #[test]
 fn a_card_drawn_while_a_reversed_spell_was_being_cast_is_revealed_as_it_is_reversed() {
-    cr!("121.8", "733.1");
+    cr!("121.8", "734.1");
     interp!("reveal-as-drawn-chosen-when-revealed");
     interp!("illegal-action-reversal-restores-libraries");
     // P0 has no creature card for Offering's additional cost: once its mana is paid
     // (Drawing Well drawing Shock), the casting process is reversed. The draw stays
-    // (733.1), and Shock is no longer face down: P0 chooses then whether to reveal it for
+    // (734.1), and Shock is no longer face down: P0 chooses then whether to reveal it for
     // Inquisitor Eisenhorn's ability.
     for reveal in [true, false] {
         let (mut t, _) = casting_draws("Inquisitor Eisenhorn", &["Shock"]);
@@ -192,7 +198,10 @@ fn a_card_drawn_while_a_reversed_spell_was_being_cast_is_revealed_as_it_is_rever
         t.settle();
         assert_eq!(reveals_of(&t, shock), usize::from(reveal));
         if reveal {
-            assert_eq!(triggers_on_stack(&t), vec!["Inquisitor Eisenhorn".to_string()]);
+            assert_eq!(
+                triggers_on_stack(&t),
+                vec!["Inquisitor Eisenhorn".to_string()]
+            );
         } else {
             assert!(triggers_on_stack(&t).is_empty());
         }
@@ -222,7 +231,10 @@ fn god_eternal_kefnet_copies_a_card_revealed_after_the_spell_becomes_cast() {
     t.answer_yes(P0, true); // cast the copy
     t.cast(P0, gift).go();
     t.settle();
-    assert_eq!(triggers_on_stack(&t), vec!["God-Eternal Kefnet".to_string()]);
+    assert_eq!(
+        triggers_on_stack(&t),
+        vec!["God-Eternal Kefnet".to_string()]
+    );
     assert!(t.in_hand(P0, "Divination"));
     assert!(!t.in_hand(P0, "Plains"));
     t.resolve_all();
@@ -244,7 +256,10 @@ fn primitive_etchings_triggers_for_a_card_revealed_after_the_spell_becomes_cast(
     let (mut t, gift) = casting_draws("Primitive Etchings", &["Island", "Grizzly Bears"]);
     t.cast(P0, gift).go();
     t.settle();
-    assert_eq!(triggers_on_stack(&t), vec!["Primitive Etchings".to_string()]);
+    assert_eq!(
+        triggers_on_stack(&t),
+        vec!["Primitive Etchings".to_string()]
+    );
     assert!(is_revealed(&t.g, in_hand(&t, "Grizzly Bears")));
     t.resolve_all();
     assert!(t.in_hand(P0, "Grizzly Bears"));
@@ -349,7 +364,10 @@ fn a_reveal_by_another_ability_isnt_a_reveal_this_way() {
         t.settle();
         assert_eq!(reveals_of(&t, in_hand(&t, "Shock")), 1);
         if reveal {
-            assert_eq!(triggers_on_stack(&t), vec!["Inquisitor Eisenhorn".to_string()]);
+            assert_eq!(
+                triggers_on_stack(&t),
+                vec!["Inquisitor Eisenhorn".to_string()]
+            );
         } else {
             assert!(triggers_on_stack(&t).is_empty());
         }

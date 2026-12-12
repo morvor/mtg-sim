@@ -74,7 +74,10 @@ fn sources(s: &str) -> Option<Filter> {
     {
         return None;
     }
-    let mut fs: Vec<Filter> = items.iter().map(|i| source_item(i)).collect::<Option<_>>()?;
+    let mut fs: Vec<Filter> = items
+        .iter()
+        .map(|i| source_item(i))
+        .collect::<Option<_>>()?;
     Some(if fs.len() == 1 {
         fs.pop().expect("one")
     } else {
@@ -185,7 +188,10 @@ mod tests {
             event("turning a face-down permanent face up"),
             Some(TriggerCond::TurnedFaceUp(_))
         ));
-        assert!(matches!(event("a creature dying"), Some(TriggerCond::Dies(_))));
+        assert!(matches!(
+            event("a creature dying"),
+            Some(TriggerCond::Dies(_))
+        ));
     }
 
     fn paid(c: &str) -> Option<Condition> {
@@ -208,11 +214,20 @@ mod tests {
     #[test]
     fn reads_costs_paid_to_activate() {
         for (c, name) in [
-            ("one or more permanents were sacrificed to activate it", SACRIFICED_TO_ACTIVATE),
+            (
+                "one or more permanents were sacrificed to activate it",
+                SACRIFICED_TO_ACTIVATE,
+            ),
             ("life was paid to activate it", LIFE_PAID_TO_ACTIVATE),
-            ("you removed two or more loyalty counters to activate it", "activation paid:loyalty removed>=2"),
+            (
+                "you removed two or more loyalty counters to activate it",
+                "activation paid:loyalty removed>=2",
+            ),
         ] {
-            assert!(matches!(paid(c), Some(Condition::Custom(n)) if n == name), "{c}");
+            assert!(
+                matches!(paid(c), Some(Condition::Custom(n)) if n == name),
+                "{c}"
+            );
         }
         assert!(paid("you removed loyalty counters to activate it").is_none());
     }

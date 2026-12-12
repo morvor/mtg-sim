@@ -3,13 +3,13 @@
 //! enters abilities work, entering attacking isn't attacking (CR 508.4), and a copy of a
 //! permanent spell isn't "created" (CR 111.12, Ellyn Harbreeze, Thalisse).
 
+use crate::r_p035_common::to_end_step;
 use crate::r_s01_common::*;
 use crate::r_s02_common::create_token;
 use crate::r_s05_common::tokens_with_subtype;
 use crate::r_s17_common::{become_copy, token_copy};
 use crate::r_s24_common::choose_creature_type;
 use crate::r_s29_common::put_counters;
-use crate::r_p035_common::to_end_step;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -110,7 +110,11 @@ fn stormsinger_and_renewed_solidarity_copy_what_a_token_is_copying_and_its_enter
             .filter(|id| *id != t.g.current(soldier))
             .collect();
         assert_eq!(copies.len(), 1, "renewed: {renewed}");
-        assert_eq!(t.counters(copies[0], counters::PLUS1), 3, "renewed: {renewed}");
+        assert_eq!(
+            t.counters(copies[0], counters::PLUS1),
+            3,
+            "renewed: {renewed}"
+        );
     }
 }
 

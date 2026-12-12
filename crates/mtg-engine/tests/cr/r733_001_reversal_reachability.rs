@@ -1,7 +1,7 @@
-//! CR 733.1's exceptions: which fully supported cards can reach them, checked on every
+//! CR 734.1's exceptions: which fully supported cards can reach them, checked on every
 //! test run.
 //!
-//! CR 733.1 ends: "Players may not reverse actions that moved cards to a library, moved
+//! CR 734.1 ends: "Players may not reverse actions that moved cards to a library, moved
 //! cards from a library to any zone other than the stack, caused a library to be shuffled,
 //! or caused cards from a library to be revealed." The engine reverses an illegal action by
 //! restoring a copy of the whole game taken before it began (`Game::roll_back`), then
@@ -53,7 +53,7 @@
 //!   before the activation can still fail; a keyword's cost is checked where the abilities
 //!   the keyword stands for pay it (`kw::derived`), and one they don't pay is a cost paid as
 //!   a spell is cast or a special action is taken, like (a)'s other costs. Casting a card
-//!   from the top of a library moves it to the stack, which 733.1 lets be reversed, and
+//!   from the top of a library moves it to the stack, which 734.1 lets be reversed, and
 //!   the next card isn't revealed until the spell is cast (CR 401.5):
 //!   `a_card_cast_from_the_top_of_a_library_goes_back_when_the_cast_is_reversed`.
 //! * **(e) Replacement effects and rules applied in the middle of a payment.** A
@@ -90,7 +90,7 @@
 //!   effect, Nephalia Academy would need a cost's discard that something can fail after,
 //!   which [`discard_pairs`] reports ([`KNOWN_DISCARD_REPLACEMENTS`]). Nothing else acts in
 //!   the middle of a payment: triggered abilities wait (and are dropped with an undone
-//!   action, CR 733.1), state-based actions aren't checked (`Game::settle` runs from the
+//!   action, CR 734.1), state-based actions aren't checked (`Game::settle` runs from the
 //!   turn loop), and a permanent that phases in (`check_untils`) touches no library and
 //!   causes no event a replacement effect watches.
 //!
@@ -127,7 +127,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 // ===========================================================================
-// What touches a library (CR 733.1)
+// What touches a library (CR 734.1)
 // ===========================================================================
 
 /// How a library action relates to paying a cost.
@@ -145,7 +145,7 @@ enum LibKind {
     Other,
 }
 
-/// A library action (CR 733.1): what it is, for messages.
+/// A library action (CR 734.1): what it is, for messages.
 #[derive(Clone, Debug)]
 struct Lib {
     kind: LibKind,
@@ -351,6 +351,8 @@ fn keyword_action(a: KeywordAction) -> (Option<(LibKind, &'static str)>, Option<
         // A melded permanent enters the battlefield (CR 701.42a); converting transforms one
         // (CR 701.28a).
         Meld => (None, Some(Ev::Enters)),
+        // A permanent card in another zone enters the battlefield (CR 701.72b).
+        Assimilate => (None, Some(Ev::Enters)),
         Convert => (None, Some(Ev::Transform)),
         // Counters, tokens with no abilities, designations, other decks (attractions,
         // planes, schemes, contraptions, dungeons), graveyards, hands and permanents.
@@ -440,7 +442,7 @@ fn custom_effect_library(name: &str) -> Option<String> {
     Some(format!("an unclassified custom effect {name:?}"))
 }
 
-/// How a rule implemented in code bears on CR 733.1's exceptions.
+/// How a rule implemented in code bears on CR 734.1's exceptions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum CustomRule {
     /// Its code touches no library while an action is attempted (beyond a library action
@@ -642,7 +644,7 @@ fn custom_rule(name: &str) -> CustomRule {
 
 /// What an effect does as it's performed, nested instructions included, into `now`.
 /// Abilities it creates that wait (reflexive and delayed triggered abilities, which use the
-/// stack and so are dropped with an undone action, CR 733.1; instructions for a later
+/// stack and so are dropped with an undone action, CR 734.1; instructions for a later
 /// turn) aren't performed now; a delayed triggered mana ability is checked as a mana
 /// ability by the scan.
 fn effect_now(e: &Effect, now: &mut Now) {
@@ -1421,7 +1423,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
 // The scan
 // ===========================================================================
 
-/// One way a card could reach CR 733.1's exceptions.
+/// One way a card could reach CR 734.1's exceptions.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     pub card: String,
@@ -2505,7 +2507,7 @@ fn source_zones(c: &Condition) -> Option<BTreeSet<ZoneKind>> {
     }
 }
 
-/// Scans a card's compiled abilities (every face) for ways to reach CR 733.1's exceptions
+/// Scans a card's compiled abilities (every face) for ways to reach CR 734.1's exceptions
 /// on its own, and records what [`reach`] follows over a pool.
 pub fn scan(def: &CardDef) -> Scan {
     let mut s = Scanner::new(def.name.as_str());
@@ -2833,7 +2835,7 @@ fn all_findings(t: &Scan) -> Vec<Finding> {
     v
 }
 
-/// The ways fully supported cards reach CR 733.1's exceptions (e): (card, a fragment of the
+/// The ways fully supported cards reach CR 734.1's exceptions (e): (card, a fragment of the
 /// ability's text). A replacement effect (or a rule implemented in code) that makes
 /// something that can happen in the middle of a payment a library action; a cast or
 /// activation in which it applies and that then turns out illegal is reversed, and the
@@ -3181,7 +3183,7 @@ fn every_fully_supported_card_is_scanned_for_ways_to_reach_the_exceptions() {
     );
     assert!(
         unexpected.is_empty(),
-        "fully supported cards that reach CR 733.1's exceptions in a way not known: a reversal keeps these library actions (register entry `illegal-action-reversal-restores-libraries`), and each way should be known and tested. For a cost, mana ability or other path (a)-(d), make the engine keep it out of reach (a cost's library part paid last); for a replacement effect or rule (e), list the card and ability in KNOWN_REACHABLE and in the entry, with a game test where the reversal keeps it; or, if the scan misreads the card, correct its classification (this file's module docs):\n{}",
+        "fully supported cards that reach CR 734.1's exceptions in a way not known: a reversal keeps these library actions (register entry `illegal-action-reversal-restores-libraries`), and each way should be known and tested. For a cost, mana ability or other path (a)-(d), make the engine keep it out of reach (a cost's library part paid last); for a replacement effect or rule (e), list the card and ability in KNOWN_REACHABLE and in the entry, with a game test where the reversal keeps it; or, if the scan misreads the card, correct its classification (this file's module docs):\n{}",
         unexpected.join("\n")
     );
     let stale: Vec<&(&str, &str)> = KNOWN_REACHABLE
@@ -4322,7 +4324,7 @@ fn the_cost_parts_the_scan_says_cant_fail_dont_fail_in_a_game() {
 // ===========================================================================
 
 /// The zone changes of a game while an action is attempted, and those the reversal keeps
-/// (CR 733.1), made again on the restored game. The observer isn't reversed with the game.
+/// (CR 734.1), made again on the restored game. The observer isn't reversed with the game.
 #[derive(Default)]
 struct Moves {
     attempt: Vec<(ObjectId, Zone, Zone)>,
@@ -4372,7 +4374,7 @@ fn randomness(t: &TestGame) -> String {
 
 #[test]
 fn a_reversed_cast_keeps_a_card_shuffled_into_a_library_by_a_replacement_effect() {
-    cr!("733.1", "601.2g", "400.7");
+    cr!("734.1", "601.2g", "400.7");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-undoes-mana-abilities");
     let mut t = TestGame::new(2);
@@ -4399,7 +4401,7 @@ fn a_reversed_cast_keeps_a_card_shuffled_into_a_library_by_a_replacement_effect(
     assert!(m.attempt.iter().any(|(o, from, to)| *o == colossus
         && *from == Zone::Battlefield
         && *to == Zone::Library(P0)));
-    // CR 733.1: moving a card to a library and shuffling it can't be reversed. The
+    // CR 734.1: moving a card to a library and shuffling it can't be reversed. The
     // Colossus leaves the battlefield for the library again, a new object (CR 400.7), in
     // the shuffled library; the shuffle's randomness stays used.
     assert_eq!(
@@ -4429,7 +4431,7 @@ fn a_reversed_cast_keeps_a_card_shuffled_into_a_library_by_a_replacement_effect(
 
 #[test]
 fn a_reversed_cast_keeps_a_mill_a_replacement_effect_made_of_a_lands_damage() {
-    cr!("733.1", "601.2g", "701.17a");
+    cr!("734.1", "601.2g", "701.17a");
     interp!("illegal-action-reversal-restores-libraries");
     let mut t = TestGame::new(2);
     // "If damage would be dealt to you, prevent that damage and mill twice that many
@@ -4452,7 +4454,7 @@ fn a_reversed_cast_keeps_a_mill_a_replacement_effect_made_of_a_lands_damage() {
             .collect::<Vec<_>>()
     };
     assert_eq!(milled(&m.attempt).len(), 2);
-    // The mill stays (CR 733.1): the top two cards are in the graveyard, the rest of the
+    // The mill stays (CR 734.1): the top two cards are in the graveyard, the rest of the
     // library as it was.
     let top_two: Vec<ObjectId> = library[library.len() - 2..].iter().rev().copied().collect();
     assert_eq!(milled(&m.kept), top_two);
@@ -4470,7 +4472,7 @@ fn a_reversed_cast_keeps_a_mill_a_replacement_effect_made_of_a_lands_damage() {
 
 #[test]
 fn a_reversed_cast_keeps_cards_exiled_instead_of_paying_life_for_mana() {
-    cr!("733.1", "601.2g");
+    cr!("734.1", "601.2g");
     interp!("illegal-action-reversal-restores-libraries");
     ruling!(
         "Ashiok, Wicked Manipulator",
@@ -4506,7 +4508,7 @@ fn a_reversed_cast_keeps_cards_exiled_instead_of_paying_life_for_mana() {
             .count()
     };
     assert_eq!(exiled(&m.attempt), 1);
-    // CR 733.1: moving a card from a library to exile can't be reversed; it's the only
+    // CR 734.1: moving a card from a library to exile can't be reversed; it's the only
     // action kept.
     assert_eq!(m.kept, vec![(top, Zone::Library(P0), Zone::Exile)]);
     assert_eq!(t.zone(t.g.current(top)), Zone::Exile);
@@ -4521,7 +4523,7 @@ fn a_reversed_cast_keeps_cards_exiled_instead_of_paying_life_for_mana() {
 
 #[test]
 fn a_reversed_cast_keeps_a_draw_a_redirected_lands_damage_causes() {
-    cr!("733.1", "601.2g", "615.5", "121.1");
+    cr!("734.1", "601.2g", "615.5", "121.1");
     interp!("illegal-action-reversal-restores-libraries");
     ruling!(
         "Swans of Bryn Argoll",
@@ -4554,7 +4556,7 @@ fn a_reversed_cast_keeps_a_draw_a_redirected_lands_damage_causes() {
             .count()
     };
     assert_eq!(draws(&m.attempt), 1);
-    // CR 733.1: the draw stays, and counts as a draw this turn.
+    // CR 734.1: the draw stays, and counts as a draw this turn.
     assert_eq!(m.kept, vec![(top, Zone::Library(P0), Zone::Hand(P0))]);
     let card = t.g.current(top);
     let mut expected = hand.clone();
@@ -4571,7 +4573,7 @@ fn a_reversed_cast_keeps_a_draw_a_redirected_lands_damage_causes() {
 
 #[test]
 fn a_reversed_cast_keeps_what_lichs_mirror_does_with_a_loss_in_the_middle_of_a_payment() {
-    cr!("733.1", "601.2g", "104.3e", "603.10a");
+    cr!("734.1", "601.2g", "104.3e", "603.10a");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-kept-library-actions-trigger");
     let mut t = TestGame::new(2);
@@ -4608,7 +4610,7 @@ fn a_reversed_cast_keeps_what_lichs_mirror_does_with_a_loss_in_the_middle_of_a_p
         (shuffled_in, drawn)
     };
     assert_eq!(count(&m.attempt), (3, 7));
-    // CR 733.1: the permanents shuffled into the library and the seven cards drawn stay.
+    // CR 734.1: the permanents shuffled into the library and the seven cards drawn stay.
     assert_eq!(count(&m.kept), (3, 7));
     assert_eq!(m.kept.len(), 10);
     for o in [lich, mirror, reef] {
@@ -4637,7 +4639,7 @@ fn a_reversed_cast_keeps_what_lichs_mirror_does_with_a_loss_in_the_middle_of_a_p
 
 #[test]
 fn a_reversed_cast_keeps_a_creature_shuffled_into_a_library_as_an_exile_ends() {
-    cr!("733.1", "601.2g", "610.3");
+    cr!("734.1", "601.2g", "610.3");
     interp!("illegal-action-reversal-restores-libraries");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -4681,7 +4683,7 @@ fn a_reversed_cast_keeps_a_creature_shuffled_into_a_library_as_an_exile_ends() {
         "{:?}",
         m.attempt
     );
-    // CR 733.1: moving the card to a library stays, though the Priest's leaving, which
+    // CR 734.1: moving the card to a library stays, though the Priest's leaving, which
     // made it return, is undone.
     assert_eq!(m.kept, vec![(exiled, Zone::Exile, Zone::Library(P1))]);
     drop(m);
@@ -4704,7 +4706,7 @@ fn a_reversed_cast_keeps_a_creature_shuffled_into_a_library_as_an_exile_ends() {
 
 #[test]
 fn a_card_cast_from_the_top_of_a_library_goes_back_when_the_cast_is_reversed() {
-    cr!("733.1", "401.5");
+    cr!("734.1", "401.5");
     interp!("illegal-action-reversal-restores-libraries");
     let mut t = TestGame::new(2);
     let next = t.library_top(P0, "Hill Giant");
@@ -4724,7 +4726,7 @@ fn a_card_cast_from_the_top_of_a_library_goes_back_when_the_cast_is_reversed() {
             r2.lock().unwrap().push(zones::revealed_top(g, P0));
         }
     }));
-    // Fling moves from the library to the stack (CR 733.1 lets that be reversed); P0
+    // Fling moves from the library to the stack (CR 734.1 lets that be reversed); P0
     // controls no creature to sacrifice, so the cast is reversed.
     let r = t
         .cast(P0, fling)

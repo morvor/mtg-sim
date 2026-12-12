@@ -5,8 +5,8 @@ use crate::r_s01_common::*;
 use crate::r_s04_common::stack_items;
 use crate::r_s06_common::activate_containing;
 use mtg_engine::card::card;
-use mtg_engine::deck::{self, DeckProblem};
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::deck::{self, DeckProblem};
 use mtg_engine::dungeons;
 use mtg_engine::object::{StackKind, Zone};
 use mtg_engine::testing::*;
@@ -72,7 +72,10 @@ fn venturing_enters_a_new_dungeon_or_moves_to_the_next_room() {
     option(&mut t, 1);
     t.resolve();
     assert_eq!(at(&t, P0), Some((MINE.to_string(), 2)));
-    assert_eq!(stack_items(&t), vec!["ability: Mine Tunnels — Create a Treasure token"]);
+    assert_eq!(
+        stack_items(&t),
+        vec!["ability: Mine Tunnels — Create a Treasure token"]
+    );
     t.resolve_all();
     assert_eq!(tokens(&t, P0).len(), 1);
     assert_eq!(dungeons_in_command(&t), 1);

@@ -20,11 +20,10 @@ fn relentless_assault_in_the_postcombat_main_phase_adds_combat_before_the_end_st
     );
     // The ending phase comes after the added combat and main phases.
     let end = t.g.turn.schedule.iter().position(|s| *s == Step::End);
-    let main = t
-        .g
-        .turn
-        .schedule
-        .iter()
-        .position(|s| *s == Step::PostcombatMain);
+    let main =
+        t.g.turn
+            .schedule
+            .iter()
+            .position(|s| *s == Step::PostcombatMain);
     assert!(main.is_some() && end.is_some() && main < end);
 }

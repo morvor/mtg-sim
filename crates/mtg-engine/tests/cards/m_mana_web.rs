@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn taps_the_lands_that_could_produce_the_same_type() {
     cr!("106.7", "603.2");
-    ruling!("Mana Web", "The lands that are tapped by Mana Web’s ability don’t produce mana");
+    ruling!(
+        "Mana Web",
+        "The lands that are tapped by Mana Web’s ability don’t produce mana"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mana Web");
     let f1 = t.battlefield(P1, "Forest");

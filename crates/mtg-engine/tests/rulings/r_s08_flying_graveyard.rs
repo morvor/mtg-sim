@@ -21,7 +21,10 @@ fn the_top_card_is_the_one_put_there_most_recently() {
         "The \"top\" card of your graveyard is the card that was put there most recently."
     );
     supported(GRIFFIN);
-    for (first, second) in [("Grizzly Bears", "Hill Giant"), ("Hill Giant", "Grizzly Bears")] {
+    for (first, second) in [
+        ("Grizzly Bears", "Hill Giant"),
+        ("Hill Giant", "Grizzly Bears"),
+    ] {
         let mut t = TestGame::new(2);
         let griffin = t.battlefield(P0, GRIFFIN);
         t.graveyard(P0, first);

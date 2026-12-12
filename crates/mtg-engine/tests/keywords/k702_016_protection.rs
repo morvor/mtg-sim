@@ -345,7 +345,12 @@ fn protection_from_two_qualities_is_two_abilities() {
     let oversoul = t.battlefield(P0, "Oversoul of Dusk");
     assert_eq!(keyword_count(&t, oversoul, KeywordKind::Protection), 3);
     assert!(!spell_can_target(&mut t, P1, "Disfigure", oversoul));
-    assert!(spell_can_target(&mut t, P1, "Swords to Plowshares", oversoul));
+    assert!(spell_can_target(
+        &mut t,
+        P1,
+        "Swords to Plowshares",
+        oversoul
+    ));
 }
 
 #[test]
@@ -358,7 +363,12 @@ fn protection_from_each_color_is_one_ability_per_color() {
     let mut t = TestGame::new(2);
     let angel = t.battlefield(P0, "Iridescent Angel");
     assert_eq!(keyword_count(&t, angel, KeywordKind::Protection), 5);
-    for spell in ["Swords to Plowshares", "Disfigure", "Lightning Bolt", "Giant Growth"] {
+    for spell in [
+        "Swords to Plowshares",
+        "Disfigure",
+        "Lightning Bolt",
+        "Giant Growth",
+    ] {
         assert!(!spell_can_target(&mut t, P1, spell, angel), "{spell}");
     }
     let rod = t.battlefield(P1, "Rod of Ruin");
@@ -572,10 +582,7 @@ fn protection_that_doesnt_remove_what_is_already_attached() {
     // The white Auras and Equipment its controller controls stay, including the
     // Blessing itself; the opponent's Pacifism doesn't.
     assert_eq!(t.obj_now(maul).attached_to, Some(Entity::Object(bears)));
-    assert_eq!(
-        t.obj_now(strength).attached_to,
-        Some(Entity::Object(bears))
-    );
+    assert_eq!(t.obj_now(strength).attached_to, Some(Entity::Object(bears)));
     let blessing_perm = t.named_on_battlefield("Benevolent Blessing");
     assert_eq!(blessing_perm.len(), 1);
     assert!(t.in_graveyard(P1, "Pacifism"));

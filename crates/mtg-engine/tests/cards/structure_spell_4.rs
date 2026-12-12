@@ -58,7 +58,10 @@ fn bite_down_deals_damage_equal_to_power_one_way() {
     let c = target_choices(&t, P0);
     assert!(c[0].contains(&Entity::Object(mine)) && !c[0].contains(&Entity::Object(elves)));
     assert!(c[1].contains(&Entity::Object(elves)) && c[1].contains(&Entity::Object(pw)));
-    assert!(!c[1].contains(&Entity::Object(mine)), "a creature you control");
+    assert!(
+        !c[1].contains(&Entity::Object(mine)),
+        "a creature you control"
+    );
     t.resolve_all();
     assert_eq!(t.obj_now(theirs).damage, 3);
     assert_eq!(t.obj_now(giant).damage, 0, "it isn't a fight");
@@ -73,7 +76,10 @@ fn bite_down_deals_damage_equal_to_power_one_way() {
         .targets(&[Entity::Object(giant), Entity::Object(pw)])
         .go();
     t.resolve_all();
-    assert!(!t.on_battlefield(pw), "3 damage to a 3-loyalty planeswalker");
+    assert!(
+        !t.on_battlefield(pw),
+        "3 damage to a 3-loyalty planeswalker"
+    );
 }
 
 #[test]
@@ -123,7 +129,7 @@ fn inspirit_untaps_and_pumps() {
 
 #[test]
 fn entropic_decay_mills_four() {
-    cr!("608.2", "701.17a", "715.3d");
+    cr!("608.2", "701.17a", "716.3d");
     // Gray Slaad // Entropic Decay: "Mill four cards." (an Adventure)
     let name = "Gray Slaad // Entropic Decay";
     supported(name);
@@ -248,7 +254,10 @@ fn pillar_of_flame_exiles_a_creature_it_damaged_that_would_die() {
     t.g.destroy(other, None);
     t.settle();
     assert!(t.in_exile("Hill Giant"));
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "not dealt damage this way");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "not dealt damage this way"
+    );
     // Any target: a player.
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 1);
@@ -338,7 +347,11 @@ fn savage_smash_pumps_then_fights() {
     t.resolve_all();
     assert!(!t.on_battlefield(giant), "4 damage to a 3/3");
     assert_eq!(t.pt(bears), (4, 4));
-    assert_eq!(t.obj_now(bears).damage, 3, "it survives the fight because of the pump");
+    assert_eq!(
+        t.obj_now(bears).damage,
+        3,
+        "it survives the fight because of the pump"
+    );
     assert_eq!(t.obj_now(other).damage, 0);
     next_turn(&mut t);
     assert_eq!(t.pt(bears), (2, 2));
@@ -390,7 +403,11 @@ fn justice_strike_makes_a_creature_damage_itself() {
     t.cast(P0, s).target(hawk).go();
     t.resolve_all();
     assert!(!t.on_battlefield(hawk), "2 deathtouch damage to a 2/3");
-    assert_eq!(t.life(P1), 22, "its controller gains life from its lifelink");
+    assert_eq!(
+        t.life(P1),
+        22,
+        "its controller gains life from its lifelink"
+    );
     assert_eq!(t.life(P0), 20);
     // A 0-power creature deals no damage.
     let mut t = TestGame::new(2);

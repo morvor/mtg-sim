@@ -479,7 +479,8 @@ fn skirge_familiar_doesnt_discard_the_card_being_cycled() {
     let cycled = t.hand(P0, "Miscalculation");
     t.hand(P0, "Grizzly Bears");
     t.hand(P0, "Forest");
-    t.activate(P0, cycled, 0, &[]).expect("cycle Miscalculation");
+    t.activate(P0, cycled, 0, &[])
+        .expect("cycle Miscalculation");
     assert_eq!(t.stack_len(), 1);
     for name in ["Miscalculation", "Grizzly Bears", "Forest"] {
         assert!(t.in_graveyard(P0, name), "{name}");

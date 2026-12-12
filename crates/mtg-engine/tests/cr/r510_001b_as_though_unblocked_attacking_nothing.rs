@@ -26,7 +26,11 @@ fn thorn_attacking_a_planeswalker_that_left_with(
     declare(&mut t, &[(thorn, Entity::Object(jace))]);
     block(&mut t, P1, &[(bears, thorn)]);
     go_to(&mut t, Step::DeclareBlockers);
-    let leaving = if bears_leave { vec![jace, bears] } else { vec![jace] };
+    let leaving = if bears_leave {
+        vec![jace, bears]
+    } else {
+        vec![jace]
+    };
     for o in leaving {
         t.g.move_object(
             o,
@@ -43,7 +47,8 @@ fn thorn_attacking_a_planeswalker_that_left_with(
     go_to(&mut t, Step::CombatDamage);
     t.settle();
     let asked = t.asked()[from..].iter().any(|(p, d)| {
-        *p == P0 && matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("weren't blocked"))
+        *p == P0
+            && matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("weren't blocked"))
     });
     (t, bears, asked)
 }

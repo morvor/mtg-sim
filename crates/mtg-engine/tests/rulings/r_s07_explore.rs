@@ -155,7 +155,10 @@ fn a_noncreature_permanent_can_explore() {
     t.answer_yes(P0, false);
     t.resolve_all();
     assert_eq!(t.counters(bears, counters::PLUS1), 1);
-    assert_eq!(explored(&t), vec![(Some(P0), Some(bears), REVEALED_NONLAND)]);
+    assert_eq!(
+        explored(&t),
+        vec![(Some(P0), Some(bears), REVEALED_NONLAND)]
+    );
     // A Map token's ability targets a creature: the noncreature permanent can't be chosen.
     let siren = enter(&mut t, P0, "Spyglass Siren");
     t.answer_yes(P0, false);
@@ -186,7 +189,10 @@ fn a_creature_that_left_the_battlefield_still_explores() {
     destroy(&mut t, bears);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!(explored(&t), vec![(Some(P0), Some(bears), REVEALED_NONLAND)]);
+    assert_eq!(
+        explored(&t),
+        vec![(Some(P0), Some(bears), REVEALED_NONLAND)]
+    );
     assert_eq!(t.zone(hill), Zone::Graveyard(P0));
     assert_eq!(t.counters(walker, counters::PLUS1), 1);
     assert_eq!(t.life(P0), 23);
@@ -248,7 +254,8 @@ fn map_tokens() {
     t.set_step(P1, Step::PrecombatMain);
     assert!(can_activate(&mut t, P1, maps[0]));
     t.answer_yes(P1, false);
-    t.activate(P1, maps[0], 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P1, maps[0], 0, &[Entity::Object(bears)])
+        .unwrap();
     assert!(!t.on_battlefield(maps[0]));
     t.resolve_all();
     assert_eq!(t.counters(bears, counters::PLUS1), 1);

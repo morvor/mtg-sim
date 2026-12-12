@@ -48,15 +48,14 @@ fn that_much_damage_as_mana_spent(l: &str, prev: &mut Effect, _b: &mut Builder) 
     let Some(cond) = mana_spent_on_that_spell(c) else {
         return false;
     };
-    let (sacrifice, to) = if let Some(r) =
-        rest.strip_prefix("sacrifice ~ and it deals that much damage to ")
-    {
-        (true, r)
-    } else if let Some(r) = rest.strip_prefix("~ deals that much damage to ") {
-        (false, r)
-    } else {
-        return false;
-    };
+    let (sacrifice, to) =
+        if let Some(r) = rest.strip_prefix("sacrifice ~ and it deals that much damage to ") {
+            (true, r)
+        } else if let Some(r) = rest.strip_prefix("~ deals that much damage to ") {
+            (false, r)
+        } else {
+            return false;
+        };
     let to = match to {
         "each opponent" => Sel::Players(PlayerRef::EachOpponent),
         "each player" => Sel::Players(PlayerRef::EachPlayer),

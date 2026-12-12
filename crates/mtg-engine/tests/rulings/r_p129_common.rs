@@ -55,4 +55,3 @@ pub fn untargeted_then_reflexive(
     no_target_yet(t, p, from);
     resolve_into_reflexive(t, expect)
 }
-

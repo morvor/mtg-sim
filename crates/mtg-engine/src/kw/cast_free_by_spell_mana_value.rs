@@ -16,7 +16,7 @@
 //! The card is cast for the alternative cost of nothing (CR 118.9; X is 0, CR 107.3b),
 //! ignoring timing permissions. The spell it would become is what's compared (CR 601.3e):
 //! one half of a split card by its own mana value (CR 709.3a), a prototype card cast as a
-//! prototyped spell by its prototype mana cost (CR 718.3a).
+//! prototyped spell by its prototype mana cost (CR 719.3a).
 //!
 //! The oracle phrases are parsed in `oracle/patterns/r601_cast_free_by_spell_mana_value.rs`.
 

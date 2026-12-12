@@ -381,7 +381,7 @@ fn deathless_ancient_returns_only_from_the_graveyard() {
 
 #[test]
 fn song_of_freyalise_affects_only_creatures_there_as_each_chapter_resolves() {
-    cr!("611.2c", "714.2b");
+    cr!("611.2c", "715.2b");
     ruling!(
         "Song of Freyalise",
         "Each of Song of Freyalise’s chapter abilities affects only creatures you control at the time it resolves. Creatures you begin to control later in the turn won’t gain abilities or get a +1/+1 counter."

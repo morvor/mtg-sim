@@ -19,8 +19,9 @@ impl KeywordRules for Decayed {
 
     fn derived(&self, _kw: &Keyword) -> Option<Vec<Ability>> {
         let text = KeywordKind::Decayed.name();
-        let cant_block =
-            StaticAbility::new(StaticEffect::Restriction(Restriction::CantBlock(Filter::Source)));
+        let cant_block = StaticAbility::new(StaticEffect::Restriction(Restriction::CantBlock(
+            Filter::Source,
+        )));
         let sacrifice = TriggeredAbility::new(
             TriggerCond::Attacks(Filter::Source),
             Body::effect(Effect::AtNext {

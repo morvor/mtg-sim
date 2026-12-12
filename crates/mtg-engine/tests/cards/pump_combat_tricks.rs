@@ -448,7 +448,10 @@ fn a_pronoun_for_an_untracked_object_is_not_the_source() {
     t.answer_yes(P0, true);
     t.activate(P0, herb, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Heart-Shaped Herb"), "the Herb stays put");
+    assert!(
+        t.in_graveyard(P0, "Heart-Shaped Herb"),
+        "the Herb stays put"
+    );
     let bears = t.named_on_battlefield("Grizzly Bears");
     assert_eq!(bears.len(), 1);
     assert_eq!(t.counters(bears[0], "+1/+1"), 3);

@@ -1,4 +1,4 @@
-//! CR 720: omen cards.
+//! CR 721: omen cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -37,7 +37,7 @@ fn cast_strike(t: &mut TestGame, target: ObjectId) -> ObjectId {
 
 #[test]
 fn an_omen_card_has_an_inset_with_alternative_characteristics() {
-    cr!("720.1", "720.2");
+    cr!("721.1", "721.2");
     supported(DRAGON);
     let def = card(DRAGON);
     assert_eq!(def.layout, Layout::Adventure);
@@ -54,7 +54,7 @@ fn an_omen_card_has_an_inset_with_alternative_characteristics() {
 
 #[test]
 fn a_card_that_has_an_omen() {
-    cr!("720.2a", "720.2b");
+    cr!("721.2a", "721.2b");
     let mut t = TestGame::new(2);
     let d = t.hand(P0, DRAGON);
     let gy = t.graveyard(P0, DRAGON);
@@ -73,7 +73,7 @@ fn a_card_that_has_an_omen() {
 
 #[test]
 fn an_omen_card_is_one_card() {
-    cr!("720.2c");
+    cr!("721.2c");
     let mut t = TestGame::new(2);
     t.library_top(P0, DRAGON);
     run_effect(
@@ -96,7 +96,7 @@ fn an_omen_card_is_one_card() {
 
 #[test]
 fn a_player_chooses_to_cast_it_normally_or_as_an_omen() {
-    cr!("720.3", "720.3a", "720.3b");
+    cr!("721.3", "721.3a", "721.3b");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "As a player casts an omen card, the player chooses whether they cast the card normally or as an Omen"
@@ -124,7 +124,7 @@ fn a_player_chooses_to_cast_it_normally_or_as_an_omen() {
 
 #[test]
 fn a_copy_of_an_omen_spell_is_an_omen() {
-    cr!("720.3c");
+    cr!("721.3c");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "If an Omen spell is copied, that copy is also an Omen"
@@ -162,7 +162,7 @@ fn a_copy_of_an_omen_spell_is_an_omen() {
 
 #[test]
 fn a_resolving_omen_is_shuffled_into_its_owners_library() {
-    cr!("720.3d", "720.4");
+    cr!("721.3d", "721.4");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "its controller shuffles it into its owner’s library instead of putting it into its owner’s graveyard"
@@ -202,7 +202,7 @@ fn a_resolving_omen_is_shuffled_into_its_owners_library() {
 
 #[test]
 fn an_omen_spell_another_player_controls_is_shuffled_in_by_that_player() {
-    cr!("720.3d", "701.24a");
+    cr!("721.3d", "701.24a");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "its controller shuffles it into its owner’s library instead of putting it into its owner’s graveyard"
@@ -251,7 +251,7 @@ fn an_omen_spell_another_player_controls_is_shuffled_in_by_that_player() {
 
 #[test]
 fn outside_the_stack_it_has_only_its_normal_characteristics() {
-    cr!("720.4");
+    cr!("721.4");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "An omen card is a creature card in every zone except the stack"
@@ -274,7 +274,7 @@ fn outside_the_stack_it_has_only_its_normal_characteristics() {
 
 #[test]
 fn the_omens_name_may_be_chosen() {
-    cr!("720.5");
+    cr!("721.5", "201.4f");
     ruling!(
         "Dirgur Island Dragon // Skimming Strike",
         "If an effect instructs you to choose a card name, you may choose the alternative Omen name"

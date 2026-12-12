@@ -406,10 +406,7 @@ fn each_player_who_controlled(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     // "that creature" and "them" in it would mean the permanent (or permanents) that
     // player controlled, which no referent of the builder says (the targets or the group
     // are all of them): such an instruction isn't supported.
-    let saved_it = std::mem::replace(
-        &mut b.it,
-        super::oracle_hardening_referents::no_referent(),
-    );
+    let saved_it = std::mem::replace(&mut b.it, super::oracle_hardening_referents::no_referent());
     let saved_group = b.group.take();
     let saved_named = std::mem::take(&mut b.named);
     let saved_chosen = b.chosen_creature.take();

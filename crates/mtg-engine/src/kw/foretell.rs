@@ -37,7 +37,8 @@ pub const WAS_FORETOLD: &str = "foretell:this spell was foretold";
 pub const BECOMES_FORETOLD: &str = "foretell:it becomes foretold";
 /// `Effect::Custom` prefix, followed by N: "It becomes foretold. Its foretell cost is its
 /// mana cost reduced by {N}."
-pub const BECOMES_FORETOLD_REDUCED: &str = "foretell:it becomes foretold with its mana cost reduced by ";
+pub const BECOMES_FORETOLD_REDUCED: &str =
+    "foretell:it becomes foretold with its mana cost reduced by ";
 
 /// `StaticEffect::Custom`: "Foretelling cards from your hand costs {1} less and can be
 /// done on any player's turn." (Cosmos Charger).
@@ -61,9 +62,9 @@ fn statics_of(g: &Game, p: PlayerId, name: &str) -> usize {
 /// they foretell each turn with Ranar; {1} less with Cosmos Charger (which can't reduce
 /// it below {0}, and more of them don't reduce it further than that).
 fn foretell_action_cost(g: &Game, p: PlayerId) -> Cost {
-    let foretold_this_turn = g.turn_events.iter().any(|e| {
-        matches!(e, Event::Custom { name, player: Some(q), .. } if name == FORETOLD && *q == p)
-    });
+    let foretold_this_turn = g.turn_events.iter().any(
+        |e| matches!(e, Event::Custom { name, player: Some(q), .. } if name == FORETOLD && *q == p),
+    );
     let mut n: u32 = if !foretold_this_turn && statics_of(g, p, FIRST_EACH_TURN_FREE) > 0 {
         0
     } else {
@@ -92,7 +93,10 @@ fn foretell_cost(g: &Game, card: ObjectId) -> Option<Cost> {
 
 /// The foretold marks of `obj` (the most recent first), whether or not it's still the same
 /// object.
-fn foretold_marks(g: &Game, obj: ObjectId) -> impl Iterator<Item = &crate::special_actions::KeywordMark> {
+fn foretold_marks(
+    g: &Game,
+    obj: ObjectId,
+) -> impl Iterator<Item = &crate::special_actions::KeywordMark> {
     g.special
         .marks
         .iter()
@@ -125,12 +129,9 @@ fn become_foretold(g: &mut Game, cards: &[ObjectId], reduce_by: Option<u32>) {
             continue;
         }
         match reduce_by {
-            Some(n) => crate::special_actions::mark_with_reduced_mana_cost(
-                g,
-                c,
-                KeywordKind::Foretell,
-                n,
-            ),
+            Some(n) => {
+                crate::special_actions::mark_with_reduced_mana_cost(g, c, KeywordKind::Foretell, n)
+            }
             None => crate::special_actions::mark(g, c, KeywordKind::Foretell),
         }
         let owner = g.obj(c).owner;
@@ -246,7 +247,7 @@ impl KeywordRules for Foretell {
         }
         // Any foretell cost it has: its printed one, and one the effect that made it
         // foretold gave it (CR 702.143d). It's cast as any face or half it could be cast
-        // as (a modal double-faced card as either face, CR 712.11b), turned face up: a
+        // as (a modal double-faced card as either face, CR 712.8b), turned face up: a
         // foretell cost "equal to its mana cost reduced by {2}" is that of the face cast
         // (Ethereal Valkyrie ruling). A land face can't be cast (CR 305.9).
         let mut out = Vec::new();

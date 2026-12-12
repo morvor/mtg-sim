@@ -261,7 +261,7 @@ fn noncreature_cast_triggers_resolve_first_even_if_the_spell_leaves() {
 
 #[test]
 fn good_king_mogs_delayed_trigger_resolves_first_even_if_the_spell_leaves() {
-    cr!("603.3", "603.7a", "601.2i", "714.2b");
+    cr!("603.3", "603.7a", "601.2i", "715.2b");
     ruling!(
         "Summon: Good King Mog XII",
         "The delayed triggered ability set up by Summon: Good King Mog XII's second and third chapter abilities resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."

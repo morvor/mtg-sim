@@ -28,7 +28,10 @@ fn no_targeting_players_or_permanents_this_turn() {
 #[test]
 fn no_attacks_this_turn_and_next_turn_then_normal() {
     cr!("508.1c");
-    ruling!("Peace Talks", "It affects the current turn and the next turn.");
+    ruling!(
+        "Peace Talks",
+        "It affects the current turn and the next turn."
+    );
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P1, "Grizzly Bears");
@@ -91,7 +94,10 @@ fn the_turn_after_next_allows_targeting_again() {
 #[test]
 fn in_multiplayer_it_affects_exactly_two_turns() {
     cr!("508.1c", "611.2a");
-    ruling!("Peace Talks", "In a multiplayer game it affects exactly two turns, not a full round of turns.");
+    ruling!(
+        "Peace Talks",
+        "In a multiplayer game it affects exactly two turns, not a full round of turns."
+    );
     let mut t = TestGame::new(3);
     let c = t.battlefield(P2, "Grizzly Bears");
     peace(&mut t);

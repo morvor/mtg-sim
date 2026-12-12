@@ -16,10 +16,7 @@ fn destroy_all_attached_to_you(l: &str, _b: &mut Builder) -> Option<Effect> {
         return None;
     }
     Some(Effect::Destroy {
-        what: Sel::All(Filter::and(vec![
-            f,
-            Filter::Custom(ATTACHED_TO_YOU.into()),
-        ])),
+        what: Sel::All(Filter::and(vec![f, Filter::Custom(ATTACHED_TO_YOU.into())])),
         no_regen: false,
     })
 }

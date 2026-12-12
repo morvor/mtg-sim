@@ -66,10 +66,18 @@ fn exile_target_card_thats(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("exile target card that's ")?;
     let r = r.strip_prefix("an ").or_else(|| r.strip_prefix("a "))?;
     let (types, rest) = r.split_once(" from ")?;
-    if !types
-        .split(' ')
-        .all(|w| matches!(w, "or" | "instant" | "sorcery" | "creature" | "artifact" | "enchantment" | "land" | "planeswalker"))
-    {
+    if !types.split(' ').all(|w| {
+        matches!(
+            w,
+            "or" | "instant"
+                | "sorcery"
+                | "creature"
+                | "artifact"
+                | "enchantment"
+                | "land"
+                | "planeswalker"
+        )
+    }) {
         return None;
     }
     let e = parse_clause(&format!("exile target {types} card from {rest}"), b)?;

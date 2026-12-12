@@ -200,13 +200,12 @@ fn tokens_and_counters_survive_phasing() {
     let alarm = t.hand(P0, "Raise the Alarm");
     t.cast(P0, alarm).go();
     t.resolve_all();
-    let token = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|id| t.g.obj(*id).is_token())
-        .expect("a Soldier token");
+    let token =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).is_token())
+            .expect("a Soldier token");
     assert!(t.obj_now(token).is_token());
     t.g.add_counters(Entity::Object(token), "+1/+1", 2, None);
     phase_out(&mut t.g, vec![token]);
@@ -313,7 +312,10 @@ fn phasing_out_directly_and_indirectly_is_indirectly() {
     let veil = t.custom(P0, aura, Zone::Battlefield);
     let keeper = t.battlefield(P0, "Breezekeeper");
     t.g.attach(veil, Entity::Object(keeper));
-    assert!(t.g.battlefield.iter().position(|x| *x == veil) < t.g.battlefield.iter().position(|x| *x == keeper));
+    assert!(
+        t.g.battlefield.iter().position(|x| *x == veil)
+            < t.g.battlefield.iter().position(|x| *x == keeper)
+    );
     next_turn(&mut t, P0);
     assert!(phased_out(&t, keeper));
     assert!(phased_out(&t, veil));
@@ -426,9 +428,8 @@ fn phased_out_permanents_controlled_by_a_departing_player_are_exiled() {
     // controller), then phased out. When P1 leaves the game, the rules exile it.
     let mut t = TestGame::new(3);
     let card = t.graveyard(P0, "Gray Ogre");
-    let ogre = t
-        .g
-        .move_object_ev(mtg_engine::replacement::MoveEv {
+    let ogre =
+        t.g.move_object_ev(mtg_engine::replacement::MoveEv {
             obj: card,
             to: Zone::Battlefield,
             pos: mtg_engine::ability::LibraryPosition::Top,

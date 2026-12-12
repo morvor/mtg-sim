@@ -46,7 +46,11 @@ fn a_vehicle_becomes_a_0_0_mutant_and_crewing_doesnt_restore_its_pt() {
     let o = t.obj_now(copter);
     assert!(o.is(CardType::Artifact));
     assert!(o.chars.has_subtype("Vehicle") && o.chars.has_subtype("Mutant"));
-    assert!(has_kw(&t, copter, mtg_engine::keywords::KeywordKind::Flying));
+    assert!(has_kw(
+        &t,
+        copter,
+        mtg_engine::keywords::KeywordKind::Flying
+    ));
     assert!(o.chars.abilities.iter().any(|a| a.text.contains("Crew")));
     // Next turn, crew it: still 3/3 (its printed 3/3 doesn't come back).
     t.advance_to(P0, Step::PrecombatMain);
@@ -58,7 +62,7 @@ fn a_vehicle_becomes_a_0_0_mutant_and_crewing_doesnt_restore_its_pt() {
 
 #[test]
 fn a_spacecraft_with_station_stays_0_0_based_with_more_charge_counters() {
-    cr!("613.4b", "721.2");
+    cr!("613.4b", "722.2");
     ruling!(
         "Pizza Face, Gastromancer",
         "If the target permanent has station, its base power and toughness will be set to 0/0."

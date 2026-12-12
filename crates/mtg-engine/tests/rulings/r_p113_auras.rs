@@ -95,8 +95,7 @@ fn swift_reconfiguration_on_a_planeswalker_creature() {
     // Its +1 can still be activated.
     let loyalty = t.counters(gideon, counters::LOYALTY);
     t.answer_targets(P0, &[]);
-    crate::r_s06_common::activate_containing(&mut t, P0, gideon, "+1")
-        .expect("loyalty ability");
+    crate::r_s06_common::activate_containing(&mut t, P0, gideon, "+1").expect("loyalty ability");
     t.resolve_all();
     assert_eq!(t.counters(gideon, counters::LOYALTY), loyalty + 1);
     // On P1's turn it can't be attacked, and damage doesn't remove loyalty counters.
@@ -151,5 +150,8 @@ fn swift_reconfiguration_on_an_equipment() {
     assert!(o.chars.has_subtype("Vehicle"));
     assert_eq!(o.attached_to, None);
     assert!(t.on_battlefield(blades));
-    assert!(!t.obj_now(bears).chars.has_keyword(ds), "no longer equipped");
+    assert!(
+        !t.obj_now(bears).chars.has_keyword(ds),
+        "no longer equipped"
+    );
 }

@@ -18,7 +18,10 @@ use crate::oracle::phrases::*;
 fn target_of_players_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (phrase, chooser) = [
-        (" of defending player's choice", Some(PlayerRef::DefendingPlayer)),
+        (
+            " of defending player's choice",
+            Some(PlayerRef::DefendingPlayer),
+        ),
         (" of an opponent's choice", None),
     ]
     .into_iter()
@@ -105,16 +108,17 @@ fn player_chooses_target(l: &str, b: &mut Builder) -> Option<Effect> {
         // "another player controls": any player but the chooser.
         (Some(2), Some(c)) if !matches!(c, PlayerRef::ChosenOpponent) => Filter::and(vec![
             f.clone(),
-            Filter::ControllerMatches(Box::new(PlayerFilter::Not(Box::new(
-                PlayerFilter::Ref(Box::new(c.clone())),
-            )))),
+            Filter::ControllerMatches(Box::new(PlayerFilter::Not(Box::new(PlayerFilter::Ref(
+                Box::new(c.clone()),
+            ))))),
         ]),
         (Some(0), Some(PlayerRef::ChosenOpponent)) => {
             Filter::and(vec![f.clone(), Filter::ControlledBy(PlayerRel::Chosen)])
         }
-        (Some(0), Some(c)) => {
-            Filter::and(vec![f.clone(), Filter::ControlledByPlayer(Box::new(c.clone()))])
-        }
+        (Some(0), Some(c)) => Filter::and(vec![
+            f.clone(),
+            Filter::ControlledByPlayer(Box::new(c.clone())),
+        ]),
         (None, _) => f.clone(),
         _ => return None,
     };

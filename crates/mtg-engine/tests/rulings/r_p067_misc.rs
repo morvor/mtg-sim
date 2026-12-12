@@ -1,10 +1,12 @@
 //! Rulings batch P067 — the rest: statics that apply only on the battlefield (CR 112.6),
 //! mana abilities (CR 605), exiling a spell isn't countering it (CR 701.6), Auras put onto
 //! the battlefield without being cast (CR 303.4f), copy effects as a permanent enters (CR
-//! 707.5), searches (CR 701.23), controlled searches (CR 723), and others.
+//! 707.5), searches (CR 701.23), controlled searches (CR 724), and others.
 
 use crate::r_p067_common::*;
-use crate::r_s01_common::{attack_with, block_and_finish, stack_library, supported, triggers_on_stack};
+use crate::r_s01_common::{
+    attack_with, block_and_finish, stack_library, supported, triggers_on_stack,
+};
 use crate::r_s02_common::destroy;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
@@ -15,7 +17,14 @@ use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 /// Casts the card `name` for `p` with enough mana of `ty` in its pool, with `targets`.
-fn cast_named(t: &mut TestGame, p: PlayerId, name: &str, ty: ManaType, n: u32, targets: &[Entity]) -> ObjectId {
+fn cast_named(
+    t: &mut TestGame,
+    p: PlayerId,
+    name: &str,
+    ty: ManaType,
+    n: u32,
+    targets: &[Entity],
+) -> ObjectId {
     mana(t, p, ty, n);
     let c = t.hand(p, name);
     t.g.turn.priority = Some(p);
@@ -71,7 +80,12 @@ fn codie_is_a_mana_ability_and_the_spell_it_helps_cast_is_the_next_spell() {
     t.library_top(P0, "Forest");
     let div = t.hand(P0, "Divination");
     t.cast(P0, div).go();
-    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 4, "{}", t.dump_log());
+    assert_eq!(
+        crate::r_s01_common::tapped_lands(&t, P0),
+        4,
+        "{}",
+        t.dump_log()
+    );
     t.settle();
     assert_eq!(t.stack_len(), 2, "{}", t.dump_log());
     t.resolve_all();
@@ -222,7 +236,14 @@ fn exiling_an_uncounterable_spell_works() {
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Chimil, the Inner Sun");
         t.set_step(P1, Step::PrecombatMain);
-        let axe = cast_named(&mut t, P1, "Lava Axe", ManaType::R, 5, &[Entity::Player(P0)]);
+        let axe = cast_named(
+            &mut t,
+            P1,
+            "Lava Axe",
+            ManaType::R,
+            5,
+            &[Entity::Player(P0)],
+        );
         if exiler == "Aang" {
             t.answer_targets(P0, &[o(axe)]);
             t.enter(P0, "Aang, Swift Savior // Aang and La, Ocean's Fury");
@@ -233,7 +254,12 @@ fn exiling_an_uncounterable_spell_works() {
         }
         t.resolve();
         assert!(exiled(&t, axe), "{exiler}: {}", t.dump_log());
-        assert!(!t.g.turn_events.iter().any(|e| matches!(e, mtg_engine::events::Event::Countered { .. })), "{exiler}");
+        assert!(
+            !t.g.turn_events
+                .iter()
+                .any(|e| matches!(e, mtg_engine::events::Event::Countered { .. })),
+            "{exiler}"
+        );
         t.resolve_all();
         assert_eq!(t.life(P0), 20, "{exiler}");
     }
@@ -283,12 +309,21 @@ fn jace_architect_of_thought_searches_each_library_separately() {
     t.answer_choose_moved(P0, &[]);
     t.activate(P0, j, 2, &[]).unwrap();
     t.resolve_all();
-    assert!(exiled(&t, mine) && exiled(&t, theirs), "{:?} {}", &t.asked()[from..], t.dump_log());
+    assert!(
+        exiled(&t, mine) && exiled(&t, theirs),
+        "{:?} {}",
+        &t.asked()[from..],
+        t.dump_log()
+    );
     // One choice per library, each among that library's nonland cards.
     let choices = offered_since(&t, from);
     let in_lib = |e: &Entity, p: PlayerId| matches!(e, Entity::Object(x) if t.obj(*x).zone == Zone::Library(p) || t.obj(*x).owner == p);
-    assert!(choices.iter().any(|c| c.contains(&o(mine)) && c.iter().all(|e| in_lib(e, P0))));
-    assert!(choices.iter().any(|c| c.contains(&o(theirs)) && c.iter().all(|e| in_lib(e, P1))));
+    assert!(choices
+        .iter()
+        .any(|c| c.contains(&o(mine)) && c.iter().all(|e| in_lib(e, P0))));
+    assert!(choices
+        .iter()
+        .any(|c| c.contains(&o(theirs)) && c.iter().all(|e| in_lib(e, P1))));
     assert!(!was_offered(&t, from, theirs_land));
     // No card was revealed.
     assert!(crate::r_s11_common::revealed_this_turn(&t).is_empty());
@@ -356,8 +391,13 @@ fn hostage_taker_card_returns_immediately_when_it_leaves() {
     assert!(exiled(&t, bears));
     // Hostage Taker leaves (without SBAs or a trigger): the Bears are already back.
     let h = t.g.current(h);
-    t.g.move_object(h, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None)
-        .unwrap();
+    t.g.move_object(
+        h,
+        Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    )
+    .unwrap();
     // The move's events are processed (no state-based actions are checked, nothing is
     // put on the stack).
     t.g.flush_events();
@@ -406,7 +446,14 @@ fn living_lore_has_0_power_and_toughness_off_the_battlefield() {
     // Returning, it exiles another card (Shock) and has nothing to do with Divination.
     t.graveyard(P0, "Shock");
     t.answer_choose_moved(P0, &[]);
-    let back = t.g.move_object(card, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0)).unwrap();
+    let back =
+        t.g.move_object(
+            card,
+            Zone::Battlefield,
+            mtg_engine::events::MoveCause::Effect,
+            Some(P0),
+        )
+        .unwrap();
     t.settle();
     assert_eq!(t.pt(back), (1, 1), "{}", t.dump_log());
 }
@@ -456,7 +503,12 @@ fn sakashimas_protege_copying_a_planeswalker_gets_its_printed_loyalty() {
     let ashiok = t.enter(P1, "Ashiok, Nightmare Muse");
     t.g.obj_mut(ashiok).counters.insert("loyalty".into(), 7);
     let (p, _) = protege_enters(&mut t, Some(ashiok));
-    assert_eq!(t.obj_now(p).chars.name, "Ashiok, Nightmare Muse", "{}", t.dump_log());
+    assert_eq!(
+        t.obj_now(p).chars.name,
+        "Ashiok, Nightmare Muse",
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(t.counters(p, "loyalty"), 5);
 }
 
@@ -478,12 +530,17 @@ fn sakashimas_protege_cant_copy_a_permanent_entering_with_it() {
     let from = t.asked().len();
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[o(earlier)]);
-    let ids = crate::r_s24_common::enter_together(&mut t, &[(P0, "Sakashima's Protege"), (P0, "Grizzly Bears")]);
+    let ids = crate::r_s24_common::enter_together(
+        &mut t,
+        &[(P0, "Sakashima's Protege"), (P0, "Grizzly Bears")],
+    );
     t.settle();
     let offered = offered_since(&t, from);
     assert!(!offered.is_empty(), "{}", t.dump_log());
     assert!(offered.iter().all(|c| !c.contains(&o(t.g.current(ids[1])))));
-    assert!(offered.iter().any(|c| c.contains(&o(earlier)) && c.contains(&o(anthem))));
+    assert!(offered
+        .iter()
+        .any(|c| c.contains(&o(earlier)) && c.contains(&o(anthem))));
     assert!(offered.iter().all(|c| !c.contains(&o(old))));
     assert_eq!(t.obj_now(ids[0]).chars.name, "Hill Giant");
 }
@@ -584,7 +641,18 @@ fn an_aura_put_onto_the_battlefield_without_being_cast_doesnt_target() {
                 t.graveyard(P0, "Pacifism")
             } else {
                 t.g.players[0].library.clear();
-                let l = stack_library(&mut t, P0, &["Pacifism", "Hill Giant", "Hill Giant", "Hill Giant", "Hill Giant", "Hill Giant"]);
+                let l = stack_library(
+                    &mut t,
+                    P0,
+                    &[
+                        "Pacifism",
+                        "Hill Giant",
+                        "Hill Giant",
+                        "Hill Giant",
+                        "Hill Giant",
+                        "Hill Giant",
+                    ],
+                );
                 l[0]
             };
             if let Some(b) = bogle {
@@ -630,7 +698,9 @@ fn an_aura_put_onto_the_battlefield_without_being_cast_doesnt_target() {
                     t.answer(P0, DecisionKind::Option, Answer::Index(0));
                     t.answer(P0, DecisionKind::Option, Answer::Index(0));
                     t.cast(P0, ill)
-                        .method(mtg_engine::object::CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Mutate))
+                        .method(mtg_engine::object::CastMethod::Keyword(
+                            mtg_engine::keywords::KeywordKind::Mutate,
+                        ))
                         .target(host)
                         .go();
                 }
@@ -664,7 +734,13 @@ fn two_shared_fates_replace_a_draw_only_once() {
     t.settle();
     assert_eq!(t.library_size(P1), l1 - 1);
     assert_eq!(t.g.exile.len(), 1);
-    assert!(t.asked()[from..].iter().any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseReplacement { .. })), "{:?}", &t.asked()[from..]);
+    assert!(
+        t.asked()[from..]
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseReplacement { .. })),
+        "{:?}",
+        &t.asked()[from..]
+    );
 }
 
 #[test]
@@ -740,11 +816,21 @@ fn knowledge_pools_each_track_their_own_cards() {
     assert!(exiled(&t, div));
     let offered = offered_since(&t, from);
     let all: Vec<Entity> = offered.concat();
-    let has = |id: ObjectId| all.iter().any(|e| matches!(e, Entity::Object(x) if t.g.current(*x) == t.g.current(id)));
-    assert!(has(shock) != has(bolt), "only one Pool's cards: {offered:?}");
+    let has = |id: ObjectId| {
+        all.iter()
+            .any(|e| matches!(e, Entity::Object(x) if t.g.current(*x) == t.g.current(id)))
+    };
+    assert!(
+        has(shock) != has(bolt),
+        "only one Pool's cards: {offered:?}"
+    );
     let n = offered.len();
     t.resolve_all();
-    assert_eq!(offered_since(&t, from).len(), n, "the other trigger offers nothing");
+    assert_eq!(
+        offered_since(&t, from).len(),
+        n,
+        "the other trigger offers nothing"
+    );
     assert_eq!(t.hand_size(P0), 0);
     // Pools of two players: the active player's trigger goes on the stack first, so the
     // other player's resolves first, and its cards are the ones offered.
@@ -768,7 +854,7 @@ fn knowledge_pools_each_track_their_own_cards() {
 
 #[test]
 fn opposition_agent_decides_what_is_found_in_every_zone_and_it_is_all_exiled() {
-    cr!("723.2", "723.5", "701.23a");
+    cr!("724.2", "724.5", "701.23a");
     ruling!(
         "Opposition Agent",
         "If a spell or ability instructs an opponent you control to search multiple zones including the library, you decide what cards they find in all zones. They'll exile all cards they find in any of the zones."
@@ -794,7 +880,7 @@ fn opposition_agent_decides_what_is_found_in_every_zone_and_it_is_all_exiled() {
 
 #[test]
 fn with_two_opposition_agents_the_latest_ones_controller_chooses_whose_effect_applies() {
-    cr!("723.2", "723.5", "616.1");
+    cr!("724.2", "724.5", "616.1");
     ruling!(
         "Opposition Agent",
         "If more than one player controls an Opposition Agent, and another player searches their library, the controller of the Opposition Agent that most recently entered the battlefield controls that player during the search."
@@ -820,7 +906,12 @@ fn with_two_opposition_agents_the_latest_ones_controller_chooses_whose_effect_ap
         assert!(exiled(&t, bolt), "{}", t.dump_log());
         let asked: Vec<PlayerId> = t.asked()[from..]
             .iter()
-            .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. } | Decision::ChooseOption { .. }))
+            .filter(|(_, d)| {
+                matches!(
+                    d,
+                    Decision::ChooseEntities { .. } | Decision::ChooseOption { .. }
+                )
+            })
             .map(|(p, _)| *p)
             .collect();
         // The search's choice is P1's (made by P2's agent, which found the Lightning Bolt

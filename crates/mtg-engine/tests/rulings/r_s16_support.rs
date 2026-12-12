@@ -25,7 +25,10 @@ fn support_and_another_target_of_the_spell_can_be_the_same_creature() {
     t.g.objects[giant.0 as usize].tapped = true;
     t.lands(P0, "Mountain", 5);
     let spell = t.hand(P0, "Press into Service");
-    t.cast(P0, spell).targets(&[giant.into()]).target(giant).go();
+    t.cast(P0, spell)
+        .targets(&[giant.into()])
+        .target(giant)
+        .go();
     t.resolve_all();
     let o = t.obj_now(giant);
     assert_eq!(o.controller, P0);
@@ -116,9 +119,11 @@ fn support_affects_its_remaining_legal_targets() {
     destroy(&mut t, b);
     t.resolve_all();
     assert_eq!(t.counters(a, counters::PLUS1), 1);
-    assert!(t.g.turn_events.iter().any(
-        |e| matches!(e, Event::AbilityResolved { ability, .. } if *ability == trigger)
-    ));
+    assert!(t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::AbilityResolved { ability, .. } if *ability == trigger)));
 
     // All of its targets gone: it doesn't resolve.
     let mut t = TestGame::new(2);
@@ -132,9 +137,11 @@ fn support_affects_its_remaining_legal_targets() {
     destroy(&mut t, b);
     t.resolve_all();
     assert!(!t.g.stack.contains(&trigger));
-    assert!(!t.g.turn_events.iter().any(
-        |e| matches!(e, Event::AbilityResolved { ability, .. } if *ability == trigger)
-    ));
+    assert!(!t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::AbilityResolved { ability, .. } if *ability == trigger)));
 }
 
 /// The support triggered ability on the stack.

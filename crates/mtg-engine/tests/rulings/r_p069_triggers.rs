@@ -22,8 +22,13 @@ fn prepared(t: &TestGame, id: ObjectId) -> bool {
 /// Moves every card in `p`'s hand to their graveyard.
 fn empty_hand(t: &mut TestGame, p: PlayerId) {
     for c in t.g.player(p).hand.clone() {
-        t.g.move_object(c, Zone::Graveyard(p), mtg_engine::events::MoveCause::Effect, None)
-            .unwrap();
+        t.g.move_object(
+            c,
+            Zone::Graveyard(p),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
+        .unwrap();
     }
 }
 
@@ -250,7 +255,10 @@ fn long_range_sensor_triggers_once_per_player_attacked() {
         let a = t.battlefield(P0, "Grizzly Bears");
         let b = t.battlefield(P0, "Hill Giant");
         t.attack(
-            &[(a, Entity::Player(targets[0])), (b, Entity::Player(targets[1]))],
+            &[
+                (a, Entity::Player(targets[0])),
+                (b, Entity::Player(targets[1])),
+            ],
             &[],
         );
         assert_eq!(t.counters(s, counters::CHARGE), n, "{}", t.dump_log());
@@ -280,7 +288,10 @@ fn etali_primal_sickness_poison_doesnt_need_etali_to_stay() {
         .unwrap();
     t.resolve_all();
     // Etali, Primal Sickness is an 11/11: P1 gets 11 poison counters.
-    assert_eq!(t.g.player(P1).counters.get(counters::POISON).copied(), Some(14));
+    assert_eq!(
+        t.g.player(P1).counters.get(counters::POISON).copied(),
+        Some(14)
+    );
     assert!(t.has_lost(P1));
 }
 
@@ -292,7 +303,10 @@ fn nassari_triggers_on_any_spell_cast_from_exile() {
         "Nassari’s last ability triggers when you cast any spell from exile, not just the cards that were exiled with its first ability."
     );
     let mut t = TestGame::new(2);
-    let u = t.hand(P0, "Uvilda, Dean of Perfection // Nassari, Dean of Expression");
+    let u = t.hand(
+        P0,
+        "Uvilda, Dean of Perfection // Nassari, Dean of Expression",
+    );
     mana(&mut t, P0, ManaType::R, 5);
     let n = t.cast(P0, u).method(CastMethod::Half(1)).go();
     t.resolve_all();
@@ -384,7 +398,7 @@ fn norin_exiles_a_blocked_creature_before_combat_damage() {
 
 #[test]
 fn eiganjo_dynastorian_becomes_prepared_whatever_happens_to_the_attackers() {
-    cr!("603.2", "722.3a");
+    cr!("603.2", "723.3a");
     ruling!(
         "Eiganjo Dynastorian // Replenish",
         "Once Eiganjo Dynastorian's last ability triggers, it doesn't matter what happens to the attacking creatures in response."
@@ -692,7 +706,7 @@ fn spirits(t: &TestGame) -> usize {
 
 #[test]
 fn the_legend_of_yangchen_exiles_the_chosen_permanents_simultaneously() {
-    cr!("714.2b", "101.4");
+    cr!("715.2b", "101.4");
     ruling!(
         "The Legend of Yangchen // Avatar Yangchen",
         "Permanents chosen by players using The Legend of Yangchen's first ability will be exiled simultaneously once all players have chosen permanents."

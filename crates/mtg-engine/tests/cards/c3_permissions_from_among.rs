@@ -23,7 +23,11 @@ fn assert_supported(name: &str) {
 fn on_bottom(t: &TestGame, p: PlayerId, card: ObjectId) -> bool {
     let lib = &t.g.player(p).library;
     let top = t.g.library_top(p).unwrap();
-    let bottom = if lib[0] == top { lib[lib.len() - 1] } else { lib[0] };
+    let bottom = if lib[0] == top {
+        lib[lib.len() - 1]
+    } else {
+        lib[0]
+    };
     bottom == card
 }
 
@@ -294,7 +298,8 @@ fn primordial_mist_plays_the_card_its_cost_exiled_this_turn() {
     assert!(t.g.obj(manifested).face_down);
     t.advance_to(P0, Step::PrecombatMain);
     t.answer_choose(P0, &[Entity::Object(manifested)]);
-    t.activate(P0, mist, 0, &[]).expect("exile the manifested card");
+    t.activate(P0, mist, 0, &[])
+        .expect("exile the manifested card");
     t.resolve_all();
     let exiled = t.g.current(bears);
     assert_eq!(t.zone(exiled), Zone::Exile);
@@ -307,7 +312,7 @@ fn primordial_mist_plays_the_card_its_cost_exiled_this_turn() {
 
 #[test]
 fn dragon_kami_reborn_exiles_one_face_down_with_a_hatching_counter() {
-    cr!("714.2b", "122.6", "406.3");
+    cr!("715.2b", "122.6", "406.3");
     assert_supported("The Dragon-Kami Reborn // Dragon-Kami's Egg");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
@@ -381,7 +386,12 @@ fn over_the_top_each_player_reveals_and_puts_permanents_onto_the_battlefield() {
     let spell = t.hand(P0, "Over the Top");
     t.cast(P0, spell).go();
     t.resolve_all();
-    assert_eq!(t.zone(t.g.current(bolt)), Zone::Graveyard(P0), "{}", t.dump_log());
+    assert_eq!(
+        t.zone(t.g.current(bolt)),
+        Zone::Graveyard(P0),
+        "{}",
+        t.dump_log()
+    );
     let giant_x = t.g.current(giant);
     assert!(t.on_battlefield(giant_x));
     assert_eq!(t.g.obj(giant_x).controller, P1);

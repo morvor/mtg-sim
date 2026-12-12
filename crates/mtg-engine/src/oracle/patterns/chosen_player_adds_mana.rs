@@ -47,7 +47,10 @@ fn player_of_your_choice_adds(l: &str, b: &mut Builder) -> Option<Effect> {
     else {
         return None;
     };
-    if matches!(mana, ManaProduction::AnyOneColor(_) | ManaProduction::AnyCombination(_)) {
+    if matches!(
+        mana,
+        ManaProduction::AnyOneColor(_) | ManaProduction::AnyCombination(_)
+    ) {
         // Who would choose the color isn't said: not supported.
         return None;
     }

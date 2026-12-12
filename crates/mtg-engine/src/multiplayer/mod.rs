@@ -310,7 +310,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     for id in controlled {
         exile_by_rule(g, id);
     }
-    // CR 725.4, 726.4: the monarch or the player with the initiative leaving passes the
+    // CR 726.4, 727.4: the monarch or the player with the initiative leaving passes the
     // designation to the active player (or the next player in turn order).
     crate::monarch_initiative::player_left(g, p);
     if let Some(c) = g.combat.as_mut() {

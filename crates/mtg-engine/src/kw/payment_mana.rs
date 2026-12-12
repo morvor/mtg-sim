@@ -20,7 +20,12 @@ pub const PAID_MANA: Var = vars::USER + 47391;
 /// The mana types a `B,R` list names.
 pub fn parse_types(s: &str) -> Option<Vec<ManaType>> {
     s.split(',')
-        .map(|t| ManaType::ALL.iter().copied().find(|m| format!("{m:?}") == t))
+        .map(|t| {
+            ManaType::ALL
+                .iter()
+                .copied()
+                .find(|m| format!("{m:?}") == t)
+        })
         .collect()
 }
 
@@ -32,8 +37,7 @@ pub fn note(g: &mut Game, ctx: &mut Ctx) {
     };
     let mana = paid.mana_spent.clone();
     g.kw_state.payments.push(mana);
-    ctx.nums
-        .insert(PAID_MANA, g.kw_state.payments.len() as i64);
+    ctx.nums.insert(PAID_MANA, g.kw_state.payments.len() as i64);
 }
 
 /// The number of the payment the resolving effect last made (0 if none).

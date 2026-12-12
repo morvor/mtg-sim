@@ -3,8 +3,8 @@
 
 use mtg_engine::ability::*;
 use mtg_engine::object::Zone;
-use mtg_engine::types::{CardType, TypeLine};
 use mtg_engine::testing::*;
+use mtg_engine::types::{CardType, TypeLine};
 use mtg_engine::*;
 
 #[test]
@@ -83,7 +83,7 @@ fn coerced_confession_draws_nothing_for_cards_exiled_instead() {
 
 #[test]
 fn king_narfis_betrayal_exiles_a_card_from_each_graveyard() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     // "I — Each player mills four cards. Then you may exile a creature or planeswalker card
     // from each graveyard."
     let mut t = TestGame::new(2);
@@ -108,17 +108,21 @@ fn king_narfis_betrayal_exiles_a_card_from_each_graveyard() {
     t.settle();
     t.resolve_all();
     t.lands(P0, "Mountain", 4);
-    let giant_now = t
-        .g
-        .objects
-        .iter()
-        .find(|o| o.zone == Zone::Exile && o.chars.name == "Hill Giant")
-        .map(|o| o.id)
-        .expect("exiled Hill Giant");
+    let giant_now =
+        t.g.objects
+            .iter()
+            .find(|o| o.zone == Zone::Exile && o.chars.name == "Hill Giant")
+            .map(|o| o.id)
+            .expect("exiled Hill Giant");
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
     t.cast(P0, giant_now).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Hill Giant").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -176,7 +180,12 @@ fn verdant_command_counters_only_a_loyalty_ability_of_a_planeswalker() {
         t.resolve_all();
         // Ajani's +1: "You gain 2 life" (countered only while Ajani is a planeswalker).
         let expected = if still_planeswalker { 20 } else { 22 };
-        assert_eq!(t.life(P0), expected, "{still_planeswalker}\n{}", t.dump_log());
+        assert_eq!(
+            t.life(P0),
+            expected,
+            "{still_planeswalker}\n{}",
+            t.dump_log()
+        );
     }
 }
 
@@ -266,12 +275,17 @@ fn treasure_keeper_puts_the_card_not_cast_on_the_bottom_too() {
     // Bottom first: the Bears (not cast) and the Forest.
     let mut bottom = lib[..2].to_vec();
     bottom.sort();
-    assert_eq!(bottom, ["Forest", "Grizzly Bears"], "{lib:?}\n{}", t.dump_log());
+    assert_eq!(
+        bottom,
+        ["Forest", "Grizzly Bears"],
+        "{lib:?}\n{}",
+        t.dump_log()
+    );
 }
 
 #[test]
 fn king_narfis_betrayal_exiles_from_the_graveyards_that_have_such_a_card() {
-    cr!("714.2b", "608.2c");
+    cr!("715.2b", "608.2c");
     // "Exile a creature or planeswalker card from each graveyard": a graveyard with no
     // such card gives none, the others still give one each.
     let mut t = TestGame::new(3);
@@ -335,7 +349,11 @@ fn cards_a_dig_put_into_the_graveyard_are_not_counted_after_another_instruction(
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let def = mtg_engine::card::CardDef::custom(Characteristics {
         name: "Test Dig Then Destroy".into(),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),

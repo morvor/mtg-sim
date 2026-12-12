@@ -43,7 +43,9 @@ pub fn dress_up(t: &mut TestGame, id: ObjectId) {
         id,
         vec![
             Modification::ModifyPT(Value::c(3), Value::c(3)),
-            Modification::SetColors(ColorSet::single(Color::Green).union(ColorSet::single(Color::Blue))),
+            Modification::SetColors(
+                ColorSet::single(Color::Green).union(ColorSet::single(Color::Blue)),
+            ),
         ],
     );
 }

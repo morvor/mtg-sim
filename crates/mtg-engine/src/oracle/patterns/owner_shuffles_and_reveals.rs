@@ -36,12 +36,15 @@ fn second_person(s: &str) -> Option<String> {
 
 fn owner_shuffles_and_reveals(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (cost, effect) = crate::oracle::split_cost(block)?;
-    let rest = effect.strip_prefix("~'s owner shuffles it into their library. If that player does, ")?;
+    let rest =
+        effect.strip_prefix("~'s owner shuffles it into their library. If that player does, ")?;
     let activated = |text: &str| -> Option<ActivatedAbility> {
         let parsed = crate::oracle::parse_ability(&format!("{cost}: {text}"), ctx)?;
         let [a] = parsed.as_slice() else { return None };
         match &a.kind {
-            AbilityKind::Activated(act) if act.body.targets.is_empty() && act.body.modal.is_none() => {
+            AbilityKind::Activated(act)
+                if act.body.targets.is_empty() && act.body.modal.is_none() =>
+            {
                 Some(act.clone())
             }
             _ => None,

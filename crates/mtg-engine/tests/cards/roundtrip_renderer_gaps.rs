@@ -34,8 +34,15 @@ fn fanatic_of_the_harrowing_counts_only_your_discard() {
     let lib = t.library_size(P0);
     t.enter(P0, "Fanatic of the Harrowing");
     t.resolve_all();
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "the opponent discarded");
-    assert_eq!(t.library_size(P0), lib, "you discarded nothing, so you don't draw");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "the opponent discarded"
+    );
+    assert_eq!(
+        t.library_size(P0),
+        lib,
+        "you discarded nothing, so you don't draw"
+    );
 
     // With a card in your hand, you discard it and draw.
     let mut t = TestGame::new(2);
@@ -44,7 +51,11 @@ fn fanatic_of_the_harrowing_counts_only_your_discard() {
     t.enter(P0, "Fanatic of the Harrowing");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
-    assert_eq!(t.library_size(P0), lib - 1, "you discarded a card, so you draw");
+    assert_eq!(
+        t.library_size(P0),
+        lib - 1,
+        "you discarded a card, so you draw"
+    );
 }
 
 /// "For each creature card exiled this way, each opponent loses 1 life and you gain 1

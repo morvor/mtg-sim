@@ -3,7 +3,7 @@
 //! voting" triggers (CR 701.38, 603.3), Alania's copy of a countered spell (CR 707.10,
 //! 113.7a), Cut a Deal's count of opponents who drew (CR 121.6, 614.6), the Duos' two
 //! color triggers (CR 603.3b), a "for as long as" effect tracking a phased-out permanent
-//! (CR 702.26f), and Day's Undoing skipping the end step (CR 724.1).
+//! (CR 702.26f), and Day's Undoing skipping the end step (CR 725.1).
 
 use crate::r_p058_common::mana;
 use crate::r_p059_common::*;
@@ -502,7 +502,7 @@ fn a_for_as_long_as_effect_ends_when_its_permanent_phases_out() {
 
 #[test]
 fn days_undoing_delays_next_end_step_triggers_a_turn() {
-    cr!("724.1d", "603.7b");
+    cr!("725.1d", "603.7b");
     ruling!(
         "Day's Undoing",
         "Any “at the beginning of the next end step” triggered abilities won’t get the chance to trigger that turn because the end step is skipped. Those abilities will trigger at the beginning of the end step of the next turn. The same is true of abilities that trigger at the beginning of other phases or steps."

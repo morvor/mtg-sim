@@ -99,16 +99,18 @@ inventory::submit! { EffectPattern { name: "spell destination riders: exile the 
 
 /// "If you do, return it to your hand at the beginning of the next end step." after that.
 fn f_return_at_end(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
-    if end(l.trim()) != "if you do, return it to your hand at the beginning of the next end step"
-    {
+    if end(l.trim()) != "if you do, return it to your hand at the beginning of the next end step" {
         return false;
     }
-    let Effect::Modify { what: Sel::TriggerSpell, mods, .. } = prev else {
+    let Effect::Modify {
+        what: Sel::TriggerSpell,
+        mods,
+        ..
+    } = prev
+    else {
         return false;
     };
-    let is_exile = |m: &Modification| {
-        matches!(m, Modification::AddAbility(a) if a.text == crate::kw::plot::EXILE_AS_IT_RESOLVES)
-    };
+    let is_exile = |m: &Modification| matches!(m, Modification::AddAbility(a) if a.text == crate::kw::plot::EXILE_AS_IT_RESOLVES);
     if mods.len() != 1 || !is_exile(&mods[0]) {
         return false;
     }

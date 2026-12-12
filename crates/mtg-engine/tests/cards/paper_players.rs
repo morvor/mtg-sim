@@ -30,11 +30,17 @@ fn burning_of_xinye_each_player_chooses_their_own_lands_to_destroy() {
     let spell = t.hand(P0, "Burning of Xinye");
     t.answer_choose(
         P0,
-        &mine[..4].iter().map(|o| Entity::Object(*o)).collect::<Vec<_>>(),
+        &mine[..4]
+            .iter()
+            .map(|o| Entity::Object(*o))
+            .collect::<Vec<_>>(),
     );
     t.answer_choose(
         P1,
-        &theirs.iter().map(|o| Entity::Object(*o)).collect::<Vec<_>>(),
+        &theirs
+            .iter()
+            .map(|o| Entity::Object(*o))
+            .collect::<Vec<_>>(),
     );
     t.cast(P0, spell).target(Entity::Player(P1)).go();
     t.resolve();
@@ -76,10 +82,7 @@ fn power_sink_taps_the_unpaying_players_lands_with_mana_abilities() {
     let bears = t.hand(P1, "Grizzly Bears");
     let spell = t.cast(P1, bears).go();
     // P1 paid for the Bears with two Forests; two stay untapped.
-    assert_eq!(
-        forests.iter().filter(|f| !t.obj_now(**f).tapped).count(),
-        2
-    );
+    assert_eq!(forests.iter().filter(|f| !t.obj_now(**f).tapped).count(), 2);
     t.answer_yes(P1, false);
     t.cast(P0, sink).x(2).target(Entity::Object(spell)).go();
     t.resolve();
@@ -105,10 +108,7 @@ fn power_sink_paid_nothing_happens() {
     t.cast(P0, sink).x(1).target(Entity::Object(spell)).go();
     t.resolve();
     // Paid {1} with a third Forest; the fourth stays untapped and the spell resolves.
-    assert_eq!(
-        forests.iter().filter(|f| !t.obj_now(**f).tapped).count(),
-        1
-    );
+    assert_eq!(forests.iter().filter(|f| !t.obj_now(**f).tapped).count(), 1);
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }

@@ -22,7 +22,11 @@ fn clone_riftwatcher(clone: &str, owner: PlayerId) -> (TestGame, ObjectId) {
     let c = t.enter(P0, clone);
     t.resolve_all();
     entered_as_riftwatcher(&t, c);
-    assert_eq!(t.life(P0), life + 2, "{clone}: the copied ETB didn't trigger");
+    assert_eq!(
+        t.life(P0),
+        life + 2,
+        "{clone}: the copied ETB didn't trigger"
+    );
     // The original Riftwatcher is untouched.
     assert_eq!(t.counters(rift, counters::TIME), 0);
     (t, c)
@@ -267,7 +271,7 @@ fn deceptive_frostkite_has_the_copied_enters_abilities() {
 
 #[test]
 fn lazotep_convert_has_the_copied_creature_cards_enters_abilities() {
-    cr!("707.2", "707.9b", "614.1c", "603.6a", "712.14a");
+    cr!("707.2", "707.9b", "614.1c", "603.6a", "712.11a");
     ruling!(
         "Invasion of Amonkhet // Lazotep Convert",
         "Any enters-the-battlefield abilities of the copied creature card will trigger when Lazotep Convert enters the battlefield. Any “as [this creature] enters the battlefield” or “[this creature] enters the battlefield with” abilities of the chosen creature card will also work."
@@ -279,7 +283,11 @@ fn lazotep_convert_has_the_copied_creature_cards_enters_abilities() {
     let card = t.graveyard(P1, RIFTWATCHER);
     let life = t.life(P0);
     t.answer_choose(P0, &[Entity::Object(card)]);
-    let c = crate::r_s17_common::enter_transformed(&mut t, P0, "Invasion of Amonkhet // Lazotep Convert");
+    let c = crate::r_s17_common::enter_transformed(
+        &mut t,
+        P0,
+        "Invasion of Amonkhet // Lazotep Convert",
+    );
     t.resolve_all();
     entered_as_riftwatcher(&t, c);
     assert_eq!(t.life(P0), life + 2);
@@ -336,7 +344,8 @@ fn evil_twin_has_the_copied_enters_abilities_and_destroys_its_namesake() {
     // "..., except it has \"{U}{B}, {T}: Destroy target creature with the same name as
     // ~.\""
     let (mut t, c) = clone_riftwatcher("Evil Twin", P1);
-    let rift = t.named_on_battlefield(RIFTWATCHER)
+    let rift = t
+        .named_on_battlefield(RIFTWATCHER)
         .into_iter()
         .find(|id| *id != t.g.current(c))
         .unwrap();
@@ -364,7 +373,8 @@ fn mocking_doppelganger_has_the_copied_enters_abilities() {
     // opponent's Aven Riftwatcher is goaded by P0, the copy isn't.
     let (t, c) = clone_riftwatcher("Mocking Doppelganger", P1);
     let c = t.g.current(c);
-    let rift = t.named_on_battlefield(RIFTWATCHER)
+    let rift = t
+        .named_on_battlefield(RIFTWATCHER)
         .into_iter()
         .find(|id| *id != c)
         .unwrap();
@@ -423,7 +433,11 @@ fn callidus_assassin_copies_printed_values_and_has_the_triggered_ability() {
     assert!(o.chars.colors.contains(Color::Red) && !o.chars.colors.contains(Color::Green));
     assert_eq!(t.counters(c, counters::PLUS1), 0);
     assert_eq!(t.pt(c), (3, 3));
-    assert!(o.chars.abilities.iter().any(|a| a.text.contains("same name")));
+    assert!(o
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("same name")));
     // Its trigger destroys the original Hill Giant (the "other" creature with its name).
     t.resolve_all();
     assert!(!t.on_battlefield(giant));

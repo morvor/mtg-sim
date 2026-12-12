@@ -1,6 +1,6 @@
 //! Rulings batch P155 — the mana value (CR 202.3) of double-faced permanents and cards
-//! (CR 202.3b, 712.8a, 712.8e), melded permanents (CR 202.3c), split cards (CR 202.3d,
-//! 709.3b), Adventure spells (CR 715.3), prototype permanents (CR 702.160), tokens and
+//! (CR 202.3b, 712.6a, 712.6d), melded permanents (CR 202.3c), split cards (CR 202.3d,
+//! 709.3b), Adventure spells (CR 716.3), prototype permanents (CR 702.160), tokens and
 //! copies (CR 111.4, 707.2), and spells whose cost was reduced (CR 601.2f).
 
 use crate::r_p155_common::*;
@@ -14,7 +14,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_back_face_up_permanent_has_the_mana_value_of_its_front_face() {
-    cr!("202.3b", "712.8e");
+    cr!("202.3b", "712.6d");
     ruling!(
         "Broadside Bombardiers",
         "The back face of a double-faced card doesn't have a mana cost. A double-faced permanent with its back face up has a mana value equal to the mana value of its front face."
@@ -64,7 +64,7 @@ fn a_back_face_up_permanent_has_the_mana_value_of_its_front_face() {
 
 #[test]
 fn a_double_faced_card_in_a_graveyard_has_the_mana_value_of_its_front_face() {
-    cr!("712.8a", "202.3");
+    cr!("712.6a", "202.3");
     ruling!(
         "Heretic's Punishment",
         "The mana value of a double-faced card in your graveyard is the mana value of the front face."
@@ -95,7 +95,7 @@ fn a_double_faced_card_in_a_graveyard_has_the_mana_value_of_its_front_face() {
 
 #[test]
 fn eldritch_evolution_with_a_transformed_a_melded_and_a_copied_creature() {
-    cr!("202.3b", "202.3c", "712.8e", "712.8g", "707.2");
+    cr!("202.3b", "202.3c", "712.6d", "713.5c", "707.2");
     ruling!(
         "Eldritch Evolution",
         "The mana value of a permanent that's a double-faced card with its back face up is the mana value of its front face. The mana value of a melded permanent is the sum of the mana values of its front faces. A creature that's a copy of either has a mana value of 0."
@@ -198,7 +198,7 @@ fn a_split_card_has_the_combined_mana_value_but_the_spell_only_its_half() {
 
 #[test]
 fn an_adventure_spell_has_the_mana_value_of_the_adventure() {
-    cr!("715.3", "715.3a");
+    cr!("716.3", "716.3a");
     ruling!(
         "Lozhan, Dragons' Legacy",
         "The mana value of an Adventure spell is the based on the mana cost of the Adventure, not the mana cost of the permanent card that has the Adventure."
@@ -255,7 +255,7 @@ fn a_prototyped_permanent_has_the_prototype_mana_value() {
 
 #[test]
 fn reinterpret_can_cast_either_face_of_a_modal_double_faced_card_with_a_fitting_mana_value() {
-    cr!("712.8f", "712.11b", "118.9");
+    cr!("712.6e", "712.8b", "118.9");
     ruling!(
         "Reinterpret",
         "This can be used to cast either face of a modal double-faced card, but only if the face you are casting has an equal or lesser mana value than the target spell."

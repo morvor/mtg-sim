@@ -119,7 +119,11 @@ fn infiltration_lens_triggers_for_each_blocker() {
     let hand = t.hand_size(P0);
     t.answer_yes(P0, true);
     t.answer_yes(P0, true);
-    to_blockers(&mut t, &[(bears, Entity::Player(P1))], &[(a, bears), (b, bears)]);
+    to_blockers(
+        &mut t,
+        &[(bears, Entity::Player(P1))],
+        &[(a, bears), (b, bears)],
+    );
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 4);

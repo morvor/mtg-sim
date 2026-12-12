@@ -46,7 +46,11 @@ fn smoldering_stagecoach_cascade_casts_without_paying_but_with_additional_costs(
     let mut t = TestGame::new(2);
     stagecoach_attacked(&mut t);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    stack_library(&mut t, P0, &["Forest", "Village Rites", "Opt", "Opt", "Opt", "Opt"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Forest", "Village Rites", "Opt", "Opt", "Opt", "Opt"],
+    );
     yes(&mut t, P0);
     t.answer_choose(P0, &[obj(bears)]);
     let hand = t.hand_size(P0);
@@ -226,7 +230,7 @@ fn narset_rebound_on_a_self_exiling_spell_does_nothing() {
 
 #[test]
 fn tale_of_tamiyo_copies_choose_x() {
-    cr!("707.12", "107.3a", "714.2b");
+    cr!("707.12", "107.3a", "715.2b");
     ruling!(
         "The Tale of Tamiyo",
         "Because you're paying the spells' costs, if one of the copied spells has {X} in its mana cost, you may choose its value as normal."
@@ -353,7 +357,12 @@ fn grolnok_plays_any_croaked_card() {
     assert!(t.in_exile("Grizzly Bears"));
     destroy(&mut t, g1);
     t.battlefield(P0, "Grolnok, the Omnivore");
-    let bears = t.g.exile.iter().copied().find(|id| t.g.obj(*id).chars.name == "Grizzly Bears").unwrap();
+    let bears =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).chars.name == "Grizzly Bears")
+            .unwrap();
     assert_eq!(t.counters(bears, "croak"), 1);
     t.lands(P0, "Forest", 2);
     t.cast(P0, bears).go();
@@ -376,7 +385,12 @@ fn intet_card_stays_visible_but_unplayable_after_intet_leaves() {
     yes(&mut t, P0);
     t.attack(&[(i, Entity::Player(P1))], &[]);
     t.resolve_all();
-    let card = t.g.exile.iter().copied().find(|id| t.g.obj(*id).face_down).expect("exiled");
+    let card =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).face_down)
+            .expect("exiled");
     assert!(mtg_engine::player_control::can_see(&t.g, P0, card));
     assert!(!mtg_engine::player_control::can_see(&t.g, P1, card));
     t.advance_to(P0, Step::PostcombatMain);
@@ -389,7 +403,7 @@ fn intet_card_stays_visible_but_unplayable_after_intet_leaves() {
 
 #[test]
 fn kellan_is_a_creature_card_outside_the_stack_and_johann_casts_only_the_adventure() {
-    cr!("715.4", "715.3a");
+    cr!("716.4", "716.3a");
     ruling!(
         "Kellan, Daring Traveler // Journey On",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure."

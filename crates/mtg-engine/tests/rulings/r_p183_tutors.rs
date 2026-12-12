@@ -76,7 +76,12 @@ fn search_filters_find_exactly_the_described_cards() {
     assert_eq!(
         findable(
             "Trophy Mage",
-            &["Mind Stone", "Coalition Relic", "Icy Manipulator", "Hill Giant"]
+            &[
+                "Mind Stone",
+                "Coalition Relic",
+                "Icy Manipulator",
+                "Hill Giant"
+            ]
         ),
         vec!["Coalition Relic"]
     );
@@ -132,7 +137,9 @@ fn earwig_squad_exiles_the_cards_face_up() {
     t.lands(P0, "Swamp", 3);
     let squad = t.hand(P0, "Earwig Squad");
     t.cast(P0, squad)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Prowl))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Prowl,
+        ))
         .go();
     t.answer_targets(P0, &[pl(P1)]);
     t.answer_choose(P0, &[obj(lib[0]), obj(lib[1]), obj(lib[3])]);

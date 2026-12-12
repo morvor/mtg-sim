@@ -5,8 +5,8 @@
 //! (CR 603.3a), Slivers granting haste (CR 506.4), and damage from several sources at once
 //! (CR 510.2, 120.3).
 
-use crate::r_p185_common::*;
 use crate::r_p079_common::concede;
+use crate::r_p185_common::*;
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
 use crate::r_s06_common::{attach_new, attached_to, damage, give_control};
@@ -32,7 +32,13 @@ fn constrict(t: &mut TestGame, name: &str, target: ObjectId) -> ObjectId {
 
 /// A vanilla 2/2 blue Sliver card.
 fn blue_sliver() -> mtg_engine::card::CardDef {
-    let mut def = custom_card("Blue Sliver", "Creature — Sliver", "{1}{U}", Some((2, 2)), "");
+    let mut def = custom_card(
+        "Blue Sliver",
+        "Creature — Sliver",
+        "{1}{U}",
+        Some((2, 2)),
+        "",
+    );
     def.faces[0].chars.colors = ColorSet::single(Color::Blue);
     def
 }
@@ -327,7 +333,11 @@ fn pulmonic_sliver_replacement_applies_to_slivers_dying_with_it() {
         .collect();
     let mut sorted = top.clone();
     sorted.sort();
-    assert_eq!(sorted, vec!["Pulmonic Sliver", "Venser's Sliver"], "{top:?}");
+    assert_eq!(
+        sorted,
+        vec!["Pulmonic Sliver", "Venser's Sliver"],
+        "{top:?}"
+    );
     assert!(!t.in_graveyard(P0, "Pulmonic Sliver"));
 }
 

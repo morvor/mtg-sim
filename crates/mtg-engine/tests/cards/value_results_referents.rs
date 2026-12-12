@@ -384,7 +384,9 @@ fn grothama_players_draw_the_damage_their_sources_dealt() {
     // Its other ability (granting a fight trigger) isn't part of this test.
     let c = card("Grothama, All-Devouring");
     assert!(
-        !c.unsupported_text().iter().any(|u| u.contains("draws cards")),
+        !c.unsupported_text()
+            .iter()
+            .any(|u| u.contains("draws cards")),
         "{:?}",
         c.unsupported_text()
     );
@@ -404,7 +406,7 @@ fn grothama_players_draw_the_damage_their_sources_dealt() {
 
 #[test]
 fn aesir_escape_valhalla_uses_the_exiled_cards_mana_value() {
-    cr!("714.2b", "607.2a");
+    cr!("715.2b", "607.2a");
     assert_supported("The Aesir Escape Valhalla");
     let mut t = TestGame::new(2);
     let giant = t.graveyard(P0, "Hill Giant");
@@ -425,5 +427,8 @@ fn aesir_escape_valhalla_uses_the_exiled_cards_mana_value() {
     t.g.add_counters(Entity::Object(saga), "lore", 1, None);
     t.g.flush_events();
     t.resolve_all();
-    assert_eq!(t.zone(t.g.current(giant)), mtg_engine::object::Zone::Hand(P0));
+    assert_eq!(
+        t.zone(t.g.current(giant)),
+        mtg_engine::object::Zone::Hand(P0)
+    );
 }

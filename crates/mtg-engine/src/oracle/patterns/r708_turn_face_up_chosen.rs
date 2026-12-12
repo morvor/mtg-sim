@@ -49,7 +49,9 @@ fn turn_chosen_face_up(l: &str, _b: &mut Builder) -> Option<Effect> {
         x(f) || matches!(f, Filter::And(v) if v.iter().any(|g| has(g, x)))
     }
     if !has(&kind, &|f| matches!(f, Filter::FaceDown))
-        || !has(&kind, &|f| matches!(f, Filter::ControlledBy(PlayerRel::You)))
+        || !has(&kind, &|f| {
+            matches!(f, Filter::ControlledBy(PlayerRel::You))
+        })
     {
         return None;
     }

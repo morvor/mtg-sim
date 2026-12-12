@@ -91,7 +91,7 @@ pub enum CounterOrigin {
     /// The result of damage dealt by a source with wither or infect, or of combat damage
     /// dealt by a creature with toxic (CR 120.3b, 120.3d, 702.80a, 702.90b–c, 702.164c).
     Damage,
-    /// A turn-based action (a Saga's lore counter, CR 703.4f, 714.3c) or a special action
+    /// A turn-based action (a Saga's lore counter, CR 703.4f, 715.3c) or a special action
     /// (exiling a card with suspend, CR 116.2f, 702.62a).
     Rule,
 }

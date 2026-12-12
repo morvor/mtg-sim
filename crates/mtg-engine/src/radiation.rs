@@ -1,4 +1,4 @@
-//! Rad counters (CR 728): life lost "from radiation" (CR 728.1a) is life lost as a result
+//! Rad counters (CR 729): life lost "from radiation" (CR 729.1a) is life lost as a result
 //! of the inherent triggered ability associated with rad counters (see
 //! `counter_rules::rad_trigger`). Effects can change it ("You gain life rather than lose
 //! life from radiation").
@@ -16,7 +16,7 @@ pub const LOSE_LIFE_FROM_RADIATION: &str = "radiation: lose 1 life";
 /// `StaticEffect::Custom` name: "You gain life rather than lose life from radiation."
 pub const GAIN_RATHER_THAN_LOSE: &str = "radiation: gain life rather than lose life";
 
-/// The instruction "that player loses 1 life" of the rad counter ability (CR 728.1).
+/// The instruction "that player loses 1 life" of the rad counter ability (CR 729.1).
 pub fn lose_life_from_radiation() -> Effect {
     Effect::Custom(SmolStr::new(LOSE_LIFE_FROM_RADIATION))
 }
@@ -29,7 +29,7 @@ pub fn gains_instead(g: &Game, p: PlayerId) -> bool {
         .any(|(_, c, n)| *c == p && n.as_str() == GAIN_RATHER_THAN_LOSE)
 }
 
-/// `p` loses `n` life from radiation (CR 728.1a).
+/// `p` loses `n` life from radiation (CR 729.1a).
 pub fn radiation_life_loss(g: &mut Game, p: PlayerId, n: u32) {
     if g.dirty {
         g.recompute();

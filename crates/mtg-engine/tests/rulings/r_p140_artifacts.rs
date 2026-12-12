@@ -55,7 +55,7 @@ fn karns_construct_counts_itself_but_not_karn() {
 
 #[test]
 fn artificer_class_levels_and_class_abilities() {
-    cr!("716.2a", "716.3");
+    cr!("717.2a", "717.3");
     ruling!(
         "Artificer Class",
         "Class is a returning enchantment type. Each Class has five abilities. The three in the major sections of its text box are class abilities."
@@ -681,7 +681,7 @@ fn myrel_doesnt_stop_abilities_of_cards_in_other_zones() {
 
 #[test]
 fn blinks_chapters_trigger_out_of_order() {
-    cr!("714.2b", "714.2c");
+    cr!("715.2b", "715.2c");
     ruling!(
         "Blink",
         "The first ability triggers when the first and third lore counters are added. The last ability triggers when the second and fourth lore counters are placed on it."

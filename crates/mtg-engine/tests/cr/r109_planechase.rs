@@ -65,7 +65,8 @@ fn with_a_single_planar_deck_the_planar_controller_owns_its_cards() {
     assert!(cards.iter().all(|c| t.obj(*c).owner == P0));
     // So when P2 leaves the game, the cards P2 brought don't leave with P2.
     t.g.player_loses(P2);
-    let after = planechase::face_up_planar_cards(&t.g).len() + planechase::planar_deck(&t.g, P0).len();
+    let after =
+        planechase::face_up_planar_cards(&t.g).len() + planechase::planar_deck(&t.g, P0).len();
     assert_eq!(after, 4);
     // On P1's turn, P1 owns them.
     t.set_step(P1, Step::PrecombatMain);

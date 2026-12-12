@@ -1,7 +1,7 @@
 //! Mutate (CR 702.140): "You may pay [cost] rather than pay this spell's mana cost. If
 //! you do, it becomes a mutating creature spell and targets a non-Human creature with the
 //! same owner as this spell." A mutating creature spell whose target is legal as it
-//! resolves merges with it (CR 702.140c, 730.2); otherwise it resolves as a creature
+//! resolves merges with it (CR 702.140c, 731.2); otherwise it resolves as a creature
 //! spell (CR 702.140b).
 
 use super::{KeywordRegistration, KeywordRules};

@@ -3,7 +3,7 @@
 //! (an attacked planeswalker or battle that leaves, CR 506.4), Firemane Commando and Horizon
 //! Explorer (attack triggers, CR 508.3a, 603.2), Territorial Hellkite (an attack
 //! requirement for a player, CR 508.1d), Portal Manipulator (redirected attackers,
-//! CR 506.4, 508.4), Chong and Lily (a lore counter outside the usual timing, CR 714.2b)
+//! CR 506.4, 508.4), Chong and Lily (a lore counter outside the usual timing, CR 715.2b)
 //! and Shiko and Narset's must-copy (CR 707.10).
 
 use crate::r_p103_common::{obj, pl};
@@ -420,7 +420,7 @@ fn portal_manipulator_outside_the_declare_attackers_step_doesnt_trigger() {
 
 #[test]
 fn chong_and_lily_lore_counter_triggers_the_chapter_at_once() {
-    cr!("714.2b", "714.3b", "603.2");
+    cr!("715.2b", "715.3b", "603.2");
     ruling!(
         "Chong and Lily, Nomads",
         "Putting a lore counter on a Saga outside of the normal timing for lore counters will cause the appropriate chapter ability of that Saga to trigger immediately."

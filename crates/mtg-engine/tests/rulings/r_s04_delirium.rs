@@ -36,7 +36,11 @@ fn delirium_counts_card_types_not_supertypes_or_subtypes() {
     bury(
         &mut t,
         P0,
-        &["Isamaru, Hound of Konda", "Snow-Covered Forest", "Bonesplitter"],
+        &[
+            "Isamaru, Hound of Konda",
+            "Snow-Covered Forest",
+            "Bonesplitter",
+        ],
     );
     assert!(!delirium(&mut t, cultivator));
     // A battle is a fourth.
@@ -69,7 +73,11 @@ fn delirium_counts_card_types_not_cards() {
     );
     let mut t = TestGame::new(2);
     let cultivator = t.battlefield(P0, "Deathcap Cultivator");
-    bury(&mut t, P0, &["Wicker Witch", "Catalog", "Chaplain's Blessing"]);
+    bury(
+        &mut t,
+        P0,
+        &["Wicker Witch", "Catalog", "Chaplain's Blessing"],
+    );
     assert_eq!(t.graveyard_size(P0), 3);
     assert!(delirium(&mut t, cultivator));
     // Many cards of the same types aren't enough.
@@ -117,7 +125,7 @@ fn tokens_and_copies_in_a_graveyard_arent_cards() {
 
 #[test]
 fn only_a_double_faced_cards_front_face_counts_in_the_graveyard() {
-    cr!("712.8a", "207.2c");
+    cr!("712.6a", "207.2c");
     ruling!(
         "Deathcap Cultivator",
         "Because you consider only the characteristics of a double-faced card's front face while it's not on the battlefield, the types of its back face won't be counted for delirium."
@@ -296,7 +304,10 @@ fn a_delirium_instead_spell_checks_as_it_resolves_without_counting_itself() {
     // instead search your library for a creature or land card ..."
     for (buried, creature_allowed) in [
         (&["Forest", "Grizzly Bears", "Lightning Bolt"][..], false),
-        (&["Forest", "Grizzly Bears", "Lightning Bolt", "Mind Stone"][..], true),
+        (
+            &["Forest", "Grizzly Bears", "Lightning Bolt", "Mind Stone"][..],
+            true,
+        ),
     ] {
         let mut t = TestGame::new(2);
         bury(&mut t, P0, buried);

@@ -308,9 +308,7 @@ fn f_the_damage_cant_be_prevented(l: &str, prev: &mut Effect, b: &mut Builder) -
     let old = std::mem::replace(prev, Effect::Noop);
     *prev = Effect::seq(vec![
         Effect::AddRestriction {
-            restriction: Restriction::SourceDamageCantBePrevented(Filter::In(Box::new(
-                Sel::This,
-            ))),
+            restriction: Restriction::SourceDamageCantBePrevented(Filter::In(Box::new(Sel::This))),
             duration: Duration::EndOfTurn,
         },
         old,

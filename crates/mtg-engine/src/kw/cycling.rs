@@ -59,10 +59,9 @@ impl KeywordRules for Cycling {
         if a.text != CYCLING {
             return true;
         }
-        !g.statics
-            .restrictions
-            .iter()
-            .any(|(_, _, r)| matches!(r, Restriction::Custom(n) if n.as_str() == PLAYERS_CANT_CYCLE))
+        !g.statics.restrictions.iter().any(
+            |(_, _, r)| matches!(r, Restriction::Custom(n) if n.as_str() == PLAYERS_CANT_CYCLE),
+        )
     }
 }
 

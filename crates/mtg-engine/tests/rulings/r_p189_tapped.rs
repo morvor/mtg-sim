@@ -56,7 +56,11 @@ fn only_actual_tapping_triggers(name: &str) {
     let me = t.g.current(me);
     assert!(!tap_by_effect(&mut t, me));
     t.resolve_all();
-    assert_eq!(triggers_of(&t, me), 1, "{name}: retriggered while already tapped");
+    assert_eq!(
+        triggers_of(&t, me),
+        1,
+        "{name}: retriggered while already tapped"
+    );
 }
 
 #[test]
@@ -112,7 +116,10 @@ fn triggered_not_activated(name: &str) -> (TestGame, ObjectId) {
     supported(name);
     let mut t = TestGame::new(2);
     let me = t.battlefield(P0, name);
-    assert!(!can_activate(&mut t, P0, me), "{name} has an activated ability");
+    assert!(
+        !can_activate(&mut t, P0, me),
+        "{name} has an activated ability"
+    );
     t.hand(P0, "Grizzly Bears");
     t.answer(P0, DecisionKind::YesNo, Answer::Bool(true));
     attack_with(&mut t, &[(me, Entity::Player(P1))]);
@@ -247,7 +254,10 @@ fn quest_untap_step(quests: usize, creatures: &[&str]) -> (TestGame, Vec<ObjectI
     t.g.recompute();
     t.set_step(P0, Step::End);
     t.advance_to(P1, Step::Upkeep);
-    assert!(!t.obj(p1_bears).tapped, "the active player's permanents untap");
+    assert!(
+        !t.obj(p1_bears).tapped,
+        "the active player's permanents untap"
+    );
     (t, cs, forest)
 }
 
@@ -370,7 +380,10 @@ fn scaretiller_tapped_for_a_cost_resolves_first() {
     assert_eq!(*t.g.stack.last().unwrap(), stack_triggers_from(&t, st)[0]);
     t.resolve();
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
-    assert!(!t.obj(copter).is(CardType::Creature), "crew hasn't resolved yet");
+    assert!(
+        !t.obj(copter).is(CardType::Creature),
+        "crew hasn't resolved yet"
+    );
     t.resolve();
     assert!(t.obj(copter).is(CardType::Creature));
 }
@@ -432,13 +445,14 @@ fn wild_growth_mana_isnt_something_the_land_can_produce() {
     t.cast(P1, wg).target(island).go();
     t.resolve_all();
     let island = t.g.current(island);
-    assert_eq!(t.obj(island).chars.abilities.len(), 1, "no ability of the land");
+    assert_eq!(
+        t.obj(island).chars.abilities.len(),
+        1,
+        "no ability of the land"
+    );
     t.activate(P1, island, 0, &[]).unwrap();
     let pool = &t.g.player(P1).mana_pool;
-    assert_eq!(
-        (pool.count(ManaType::U), pool.count(ManaType::G)),
-        (1, 1)
-    );
+    assert_eq!((pool.count(ManaType::U), pool.count(ManaType::G)), (1, 1));
     t.resolve_all();
     // Mana Web taps lands that could produce {U} (what the Island can produce), not {G}.
     assert!(t.obj(island2).tapped);

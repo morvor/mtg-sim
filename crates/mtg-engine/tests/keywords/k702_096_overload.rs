@@ -61,11 +61,18 @@ fn overload_is_an_alternative_cost_that_changes_target_to_each() {
     let rift = t.hand(P0, "Cyclonic Rift");
     let from = t.asked().len();
     let spell = t.cast(P0, rift).method(OVERLOAD).go();
-    assert!(!t.asked()[from..].iter().any(|(_, d)| matches!(
-        d,
-        mtg_engine::decision::Decision::ChooseTargets { .. }
-    )));
-    assert!(t.g.obj(spell).stack.as_ref().unwrap().chosen.iter().all(|c| c.targets.iter().all(|v| v.is_empty())));
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseTargets { .. })));
+    assert!(t
+        .g
+        .obj(spell)
+        .stack
+        .as_ref()
+        .unwrap()
+        .chosen
+        .iter()
+        .all(|c| c.targets.iter().all(|v| v.is_empty())));
     assert_eq!(untapped_lands(&t, P0), 0);
     t.resolve();
     assert!(t.in_hand(P1, "Grizzly Bears"));

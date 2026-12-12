@@ -197,7 +197,10 @@ fn far_fortune_and_prevention_the_damaged_player_chooses_the_order() {
         t.lands(P1, "Plains", 1);
         let salve = t.hand(P1, "Healing Salve");
         t.g.turn.priority = Some(P1);
-        t.cast(P1, salve).modes(&[1]).target(Entity::Player(P1)).go();
+        t.cast(P1, salve)
+            .modes(&[1])
+            .target(Entity::Player(P1))
+            .go();
         t.resolve_all();
         t.answer(P1, DecisionKind::Replacement, Answer::Index(first));
         let from = t.asked().len();
@@ -206,9 +209,7 @@ fn far_fortune_and_prevention_the_damaged_player_chooses_the_order() {
         let chosen = t.asked()[from..]
             .iter()
             .find_map(|(p, d)| match d {
-                Decision::ChooseReplacement { options } if *p == P1 => {
-                    Some(options[first].clone())
-                }
+                Decision::ChooseReplacement { options } if *p == P1 => Some(options[first].clone()),
                 _ => None,
             })
             .expect("P1 chooses the order");
@@ -248,9 +249,7 @@ fn vnwxt_the_drawing_player_orders_draw_replacements() {
         let chosen = t.asked()[from..]
             .iter()
             .find_map(|(p, d)| match d {
-                Decision::ChooseReplacement { options } if *p == P0 => {
-                    Some(options[first].clone())
-                }
+                Decision::ChooseReplacement { options } if *p == P0 => Some(options[first].clone()),
                 _ => None,
             })
             .expect("P0 chooses the order");

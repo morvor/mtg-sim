@@ -76,7 +76,10 @@ fn damage_marked_earlier_becomes_lethal_when_a_bonus_goes_away() {
         } else {
             kill(&mut t, thelon);
         }
-        assert!(t.in_graveyard(P0, "Thallid"), "removing counters: {remove_counters}");
+        assert!(
+            t.in_graveyard(P0, "Thallid"),
+            "removing counters: {remove_counters}"
+        );
     }
     // Metallic Sliver is 2/2 under Sedge Sliver while you control a Swamp: 1 damage, then
     // Sedge Sliver leaves.
@@ -276,7 +279,11 @@ fn damage_redirected_to_a_target_thats_gone_is_dealt_to_the_creature() {
         let mut t = TestGame::new(2);
         let tree = t.battlefield(P0, "Mirrorwood Treefolk");
         let bears = t.battlefield(P1, "Grizzly Bears");
-        mana(&mut t, P0, &[ManaType::R, ManaType::W, ManaType::C, ManaType::C]);
+        mana(
+            &mut t,
+            P0,
+            &[ManaType::R, ManaType::W, ManaType::C, ManaType::C],
+        );
         t.answer_targets(P0, &[Entity::Object(bears)]);
         activate_containing(&mut t, P0, tree, "damage would be dealt").unwrap();
         t.resolve_all();

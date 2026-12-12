@@ -193,13 +193,11 @@ fn each_garth_one_eye_remembers_its_own_choices() {
     assert_eq!(garth_names(&mut t, a), 4);
     // It leaves the battlefield and returns: a new object that remembers nothing.
     let a = t.g.current(a);
-    let gone = t
-        .g
-        .move_object(a, Zone::Exile, mtg_engine::events::MoveCause::Effect, None)
-        .unwrap();
-    let back = t
-        .g
-        .move_object(
+    let gone =
+        t.g.move_object(a, Zone::Exile, mtg_engine::events::MoveCause::Effect, None)
+            .unwrap();
+    let back =
+        t.g.move_object(
             gone,
             Zone::Battlefield,
             mtg_engine::events::MoveCause::Effect,
@@ -321,13 +319,19 @@ fn qasali_slingers_triggers_for_each_cat_entering_with_it() {
     t.resolve();
     t.settle();
     assert_eq!(creatures(&t, P0).len(), 3);
-    assert_eq!(triggers_on_stack(&t, "destroy target artifact or enchantment"), 3);
+    assert_eq!(
+        triggers_on_stack(&t, "destroy target artifact or enchantment"),
+        3
+    );
 }
 
 #[test]
 fn sunder_shaman_with_menace_cant_be_blocked() {
     cr!("702.111b", "509.1b");
-    ruling!("Sunder Shaman", "If Sunder Shaman gains menace, it can’t be blocked at all.");
+    ruling!(
+        "Sunder Shaman",
+        "If Sunder Shaman gains menace, it can’t be blocked at all."
+    );
     supported("Sunder Shaman");
     supported("Madcap Skills");
     // One blocker isn't enough for menace (without menace, it could block alone), and two

@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn the_stakes_double_and_the_winner_decides() {
     cr!("705.1");
-    ruling!("Game of Chaos", "To “double the life stakes” means to double the amount of life lost or gained");
+    ruling!(
+        "Game of Chaos",
+        "To “double the life stakes” means to double the amount of life lost or gained"
+    );
     let mut t = TestGame::new(2);
     // Won (heads called and flipped), then lost.
     t.g.dice.loaded_coins.extend([true, false]);
@@ -52,17 +55,16 @@ fn life_totals_and_stakes_stop_at_the_engines_bounds() {
     t.resolve();
     assert_eq!(t.life(P0), i32::MAX);
     assert_eq!(t.life(P1), i32::MIN);
-    let lost: Vec<u32> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            mtg_engine::events::Event::LifeLost { player, amount } if *player == P1 => {
-                Some(*amount)
-            }
-            _ => None,
-        })
-        .collect();
+    let lost: Vec<u32> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::LifeLost { player, amount } if *player == P1 => {
+                    Some(*amount)
+                }
+                _ => None,
+            })
+            .collect();
     let mut stakes: Vec<u32> = (0..=30).map(|k| 1u32 << k).collect();
     stakes.extend([1 << 30, 1 << 30]);
     assert_eq!(lost, stakes);

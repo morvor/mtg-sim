@@ -615,7 +615,7 @@ fn vincents_limit_break_on_a_token() {
 
 #[test]
 fn the_antiquities_war_and_equipment_that_becomes_a_creature() {
-    cr!("301.5c", "704.5n", "714.2b");
+    cr!("301.5c", "704.5n", "715.2b");
     ruling!(
         "The Antiquities War",
         "An Equipment that becomes an artifact creature becomes unattached if it’s attached to a creature. Its equip ability can be activated, but it won’t become attached to the target creature."
@@ -642,7 +642,7 @@ fn the_antiquities_war_and_equipment_that_becomes_a_creature() {
 
 #[test]
 fn the_antiquities_war_as_an_artifact_becomes_a_creature_then_is_sacrificed() {
-    cr!("714.4", "613.1d");
+    cr!("715.4", "613.1d");
     ruling!(
         "The Antiquities War",
         "If The Antiquities War somehow becomes an artifact enchantment prior to resolving its final chapter ability, it will become a 5/5 Saga artifact enchantment creature, and will then be sacrificed after that ability resolves."

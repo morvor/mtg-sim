@@ -16,7 +16,9 @@ use crate::r_s26_common::modify_until_eot;
 use mtg_engine::ability::Modification;
 use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::deck::{check_commander, check_constructed, check_format_legality, circle_colors, DeckProblem};
+use mtg_engine::deck::{
+    check_commander, check_constructed, check_format_legality, circle_colors, DeckProblem,
+};
 use mtg_engine::object::{CastMethod, StackKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -300,7 +302,10 @@ fn master_of_the_wild_hunt_divides_damage_on_resolution() {
     let from = t.asked().len();
     t.answer(P1, DecisionKind::Divide, Answer::Numbers(vec![6, 0]));
     t.resolve_all();
-    assert!(divided(&t, from), "P1 divided the damage as the ability resolved");
+    assert!(
+        divided(&t, from),
+        "P1 divided the damage as the ability resolved"
+    );
     // The Wurm (6/4) took 3 + 3 and died; exactly one Wolf took the 6.
     assert!(!t.on_battlefield(giant));
     let dead = [w1, w2].iter().filter(|w| !t.on_battlefield(**w)).count();
@@ -329,7 +334,10 @@ fn toralf_redirects_excess_noncombat_damage_which_can_trigger_again() {
     t.cast(P0, bolt).target(elf).go();
     t.answer_targets(P0, &[obj(bears)]);
     t.resolve_all();
-    assert!(!t.on_battlefield(elf), "the Elves were still dealt the damage");
+    assert!(
+        !t.on_battlefield(elf),
+        "the Elves were still dealt the damage"
+    );
     assert!(!t.on_battlefield(bears), "2 excess to the Bears");
     // Chain: Bolt a 1/1 (2 excess) at another 1/1 (1 excess) at P1.
     let mut t = TestGame::new(2);
@@ -692,10 +700,10 @@ fn cryptic_spires_colors_are_circled_per_card_before_the_game() {
     assert!(tap_for_mana(&mut t, P0, a, "Add"));
     assert!(tap_for_mana(&mut t, P0, b, "Add"));
     let pool = &t.g.player(P0).mana_pool;
-    let wu_mana = pool.count(mtg_engine::mana::ManaType::W)
-        + pool.count(mtg_engine::mana::ManaType::U);
-    let rg_mana = pool.count(mtg_engine::mana::ManaType::R)
-        + pool.count(mtg_engine::mana::ManaType::G);
+    let wu_mana =
+        pool.count(mtg_engine::mana::ManaType::W) + pool.count(mtg_engine::mana::ManaType::U);
+    let rg_mana =
+        pool.count(mtg_engine::mana::ManaType::R) + pool.count(mtg_engine::mana::ManaType::G);
     assert_eq!((wu_mana, rg_mana), (1, 1));
     // The uncircled ability (no colors circled for it) produces no mana.
     let mut t = TestGame::new(2);

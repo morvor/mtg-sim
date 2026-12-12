@@ -165,7 +165,8 @@ fn fabrication_foundry_chosen_artifacts_past_the_fewest_are_kept_while_they_tota
             Entity::Object(tome),
         ],
     );
-    t.activate(P0, foundry, 1, &[Entity::Object(stone)]).unwrap();
+    t.activate(P0, foundry, 1, &[Entity::Object(stone)])
+        .unwrap();
     assert_eq!(choices(&t, P0).len(), 1);
     for o in [ring, splitter, thopter] {
         assert_eq!(t.zone(t.g.current(o)), Zone::Exile);

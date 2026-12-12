@@ -3,8 +3,8 @@
 //! and the old one didn't.
 
 use mtg_engine::card::card;
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 fn supported(name: &str) {
@@ -47,7 +47,10 @@ fn it_after_choosing_a_target_is_the_target() {
     supported("Agrus Kos, Spirit of Justice");
     let mut t = TestGame::new(2);
     let suspect_bears = t.battlefield(P1, "Grizzly Bears");
-    assert!(mtg_engine::kwa::suspect_detain::suspect(&mut t.g, suspect_bears));
+    assert!(mtg_engine::kwa::suspect_detain::suspect(
+        &mut t.g,
+        suspect_bears
+    ));
     t.settle();
     t.answer_targets(P0, &[Entity::Object(suspect_bears)]);
     t.enter(P0, "Agrus Kos, Spirit of Justice");
@@ -130,11 +133,10 @@ fn what_a_destroyed_creature_had_is_its_last_known_information() {
         t.cast(P0, spell).go();
         t.resolve_all();
         assert_eq!(t.zone(target), Zone::Graveyard(P1));
-        let made = t
-            .g
-            .permanents()
-            .filter(|o| o.is_token() && o.chars.has_subtype("Snake"))
-            .count();
+        let made =
+            t.g.permanents()
+                .filter(|o| o.is_token() && o.chars.has_subtype("Snake"))
+                .count();
         assert_eq!(made, snakes, "{counters} counter(s)");
     }
 }

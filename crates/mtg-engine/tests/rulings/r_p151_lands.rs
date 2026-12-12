@@ -98,9 +98,19 @@ fn tectonic_edge_can_target_any_nonbasic_land() {
     t.lands(P1, "Forest", 4);
     let p2s = t.battlefield(P2, "Desert");
     let n = t.asked().len();
-    act(&mut t, P0, edge, "Destroy target nonbasic land", &[obj(mine)]).expect("Tectonic Edge");
+    act(
+        &mut t,
+        P0,
+        edge,
+        "Destroy target nonbasic land",
+        &[obj(mine)],
+    )
+    .expect("Tectonic Edge");
     let cands = crate::r_s02_common::target_candidates(&t, P0, n);
-    assert!(cands[0].contains(&obj(p2s)), "a land of an opponent with fewer lands");
+    assert!(
+        cands[0].contains(&obj(p2s)),
+        "a land of an opponent with fewer lands"
+    );
     t.resolve_all();
     assert!(!t.on_battlefield(mine));
     // Without an opponent controlling four lands, it can't be activated.
@@ -108,7 +118,14 @@ fn tectonic_edge_can_target_any_nonbasic_land() {
     let edge = t.battlefield(P0, "Tectonic Edge");
     t.lands(P0, "Wastes", 1);
     let theirs = t.battlefield(P1, "Desert");
-    assert!(act(&mut t, P0, edge, "Destroy target nonbasic land", &[obj(theirs)]).is_err());
+    assert!(act(
+        &mut t,
+        P0,
+        edge,
+        "Destroy target nonbasic land",
+        &[obj(theirs)]
+    )
+    .is_err());
 }
 
 #[test]
@@ -179,7 +196,10 @@ fn cryptic_caves_counts_itself_and_only_one_of_two_can_be_activated() {
     let caves = t.battlefield(P0, "Cryptic Caves");
     t.lands(P0, "Wastes", 3);
     pool(&mut t, P0, &[ManaType::C], 1);
-    assert!(act(&mut t, P0, caves, "Draw a card", &[]).is_err(), "four lands");
+    assert!(
+        act(&mut t, P0, caves, "Draw a card", &[]).is_err(),
+        "four lands"
+    );
     t.lands(P0, "Wastes", 1);
     let hand = t.hand_size(P0);
     act(&mut t, P0, caves, "Draw a card", &[]).expect("five lands, Caves included");
@@ -196,7 +216,10 @@ fn cryptic_caves_counts_itself_and_only_one_of_two_can_be_activated() {
     t.lands(P0, "Wastes", 3);
     pool(&mut t, P0, &[ManaType::C], 2);
     act(&mut t, P0, a, "Draw a card", &[]).expect("the first");
-    assert!(act(&mut t, P0, b, "Draw a card", &[]).is_err(), "the second");
+    assert!(
+        act(&mut t, P0, b, "Draw a card", &[]).is_err(),
+        "the second"
+    );
 }
 
 #[test]
@@ -282,7 +305,13 @@ fn horizon_of_progress_produces_what_your_lands_could() {
     t.g.tap(spire);
     t.g.recompute();
     let types = mtg_engine::mana_abilities::could_produce(&t.g, horizon);
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         assert!(types.contains(&ty), "{ty:?}");
     }
 
@@ -361,7 +390,10 @@ fn lazotep_quarry_tokens() {
     assert!(o.chars.subtypes.iter().any(|s| s == "Zombie"));
     assert_eq!(t.hand_size(P0), hand + 1, "its enters ability triggered");
 
-    ruling!("Lazotep Quarry", "If the copied card has {X} in its mana cost, {X} is 0.");
+    ruling!(
+        "Lazotep Quarry",
+        "If the copied card has {X} in its mana cost, {X} is 0."
+    );
     let mut t = TestGame::new(2);
     let quarry = t.battlefield(P0, "Lazotep Quarry");
     let one = t.graveyard(P0, "Endless One");
@@ -391,7 +423,14 @@ fn mirrorpool_creature_copies() {
     t.g.tap(bears);
     t.settle();
     pool(&mut t, P0, &[ManaType::C], 5);
-    act(&mut t, P0, pool_land, "copy of target creature", &[obj(bears)]).expect("Mirrorpool");
+    act(
+        &mut t,
+        P0,
+        pool_land,
+        "copy of target creature",
+        &[obj(bears)],
+    )
+    .expect("Mirrorpool");
     t.resolve_all();
     let token = tokens(&t, P0)[0];
     let o = t.g.obj(token);
@@ -412,7 +451,14 @@ fn mirrorpool_creature_copies() {
     t.resolve_all();
     assert!(t.obj_now(colonnade).is(CardType::Creature));
     pool(&mut t, P0, &[ManaType::C], 5);
-    act(&mut t, P0, pool_land, "copy of target creature", &[obj(colonnade)]).expect("Mirrorpool");
+    act(
+        &mut t,
+        P0,
+        pool_land,
+        "copy of target creature",
+        &[obj(colonnade)],
+    )
+    .expect("Mirrorpool");
     t.resolve_all();
     let token = tokens(&t, P0)[0];
     assert!(t.g.obj(token).is(CardType::Land));
@@ -433,7 +479,14 @@ fn mirrorpool_spell_copies_keep_x_and_modes() {
     let blaze = t.hand(P0, "Blaze");
     let blaze = t.cast(P0, blaze).x(3).target(Entity::Player(P1)).go();
     pool(&mut t, P0, &[ManaType::C], 3);
-    act(&mut t, P0, pool_land, "Copy target instant or sorcery", &[obj(blaze)]).expect("copy");
+    act(
+        &mut t,
+        P0,
+        pool_land,
+        "Copy target instant or sorcery",
+        &[obj(blaze)],
+    )
+    .expect("copy");
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
 
@@ -445,10 +498,21 @@ fn mirrorpool_spell_copies_keep_x_and_modes() {
     let pool_land = t.battlefield(P0, "Mirrorpool");
     pool(&mut t, P0, &[ManaType::W], 1);
     let salve = t.hand(P0, "Healing Salve");
-    let salve = t.cast(P0, salve).modes(&[0]).target(Entity::Player(P0)).go();
+    let salve = t
+        .cast(P0, salve)
+        .modes(&[0])
+        .target(Entity::Player(P0))
+        .go();
     pool(&mut t, P0, &[ManaType::C], 3);
     let n = t.asked().len();
-    act(&mut t, P0, pool_land, "Copy target instant or sorcery", &[obj(salve)]).expect("copy");
+    act(
+        &mut t,
+        P0,
+        pool_land,
+        "Copy target instant or sorcery",
+        &[obj(salve)],
+    )
+    .expect("copy");
     t.resolve_all();
     assert_eq!(t.life(P0), 26);
     assert!(!t.asked()[n..]
@@ -472,7 +536,18 @@ fn littjara_mirrorlake_copies_copiable_values() {
     let clone = t.enter(P0, "Clone");
     t.resolve_all();
     assert_eq!(t.obj_now(clone).chars.name.as_str(), "Grizzly Bears");
-    pool(&mut t, P0, &[ManaType::G, ManaType::G, ManaType::U, ManaType::C, ManaType::C], 1);
+    pool(
+        &mut t,
+        P0,
+        &[
+            ManaType::G,
+            ManaType::G,
+            ManaType::U,
+            ManaType::C,
+            ManaType::C,
+        ],
+        1,
+    );
     act(&mut t, P0, lake, "copy of target creature", &[obj(clone)]).expect("Mirrorlake");
     t.resolve_all();
     let token = tokens(&t, P0)[0];
@@ -488,10 +563,24 @@ fn littjara_mirrorlake_copies_copiable_values() {
     let soldier = crate::r_s02_common::create_token(&mut t, P0, "Soldier");
     crate::r_p119_common::giant_growth(&mut t, soldier);
     assert_eq!(t.pt(soldier), (4, 4));
-    pool(&mut t, P0, &[ManaType::G, ManaType::G, ManaType::U, ManaType::C, ManaType::C], 1);
+    pool(
+        &mut t,
+        P0,
+        &[
+            ManaType::G,
+            ManaType::G,
+            ManaType::U,
+            ManaType::C,
+            ManaType::C,
+        ],
+        1,
+    );
     act(&mut t, P0, lake, "copy of target creature", &[obj(soldier)]).expect("Mirrorlake");
     t.resolve_all();
-    let copy = tokens(&t, P0).into_iter().find(|x| *x != t.g.current(soldier)).unwrap();
+    let copy = tokens(&t, P0)
+        .into_iter()
+        .find(|x| *x != t.g.current(soldier))
+        .unwrap();
     assert_eq!(t.pt(copy), (2, 2), "1/1 plus a +1/+1 counter");
 }
 
@@ -507,7 +596,14 @@ fn exiled_tokens_and_noncreature_cards_dont_come_back() {
     let farm = t.battlefield(P0, "Northampton Farm");
     let soldier = crate::r_s02_common::create_token(&mut t, P0, "Soldier");
     pool(&mut t, P0, &[ManaType::C], 3);
-    act(&mut t, P0, farm, "Exile target creature you own", &[obj(soldier)]).expect("exile");
+    act(
+        &mut t,
+        P0,
+        farm,
+        "Exile target creature you own",
+        &[obj(soldier)],
+    )
+    .expect("exile");
     t.resolve_all();
     t.g.untap(farm);
     act(&mut t, P0, farm, "Return a creature card", &[]).expect("return");
@@ -563,7 +659,10 @@ fn safe_haven_cases() {
         "Safe Haven",
         "Auras on creatures are put into the graveyard and counters on creatures are removed when the creatures are sent to the Haven."
     );
-    ruling!("Safe Haven", "Creatures return to the battlefield simultaneously.");
+    ruling!(
+        "Safe Haven",
+        "Creatures return to the battlefield simultaneously."
+    );
     let mut t = TestGame::new(2);
     let safe = t.battlefield(P0, "Safe Haven");
     let vault = t.battlefield(P0, "Mutavault");
@@ -677,7 +776,11 @@ fn command_beacon_and_the_commander_tax() {
     pool(&mut t, P0, &[ManaType::W], 1);
     pool(&mut t, P0, &[ManaType::C], 2);
     t.cast(P0, isamaru).go();
-    assert_eq!(t.g.player(P0).mana_pool.total(), 0, "{{W}} plus a tax of {{2}}");
+    assert_eq!(
+        t.g.player(P0).mana_pool.total(),
+        0,
+        "{{W}} plus a tax of {{2}}"
+    );
 }
 
 #[test]
@@ -739,7 +842,14 @@ fn tyrite_sanctum_indestructible_counter() {
     t.resolve_all();
     t.g.untap(sanctum);
     pool(&mut t, P0, &[ManaType::C], 4);
-    act(&mut t, P0, sanctum, "indestructible counter", &[obj(isamaru)]).expect("counter");
+    act(
+        &mut t,
+        P0,
+        sanctum,
+        "indestructible counter",
+        &[obj(isamaru)],
+    )
+    .expect("counter");
     t.resolve_all();
     assert_eq!(t.counters(isamaru, "indestructible"), 1);
     destroy(&mut t, isamaru);
@@ -759,7 +869,14 @@ fn a_token_without_a_mana_cost_has_mana_value_0() {
     let soldier = crate::r_s02_common::create_token(&mut t, P1, "Soldier");
     pool(&mut t, P0, &[ManaType::C], 3);
     t.answer(P0, DecisionKind::X, Answer::Number(0));
-    act(&mut t, P0, helios, "Destroy target nonland permanent", &[obj(soldier)]).expect("HELIOS");
+    act(
+        &mut t,
+        P0,
+        helios,
+        "Destroy target nonland permanent",
+        &[obj(soldier)],
+    )
+    .expect("HELIOS");
     t.resolve_all();
     assert!(!t.on_battlefield(soldier));
 
@@ -807,12 +924,30 @@ fn searching_for_a_card_with_a_quality_you_dont_have_to_find_it() {
         assert_eq!(t.library_size(P0), lib, "{name}: found nothing");
         assert!(!t.in_hand(P0, wanted) && t.named_on_battlefield(wanted).is_empty());
     }
-    ruling!("Bad River", "you don't have to find the card if you don't want to");
-    ruling!("Flood Plain", "you don't have to find the card if you don't want to");
-    ruling!("Rocky Tar Pit", "you don't have to find the card if you don't want to");
-    ruling!("Terminal Moraine", "you don't have to find the card if you don't want to");
-    ruling!("Sterling Grove", "you don't have to find the card if you don't want to");
-    ruling!("Goblin Matron", "you don't have to find the card if you don't want to");
+    ruling!(
+        "Bad River",
+        "you don't have to find the card if you don't want to"
+    );
+    ruling!(
+        "Flood Plain",
+        "you don't have to find the card if you don't want to"
+    );
+    ruling!(
+        "Rocky Tar Pit",
+        "you don't have to find the card if you don't want to"
+    );
+    ruling!(
+        "Terminal Moraine",
+        "you don't have to find the card if you don't want to"
+    );
+    ruling!(
+        "Sterling Grove",
+        "you don't have to find the card if you don't want to"
+    );
+    ruling!(
+        "Goblin Matron",
+        "you don't have to find the card if you don't want to"
+    );
 }
 
 #[test]

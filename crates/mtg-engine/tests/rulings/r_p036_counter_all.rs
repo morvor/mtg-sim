@@ -201,9 +201,13 @@ fn kadenas_silencer_counters_abilities_on_the_stack_only() {
     // madness trigger; P0: Prodigal Pyromancer's ping at P1.
     t.lands(P1, "Wastes", 1);
     t.answer_targets(P1, &[obj(bears)]);
-    let equip = activate_containing(&mut t, P1, bs, "Equip").unwrap().unwrap();
+    let equip = activate_containing(&mut t, P1, bs, "Equip")
+        .unwrap()
+        .unwrap();
     t.lands(P1, "Mountain", 2);
-    let fire = activate_containing(&mut t, P1, dragon, "gets +1/+0").unwrap().unwrap();
+    let fire = activate_containing(&mut t, P1, dragon, "gets +1/+0")
+        .unwrap()
+        .unwrap();
     t.enter(P1, "Hill Giant");
     t.settle();
     let warden_trig = top_of_stack(&t);
@@ -214,7 +218,9 @@ fn kadenas_silencer_counters_abilities_on_the_stack_only() {
     let madness = top_of_stack(&t);
     assert_ne!(madness, warden_trig);
     t.answer_targets(P0, &[Entity::Player(P1)]);
-    let ping = activate_containing(&mut t, P0, pyro, "damage").unwrap().unwrap();
+    let ping = activate_containing(&mut t, P0, pyro, "damage")
+        .unwrap()
+        .unwrap();
     // P1 turns Hooded Hydra face up: a special action, not an activated ability.
     t.lands(P1, "Forest", 2);
     t.lands(P1, "Wastes", 3);
@@ -266,7 +272,9 @@ fn summary_dismissal_leaves_static_abilities_and_resolved_effects() {
     assert_eq!(t.pt(bears), (5, 5));
     // On the stack: P1's firebreathing, Soul Warden's trigger, and a Lightning Bolt.
     t.lands(P1, "Mountain", 1);
-    let fire = activate_containing(&mut t, P1, dragon, "gets +1/+0").unwrap().unwrap();
+    let fire = activate_containing(&mut t, P1, dragon, "gets +1/+0")
+        .unwrap()
+        .unwrap();
     t.enter(P1, "Hill Giant");
     t.settle();
     let trig = top_of_stack(&t);

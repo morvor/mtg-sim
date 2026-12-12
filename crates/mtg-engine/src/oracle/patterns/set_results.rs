@@ -22,7 +22,9 @@ fn if_you_do_that_many_removed(l: &str, prev: &mut Effect, b: &mut Builder) -> b
         return false;
     };
     if !clause.contains(" that many ")
-        || clause.split(|c: char| !c.is_alphanumeric()).any(|w| w == "x")
+        || clause
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| w == "x")
     {
         return false;
     }
@@ -97,19 +99,27 @@ fn exile_set_with_relationship(l: &str, b: &mut Builder) -> Option<crate::abilit
     let l = end(l);
     let r = l.strip_prefix("exile any number of ")?;
     let (i, j, grp) = crate::oracle::phrases::find_group_phrase(r)?;
-    if j != r.len() || !matches!(grp, TargetGroup::CardTypesAmong(_) | TargetGroup::TotalAtLeast(..) | TargetGroup::ManaSymbolsAmong(..)) {
+    if j != r.len()
+        || !matches!(
+            grp,
+            TargetGroup::CardTypesAmong(_)
+                | TargetGroup::TotalAtLeast(..)
+                | TargetGroup::ManaSymbolsAmong(..)
+        )
+    {
         return None;
     }
     let saved = b.targets.len();
     let e = crate::oracle::effects::parse_clause(&format!("exile any number of {}", &r[..i]), b);
     let Some(Effect::Exile {
-        what: Sel::Choose {
-            chooser,
-            filter,
-            count,
-            up_to: true,
-            store,
-        },
+        what:
+            Sel::Choose {
+                chooser,
+                filter,
+                count,
+                up_to: true,
+                store,
+            },
         face_down,
         link,
     }) = e
@@ -156,7 +166,11 @@ fn from_among_them_exiled(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !is_exile(prev) {
         return false;
     }
-    crate::oracle_ext::apply_followup_ext(&l.replacen(" from among them ", " exiled this way ", 1), prev, b)
+    crate::oracle_ext::apply_followup_ext(
+        &l.replacen(" from among them ", " exiled this way ", 1),
+        prev,
+        b,
+    )
 }
 
 inventory::submit! { FollowupPattern { name: "set results: put a [card] from among them (the cards exiled)", priority: 60, apply: from_among_them_exiled } }
@@ -225,7 +239,9 @@ fn each_players_exiled_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
     } else {
         return false;
     };
-    if l.matches(phrase).count() != 1 || !l.contains("you may play ") && !l.contains("you may cast ") {
+    if l.matches(phrase).count() != 1
+        || !l.contains("you may play ") && !l.contains("you may cast ")
+    {
         return false;
     }
     let mut new_prev = prev.clone();
@@ -271,7 +287,11 @@ fn each_players_exiled_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
 }
 
 /// Replaces each `from` in `v` with `to`; how many.
-fn replace_json(v: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) -> usize {
+fn replace_json(
+    v: &mut serde_json::Value,
+    from: &serde_json::Value,
+    to: &serde_json::Value,
+) -> usize {
     if v == from {
         *v = to.clone();
         return 1;

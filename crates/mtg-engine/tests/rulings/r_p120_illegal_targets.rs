@@ -151,7 +151,11 @@ fn titanic_brawl_with_an_illegal_target_deals_no_damage() {
         let mine = t.battlefield(P0, "Hill Giant");
         let theirs = t.battlefield(P1, "Hill Giant");
         cast_new(&mut t, P0, "Titanic Brawl", &[obj(mine), obj(theirs)]);
-        let (gone, stays) = if exile_mine { (mine, theirs) } else { (theirs, mine) };
+        let (gone, stays) = if exile_mine {
+            (mine, theirs)
+        } else {
+            (theirs, mine)
+        };
         exile_now(&mut t, gone);
         t.resolve_all();
         assert_eq!(damage_marked(&t, stays), 0, "exile_mine = {exile_mine}");

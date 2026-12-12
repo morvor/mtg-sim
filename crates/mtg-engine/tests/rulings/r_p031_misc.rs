@@ -21,7 +21,11 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 
 fn pump(t: &mut TestGame, id: ObjectId, p: i32, x: i32) {
-    modify_until_eot(t, id, vec![Modification::ModifyPT(Value::c(p), Value::c(x))]);
+    modify_until_eot(
+        t,
+        id,
+        vec![Modification::ModifyPT(Value::c(p), Value::c(x))],
+    );
 }
 
 /// `name` enters under `p`'s control (a real zone change), and triggers are put on the
@@ -264,7 +268,12 @@ fn pawpatch_recruit_triggers_once_per_creature_targeted() {
         let r = t.battlefield(P0, "Pawpatch Recruit");
         let bears = t.battlefield(P0, "Grizzly Bears");
         let third = if spread { r } else { bears };
-        cast_new(&mut t, P1, "Seeds of Strength", &[obj(bears), obj(bears), obj(third)]);
+        cast_new(
+            &mut t,
+            P1,
+            "Seeds of Strength",
+            &[obj(bears), obj(bears), obj(third)],
+        );
         t.settle();
         assert_eq!(abilities_from(&t, r).len(), want, "spread: {spread}");
     }
@@ -286,7 +295,11 @@ fn these_triggers_resolve_even_if_the_spell_is_countered() {
         "Leitmotif Composer's second ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack without resolving."
     );
     // (card, its controller, the spell's caster, the spell, its target)
-    for name in ["Pawpatch Recruit", "Steelburr Champion", "Leitmotif Composer"] {
+    for name in [
+        "Pawpatch Recruit",
+        "Steelburr Champion",
+        "Leitmotif Composer",
+    ] {
         supported(name);
         let mut t = TestGame::new(2);
         let c = t.battlefield(P0, name);
@@ -298,9 +311,16 @@ fn these_triggers_resolve_even_if_the_spell_is_countered() {
         };
         t.settle();
         assert_eq!(t.stack_len(), 2);
-        assert_eq!(t.g.stack[0], spell, "{name}: the trigger is above the spell");
+        assert_eq!(
+            t.g.stack[0], spell,
+            "{name}: the trigger is above the spell"
+        );
         // The spell's caster's opponent counters it.
-        let counterer = if t.obj(spell).controller == P0 { P1 } else { P0 };
+        let counterer = if t.obj(spell).controller == P0 {
+            P1
+        } else {
+            P0
+        };
         cast_new(&mut t, counterer, "Cancel", &[obj(spell)]);
         t.resolve_all();
         assert!(t.zone(t.g.current(spell)) != Zone::Stack);
@@ -341,7 +361,10 @@ fn trait_doctoring_changes_a_plains_mana_ability_but_not_its_name() {
     assert!(o.chars.subtypes.iter().any(|s| s == "Island"));
     assert!(!o.chars.subtypes.iter().any(|s| s == "Plains"));
     let salve = t.hand(P0, "Healing Salve");
-    assert!(t.cast_with(P0, salve, &[Entity::Player(P0)]).is_err(), "no {{W}}");
+    assert!(
+        t.cast_with(P0, salve, &[Entity::Player(P0)]).is_err(),
+        "no {{W}}"
+    );
     let opt = t.hand(P0, "Opt");
     assert!(t.cast_with(P0, opt, &[]).is_ok(), "{{U}} from the Plains");
 }
@@ -362,7 +385,12 @@ fn enchanted_creature_loses_its_non_creature_subtypes() {
     // Lizard Blades: "Artifact Creature — Equipment Lizard".
     let mut t = TestGame::new(2);
     let blades = t.battlefield(P1, "Lizard Blades");
-    assert!(t.obj_now(blades).chars.subtypes.iter().any(|s| s == "Equipment"));
+    assert!(t
+        .obj_now(blades)
+        .chars
+        .subtypes
+        .iter()
+        .any(|s| s == "Equipment"));
     attach_new(&mut t, P0, "Amphibian Downpour", blades);
     assert_eq!(t.obj_now(blades).chars.subtypes.to_vec(), vec!["Frog"]);
     let mut t = TestGame::new(2);
@@ -395,7 +423,11 @@ fn the_flood_of_mars_on_a_land_creature_makes_a_copy_not_an_island() {
     let o = t.obj_now(arbor);
     assert_eq!(o.chars.name, "The Flood of Mars");
     assert!(!o.is(CardType::Land));
-    assert!(!o.chars.subtypes.iter().any(|s| s == "Island" || s == "Forest"));
+    assert!(!o
+        .chars
+        .subtypes
+        .iter()
+        .any(|s| s == "Island" || s == "Forest"));
     assert_eq!(t.counters(arbor, "flood"), 1);
 }
 
@@ -712,7 +744,11 @@ fn jace_mirror_mage_s_token_is_a_nonlegendary_jace_with_one_loyalty() {
     let orig = *jace.iter().find(|id| **id != tok).unwrap();
     assert_eq!(t.counters(orig, counters::LOYALTY), 4);
     assert_eq!(t.counters(tok, counters::LOYALTY), 1);
-    assert!(!t.obj_now(tok).chars.supertypes.contains(Supertype::Legendary));
+    assert!(!t
+        .obj_now(tok)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
     for id in [orig, tok] {
         activate_containing(&mut t, P0, id, "Scry").unwrap();
         t.resolve_all();
@@ -735,7 +771,9 @@ fn jace_mirror_mage_s_replaced_draw_reveals_nothing() {
             t.battlefield(P0, "Thought Reflection");
         }
         let jace = t.battlefield(P0, "Jace, Mirror Mage");
-        t.g.objects[jace.0 as usize].counters.insert(counters::LOYALTY.into(), 4);
+        t.g.objects[jace.0 as usize]
+            .counters
+            .insert(counters::LOYALTY.into(), 4);
         t.library_top(P0, "Grizzly Bears");
         let hand = t.hand_size(P0);
         activate_containing(&mut t, P0, jace, "reveal").unwrap();

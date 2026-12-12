@@ -1,4 +1,4 @@
-//! Rulings on meld cards (CR 712.4, 701.42): which cards meld, choosing among several
+//! Rulings on meld cards (CR 713.1, 701.42): which cards meld, choosing among several
 //! objects with a meld card's name, the melded permanent as a new object, its colors and
 //! mana value, naming it, its color identity, and the Hanweir and Chittering Host meld
 //! pairs' abilities.
@@ -6,8 +6,8 @@
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_activate, destroy, target_candidates};
 use crate::r_s03_common::in_hand_with_mana;
-use crate::r_s08_common::mana_value;
 use crate::r_s07_common::graveyard_n;
+use crate::r_s08_common::mana_value;
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::commander_rules::{color_identity, computed_color_identity};
 use mtg_engine::decision::Answer;
@@ -173,14 +173,19 @@ fn with_several_objects_with_the_specified_name_the_player_chooses_one() {
     let (mut t, fang, token) = setup();
     t.answer_choose(P0, &[Entity::Object(fang)]);
     vanille_trigger(&mut t);
-    assert_eq!(t.named_on_battlefield("Ragnarok, Divine Deliverance").len(), 1);
+    assert_eq!(
+        t.named_on_battlefield("Ragnarok, Divine Deliverance").len(),
+        1
+    );
     assert_eq!(t.named_on_battlefield(FANG), vec![token]);
     // Choosing the token: it and Vanille are exiled, and they can't be melded; the card
     // stays on the battlefield.
     let (mut t, fang, token) = setup();
     t.answer_choose(P0, &[Entity::Object(token)]);
     vanille_trigger(&mut t);
-    assert!(t.named_on_battlefield("Ragnarok, Divine Deliverance").is_empty());
+    assert!(t
+        .named_on_battlefield("Ragnarok, Divine Deliverance")
+        .is_empty());
     assert_eq!(t.named_on_battlefield(FANG), vec![fang]);
     assert!(t.in_exile(VANILLE));
 }
@@ -204,9 +209,11 @@ fn a_meld_cards_commander_color_identity_is_its_front_faces() {
     assert!(!color_identity(&card("Urza, Planeswalker")).is_colorless());
     let karn = card("Karn, Silver Golem");
     assert!(check_commander(&deck("Karn, Silver Golem", STONES), &karn, &[], false).is_empty());
-    assert!(check_commander(&deck("Karn, Silver Golem", URZA), &karn, &[], false)
-        .iter()
-        .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { .. })));
+    assert!(
+        check_commander(&deck("Karn, Silver Golem", URZA), &karn, &[], false)
+            .iter()
+            .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { .. }))
+    );
     // Phyrexian Dragon Engine (unearth {3}{R}{R}) is red only, though Mishra, Lost to
     // Phyrexia is black and red: it fits a mono-red commander's deck.
     let krenko = card("Krenko, Mob Boss");
@@ -225,7 +232,7 @@ fn a_meld_cards_commander_color_identity_is_its_front_faces() {
 
 #[test]
 fn a_player_may_name_the_combined_back_face() {
-    cr!("201.4e", "712.19");
+    cr!("201.4e", "713.9");
     ruling!(
         "The Mightstone and Weakstone",
         "A player prompted to name a card may name the combined back face"
@@ -235,7 +242,11 @@ fn a_player_may_name_the_combined_back_face() {
     // sources with the chosen name can't be activated unless they're mana abilities."
     let mut t = TestGame::new(2);
     let pw = urza_planeswalker(&mut t);
-    t.answer(P1, DecisionKind::Name, Answer::Text("Urza, Planeswalker".into()));
+    t.answer(
+        P1,
+        DecisionKind::Name,
+        Answer::Text("Urza, Planeswalker".into()),
+    );
     let needle = t.enter(P1, "Pithing Needle");
     assert_eq!(
         t.obj(needle).choices.card_name.as_deref(),
@@ -252,7 +263,7 @@ fn a_player_may_name_the_combined_back_face() {
 
 #[test]
 fn the_combined_back_face_has_a_color_indicator() {
-    cr!("712.8g", "202.2e", "105.2");
+    cr!("713.5c", "202.2e", "105.2");
     ruling!(
         "The Mightstone and Weakstone",
         "Note that the permanent represented by the combined back faces has a color indicator."
@@ -262,12 +273,15 @@ fn the_combined_back_face_has_a_color_indicator() {
     // Urza, Planeswalker has no mana cost; its color indicator makes it white and blue.
     let c = &t.obj(pw).chars;
     assert!(c.mana_cost.is_none());
-    assert_eq!(c.colors, ColorSet::single(Color::White).union(ColorSet::single(Color::Blue)));
+    assert_eq!(
+        c.colors,
+        ColorSet::single(Color::White).union(ColorSet::single(Color::Blue))
+    );
 }
 
 #[test]
 fn the_combined_back_face_is_colorless_unless_it_has_a_color_indicator() {
-    cr!("712.8g", "202.2e", "202.2b", "105.2c");
+    cr!("713.5c", "202.2e", "202.2b", "105.2c");
     ruling!(
         "Fang, Fearless l'Cie",
         "Note that the permanent represented by the combined back faces is colorless unless it has a color indicator."
@@ -277,7 +291,10 @@ fn the_combined_back_face_is_colorless_unless_it_has_a_color_indicator() {
     let r = ragnarok(&mut t);
     let c = &t.obj(r).chars;
     assert!(c.mana_cost.is_none());
-    assert_eq!(c.colors, ColorSet::single(Color::Black).union(ColorSet::single(Color::Green)));
+    assert_eq!(
+        c.colors,
+        ColorSet::single(Color::Black).union(ColorSet::single(Color::Green))
+    );
     // Chittering Host has none: colorless.
     let rats = t.exile(P0, "Graf Rats");
     let scav = t.exile(P0, "Midnight Scavengers");
@@ -349,7 +366,7 @@ fn a_melded_permanent_is_a_new_untapped_object() {
 
 #[test]
 fn a_melded_permanent_is_two_cards_when_it_leaves() {
-    cr!("712.21", "712.21a", "701.42a");
+    cr!("713.8", "713.8a", "701.42a");
     ruling!(
         "Fang, Fearless l'Cie",
         "If the melded permanent goes to your graveyard from the battlefield, both cards are put into your graveyard."
@@ -373,8 +390,9 @@ fn a_melded_permanent_is_two_cards_when_it_leaves() {
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     let from = t.asked().len();
     t.g.move_object(r, Zone::Library(P0), MoveCause::Effect, Some(P1));
-    assert!(t.asked()[from..].iter().any(|(p, d)| *p == P0
-        && matches!(d, mtg_engine::decision::Decision::Order { .. })));
+    assert!(t.asked()[from..]
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, mtg_engine::decision::Decision::Order { .. })));
     let lib = t.g.player(P0).library.clone();
     let top: Vec<&str> = lib[lib.len() - 2..]
         .iter()
@@ -385,7 +403,7 @@ fn a_melded_permanent_is_two_cards_when_it_leaves() {
 
 #[test]
 fn a_melded_permanents_mana_value_is_the_sum_and_a_copys_is_zero() {
-    cr!("202.3a", "712.8g", "707.2");
+    cr!("202.3a", "713.5c", "707.2");
     ruling!(
         "Fang, Fearless l'Cie",
         "A permanent that becomes a copy of a melded permanent has only the characteristics of that combined back face, and its mana value is 0."
@@ -485,8 +503,7 @@ fn each_token_may_attack_a_different_player() {
     let toks = tokens(&t, P0);
     assert_eq!(toks.len(), 2);
     let combat = t.g.combat.as_ref().unwrap();
-    let mut attacked: Vec<Option<Entity>> =
-        toks.iter().map(|x| combat.attack_target(*x)).collect();
+    let mut attacked: Vec<Option<Entity>> = toks.iter().map(|x| combat.attack_target(*x)).collect();
     attacked.sort();
     let mut expected = vec![Some(Entity::Player(P1)), Some(Entity::Player(P2))];
     expected.sort();

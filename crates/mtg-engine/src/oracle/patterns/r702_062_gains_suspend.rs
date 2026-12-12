@@ -74,7 +74,9 @@ fn counters_into_exile_with_time_counters(e: &Effect) -> bool {
             effect,
         } => {
             d.zone == ZoneKind::Exile
-                && d.with_counters.iter().any(|(k, _)| k == crate::types::counters::TIME)
+                && d.with_counters
+                    .iter()
+                    .any(|(k, _)| k == crate::types::counters::TIME)
                 && matches!(**effect, Effect::CounterSpell { .. })
         }
         Effect::Seq(v) => v.last().is_some_and(counters_into_exile_with_time_counters),
@@ -97,7 +99,6 @@ fn countered_card_gains_suspend(l: &str, prev: &mut Effect, _b: &mut Builder) ->
 }
 
 inventory::submit! { FollowupPattern { name: "k702.62 countered card exiled with time counters gains suspend", priority: 45, apply: countered_card_gains_suspend } }
-
 
 /// "exile that card with three time counters on it instead of putting it into your
 /// graveyard as it resolves" said of the spell a "whenever you cast" ability triggered on

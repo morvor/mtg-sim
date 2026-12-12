@@ -57,15 +57,14 @@ pub fn activate_containing(
     use mtg_engine::ability::AbilityKind;
     t.g.recompute();
     let s = t.g.current(source);
-    let uid = t
-        .g
-        .obj(s)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(s)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     let r = t.g.activate_ability(p, s, uid);
     t.g.flush_events();

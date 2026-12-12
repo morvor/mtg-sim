@@ -217,7 +217,7 @@ fn zhulodok_colorless_spells_from_hand_have_two_cascades() {
 
 #[test]
 fn wild_magic_sorcerer_first_spell_from_exile_has_cascade() {
-    cr!("702.85a", "611.3a", "715.4");
+    cr!("702.85a", "611.3a", "716.4");
     assert_supported(&["Wild-Magic Sorcerer"]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Wild-Magic Sorcerer");

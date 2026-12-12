@@ -245,7 +245,7 @@ fn augusta_each_player_exiles_in_turn_order() {
 
 #[test]
 fn kardurs_vicious_return_discards_in_turn_order_at_once() {
-    cr!("101.4", "714.2b");
+    cr!("101.4", "715.2b");
     ruling!(
         "Kardur's Vicious Return",
         "As the chapter II ability resolves, first the player whose turn it is chooses a card in hand and sets it aside without revealing it, then each other player in turn order does the same. Then all the chosen cards are discarded at the same time."
@@ -598,7 +598,11 @@ fn jayas_phoenix_copy_resolves_first_even_if_the_ability_is_countered() {
         // "+1: You gain 2 life." The Phoenix's delayed ability triggers and copies it.
         activate_containing(&mut t, P0, ajani, "gain 2 life").unwrap();
         t.settle();
-        assert_eq!(t.stack_len(), 2, "the loyalty ability and the Phoenix's trigger");
+        assert_eq!(
+            t.stack_len(),
+            2,
+            "the loyalty ability and the Phoenix's trigger"
+        );
         t.resolve();
         t.settle();
         assert_eq!(t.stack_len(), 2, "the loyalty ability and its copy");

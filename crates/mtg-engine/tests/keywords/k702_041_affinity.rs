@@ -146,7 +146,12 @@ fn affinity_from_two_sources_is_cumulative() {
     t.battlefield(P0, "Mycosynth Golem");
     t.battlefield(P0, "Memnite");
     let frog = t.hand(P0, "Frogmite");
-    assert_eq!(t.obj_now(frog).chars.keyword_count(keywords::KeywordKind::Affinity), 1);
+    assert_eq!(
+        t.obj_now(frog)
+            .chars
+            .keyword_count(keywords::KeywordKind::Affinity),
+        1
+    );
     // Frogmite {4}: its own affinity and the Golem's, two artifacts each: free.
     let spell = t.cast(P0, frog).go();
     assert_eq!(

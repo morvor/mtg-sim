@@ -17,7 +17,7 @@
 //! characteristics, damage only on creatures, life and counters that add up to the
 //! events, the stack and mana pools empty as steps end, damage gone as turns begin), and
 //! the property the header picks: rollback identity (every reversed action left the game
-//! as it was, CR 733.1), checked in that game, or, in a shorter game of the same input,
+//! as it was, CR 734.1), checked in that game, or, in a shorter game of the same input,
 //! determinism, snapshot equivalence or seat symmetry (`docs/PROPERTIES.md`).
 //!
 //! A second input format, marked by a first byte [`V2`], widens what the games reach (the

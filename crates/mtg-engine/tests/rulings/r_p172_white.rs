@@ -572,7 +572,7 @@ fn march_upkeep(extra: fn(&mut TestGame), before_resolving: fn(&mut TestGame)) -
 
 #[test]
 fn march_of_the_canonized_devotion() {
-    cr!("700.5", "603.4", "712.8e");
+    cr!("700.5", "603.4", "712.6d");
     ruling!(
         "March of the Canonized",
         "If you put an Aura on an opponent's permanent, you still control the Aura, and mana symbols in its mana cost count toward your devotion."

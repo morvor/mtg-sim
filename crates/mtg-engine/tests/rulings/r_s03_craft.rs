@@ -49,7 +49,7 @@ fn exile_to_graveyard(t: &mut TestGame, id: ObjectId) {
 
 #[test]
 fn materials_can_come_partly_from_the_battlefield_and_partly_from_the_graveyard() {
-    cr!("702.167a", "702.167b", "712.14a");
+    cr!("702.167a", "702.167b", "712.11a");
     ruling!(
         "Visage of Dread // Dread Osseosaur",
         "If the materials required include multiple objects, you may exile some of them from among permanents you control and the rest from among cards in your graveyard. You don't have to choose all permanents or all cards from your graveyard."
@@ -232,7 +232,7 @@ fn tokens_can_be_materials_but_arent_cards_used_to_craft_it() {
 
 #[test]
 fn a_copy_of_a_craft_card_that_isnt_double_faced_stays_in_exile() {
-    cr!("702.167a", "712.14a", "707.2");
+    cr!("702.167a", "712.11a", "707.2");
     ruling!(
         "Tithing Blade // Consuming Sepulcher",
         "If a card that isn't a transforming double-faced card becomes a copy of a card with craft, it'll stay in exile if you activate the craft ability. It won't return to the battlefield."
@@ -291,7 +291,7 @@ fn become_copy_of(t: &mut TestGame, id: ObjectId, of: ObjectId) {
 /// docs/RULING_DISCREPANCIES.md; for a card that isn't double-faced it's cited above).
 #[test]
 fn a_modal_double_faced_card_that_became_a_copy_of_a_craft_card_returns_as_its_own_back_face() {
-    cr!("702.167a", "712.14a", "707.2", "307.4");
+    cr!("702.167a", "712.11a", "707.2", "307.4");
     ruling!(
         "Eddie Brock // Venom, Lethal Protector",
         "if an effect attempts to put a modal double-faced card onto the battlefield transformed, it will enter transformed if its back face has a permanent type. If it doesn't, it will simply stay in its current zone."
@@ -306,7 +306,10 @@ fn a_modal_double_faced_card_that_became_a_copy_of_a_craft_card_returns_as_its_o
             Some("Venom, Lethal Protector"),
         ),
         // A transforming double-faced card: back as its own back face too.
-        ("Delver of Secrets // Insectile Aberration", Some("Insectile Aberration")),
+        (
+            "Delver of Secrets // Insectile Aberration",
+            Some("Insectile Aberration"),
+        ),
         // A modal double-faced card whose back face is a sorcery stays in exile.
         ("Pestilent Cauldron // Restorative Burst", None),
     ] {
@@ -332,7 +335,10 @@ fn a_modal_double_faced_card_that_became_a_copy_of_a_craft_card_returns_as_its_o
             None => assert_eq!(t.zone(now), Zone::Exile, "{dfc}"),
         }
         // It never returns as the craft card's back face.
-        assert!(t.named_on_battlefield("Oteclan Levitator").is_empty(), "{dfc}");
+        assert!(
+            t.named_on_battlefield("Oteclan Levitator").is_empty(),
+            "{dfc}"
+        );
         assert!(t.on_battlefield(landmark), "{dfc}");
     }
 }

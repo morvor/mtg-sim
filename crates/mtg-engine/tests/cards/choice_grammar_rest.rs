@@ -54,7 +54,8 @@ fn karn_scion_of_urza_put_that_card_into_your_hand_and_exile_the_other() {
     t.resolve_all();
     assert!(t.in_hand(P0, "Forest"), "{}", t.dump_log());
     assert!(t.in_exile("Grizzly Bears"));
-    let exiled = t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
+    let exiled =
+        t.g.find_in_zone(mtg_engine::object::Zone::Exile, "Grizzly Bears")[0];
     assert_eq!(t.counters(exiled, "silver"), 1);
 }
 
@@ -206,7 +207,7 @@ fn turn_the_earth_owners_shuffle_the_chosen_cards_into_their_libraries() {
 
 #[test]
 fn the_three_seasons_three_cards_from_each_graveyard() {
-    cr!("714.2b", "701.24a");
+    cr!("715.2b", "701.24a");
     compiles("The Three Seasons");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

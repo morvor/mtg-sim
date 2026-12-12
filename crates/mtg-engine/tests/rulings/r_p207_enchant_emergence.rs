@@ -45,7 +45,10 @@ fn replaces_destruction(name: &str) {
     let (mut t, forest, aura) = emerged(name);
     let giant = t.battlefield(P1, "Craw Wurm");
     damage(&mut t, giant, 6, forest);
-    assert!(t.on_battlefield(forest), "{name}: destroyed by lethal damage");
+    assert!(
+        t.on_battlefield(forest),
+        "{name}: destroyed by lethal damage"
+    );
     assert!(!t.on_battlefield(aura));
 }
 
@@ -58,7 +61,10 @@ fn doesnt_replace_sacrifice(name: &str) {
     t.answer_choose(P0, &[Entity::Object(forest)]);
     t.activate(P0, orb, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Forest"), "{name}: the land wasn't sacrificed");
+    assert!(
+        t.in_graveyard(P0, "Forest"),
+        "{name}: the land wasn't sacrificed"
+    );
     assert!(!t.on_battlefield(aura));
     assert!(t.in_graveyard(P0, name));
     assert_eq!(t.life(P0), 22);

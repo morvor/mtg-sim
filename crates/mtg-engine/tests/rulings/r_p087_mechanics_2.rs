@@ -421,7 +421,7 @@ fn dramatists_puppet_chooses_per_kind_on_resolution() {
 
 #[test]
 fn memory_theft_adventure_choice_after_seeing_the_hand_even_if_empty() {
-    cr!("608.2c", "715.2a");
+    cr!("608.2c", "716.2a");
     ruling!(
         "Memory Theft",
         "You choose which exiled adventurer card, if any, to put into that player's graveyard after seeing their hand. You may do this even if that player has no nonland cards in hand, or even no cards at all."

@@ -360,7 +360,7 @@ fn jabs_permanents_you_control_but_dont_own() {
 
 #[test]
 fn fractured_realm_chapter_abilities_and_state_triggers() {
-    cr!("603.2d", "714.2b", "603.8");
+    cr!("603.2d", "715.2b", "603.8");
     // Fractured Realm — "If a triggered ability of a permanent you control triggers, that
     // ability triggers an additional time." A Saga's chapter ability and a state trigger.
     let mut s = game(2);

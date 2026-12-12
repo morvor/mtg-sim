@@ -52,4 +52,3 @@ pub fn asked_kind(t: &TestGame, p: PlayerId, from: usize, f: fn(&Decision) -> bo
 pub fn is_in(t: &TestGame, id: ObjectId, zone: Zone) -> bool {
     t.zone(id) == zone
 }
-

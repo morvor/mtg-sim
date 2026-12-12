@@ -4,7 +4,7 @@
 //! look-back (CR 603.10a), copies of spells and "mana spent to cast" (CR 707.10, 601.2h),
 //! replacement effects entering the battlefield (CR 614.12), partial target legality
 //! (CR 608.2b), emblems that animate Vehicles (CR 613.4b, 702.122), and the turns a player
-//! has taken in a restarted game (CR 727).
+//! has taken in a restarted game (CR 728).
 
 use crate::r_p097_common::*;
 use crate::r_s01_common::attack_with;
@@ -70,7 +70,10 @@ fn austere_command_destroys_a_card_returned_by_an_earlier_mode() {
         assert_eq!(t.zone(bears), Zone::Exile);
         // Destroy all enchantments, then all creatures with mana value 3 or less.
         austere_command(&mut t, &[1, 2]);
-        assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "{source}");
+        assert!(
+            t.named_on_battlefield("Grizzly Bears").is_empty(),
+            "{source}"
+        );
         assert!(t.in_graveyard(P1, "Grizzly Bears"), "{}", t.dump_log());
     }
 }
@@ -93,7 +96,12 @@ fn austere_command_uses_up_a_regeneration_shield_per_mode() {
             t.resolve_all();
         }
         austere_command(&mut t, &[0, 3]);
-        assert_eq!(t.on_battlefield(j), shields == 2, "{shields}: {}", t.dump_log());
+        assert_eq!(
+            t.on_battlefield(j),
+            shields == 2,
+            "{shields}: {}",
+            t.dump_log()
+        );
     }
 }
 
@@ -142,7 +150,9 @@ fn a_copy_of_driver_of_the_dead_can_return_itself() {
     t.resolve_all();
     let candidates = target_candidates(&t, from);
     assert!(
-        candidates.iter().any(|c| c.contains(&Entity::Object(in_gy))),
+        candidates
+            .iter()
+            .any(|c| c.contains(&Entity::Object(in_gy))),
         "{candidates:?}"
     );
     assert!(t.on_battlefield(in_gy), "{}", t.dump_log());
@@ -156,9 +166,7 @@ fn reclaimer_candidates(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
         .filter_map(|(_, d)| match d {
             Decision::ChooseTargets {
                 text, candidates, ..
-            } if text.contains("noncreature, nonland permanent card") => {
-                Some(candidates.clone())
-            }
+            } if text.contains("noncreature, nonland permanent card") => Some(candidates.clone()),
             _ => None,
         })
         .collect()
@@ -219,7 +227,10 @@ fn astelli_reclaimer_cast_without_paying_its_mana_cost_has_x_zero() {
     t.cast(P0, r).method(CastMethod::Free).go();
     let from = t.asked().len();
     t.resolve_all();
-    assert_eq!(reclaimer_candidates(&t, from), vec![vec![Entity::Object(mox)]]);
+    assert_eq!(
+        reclaimer_candidates(&t, from),
+        vec![vec![Entity::Object(mox)]]
+    );
 }
 
 #[test]
@@ -290,7 +301,11 @@ fn commands_resolve_if_any_target_is_still_legal() {
     // Ojutai's Command: return a creature card + gain 4 life; the card is gone.
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears");
-    pool(&mut t, P0, &[(ManaType::W, 1), (ManaType::U, 1), (ManaType::C, 2)]);
+    pool(
+        &mut t,
+        P0,
+        &[(ManaType::W, 1), (ManaType::U, 1), (ManaType::C, 2)],
+    );
     let s = t.hand(P0, "Ojutai's Command");
     t.cast(P0, s).modes(&[0, 1]).target(bears).go();
     t.g.move_object(bears, Zone::Exile, events::MoveCause::Effect, None);
@@ -300,9 +315,17 @@ fn commands_resolve_if_any_target_is_still_legal() {
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    pool(&mut t, P0, &[(ManaType::U, 1), (ManaType::B, 1), (ManaType::C, 3)]);
+    pool(
+        &mut t,
+        P0,
+        &[(ManaType::U, 1), (ManaType::B, 1), (ManaType::C, 3)],
+    );
     let s = t.hand(P0, "Silumgar's Command");
-    t.cast(P0, s).modes(&[1, 2]).target(giant).target(bears).go();
+    t.cast(P0, s)
+        .modes(&[1, 2])
+        .target(giant)
+        .target(bears)
+        .go();
     t.g.move_object(giant, Zone::Exile, events::MoveCause::Effect, None);
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
@@ -312,9 +335,17 @@ fn commands_resolve_if_any_target_is_still_legal() {
     let giant = t.battlefield(P1, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let wall = t.battlefield(P0, "Grizzly Bears");
-    pool(&mut t, P0, &[(ManaType::U, 1), (ManaType::B, 1), (ManaType::C, 3)]);
+    pool(
+        &mut t,
+        P0,
+        &[(ManaType::U, 1), (ManaType::B, 1), (ManaType::C, 3)],
+    );
     let s = t.hand(P0, "Silumgar's Command");
-    t.cast(P0, s).modes(&[1, 2]).target(giant).target(bears).go();
+    t.cast(P0, s)
+        .modes(&[1, 2])
+        .target(giant)
+        .target(bears)
+        .go();
     t.g.move_object(giant, Zone::Exile, events::MoveCause::Effect, None);
     t.g.move_object(bears, Zone::Exile, events::MoveCause::Effect, None);
     t.resolve_all();
@@ -430,7 +461,7 @@ fn starting_town_enters_tapped_on_other_players_turns() {
 
 #[test]
 fn starting_town_counts_the_turns_of_a_restarted_game() {
-    cr!("727.1", "614.1c");
+    cr!("728.1", "614.1c");
     ruling!(
         "Squall, SeeD Mercenary",
         "If an effect restarts the game, Starting Town will enter tapped in the new game unless it's your first, second, or third turn of that game."
@@ -499,7 +530,9 @@ fn an_aura_put_onto_the_battlefield_cant_enchant_a_permanent_entering_with_it() 
         if let Decision::ChooseEntities { candidates, .. } = d {
             if candidates.contains(&Entity::Object(giant)) {
                 asked = true;
-                assert!(bears.iter().all(|b| !candidates.contains(&Entity::Object(*b))));
+                assert!(bears
+                    .iter()
+                    .all(|b| !candidates.contains(&Entity::Object(*b))));
             }
         }
     }
@@ -521,7 +554,11 @@ fn historic_cast_triggers_need_a_cast() {
         "Lingering Phantom",
         "An ability that triggers \"whenever you cast a historic spell\" doesn't trigger if a historic card is put onto the battlefield without being cast."
     );
-    for case in ["Elena, Turk Recruit", "Glóin, Dwarf Emissary", "Lingering Phantom"] {
+    for case in [
+        "Elena, Turk Recruit",
+        "Glóin, Dwarf Emissary",
+        "Lingering Phantom",
+    ] {
         supported(case);
         let mut t = TestGame::new(2);
         if case == "Lingering Phantom" {
@@ -551,7 +588,9 @@ fn barrowin_works_with_a_dungeon_completed_before_it_was_there() {
         let mut t = TestGame::new(2);
         if completed {
             t.g.players[0].dungeons_completed = 1;
-            t.g.players[0].completed_dungeons.push("Tomb of Annihilation".into());
+            t.g.players[0]
+                .completed_dungeons
+                .push("Tomb of Annihilation".into());
         }
         let b = t.battlefield(P0, "Barrowin of Clan Undurr");
         let bears = t.graveyard(P0, "Grizzly Bears");

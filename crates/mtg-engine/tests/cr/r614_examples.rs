@@ -39,7 +39,10 @@ fn jund_game() -> TestGame {
 #[test]
 fn regenerating_in_response_to_a_destroy_spell_saves_the_creature_but_not_afterward() {
     cr!("614.8", "701.19a");
-    cr_example!("614.4", "activate an ability to regenerate a creature in response");
+    cr_example!(
+        "614.4",
+        "activate an ability to regenerate a creature in response"
+    );
     supported("Drudge Skeletons");
     supported("Murder");
     let mut t = TestGame::new(2);
@@ -69,7 +72,10 @@ fn regenerating_in_response_to_a_destroy_spell_saves_the_creature_but_not_afterw
 #[test]
 fn a_token_copy_of_voice_of_all_chooses_its_own_color_as_its_created() {
     cr!("614.12a", "707.2");
-    cr_example!("614.12", "An effect creates a token that’s a copy of Voice of All");
+    cr_example!(
+        "614.12",
+        "An effect creates a token that’s a copy of Voice of All"
+    );
     supported("Voice of All");
     supported("Cackling Counterpart");
     let mut t = TestGame::new(2);
@@ -185,7 +191,7 @@ fn sutured_ghoul_cant_exile_a_card_entering_the_battlefield_with_it() {
 #[test]
 fn thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once() {
     cr!("614.13", "702.82a", "616.1");
-    cr_example!("614.13b", "Thunder-Thrash Elder");
+    cr_example!("614.13a", "Thunder-Thrash Elder");
     supported("Jund");
     supported("Thunder-Thrash Elder");
     // (which devour applies first: 0 = devour 3, 1 = devour 5; sacrifice the bear for
@@ -229,7 +235,7 @@ fn thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once() {
 #[test]
 fn ashioks_replacement_ignores_a_breeding_pool_entering_from_the_library() {
     cr!("614.13", "119.4", "614.1a");
-    cr_example!("614.13c", "Ashiok, Wicked Manipulator");
+    cr_example!("614.13b", "Ashiok, Wicked Manipulator");
     supported("Ashiok, Wicked Manipulator");
     supported("Breeding Pool");
     let mut t = TestGame::new(2);

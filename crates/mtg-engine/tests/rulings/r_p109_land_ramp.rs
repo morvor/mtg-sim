@@ -1,6 +1,6 @@
 //! Rulings batch P109 — putting several lands onto the battlefield: values fixed as the
 //! ability resolves (CR 608.2h), "up to" and "any number" choices (CR 107.1c, 701.23b),
-//! names of double-faced cards in the library (CR 712.8a, 201.2), and additional land
+//! names of double-faced cards in the library (CR 712.6a, 201.2), and additional land
 //! plays (CR 305.2).
 
 use crate::r_p009_common::obj;
@@ -84,7 +84,10 @@ fn summer_bloom_lets_you_play_three_more_lands_normally() {
     t.lands(P0, "Mountain", 1);
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(Entity::Player(P1)).go();
-    assert!(!can_play_land(&mut t, P0, f), "not with a spell on the stack");
+    assert!(
+        !can_play_land(&mut t, P0, f),
+        "not with a spell on the stack"
+    );
 }
 
 #[test]
@@ -137,7 +140,7 @@ fn patron_of_the_moon_puts_zero_one_or_two_lands() {
 
 #[test]
 fn omenpath_journey_lands_with_different_names() {
-    cr!("701.23b", "201.2", "712.8a");
+    cr!("701.23b", "201.2", "712.6a");
     ruling!(
         "Omenpath Journey",
         "You may search your library for only one land card and exile it, if you like."
@@ -169,5 +172,8 @@ fn omenpath_journey_lands_with_different_names() {
         .iter()
         .filter(|id| t.zone(**id) == Zone::Exile)
         .count();
-    assert!(exiled <= 1, "two cards named Westvale Abbey can't both be found");
+    assert!(
+        exiled <= 1,
+        "two cards named Westvale Abbey can't both be found"
+    );
 }

@@ -15,7 +15,11 @@ fn glyph_of_reincarnation_can_be_cast_only_after_combat() {
     t.lands(P0, "Forest", 1);
     let wall = t.battlefield(P1, "Wall of Stone");
     let glyph = t.hand(P0, "Glyph of Reincarnation");
-    assert!(t.cast(P0, glyph).target(Entity::Object(wall)).try_go().is_err());
+    assert!(t
+        .cast(P0, glyph)
+        .target(Entity::Object(wall))
+        .try_go()
+        .is_err());
     t.clear_answers();
     declare(&mut t, &[]);
     go_to(&mut t, Step::PostcombatMain);

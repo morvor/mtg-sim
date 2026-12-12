@@ -83,7 +83,9 @@ fn camp_fortifications_follow_equipment_rules() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Wastes", 6);
     // Like equip, fortify can't target the wrong kind of permanent...
-    if t.activate(P0, garrison, 0, &[Entity::Object(bears)]).is_ok() {
+    if t.activate(P0, garrison, 0, &[Entity::Object(bears)])
+        .is_ok()
+    {
         t.resolve_all();
     }
     assert_ne!(t.obj(garrison).attached_to, Some(Entity::Object(bears)));

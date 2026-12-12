@@ -136,8 +136,14 @@ fn twilights_call_creatures_get_timestamps_in_apnap_order() {
     // active player, orders P0's creatures; they get earlier timestamps than P1's.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
-    let mine = [t.graveyard(P0, "Grizzly Bears"), t.graveyard(P0, "Hill Giant")];
-    let theirs = [t.graveyard(P1, "Craw Wurm"), t.graveyard(P1, "Air Elemental")];
+    let mine = [
+        t.graveyard(P0, "Grizzly Bears"),
+        t.graveyard(P0, "Hill Giant"),
+    ];
+    let theirs = [
+        t.graveyard(P1, "Craw Wurm"),
+        t.graveyard(P1, "Air Elemental"),
+    ];
     t.lands(P1, "Swamp", 2);
     t.lands(P1, "Wastes", 6);
     let call = t.hand(P1, "Twilight's Call");

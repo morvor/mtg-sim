@@ -205,7 +205,11 @@ fn scriv_creates_no_contract_without_a_legal_target() {
         let contracts = t.named_on_battlefield("Contract");
         if illegal {
             assert!(contracts.is_empty());
-            assert!(t.g.exile.iter().all(|e| t.g.obj(*e).chars.name != "Contract"));
+            assert!(t
+                .g
+                .exile
+                .iter()
+                .all(|e| t.g.obj(*e).chars.name != "Contract"));
         } else {
             assert_eq!(contracts.len(), 1, "a Contract on the legal target");
             assert_eq!(t.obj_now(contracts[0]).attached_to, Some(obj(bears)));
@@ -248,5 +252,9 @@ fn scriv_creates_no_contract_for_a_creature_it_cant_enchant() {
     assert!(t.on_battlefield(wing));
     assert!(t.named_on_battlefield("Contract").is_empty());
     assert!(crate::r_s01_common::tokens(&t, P0).is_empty());
-    assert!(t.g.exile.iter().all(|e| t.g.obj(*e).chars.name != "Contract"));
+    assert!(t
+        .g
+        .exile
+        .iter()
+        .all(|e| t.g.obj(*e).chars.name != "Contract"));
 }

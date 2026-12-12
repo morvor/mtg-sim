@@ -4,10 +4,10 @@
 
 use super::{AbilityPattern, EffectPattern, StaticPattern};
 use crate::ability::*;
-use crate::types::CounterKind;
 use crate::oracle::effects::{parse_body, Builder};
 use crate::oracle::phrases::{end, parse_player};
 use crate::oracle::CompileContext;
+use crate::types::CounterKind;
 
 inventory::submit! { EffectPattern { name: "players win/lose the game", priority: 100, parse: win_or_lose } }
 inventory::submit! { EffectPattern { name: "the game is a draw", priority: 100, parse: game_draw } }
@@ -60,7 +60,9 @@ fn put_those_onto_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
         .into_iter()
         .find_map(|p| r.strip_prefix(p))?;
     let to = match r {
-        "onto the battlefield under your control" => Destination::battlefield().under_your_control(),
+        "onto the battlefield under your control" => {
+            Destination::battlefield().under_your_control()
+        }
         "onto the battlefield" => Destination::battlefield(),
         _ => return None,
     };
@@ -71,7 +73,7 @@ fn put_those_onto_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 /// "restart the game" and "restart the game, leaving in exile all [cards] exiled with ~"
-/// (CR 104.6, 727.5); "those cards" afterwards are the cards left in exile.
+/// (CR 104.6, 728.5); "those cards" afterwards are the cards left in exile.
 fn restart_game(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("restart the game")?;
@@ -142,8 +144,7 @@ fn win_or_lose(l: &str, b: &mut Builder) -> Option<Effect> {
 
 /// "the game is a draw" (CR 104.4c).
 fn game_draw(l: &str, _b: &mut Builder) -> Option<Effect> {
-    (end(l) == "the game is a draw")
-        .then(|| Effect::Custom(crate::game_end::DRAW_EFFECT.into()))
+    (end(l) == "the game is a draw").then(|| Effect::Custom(crate::game_end::DRAW_EFFECT.into()))
 }
 
 /// The players a "can't win/lose" clause is about.
@@ -228,7 +229,13 @@ fn last_counter_removed(block: &str, ctx: &CompileContext) -> Option<Vec<Ability
     let t = block.trim();
     let lower = t.to_lowercase();
     let mut rest = None;
-    for this in ["~", "this permanent", "this enchantment", "this artifact", "this creature"] {
+    for this in [
+        "~",
+        "this permanent",
+        "this enchantment",
+        "this artifact",
+        "this creature",
+    ] {
         for verb in ["when you remove the last ", "when the last "] {
             let Some(r) = lower.strip_prefix(verb) else {
                 continue;
@@ -242,7 +249,11 @@ fn last_counter_removed(block: &str, ctx: &CompileContext) -> Option<Vec<Ability
                 format!("from {this}, ")
             };
             if let Some(r) = r.strip_prefix(&tail) {
-                rest = Some((kind.to_string(), r.to_string(), verb == "when you remove the last "));
+                rest = Some((
+                    kind.to_string(),
+                    r.to_string(),
+                    verb == "when you remove the last ",
+                ));
             }
         }
     }

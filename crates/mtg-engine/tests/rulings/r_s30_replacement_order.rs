@@ -146,7 +146,11 @@ fn remedy_and_angel_of_salvation_are_supported() {
     // Each target's share of the prevention is its own shield.
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    remedy(&mut t, &[Entity::Object(giant), Entity::Player(P1)], &[2, 3]);
+    remedy(
+        &mut t,
+        &[Entity::Object(giant), Entity::Player(P1)],
+        &[2, 3],
+    );
     t.resolve_all();
     cast_new(&mut t, P0, "Lightning Bolt", &[Entity::Object(giant)]);
     t.resolve_all();

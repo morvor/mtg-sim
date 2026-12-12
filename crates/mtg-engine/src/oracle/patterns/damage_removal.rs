@@ -718,10 +718,8 @@ fn damage_clause(l: &str, b: &mut Builder, verb: &str) -> Option<Effect> {
         // target creature" (Dragonspark Reactor): a later part's "that much" is the amount
         // the previous part states, dealt even if that part's recipient became illegal
         // (CR 608.2b).
-        if let (
-            Effect::DealDamage { amount, .. },
-            Some(Effect::DealDamage { amount: prev, .. }),
-        ) = (&mut e, effects.last())
+        if let (Effect::DealDamage { amount, .. }, Some(Effect::DealDamage { amount: prev, .. })) =
+            (&mut e, effects.last())
         {
             if matches!(amount, Value::EventAmount) {
                 *amount = prev.clone();
@@ -1498,7 +1496,7 @@ pub(crate) fn battlefield_destination(s: &str, owned: Sel) -> Option<Destination
             r = x.trim_start();
         } else if let Some(x) = r
             .strip_prefix("transformed")
-            // CR 712.14a: "converted" also means with its back face up.
+            // CR 712.11a: "converted" also means with its back face up.
             .or_else(|| r.strip_prefix("converted"))
         {
             d.transformed = true;

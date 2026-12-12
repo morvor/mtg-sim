@@ -249,7 +249,7 @@ fn pummeler_for_hire_x_is_calculated_once_on_resolution() {
 
 #[test]
 fn summon_yojimbo_chapter_four_x_is_determined_once() {
-    cr!("608.2h", "714.2b");
+    cr!("608.2h", "715.2b");
     ruling!(
         "Summon: Yojimbo",
         "The value of X is determined only once, as Summon: Yojimbo's fourth chapter ability resolves."

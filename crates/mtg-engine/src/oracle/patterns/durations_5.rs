@@ -85,7 +85,12 @@ fn until_later_step(l: &str, b: &mut Builder) -> Option<Effect> {
             );
         }
         if let Some(head) = l.strip_suffix(&format!(" until the end of your next {name}") as &str) {
-            return retimed(head, Duration::UntilEndOfYourNextStep(step), b, object_effect);
+            return retimed(
+                head,
+                Duration::UntilEndOfYourNextStep(step),
+                b,
+                object_effect,
+            );
         }
     }
     None
@@ -163,9 +168,9 @@ fn for_as_long_as_it_remains(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     // Durations the core grammar reads alone go there.
     let parts: Vec<&str> = cond.split(" and ").collect();
-    let names_it = parts.iter().any(|p| {
-        p.starts_with("that ") || p.starts_with("it ") || p.ends_with(" attached to it")
-    });
+    let names_it = parts
+        .iter()
+        .any(|p| p.starts_with("that ") || p.starts_with("it ") || p.ends_with(" attached to it"));
     if !names_it {
         return None;
     }
@@ -202,7 +207,8 @@ inventory::submit! { EffectPattern { name: "durations 5: for as long as that cre
 /// effect begins (CR 608.2h), in layer 7b (CR 613.4b).
 fn base_pt_equal_to_other(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    let (subject, r) = l.split_once("'s base power and toughness become equal to the power and toughness of ")?;
+    let (subject, r) =
+        l.split_once("'s base power and toughness become equal to the power and toughness of ")?;
     let r = r.strip_suffix(" until end of turn")?;
     let what = match subject {
         "~" => Sel::This,
@@ -236,7 +242,10 @@ fn for_as_long_as_source_remains_first(l: &str, b: &mut Builder) -> Option<Effec
             "for as long as ~ remains on the battlefield, ",
             Duration::WhileSourceOnBattlefield,
         ),
-        ("for as long as you control ~, ", Duration::WhileYouControlSource),
+        (
+            "for as long as you control ~, ",
+            Duration::WhileYouControlSource,
+        ),
     ]
     .into_iter()
     .find_map(|(p, d)| l.strip_prefix(p).map(|r| (d, r)))?;
@@ -447,9 +456,9 @@ fn for_as_long_as_and_at_the_beginning(l: &str, b: &mut Builder) -> Option<Effec
         restore(b);
         return None;
     };
-    let Some((trigger, _, _)) = crate::oracle::triggers::parse_trigger_condition(&format!(
-        "at the beginning of {when}"
-    )) else {
+    let Some((trigger, _, _)) =
+        crate::oracle::triggers::parse_trigger_condition(&format!("at the beginning of {when}"))
+    else {
         restore(b);
         return None;
     };

@@ -43,7 +43,11 @@ fn stays_blocked(
     assert!(is_blocked(t, attacker), "the attacker became unblocked");
     assert_eq!(blockers_of(t, attacker), vec![t.g.current(blocker)]);
     t.advance_to(P0, Step::EndOfCombat);
-    assert_eq!(t.life(P1), 20, "the blocked attacker dealt damage to the player");
+    assert_eq!(
+        t.life(P1),
+        20,
+        "the blocked attacker dealt damage to the player"
+    );
 }
 
 #[test]
@@ -101,7 +105,10 @@ fn desperate_lunge_flying_after_blocks_stays_blocked() {
         cast_new(t, P0, "Desperate Lunge", &[o(bears)]);
         t.resolve_all();
         assert!(has_kw(t, bears, KeywordKind::Flying));
-        assert!(t.g.is_blocking(giant), "the blocker was removed from combat");
+        assert!(
+            t.g.is_blocking(giant),
+            "the blocker was removed from combat"
+        );
     });
     // The 4/4 Bears killed the Giant.
     assert!(t.in_graveyard(P1, "Hill Giant"));

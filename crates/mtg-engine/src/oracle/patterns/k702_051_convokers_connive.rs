@@ -10,7 +10,8 @@ use smol_str::SmolStr;
 
 fn convokers_connive(l: &str, _b: &mut Builder) -> Option<Effect> {
     let l = end(l);
-    if l != "each creature that convoked ~ connives" && l != "each creature that convoked it connives"
+    if l != "each creature that convoked ~ connives"
+        && l != "each creature that convoked it connives"
     {
         return None;
     }

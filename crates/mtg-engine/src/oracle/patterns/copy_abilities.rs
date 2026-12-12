@@ -32,7 +32,8 @@ fn source_description(s: &str) -> Option<(Filter, &str)> {
         }
         parts.push(adjective(w).or_else(|| head_noun(w))?);
     }
-    if let Some(r) = strip(s, "that's not a commander").or_else(|| strip(s, "that isn't a commander"))
+    if let Some(r) =
+        strip(s, "that's not a commander").or_else(|| strip(s, "that isn't a commander"))
     {
         parts.push(Filter::not(Filter::Commander));
         s = r;

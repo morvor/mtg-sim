@@ -199,7 +199,12 @@ impl KeywordRules for Suspend {
         let x = if is_suspend_x(&kw) {
             let max = g.max_mana_available(p) as i64;
             let payable = |g: &Game, x: u32| {
-                g.can_pay_cost(p, &cost_with_x(&kw, x), Some(card), &Ctx::new(Some(card), p))
+                g.can_pay_cost(
+                    p,
+                    &cost_with_x(&kw, x),
+                    Some(card),
+                    &Ctx::new(Some(card), p),
+                )
             };
             match g.ask(
                 p,
@@ -223,7 +228,10 @@ impl KeywordRules for Suspend {
         let mut ctx = Ctx::new(Some(card), p);
         // A suspend cost with {X} is a cost that contains {X} (CR 107.3d; Rosheen
         // Meanderer's ruling: "a suspend cost").
-        ctx.cost_has_x = kw.cost.as_ref().is_some_and(crate::defined_x_costs::contains_x);
+        ctx.cost_has_x = kw
+            .cost
+            .as_ref()
+            .is_some_and(crate::defined_x_costs::contains_x);
         if !crate::special_actions::pay(g, p, &cost, Some(card), &ctx) {
             return bad("can't pay the suspend cost");
         }

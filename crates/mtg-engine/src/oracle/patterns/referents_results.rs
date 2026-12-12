@@ -110,7 +110,11 @@ fn tested_as(v: &Value, sel: &Sel) -> Option<Value> {
                 if J::Object(m.clone()) == *tested {
                     return sel.clone();
                 }
-                J::Object(m.into_iter().map(|(k, v)| (k, walk(v, tested, sel))).collect())
+                J::Object(
+                    m.into_iter()
+                        .map(|(k, v)| (k, walk(v, tested, sel)))
+                        .collect(),
+                )
             }
             J::Array(a) => J::Array(a.into_iter().map(|x| walk(x, tested, sel)).collect()),
             other => other,
@@ -150,12 +154,12 @@ fn collect_filter_amounts(f: &Filter, sel: &Sel, out: &mut Vec<Value>) {
         }
         // "a spell that targets one or more creatures or Vehicles you control": how many of
         // its targets are such objects.
-        Filter::Targets(inner) if matches!(sel, Sel::TriggerSpell) => out.push(Value::CountSel(
-            Box::new(Sel::All(Filter::and(vec![
+        Filter::Targets(inner) if matches!(sel, Sel::TriggerSpell) => {
+            out.push(Value::CountSel(Box::new(Sel::All(Filter::and(vec![
                 (**inner).clone(),
                 Filter::TargetOf(Box::new(Sel::TriggerSpell)),
-            ]))),
-        )),
+            ])))))
+        }
         _ => {}
     }
 }
@@ -253,8 +257,7 @@ fn trigger_condition_amount(block: &str, ctx: &CompileContext) -> Option<Vec<Abi
     }
     let text = crate::oracle::strip_ability_word(block.trim());
     let lower = text.to_lowercase();
-    if !(lower.starts_with("when ") || lower.starts_with("whenever ") || lower.starts_with("at "))
-    {
+    if !(lower.starts_with("when ") || lower.starts_with("whenever ") || lower.starts_with("at ")) {
         return None;
     }
     let mentions = lower.contains("that many")
@@ -487,7 +490,10 @@ pub(crate) fn count_ext(
     let k = before.rfind("remove ")?;
     let between = &before[k..];
     // The same ability, a separate instruction, not a cost ("Remove ...: ...").
-    if between.contains('\n') || between.contains(':') || !(between.contains(". ") || between.contains(", ")) {
+    if between.contains('\n')
+        || between.contains(':')
+        || !(between.contains(". ") || between.contains(", "))
+    {
         return None;
     }
     Some((Value::Prev, rest.to_string()))
@@ -682,8 +688,16 @@ inventory::submit! { super::EffectPattern { name: "referents: for each [amount],
 /// controlled" → "nontoken creatures you controlled").
 fn plural_head(x: &str) -> Option<String> {
     const NOUNS: [&str; 10] = [
-        "creature", "card", "spell", "permanent", "land", "artifact", "enchantment", "token",
-        "opponent", "player",
+        "creature",
+        "card",
+        "spell",
+        "permanent",
+        "land",
+        "artifact",
+        "enchantment",
+        "token",
+        "opponent",
+        "player",
     ];
     let mut words: Vec<String> = x.split(' ').map(str::to_string).collect();
     let i = words.iter().position(|w| NOUNS.contains(&w.as_str()))?;
@@ -698,7 +712,11 @@ pub const ACTED_ON: Var = vars::USER + 12_002;
 /// to their total power.": the objects the instruction acted on, those destroyed as they
 /// last existed on the battlefield and any that weren't with their current power (CR
 /// 608.2h; Angrath, Minotaur Pirate ruling).
-fn their_total_after_mass(s: &str, prev: &mut Effect, b: &mut crate::oracle::effects::Builder) -> bool {
+fn their_total_after_mass(
+    s: &str,
+    prev: &mut Effect,
+    b: &mut crate::oracle::effects::Builder,
+) -> bool {
     let lower = s.to_lowercase();
     let (phrase, stat) = match [
         ("their total power", Stat::Power),
@@ -870,7 +888,9 @@ fn n_plus_m_for_each(l: &str, b: &mut crate::oracle::effects::Builder) -> Option
         return None;
     }
     let (left, right) = l.split_once(" plus ")?;
-    let unit = [" life", " damage"].into_iter().find(|u| left.ends_with(u))?;
+    let unit = [" life", " damage"]
+        .into_iter()
+        .find(|u| left.ends_with(u))?;
     let (prefix, n) = left.strip_suffix(unit)?.rsplit_once(' ')?;
     let (n, tail) = crate::oracle::phrases::parse_number(n)?;
     if !tail.trim().is_empty() {
@@ -1039,7 +1059,9 @@ fn twice_that_many_instead(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let body = crate::oracle::strip_ability_word(block.trim());
     let lower = body.to_lowercase();
     let (first, second) = lower.split_once(". ")?;
-    if !has_word(first, "x") || !second.contains(" twice that many ") || !second.ends_with(" instead.")
+    if !has_word(first, "x")
+        || !second.contains(" twice that many ")
+        || !second.ends_with(" instead.")
     {
         return None;
     }
@@ -1189,7 +1211,11 @@ inventory::submit! { AbilityPattern { name: "referents: ~ deals damage equal to 
 /// "Destroy all artifacts. They can't be regenerated. The controller of each of those
 /// artifacts gains life equal to its mana value." (Seeds of Innocence): each destroyed
 /// permanent's controller, as it last existed on the battlefield (CR 608.2h).
-fn controller_of_each_destroyed(s: &str, prev: &mut Effect, b: &mut crate::oracle::effects::Builder) -> bool {
+fn controller_of_each_destroyed(
+    s: &str,
+    prev: &mut Effect,
+    b: &mut crate::oracle::effects::Builder,
+) -> bool {
     let lower = s.to_lowercase();
     let l = crate::oracle::phrases::end(&lower);
     let Some(r) = l.strip_prefix("the controller of each of those ") else {
@@ -1248,7 +1274,11 @@ inventory::submit! { super::FollowupPattern { name: "referents: the controller o
 
 /// "You may exchange life totals with target opponent. If you lost life this way, draw
 /// that many cards." (Mister Negative): the life you lost in the exchange (CR 119.5).
-fn lost_life_this_way_exchange(s: &str, prev: &mut Effect, b: &mut crate::oracle::effects::Builder) -> bool {
+fn lost_life_this_way_exchange(
+    s: &str,
+    prev: &mut Effect,
+    b: &mut crate::oracle::effects::Builder,
+) -> bool {
     fn exchanges(e: &Effect) -> bool {
         match e {
             Effect::Seq(v) => v.last().is_some_and(exchanges),
@@ -1273,10 +1303,9 @@ fn lost_life_this_way_exchange(s: &str, prev: &mut Effect, b: &mut crate::oracle
     };
     let x = x.to_lowercase();
     let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
-    let e = super::value_grammar::with_x_defined(true, || {
-        crate::oracle::effects::parse_clause(&x, b)
-    })
-    .and_then(|e| super::r107_numbers::substitute_x(&e, &Value::Prev));
+    let e =
+        super::value_grammar::with_x_defined(true, || crate::oracle::effects::parse_clause(&x, b))
+            .and_then(|e| super::r107_numbers::substitute_x(&e, &Value::Prev));
     let Some(e) = e else {
         b.targets.truncate(saved.0);
         (b.it, b.it_player) = (saved.1, saved.2);

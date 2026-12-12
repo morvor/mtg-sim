@@ -111,8 +111,15 @@ fn ghouls_night_out_returns_black_zombies_with_decayed() {
         assert!(has_kw(&mut t, v[0], KeywordKind::Decayed));
         t.g.recompute();
         let colors = t.obj_now(v[0]).chars.colors;
-        let own = if name == "Grizzly Bears" { Color::Green } else { Color::Red };
-        assert!(colors.contains(Color::Black) && colors.contains(own), "{name}");
+        let own = if name == "Grizzly Bears" {
+            Color::Green
+        } else {
+            Color::Red
+        };
+        assert!(
+            colors.contains(Color::Black) && colors.contains(own),
+            "{name}"
+        );
     }
 }
 
@@ -175,7 +182,11 @@ fn woodcaller_automaton_prototype_animates_a_land() {
     let forests = t.lands(P0, "Forest", 4);
     let wc = t.hand(P0, "Woodcaller Automaton");
     t.answer_targets(P0, &[Entity::Object(forests[0])]);
-    t.cast(P0, wc).method(mtg_engine::object::CastMethod::Keyword(KeywordKind::Prototype)).go();
+    t.cast(P0, wc)
+        .method(mtg_engine::object::CastMethod::Keyword(
+            KeywordKind::Prototype,
+        ))
+        .go();
     t.resolve_all();
     let land = forests[0];
     assert!(!t.g.obj(land).tapped);
@@ -228,7 +239,9 @@ fn kaito_is_a_creature_with_hexproof_only_during_your_turn() {
     assert!(!has_kw(&mut t, k, KeywordKind::Hexproof));
     // Without loyalty counters, not even during your turn.
     t.set_step(P0, Step::PrecombatMain);
-    t.g.objects[k.0 as usize].counters.insert("loyalty".into(), 0);
+    t.g.objects[k.0 as usize]
+        .counters
+        .insert("loyalty".into(), 0);
     t.g.dirty = true;
     assert!(!is(&mut t, k, CardType::Creature));
 }
@@ -253,7 +266,9 @@ fn garruk_relentless_transforms_at_two_or_fewer_loyalty() {
     let g = t.battlefield(P0, "Garruk Relentless");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let _ = bears;
-    t.g.objects[g.0 as usize].counters.insert("loyalty".into(), 2);
+    t.g.objects[g.0 as usize]
+        .counters
+        .insert("loyalty".into(), 2);
     t.resolve_all();
     assert_eq!(t.g.obj(g).face, FaceState::Back);
     t.g.recompute();
@@ -284,11 +299,19 @@ fn notary_hobbits_create_two_nonlegendary_token_copies() {
     t.resolve_all();
     let all = t.named_on_battlefield("The Notary Hobbits");
     assert_eq!(all.len(), 3);
-    let tokens: Vec<_> = all.iter().filter(|o| t.g.obj(**o).is_token()).copied().collect();
+    let tokens: Vec<_> = all
+        .iter()
+        .filter(|o| t.g.obj(**o).is_token())
+        .copied()
+        .collect();
     assert_eq!(tokens.len(), 2);
     t.g.recompute();
     for tok in tokens {
-        assert!(!t.obj_now(tok).chars.supertypes.contains(Supertype::Legendary));
+        assert!(!t
+            .obj_now(tok)
+            .chars
+            .supertypes
+            .contains(Supertype::Legendary));
     }
     // A token copy entering doesn't make more ("if they're not a token").
     assert_eq!(t.named_on_battlefield("The Notary Hobbits").len(), 3);
@@ -302,13 +325,12 @@ fn garruk_cursed_huntsman_wolves_feed_each_garruk() {
     let other = t.battlefield(P0, "Garruk Relentless");
     t.activate(P0, g, 0, &[]).unwrap();
     t.resolve_all();
-    let wolves: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .clone()
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.subtypes.iter().any(|s| s == "Wolf"))
-        .collect();
+    let wolves: Vec<ObjectId> =
+        t.g.battlefield
+            .clone()
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.subtypes.iter().any(|s| s == "Wolf"))
+            .collect();
     assert_eq!(wolves.len(), 2);
     t.g.destroy(wolves[0], None);
     t.resolve_all();
@@ -328,7 +350,11 @@ fn icingdeath_creates_its_frost_tongue_token() {
     assert!(is(&mut t, tok[0], CardType::Artifact));
     assert!(has_subtype(&mut t, tok[0], "Equipment"));
     t.g.recompute();
-    assert!(t.obj_now(tok[0]).chars.supertypes.contains(Supertype::Legendary));
+    assert!(t
+        .obj_now(tok[0])
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary));
 }
 
 #[test]
@@ -366,7 +392,9 @@ fn jace_reality_sculptor_empowers_by_islands_and_counts_jaces() {
     t.lands(P0, "Island", 3);
     // The 0 ability needs twenty-five loyalty counters among Jaces.
     assert!(t.activate(P0, j, 2, &[]).is_err());
-    t.g.objects[j.0 as usize].counters.insert("loyalty".into(), 25);
+    t.g.objects[j.0 as usize]
+        .counters
+        .insert("loyalty".into(), 25);
     t.g.dirty = true;
     t.activate(P0, j, 2, &[]).unwrap();
     t.resolve_all();
@@ -573,13 +601,12 @@ fn sound_the_call_wolves_count_cards_named_sound_the_call() {
     let s = t.hand(P0, "Sound the Call");
     t.cast(P0, s).go();
     t.resolve_all();
-    let wolf: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .clone()
-        .into_iter()
-        .filter(|o| t.g.obj(*o).chars.subtypes.iter().any(|s| s == "Wolf"))
-        .collect();
+    let wolf: Vec<ObjectId> =
+        t.g.battlefield
+            .clone()
+            .into_iter()
+            .filter(|o| t.g.obj(*o).chars.subtypes.iter().any(|s| s == "Wolf"))
+            .collect();
     assert_eq!(wolf.len(), 1);
     // The one in P1's graveyard and the resolved one.
     assert_eq!(t.pt(wolf[0]), (3, 3));
@@ -619,7 +646,10 @@ fn the_irencrag_becomes_everflame() {
     assert!(c.subtypes.iter().any(|s| s == "Equipment"));
     assert!(c.supertypes.contains(Supertype::Legendary));
     // Only equip and the pump: no mana ability.
-    assert!(!c.abilities.iter().any(|a| matches!(&a.kind, ability::AbilityKind::Activated(x) if x.is_mana_ability)));
+    assert!(!c
+        .abilities
+        .iter()
+        .any(|a| matches!(&a.kind, ability::AbilityKind::Activated(x) if x.is_mana_ability)));
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.attach(i, Entity::Object(bears));
     t.g.recompute();
@@ -659,7 +689,9 @@ fn ability_uid(t: &mut TestGame, src: ObjectId, prefix: &str) -> u64 {
         .chars
         .abilities
         .iter()
-        .find(|a| matches!(a.kind, ability::AbilityKind::Activated(_)) && a.text.starts_with(prefix))
+        .find(|a| {
+            matches!(a.kind, ability::AbilityKind::Activated(_)) && a.text.starts_with(prefix)
+        })
         .map(|a| a.uid)
         .unwrap_or_else(|| panic!("no ability {prefix:?}"))
 }
@@ -708,7 +740,8 @@ fn locus_of_enlightenment_activates_each_gained_ability_once_each_turn() {
     t.lands(P0, "Mountain", 3);
     let firebreathing = ability_uid(&mut t, locus, "{R}");
     t.g.turn.priority = Some(P0);
-    t.g.activate_ability(P0, locus, firebreathing).expect("first activation");
+    t.g.activate_ability(P0, locus, firebreathing)
+        .expect("first activation");
     t.resolve_all();
     t.g.turn.priority = Some(P0);
     assert!(t.g.activate_ability(P0, locus, firebreathing).is_err());
@@ -729,13 +762,12 @@ fn outlaws_merriment_creates_one_of_the_listed_tokens() {
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    let toks: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .clone()
-        .into_iter()
-        .filter(|o| t.g.obj(*o).is_token())
-        .collect();
+    let toks: Vec<ObjectId> =
+        t.g.battlefield
+            .clone()
+            .into_iter()
+            .filter(|o| t.g.obj(*o).is_token())
+            .collect();
     assert_eq!(toks.len(), 1);
     let tok = toks[0];
     t.g.recompute();
@@ -760,7 +792,10 @@ fn outlaws_merriment_creates_one_of_the_listed_tokens() {
 #[test]
 fn balduvian_shaman_gives_cumulative_upkeep() {
     cr!("702.24a", "113.10");
-    ruling!("Balduvian Shaman", "Can target a card with no appropriate words on it");
+    ruling!(
+        "Balduvian Shaman",
+        "Can target a card with no appropriate words on it"
+    );
     assert_supported("Balduvian Shaman");
     let mut t = TestGame::new(2);
     let shaman = t.battlefield(P0, "Balduvian Shaman");
@@ -768,7 +803,8 @@ fn balduvian_shaman_gives_cumulative_upkeep() {
     let theirs = t.battlefield(P1, "Glorious Anthem");
     let pacifism = t.battlefield(P0, "Pacifism");
     let _ = pacifism;
-    t.activate(P0, shaman, 0, &[Entity::Object(anthem)]).unwrap();
+    t.activate(P0, shaman, 0, &[Entity::Object(anthem)])
+        .unwrap();
     // Only white enchantments you control.
     let cands = last_target_candidates(&t, P0);
     assert!(!cands.contains(&Entity::Object(theirs)));

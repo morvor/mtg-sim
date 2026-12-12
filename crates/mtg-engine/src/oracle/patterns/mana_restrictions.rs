@@ -45,10 +45,9 @@ pub fn parse_purposes(r: &str) -> Option<ManaRestriction> {
         let starts = matches!(
             *w,
             "cast" | "activate" | "gain" | "pay" | "foretell" | "unlock" | "turn"
-        )
-            && (i == 0
-                || matches!(words[i - 1], "to" | "or" | "and" | "and/or")
-                || words[i - 1].ends_with(','));
+        ) && (i == 0
+            || matches!(words[i - 1], "to" | "or" | "and" | "and/or")
+            || words[i - 1].ends_with(','));
         if starts {
             chunks.push((w, Vec::new()));
         } else if let Some((_, c)) = chunks.last_mut() {
@@ -70,7 +69,7 @@ pub fn parse_purposes(r: &str) -> Option<ManaRestriction> {
         let text = joined.trim_end_matches(',');
         out.push(match verb {
             "cast" => cast_purpose(text)?,
-            // "to gain a Class level" (CR 716.2c).
+            // "to gain a Class level" (CR 717.2c).
             "gain" if text == "a class level" => ManaRestriction::ClassLevel,
             "gain" => return None,
             "pay" => pay_purpose(text)?,
@@ -119,23 +118,21 @@ fn unsupported_spell_words(s: &str) -> bool {
     s.contains('~')
         || s.contains("that type")
         || s.contains("starting deck")
-        || s
-            .split([' ', ',', '\''])
-            .any(|w| {
-                matches!(
-                    w,
-                    "from"
-                        | "graveyard"
-                        | "graveyards"
-                        | "exile"
-                        | "exiled"
-                        | "hand"
-                        | "library"
-                        | "commander"
-                        | "own"
-                        | "owned"
-                )
-            })
+        || s.split([' ', ',', '\'']).any(|w| {
+            matches!(
+                w,
+                "from"
+                    | "graveyard"
+                    | "graveyards"
+                    | "exile"
+                    | "exiled"
+                    | "hand"
+                    | "library"
+                    | "commander"
+                    | "own"
+                    | "owned"
+            )
+        })
 }
 
 /// "Spend this mana only to cast monocolored spells of that color" names the color chosen
@@ -160,15 +157,13 @@ fn pay_purpose(s: &str) -> Option<ManaRestriction> {
         "cumulative upkeep costs" | "a cumulative upkeep cost" => {
             ManaRestriction::Purpose(SpendPurpose::Keyword(KeywordKind::CumulativeUpkeep))
         }
-        "a disturb cost" | "disturb costs" => ManaRestriction::CastSpell(SpendFilter::new(
-            Filter::and(vec![
+        "a disturb cost" | "disturb costs" => {
+            ManaRestriction::CastSpell(SpendFilter::new(Filter::and(vec![
                 Filter::Spell,
                 Filter::CastWithCost(crate::kw::disturb::DISTURB.into()),
-            ]),
-        )),
-        "a cost that contains {c}" | "costs that contain {c}" => {
-            ManaRestriction::CostWithColorless
+            ])))
         }
+        "a cost that contains {c}" | "costs that contain {c}" => ManaRestriction::CostWithColorless,
         // Turning a face-down permanent face up one way (CR 702.37e, 701.40b).
         "a morph cost" | "morph costs" => ManaRestriction::TurnFaceUp(Some(FaceUpWay::Morph)),
         "a disguise cost" | "disguise costs" => {
@@ -184,8 +179,14 @@ fn pay_purpose(s: &str) -> Option<ManaRestriction> {
 fn keyword_abilities(s: &str) -> Option<KeywordKind> {
     let w = s
         .strip_suffix(" abilities")
-        .or_else(|| s.strip_prefix("an ").and_then(|r| r.strip_suffix(" ability")))
-        .or_else(|| s.strip_prefix("a ").and_then(|r| r.strip_suffix(" ability")))?;
+        .or_else(|| {
+            s.strip_prefix("an ")
+                .and_then(|r| r.strip_suffix(" ability"))
+        })
+        .or_else(|| {
+            s.strip_prefix("a ")
+                .and_then(|r| r.strip_suffix(" ability"))
+        })?;
     KeywordKind::from_name(w)
 }
 
@@ -214,7 +215,9 @@ pub(crate) fn spell_alternatives(s: &str) -> Option<Filter> {
         if let Some(i) = s.find(sep) {
             let first = &s[..i + " spell".len()];
             let second = &s[i + " spell or ".len()..];
-            if let (Some(f), Some(g)) = (spell_alternatives(first), spell_alternatives(second.trim())) {
+            if let (Some(f), Some(g)) =
+                (spell_alternatives(first), spell_alternatives(second.trim()))
+            {
                 return Some(Filter::Or(vec![f, g]));
             }
         }
@@ -273,10 +276,10 @@ fn activate_purpose(s: &str) -> Option<ManaRestriction> {
         .unwrap_or(r);
     // "a source of the chosen type", "a creature source of the chosen type": an object
     // of that type in any zone (Eclipsed Realms's ruling).
-    if let Some(head) = r
-        .strip_suffix(" of the chosen type")
-        .and_then(|h| h.strip_suffix("source").or_else(|| h.strip_suffix("sources")))
-    {
+    if let Some(head) = r.strip_suffix(" of the chosen type").and_then(|h| {
+        h.strip_suffix("source")
+            .or_else(|| h.strip_suffix("sources"))
+    }) {
         let f = match head.trim() {
             "" => Filter::ChosenType,
             h => {

@@ -34,7 +34,10 @@ fn living_weapon_creates_a_germ_and_attaches_the_equipment_to_it() {
     let o = t.g.obj(germ);
     assert!(o.is(CardType::Creature));
     assert!(o.chars.has_subtype("Phyrexian"));
-    assert_eq!(o.chars.colors.iter().collect::<Vec<_>>(), vec![Color::Black]);
+    assert_eq!(
+        o.chars.colors.iter().collect::<Vec<_>>(),
+        vec![Color::Black]
+    );
     let skull = t.named_on_battlefield("Batterskull")[0];
     assert_eq!(t.g.obj(skull).attached_to, Some(Entity::Object(germ)));
     // The 0/0 Germ survives thanks to the Equipment: 4/4 with vigilance and lifelink.
@@ -92,22 +95,25 @@ fn the_germ_is_still_created_if_the_equipment_left_the_battlefield() {
     assert_eq!(stack_triggers(&t, "Living Weapon").len(), 1);
     // In response, the Equipment returns to its owner's hand.
     t.lands(P0, "Wastes", 3);
-    activate_named(&mut t, P0, skull, "{3}: Return ~ to its owner's hand.", 0)
-        .expect("bounce");
+    activate_named(&mut t, P0, skull, "{3}: Return ~ to its owner's hand.", 0).expect("bounce");
     t.resolve();
     assert!(t.in_hand(P0, "Batterskull"));
     // The Germ is created, unequipped, and dies as a 0/0.
     t.resolve_all();
     assert!(germs(&t, P0).is_empty());
-    let created: Vec<&GameObject> = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Germ"))
-        .collect();
+    let created: Vec<&GameObject> =
+        t.g.objects
+            .iter()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Germ"))
+            .collect();
     assert!(!created.is_empty());
     assert!(created.iter().all(|o| !t.g.is_live(o.id)));
-    assert!(!t.g.player(P0).graveyard.iter().any(|c| t.g.obj(*c).is_token()));
+    assert!(!t
+        .g
+        .player(P0)
+        .graveyard
+        .iter()
+        .any(|c| t.g.obj(*c).is_token()));
 }
 
 #[test]
@@ -123,12 +129,11 @@ fn with_two_germs_the_equipment_is_attached_to_one_of_them() {
     t.battlefield(P0, "Doubling Season");
     let skull = t.enter(P0, "Batterskull");
     t.resolve_all();
-    let created = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.is_token() && o.prev.is_none() && o.chars.has_subtype("Germ"))
-        .count();
+    let created =
+        t.g.objects
+            .iter()
+            .filter(|o| o.is_token() && o.prev.is_none() && o.chars.has_subtype("Germ"))
+            .count();
     assert_eq!(created, 2);
     let germ = germs(&t, P0);
     assert_eq!(germ.len(), 1);

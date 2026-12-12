@@ -173,12 +173,11 @@ fn master_of_waves_uses_devotion_as_its_trigger_resolves() {
     t.resolve_all();
     // The 1/0 token dies without Master.
     assert_eq!(triggers_of(&t, master), 1);
-    let made = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, mtg_engine::events::Event::TokenCreated { .. }))
-        .count();
+    let made =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, mtg_engine::events::Event::TokenCreated { .. }))
+            .count();
     assert_eq!(made, 1);
 }
 
@@ -484,11 +483,7 @@ fn temporal_cleansings_owner_chooses_and_everyone_knows() {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P1, "Grizzly Bears");
         let from = t.asked().len();
-        t.answer(
-            P1,
-            DecisionKind::Option,
-            Answer::Index(usize::from(bottom)),
-        );
+        t.answer(P1, DecisionKind::Option, Answer::Index(usize::from(bottom)));
         cast_new(&mut t, P0, "Temporal Cleansing", &[o(bears)]);
         t.resolve_all();
         let choosers: Vec<PlayerId> = asked_since(&t, from)
@@ -513,7 +508,7 @@ fn temporal_cleansings_owner_chooses_and_everyone_knows() {
 
 #[test]
 fn temporal_cleansing_puts_all_cards_of_a_melded_permanent_together() {
-    cr!("401.4", "712.4c");
+    cr!("401.4", "713.8");
     ruling!(
         "Temporal Cleansing",
         "In some unusual cases—though getting less unusual all the time—a permanent will be comprised of multiple cards, such as a melded permanent or a mutated creature. In those cases, the owner of the permanent puts all those cards second from the top (that is, just under the top card) or on the bottom in any order."
@@ -534,11 +529,7 @@ fn temporal_cleansing_puts_all_cards_of_a_melded_permanent_together() {
         .expect("melded");
         t.g.recompute();
         let top = *t.g.player(P1).library.last().unwrap();
-        t.answer(
-            P1,
-            DecisionKind::Option,
-            Answer::Index(usize::from(bottom)),
-        );
+        t.answer(P1, DecisionKind::Option, Answer::Index(usize::from(bottom)));
         cast_new(&mut t, P0, "Temporal Cleansing", &[o(brisela)]);
         t.resolve_all();
         let lib = t.g.player(P1).library.clone();
@@ -549,7 +540,11 @@ fn temporal_cleansing_puts_all_cards_of_a_melded_permanent_together() {
             .collect();
         assert_eq!(n, 32, "{names:?}");
         assert_eq!(lib[n - 1], top);
-        let melded = if bottom { &names[0..2] } else { &names[n - 3..n - 1] };
+        let melded = if bottom {
+            &names[0..2]
+        } else {
+            &names[n - 3..n - 1]
+        };
         let mut melded = melded.to_vec();
         melded.sort();
         assert_eq!(
@@ -739,7 +734,10 @@ fn brine_seer_can_reveal_zero_cards_and_the_controller_may_pay_zero() {
         t.resolve();
         assert_eq!(t.in_graveyard(P1, "Grizzly Bears"), !pay, "pay: {pay}");
         t.resolve_all();
-        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), usize::from(pay));
+        assert_eq!(
+            t.named_on_battlefield("Grizzly Bears").len(),
+            usize::from(pay)
+        );
     }
 }
 

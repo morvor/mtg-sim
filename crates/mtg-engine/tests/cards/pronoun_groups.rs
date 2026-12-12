@@ -37,7 +37,12 @@ fn tap(t: &mut TestGame, id: ObjectId) {
 
 /// A card compiled from oracle text with the real compiler; `Err` holds the text it
 /// doesn't understand.
-fn compile_card(name: &str, type_line: &str, cost: &str, text: &str) -> Result<CardDef, Vec<String>> {
+fn compile_card(
+    name: &str,
+    type_line: &str,
+    cost: &str,
+    text: &str,
+) -> Result<CardDef, Vec<String>> {
     let tl = TypeLine::parse(type_line);
     let keywords = ["Kicker".to_string()];
     let ctx = CompileContext {
@@ -342,7 +347,11 @@ fn they_are_the_group_only_if_the_conditional_instruction_happened() {
         t.cast(P0, spell).kicked(kicked).go();
         t.resolve_all();
         assert_eq!(tapped(&t, bears), !kicked, "kicked: {kicked}");
-        assert_eq!(has(&t, bears, KeywordKind::Flying), kicked, "kicked: {kicked}");
+        assert_eq!(
+            has(&t, bears, KeywordKind::Flying),
+            kicked,
+            "kicked: {kicked}"
+        );
     }
 }
 
@@ -380,7 +389,12 @@ fn untap_up_to_two_target_creatures_they_each_get_bigger() {
         "Synchronized Strike",
         "Synchronized Strike can target an untapped creature. It will still get +2/+2."
     );
-    assert_supported(&["Synchronized Strike", "Fancy Footwork", "Join Forces", "Hope and Glory"]);
+    assert_supported(&[
+        "Synchronized Strike",
+        "Fancy Footwork",
+        "Join Forces",
+        "Hope and Glory",
+    ]);
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 3);
     let bears = t.battlefield(P0, "Grizzly Bears");

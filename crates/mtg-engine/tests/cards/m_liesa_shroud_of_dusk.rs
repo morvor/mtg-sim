@@ -8,7 +8,10 @@ use mtg_engine::*;
 #[test]
 fn the_commander_tax_is_paid_in_life() {
     cr!("903.8");
-    ruling!("Liesa, Shroud of Dusk", "You can't choose to pay mana to cover the \"commander tax,\"");
+    ruling!(
+        "Liesa, Shroud of Dusk",
+        "You can't choose to pay mana to cover the \"commander tax,\""
+    );
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -18,7 +21,9 @@ fn the_commander_tax_is_paid_in_life() {
     );
     let liesa = t.command(P0, "Liesa, Shroud of Dusk");
     t.g.objects[liesa.0 as usize].is_commander = true;
-    t.g.players[0].commander_names.push("Liesa, Shroud of Dusk".into());
+    t.g.players[0]
+        .commander_names
+        .push("Liesa, Shroud of Dusk".into());
     t.lands(P0, "Plains", 2);
     t.lands(P0, "Swamp", 3);
     t.cast(P0, liesa).go();
@@ -62,7 +67,9 @@ fn the_life_is_paid_that_many_times_each_payment_its_own() {
     );
     let liesa = t.command(P0, "Liesa, Shroud of Dusk");
     t.g.objects[liesa.0 as usize].is_commander = true;
-    t.g.players[0].commander_names.push("Liesa, Shroud of Dusk".into());
+    t.g.players[0]
+        .commander_names
+        .push("Liesa, Shroud of Dusk".into());
     let key = mtg_engine::kw::partner::commander_key(&t.g, liesa);
     t.g.players[0].commander_casts.insert(key, 2);
     t.battlefield(P0, "Ashiok, Wicked Manipulator");
@@ -94,7 +101,9 @@ fn liesa_cast_before(previous: u32) -> (TestGame, ObjectId) {
     );
     let liesa = t.command(P0, "Liesa, Shroud of Dusk");
     t.g.objects[liesa.0 as usize].is_commander = true;
-    t.g.players[0].commander_names.push("Liesa, Shroud of Dusk".into());
+    t.g.players[0]
+        .commander_names
+        .push("Liesa, Shroud of Dusk".into());
     let key = mtg_engine::kw::partner::commander_key(&t.g, liesa);
     t.g.players[0].commander_casts.insert(key, previous);
     t.lands(P0, "Plains", 2);

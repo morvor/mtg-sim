@@ -90,13 +90,21 @@ fn past_in_flames_fire_ice_flashback_costs_the_half_cast() {
 #[test]
 fn a_blocker_of_two_attackers_counts_damage_from_both_for_trample() {
     cr!("702.19b", "509.1a", "510.1c");
-    cr_example!("702.19b", "can block an additional creature blocks two attackers");
+    cr_example!(
+        "702.19b",
+        "can block an additional creature blocks two attackers"
+    );
     let mut t = TestGame::new(2);
     let plain = bf(&mut t, P0, vanilla("Plain Attacker", 1, 1));
     let tramp = bf(
         &mut t,
         P0,
-        custom_card("Trampling Attacker", "Creature — Beast", Some((3, 3)), "Trample"),
+        custom_card(
+            "Trampling Attacker",
+            "Creature — Beast",
+            Some((3, 3)),
+            "Trample",
+        ),
     );
     let blocker = bf(
         &mut t,
@@ -161,7 +169,10 @@ fn trample_over_planeswalkers_counts_another_attackers_damage_to_the_planeswalke
 #[test]
 fn blocking_the_flier_of_a_band_blocks_its_swampwalker_too() {
     cr!("702.22h", "702.14c", "702.9b");
-    cr_example!("702.22h", "a creature with flying and a creature with swampwalk");
+    cr_example!(
+        "702.22h",
+        "a creature with flying and a creature with swampwalk"
+    );
     supported("Mesa Pegasus");
     supported("Bog Wraith");
     let mut t = TestGame::new(2);
@@ -318,7 +329,10 @@ fn cumulative_upkeep_sacrifice_a_creature_needs_different_creatures() {
 #[test]
 fn two_cumulative_upkeep_pay_1_life_instances_cost_1_then_2() {
     cr!("702.24b", "702.24a");
-    cr_example!("702.24b", "two instances of “Cumulative upkeep—Pay 1 life.”");
+    cr_example!(
+        "702.24b",
+        "two instances of “Cumulative upkeep—Pay 1 life.”"
+    );
     let mut t = TestGame::new(2);
     let c = bf(
         &mut t,
@@ -380,7 +394,10 @@ fn splice(t: &mut TestGame, p: PlayerId) {
 #[test]
 fn a_spliced_card_stays_in_hand_and_can_pay_the_spells_discard_cost() {
     cr!("702.47a", "601.2b", "601.2h");
-    cr_example!("702.47a", "Since the card with splice remains in the player’s hand");
+    cr_example!(
+        "702.47a",
+        "Since the card with splice remains in the player’s hand"
+    );
     supported("Everdream");
     supported("Thrill of Possibility");
     // Everdream: "Draw a card. Splice onto instant or sorcery {2}{U}". Thrill of
@@ -424,7 +441,10 @@ fn a_spliced_card_stays_in_hand_and_can_pay_the_spells_discard_cost() {
 #[test]
 fn glacial_ray_spliced_onto_a_blue_spell_can_damage_a_protection_from_red_creature() {
     cr!("702.47c", "702.16b");
-    cr_example!("702.47c", "Suppose Glacial Ray is spliced onto Reach Through Mists");
+    cr_example!(
+        "702.47c",
+        "Suppose Glacial Ray is spliced onto Reach Through Mists"
+    );
     supported("Glacial Ray");
     supported("Reach Through Mists");
     let mut t = TestGame::new(2);

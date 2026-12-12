@@ -18,7 +18,10 @@ fn tapped(t: &TestGame, ids: &[ObjectId]) -> usize {
 }
 
 fn tap_for_improvise(t: &mut TestGame, p: PlayerId, ids: &[ObjectId]) {
-    t.answer_choose(p, &ids.iter().map(|a| Entity::Object(*a)).collect::<Vec<_>>());
+    t.answer_choose(
+        p,
+        &ids.iter().map(|a| Entity::Object(*a)).collect::<Vec<_>>(),
+    );
 }
 
 #[test]

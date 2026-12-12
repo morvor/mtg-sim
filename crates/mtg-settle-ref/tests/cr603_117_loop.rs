@@ -43,7 +43,7 @@ fn r603_3b_apnap_order_each_player_orders_their_own() {
 
 #[test]
 fn r603_3b_abilities_triggering_on_an_ability_triggering_go_on_top() {
-    cr!("603.3b", "714.2b", "714.2e");
+    cr!("603.3b", "715.2b", "715.2e");
     let mut s = game(2);
     let mut saga = with_counters(
         permanent(1, "Saga", P1, &[CardType::Enchantment]),
@@ -110,7 +110,7 @@ fn r603_3b_abilities_triggering_on_an_ability_triggering_go_on_top() {
         after: 3,
     });
     run(&mut s);
-    // A lore count going from 1 to 3 triggers chapters II and III (714.2b).
+    // A lore count going from 1 to 3 triggers chapters II and III (715.2b).
     assert_eq!(stack_labels(&s), vec!["chapter 2", "chapter 3"]);
 }
 

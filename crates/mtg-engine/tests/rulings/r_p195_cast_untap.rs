@@ -6,8 +6,8 @@
 //! copies aren't cast; "each opponent" in Two-Headed Giant.
 
 use crate::r_p195_common::*;
-use mtg_engine::testing::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 /// P0 controls `name` (tapped) and casts the instant `spell` at `target`: the untap
@@ -200,7 +200,9 @@ fn each_opponent_in_two_headed_giant() {
         assert_eq!(t.life(P0), 30, "{name}");
         let hits = t.g.turn_events[from..]
             .iter()
-            .filter(|e| matches!(e, events::Event::Damage { source, amount: 1, .. } if *source == p))
+            .filter(
+                |e| matches!(e, events::Event::Damage { source, amount: 1, .. } if *source == p),
+            )
             .count();
         assert_eq!(hits, 2, "{name}: dealt 1 damage twice");
     }

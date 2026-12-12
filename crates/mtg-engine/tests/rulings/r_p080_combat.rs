@@ -46,7 +46,10 @@ fn flash_foliage_saproling_blocks_ignoring_restrictions_and_block_triggers() {
         "Flash Foliage",
         "The Saproling token is blocking the attacking creature, even if the block couldn't legally be declared (for example, if the attacking creature has flying, or is Vindictive Mob)."
     );
-    ruling!("Flash Foliage", "The target creature can be blocked by other creatures.");
+    ruling!(
+        "Flash Foliage",
+        "The target creature can be blocked by other creatures."
+    );
     supported("Flash Foliage");
     supported("Noble Stand");
     // P0's Serra Angel (flying) attacks unblocked and P0's Craw Wurm is blocked by a
@@ -89,7 +92,11 @@ fn flash_foliage_triggers_becomes_blocked_by_a_creature_and_first_becomes_blocke
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P0, "Engulfing Slagwurm");
     to_blockers(&mut t, &[(wurm, Entity::Player(P1))], &[]);
-    assert_eq!(foliage(&mut t, wurm), None, "destroyed by the Slagwurm's trigger");
+    assert_eq!(
+        foliage(&mut t, wurm),
+        None,
+        "destroyed by the Slagwurm's trigger"
+    );
     assert_eq!(t.life(P0), 21, "the Slagwurm's controller gained 1 life");
     // Elvish Berserker: "Whenever this creature becomes blocked, it gets +1/+1 ...":
     // unblocked before, it triggers; already blocked, it doesn't.
@@ -428,7 +435,11 @@ fn misleading_signpost_ignores_attack_costs_and_restrictions() {
     t.lands(P0, "Wastes", 2);
     signpost(&mut t, bears);
     assert_eq!(target_of(&t, bears), Some(Entity::Player(P2)));
-    assert_eq!(crate::r_s04_common::untapped_lands(&t, P0), 2, "nothing paid");
+    assert_eq!(
+        crate::r_s04_common::untapped_lands(&t, P0),
+        2,
+        "nothing paid"
+    );
 }
 
 /// Whether `p` could cast Shock now (with a Mountain).
@@ -473,8 +484,14 @@ fn sandswirl_wanderglyph_cares_only_about_attacks_on_you_and_your_planeswalkers(
     t.resolve_all();
     t.g.combat = None;
     t.set_step(P2, Step::BeginningOfCombat);
-    assert!(!crate::r_s09_common::legal_attack(&mut t, &[(bears, Entity::Player(P0))]));
-    assert!(crate::r_s09_common::legal_attack(&mut t, &[(bears, Entity::Player(P1))]));
+    assert!(!crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, Entity::Player(P0))]
+    ));
+    assert!(crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, Entity::Player(P1))]
+    ));
     // A battle P0 protects: P1 may attack it after casting a spell, and can still cast
     // spells afterwards.
     let mut t = TestGame::new(2);
@@ -487,8 +504,14 @@ fn sandswirl_wanderglyph_cares_only_about_attacks_on_you_and_your_planeswalkers(
     t.resolve_all();
     t.g.combat = None;
     t.set_step(P1, Step::BeginningOfCombat);
-    assert!(!crate::r_s09_common::legal_attack(&mut t, &[(bears, Entity::Player(P0))]));
-    assert!(crate::r_s09_common::legal_attack(&mut t, &[(bears, obj(battle))]));
+    assert!(!crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, Entity::Player(P0))]
+    ));
+    assert!(crate::r_s09_common::legal_attack(
+        &mut t,
+        &[(bears, obj(battle))]
+    ));
     attack_with(&mut t, &[(bears, obj(battle))]);
     t.resolve_all();
     assert!(can_cast_shock(&mut t, P1));

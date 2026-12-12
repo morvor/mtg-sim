@@ -530,11 +530,7 @@ fn captains_maneuver_redirects_the_next_x_damage_to_another_target() {
     t.lands(P0, "Plains", 2);
     t.lands(P0, "Mountain", 2);
     let m = t.hand(P0, "Captain's Maneuver");
-    t.cast(P0, m)
-        .x(2)
-        .target(P0)
-        .target(P1)
-        .go();
+    t.cast(P0, m).x(2).target(P0).target(P1).go();
     t.resolve();
     t.g.deal_damage(giant, Entity::Player(P0), 3, true);
     t.settle();

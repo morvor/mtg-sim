@@ -198,7 +198,11 @@ fn zoyowas_justice_counts_x_as_0_for_a_permanent() {
     let krasis = t.battlefield(P1, "Hydroid Krasis");
     t.g.obj_mut(krasis).counters.insert("+1/+1".into(), 5);
     t.g.players[1].library.clear();
-    stack_library(&mut t, P1, &["Hill Giant", "Hill Giant", "Grizzly Bears", "Hill Giant"]);
+    stack_library(
+        &mut t,
+        P1,
+        &["Hill Giant", "Hill Giant", "Grizzly Bears", "Hill Giant"],
+    );
     let zj = t.hand(P0, "Zoyowa's Justice");
     pool(&mut t, P0, &[R, C]);
     t.answer_yes(P1, false);
@@ -217,13 +221,12 @@ fn zoyowas_justice_counts_x_as_0_for_a_permanent() {
     t.resolve_all();
     // Grizzly Bears or the Krasis itself (both mana value 2) went to P1's hand, not a
     // Hill Giant (mana value 4).
-    let hand: Vec<&str> = t
-        .g
-        .player(P1)
-        .hand
-        .iter()
-        .map(|x| t.g.obj(*x).chars.name.as_str())
-        .collect();
+    let hand: Vec<&str> =
+        t.g.player(P1)
+            .hand
+            .iter()
+            .map(|x| t.g.obj(*x).chars.name.as_str())
+            .collect();
     assert_eq!(hand.len(), 1, "{}", t.dump_log());
     assert!(
         hand[0] == "Grizzly Bears" || hand[0] == "Hydroid Krasis",

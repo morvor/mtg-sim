@@ -40,7 +40,12 @@ fn caravan_vigil_puts_the_land_onto_the_battlefield_only_with_morbid() {
     supported("Caravan Vigil");
     // A creature died: you may put it onto the battlefield.
     let (t, _) = vigil(true, true);
-    assert_eq!(t.named_on_battlefield("Forest").len(), 2, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Forest").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
     // No creature died: it goes to your hand (no choice).
     let (t, _) = vigil(false, true);
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);

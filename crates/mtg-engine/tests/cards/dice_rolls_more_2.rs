@@ -59,9 +59,15 @@ fn instead_create_that_token_and_a_treasure() {
     roll(&mut t, P0, 6, 3);
     assert_eq!(tokens(&t, P0, "Robot"), 0);
     roll(&mut t, P0, 6, 4);
-    assert_eq!((tokens(&t, P0, "Robot"), tokens(&t, P0, "Treasure")), (1, 0));
+    assert_eq!(
+        (tokens(&t, P0, "Robot"), tokens(&t, P0, "Treasure")),
+        (1, 0)
+    );
     roll(&mut t, P0, 6, 6);
-    assert_eq!((tokens(&t, P0, "Robot"), tokens(&t, P0, "Treasure")), (2, 1));
+    assert_eq!(
+        (tokens(&t, P0, "Robot"), tokens(&t, P0, "Treasure")),
+        (2, 1)
+    );
 }
 
 #[test]
@@ -106,7 +112,11 @@ fn the_result_is_greater_than_the_damage_dealt() {
         // A 3/3 dealt 3 damage.
         assert_eq!(t.life(P1), 17);
         let want = if doubled { 2 } else { 1 };
-        assert_eq!(t.counters(bears, counters::PLUS1), want, "a roll of {natural}");
+        assert_eq!(
+            t.counters(bears, counters::PLUS1),
+            want,
+            "a roll of {natural}"
+        );
     }
 }
 
@@ -122,12 +132,11 @@ fn results_table_rows_with_those_tokens_and_flavor_words() {
         t.g.dice.loaded.push_back(natural);
         t.enter(P0, "Swarming Goblins");
         t.resolve_all();
-        let goblins: Vec<(i32, i32)> = t
-            .g
-            .permanents()
-            .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
-            .map(|o| (o.power(), o.toughness()))
-            .collect();
+        let goblins: Vec<(i32, i32)> =
+            t.g.permanents()
+                .filter(|o| o.is_token() && o.chars.has_subtype("Goblin"))
+                .map(|o| (o.power(), o.toughness()))
+                .collect();
         assert_eq!(goblins, vec![(1, 1); n], "a roll of {natural}");
     }
     // "{4}, Sacrifice this artifact: Roll a d20. 1 | Trapped! — You lose 3 life."
@@ -201,7 +210,10 @@ fn after_you_roll_a_die_you_may_pay_to_change_the_result() {
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     assert_eq!(roll(&mut t, P0, 6, 3), 4);
     assert_eq!(t.counters(squirrels, counters::PLUS1), 1);
-    ruling!("Xenosquirrels", "You can change a result to something normally not possible");
+    ruling!(
+        "Xenosquirrels",
+        "You can change a result to something normally not possible"
+    );
     t.answer_yes(P0, true);
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     assert_eq!(roll(&mut t, P0, 6, 6), 7);

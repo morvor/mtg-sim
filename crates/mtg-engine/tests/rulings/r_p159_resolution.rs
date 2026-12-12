@@ -151,7 +151,13 @@ fn instead_riders_check_what_you_control_as_they_resolve() {
     ];
     let idle = t.battlefield(P1, "Hill Giant");
     t.set_step(P1, Step::BeginningOfCombat);
-    attack_with(&mut t, &[(attackers[0], Entity::Player(P0)), (attackers[1], Entity::Player(P0))]);
+    attack_with(
+        &mut t,
+        &[
+            (attackers[0], Entity::Player(P0)),
+            (attackers[1], Entity::Player(P0)),
+        ],
+    );
     cast_only(&mut t, P0, "Gideon's Triumph", &[Entity::Player(P1)]);
     t.battlefield(P0, "Gideon Jura");
     t.resolve_all();
@@ -209,9 +215,7 @@ fn tower_worker_adds_three_with_both_other_workers() {
         for o in others {
             t.battlefield(P0, o);
         }
-        assert!(crate::r_s20_common::tap_for_mana(
-            &mut t, P0, tower, "Add"
-        ));
+        assert!(crate::r_s20_common::tap_for_mana(&mut t, P0, tower, "Add"));
         assert_eq!(pool(&t, P0), mana, "{others:?}");
     }
 }
@@ -430,12 +434,24 @@ fn pallid_mycoderm_gives_a_fungus_saproling_one_bonus() {
     let m = t.battlefield(P0, "Pallid Mycoderm");
     let both = t.custom(
         P0,
-        custom_card("Spore Twin", "Creature — Fungus Saproling", "{G}", Some((1, 1)), ""),
+        custom_card(
+            "Spore Twin",
+            "Creature — Fungus Saproling",
+            "{G}",
+            Some((1, 1)),
+            "",
+        ),
         Zone::Battlefield,
     );
     let fodder = t.custom(
         P0,
-        custom_card("Sap Fodder", "Creature — Saproling", "{G}", Some((1, 1)), ""),
+        custom_card(
+            "Sap Fodder",
+            "Creature — Saproling",
+            "{G}",
+            Some((1, 1)),
+            "",
+        ),
         Zone::Battlefield,
     );
     t.answer_choose(P0, &[obj(fodder)]);

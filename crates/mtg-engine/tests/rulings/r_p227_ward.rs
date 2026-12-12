@@ -63,10 +63,7 @@ fn xenograft_bird(t: &mut TestGame) {
     let bird = options.iter().position(|o| o == "Bird").unwrap();
     t.answer(P0, DecisionKind::Option, Answer::Index(bird));
     let x = t.enter(P0, "Xenograft");
-    assert_eq!(
-        t.obj_now(x).choices.creature_type.as_deref(),
-        Some("Bird")
-    );
+    assert_eq!(t.obj_now(x).choices.creature_type.as_deref(), Some("Bird"));
 }
 
 #[test]

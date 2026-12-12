@@ -124,7 +124,11 @@ pub(crate) fn guard_own_sacrifices(e: &Effect) -> Option<Effect> {
             v if &v == guard => v,
             J::Object(m) if m.contains_key("uid") && m.contains_key("kind") => J::Object(m),
             v if &v == bare => guard.clone(),
-            J::Object(m) => J::Object(m.into_iter().map(|(k, v)| (k, walk(v, bare, guard))).collect()),
+            J::Object(m) => J::Object(
+                m.into_iter()
+                    .map(|(k, v)| (k, walk(v, bare, guard)))
+                    .collect(),
+            ),
             J::Array(a) => J::Array(a.into_iter().map(|x| walk(x, bare, guard)).collect()),
             other => other,
         }
@@ -255,7 +259,9 @@ pub(crate) fn this_turn_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
     let objects_only = if !matches!(it_player, PlayerRef::TriggerPlayer) {
         eff.to_string()
     } else {
-        eff.replace("that player", "").replace("they ", "").replace("their ", "")
+        eff.replace("that player", "")
+            .replace("they ", "")
+            .replace("their ", "")
     };
     if matches!(it, Sel::None) && has_object_pronoun(&objects_only) && !names_referent {
         return None;
@@ -287,7 +293,9 @@ pub(crate) fn this_turn_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
         });
         TriggerCond::ForAsLongAs(
             Box::new(trigger),
-            Condition::Custom(format!("{}{}", u::UNTIL_END_OF_YOUR_NEXT_TURN, u::YOUR_TURNS_VAR).into()),
+            Condition::Custom(
+                format!("{}{}", u::UNTIL_END_OF_YOUR_NEXT_TURN, u::YOUR_TURNS_VAR).into(),
+            ),
         )
     } else if until_next_turn {
         TriggerCond::UntilYourNextTurn(Box::new(trigger))
@@ -314,8 +322,11 @@ fn split_condition(s: &str) -> Option<(&str, &str)> {
             ',' if !in_quote => {
                 let split = (&s[..i], s[i + 1..].trim_start());
                 first.get_or_insert(split);
-                if crate::oracle::triggers::parse_trigger_condition(&format!("whenever {}", split.0))
-                    .is_some()
+                if crate::oracle::triggers::parse_trigger_condition(&format!(
+                    "whenever {}",
+                    split.0
+                ))
+                .is_some()
                 {
                     return Some(split);
                 }

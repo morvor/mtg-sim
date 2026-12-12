@@ -4,10 +4,10 @@
 
 use crate::r_p194_common::*;
 use crate::r_s01_common::{attack_with, supported};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -177,16 +177,40 @@ fn lifelost_cost_reductions_reduce_only_generic_mana() {
         t.battlefield(P0, "Rakdos, Lord of Riots");
         lose(t, P1, 10);
     };
-    assert!(casts_for(&rakdos, P0, "Ancient Brontodon", &[(ManaType::G, 2)], 0));
-    assert!(!casts_for(&rakdos, P0, "Ancient Brontodon", &[(ManaType::G, 1)], 1));
+    assert!(casts_for(
+        &rakdos,
+        P0,
+        "Ancient Brontodon",
+        &[(ManaType::G, 2)],
+        0
+    ));
+    assert!(!casts_for(
+        &rakdos,
+        P0,
+        "Ancient Brontodon",
+        &[(ManaType::G, 1)],
+        1
+    ));
     // Ezzaroot Channeler with 10 life gained: {G}{G} as well; the spell's mana value is
     // still 8.
     let ezza = |t: &mut TestGame| {
         t.battlefield(P0, "Ezzaroot Channeler");
         gain(t, P0, 10);
     };
-    assert!(casts_for(&ezza, P0, "Ancient Brontodon", &[(ManaType::G, 2)], 0));
-    assert!(!casts_for(&ezza, P0, "Ancient Brontodon", &[(ManaType::G, 1)], 1));
+    assert!(casts_for(
+        &ezza,
+        P0,
+        "Ancient Brontodon",
+        &[(ManaType::G, 2)],
+        0
+    ));
+    assert!(!casts_for(
+        &ezza,
+        P0,
+        "Ancient Brontodon",
+        &[(ManaType::G, 1)],
+        1
+    ));
     // 3 life gained: {3}{G}{G}.
     let ezza3 = |t: &mut TestGame| {
         t.battlefield(P0, "Ezzaroot Channeler");
@@ -334,11 +358,7 @@ fn rowan_and_will_reduce_generic_by_life_lost_or_gained() {
         let c = t.hand(P0, spell);
         mana(&mut t, P0, colored.0, colored.1);
         let s = t.cast(P0, c).go();
-        assert_eq!(
-            t.g.mana_value_of(s),
-            colored.1 + 3,
-            "{scion}: mana value"
-        );
+        assert_eq!(t.g.mana_value_of(s), colored.1 + 3, "{scion}: mana value");
     }
     // Will's X is locked in as the ability resolves: life gained afterwards doesn't
     // reduce costs further.

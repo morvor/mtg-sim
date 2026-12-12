@@ -1,7 +1,7 @@
 //! Rulings batch P226 — cards whose transform instruction refers to the permanent with a
 //! pronoun ("transform it", "transform her"): Avacynian Missionaries, Uninvited Geist,
 //! Geier Reach Bandit, Casal, Foreboding Statue, Cecil and Vincent Valentine, each with
-//! every ability on both faces (CR 701.27, 712.18).
+//! every ability on both faces (CR 701.27, 712.15).
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::{can_attack, destroy};
@@ -34,7 +34,7 @@ fn bolt(t: &mut TestGame, p: PlayerId, target: PlayerId) {
 
 #[test]
 fn avacynian_missionaries_transform_while_equipped_and_the_inquisitors_exile_a_creature() {
-    cr!("603.4", "701.27a", "701.27e", "610.3");
+    cr!("603.4", "701.27a", "701.27f", "610.3");
     supported(MISSIONARIES);
     // "At the beginning of your end step, if this creature is equipped, transform it."
     // Unequipped: nothing.
@@ -132,7 +132,7 @@ fn geier_reach_bandit_has_haste_and_its_vildin_pack_alpha_side_transforms_werewo
 
 #[test]
 fn casal_fetches_a_forest_and_transforms_when_she_attacks_if_you_pay() {
-    cr!("701.27a", "701.27e", "702.20b", "702.19b", "603.5");
+    cr!("701.27a", "701.27f", "702.20b", "702.19b", "603.5");
     supported(CASAL);
     // "When Casal enters, search your library for a Forest card, put it onto the
     // battlefield tapped, then shuffle."
@@ -257,7 +257,7 @@ fn cecil_pays_life_for_his_damage_and_transforms_at_half_life() {
 
 #[test]
 fn vincent_valentine_grows_and_turns_into_galian_beast_which_returns_as_vincent() {
-    cr!("701.27a", "603.10a", "712.14", "702.19b", "702.15b");
+    cr!("701.27a", "603.10a", "712.11", "702.19b", "702.15b");
     supported(VINCENT);
     // "Whenever a creature an opponent controls dies, put a number of +1/+1 counters on
     // Vincent Valentine equal to that creature's power."

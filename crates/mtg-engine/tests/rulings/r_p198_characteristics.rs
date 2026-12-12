@@ -171,7 +171,7 @@ fn princess_yue_as_moon_doesnt_share_a_name_with_princess_yue() {
 
 #[test]
 fn urzas_saga_keeps_the_abilities_its_chapters_grant() {
-    cr!("611.2a", "714.2b");
+    cr!("611.2a", "715.2b");
     ruling!(
         "Urza's Saga",
         "Urza's Saga gains an ability from its first and second chapters. It keeps those abilities for as long as it's on the battlefield."
@@ -279,7 +279,7 @@ fn the_legend_of_kyoshi_reads_the_greatest_power_on_resolution() {
 
 #[test]
 fn ascent_of_the_worthy_chooses_its_creature_on_resolution() {
-    cr!("608.2c", "714.2b");
+    cr!("608.2c", "715.2b");
     ruling!(
         "Ascent of the Worthy",
         "You choose a creature for the chapter I/II ability as that ability resolves."

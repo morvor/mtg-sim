@@ -89,7 +89,9 @@ fn you_cant_choose_to_mill_three_cards_with_fewer_than_three_in_your_library() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!(t.library_size(P0), 2);
-    assert!(lib.iter().all(|c| t.zone(t.g.current(*c)) == Zone::Library(P0)));
+    assert!(lib
+        .iter()
+        .all(|c| t.zone(t.g.current(*c)) == Zone::Library(P0)));
     assert!(t.on_battlefield(t.g.current(bears)));
     // With three, the player mills them and may return one of them.
     let mut t = TestGame::new(2);
@@ -220,7 +222,13 @@ fn cards_milled_into_exile_instead_are_still_milled_this_way() {
     let cards = stack_library(
         &mut t,
         P0,
-        &["Lightning Bolt", "Hill Giant", "Opt", "Forest", "Divination"],
+        &[
+            "Lightning Bolt",
+            "Hill Giant",
+            "Opt",
+            "Forest",
+            "Divination",
+        ],
     );
     let harvest = in_hand_with_mana(&mut t, P0, "Wasteful Harvest");
     // P0 chooses the Hill Giant among the exiled cards, having seen only the permanent
@@ -240,9 +248,10 @@ fn cards_milled_into_exile_instead_are_still_milled_this_way() {
             .iter()
             .filter_map(|e| e.object())
             .all(|o| g.obj(o).zone == Zone::Exile));
-        let giant = candidates
-            .iter()
-            .find(|e| e.object().is_some_and(|o| g.obj(o).chars.name == "Hill Giant"))?;
+        let giant = candidates.iter().find(|e| {
+            e.object()
+                .is_some_and(|o| g.obj(o).chars.name == "Hill Giant")
+        })?;
         Some(Answer::Entities(vec![*giant]))
     }
     crate::r_s03_common::respond(&mut t, P0, choose_giant);
@@ -283,9 +292,16 @@ fn only_card_types_count_not_supertypes_or_subtypes() {
         stack_library(&mut t, P0, &[top, second]);
         t.advance_to(P0, Step::End);
         t.resolve_all();
-        assert_eq!(t.graveyard_size(P0), if sacrificed { 3 } else { 2 }, "{top}");
+        assert_eq!(
+            t.graveyard_size(P0),
+            if sacrificed { 3 } else { 2 },
+            "{top}"
+        );
         assert_eq!(t.on_battlefield(covenant), !sacrificed, "{top}");
-        assert_eq!(with_subtype(&t, P0, "Demon").len(), if sacrificed { 1 } else { 2 });
+        assert_eq!(
+            with_subtype(&t, P0, "Demon").len(),
+            if sacrificed { 1 } else { 2 }
+        );
     }
 }
 

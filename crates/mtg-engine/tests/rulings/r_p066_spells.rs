@@ -51,7 +51,10 @@ fn untap_spells_can_target_an_untapped_creature() {
         "Dragonscale Boon",
         "Dragonscale Boon can target any creature, including one that’s already untapped."
     );
-    ruling!("Savage Surge", "Savage Surge can target an untapped creature.");
+    ruling!(
+        "Savage Surge",
+        "Savage Surge can target an untapped creature."
+    );
     ruling!(
         "Spidery Grasp",
         "Spidery Grasp can target a creature that’s already untapped. It will still get +2/+4 and gain reach."
@@ -111,7 +114,7 @@ fn untap_spells_can_target_an_untapped_creature() {
 
 #[test]
 fn adventure_untap_spells_can_target_an_untapped_creature() {
-    cr!("115.1a", "715.3a");
+    cr!("115.1a", "716.3a");
     ruling!(
         "Dread Linnorm // Scale Deflection",
         "Scale Deflection can target an untapped creature. If the target creature is untapped as Scale Deflection resolves, you will still put two +1/+1 counters on it and it will still gain hexproof."
@@ -539,7 +542,10 @@ fn defend_the_celestus_distribution_is_chosen_on_cast_and_kept() {
     divide(&mut t, P0, &[3, 0]);
     t.cast(P0, s).targets(&[o(a), o(b)]).go();
     t.resolve_all();
-    assert!(t.counters(b, counters::PLUS1) >= 1, "a target got no counter");
+    assert!(
+        t.counters(b, counters::PLUS1) >= 1,
+        "a target got no counter"
+    );
     assert_eq!(
         t.counters(a, counters::PLUS1) + t.counters(b, counters::PLUS1),
         3
@@ -649,7 +655,10 @@ fn a_charm_is_only_its_chosen_mode_on_the_stack() {
         // Only the chosen mode happened.
         assert!(t.on_battlefield(bears) || name == "Jund Charm", "{name}");
         assert!(t.in_graveyard(P1, "Lightning Bolt"), "{name}");
-        assert_eq!(t.g.find_in_zone(Zone::Battlefield, "Glorious Anthem").len(), 1);
+        assert_eq!(
+            t.g.find_in_zone(Zone::Battlefield, "Glorious Anthem").len(),
+            1
+        );
     }
 }
 
@@ -684,7 +693,10 @@ fn a_charm_mode_needs_legal_targets() {
         })
         .collect();
     assert_eq!(offered.len(), 1);
-    assert!(!offered[0].contains(&0), "the enchantment mode was available");
+    assert!(
+        !offered[0].contains(&0),
+        "the enchantment mode was available"
+    );
     assert!(offered[0].contains(&1));
     assert_ne!(crate::r_s26_common::modes_on_stack(&t, s), vec![0]);
     // Grixis Charm with a creature on the battlefield: all modes available. Every charm
@@ -813,6 +825,10 @@ fn tawnoss_tinkering_on_an_old_artifact_or_land_can_attack_and_tap() {
         );
         t.g.untap(land);
         t.set_step(P0, Step::BeginningOfCombat);
-        assert_eq!(crate::r_s02_common::can_attack(&mut t, land), old, "old: {old}");
+        assert_eq!(
+            crate::r_s02_common::can_attack(&mut t, land),
+            old,
+            "old: {old}"
+        );
     }
 }

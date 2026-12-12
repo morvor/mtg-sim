@@ -168,7 +168,13 @@ fn slow_motions_player_sacrifices_the_creature_unless_they_pay() {
     next_upkeep(&mut t, P1);
     t.resolve_all();
     assert!(t.on_battlefield(bears));
-    assert_eq!(t.g.battlefield.iter().filter(|id| t.g.obj(**id).tapped).count(), 2);
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|id| t.g.obj(**id).tapped)
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -223,7 +229,7 @@ fn fatal_grudge_opponents_sacrifice_a_permanent_sharing_a_type() {
 
 #[test]
 fn burn_together_sacrifices_the_creature_you_control() {
-    cr!("701.21a", "715.3d");
+    cr!("701.21a", "716.3d");
     supported("Callous Sell-Sword // Burn Together");
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P0, "Hill Giant");

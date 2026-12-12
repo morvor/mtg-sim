@@ -32,7 +32,11 @@ fn ardent_dustspeaker_cards_are_playable_only_that_turn() {
     let d = t.battlefield(P0, "Ardent Dustspeaker");
     t.graveyard(P0, "Lightning Bolt");
     t.graveyard(P0, "Shock");
-    let lib = set_library(&mut t, P0, &["Lightning Bolt", "Island", "Swamp", "Plains", "Forest"]);
+    let lib = set_library(
+        &mut t,
+        P0,
+        &["Lightning Bolt", "Island", "Swamp", "Plains", "Forest"],
+    );
     t.answer_yes(P0, true);
     declare(&mut t, P0, &[(d, Entity::Player(P1))]);
     t.resolve_all();
@@ -70,7 +74,15 @@ fn hellcarver_demon_leaves_uncast_cards_in_exile() {
     let lib = set_library(
         &mut t,
         P0,
-        &["Island", "Memnite", "Giant Growth", "Swamp", "Ornithopter", "Forest", "Plains"],
+        &[
+            "Island",
+            "Memnite",
+            "Giant Growth",
+            "Swamp",
+            "Ornithopter",
+            "Forest",
+            "Plains",
+        ],
     );
     // Cast nothing (Giant Growth has no legal target anyway: P0 controls no creature).
     t.answer_choose(P0, &[]);
@@ -225,7 +237,10 @@ fn dark_dweller_oracle_follows_normal_timing() {
     );
     let mut t = TestGame::new(2);
     let d = t.battlefield(P0, "Dark-Dweller Oracle");
-    let fodder = [t.battlefield(P0, "Grizzly Bears"), t.battlefield(P0, "Memnite")];
+    let fodder = [
+        t.battlefield(P0, "Grizzly Bears"),
+        t.battlefield(P0, "Memnite"),
+    ];
     let lib = set_library(&mut t, P0, &["Lava Spike", "Island", "Swamp"]);
     t.set_step(P0, Step::BeginningOfCombat);
     for f in fodder {
@@ -278,7 +293,7 @@ fn flame_channeler_counts_damage_from_spells_on_the_stack() {
 
 #[test]
 fn dread_whispers_from_the_graveyard_follows_timing_and_costs() {
-    cr!("715.3", "601.3", "307.1");
+    cr!("716.3", "601.3", "307.1");
     supported("Mosswood Dreadknight // Dread Whispers");
     ruling!(
         "Mosswood Dreadknight // Dread Whispers",
@@ -311,7 +326,10 @@ fn dread_whispers_from_the_graveyard_follows_timing_and_costs() {
 fn divining_witch_names_the_card_on_resolution() {
     cr!("608.2", "201.3");
     supported("Divining Witch");
-    ruling!("Divining Witch", "You name a card during resolution of the ability.");
+    ruling!(
+        "Divining Witch",
+        "You name a card during resolution of the ability."
+    );
     let mut t = TestGame::new(2);
     let w = t.battlefield(P0, "Divining Witch");
     t.hand(P0, "Island");

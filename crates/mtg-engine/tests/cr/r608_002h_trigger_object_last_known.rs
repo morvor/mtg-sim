@@ -53,7 +53,7 @@ fn narci_with_saga_moved(owner: PlayerId, to: Zone) -> TestGame {
 
 #[test]
 fn narci_reads_the_mana_value_of_a_saga_put_into_a_library() {
-    cr!("608.2h", "113.7a", "714.2d");
+    cr!("608.2h", "113.7a", "715.2d");
     ruling!(
         "History of Benalia",
         "if the Saga gains or loses counters, or if it leaves the battlefield"
@@ -67,7 +67,7 @@ fn narci_reads_the_mana_value_of_a_saga_put_into_a_library() {
 
 #[test]
 fn narci_reads_the_mana_value_of_a_stolen_saga_returned_to_its_owners_hand() {
-    cr!("608.2h", "113.7a", "714.2d");
+    cr!("608.2h", "113.7a", "715.2d");
     // A Saga P0 controls and P1 owns is returned to P1's hand, hidden from P0.
     let t = narci_with_saga_moved(P1, Zone::Hand(P1));
     assert_eq!((t.life(P0), t.life(P1)), (23, 17), "{}", t.dump_log());
@@ -94,15 +94,22 @@ fn aggregates_over_the_trigger_object_use_its_last_known_information() {
     // they last existed on the battlefield, as power and mana value do.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let card = t
-        .g
-        .move_object(bears, Zone::Library(P0), events::MoveCause::Effect, Some(P0))
+    let card =
+        t.g.move_object(
+            bears,
+            Zone::Library(P0),
+            events::MoveCause::Effect,
+            Some(P0),
+        )
         .unwrap();
     t.g.flush_events();
     // The event's object is the card in the library; its last known information is the
     // permanent.
     let ctx = event_ctx(card, Some(bears));
-    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 2);
+    assert_eq!(
+        t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx),
+        2
+    );
     let v = |v: Value| t.g.eval_value(&v, &ctx);
     let card_types = v(Value::DistinctAmong(
         Among::CardTypes,
@@ -126,12 +133,21 @@ fn a_card_that_was_never_public_isnt_read() {
     let card = t.hand(P1, "Grizzly Bears");
     let ctx = event_ctx(card, None);
     assert!(t.g.info_sel(&Sel::TriggerObject, &ctx).is_empty());
-    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 0);
-    assert_eq!(t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx), 0);
+    assert_eq!(
+        t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx),
+        0
+    );
+    assert_eq!(
+        t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx),
+        0
+    );
     // Its controller (P1's own ability) sees it.
     let mut own = ctx.clone();
     own.controller = P1;
-    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &own), 2);
+    assert_eq!(
+        t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &own),
+        2
+    );
 }
 
 #[test]
@@ -146,6 +162,12 @@ fn a_revealed_card_in_an_opponents_hand_is_read() {
     let card = t.hand(P1, "Grizzly Bears");
     t.settle();
     let ctx = event_ctx(card, None);
-    assert_eq!(t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx), 2);
-    assert_eq!(t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx), 1);
+    assert_eq!(
+        t.g.eval_value(&Value::ManaValueOf(Box::new(Sel::TriggerObject)), &ctx),
+        2
+    );
+    assert_eq!(
+        t.g.eval_value(&Value::CountSel(Box::new(Sel::TriggerObject)), &ctx),
+        1
+    );
 }

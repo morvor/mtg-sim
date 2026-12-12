@@ -137,7 +137,10 @@ fn enchanted_creature_must_be_blocked_if_able() {
 #[test]
 fn creatures_cant_attack_you_but_can_attack_your_planeswalkers() {
     cr!("508.1c");
-    ruling!("Blazing Archon", "can still attack a planeswalker you control");
+    ruling!(
+        "Blazing Archon",
+        "can still attack a planeswalker you control"
+    );
     compiles("Blazing Archon");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Blazing Archon");

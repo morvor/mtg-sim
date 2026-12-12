@@ -75,7 +75,9 @@ fn foriysian_totem_block_permissions_are_cumulative() {
     assert!(is_creature(&t, totem));
     crate::r_s01_common::attack_with(
         &mut t,
-        &atk.iter().map(|a| (*a, Entity::Player(P0))).collect::<Vec<_>>(),
+        &atk.iter()
+            .map(|a| (*a, Entity::Player(P0)))
+            .collect::<Vec<_>>(),
     );
     let three: Vec<(ObjectId, ObjectId)> = atk[..3].iter().map(|a| (totem, *a)).collect();
     let four: Vec<(ObjectId, ObjectId)> = atk.iter().map(|a| (totem, *a)).collect();
@@ -215,13 +217,14 @@ fn harnfel_lands_need_land_plays_and_survive_harnfel_leaving() {
 
 #[test]
 fn the_grand_evolution_divides_counters_with_at_least_one_per_target() {
-    cr!("601.2d", "115.1", "714.3b");
+    cr!("601.2d", "115.1", "715.3b");
     ruling!(
         "Vorinclex // The Grand Evolution",
         "You choose how many targets the chapter II ability of The Grand Evolution has and how the counters are distributed as you put the ability onto the stack. Each target must receive at least one counter."
     );
     let mut t = TestGame::new(2);
-    let saga = crate::r_s17_common::enter_transformed(&mut t, P0, "Vorinclex // The Grand Evolution");
+    let saga =
+        crate::r_s17_common::enter_transformed(&mut t, P0, "Vorinclex // The Grand Evolution");
     t.resolve_all();
     let a = t.battlefield(P0, "Grizzly Bears");
     let b = t.battlefield(P0, "Hill Giant");
@@ -361,9 +364,19 @@ fn an_opponents_aura_doesnt_make_a_creature_a_modified_target_or_death() {
     p1_aura_on(&mut t, bear);
     mana(&mut t, P0, ManaType::G, 2);
     let umbra = t.hand(P0, "Lion Umbra");
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, umbra, CastMethod::Normal));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        umbra,
+        CastMethod::Normal
+    ));
     put_counters(&mut t, bear, counters::PLUS1, 1);
-    assert!(crate::r_s02_common::can_cast(&mut t, P0, umbra, CastMethod::Normal));
+    assert!(crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        umbra,
+        CastMethod::Normal
+    ));
     // Guardian of the Forgotten: "Whenever a modified creature you control dies,
     // manifest the top card of your library." Not for a creature with only P1's Aura.
     let mut t = TestGame::new(2);

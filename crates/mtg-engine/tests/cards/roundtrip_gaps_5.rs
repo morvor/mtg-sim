@@ -73,12 +73,11 @@ fn faerie_slumber_party_counts_the_opponents_who_controlled_the_creatures() {
     t.cast(P0, spell).go();
     t.resolve_all();
     assert!(t.in_hand(P1, "Grizzly Bears"));
-    let faeries = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.obj_now(**o).chars.name.starts_with("Faerie"))
-        .count();
+    let faeries =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.obj_now(**o).chars.name.starts_with("Faerie"))
+            .count();
     assert_eq!(faeries, 2, "{}", t.dump_log());
 }
 
@@ -111,7 +110,7 @@ fn oversimplify_counts_the_power_of_creatures_each_player_controlled() {
 
 #[test]
 fn word_of_command_mana_can_be_spent_only_on_the_chosen_card() {
-    cr!("723.7", "106.6");
+    cr!("724.7", "106.6");
     // "While doing so, the player can activate mana abilities only if they're from lands
     // that player controls and only if mana they produce is spent to activate other mana
     // abilities of lands the player controls and/or to play that card."
@@ -127,7 +126,12 @@ fn word_of_command_mana_can_be_spent_only_on_the_chosen_card() {
     t.answer_choose(P0, &[Entity::Object(card)]);
     t.cast(P0, woc).target(Entity::Player(P1)).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Bonesplitter").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Bonesplitter").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     // Ancient Tomb made {C}{C}: one paid for Bonesplitter, the other is still in the
     // pool. It can't pay for an artifact's ability ...
     assert_eq!(t.g.players[1].mana_pool.mana.len(), 1);

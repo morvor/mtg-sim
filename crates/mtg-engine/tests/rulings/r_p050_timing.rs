@@ -273,7 +273,10 @@ fn reflexive_count_per_n_counters_rounds_down_and_needs_a_counter_put() {
     // Hardened Scales only adds to +1/+1 counters: two quest counters, one trigger.
     assert_eq!(boone_attack(&["Hardened Scales"]), (2, 1));
     // Doubling Season and Hardened Scales: still four quest counters, two triggers.
-    assert_eq!(boone_attack(&["Doubling Season", "Hardened Scales"]), (4, 2));
+    assert_eq!(
+        boone_attack(&["Doubling Season", "Hardened Scales"]),
+        (4, 2)
+    );
     // Solemnity: no counter can be put on it, so it didn't "do", and nothing triggers.
     assert_eq!(boone_attack(&["Solemnity"]), (0, 0));
     // An opponent's Vorinclex, Monstrous Raider halves the two to one: fewer than two
@@ -356,7 +359,7 @@ fn mishra_lost_to_phyrexia_enters_attacking_without_attacking_triggers() {
 
 #[test]
 fn hostile_hostel_phasing_doesnt_change_the_face() {
-    cr!("702.26d", "702.26c", "712.8e");
+    cr!("702.26d", "702.26c", "712.6d");
     ruling!(
         "Hostile Hostel // Creeping Inn",
         "Phasing out or phasing in doesn't affect which face of a double-faced card is face up."

@@ -1,10 +1,12 @@
 //! Rulings batch P067 — the triggered abilities of cards that let a player cast cards
-//! from exile: "becomes prepared" triggers (CR 722.3), intervening "if" clauses (CR
+//! from exile: "becomes prepared" triggers (CR 723.3), intervening "if" clauses (CR
 //! 603.4), "second card each turn", "one or more" and simultaneous events (CR 603.2c),
 //! last known information (CR 608.2h), and dies triggers (CR 603.6c, 603.10a).
 
 use crate::r_p067_common::*;
-use crate::r_s01_common::{attack_with, block_and_finish, stack_library, supported, triggers_on_stack};
+use crate::r_s01_common::{
+    attack_with, block_and_finish, stack_library, supported, triggers_on_stack,
+};
 use mtg_engine::decision::Answer;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
@@ -103,8 +105,9 @@ fn ian_malcolm_triggers_once_each_turn_for_each_player_on_their_second_draw() {
 }
 
 #[test]
-fn dirgur_focusmage_and_emeritus_of_conflict_triggers_resolve_first_even_if_the_spell_is_countered() {
-    cr!("603.3", "608.1", "722.3a");
+fn dirgur_focusmage_and_emeritus_of_conflict_triggers_resolve_first_even_if_the_spell_is_countered()
+{
+    cr!("603.3", "608.1", "723.3a");
     ruling!(
         "Dirgur Focusmage // Braingeyser",
         "Dirgur Focusmage's last ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack without resolving."
@@ -378,7 +381,11 @@ fn caparocti_sunborn_untapped_as_its_ability_resolves_can_tap_itself() {
     attack_with(&mut t, &[(c, Entity::Player(P1))]);
     assert!(!t.obj_now(c).tapped, "vigilance");
     t.resolve_all();
-    assert!(t.obj_now(c).tapped && t.obj_now(bears).tapped, "{}", t.dump_log());
+    assert!(
+        t.obj_now(c).tapped && t.obj_now(bears).tapped,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.zone(shock) != Zone::Library(P0));
 }
 
@@ -393,7 +400,11 @@ fn daxos_stays_blocked_when_the_blockers_power_rises_to_3() {
     let daxos = t.battlefield(P0, "Daxos of Meletis");
     let bears = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(daxos, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, daxos)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(bears, daxos)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     cast_spell(&mut t, P1, "Giant Growth", &[o(bears)]);
     t.resolve_all();
@@ -407,9 +418,13 @@ fn daxos_stays_blocked_when_the_blockers_power_rises_to_3() {
 
 /// Puts `card` into exile as if `by` had exiled it, with `n` counters of `kind` on it.
 fn exile_by(t: &mut TestGame, card: ObjectId, by: PlayerId, kind: &str, n: u32) -> ObjectId {
-    let x = t
-        .g
-        .move_object(card, Zone::Exile, mtg_engine::events::MoveCause::Exile, Some(by))
+    let x =
+        t.g.move_object(
+            card,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Exile,
+            Some(by),
+        )
         .unwrap();
     t.g.obj_mut(x).counters.insert(kind.into(), n);
     x
@@ -444,7 +459,11 @@ fn dragon_kamis_egg_triggers_for_each_and_casts_once_per_resolution() {
     t.resolve();
     assert_eq!(triggers_on_stack(&t, ""), 2, "{}", t.dump_log());
     t.resolve_all();
-    assert!(t.on_battlefield(a) && t.on_battlefield(b), "{}", t.dump_log());
+    assert!(
+        t.on_battlefield(a) && t.on_battlefield(b),
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
@@ -461,7 +480,14 @@ fn keldon_flamesage_uses_its_last_known_power_for_x() {
     let lib = stack_library(
         &mut t,
         P0,
-        &["Hill Giant", "Hill Giant", "Hill Giant", "Hill Giant", "Lava Axe", "Hill Giant"],
+        &[
+            "Hill Giant",
+            "Hill Giant",
+            "Hill Giant",
+            "Hill Giant",
+            "Lava Axe",
+            "Hill Giant",
+        ],
     );
     t.answer(P0, DecisionKind::Number, Answer::Number(0));
     attack_with(&mut t, &[(k, Entity::Player(P1))]);
@@ -511,17 +537,27 @@ fn primeval_spawn_exiled_by_its_own_replacement_never_leaves_the_battlefield() {
     supported("Primeval Spawn");
     let mut t = TestGame::new(2);
     let l = t.library_size(P0);
-    let id = t.g.create_card_object(mtg_engine::card::card("Primeval Spawn"), P0, Zone::Graveyard(P0));
+    let id = t.g.create_card_object(
+        mtg_engine::card::card("Primeval Spawn"),
+        P0,
+        Zone::Graveyard(P0),
+    );
     t.g.players[0].graveyard.push(id);
-    let r = t
-        .g
-        .move_object(id, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    let r = t.g.move_object(
+        id,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     t.settle();
     let now = t.g.current(id);
     assert_eq!(t.zone(now), Zone::Exile, "{r:?}");
     assert!(!t.g.turn_events.iter().any(|e| matches!(
         e,
-        mtg_engine::events::Event::ZoneChange { to: Zone::Battlefield, .. }
+        mtg_engine::events::Event::ZoneChange {
+            to: Zone::Battlefield,
+            ..
+        }
     )));
     assert_eq!(t.stack_len(), 0);
     t.resolve_all();

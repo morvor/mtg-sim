@@ -183,7 +183,7 @@ fn time_lord_is_one_creature_type() {
 
 #[test]
 fn an_unearthly_child_finds_a_doctor_a_companion_or_a_vehicle() {
-    cr!("701.20a", "702.124m", "714.3a");
+    cr!("701.20a", "702.124m", "715.3a");
     assert_supported("An Unearthly Child");
     let mut t = TestGame::new(2);
     // Top first: Grizzly Bears, Shock, Barbara Wright (doctor's companion), Forest.

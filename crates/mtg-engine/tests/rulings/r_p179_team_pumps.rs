@@ -92,7 +92,10 @@ fn team_pumps_affect_only_creatures_there_as_they_resolve() {
 #[test]
 fn leonin_armorguard_gets_its_own_bonus() {
     cr!("603.6a", "611.2c");
-    ruling!("Leonin Armorguard", "Leonin Armorguard gets this bonus too.");
+    ruling!(
+        "Leonin Armorguard",
+        "Leonin Armorguard gets this bonus too."
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let guard = resolve_pump(&mut t, "Leonin Armorguard").expect("on the battlefield");

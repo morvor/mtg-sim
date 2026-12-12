@@ -61,7 +61,11 @@ fn put_by_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let (who, r) = putter(end(r))?;
     let (kind, each, rest) = counters_on(r)?;
     let (on_objects, on_players, it) = if rest == "a permanent or player" {
-        (Some(Filter::Permanent), Some(PlayerFilter::Any), Sel::TriggerObject)
+        (
+            Some(Filter::Permanent),
+            Some(PlayerFilter::Any),
+            Sel::TriggerObject,
+        )
     } else {
         let subj = parse_subject(rest)?;
         // "one or more other Heroes you control": several permanents in one event.
@@ -232,7 +236,10 @@ fn put_counters_def(l: &str) -> Option<ReplacementDef> {
     };
     let r = r.strip_prefix(what)?;
     let r = match &kind {
-        Some(k) => r.strip_prefix(' ')?.strip_prefix(k.as_str())?.strip_prefix(" counters")?,
+        Some(k) => r
+            .strip_prefix(' ')?
+            .strip_prefix(k.as_str())?
+            .strip_prefix(" counters")?,
         None => r,
     };
     let ok_tail = match (on_players.is_some(), kind.is_some()) {
@@ -266,19 +273,31 @@ mod tests {
     #[test]
     fn triggers() {
         for (t, each) in [
-            ("you put one or more counters on a permanent or player", false),
-            ("you put one or more +1/+1 counters on a creature you control", false),
+            (
+                "you put one or more counters on a permanent or player",
+                false,
+            ),
+            (
+                "you put one or more +1/+1 counters on a creature you control",
+                false,
+            ),
             ("you put a +1/+1 counter on another creature", true),
             ("you put one or more -1/-1 counters on ~", false),
             ("you put a counter on a creature you control", true),
-            ("you put one or more loyalty counters on a planeswalker", false),
+            (
+                "you put one or more loyalty counters on a planeswalker",
+                false,
+            ),
         ] {
             let Some((TriggerCond::CountersPutBy { each: e, .. }, ..)) = put_by_trigger(t) else {
                 panic!("{t}");
             };
             assert_eq!(e, each, "{t}");
         }
-        assert!(put_by_trigger("you put one or more +1/+1 counters on one or more other heroes you control").is_none());
+        assert!(put_by_trigger(
+            "you put one or more +1/+1 counters on one or more other heroes you control"
+        )
+        .is_none());
     }
 
     #[test]

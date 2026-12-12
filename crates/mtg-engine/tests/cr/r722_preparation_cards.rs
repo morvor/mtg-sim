@@ -1,4 +1,4 @@
-//! CR 722: preparation cards.
+//! CR 723: preparation cards.
 
 use super::r709_common::*;
 use mtg_engine::ability::*;
@@ -24,7 +24,7 @@ fn treasures(t: &TestGame) -> usize {
 
 #[test]
 fn a_preparation_card_has_an_inset_prepare_spell() {
-    cr!("722.1", "722.2");
+    cr!("723.1", "723.2");
     supported(GLASSWRIGHT);
     let def = card(GLASSWRIGHT);
     assert_eq!(def.layout, Layout::Prepare);
@@ -42,7 +42,7 @@ fn a_preparation_card_has_an_inset_prepare_spell() {
 
 #[test]
 fn only_an_object_with_a_prepare_spell_can_become_prepared() {
-    cr!("722.2a");
+    cr!("723.2a");
     let mut t = TestGame::new(2);
     let g = t.battlefield(P0, GLASSWRIGHT);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -56,7 +56,7 @@ fn only_an_object_with_a_prepare_spell_can_become_prepared() {
 
 #[test]
 fn the_prepare_spell_is_part_of_the_copiable_values() {
-    cr!("722.2b", "722.3c");
+    cr!("723.2b", "723.3c");
     ruling!(
         "Goblin Glasswright // Craft with Pride",
         "the copy of Craft with Pride in exile will still be a red sorcery"
@@ -118,7 +118,7 @@ fn the_prepare_spell_is_part_of_the_copiable_values() {
 
 #[test]
 fn a_preparation_card_is_one_card() {
-    cr!("722.2c");
+    cr!("723.2c");
     let mut t = TestGame::new(2);
     t.library_top(P0, GLASSWRIGHT);
     run_effect(
@@ -141,7 +141,7 @@ fn a_preparation_card_is_one_card() {
 
 #[test]
 fn a_copy_of_a_prepare_spell_is_a_prepare_spell() {
-    cr!("722.3d");
+    cr!("723.3d");
     supported("Codie, Ravenous Codex");
     // Codie, Ravenous Codex: "Whenever you cast a prepared spell, copy it."
     let mut t = TestGame::new(2);
@@ -173,7 +173,7 @@ fn a_copy_of_a_prepare_spell_is_a_prepare_spell() {
 
 #[test]
 fn a_preparation_card_has_only_its_normal_characteristics() {
-    cr!("722.4");
+    cr!("723.4");
     ruling!(
         "Adventurous Eater // Have a Bite",
         "A preparation card is a creature card in every zone"

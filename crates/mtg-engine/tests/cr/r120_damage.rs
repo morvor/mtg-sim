@@ -378,7 +378,10 @@ fn excess_damage_is_split_off_before_prevention_and_other_replacements() {
 #[test]
 fn damage_doesnt_destroy_state_based_actions_do() {
     cr!("120.5");
-    cr_example!("120.5", "Neither Lightning Bolt nor the damage dealt by Lightning Bolt destroyed");
+    cr_example!(
+        "120.5",
+        "Neither Lightning Bolt nor the damage dealt by Lightning Bolt destroyed"
+    );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Mountain", 1);

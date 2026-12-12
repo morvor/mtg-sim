@@ -59,7 +59,12 @@ fn plague_spores_still_destroys_a_creature_land_turned_black_as_its_target_land(
     let spores = t.hand(P0, "Plague Spores");
     t.cast(P0, spores).target(arbor).target(arbor).go();
     // In response its controller regenerates it and it becomes black.
-    let regen = custom_costed("Regrowth Shield", "Instant", "{0}", "Regenerate target creature.");
+    let regen = custom_costed(
+        "Regrowth Shield",
+        "Instant",
+        "{0}",
+        "Regenerate target creature.",
+    );
     let r = t.custom(P1, regen, Zone::Hand(P1));
     t.cast(P1, r).target(arbor).go();
     t.resolve();
@@ -96,14 +101,13 @@ fn blatant_thievery_gains_control_of_all_its_targets_at_once() {
     assert_eq!(t.obj_now(a).controller, P0);
     assert_eq!(t.obj_now(b).controller, P0);
     // Both control changes are one simultaneous event (nothing happened in between).
-    let changes: Vec<usize> = t
-        .g
-        .turn_events
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| matches!(e, mtg_engine::events::Event::ControlChanged { .. }))
-        .map(|(i, _)| i)
-        .collect();
+    let changes: Vec<usize> =
+        t.g.turn_events
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| matches!(e, mtg_engine::events::Event::ControlChanged { .. }))
+            .map(|(i, _)| i)
+            .collect();
     assert_eq!(changes.len(), 2);
     assert_eq!(changes[1], changes[0] + 1);
 }

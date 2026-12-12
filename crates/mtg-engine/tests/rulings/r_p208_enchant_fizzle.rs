@@ -5,8 +5,8 @@
 use crate::r_p209_common::cast_spell;
 use crate::r_s01_common::*;
 use crate::r_s05_common::move_to;
-use mtg_engine::testing::*;
 use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -29,7 +29,11 @@ fn fizzles(aura: &str, host: &str) {
     assert!(t.in_graveyard(P0, aura), "{aura} is put into the graveyard");
     assert_eq!(t.zone(spell), Zone::Graveyard(P0));
     assert_eq!((t.hand_size(P0), t.hand_size(P1)), hands, "{aura}: hands");
-    assert_eq!((t.library_size(P0), t.library_size(P1)), libs, "{aura}: libraries");
+    assert_eq!(
+        (t.library_size(P0), t.library_size(P1)),
+        libs,
+        "{aura}: libraries"
+    );
     assert_eq!(t.g.battlefield.len(), permanents, "{aura}: battlefield");
     assert_eq!((t.life(P0), t.life(P1)), (20, 20), "{aura}: life");
     assert_eq!(t.stack_len(), 0, "{aura}: no triggers");
@@ -154,7 +158,7 @@ fn the_same_auras_resolve_and_trigger_with_a_legal_target() {
     t.resolve_all();
     assert!(t.on_battlefield(spell));
     assert_eq!(t.hand_size(P0), hand + 1); // drew two, discarded one
-    // Rancor returns to its owner's hand when put into a graveyard from the battlefield.
+                                           // Rancor returns to its owner's hand when put into a graveyard from the battlefield.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let rancor = cast_spell(&mut t, P0, "Rancor", &[Entity::Object(bears)]);

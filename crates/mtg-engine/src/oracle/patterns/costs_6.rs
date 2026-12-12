@@ -95,7 +95,9 @@ fn mana_untapped_land_could_produce(
         return None;
     }
     let raw = crate::oracle::raw_text().to_lowercase();
-    let cost = raw.split(": add one mana of any type that land could produce").next()?;
+    let cost = raw
+        .split(": add one mana of any type that land could produce")
+        .next()?;
     let cost = cost.rsplit('\n').next()?;
     let untaps_a_land = cost.split(", ").any(|p| {
         p.strip_prefix("untap a tapped land ")
@@ -214,8 +216,13 @@ mod tests {
             crate::relational::groups_of(filter).as_slice(),
             [TargetGroup::ManaSymbolsAmong(Color::Black, _)]
         ));
-        assert!(mana_symbols_among("with two or more red mana symbols among their mana costs").is_some());
-        assert!(mana_symbols_among("with two or more mana symbols among their mana costs").is_none());
+        assert!(
+            mana_symbols_among("with two or more red mana symbols among their mana costs")
+                .is_some()
+        );
+        assert!(
+            mana_symbols_among("with two or more mana symbols among their mana costs").is_none()
+        );
     }
 
     #[test]
@@ -238,11 +245,16 @@ mod tests {
                 [TargetGroup::TotalExactly(_, v)] if matches!(**v, Value::X)
             ));
         }
-        let (c, _) = parse_cost("Exile a creature card from your graveyard and pay its mana cost").expect("cost");
-        assert!(matches!(c.parts.as_slice(), [CostPart::AndPayItsManaCost(p)] if matches!(**p, CostPart::Exile { zone: ZoneKind::Graveyard, .. })));
+        let (c, _) = parse_cost("Exile a creature card from your graveyard and pay its mana cost")
+            .expect("cost");
+        assert!(
+            matches!(c.parts.as_slice(), [CostPart::AndPayItsManaCost(p)] if matches!(**p, CostPart::Exile { zone: ZoneKind::Graveyard, .. }))
+        );
         assert!(parse_cost("Sacrifice a creature and pay its mana cost").is_none());
         // No relationship: not this pattern.
-        assert!(any_number_with_relationship("exile one or more cards from your graveyard").is_none());
+        assert!(
+            any_number_with_relationship("exile one or more cards from your graveyard").is_none()
+        );
     }
 }
 

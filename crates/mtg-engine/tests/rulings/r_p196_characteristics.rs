@@ -521,7 +521,7 @@ fn avatar_kyoshis_mana_ability_needs_positive_power() {
 
 #[test]
 fn urzas_saga_is_sacrificed_after_its_last_chapter() {
-    cr!("714.4", "704.5s");
+    cr!("715.4", "704.5s");
     ruling!(
         "Urza's Saga",
         "Even though Urza's Saga is a land, it is also still a Saga, and it will be sacrificed after its last chapter ability resolves."
@@ -545,7 +545,7 @@ fn urzas_saga_is_sacrificed_after_its_last_chapter() {
 
 #[test]
 fn druid_class_land_creature_tracks_the_number_of_lands() {
-    cr!("604.3", "613.4a", "716.2a");
+    cr!("604.3", "613.4a", "717.2a");
     ruling!(
         "Druid Class",
         "For the third ability, the power and toughness of the creature will change as the number of lands you control changes."

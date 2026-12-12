@@ -15,17 +15,20 @@ use mtg_engine::*;
 
 /// The trigger-time stamps of the triggered abilities on the stack.
 fn assert_stamped(t: &TestGame) {
-    let stamps: Vec<Option<usize>> = t
-        .g
-        .stack
-        .iter()
-        .filter_map(|id| {
-            let s = t.g.obj(*id).stack.as_ref()?;
-            matches!(s.kind, StackKind::Triggered { .. })
-                .then(|| s.event.as_ref().and_then(|e| e.turn_events_seen))
-        })
-        .collect();
-    assert!(!stamps.is_empty(), "no triggered ability on the stack: {}", t.dump_log());
+    let stamps: Vec<Option<usize>> =
+        t.g.stack
+            .iter()
+            .filter_map(|id| {
+                let s = t.g.obj(*id).stack.as_ref()?;
+                matches!(s.kind, StackKind::Triggered { .. })
+                    .then(|| s.event.as_ref().and_then(|e| e.turn_events_seen))
+            })
+            .collect();
+    assert!(
+        !stamps.is_empty(),
+        "no triggered ability on the stack: {}",
+        t.dump_log()
+    );
     for seen in stamps {
         assert!(seen.is_some_and(|n| n <= t.g.turn_events.len()), "{seen:?}");
     }

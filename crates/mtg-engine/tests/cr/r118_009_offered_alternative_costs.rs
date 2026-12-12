@@ -31,7 +31,13 @@ fn add_mana(t: &mut TestGame, p: PlayerId, ty: ManaType, n: u32) {
 
 /// {W}{U}{B}{R}{G} in `p`'s mana pool.
 fn wubrg(t: &mut TestGame, p: PlayerId) {
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         add_mana(t, p, ty, 1);
     }
 }
@@ -240,12 +246,11 @@ fn an_offered_cost_applies_to_a_spell_cast_with_jump_start() {
     let discard = t.hand(P0, "Grizzly Bears");
     wubrg(&mut t, P0);
     let jump = CastMethod::Keyword(keywords::KeywordKind::JumpStart);
-    let ways: Vec<CastOption> = t
-        .g
-        .cast_options(P0, idea)
-        .into_iter()
-        .filter(|o| o.method == jump)
-        .collect();
+    let ways: Vec<CastOption> =
+        t.g.cast_options(P0, idea)
+            .into_iter()
+            .filter(|o| o.method == jump)
+            .collect();
     assert_eq!(ways.len(), 2);
     assert!(ways[0].alt_cost.is_none() && ways[1].alt_cost.is_some());
     // The player chooses the way with Fist of Suns's cost.
@@ -317,7 +322,11 @@ fn a_once_each_turn_alternative_cost_is_used_up() {
     let scuttler = t.hand(P0, "Vexing Scuttler");
     let emerge = CastMethod::Keyword(keywords::KeywordKind::Emerge);
     t.g.recompute();
-    assert!(t.g.cast_options(P0, scuttler).iter().any(|o| o.method == emerge));
+    assert!(t
+        .g
+        .cast_options(P0, scuttler)
+        .iter()
+        .any(|o| o.method == emerge));
     let ways = offered(&mut t, P0, scuttler);
     assert_eq!(ways.len(), 1);
     assert_eq!(ways[0].method, OFFERED);
@@ -353,7 +362,13 @@ fn several_objects_each_offer_their_once_each_turn_cost() {
     t.resolve_all();
     // Each As Foretold's cost is its own: two time counters on the other, and Grizzly
     // Bears (mana value 2) for {0} with it.
-    let other = if t.g.history.once_permissions_used.iter().any(|(o, _)| *o == a) {
+    let other = if t
+        .g
+        .history
+        .once_permissions_used
+        .iter()
+        .any(|(o, _)| *o == a)
+    {
         b
     } else {
         a

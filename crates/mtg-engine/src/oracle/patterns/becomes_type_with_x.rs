@@ -57,7 +57,9 @@ fn becomes_type_with_x(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
     let r = end(l).strip_prefix("each ")?;
     let (head, noun) = r.rsplit_once(", where x is that ")?;
     let noun = noun.strip_suffix("'s mana value")?;
-    let (group, rest) = head.split_once(" is an ").or_else(|| head.split_once(" is a "))?;
+    let (group, rest) = head
+        .split_once(" is an ")
+        .or_else(|| head.split_once(" is a "))?;
     let (f, plural, tail) = parse_object_phrase(group)?;
     if plural || !end(tail).is_empty() || !group.ends_with(noun) {
         return None;
@@ -94,7 +96,10 @@ fn becomes_type_with_x(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
         Modification::AddAbility(granted),
     ];
     Some(vec![AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous { affected: f, mods })),
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous {
+            affected: f,
+            mods,
+        })),
         text,
     )])
 }

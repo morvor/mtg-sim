@@ -1,13 +1,13 @@
-//! Class cards (CR 716): a class level bar is an activated ability that sets the Class's
+//! Class cards (CR 717): a class level bar is an activated ability that sets the Class's
 //! level ([`crate::ability::Effect::SetClassLevel`]) and a static ability granting the
-//! abilities of its section at that level or greater (CR 716.2a; compiled in
+//! abilities of its section at that level or greater (CR 717.2a; compiled in
 //! `oracle/patterns/r107_symbols.rs`).
 //!
 //! * A level is a designation of the permanent (`GameObject::class_level`): kept even if
 //!   it stops being a Class, not copiable, and a permanent without one is treated as
-//!   level 1 (CR 716.2b, 716.2d).
+//!   level 1 (CR 717.2b, 717.2d).
 //! * "When this Class becomes level N" triggers as its level becomes N ([`BECAME_LEVEL`]).
-//! * "To gain a Class level" is to activate a class level bar's ability (CR 716.2c):
+//! * "To gain a Class level" is to activate a class level bar's ability (CR 717.2c):
 //!   mana that may be spent only to gain a Class level can pay only for those.
 
 use crate::ability::*;
@@ -25,12 +25,12 @@ pub const BECAME_LEVEL: &str = "became class level";
 pub const BECOMES_LEVEL: &str = "class becomes level:";
 
 /// The permanent `id`'s level: a permanent without one is treated as level 1
-/// (CR 716.2d).
+/// (CR 717.2d).
 pub fn level(g: &Game, id: ObjectId) -> u32 {
     g.obj(id).class_level.max(1)
 }
 
-/// Sets the level of the permanent `id` (CR 716.2a). A phased-out Class can't be affected
+/// Sets the level of the permanent `id` (CR 717.2a). A phased-out Class can't be affected
 /// (CR 702.26b): it doesn't gain the level.
 pub fn set_level(g: &mut Game, id: ObjectId, level: u32) {
     if !g.is_live(id) || crate::kw::phasing::is_phased_out(g, id) {
@@ -52,7 +52,7 @@ pub fn set_level(g: &mut Game, id: ObjectId, level: u32) {
     }
 }
 
-/// Whether an activated ability is a class level bar's (CR 716.2c: activating one is
+/// Whether an activated ability is a class level bar's (CR 717.2c: activating one is
 /// gaining a Class level).
 pub fn gains_a_level(act: &ActivatedAbility) -> bool {
     matches!(act.body.effect, Effect::SetClassLevel { .. })

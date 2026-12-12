@@ -24,13 +24,14 @@ fn attack_until(
     blocks: &[(ObjectId, ObjectId)],
     step: Step,
 ) {
-    let atk: Vec<(ObjectId, Entity)> = attackers
-        .iter()
-        .map(|a| (*a, Entity::Player(P1)))
-        .collect();
+    let atk: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
     t.answer(P0, DecisionKind::Attackers, Answer::Attackers(atk));
     if !blocks.is_empty() {
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
     }
     t.advance_to(P0, step);
     // Triggered abilities are put on the stack before P0 acts.
@@ -142,7 +143,12 @@ fn paladin_of_predation_stays_blocked_when_the_blockers_power_drops() {
     let mut t = TestGame::new(2);
     let paladin = t.battlefield(P0, "Paladin of Predation");
     let giant = t.battlefield(P1, "Hill Giant");
-    attack_until(&mut t, &[paladin], &[(giant, paladin)], Step::DeclareBlockers);
+    attack_until(
+        &mut t,
+        &[paladin],
+        &[(giant, paladin)],
+        Step::DeclareBlockers,
+    );
     assert!(t.g.combat.as_ref().unwrap().is_blocked(paladin));
     // Hill Giant becomes 1/1.
     t.lands(P0, "Swamp", 1);

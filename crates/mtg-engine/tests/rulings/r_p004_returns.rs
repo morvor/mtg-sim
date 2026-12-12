@@ -123,13 +123,20 @@ fn the_returning_creature_and_colossal_whale_are_never_on_the_battlefield_togeth
     let whale = banish_trigger(&mut t, "Colossal Whale", clone);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "the Clone wasn't exiled");
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "the Clone wasn't exiled"
+    );
     let from = t.asked().len();
     t.answer_yes(P1, true);
     t.answer_choose(P1, &[obj(whale)]);
     destroy_and_flush(&mut t, whale);
     t.settle();
-    assert!(t.named_on_battlefield("Colossal Whale").is_empty(), "copied the Whale");
+    assert!(
+        t.named_on_battlefield("Colossal Whale").is_empty(),
+        "copied the Whale"
+    );
     let offered: Vec<Vec<Entity>> = t.asked()[from..]
         .iter()
         .filter_map(|(p, d)| match d {
@@ -222,7 +229,10 @@ fn colossal_whale_exiles_before_blockers_are_declared() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!(t.g.turn.step, Step::DeclareAttackers);
-    assert!(t.in_exile("Grizzly Bears"), "exiled in the declare attackers step");
+    assert!(
+        t.in_exile("Grizzly Bears"),
+        "exiled in the declare attackers step"
+    );
 }
 
 #[test]
@@ -252,14 +262,17 @@ fn in_the_trenches_can_be_activated_once_per_object() {
     );
     // A new In the Trenches object (it left and came back) can activate it again.
     let in_hand =
-        t.g.move_object(trenches, Zone::Hand(P0), MoveCause::Effect, None).expect("moved");
+        t.g.move_object(trenches, Zone::Hand(P0), MoveCause::Effect, None)
+            .expect("moved");
     let again =
-        t.g.move_object(in_hand, Zone::Battlefield, MoveCause::Effect, None).expect("moved");
+        t.g.move_object(in_hand, Zone::Battlefield, MoveCause::Effect, None)
+            .expect("moved");
     t.g.flush_events();
     t.settle();
     mana(&mut t, P0);
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P0, again, 0, &[obj(giant)]).expect("the new object can activate it");
+    t.activate(P0, again, 0, &[obj(giant)])
+        .expect("the new object can activate it");
     t.resolve_all();
     assert!(t.in_exile("Hill Giant"));
 }
@@ -309,7 +322,10 @@ fn deputy_of_detention_exiles_same_named_permanents_without_targeting_them() {
     t.g.recompute();
     banish_trigger(&mut t, "Deputy of Detention", bears);
     t.resolve_all();
-    assert!(t.named_on_battlefield("Grizzly Bears").is_empty(), "the hexproof one stayed");
+    assert!(
+        t.named_on_battlefield("Grizzly Bears").is_empty(),
+        "the hexproof one stayed"
+    );
     // Only that player's permanents: another opponent's Grizzly Bears stays.
     let mut t = TestGame::new(3);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -351,7 +367,10 @@ fn a_face_down_creature_shares_a_name_with_nothing() {
     banish_trigger(&mut t, "Deputy of Detention", a);
     t.resolve_all();
     assert!(!t.on_battlefield(a));
-    assert!(t.on_battlefield(b), "the other face-down creature was exiled");
+    assert!(
+        t.on_battlefield(b),
+        "the other face-down creature was exiled"
+    );
     // Echoing Courage pumps only the target.
     let mut t = TestGame::new(2);
     let (a, b) = two_face_down(&mut t);
@@ -365,7 +384,10 @@ fn a_face_down_creature_shares_a_name_with_nothing() {
     cast_now(&mut t, P0, "Legion's End", &[obj(a)]);
     t.resolve_all();
     assert!(!t.on_battlefield(a));
-    assert!(t.on_battlefield(b), "the other face-down creature was exiled");
+    assert!(
+        t.on_battlefield(b),
+        "the other face-down creature was exiled"
+    );
 }
 
 #[test]
@@ -398,7 +420,10 @@ fn ixalans_binding_names_the_card_as_it_exists_in_exile() {
     let c2 = t.hand(P1, "Clone");
     assert!(t.cast(P1, c2).try_go().is_err(), "cast a Clone");
     let gb = t.hand(P1, "Grizzly Bears");
-    assert!(t.cast(P1, gb).try_go().is_ok(), "couldn't cast Grizzly Bears");
+    assert!(
+        t.cast(P1, gb).try_go().is_ok(),
+        "couldn't cast Grizzly Bears"
+    );
     // A face-down Forest (a nonland permanent) is exiled: Forests can still be played.
     let mut t = TestGame::new(2);
     let forest = t.battlefield(P1, "Forest");
@@ -434,7 +459,10 @@ fn ixalans_binding_names_the_card_as_it_exists_in_exile() {
     t.set_step(P1, Step::PrecombatMain);
     mana(&mut t, P1);
     let gb = t.hand(P1, "Grizzly Bears");
-    assert!(t.cast(P1, gb).try_go().is_ok(), "the token's name was named");
+    assert!(
+        t.cast(P1, gb).try_go().is_ok(),
+        "the token's name was named"
+    );
 }
 
 #[test]
@@ -455,13 +483,18 @@ fn helvault_returns_only_the_cards_exiled_with_it() {
     t.resolve_all();
     t.g.untap(h);
     mana(&mut t, P0);
-    t.activate(P0, h, 1, &[obj(theirs)]).expect("second ability");
+    t.activate(P0, h, 1, &[obj(theirs)])
+        .expect("second ability");
     t.resolve_all();
     assert!(t.in_exile("Hill Giant"));
     destroy_now(&mut t, h);
     t.resolve_all();
     let bears = t.named_on_battlefield("Grizzly Bears");
-    assert_eq!(bears.len(), 1, "only the Bears exiled with Helvault returns");
+    assert_eq!(
+        bears.len(),
+        1,
+        "only the Bears exiled with Helvault returns"
+    );
     assert_eq!(t.obj_now(bears[0]).controller, P0);
     let g = t.named_on_battlefield("Hill Giant");
     assert_eq!(g.len(), 1);

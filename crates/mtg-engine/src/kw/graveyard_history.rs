@@ -45,13 +45,12 @@ impl KeywordRules for GraveyardHistory {
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         match name {
-            PUT_THERE_FROM_LIBRARY => Some(matches!(
-                came_from_this_turn(g, id),
-                Some(Zone::Library(_))
-            )),
-            PUT_THERE_NOT_FROM_BATTLEFIELD => Some(
-                came_from_this_turn(g, id).is_some_and(|z| z != Zone::Battlefield),
-            ),
+            PUT_THERE_FROM_LIBRARY => {
+                Some(matches!(came_from_this_turn(g, id), Some(Zone::Library(_))))
+            }
+            PUT_THERE_NOT_FROM_BATTLEFIELD => {
+                Some(came_from_this_turn(g, id).is_some_and(|z| z != Zone::Battlefield))
+            }
             SURVEILLED_THIS_TURN => Some(g.history.surveilled.contains(&id)),
             PUT_THERE_THIS_TURN => Some(came_from_this_turn(g, id).is_some()),
             _ => None,

@@ -21,7 +21,14 @@ fn serendib_djinn_hurts_only_when_an_island_is_sacrificed() {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Serendib Djinn");
         let l = t.battlefield(P0, land);
-        t.battlefield(P0, if land == "Island" { "Mountain" } else { "Island" });
+        t.battlefield(
+            P0,
+            if land == "Island" {
+                "Mountain"
+            } else {
+                "Island"
+            },
+        );
         t.answer_choose(P0, &[Entity::Object(l)]);
         t.advance_to(P0, Step::Upkeep);
         t.resolve_all();
@@ -154,13 +161,8 @@ fn gauntlets_of_chaos_destroys_auras_only_after_an_exchange() {
         let theirs = t.battlefield(P1, "Hill Giant");
         let aura = t.battlefield(P0, "Holy Strength");
         t.g.attach(aura, Entity::Object(mine));
-        t.activate(
-            P0,
-            gl,
-            0,
-            &[Entity::Object(mine), Entity::Object(theirs)],
-        )
-        .unwrap();
+        t.activate(P0, gl, 0, &[Entity::Object(mine), Entity::Object(theirs)])
+            .unwrap();
         if !legal {
             // The opponent's creature leaves before the ability resolves.
             t.g.exile_object(theirs, None);

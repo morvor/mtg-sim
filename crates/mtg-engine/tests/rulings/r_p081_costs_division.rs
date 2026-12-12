@@ -136,7 +136,11 @@ fn damage_is_divided_among_the_targets_as_the_spell_is_cast_at_least_1_each() {
         let card = t.hand(P0, name);
         let from = mark(&t);
         t.answer_targets(P0, &[obj(a), obj(b)]);
-        t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![total as i64 - 1, 1]));
+        t.answer(
+            P0,
+            DecisionKind::Divide,
+            Answer::Numbers(vec![total as i64 - 1, 1]),
+        );
         let mut c = t.cast(P0, card);
         if let Some(x) = x {
             c = c.x(x);

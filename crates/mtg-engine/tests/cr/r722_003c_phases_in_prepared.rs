@@ -1,4 +1,4 @@
-//! CR 722.3c: a prepared permanent's prepare-spell copy "remains in exile for as long as
+//! CR 723.3c: a prepared permanent's prepare-spell copy "remains in exile for as long as
 //! the prepared permanent remains on the battlefield and has the prepared designation"
 //! (an exception to 704.5e), and its controller creates a copy "as a permanent with a
 //! prepare spell gains the prepared designation or phases in prepared". A phased-out
@@ -20,7 +20,7 @@ const EMERITUS: &str = "Emeritus of Conflict // Lightning Bolt";
 
 #[test]
 fn a_prepared_permanent_that_phases_out_loses_its_copy_and_gets_a_new_one_as_it_phases_in() {
-    cr!("722.3c", "702.26a", "702.26b", "704.5e");
+    cr!("723.3c", "702.26a", "702.26b", "704.5e");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let emeritus = t.battlefield(P0, EMERITUS);
@@ -38,7 +38,11 @@ fn a_prepared_permanent_that_phases_out_loses_its_copy_and_gets_a_new_one_as_it_
     assert!(!t.g.exile.contains(&copy));
     assert!(designations::castable_prepared_copies(&t.g, P0).is_empty());
     t.lands(P0, "Mountain", 1);
-    assert!(t.cast(P0, copy).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, copy)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert_eq!(t.life(P1), 20);
     // P0's next untap step: Emeritus phases in prepared, with a new copy in exile.
     t.advance_to(P1, Step::Upkeep);
@@ -49,7 +53,10 @@ fn a_prepared_permanent_that_phases_out_loses_its_copy_and_gets_a_new_one_as_it_
     assert_ne!(again, copy);
     assert!(t.g.is_live(again));
     assert_eq!(t.zone(again), Zone::Exile);
-    assert_eq!(designations::castable_prepared_copies(&t.g, P0), vec![again]);
+    assert_eq!(
+        designations::castable_prepared_copies(&t.g, P0),
+        vec![again]
+    );
     // P0 casts it: Lightning Bolt deals 3 damage to P1, and Emeritus is unprepared.
     t.cast(P0, again).target(Entity::Player(P1)).go();
     t.resolve_all();

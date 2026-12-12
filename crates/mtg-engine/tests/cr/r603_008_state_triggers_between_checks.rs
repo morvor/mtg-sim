@@ -78,12 +78,7 @@ fn emperor_crocodile_sees_its_controller_without_another_creature_between_two_ch
     assert!(t.obj_now(aura).is(CardType::Creature));
     assert_eq!(t.obj_now(aura).attached_to, None);
     // Between the two checks the Crocodile's ability triggered.
-    assert_eq!(
-        triggers_of(&t, "Emperor Crocodile"),
-        1,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Emperor Crocodile"), 1, "{}", t.dump_log());
     // It doesn't look again as it resolves: the Crocodile is sacrificed, the Rollicker
     // notwithstanding.
     t.resolve_all();
@@ -101,11 +96,7 @@ fn emperor_crocodile_sees_its_controller_without_another_creature_before_the_fir
         "Emperor Crocodile",
         "It does not check again on resolution, so gaining control of a creature before then will not save Emperor Crocodile."
     );
-    for name in [
-        "Emperor Crocodile",
-        "Ambush Commander",
-        "Nyxborn Rollicker",
-    ] {
+    for name in ["Emperor Crocodile", "Ambush Commander", "Nyxborn Rollicker"] {
         supported(name);
     }
     let mut t = TestGame::new(2);
@@ -136,12 +127,7 @@ fn emperor_crocodile_sees_its_controller_without_another_creature_before_the_fir
     // no creature but the Crocodile.
     assert!(!is_bestowed(&t.g, aura), "{}", t.dump_log());
     assert!(t.obj_now(aura).is(CardType::Creature));
-    assert_eq!(
-        triggers_of(&t, "Emperor Crocodile"),
-        1,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Emperor Crocodile"), 1, "{}", t.dump_log());
     t.resolve_all();
     assert_eq!(t.zone(crocodile), Zone::Graveyard(P0), "{}", t.dump_log());
 }

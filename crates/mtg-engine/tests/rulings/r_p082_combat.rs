@@ -9,11 +9,11 @@ use crate::r_s02_common::destroy;
 use crate::r_s04_common::add_mana;
 use crate::r_s21_common::{blocks_now, legal_blocks};
 use crate::r_s25_common::cast_new;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -307,7 +307,10 @@ fn aisling_leprechaun_color_change_outlasts_it() {
     finish_combat(&mut t);
     assert!(!t.on_battlefield(lep));
     t.advance_to(P1, Step::Upkeep);
-    assert_eq!(t.obj_now(giant).chars.colors, ColorSet::single(Color::Green));
+    assert_eq!(
+        t.obj_now(giant).chars.colors,
+        ColorSet::single(Color::Green)
+    );
 }
 
 #[test]
@@ -328,7 +331,10 @@ fn abomination_checks_color_only_as_the_block_is_declared() {
     t.resolve_all();
     cast_new(&mut t, P0, "Cerulean Wisps", &[obj(courser)]);
     t.resolve_all();
-    assert_eq!(t.obj_now(courser).chars.colors, ColorSet::single(Color::Blue));
+    assert_eq!(
+        t.obj_now(courser).chars.colors,
+        ColorSet::single(Color::Blue)
+    );
     finish_combat(&mut t);
     t.resolve_all();
     assert!(!t.on_battlefield(courser));
@@ -341,7 +347,10 @@ fn abomination_checks_color_only_as_the_block_is_declared() {
     blocked(&mut t, &[elemental], &[(abom, elemental), (lep, elemental)]);
     assert_eq!(triggers_from(&t, abom), 0);
     t.resolve_all();
-    assert_eq!(t.obj_now(elemental).chars.colors, ColorSet::single(Color::Green));
+    assert_eq!(
+        t.obj_now(elemental).chars.colors,
+        ColorSet::single(Color::Green)
+    );
     finish_combat(&mut t);
     t.resolve_all();
     assert!(t.on_battlefield(elemental));
@@ -457,7 +466,11 @@ fn laccolith_rig_and_a_laccolith_both_trigger() {
     t.resolve_all();
     assert!(!t.on_battlefield(e1) && !t.on_battlefield(e2));
     finish_combat(&mut t);
-    assert_eq!(t.obj_now(wurm).damage, 0, "the Grunt assigned no combat damage");
+    assert_eq!(
+        t.obj_now(wurm).damage,
+        0,
+        "the Grunt assigned no combat damage"
+    );
 }
 
 #[test]
@@ -484,7 +497,10 @@ fn laccolith_rig_on_an_opponents_creature_is_its_controllers_choice() {
     assert!(!asked
         .iter()
         .any(|(p, d)| *p == P1 && matches!(d, mtg_engine::decision::Decision::YesNo { .. })));
-    assert!(!t.on_battlefield(elves), "the Bears dealt 2 damage to P1's own Elves");
+    assert!(
+        !t.on_battlefield(elves),
+        "the Bears dealt 2 damage to P1's own Elves"
+    );
     t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(t.obj_now(giant).damage, 0);
 }
@@ -663,7 +679,10 @@ fn anzrag_needs_only_one_blocker() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let b1 = t.battlefield(P1, "Grizzly Bears");
     let b2 = t.battlefield(P1, "Grizzly Bears");
-    attack_with(&mut t, &[(a, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(a, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     assert!(!legal_blocks(&mut t, P1, &[]));
     assert!(!legal_blocks(&mut t, P1, &[(b1, bears)]));
     assert!(legal_blocks(&mut t, P1, &[(b1, a)]));
@@ -939,15 +958,14 @@ fn tide_of_war_controller_flips_the_coin() {
     crate::r_p017_common::load_coins(&mut t, &[true]);
     let (g, bs) = block_with(&mut t, "Hill Giant", &["Centaur Courser"]);
     t.resolve_all();
-    let flips: Vec<(PlayerId, bool)> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            mtg_engine::events::Event::CoinFlipped { player, won, .. } => Some((*player, *won)),
-            _ => None,
-        })
-        .collect();
+    let flips: Vec<(PlayerId, bool)> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::CoinFlipped { player, won, .. } => Some((*player, *won)),
+                _ => None,
+            })
+            .collect();
     assert_eq!(flips, vec![(P1, true)]);
     assert!(!t.on_battlefield(bs[0]));
     assert!(t.on_battlefield(g));
@@ -1063,7 +1081,7 @@ fn knight_of_the_mists_alone_destroys_itself_unless_paid() {
 
 #[test]
 fn in_the_darkness_bind_them_wraith_can_be_the_ring_bearer() {
-    cr!("701.54a", "714.2b");
+    cr!("701.54a", "715.2b");
     ruling!(
         "In the Darkness Bind Them",
         "While resolving In the Darkness Bind Them's first three chapter abilities, you can choose the Wraith token you just created to be your Ring-bearer as the Ring tempts you."
@@ -1074,12 +1092,11 @@ fn in_the_darkness_bind_them_wraith_can_be_the_ring_bearer() {
     let from = t.asked().len();
     t.enter(P0, "In the Darkness Bind Them");
     t.resolve_all();
-    let wraith = t
-        .g
-        .permanents()
-        .find(|o| o.chars.has_subtype("Wraith"))
-        .map(|o| o.id)
-        .expect("a Wraith");
+    let wraith =
+        t.g.permanents()
+            .find(|o| o.chars.has_subtype("Wraith"))
+            .map(|o| o.id)
+            .expect("a Wraith");
     let offered = t.asked()[from..].iter().any(|(p, d)| {
         *p == P0
             && matches!(d, mtg_engine::decision::Decision::ChooseEntities { candidates, .. }

@@ -35,7 +35,7 @@ fn supported(name: &str) {
 
 #[test]
 fn genesis_of_the_daleks_counts_the_power_of_every_dalek_that_died_this_turn() {
-    cr!("714.2b", "608.2h", "700.4");
+    cr!("715.2b", "608.2h", "700.4");
     supported("Genesis of the Daleks");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
@@ -43,12 +43,11 @@ fn genesis_of_the_daleks_counts_the_power_of_every_dalek_that_died_this_turn() {
     // Chapters I-III at once: three 3/3 Daleks each.
     t.g.add_counters(Entity::Object(saga), "lore", 3, None);
     t.resolve_all();
-    let daleks: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.has_subtype("Dalek"))
-        .map(|o| o.id)
-        .collect();
+    let daleks: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.chars.has_subtype("Dalek"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(daleks.len(), 9);
     // One died earlier this turn, pumped to 5 power: it counts as it last existed.
     t.g.add_counters(Entity::Object(daleks[0]), "+1/+1", 2, None);
@@ -164,7 +163,13 @@ fn ensnared_by_the_mara_deals_the_total_mana_value_of_the_exiled_cards() {
     supported("Ensnared by the Mara");
     let mut t = TestGame::new(2);
     t.advance_to(P0, Step::PrecombatMain);
-    for c in ["Island", "Lightning Bolt", "Island", "Grizzly Bears", "Hill Giant"] {
+    for c in [
+        "Island",
+        "Lightning Bolt",
+        "Island",
+        "Grizzly Bears",
+        "Hill Giant",
+    ] {
         t.library_top(P1, c);
     }
     t.lands(P0, "Mountain", 4);
@@ -242,12 +247,11 @@ fn gilgamesh_attaches_one_of_the_equipment_put_onto_the_battlefield_this_way() {
         (t, gil)
     };
     let (t, gil) = run(true);
-    let attached: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.attached_to == Some(Entity::Object(gil)))
-        .map(|o| o.id)
-        .collect();
+    let attached: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.attached_to == Some(Entity::Object(gil)))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(t.named_on_battlefield("Bonesplitter").len(), 1);
     assert_eq!(t.named_on_battlefield("Short Sword").len(), 1);
     assert_eq!(attached.len(), 1);

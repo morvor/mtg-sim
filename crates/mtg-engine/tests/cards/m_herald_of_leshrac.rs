@@ -19,7 +19,10 @@ fn gains_control_of_a_land_for_each_age_counter() {
     t.answer_yes(P0, true);
     upkeep(&mut t);
     assert_eq!(t.counters(herald, "age"), 1);
-    let mine = lands.iter().filter(|l| t.obj_now(**l).controller == P0).count();
+    let mine = lands
+        .iter()
+        .filter(|l| t.obj_now(**l).controller == P0)
+        .count();
     assert_eq!(mine, 1);
     // +1/+1 for each land you control but don't own.
     assert_eq!(t.pt(herald), (3, 5));
@@ -28,7 +31,10 @@ fn gains_control_of_a_land_for_each_age_counter() {
 #[test]
 fn sacrificed_without_enough_lands() {
     cr!("702.24a");
-    ruling!("Herald of Leshrac", "you can't pay its cumulative upkeep cost and must sacrifice it");
+    ruling!(
+        "Herald of Leshrac",
+        "you can't pay its cumulative upkeep cost and must sacrifice it"
+    );
     let mut t = TestGame::new(2);
     let herald = t.battlefield(P0, "Herald of Leshrac");
     t.g.add_counters(Entity::Object(herald), "age", 1, None);
@@ -52,7 +58,10 @@ fn a_different_land_for_each_age_counter() {
     t.answer_yes(P0, true);
     upkeep(&mut t);
     assert_eq!(t.counters(herald, "age"), 3);
-    let mine = lands.iter().filter(|l| t.obj_now(**l).controller == P0).count();
+    let mine = lands
+        .iter()
+        .filter(|l| t.obj_now(**l).controller == P0)
+        .count();
     assert_eq!(mine, 3);
 }
 

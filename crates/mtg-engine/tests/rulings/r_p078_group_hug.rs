@@ -564,7 +564,7 @@ fn casts_bolt_as_usual(t: &mut TestGame) {
 
 #[test]
 fn wild_evocation_pays_a_mandatory_additional_cost_if_able() {
-    cr!("601.2b", "601.2f", "601.2g", "601.2h", "118.9", "733.1");
+    cr!("601.2b", "601.2f", "601.2g", "601.2h", "118.9", "734.1");
     ruling!(
         "Wild Evocation",
         "If casting the revealed card involves paying a mandatory additional cost (such as the one Fling has), the player casting that card must pay that cost if able. If they can't, the card remains uncast in their hand. If the mandatory additional cost includes a mana payment, the situation is more complex. If the player has enough unspent mana to pay the cost, that player must do so. If the player can't possibly pay the cost, the card remains uncast in their hand. However, if the player has the means to produce enough mana to pay the cost, then they have a choice: The player may cast the card, produce mana, and pay the cost. Or the player may choose to activate no mana abilities, thus making the card impossible to cast because the additional mana can't be paid."
@@ -635,7 +635,7 @@ fn wild_evocation_pays_a_mandatory_additional_cost_if_able() {
 
 #[test]
 fn wild_evocation_declining_mana_abilities_for_a_kicker_still_casts_the_spell() {
-    cr!("601.2b", "601.2g", "733.1", "733.2");
+    cr!("601.2b", "601.2g", "734.1", "734.2");
     ruling!(
         "Wild Evocation",
         "that player must cast that card if it's possible to do so, even if they don't want to"

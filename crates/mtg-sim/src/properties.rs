@@ -105,7 +105,7 @@ struct Tally {
     held: u64,
     decisions: u64,
     rollbacks: u64,
-    /// Reversals that kept library actions (CR 733.1).
+    /// Reversals that kept library actions (CR 734.1).
     rollbacks_kept: u64,
     violations: Vec<u64>,
     panics: Vec<u64>,

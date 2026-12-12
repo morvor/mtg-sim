@@ -133,7 +133,8 @@ fn a_copy_from_the_graveyard_ability_has_the_same_mode() {
             t.lands(P0, "Island", 3);
         },
         |t, charm| {
-            let blast = t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Geistblast")[0];
+            let blast =
+                t.g.find_in_zone(mtg_engine::object::Zone::Graveyard(P0), "Geistblast")[0];
             t.answer_targets(P0, &[Entity::Object(charm)]);
             activate_containing(t, P0, blast, "Copy target").unwrap();
         },

@@ -65,7 +65,7 @@ fn clear_the_land_each_player_puts_their_own_lands_onto_the_battlefield() {
 
 #[test]
 fn lost_in_the_woods_removes_the_attacking_creature_not_the_revealed_card() {
-    cr!("506.4", "701.20a");
+    cr!("506.4", "701.20a", "701.20d");
     assert_supported("Lost in the Woods");
     for (top, damage) in [("Forest", 0), ("Island", 2)] {
         let mut t = TestGame::new(2);
@@ -77,7 +77,9 @@ fn lost_in_the_woods_removes_the_attacking_creature_not_the_revealed_card() {
         t.attack(&[(bears, Entity::Player(P0))], &[]);
         assert_eq!(t.life(P0), 20 - damage, "{top}: {}", t.dump_log());
         // Then the revealed card went to the bottom.
-        assert_eq!(t.g.player(P0).library[0], ids[1], "{top}");
+        // (Revealed as it was reordered: a new object, CR 701.20d.)
+        assert!(!t.g.is_live(ids[1]), "{top}");
+        assert_eq!(t.g.player(P0).library[0], t.g.current(ids[1]), "{top}");
     }
 }
 
@@ -119,8 +121,17 @@ fn unexpected_results_returns_itself_only_with_the_land_put_onto_the_battlefield
         t.answer_yes(P0, put);
         t.cast(P0, s).go();
         t.resolve();
-        assert_eq!(t.named_on_battlefield("Plains").len(), usize::from(put), "{put}");
-        assert_eq!(t.in_hand(P0, "Unexpected Results"), put, "{put}: {}", t.dump_log());
+        assert_eq!(
+            t.named_on_battlefield("Plains").len(),
+            usize::from(put),
+            "{put}"
+        );
+        assert_eq!(
+            t.in_hand(P0, "Unexpected Results"),
+            put,
+            "{put}: {}",
+            t.dump_log()
+        );
         assert_eq!(t.in_graveyard(P0, "Unexpected Results"), !put, "{put}");
     }
     // A nonland card may be cast; the spell then goes to the graveyard.
@@ -132,7 +143,12 @@ fn unexpected_results_returns_itself_only_with_the_land_put_onto_the_battlefield
     t.answer_yes(P0, true);
     t.cast(P0, s).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1, "{}", t.dump_log());
+    assert_eq!(
+        t.named_on_battlefield("Grizzly Bears").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
     assert!(t.in_graveyard(P0, "Unexpected Results"));
 }
 

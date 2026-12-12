@@ -1,8 +1,8 @@
 //! Gale, Waterdeep Prodigy (compiled; was hand-written): "a card of the other type"
 //! (`kw/other_type.rs`).
 
-use mtg_engine::testing::*;
 use mtg_engine::decision::Decision;
+use mtg_engine::testing::*;
 use mtg_engine::*;
 
 #[test]
@@ -20,7 +20,9 @@ fn casting_an_instant_lets_you_cast_a_sorcery_from_your_graveyard() {
     t.answer_targets(P0, &[Entity::Object(shock)]);
     t.settle();
     let mut asked = t.asked();
-    asked.retain(|(_, d)| matches!(d, Decision::ChooseTargets { text, .. } if text.contains("other type")));
+    asked.retain(
+        |(_, d)| matches!(d, Decision::ChooseTargets { text, .. } if text.contains("other type")),
+    );
     let cands = match &asked.last().unwrap().1 {
         Decision::ChooseTargets { candidates, .. } => candidates.clone(),
         _ => vec![],

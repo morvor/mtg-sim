@@ -114,8 +114,16 @@ fn doesnt_untap_for_as_long_as(l: &str, b: &mut Builder) -> Option<Effect> {
     .find_map(|s| main.strip_suffix(s))?;
     let what = match subject {
         // The objects the previous sentence named ("Tap all other artifacts. They ...").
-        "it" | "that creature" | "that permanent" | "that land" | "that artifact" | "they"
-        | "those creatures" | "those permanents" | "those artifacts" | "those lands"
+        "it"
+        | "that creature"
+        | "that permanent"
+        | "that land"
+        | "that artifact"
+        | "they"
+        | "those creatures"
+        | "those permanents"
+        | "those artifacts"
+        | "those lands"
         | "each of those creatures" => {
             if matches!(b.it, Sel::None | Sel::This) {
                 return None;

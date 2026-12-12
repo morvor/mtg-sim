@@ -23,14 +23,21 @@ fn enchant_parses_into_a_restriction_on_what_the_aura_can_enchant() {
     cr!("702.5a");
     let kws = printed_keywords("Pacifism", KeywordKind::Enchant);
     assert_eq!(kws.len(), 1);
-    assert!(matches!(kws[0].filter, Some(Filter::Type(CardType::Creature))));
+    assert!(matches!(
+        kws[0].filter,
+        Some(Filter::Type(CardType::Creature))
+    ));
     for name in [
         "Controlled Instincts",
         "Curse of the Pierced Heart",
         "Psychic Possession",
         "Inferno Fist",
     ] {
-        assert_eq!(printed_keywords(name, KeywordKind::Enchant).len(), 1, "{name}");
+        assert_eq!(
+            printed_keywords(name, KeywordKind::Enchant).len(),
+            1,
+            "{name}"
+        );
     }
     // Object phrases with commas stay one keyword.
     let kws = printed_keywords("Planar Disruption", KeywordKind::Enchant);
@@ -168,7 +175,11 @@ fn every_instance_of_enchant_applies() {
     let rock = t.battlefield(P1, "Mind Stone");
     let myr = t.battlefield(P1, "Darksteel Myr");
     t.lands(P0, "Plains", 3);
-    let aura = t.custom(P0, doubly_enchanting_aura(), mtg_engine::object::Zone::Hand(P0));
+    let aura = t.custom(
+        P0,
+        doubly_enchanting_aura(),
+        mtg_engine::object::Zone::Hand(P0),
+    );
     assert_eq!(instances(&t, aura, KeywordKind::Enchant), 2);
     // A creature that isn't an artifact, and an artifact that isn't a creature, are both
     // illegal targets; an artifact creature is fine.

@@ -1,5 +1,5 @@
 //! Rulings batch P169 — modified creatures (CR 700.9) and the Adventure distributions of
-//! Ondu Knotmaster and Elusive Otter (CR 715, 601.2d, 608.2b).
+//! Ondu Knotmaster and Elusive Otter (CR 716, 601.2d, 608.2b).
 
 use crate::r_p169_common::*;
 use mtg_engine::decision::{Action, Answer, Decision};
@@ -277,7 +277,7 @@ fn an_opponents_equipment_makes_it_modified_for_triggers_targets_and_casting() {
 
 #[test]
 fn ondu_knotmaster_is_a_creature_card_in_the_graveyard() {
-    cr!("715.4", "115.1");
+    cr!("716.4", "115.1");
     ruling!(
         "Ondu Knotmaster // Throw a Line",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure. Ignore its alternative characteristics in those cases. For example, while it's in your graveyard, Ondu Knotmaster is a white and black creature card whose mana value is 4. It can't be the target of Pinnacle Monk's last ability (\"When Pinnacle Monk enters the battlefield, return target instant or sorcery card from your graveyard to your hand\")."
@@ -304,7 +304,7 @@ fn ondu_knotmaster_is_a_creature_card_in_the_graveyard() {
 
 #[test]
 fn eladamri_can_cast_ondu_knotmaster_but_not_throw_a_line_from_the_top() {
-    cr!("715.3a", "601.3e");
+    cr!("716.3a", "601.3e");
     ruling!(
         "Ondu Knotmaster // Throw a Line",
         "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell. For example, if you control Eladamri, Korvecdal (\"You may cast creature spells from the top of your library\") and Ondu Knotmaster is on top of your library, you can cast Ondu Knotmaster, but not Throw a Line."

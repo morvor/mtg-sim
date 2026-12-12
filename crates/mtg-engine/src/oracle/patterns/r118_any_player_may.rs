@@ -247,14 +247,14 @@ fn if_no_one_does(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Effect::Seq(v) = prev else {
         return false;
     };
-    let [Effect::StoreValue { var: PAID, .. }, Effect::ForEachPlayer { effect, .. }] =
-        v.as_slice()
+    let [Effect::StoreValue { var: PAID, .. }, Effect::ForEachPlayer { effect, .. }] = v.as_slice()
     else {
         return false;
     };
     // "Otherwise" needs the "if a player does" it's the alternative to.
     let unanswered = format!("{:?}", first_payment(Effect::Noop));
-    let answered = matches!(&**effect, Effect::PayOptional { then, .. } if format!("{then:?}") != unanswered);
+    let answered =
+        matches!(&**effect, Effect::PayOptional { then, .. } if format!("{then:?}") != unanswered);
     if otherwise && !answered {
         return false;
     }

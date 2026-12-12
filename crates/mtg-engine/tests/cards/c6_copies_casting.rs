@@ -333,10 +333,10 @@ fn offered_since(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
 
 #[test]
 fn baron_helmut_zemo_a_copy_that_cant_be_cast_isnt_one_of_the_three() {
-    cr!("733.1", "733.2", "707.12a", "608.2g");
+    cr!("734.1", "734.2", "707.12a", "608.2g");
     interp!("capped-casts-one-at-a-time");
     // With a Doom Blade exiled too and no nonblack creature on the battlefield, its copy
-    // can't be cast (no legal target): trying to is reversed (CR 733.1), and three other
+    // can't be cast (no legal target): trying to is reversed (CR 734.1), and three other
     // copies may still be cast.
     let setup = |t: &mut TestGame| {
         let (zemo, mut cards) = self::zemo(t);
@@ -368,7 +368,7 @@ fn baron_helmut_zemo_a_copy_that_cant_be_cast_isnt_one_of_the_three() {
         t.dump_log()
     );
     // Doom Blade's copy was offered first; right after it was tried it isn't offered, and
-    // once another spell has been cast it is again (CR 733.2), still with no target.
+    // once another spell has been cast it is again (CR 734.2), still with no target.
     let offered = offered_since(&t, from);
     assert_eq!(offered.len(), 4, "{offered:?}");
     let blade = copy_named(&made, "Doom Blade");
@@ -381,11 +381,11 @@ fn baron_helmut_zemo_a_copy_that_cant_be_cast_isnt_one_of_the_three() {
 
 #[test]
 fn uldaros_theorix_a_copy_tried_too_early_may_be_cast_after_another() {
-    cr!("733.1", "733.2", "608.2g");
+    cr!("734.1", "734.2", "608.2g");
     interp!("capped-casts-one-at-a-time");
     // Twincast ("Copy target instant or sorcery spell.") and Divination among the copies.
     // Twincast's copy, tried first, has no spell to target, so trying is reversed (CR
-    // 733.1); once Divination's copy is cast, Twincast's may be cast targeting it: a total
+    // 734.1); once Divination's copy is cast, Twincast's may be cast targeting it: a total
     // of 2 + 3.
     let cards = ["Twincast", "Divination"];
     let mut t = TestGame::new(2);

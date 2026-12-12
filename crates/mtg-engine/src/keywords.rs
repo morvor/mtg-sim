@@ -483,6 +483,8 @@ pub enum KeywordKind {
     Teamwork,
     /// CR 702.195 Storied
     Storied,
+    /// CR 702.196 Beam me up
+    BeamMeUp,
 }
 
 impl KeywordKind {
@@ -681,6 +683,7 @@ impl KeywordKind {
         KeywordKind::PowerUp,
         KeywordKind::Teamwork,
         KeywordKind::Storied,
+        KeywordKind::BeamMeUp,
     ];
 
     /// The Comprehensive Rules section defining this keyword.
@@ -880,6 +883,7 @@ impl KeywordKind {
             KeywordKind::PowerUp => "702.193",
             KeywordKind::Teamwork => "702.194",
             KeywordKind::Storied => "702.195",
+            KeywordKind::BeamMeUp => "702.196",
         }
     }
 
@@ -1080,6 +1084,7 @@ impl KeywordKind {
             KeywordKind::PowerUp => "Power-up",
             KeywordKind::Teamwork => "Teamwork",
             KeywordKind::Storied => "Storied",
+            KeywordKind::BeamMeUp => "Beam me up",
         }
     }
 }

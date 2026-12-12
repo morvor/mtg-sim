@@ -205,7 +205,7 @@ fn doublers_copy_tapped_and_attacking_and_counters() {
 
 #[test]
 fn battle_for_bretagard_copies_only_copiable_values() {
-    cr!("707.2", "714.2b");
+    cr!("707.2", "715.2b");
     ruling!(
         "Battle for Bretagard",
         "Each token you create copies the original characteristics of the token it's copying as stated by the effect that created that token."

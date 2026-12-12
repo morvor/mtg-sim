@@ -168,7 +168,11 @@ fn equipment_bonuses_that_count_keep_updating() {
         let mut t = TestGame::new(2);
         let c = t.battlefield(P0, name);
         attach_new(&mut t, P0, "Warmonger's Chariot", c);
-        let base = if name == "Grizzly Bears" { (4, 4) } else { (2, 10) };
+        let base = if name == "Grizzly Bears" {
+            (4, 4)
+        } else {
+            (2, 10)
+        };
         assert_eq!(t.pt(c), base);
         crate::r_s09_common::to_combat(&mut t, P0);
         assert!(crate::r_s02_common::can_attack(&mut t, c), "{name}");
@@ -257,7 +261,10 @@ fn granted_abilities_are_the_creatures() {
         "Leonin Bola",
         "Leonin Bola grants an ability to the equipped creature. The ability can target a creature with protection from artifacts (unless the equipped creature is an artifact creature)."
     );
-    ruling!("Surestrike Trident", "Surestrike Trident grants an ability to the equipped creature.");
+    ruling!(
+        "Surestrike Trident",
+        "Surestrike Trident grants an ability to the equipped creature."
+    );
     supported("Leonin Bola");
     supported("Surestrike Trident");
     // Leonin Bola: a nonartifact creature's ability can target Tel-Jilad Chosen; an
@@ -324,7 +331,10 @@ fn only_the_creatures_controller_activates_and_only_by_paying_what_they_control(
     assert_eq!(t.life(P0), 19);
     // Blazing Torch and Citizen's Crowbar (P0's) on a creature P1 controls: neither
     // player can activate the granted ability.
-    for (eq, target_name) in [("Blazing Torch", None), ("Citizen's Crowbar", Some("Bonesplitter"))] {
+    for (eq, target_name) in [
+        ("Blazing Torch", None),
+        ("Citizen's Crowbar", Some("Bonesplitter")),
+    ] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let e = attach_new(&mut t, P0, eq, bears);
@@ -386,7 +396,9 @@ fn champions_helm_on_an_opponents_creature_stops_you_targeting_it() {
     let mut t = TestGame::new(2);
     let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
     attach_new(&mut t, P0, "Champion's Helm", isamaru);
-    assert!(spell_targets(&mut t, P1, "Lightning Bolt").iter().all(|e| *e != Entity::Object(isamaru)));
+    assert!(spell_targets(&mut t, P1, "Lightning Bolt")
+        .iter()
+        .all(|e| *e != Entity::Object(isamaru)));
     give_control(&mut t, isamaru, P1);
     assert!(!spell_targets(&mut t, P0, "Lightning Bolt").contains(&Entity::Object(isamaru)));
     assert!(spell_targets(&mut t, P1, "Lightning Bolt").contains(&Entity::Object(isamaru)));

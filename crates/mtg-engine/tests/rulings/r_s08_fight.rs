@@ -24,8 +24,13 @@ fn a_fight_with_an_opponents_creature_gaining_hexproof_does_nothing() {
         let wurm = t.battlefield(P0, "Craw Wurm");
         let bears = t.battlefield(P1, "Grizzly Bears");
         t.lands(P0, "Wastes", 2);
-        t.activate(P0, triangle, 0, &[Entity::Object(wurm), Entity::Object(bears)])
-            .unwrap();
+        t.activate(
+            P0,
+            triangle,
+            0,
+            &[Entity::Object(wurm), Entity::Object(bears)],
+        )
+        .unwrap();
         if respond {
             // P1 gives its Bears +2/+2 and hexproof: an illegal target.
             t.lands(P1, "Forest", 1);

@@ -158,11 +158,16 @@ fn ire_shaman_turned_face_up_while_blocked_stays_blocked() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     crate::r_s03_common::to_blockers(&mut t, &[(shaman, Entity::Player(P1))], &[(bears, shaman)]);
     turn_up(&mut t, P0, shaman, &[("Mountain", 1)]);
-    assert!(t.obj_now(shaman).has_keyword(mtg_engine::keywords::KeywordKind::Menace));
+    assert!(t
+        .obj_now(shaman)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Menace));
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 20);
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "3 damage to the blocker");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "3 damage to the blocker"
+    );
 }
 
 #[test]
@@ -191,9 +196,19 @@ fn ire_shamans_exiled_card_is_face_up_and_played_with_normal_timing() {
     assert_eq!(t.zone(bears), Zone::Exile);
     assert!(!t.obj(bears).face_down, "exiled face up");
     t.lands(P0, "Forest", 2);
-    assert!(!crate::r_s02_common::can_cast(&mut t, P0, bears, CastMethod::Normal));
+    assert!(!crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bears,
+        CastMethod::Normal
+    ));
     t.set_step(P0, Step::PostcombatMain);
-    assert!(crate::r_s02_common::can_cast(&mut t, P0, bears, CastMethod::Normal));
+    assert!(crate::r_s02_common::can_cast(
+        &mut t,
+        P0,
+        bears,
+        CastMethod::Normal
+    ));
     // A land card: only if no land was played this turn.
     for played in [false, true] {
         let mut t = TestGame::new(2);
@@ -363,7 +378,11 @@ fn turned_face_up_trigger_filters_see_the_face_up_permanent() {
     // A face-down non-Detective turned face up doesn't trigger the Case.
     let w = morph(&mut t, P0, "Willbender");
     turn_up(&mut t, P0, w, &[("Island", 2)]);
-    assert_eq!(triggered_from(&t, case), 1, "counted this turn: no new trigger");
+    assert_eq!(
+        triggered_from(&t, case),
+        1,
+        "counted this turn: no new trigger"
+    );
     assert_eq!(triggered_from(&t, sentry), 2);
     t.resolve_all();
     assert_eq!(plus(&t, w), 1);

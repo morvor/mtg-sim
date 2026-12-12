@@ -18,7 +18,10 @@ fn emperor6() -> TestGame {
 #[test]
 fn teams_of_three_players() {
     cr!("809.1");
-    assert_eq!(GameConfig::emperor(vec![0, 0, 0, 1, 1, 1]).validate(6), Ok(()));
+    assert_eq!(
+        GameConfig::emperor(vec![0, 0, 0, 1, 1, 1]).validate(6),
+        Ok(())
+    );
     assert_eq!(
         GameConfig::emperor(vec![0, 0, 0, 1, 1, 1, 2, 2, 2]).validate(9),
         Ok(())
@@ -64,9 +67,15 @@ fn a_player_can_attack_only_an_opponent_next_to_them() {
     let mut t = emperor6();
     // P2 sits next to P3; P0 next to P5 (around the table).
     let g2 = bear(&mut t, P2);
-    assert_eq!(targets_of(&attack_choices(&mut t, P2), g2), vec![Entity::Player(P3)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P2), g2),
+        vec![Entity::Player(P3)]
+    );
     let g0 = bear(&mut t, P0);
-    assert_eq!(targets_of(&attack_choices(&mut t, P0), g0), vec![Entity::Player(P5)]);
+    assert_eq!(
+        targets_of(&attack_choices(&mut t, P0), g0),
+        vec![Entity::Player(P5)]
+    );
     // The emperor's neighbors are teammates: though P3 and P5 are within the emperor's
     // range of influence, the emperor can't attack them.
     let e = bear(&mut t, P1);

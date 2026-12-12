@@ -346,9 +346,9 @@ pub fn adjective(w: &str) -> Option<Filter> {
         "foretold" => Filter::Custom(crate::kw::foretell::FORETOLD_CARD.into()),
         // CR 700.16.
         "worthy" => crate::game_terms::worthy_filter(),
-        // CR 701.27g.
+        // CR 701.27h.
         "transformed" => Filter::Custom(crate::transform_rules::TRANSFORMED.into()),
-        // A prepared permanent (CR 722.3a); a spell cast as a prepare spell (CR 722.3d).
+        // A prepared permanent (CR 723.3a); a spell cast as a prepare spell (CR 723.3d).
         "prepared" => Filter::Prepared,
         // CR 701.60b: a suspected permanent.
         "suspected" => Filter::Custom(crate::kwa::suspect_detain::SUSPECTED.into()),
@@ -1245,7 +1245,7 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
                 r,
             )
         } else if let Some(r) = t.strip_prefix("the monarch controls") {
-            // CR 725: none while there's no monarch.
+            // CR 726: none while there's no monarch.
             (
                 Filter::ControllerMatches(Box::new(PlayerFilter::Monarch)),
                 r,
@@ -1334,7 +1334,7 @@ pub fn target_player_controls(s: &str) -> Option<(PlayerFilter, &'static str, &s
     None
 }
 
-/// "that has an Adventure" (CR 715.2a), "that has an Omen" (CR 720.2a).
+/// "that has an Adventure" (CR 716.2a), "that has an Omen" (CR 721.2a).
 fn parse_inset_suffix(t: &str) -> Option<(Filter, &str)> {
     for (p, name) in [
         ("that has an adventure", crate::adventure::HAS_ADVENTURE),

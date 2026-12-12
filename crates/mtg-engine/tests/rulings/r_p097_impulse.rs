@@ -318,8 +318,16 @@ fn the_card_may_be_played_after_the_source_leaves_or_changes_control() {
         "You may play those cards that turn even if the Giant leaves the battlefield or another player gains control of it."
     );
     for (case, source, leaves) in [
-        ("Captive Weird // Compleated Conjurer", "Compleated Conjurer", true),
-        ("Captive Weird // Compleated Conjurer", "Compleated Conjurer", false),
+        (
+            "Captive Weird // Compleated Conjurer",
+            "Compleated Conjurer",
+            true,
+        ),
+        (
+            "Captive Weird // Compleated Conjurer",
+            "Compleated Conjurer",
+            false,
+        ),
         ("Fire Giant's Fury", "Hill Giant", true),
         ("Fire Giant's Fury", "Hill Giant", false),
     ] {
@@ -354,7 +362,10 @@ fn nothing_is_exiled_if_the_only_target_is_illegal() {
         "You don't have to choose a target artifact or enchantment card to cast Campus Renovation. However, if you do, and that card is an illegal target at the time Campus Renovation tries to resolve, it won't resolve and none of its effects will happen. You won't exile any cards from your library."
     );
     for (case, mana) in [
-        ("Blazing Crescendo", vec![(ManaType::R, 1), (ManaType::C, 1)]),
+        (
+            "Blazing Crescendo",
+            vec![(ManaType::R, 1), (ManaType::C, 1)],
+        ),
         (
             "Suspend Aggression",
             vec![(ManaType::R, 1), (ManaType::W, 1), (ManaType::C, 1)],
@@ -396,7 +407,11 @@ fn nothing_is_exiled_if_the_only_target_is_illegal() {
     // Campus Renovation without a target exiles the cards.
     let mut t = TestGame::new(2);
     let top = t.library_top(P0, "Forest");
-    pool(&mut t, P0, &[(ManaType::R, 1), (ManaType::W, 1), (ManaType::C, 3)]);
+    pool(
+        &mut t,
+        P0,
+        &[(ManaType::R, 1), (ManaType::W, 1), (ManaType::C, 3)],
+    );
     let s = t.hand(P0, "Campus Renovation");
     t.cast(P0, s).targets(&[]).go();
     t.resolve_all();
@@ -428,7 +443,10 @@ fn ignite_the_future_free_only_when_cast_from_a_graveyard() {
         };
         let _ = ignite;
         t.resolve_all();
-        let free = t.cast(P0, t.g.current(cards[0])).method(CastMethod::Free).try_go();
+        let free = t
+            .cast(P0, t.g.current(cards[0]))
+            .method(CastMethod::Free)
+            .try_go();
         assert_eq!(free.is_ok(), from_graveyard);
         t.resolve_all();
         // The mana cost may always be paid.
@@ -467,7 +485,11 @@ fn ignite_the_future_free_spells_still_pay_mandatory_additional_costs() {
         }
         let c = t.g.current(fall);
         let r = t.cast(P0, c).method(CastMethod::Free).try_go();
-        assert_eq!(r.is_ok(), with_creature, "Momentous Fall needs its sacrifice");
+        assert_eq!(
+            r.is_ok(),
+            with_creature,
+            "Momentous Fall needs its sacrifice"
+        );
         if let Some(b) = bears {
             t.resolve_all();
             assert!(!t.on_battlefield(b));

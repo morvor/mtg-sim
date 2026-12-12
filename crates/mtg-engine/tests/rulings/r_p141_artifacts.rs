@@ -404,7 +404,11 @@ fn sivriss_turned_artifact_can_sacrifice_itself() {
     supported("Sivriss, Nightmare Speaker");
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Sivriss, Nightmare Speaker");
-    crate::r_s26_common::modify_until_eot(&mut t, s, vec![Modification::AddTypes(vec![CardType::Artifact])]);
+    crate::r_s26_common::modify_until_eot(
+        &mut t,
+        s,
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    );
     t.library_top(P0, "Grizzly Bears");
     t.answer_choose(P0, &[obj(s)]);
     t.activate(P0, s, 0, &[]).unwrap();

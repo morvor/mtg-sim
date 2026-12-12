@@ -24,7 +24,9 @@ fn cast_permanent(t: &mut TestGame, name: &str) -> ObjectId {
     let c = t.hand(P0, name);
     t.cast(P0, c).go();
     t.resolve_all();
-    *t.named_on_battlefield(name).last().expect("not on the battlefield")
+    *t.named_on_battlefield(name)
+        .last()
+        .expect("not on the battlefield")
 }
 
 #[test]
@@ -224,14 +226,8 @@ fn two_solar_arrays_give_the_next_artifact_spell_two_instances() {
     // that spell gains sunburst."
     t.activate(P0, a1, 0, &[]).unwrap();
     t.activate(P0, a2, 0, &[]).unwrap();
-    let mut colors: Vec<mana::ManaType> = t
-        .g
-        .player(P0)
-        .mana_pool
-        .mana
-        .iter()
-        .map(|m| m.ty)
-        .collect();
+    let mut colors: Vec<mana::ManaType> =
+        t.g.player(P0).mana_pool.mana.iter().map(|m| m.ty).collect();
     assert_eq!(colors.len(), 2);
     colors.push(mana::ManaType::U);
     colors.sort();

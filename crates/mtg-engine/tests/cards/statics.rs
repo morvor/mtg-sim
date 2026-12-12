@@ -148,9 +148,8 @@ pub(crate) fn token_in_graveyard(t: &mut TestGame, p: PlayerId) -> ObjectId {
         copy_exceptions: vec![],
     };
     let token = t.g.create_tokens(p, spec, 1, None)[0];
-    let gone = t
-        .g
-        .move_object(
+    let gone =
+        t.g.move_object(
             token,
             mtg_engine::object::Zone::Graveyard(p),
             mtg_engine::events::MoveCause::Effect,

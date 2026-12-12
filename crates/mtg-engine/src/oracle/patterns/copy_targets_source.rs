@@ -69,8 +69,7 @@ fn the_copy_targets_source(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool
             Effect::May { effect, .. } => retarget(effect, target, created),
             // The token is created earlier in the same instruction.
             Effect::Seq(v) if matches!(target, Sel::Var(_)) => {
-                let created = created
-                    || v.iter().any(|x| matches!(x, Effect::CreateToken { .. }));
+                let created = created || v.iter().any(|x| matches!(x, Effect::CreateToken { .. }));
                 v.last_mut().is_some_and(|x| retarget(x, target, created))
             }
             Effect::CopySpell {

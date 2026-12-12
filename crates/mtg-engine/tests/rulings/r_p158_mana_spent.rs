@@ -29,7 +29,13 @@ fn method_asked(t: &TestGame, p: PlayerId, from: usize) -> bool {
 /// P0 resolves Electrodominance with X = `x` at P1 and casts `card` from their hand by
 /// its permission, with `pool_red` red mana (plus whatever the pool already held) left in
 /// their pool; `then` queues the answers for the free cast.
-fn electrodominance(t: &mut TestGame, x: u32, card: ObjectId, pool_red: u32, then: impl FnOnce(&mut TestGame)) {
+fn electrodominance(
+    t: &mut TestGame,
+    x: u32,
+    card: ObjectId,
+    pool_red: u32,
+    then: impl FnOnce(&mut TestGame),
+) {
     supported("Electrodominance");
     let e = t.hand(P0, "Electrodominance");
     let held = t.g.players[0].mana_pool.total();
@@ -167,7 +173,9 @@ fn horribly_awry_checks_the_mana_value_not_the_cost_paid() {
     let m = t.hand(P1, "Mulldrifter");
     let m = t
         .cast(P1, m)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Evoke))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Evoke,
+        ))
         .go();
     lots(&mut t, P0);
     let h = t.hand(P0, "Horribly Awry");
@@ -195,7 +203,11 @@ fn rowan_and_will_reduce_only_generic_mana() {
         t.battlefield(P0, "Rowan, Scholar of Sparks // Will, Scholar of Frost");
     };
     let will = |t: &mut TestGame| {
-        crate::r_p079_common::back_face(t, P0, "Rowan, Scholar of Sparks // Will, Scholar of Frost");
+        crate::r_p079_common::back_face(
+            t,
+            P0,
+            "Rowan, Scholar of Sparks // Will, Scholar of Frost",
+        );
     };
     for face in [&rowan as &dyn Fn(&mut TestGame), &will] {
         // Opt ({U}): still {U}; Divination ({2}{U}): {1}{U}.
@@ -211,7 +223,11 @@ fn rowan_and_will_reduce_only_generic_mana() {
             mana(&mut t, P0, ManaType::U, blue);
             mana(&mut t, P0, ManaType::C, 2 - blue);
             let c = t.hand(P0, "Counterspell");
-            assert_eq!(t.cast(P0, c).target(obj(shock)).try_go().is_ok(), castable, "{blue} blue");
+            assert_eq!(
+                t.cast(P0, c).target(obj(shock)).try_go().is_ok(),
+                castable,
+                "{blue} blue"
+            );
             if castable {
                 assert_eq!(t.g.players[0].mana_pool.total(), 0);
             }
@@ -237,11 +253,29 @@ fn the_destined_warrior_reduces_generic_mana_once_per_party_spell() {
     };
     // Imoen, Mystic Trickster ({2}{U}, a Rogue Wizard): {1}{U}, not {U} (reduced once).
     supported("Imoen, Mystic Trickster");
-    crate::r_p194_common::assert_total_cost(&warrior, P0, "Imoen, Mystic Trickster", &[(ManaType::U, 1)], 1);
+    crate::r_p194_common::assert_total_cost(
+        &warrior,
+        P0,
+        "Imoen, Mystic Trickster",
+        &[(ManaType::U, 1)],
+        1,
+    );
     // Samut, Hazoret's Champion ({1}{R}, a Warrior Cleric): {R}, not free.
-    crate::r_p194_common::assert_total_cost(&warrior, P0, "Samut, Hazoret's Champion", &[(ManaType::R, 1)], 0);
+    crate::r_p194_common::assert_total_cost(
+        &warrior,
+        P0,
+        "Samut, Hazoret's Champion",
+        &[(ManaType::R, 1)],
+        0,
+    );
     // Fugitive Wizard ({U}): still {U}; Cabal Evangel ({1}{B}, a Cleric): {B}.
-    crate::r_p194_common::assert_total_cost(&warrior, P0, "Fugitive Wizard", &[(ManaType::U, 1)], 0);
+    crate::r_p194_common::assert_total_cost(
+        &warrior,
+        P0,
+        "Fugitive Wizard",
+        &[(ManaType::U, 1)],
+        0,
+    );
     crate::r_p194_common::assert_total_cost(&warrior, P0, "Cabal Evangel", &[(ManaType::B, 1)], 0);
     // Grizzly Bears ({1}{G}, a Bear): not reduced.
     crate::r_p194_common::assert_total_cost(&warrior, P0, "Grizzly Bears", &[(ManaType::G, 1)], 1);
@@ -276,9 +310,17 @@ fn eowyn_reduces_equip_abilities_but_not_reconfigure() {
             let ok = t.activate(P0, e, index, &[obj(eowyn)]).is_ok();
             assert_eq!(ok, !short, "{equipment}: {ability} for {available}");
             if ok {
-                assert_eq!(t.g.players[0].mana_pool.total(), 0, "{equipment}: {ability}");
+                assert_eq!(
+                    t.g.players[0].mana_pool.total(),
+                    0,
+                    "{equipment}: {ability}"
+                );
                 t.resolve_all();
-                assert_eq!(crate::r_s06_common::attached_to(&t, e), Some(obj(eowyn)), "{equipment}");
+                assert_eq!(
+                    crate::r_s06_common::attached_to(&t, e),
+                    Some(obj(eowyn)),
+                    "{equipment}"
+                );
             }
         }
     }
@@ -297,7 +339,10 @@ fn denials_require_four_however_many_birds_or_flyers() {
     );
     supported("Dazzling Denial");
     supported("Lofty Denial");
-    for (denial, creature) in [("Dazzling Denial", "Storm Crow"), ("Lofty Denial", "Welkin Tern")] {
+    for (denial, creature) in [
+        ("Dazzling Denial", "Storm Crow"),
+        ("Lofty Denial", "Welkin Tern"),
+    ] {
         for (available, countered) in [(4u32, false), (3, true)] {
             let mut t = TestGame::new(2);
             t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
@@ -309,9 +354,17 @@ fn denials_require_four_however_many_birds_or_flyers() {
             cast_at(&mut t, P0, denial, &[obj(bears)]);
             t.answer_yes(P1, true);
             t.resolve();
-            assert_eq!(!t.g.stack.contains(&bears), countered, "{denial} with {available}");
+            assert_eq!(
+                !t.g.stack.contains(&bears),
+                countered,
+                "{denial} with {available}"
+            );
             if !countered {
-                assert_eq!(t.g.players[1].mana_pool.total(), 0, "{denial}: paid {available}");
+                assert_eq!(
+                    t.g.players[1].mana_pool.total(),
+                    0,
+                    "{denial}: paid {available}"
+                );
             }
         }
     }

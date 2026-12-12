@@ -41,7 +41,11 @@ fn a_trigger_with_no_legal_target_is_removed_without_asking_its_may() {
     t.cast(P0, hunter).go();
     let asked_before = t.asked().len();
     t.resolve();
-    assert_eq!(t.stack_len(), 0, "no other creature: removed from the stack");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "no other creature: removed from the stack"
+    );
     assert!(
         !t.asked()[asked_before..]
             .iter()
@@ -100,7 +104,11 @@ fn an_untap_trigger_triggers_only_for_permanents_that_were_tapped() {
     t.resolve_all();
     t.advance_to(P0, Step::Upkeep);
     t.settle();
-    assert_eq!(triggers_of(&t, "Mesmeric Orb"), 2, "two of P0's three Forests");
+    assert_eq!(
+        triggers_of(&t, "Mesmeric Orb"),
+        2,
+        "two of P0's three Forests"
+    );
 }
 
 #[test]
@@ -173,7 +181,10 @@ fn a_trigger_from_paying_a_cost_goes_on_the_stack_above_the_spell() {
     t.battlefield(P0, "Lotus Petal");
     let bolt = t.hand(P0, "Lightning Bolt");
     let spell = t.cast(P0, bolt).target(P1).go();
-    assert!(t.in_graveyard(P0, "Lotus Petal"), "the Petal paid for the Bolt");
+    assert!(
+        t.in_graveyard(P0, "Lotus Petal"),
+        "the Petal paid for the Bolt"
+    );
     t.settle();
     assert_eq!(t.stack.len(), 2);
     assert_eq!(t.stack[0], spell);
@@ -255,7 +266,11 @@ fn an_ability_triggering_on_enters_abilities_sees_every_wording_of_them() {
     let well = t.enter(P0, "Ichor Wellspring");
     t.settle();
     assert_eq!(triggers_of(&t, "Ichor Wellspring"), 1);
-    assert_eq!(triggers_of(&t, "Strict Proctor"), 1, "a permanent entering caused it");
+    assert_eq!(
+        triggers_of(&t, "Strict Proctor"),
+        1,
+        "a permanent entering caused it"
+    );
     t.resolve_all();
     // Its other trigger event isn't a permanent entering.
     t.g.destroy(well, None);

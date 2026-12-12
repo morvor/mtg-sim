@@ -1,4 +1,4 @@
-//! Rulings batch S18 — adventurer cards (CR 715) outside the stack: going on an adventure
+//! Rulings batch S18 — adventurer cards (CR 716) outside the stack: going on an adventure
 //! (exiled as it resolves, then cast from exile), cards exiled some other way, adventurer
 //! cards in other zones, copies, and additional land plays.
 
@@ -19,7 +19,11 @@ fn primary(name: &str) -> String {
 }
 
 /// P0 casts the real card `name` as its Adventure with the targets `setup` returns.
-fn cast_as_adventure(t: &mut TestGame, name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) -> ObjectId {
+fn cast_as_adventure(
+    t: &mut TestGame,
+    name: &str,
+    setup: fn(&mut TestGame) -> Vec<Entity>,
+) -> ObjectId {
     let targets = setup(t);
     rainbow_lands(t, P0, 3);
     let c = t.hand(P0, name);
@@ -83,7 +87,7 @@ fn goes_on_an_adventure_only_by_resolving(
 
 #[test]
 fn an_adventure_is_exiled_only_if_it_resolves() {
-    cr!("715.3d", "608.2b", "701.6a");
+    cr!("716.3d", "608.2b", "701.6a");
     ruling!(
         "Ettercap // Web Shot",
         "If a spell is cast as an Adventure, its controller exiles it instead of putting it into its owner’s graveyard as it resolves. For as long as it remains exiled, that player may cast it as a permanent spell. If an Adventure spell leaves the stack in any way other than resolving (most likely by being countered or by failing to resolve because its targets have all become illegal), that card won’t be exiled and the spell’s controller won’t be able to cast it as a permanent later."
@@ -106,7 +110,11 @@ fn an_adventure_is_exiled_only_if_it_resolves() {
         }),
     );
     // Take a Glance: "Scry 2."
-    goes_on_an_adventure_only_by_resolving("Bilbo Baggins, Burglar // Take a Glance", |_| vec![], None);
+    goes_on_an_adventure_only_by_resolving(
+        "Bilbo Baggins, Burglar // Take a Glance",
+        |_| vec![],
+        None,
+    );
     // Swift End: "Destroy target creature or planeswalker. You lose 2 life."
     goes_on_an_adventure_only_by_resolving(
         "Murderous Rider // Swift End",
@@ -144,12 +152,15 @@ fn exiled_another_way(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     let exiled = exiled_named(&t, &creature);
     assert_eq!(exiled.len(), 1);
     rainbow_lands(&mut t, P0, 3);
-    assert!(legal_cast_methods(&mut t, P0, exiled[0]).is_empty(), "{name}");
+    assert!(
+        legal_cast_methods(&mut t, P0, exiled[0]).is_empty(),
+        "{name}"
+    );
 }
 
 #[test]
 fn an_adventurer_card_exiled_another_way_cant_be_cast_from_exile() {
-    cr!("715.3d");
+    cr!("716.3d");
     ruling!(
         "Bonecrusher Giant // Stomp",
         "If an adventurer card ends up in exile for any other reason than by exiling itself while resolving, it won't give you permission to cast it as a permanent spell."
@@ -183,7 +194,10 @@ fn timing_from_exile(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     t.resolve_all();
     let exiled = exiled_named(&t, &creature)[0];
     rainbow_lands(&mut t, P0, 2);
-    assert_eq!(legal_cast_methods(&mut t, P0, exiled), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, exiled),
+        vec![CastMethod::Normal]
+    );
     // Not while a spell is on the stack.
     let shock = t.hand(P0, "Shock");
     t.cast(P0, shock).target(P1).go();
@@ -195,12 +209,15 @@ fn timing_from_exile(name: &str, setup: fn(&mut TestGame) -> Vec<Entity>) {
     t.set_step(P1, Step::PrecombatMain);
     assert!(legal_cast_methods(&mut t, P0, exiled).is_empty());
     t.set_step(P0, Step::PostcombatMain);
-    assert_eq!(legal_cast_methods(&mut t, P0, exiled), vec![CastMethod::Normal]);
+    assert_eq!(
+        legal_cast_methods(&mut t, P0, exiled),
+        vec![CastMethod::Normal]
+    );
 }
 
 #[test]
 fn the_permanent_cast_from_exile_follows_the_normal_timing_rules() {
-    cr!("715.3d", "302.1");
+    cr!("716.3d", "302.1");
     ruling!(
         "Bonecrusher Giant // Stomp",
         "You must still follow any timing restrictions and permissions for the permanent spell you cast from exile. Normally, you'll be able to cast it only during your main phase while the stack is empty."
@@ -227,7 +244,7 @@ fn the_permanent_cast_from_exile_follows_the_normal_timing_rules() {
 
 #[test]
 fn a_land_played_from_exile_needs_a_land_play() {
-    cr!("715.3d", "305.1", "305.2b");
+    cr!("716.3d", "305.1", "305.2b");
     ruling!(
         "Lindblum, Industrial Regency // Mage Siege",
         "You must still follow any timing restrictions and permissions for the card you play from exile. In the case of any of the five lands in this release, you'll be able to play it only during your main phase while the stack is empty and only if you have an available land play remaining."
@@ -235,7 +252,11 @@ fn a_land_played_from_exile_needs_a_land_play() {
     supported("Lindblum, Industrial Regency // Mage Siege");
     // Mage Siege ({2}{R} instant): "Create a 0/1 black Wizard creature token ..."
     let mut t = TestGame::new(2);
-    cast_as_adventure(&mut t, "Lindblum, Industrial Regency // Mage Siege", |_| vec![]);
+    cast_as_adventure(
+        &mut t,
+        "Lindblum, Industrial Regency // Mage Siege",
+        |_| vec![],
+    );
     t.resolve_all();
     let lindblum = exiled_named(&t, "Lindblum, Industrial Regency")[0];
     assert!(can_play_land(&mut t, P0, lindblum));
@@ -255,7 +276,11 @@ fn a_land_played_from_exile_needs_a_land_play() {
     assert!(!can_play_land(&mut t, P0, lindblum));
     // With an available land play, it's played as a land.
     let mut t = TestGame::new(2);
-    cast_as_adventure(&mut t, "Lindblum, Industrial Regency // Mage Siege", |_| vec![]);
+    cast_as_adventure(
+        &mut t,
+        "Lindblum, Industrial Regency // Mage Siege",
+        |_| vec![],
+    );
     t.resolve_all();
     let lindblum = exiled_named(&t, "Lindblum, Industrial Regency")[0];
     t.play_land(P0, lindblum).expect("play Lindblum");
@@ -302,7 +327,7 @@ fn permanent_card_in_the_graveyard(name: &str, mv: u32) {
 
 #[test]
 fn outside_the_stack_an_adventurer_card_is_a_permanent_card() {
-    cr!("715.4", "202.3");
+    cr!("716.4", "202.3");
     ruling!(
         "Two-Headed Hunter // Twice the Rage",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure. Ignore its alternative characteristics in those cases. For example, while it’s in your graveyard, Questing Druid is a green creature card whose mana value is 2."
@@ -342,7 +367,7 @@ fn outside_the_stack_an_adventurer_card_is_a_permanent_card() {
 
 #[test]
 fn a_copy_of_an_adventurer_has_an_adventure_until_it_changes_zones() {
-    cr!("715.2b", "707.2", "400.7");
+    cr!("716.2b", "707.2", "400.7");
     ruling!(
         "Two-Headed Hunter // Twice the Rage",
         "If an object becomes a copy of an object that has an Adventure, the copy also has an Adventure. If it changes zones, it will either cease to exist (if it’s a token) or cease to be a copy (if it’s a nontoken permanent), and so you won’t be able to cast it as an Adventure."
@@ -394,7 +419,7 @@ fn additional_land_plays_are_cumulative() {
 
 #[test]
 fn a_milled_adventurer_card_is_a_creature_card() {
-    cr!("715.4", "701.17c");
+    cr!("716.4", "701.17c");
     ruling!(
         "Colossal Badger // Dig Deep",
         "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure. Ignore its alternative characteristics in those cases. For example, while it's in your graveyard, Altar of Bhaal is an artifact card whose mana value is 2."

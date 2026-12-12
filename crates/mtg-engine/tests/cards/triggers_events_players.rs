@@ -345,7 +345,11 @@ fn a_do_this_only_once_one_or_more_ability_no_longer_triggers_once_done() {
     assert_eq!(count_subtype(&t, "Zombie"), 1);
     // Done this turn: nothing goes on the stack.
     mill(&mut t, "Sol Ring");
-    assert_eq!(t.stack_len(), 0, "it doesn't trigger once the tokens were created");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "it doesn't trigger once the tokens were created"
+    );
     t.resolve_all();
     assert_eq!(count_subtype(&t, "Zombie"), 1);
 }

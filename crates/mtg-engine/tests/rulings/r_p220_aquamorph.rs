@@ -95,7 +95,11 @@ fn a_creature_becoming_a_copy_of_aquamorph_entity_gets_the_chosen_size() {
         t.answer_choose(P1, &[Entity::Object(e)]);
         t.cast(P1, c).target(bears).go();
         t.resolve_all();
-        assert_eq!(t.obj(bears).chars.name, "Aquamorph Entity", "face up: {face_up}");
+        assert_eq!(
+            t.obj(bears).chars.name,
+            "Aquamorph Entity",
+            "face up: {face_up}"
+        );
         assert_eq!(t.pt(bears), pt, "face up: {face_up}");
         // Nobody chose a size: the Bears didn't enter or turn face up.
         assert!(option_choosers(&t, from).is_empty());

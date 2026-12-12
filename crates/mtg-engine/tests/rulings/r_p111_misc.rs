@@ -353,4 +353,3 @@ fn chatterfang_and_every_kind_of_token() {
     assert_eq!(tokens(&t, P1).len(), 2);
     assert_eq!(squirrels(&t, P1), 1);
 }
-

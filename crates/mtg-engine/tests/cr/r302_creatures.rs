@@ -38,12 +38,24 @@ fn each_word_after_the_dash_is_a_creature_type() {
     t.battlefield(P0, "Goblin Warchief");
     let gw = t.custom(
         P0,
-        oracle_card("Goblin Adept", "Creature — Goblin Wizard", "{1}", Some((1, 1)), ""),
+        oracle_card(
+            "Goblin Adept",
+            "Creature — Goblin Wizard",
+            "{1}",
+            Some((1, 1)),
+            "",
+        ),
         Zone::Battlefield,
     );
     let hw = t.custom(
         P0,
-        oracle_card("Human Adept", "Creature — Human Wizard", "{1}", Some((1, 1)), ""),
+        oracle_card(
+            "Human Adept",
+            "Creature — Human Wizard",
+            "{1}",
+            Some((1, 1)),
+            "",
+        ),
         Zone::Battlefield,
     );
     let o = t.obj(gw);

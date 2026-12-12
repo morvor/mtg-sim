@@ -141,7 +141,7 @@ pub fn spells_change_applies(
 
 /// [`spells_change_applies`] for `card` cast as a spell with the characteristics `chars`
 /// (one of its faces or halves, or an Adventure), face down if `face_down` (CR 702.37c,
-/// 708.4): only those characteristics are considered (CR 601.3e, 715.3a). A Dragon
+/// 708.4): only those characteristics are considered (CR 601.3e, 716.3a). A Dragon
 /// creature card's Adventure isn't a Dragon spell; a card cast face down is a face-down
 /// creature spell ("Face-down creature spells you cast cost {1} less to cast").
 pub fn spells_change_applies_as(

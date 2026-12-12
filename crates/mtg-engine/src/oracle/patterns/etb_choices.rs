@@ -190,7 +190,7 @@ fn entry(s: &str, ctx: &CompileContext) -> Option<Effect> {
     if s == "tapped" {
         return Some(Effect::EnterTapped);
     }
-    // CR 722.3a: "enters prepared".
+    // CR 723.3a: "enters prepared".
     if s == "prepared" {
         return Some(Effect::EnterPrepared);
     }
@@ -288,7 +288,11 @@ fn keyword_list(s: &str, ctx: &CompileContext) -> Option<Vec<Modification>> {
 
 /// "a 3/3 creature", "a 2/2 creature with flying": the characteristics an "as enters"
 /// ability gives the permanent (CR 707.2).
-pub(crate) fn creature_form(s: &str, in_addition: bool, ctx: &CompileContext) -> Option<Vec<Modification>> {
+pub(crate) fn creature_form(
+    s: &str,
+    in_addition: bool,
+    ctx: &CompileContext,
+) -> Option<Vec<Modification>> {
     // A bare size: "your choice of 5/1 or 1/5" (Aquamorph Entity).
     if let Some((p, t)) = s.split_once('/') {
         if let (Ok(p), Ok(t)) = (p.parse::<i32>(), t.parse::<i32>()) {
@@ -1571,7 +1575,7 @@ fn chosen_color_mana(l: &str, _b: &mut Builder) -> Option<Effect> {
 }
 
 /// "~ becomes prepared", "target creature becomes unprepared", "each creature you
-/// control becomes prepared" (CR 722.3a–b).
+/// control becomes prepared" (CR 723.3a–b).
 fn prepared_effect(l: &str, b: &mut Builder) -> Option<Effect> {
     let (subj, prepared) = if let Some(x) = l
         .strip_suffix(" becomes prepared")

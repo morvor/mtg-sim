@@ -94,7 +94,10 @@ inventory::submit! { StaticPattern { name: "r113 can't have counters put on it",
 /// (see `crate::deck`).
 fn deck_construction(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let r = end(l).strip_prefix("a deck can have ")?;
-    let name = if r.strip_prefix("any number of cards named ~").is_some_and(str::is_empty) {
+    let name = if r
+        .strip_prefix("any number of cards named ~")
+        .is_some_and(str::is_empty)
+    {
         crate::deck::ANY_NUMBER.to_string()
     } else {
         let r = r.strip_prefix("up to ")?;

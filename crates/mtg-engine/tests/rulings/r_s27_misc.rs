@@ -2,7 +2,7 @@
 //! their color however they were paid (CR 107.4f, 202.2); cards revealed to pay a cost
 //! stay revealed while the ability is on the stack and may be revealed again for another
 //! cost (CR 701.20a, 701.20c); a player controlling another player pays that player's
-//! costs with only that player's resources (CR 723.5a).
+//! costs with only that player's resources (CR 724.5a).
 
 use crate::r_s01_common::*;
 use crate::r_s06_common::activate_containing;
@@ -52,7 +52,10 @@ fn martyr(t: &mut TestGame, reveal: &[ObjectId], target: ObjectId) -> ObjectId {
     t.answer(P0, DecisionKind::X, Answer::Number(reveal.len() as i64));
     t.answer_choose(
         P0,
-        &reveal.iter().map(|c| Entity::Object(*c)).collect::<Vec<_>>(),
+        &reveal
+            .iter()
+            .map(|c| Entity::Object(*c))
+            .collect::<Vec<_>>(),
     );
     t.answer_targets(P0, &[Entity::Object(target)]);
     let ability = activate_containing(t, P0, m, "Reveal")
@@ -115,7 +118,7 @@ fn martyr_of_spores_may_reveal_a_card_that_s_already_revealed() {
 
 #[test]
 fn sorin_markov_s_controller_uses_only_the_controlled_player_s_resources() {
-    cr!("723.5", "723.5a");
+    cr!("724.5", "724.5a");
     ruling!(
         "Sorin Markov",
         "You can use only the affected player’s resources (cards, mana, and so on) to pay costs for that player; you can’t use your own. Similarly, you can use the affected player’s resources only to pay that player’s costs; you can’t spend them on your costs."
@@ -158,7 +161,11 @@ fn sorin_markov_s_controller_uses_only_the_controlled_player_s_resources() {
     assert!(!t.obj_now(mine).tapped);
     // P0's own Shock can't be paid for with P1's untapped Mountain; with P0's own, it can.
     t.g.objects[mine.0 as usize].tapped = true;
-    assert!(t.cast(P0, shock).target(Entity::Player(P1)).try_go().is_err());
+    assert!(t
+        .cast(P0, shock)
+        .target(Entity::Player(P1))
+        .try_go()
+        .is_err());
     assert!(t.in_hand(P0, "Shock"));
     t.g.objects[mine.0 as usize].tapped = false;
     t.cast(P0, shock).target(Entity::Player(P1)).go();

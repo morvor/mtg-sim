@@ -55,7 +55,10 @@ fn shared_animosity_counts_creatures_not_creature_types() {
             (id, t.pt(id).0, *bonus)
         })
         .collect();
-    let decl: Vec<_> = ids.iter().map(|(id, _, _)| (*id, Entity::Player(P1))).collect();
+    let decl: Vec<_> = ids
+        .iter()
+        .map(|(id, _, _)| (*id, Entity::Player(P1)))
+        .collect();
     attack_with(&mut t, &decl);
     assert_eq!(t.stack_len(), 5, "it triggers once per attacking creature");
     t.resolve_all();
@@ -81,7 +84,10 @@ fn shared_animosity_in_two_headed_giant() {
         &mut t,
         &[(mine, Entity::Player(P2)), (theirs, Entity::Player(P2))],
     );
-    assert!(t.g.combat.as_ref().unwrap().attackers.len() == 2, "both attack");
+    assert!(
+        t.g.combat.as_ref().unwrap().attackers.len() == 2,
+        "both attack"
+    );
     assert_eq!(t.stack_len(), 1, "only P0's creature triggers it");
     t.resolve_all();
     assert_eq!(t.pt(mine).0, 3);
@@ -289,7 +295,12 @@ fn bandits_talent_either_one_nonland_or_two_cards() {
     enter(&mut t, P0, "Bandit's Talent");
     t.resolve_all();
     assert_eq!(t.hand_size(P1), 2);
-    assert!(t.g.player(P1).graveyard.iter().all(|c| !t.g.obj(*c).is(CardType::Land)));
+    assert!(t
+        .g
+        .player(P1)
+        .graveyard
+        .iter()
+        .all(|c| !t.g.obj(*c).is(CardType::Land)));
     // Discard two cards, both nonland.
     let mut t = TestGame::new(2);
     let h = hand_of(&mut t, P1, &["Grizzly Bears", "Hill Giant", "Island"]);
@@ -332,7 +343,10 @@ fn wingmate_roc_counts_attackers_as_it_resolves() {
     let mut t = TestGame::new(2);
     let roc = t.battlefield(P0, "Wingmate Roc");
     let a = t.battlefield(P0, "Grizzly Bears");
-    attack_with(&mut t, &[(roc, Entity::Player(P1)), (a, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(roc, Entity::Player(P1)), (a, Entity::Player(P1))],
+    );
     move_to(&mut t, roc, Zone::Graveyard(P0));
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
@@ -498,7 +512,13 @@ fn tarnation_vista_makes_at_most_five_mana() {
     mana(&mut t, P0, ManaType::C, 1);
     t.activate(P0, vista, 1, &[]).unwrap();
     assert_eq!(pool_total(&t, P0), 5);
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         assert_eq!(t.g.player(P0).mana_pool.count(ty), 1);
     }
 }
@@ -527,7 +547,10 @@ fn public_thoroughfare_can_tap_itself_for_its_trigger() {
 #[test]
 fn thran_quarry_triggers_at_every_end_step() {
     cr!("513.2", "603.4");
-    ruling!("Thran Quarry", "Triggers at the end of every player’s turn.");
+    ruling!(
+        "Thran Quarry",
+        "Triggers at the end of every player’s turn."
+    );
     supported("Thran Quarry");
     // On an opponent's turn: it enters during P1's upkeep, and P1's end step sacrifices it.
     let mut t = TestGame::new(2);
@@ -586,7 +609,11 @@ fn hell_to_pay_with_deathtouch_has_more_excess_damage() {
     t.cast(P0, h).x(3).target(target).go();
     t.resolve_all();
     assert!(!t.on_battlefield(target));
-    assert_eq!(tokens(&t, P0).len(), 2, "3 damage, 1 of it lethal: 2 excess");
+    assert_eq!(
+        tokens(&t, P0).len(),
+        2,
+        "3 damage, 1 of it lethal: 2 excess"
+    );
 }
 
 #[test]
@@ -596,7 +623,10 @@ fn rampage_like_bonuses() {
         "Barreling Attack",
         "Both the +1/+1 and trample last only until end of turn."
     );
-    ruling!("Gang of Elk", "Gang of Elk gets the bonus once for each blocker.");
+    ruling!(
+        "Gang of Elk",
+        "Gang of Elk gets the bonus once for each blocker."
+    );
     supported("Barreling Attack");
     supported("Gang of Elk");
     // Gang of Elk blocked by two creatures: +4/+4.
@@ -604,7 +634,11 @@ fn rampage_like_bonuses() {
     let elk = t.battlefield(P0, "Gang of Elk");
     let b1 = t.battlefield(P1, "Grizzly Bears");
     let b2 = t.battlefield(P1, "Grizzly Bears");
-    to_blockers(&mut t, &[(elk, Entity::Player(P1))], &[(b1, elk), (b2, elk)]);
+    to_blockers(
+        &mut t,
+        &[(elk, Entity::Player(P1))],
+        &[(b1, elk), (b2, elk)],
+    );
     t.resolve_all();
     assert_eq!(t.pt(elk), (9, 8));
     // Barreling Attack: trample and +1/+1 per blocker, until end of turn.
@@ -618,7 +652,11 @@ fn rampage_like_bonuses() {
     t.cast(P0, ba).target(giant).go();
     t.resolve_all();
     assert!(has_kw(&t, giant, KeywordKind::Trample));
-    to_blockers(&mut t, &[(giant, Entity::Player(P1))], &[(b1, giant), (b2, giant)]);
+    to_blockers(
+        &mut t,
+        &[(giant, Entity::Player(P1))],
+        &[(b1, giant), (b2, giant)],
+    );
     t.resolve_all();
     assert_eq!(t.pt(giant), (5, 5));
     t.advance_to(P1, Step::Upkeep);

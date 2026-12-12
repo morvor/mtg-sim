@@ -148,7 +148,7 @@ const CHANGED: &[&str] = &[
     "Warm Welcome",
     "Water Tribe Rallier",
     "Weatherlight",
-    "You Meet in a Tavern"
+    "You Meet in a Tavern",
 ];
 
 /// Takes the first candidates offered (as many as allowed, at least one), says yes.
@@ -158,10 +158,19 @@ impl Agent for TakeFirst {
     fn decide(&mut self, _g: &Game, _p: PlayerId, d: &Decision) -> Answer {
         match d {
             Decision::ChooseEntities {
-                candidates, min, max, ..
+                candidates,
+                min,
+                max,
+                ..
             } => {
                 let n = (*max).max(*min).max(1) as usize;
-                Answer::Entities(candidates.iter().take(n.min(candidates.len())).copied().collect())
+                Answer::Entities(
+                    candidates
+                        .iter()
+                        .take(n.min(candidates.len()))
+                        .copied()
+                        .collect(),
+                )
             }
             Decision::YesNo { .. } => Answer::Bool(true),
             Decision::Priority { .. } => Answer::Action(mtg_engine::decision::Action::Pass),
@@ -211,12 +220,35 @@ fn revealing_seq(v: &Json) -> Option<(Json, Json)> {
 
 /// Cards to fill the library with: the first one the dig can take is used.
 const CANDIDATES: &[&str] = &[
-    "Grizzly Bears", "Forest", "Lightning Bolt", "Divination", "Ornithopter", "Pacifism",
-    "Llanowar Elves", "Goblin Raider", "Serra Angel", "Shivan Dragon", "Chandra Nalaar",
-    "Mogg Fanatic", "Memnite", "Plains", "Island", "Swamp", "Mountain", "Elvish Visionary",
-    "Youthful Knight", "Spider-Ham, Peter Porker", "Bonesplitter", "Isamaru, Hound of Konda",
-    "Urborg Skeleton", "Doom Blade", "Boros Swiftblade", "Wedgelight Rammer",
-    "Summon: Primal Odin", "Airdrop Aeronauts", "Birds of Paradise",
+    "Grizzly Bears",
+    "Forest",
+    "Lightning Bolt",
+    "Divination",
+    "Ornithopter",
+    "Pacifism",
+    "Llanowar Elves",
+    "Goblin Raider",
+    "Serra Angel",
+    "Shivan Dragon",
+    "Chandra Nalaar",
+    "Mogg Fanatic",
+    "Memnite",
+    "Plains",
+    "Island",
+    "Swamp",
+    "Mountain",
+    "Elvish Visionary",
+    "Youthful Knight",
+    "Spider-Ham, Peter Porker",
+    "Bonesplitter",
+    "Isamaru, Hound of Konda",
+    "Urborg Skeleton",
+    "Doom Blade",
+    "Boros Swiftblade",
+    "Wedgelight Rammer",
+    "Summon: Primal Odin",
+    "Airdrop Aeronauts",
+    "Birds of Paradise",
     "Pipsqueak, Rebel Strongarm",
 ];
 
@@ -280,15 +312,14 @@ fn revealing_digs_reveal_the_card_taken() {
         let hand_before = t.hand_size(P0);
         t.g.exec(&effect, &mut ctx);
         t.g.flush_events();
-        let revealed: Vec<ObjectId> = t
-            .g
-            .turn_events
-            .iter()
-            .filter_map(|e| match e {
-                Event::Custom { name, obj, .. } if name == mtg_engine::reveal::REVEALED => *obj,
-                _ => None,
-            })
-            .collect();
+        let revealed: Vec<ObjectId> =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Custom { name, obj, .. } if name == mtg_engine::reveal::REVEALED => *obj,
+                    _ => None,
+                })
+                .collect();
         let in_hand: Vec<ObjectId> = t.g.player(P0).hand[hand_before..].to_vec();
         let only_taken = revealed
             .iter()

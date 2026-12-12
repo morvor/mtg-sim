@@ -103,7 +103,11 @@ fn spell_or_nonland_permanent_goes_on_top_or_bottom_of_its_owners_library() {
         let wurm = t.battlefield(P1, "Craw Wurm");
         let spell = t.hand(P0, "Sudden Setback");
         let from = t.asked().len();
-        t.answer(P1, DecisionKind::Option, Answer::Index(if top { 0 } else { 1 }));
+        t.answer(
+            P1,
+            DecisionKind::Option,
+            Answer::Index(if top { 0 } else { 1 }),
+        );
         t.answer(P1, DecisionKind::YesNo, Answer::Bool(top));
         t.cast(P0, spell).target(wurm).go();
         let c = &target_candidates(&t, from)[0];
@@ -129,12 +133,11 @@ fn token_thats_red_green_and_white() {
     let godsire = t.battlefield(P0, "Godsire");
     t.activate(P0, godsire, 0, &[]).unwrap();
     t.resolve_all();
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token() && o.chars.has_subtype("Beast"))
-        .map(|o| o.id)
-        .expect("a Beast token");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token() && o.chars.has_subtype("Beast"))
+            .map(|o| o.id)
+            .expect("a Beast token");
     let c = &t.obj_now(token).chars;
     assert_eq!(t.pt(token), (8, 8));
     for col in [Color::Red, Color::Green, Color::White] {
@@ -165,7 +168,10 @@ fn either_group_and_life_for_each_creature_that_died() {
         assert_eq!(t.life(P0), 20 - 2 * dead, "choice {choice}");
     }
     // Catastrophe: lands or creatures, chosen as it resolves.
-    ruling!("Catastrophe", "You choose land or creatures when the spell resolves.");
+    ruling!(
+        "Catastrophe",
+        "You choose land or creatures when the spell resolves."
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 6);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -210,7 +216,11 @@ fn damage_to_each_of_two_other_target_creatures() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let spell = t.hand(P0, "Betrayal at the Vault");
     let from = t.asked().len();
-    t.cast(P0, spell).target(wurm).target(giant).target(bears).go();
+    t.cast(P0, spell)
+        .target(wurm)
+        .target(giant)
+        .target(bears)
+        .go();
     // The other targets can't be the first one.
     let cands = target_candidates(&t, from);
     assert!(cands.len() >= 2);
@@ -237,7 +247,11 @@ fn feint_taps_blockers_and_prevents_their_and_the_attackers_combat_damage() {
             DecisionKind::Attackers,
             Answer::Attackers(vec![(wurm, Entity::Player(P1))]),
         );
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(bears, wurm), (lions, wurm)]));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(bears, wurm), (lions, wurm)]),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         if cast {
             let feint = t.hand(P1, "Feint");
@@ -315,12 +329,11 @@ fn target_attacking_vampire_that_isnt_a_demon_becomes_one() {
     t.g.flush_events();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
-    let token = t
-        .g
-        .permanents()
-        .find(|o| o.is_token() && o.chars.has_subtype("Demon"))
-        .map(|o| o.id)
-        .expect("a Vampire Demon token");
+    let token =
+        t.g.permanents()
+            .find(|o| o.is_token() && o.chars.has_subtype("Demon"))
+            .map(|o| o.id)
+            .expect("a Vampire Demon token");
     assert_eq!(t.pt(token), (4, 3));
     assert!(t.obj_now(token).tapped);
 }
@@ -343,7 +356,10 @@ fn hunting_kavu_exiles_a_creature_without_flying_attacking_you() {
     t.answer(
         P0,
         DecisionKind::Attackers,
-        Answer::Attackers(vec![(giant, Entity::Player(P1)), (angel, Entity::Player(P1))]),
+        Answer::Attackers(vec![
+            (giant, Entity::Player(P1)),
+            (angel, Entity::Player(P1)),
+        ]),
     );
     t.advance_to(P0, Step::DeclareAttackers);
     let from = t.asked().len();
@@ -365,7 +381,8 @@ fn creature_with_islandwalk_is_not_any_landwalk() {
     let leviathan = t.battlefield(P1, "Segovian Leviathan");
     let bears = t.battlefield(P1, "Grizzly Bears");
     let from = t.asked().len();
-    t.activate(P0, assassin, 0, &[Entity::Object(leviathan)]).unwrap();
+    t.activate(P0, assassin, 0, &[Entity::Object(leviathan)])
+        .unwrap();
     let c = &target_candidates(&t, from)[0];
     assert!(c.contains(&Entity::Object(leviathan)));
     assert!(!c.contains(&Entity::Object(bears)));
@@ -457,7 +474,8 @@ fn any_target_of_an_opponents_choice() {
     let lions = t.battlefield(P1, "Savannah Lions");
     let elves = t.battlefield(P0, "Llanowar Elves");
     t.answer_targets(P1, &[Entity::Object(elves)]);
-    t.activate(P0, witches, 0, &[Entity::Object(lions)]).unwrap();
+    t.activate(P0, witches, 0, &[Entity::Object(lions)])
+        .unwrap();
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Savannah Lions"));
     assert!(t.in_graveyard(P0, "Llanowar Elves"));
@@ -477,7 +495,11 @@ fn instant(name: &str, text: &str) -> card::CardDef {
         toughness: None,
     };
     let compiled = oracle::compile(text, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     card::CardDef::custom(object::Characteristics {
         name: name.into(),
         mana_cost: mana::ManaCost::parse("{0}"),
@@ -494,7 +516,11 @@ fn hero_or_noncreature_spell_narrows_both_alternatives() {
     // Scarlet Witch, Chaotic Avenger: "cast a Hero or noncreature spell"; the same phrase
     // as a target: a Hero spell or a noncreature spell (not a Hero permanent).
     assert_supported(&["Scarlet Witch, Chaotic Avenger"]);
-    for (name, legal) in [("K'un-Lun Warrior", true), ("Divination", true), ("Grizzly Bears", false)] {
+    for (name, legal) in [
+        ("K'un-Lun Warrior", true),
+        ("Divination", true),
+        ("Grizzly Bears", false),
+    ] {
         let counter = instant("Hero Denial", "Counter target Hero or noncreature spell.");
         let mut t = TestGame::new(2);
         t.set_step(P1, Step::PrecombatMain);
@@ -512,7 +538,9 @@ fn hero_or_noncreature_spell_narrows_both_alternatives() {
         assert_eq!(r.is_ok(), legal, "{name}");
         // A Hero permanent isn't a Hero spell.
         let cands: Vec<Vec<Entity>> = target_candidates(&t, 0);
-        assert!(cands.iter().all(|c| !c.contains(&Entity::Object(hero_on_battlefield))));
+        assert!(cands
+            .iter()
+            .all(|c| !c.contains(&Entity::Object(hero_on_battlefield))));
         if legal {
             t.resolve();
             assert!(t.in_graveyard(P1, name), "{name}");
@@ -575,7 +603,8 @@ fn sacrificed_attackers_blockers_are_known_from_last_known_information() {
     let idle = t.battlefield(P1, "Grizzly Bears");
     blocked_by(&mut t, panther, &[giant]);
     let from = t.asked().len();
-    t.activate(P0, panther, 0, &[Entity::Object(giant)]).unwrap();
+    t.activate(P0, panther, 0, &[Entity::Object(giant)])
+        .unwrap();
     let c = &target_candidates(&t, from)[0];
     assert!(!c.contains(&Entity::Object(idle)));
     // The Panther is gone; the Giant is still a creature that was blocking it.
@@ -643,7 +672,11 @@ fn sacrificed_goblin_deals_damage_to_each_creature_blocking_it() {
 fn scarlet_witch_casts_a_hero_or_noncreature_card_she_exiled() {
     cr!("115.1", "205.3m", "601.2");
     assert_supported(&["Scarlet Witch, Chaotic Avenger"]);
-    for (other, castable) in [("Divination", true), ("K'un-Lun Warrior", true), ("Hill Giant", false)] {
+    for (other, castable) in [
+        ("Divination", true),
+        ("K'un-Lun Warrior", true),
+        ("Hill Giant", false),
+    ] {
         let mut t = TestGame::new(2);
         let witch = t.battlefield(P0, "Scarlet Witch, Chaotic Avenger");
         t.library_top(P0, "Grizzly Bears");
@@ -678,7 +711,11 @@ fn scarlet_witch_casts_a_hero_or_noncreature_card_she_exiled() {
         let offered: Vec<&String> = names.iter().flatten().collect();
         // A Hero spell or a noncreature spell; Grizzly Bears is neither.
         assert!(!offered.iter().any(|n| *n == "Grizzly Bears"), "{names:?}");
-        assert_eq!(offered.iter().any(|n| *n == other), castable, "{other}: {names:?}");
+        assert_eq!(
+            offered.iter().any(|n| *n == other),
+            castable,
+            "{other}: {names:?}"
+        );
     }
 }
 
@@ -707,5 +744,10 @@ fn saga_or_enchantment_creature_is_a_saga_or_an_enchantment_creature() {
     assert!(first.contains(&Entity::Object(saga)), "{cands:?}");
     assert!(first.contains(&Entity::Object(satyr)));
     assert!(!first.contains(&Entity::Object(bears)));
-    assert_eq!(t.zone(t.g.current(saga)), Zone::Hand(P0), "{}", t.dump_log());
+    assert_eq!(
+        t.zone(t.g.current(saga)),
+        Zone::Hand(P0),
+        "{}",
+        t.dump_log()
+    );
 }

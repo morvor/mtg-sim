@@ -32,16 +32,13 @@ fn ends_with_exile_top(e: &Effect) -> bool {
 }
 
 fn cast_any_from_among(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
-    let Some(r) = end(l.trim())
-        .strip_prefix("you may cast ")
-        .and_then(|r| {
-            ["them", "those cards", "the exiled cards"].iter().find_map(|w| {
-                r.strip_suffix(&format!(
-                    " from among {w} without paying their mana costs"
-                ))
+    let Some(r) = end(l.trim()).strip_prefix("you may cast ").and_then(|r| {
+        ["them", "those cards", "the exiled cards"]
+            .iter()
+            .find_map(|w| {
+                r.strip_suffix(&format!(" from among {w} without paying their mana costs"))
             })
-        })
-    else {
+    }) else {
         return false;
     };
     let r = r.strip_prefix("any number of ").unwrap_or(r);

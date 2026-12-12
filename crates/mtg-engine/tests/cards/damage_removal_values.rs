@@ -125,7 +125,8 @@ fn nantuko_mentor_uses_the_target_creatures_power() {
     let mentor = t.battlefield(P0, "Nantuko Mentor");
     let mastodon = t.battlefield(P0, "Siege Mastodon");
     t.lands(P0, "Forest", 3);
-    t.activate(P0, mentor, 0, &[Entity::Object(mastodon)]).unwrap();
+    t.activate(P0, mentor, 0, &[Entity::Object(mastodon)])
+        .unwrap();
     t.resolve();
     // X is the target's power (3), not the Mentor's (1).
     assert_eq!(t.pt(mastodon), (6, 8));

@@ -39,7 +39,10 @@ fn deranged_outcast_and_skirsdag_flayer_can_target_and_sacrifice_themselves() {
         "Skirsdag Flayer",
         "You can sacrifice any Human you control, including Skirsdag Flayer itself."
     );
-    for (name, land, n) in [("Deranged Outcast", "Forest", 2), ("Skirsdag Flayer", "Swamp", 4)] {
+    for (name, land, n) in [
+        ("Deranged Outcast", "Forest", 2),
+        ("Skirsdag Flayer", "Swamp", 4),
+    ] {
         supported(name);
         // Targeting itself and sacrificing itself: the ability is activated, and then does
         // nothing as its only target is gone.

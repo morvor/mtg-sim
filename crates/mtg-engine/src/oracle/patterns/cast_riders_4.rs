@@ -24,9 +24,7 @@ fn ends_casting(e: &Effect) -> bool {
             then, otherwise, ..
         } => matches!(**otherwise, Effect::Noop) && ends_casting(then),
         Effect::Seq(v) => match v.last() {
-            Some(Effect::AddReplacement { .. }) => {
-                v.len() >= 2 && ends_casting(&v[v.len() - 2])
-            }
+            Some(Effect::AddReplacement { .. }) => v.len() >= 2 && ends_casting(&v[v.len() - 2]),
             Some(last) => ends_casting(last),
             None => false,
         },
@@ -71,8 +69,7 @@ fn f_when_you_cast_that_spell(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
         return false;
     }
     let text = r.replace("that spell's ", "its ");
-    let Some(body) =
-        super::r600_triggers::reflexive_body_about(&text, b, Sel::Var(vars::IT))
+    let Some(body) = super::r600_triggers::reflexive_body_about(&text, b, Sel::Var(vars::IT))
     else {
         return false;
     };

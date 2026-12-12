@@ -129,7 +129,7 @@ fn lilianas_triumph_two_lilianas_still_mean_one_discard() {
 
 #[test]
 fn braskas_final_aeon_discards_are_chosen_hidden_in_turn_order() {
-    cr!("101.4", "101.4a", "714.2b");
+    cr!("101.4", "101.4a", "715.2b");
     ruling!(
         "Jecht, Reluctant Guardian // Braska's Final Aeon",
         "As Braska's Final Aeon's first or second chapter ability resolves, the next opponent in turn order (or, if it's an opponent's turn, that opponent) chooses a card in hand without revealing it, then each other opponent in turn order does the same. Then the chosen cards are discarded at the same time. Finally, you draw a card."
@@ -398,7 +398,10 @@ fn killing_wave_a_player_cant_commit_more_life_than_they_have() {
         .count();
     assert_eq!(asked, 1, "only one payment of 3 life fits in 5");
     assert_eq!(t.life(P1), 2);
-    assert_eq!(usize::from(t.on_battlefield(a)) + usize::from(t.on_battlefield(b)), 1);
+    assert_eq!(
+        usize::from(t.on_battlefield(a)) + usize::from(t.on_battlefield(b)),
+        1
+    );
 }
 
 #[test]
@@ -470,7 +473,11 @@ fn pirs_whim_friends_act_before_foes() {
     t.resolve_all();
     assert!(!t.on_battlefield(ankh));
     assert_eq!(t.named_on_battlefield("Forest").len(), 2);
-    assert_eq!(t.life(P0), 18, "the Ankh triggered before it was sacrificed");
+    assert_eq!(
+        t.life(P0),
+        18,
+        "the Ankh triggered before it was sacrificed"
+    );
 }
 
 #[test]

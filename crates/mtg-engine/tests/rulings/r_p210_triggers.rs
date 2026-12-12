@@ -206,7 +206,11 @@ fn splinter_twin_token_copies_only_the_printed_creature_plus_haste() {
     assert_eq!(t.counters(tok, counters::PLUS1), 0);
     assert!(t.g.attachments_of(tok.into()).is_empty());
     assert!(has_kw(&t, tok, mtg_engine::keywords::KeywordKind::Haste));
-    assert!(!has_kw(&t, tok, mtg_engine::keywords::KeywordKind::Lifelink));
+    assert!(!has_kw(
+        &t,
+        tok,
+        mtg_engine::keywords::KeywordKind::Lifelink
+    ));
     assert!(!can_activate(&mut t, P0, tok));
 }
 
@@ -606,7 +610,7 @@ fn giants_grasp_control_lasts_until_the_aura_leaves() {
 
 #[test]
 fn fealty_to_the_realm_control_effect_keeps_its_timestamp() {
-    cr!("613.7a", "613.2", "725.1");
+    cr!("613.7a", "613.2", "726.1");
     ruling!(
         "Fealty to the Realm",
         "The timestamp of Fealty to the Realm's control-changing effect is the time at which it entered the battlefield and won't change when another player becomes the monarch."

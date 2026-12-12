@@ -20,7 +20,10 @@ fn rescue_retriever_protects_attacking_soldiers_while_not_attacking() {
     let vanguard = t.battlefield(P0, "Elite Vanguard");
     let ogre = t.battlefield(P1, "Gray Ogre");
     fight_it_out(&mut t, &[vanguard], &[(ogre, vanguard)]);
-    assert!(t.on_battlefield(vanguard), "no damage was dealt to the Vanguard");
+    assert!(
+        t.on_battlefield(vanguard),
+        "no damage was dealt to the Vanguard"
+    );
     assert_eq!(damage_marked(&t, vanguard), 0);
     assert!(!t.on_battlefield(ogre));
     assert!(t.on_battlefield(retriever));
@@ -100,7 +103,11 @@ fn tanglesap_checks_trample_as_damage_is_dealt() {
     cast_new(&mut t, P0, "Run Amok", &[obj(giant)]);
     t.resolve_all();
     block_and_finish(&mut t, P1, &[]);
-    assert_eq!(t.life(P1), 14, "only the trampling Giant's 6 damage is dealt");
+    assert_eq!(
+        t.life(P1),
+        14,
+        "only the trampling Giant's 6 damage is dealt"
+    );
 }
 
 #[test]
@@ -167,7 +174,11 @@ fn encircling_fissure_covers_creatures_arriving_later() {
     // P1's Ogre enters afterwards and blocks the Giant.
     let ogre = t.battlefield(P1, "Gray Ogre");
     fight_it_out(&mut t, &[giant], &[(ogre, giant)]);
-    assert_eq!(damage_marked(&t, giant), 0, "the Ogre's damage was prevented");
+    assert_eq!(
+        damage_marked(&t, giant),
+        0,
+        "the Ogre's damage was prevented"
+    );
     assert!(!t.on_battlefield(ogre), "P0's Giant still deals its damage");
 }
 
@@ -211,7 +222,10 @@ fn blessed_respite_with_an_empty_graveyard() {
 #[test]
 fn spike_weaver_fog_includes_your_own_creatures() {
     cr!("615.1a", "602.2");
-    ruling!("Spike Weaver", "The second ability includes your own creatures as well.");
+    ruling!(
+        "Spike Weaver",
+        "The second ability includes your own creatures as well."
+    );
     supported("Spike Weaver");
     let mut t = TestGame::new(2);
     let weaver = t.battlefield(P0, "Spike Weaver");
@@ -239,7 +253,8 @@ fn knight_captain_of_eos_can_sacrifice_any_soldier() {
     let giant = t.battlefield(P0, "Hill Giant");
     t.lands(P0, "Plains", 1);
     t.answer_choose(P0, &[obj(vanguard)]);
-    t.activate(P0, captain, 0, &[]).expect("activate with a nontoken Soldier");
+    t.activate(P0, captain, 0, &[])
+        .expect("activate with a nontoken Soldier");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Elite Vanguard"));
     fight_it_out(&mut t, &[giant], &[]);

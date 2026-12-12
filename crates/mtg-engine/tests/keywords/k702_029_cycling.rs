@@ -64,9 +64,12 @@ fn cycling_functions_only_while_the_card_is_in_a_hand() {
     let in_yard = t.graveyard(P0, "Forgotten Cave");
     // The ability exists in every zone...
     for id in [in_hand, in_play, in_yard] {
-        assert!(t.obj_now(id).chars.abilities.iter().any(|a| {
-            a.text == "Cycling" && matches!(a.kind, AbilityKind::Activated(_))
-        }));
+        assert!(t
+            .obj_now(id)
+            .chars
+            .abilities
+            .iter()
+            .any(|a| { a.text == "Cycling" && matches!(a.kind, AbilityKind::Activated(_)) }));
     }
     // ...but can be activated only from the hand.
     assert!(can_cycle(&mut t, P0, in_hand));

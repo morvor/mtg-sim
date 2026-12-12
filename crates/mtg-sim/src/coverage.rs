@@ -27,7 +27,7 @@ pub struct Usage {
     /// Cards a player could cast or play when they had priority.
     pub offered_cast: HashSet<SmolStr>,
     /// Cards the focus agent chose to cast or play (whether or not the cast was then
-    /// completed: a payment can still fail, CR 601.2h, 733.1).
+    /// completed: a payment can still fail, CR 601.2h, 734.1).
     pub chosen_cast: HashSet<SmolStr>,
     /// Activated abilities a player could activate when they had priority.
     pub offered: HashSet<u64>,

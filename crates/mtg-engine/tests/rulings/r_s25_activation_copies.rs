@@ -41,8 +41,10 @@ fn choices_on_resolution_are_made_separately_for_ertha_jo_s_copy() {
     );
     let mut t = TestGame::new(2);
     let (ertha, looter) = ertha_and_looter(&mut t);
-    let island = t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Island")[0];
-    let swamp = t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Swamp")[0];
+    let island =
+        t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Island")[0];
+    let swamp =
+        t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Swamp")[0];
     t.answer_targets(P0, &[Entity::Player(P0)]);
     activate_containing(&mut t, P0, looter, "Target player").unwrap();
     t.settle();
@@ -60,7 +62,11 @@ fn choices_on_resolution_are_made_separately_for_ertha_jo_s_copy() {
     assert_eq!(discards, 2);
     assert!(t.in_graveyard(P0, "Island"));
     assert!(t.in_graveyard(P0, "Swamp"));
-    assert_eq!(t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Forest").len(), 2);
+    assert_eq!(
+        t.g.find_in_zone(mtg_engine::object::Zone::Hand(P0), "Forest")
+            .len(),
+        2
+    );
     // The copy wasn't activated: Ertha Jo triggered only once.
     assert_eq!(triggered_from(&t, ertha), 1);
 }

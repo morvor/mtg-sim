@@ -67,9 +67,9 @@ fn cant_cast_sharing_color(l: &str, text: &str, ctx: &CompileContext) -> Option<
     if ctx.is_spell() {
         return None;
     }
-    let who = end(l)
-        .trim()
-        .strip_suffix(" can't cast spells that share a color with the spell most recently cast this turn")?;
+    let who = end(l).trim().strip_suffix(
+        " can't cast spells that share a color with the spell most recently cast this turn",
+    )?;
     let who = super::game_rules::players(who)?;
     Some(vec![stat(
         StaticEffect::Rule(GameRule::CantCastSharingColorWithLastSpell(who)),
@@ -87,10 +87,12 @@ pub(crate) fn controls_more_than_each_other(f: Filter) -> PlayerFilter {
         Filter::ControllerMatches(Box::new(PlayerFilter::Ref(Box::new(me.clone())))),
     ]);
     let others = PlayerRef::Each(PlayerFilter::Not(Box::new(PlayerFilter::Ref(Box::new(me)))));
-    PlayerFilter::History(Box::new(Condition::Not(Box::new(Condition::PlayerMatches(
-        others,
-        PlayerFilter::Controls(Box::new(f), Cmp::Ge, Box::new(Value::Count(mine))),
-    )))))
+    PlayerFilter::History(Box::new(Condition::Not(Box::new(
+        Condition::PlayerMatches(
+            others,
+            PlayerFilter::Controls(Box::new(f), Cmp::Ge, Box::new(Value::Count(mine))),
+        ),
+    ))))
 }
 
 /// "A player who controls more permanents than each other player can't play lands or cast
@@ -99,9 +101,7 @@ fn most_permanents_cant_play(l: &str, text: &str, ctx: &CompileContext) -> Optio
     if ctx.is_spell() {
         return None;
     }
-    let r = end(l)
-        .trim()
-        .strip_prefix("a player who controls more ")?;
+    let r = end(l).trim().strip_prefix("a player who controls more ")?;
     let (noun, r) = r.split_once(" than each other player can't ")?;
     let f = match noun {
         "permanents" => Filter::Permanent,

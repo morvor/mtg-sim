@@ -209,7 +209,11 @@ fn goblin_negotiation_with_deathtouch_counts_excess_beyond_one() {
         let gn = t.hand(P0, "Goblin Negotiation");
         t.cast(P0, gn).x(2).target(giant).go();
         t.resolve_all();
-        assert_eq!(with_subtype(&t, P0, "Goblin").len(), goblins, "spirit {spirit}");
+        assert_eq!(
+            with_subtype(&t, P0, "Goblin").len(),
+            goblins,
+            "spirit {spirit}"
+        );
         assert_eq!(!t.on_battlefield(giant), spirit);
     }
 }
@@ -353,7 +357,9 @@ fn drana_and_linvala_gained_abilities_refer_to_itself() {
     modify_until_eot(
         &mut t,
         dl,
-        vec![Modification::AddKeyword(Keyword::new(KeywordKind::Lifelink))],
+        vec![Modification::AddKeyword(Keyword::new(
+            KeywordKind::Lifelink,
+        ))],
     );
     let i = activated_with(&mut t, dl, "2 damage")[0];
     t.activate(P0, dl, i, &[pl(P1)]).unwrap();

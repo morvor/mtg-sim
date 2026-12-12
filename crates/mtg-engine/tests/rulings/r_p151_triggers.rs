@@ -4,9 +4,9 @@
 
 use crate::r_p151_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::keywords::KeywordKind;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
@@ -218,7 +218,11 @@ fn dress_down_as_a_creature_and_abilities_granted_later() {
     t.lands(P0, "Wastes", 5);
     // "{3}{W}{U}: Until end of turn, Celestial Colonnade becomes a 4/4 white and blue
     // Elemental creature with flying and vigilance. It's still a land."
-    mana(&mut t, P0, &[mtg_engine::mana::ManaType::W, mtg_engine::mana::ManaType::U]);
+    mana(
+        &mut t,
+        P0,
+        &[mtg_engine::mana::ManaType::W, mtg_engine::mana::ManaType::U],
+    );
     act(&mut t, P0, colonnade, "Elemental", &[]).expect("animate");
     t.resolve_all();
     let o = t.obj_now(colonnade);
@@ -355,7 +359,11 @@ fn quest_for_the_gemblades_triggers_too_late_to_save_the_creature() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blocker = t.battlefield(P1, "Grizzly Bears");
     attack_with(&mut t, &[(bears, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(blocker, bears)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(blocker, bears)]),
+    );
     t.answer_yes(P0, true);
     t.advance_to(P0, Step::CombatDamage);
     t.settle();

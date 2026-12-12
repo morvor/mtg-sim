@@ -1,8 +1,8 @@
 //! CR 500: turn structure — phases and steps, how they end, effects that last until a
 //! step or phase, and "at the beginning of" triggers.
 
-use crate::r114_common::{free_instant, probe_lines, queue_action, spy};
 use crate::r105_util::add_pool;
+use crate::r114_common::{free_instant, probe_lines, queue_action, spy};
 use crate::r500_common::*;
 use crate::r609_common::has_kw;
 use crate::r703_common::{oracle_card, run_effect};
@@ -148,7 +148,9 @@ fn until_end_of_combat_effects_last_through_the_end_of_combat_step() {
     t.g.recompute();
     assert_eq!(t.pt(bears), (4, 4));
     // ...and expires at the end of the combat phase.
-    run_to(&mut t, "second main phase", |g| g.turn.step == Step::PostcombatMain);
+    run_to(&mut t, "second main phase", |g| {
+        g.turn.step == Step::PostcombatMain
+    });
     t.g.recompute();
     assert_eq!(t.pt(bears), (2, 2));
 }
@@ -197,7 +199,10 @@ fn at_the_beginning_of_triggers_wait_until_a_player_would_receive_priority() {
         matches!(d, Decision::Priority { .. }).then(|| format!("stack:{}", g.stack.len()))
     });
     t.g.advance();
-    assert_eq!(probe_lines(&seen).first().map(String::as_str), Some("stack:1"));
+    assert_eq!(
+        probe_lines(&seen).first().map(String::as_str),
+        Some("stack:1")
+    );
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
 }

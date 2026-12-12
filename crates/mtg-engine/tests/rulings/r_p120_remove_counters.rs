@@ -1,7 +1,7 @@
 //! Rulings batch P120 — "remove a [kind] counter from target ..." (CR 122.1, 115.1):
 //! Bloodcrazed Hoplite's per-counter trigger (CR 603.2c) and the other cards whose text
 //! compiles with the targeted removal: Chainbreaker, Woeleecher ("if you do", CR 608.2c),
-//! Decimator Beetle and Clash of the Eikons (lore counters on a Saga, CR 714.2b).
+//! Decimator Beetle and Clash of the Eikons (lore counters on a Saga, CR 715.2b).
 
 use crate::r_p120_common::*;
 use crate::r_s29_common::damage_marked;
@@ -125,7 +125,7 @@ fn clash(t: &mut TestGame, modes: &[usize], targets: &[Entity]) {
 
 #[test]
 fn clash_of_the_eikons_each_mode() {
-    cr!("700.2", "714.2b", "701.14a");
+    cr!("700.2", "715.2b", "701.14a");
     supported("Clash of the Eikons");
     supported("History of Benalia");
     // Fight.

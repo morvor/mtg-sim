@@ -62,19 +62,18 @@ fn dissipate_exiles_the_countered_spell() {
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
     // The spell moved from the stack straight to exile: no zone change put it into a
     // graveyard on the way.
-    let moves: Vec<(Zone, Zone)> = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            Event::ZoneChange { new, from, to, .. }
-                if t.g.obj(*new).chars.name == "Grizzly Bears" =>
-            {
-                Some((*from, *to))
-            }
-            _ => None,
-        })
-        .collect();
+    let moves: Vec<(Zone, Zone)> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                Event::ZoneChange { new, from, to, .. }
+                    if t.g.obj(*new).chars.name == "Grizzly Bears" =>
+                {
+                    Some((*from, *to))
+                }
+                _ => None,
+            })
+            .collect();
     assert!(
         moves.contains(&(Zone::Stack, Zone::Exile)),
         "moves: {moves:?}"
@@ -209,7 +208,9 @@ fn spell_crumple_on_a_spell_that_cant_be_countered_still_goes_to_the_bottom() {
     assert!(!t.on_battlefield(victim));
     assert!(t.in_graveyard(P0, "Abrupt Decay"));
     let lib0 = &t.g.player(P0).library;
-    assert!(lib0.iter().all(|o| t.g.obj(*o).chars.name != "Abrupt Decay"));
+    assert!(lib0
+        .iter()
+        .all(|o| t.g.obj(*o).chars.name != "Abrupt Decay"));
     // Spell Crumple is on the bottom of P1's library all the same.
     let lib1 = &t.g.player(P1).library;
     assert_eq!(t.g.obj(lib1[0]).chars.name, "Spell Crumple");

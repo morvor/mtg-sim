@@ -1,4 +1,4 @@
-//! Rulings on Class cards (CR 716): levels and level bars, the abilities of each level,
+//! Rulings on Class cards (CR 717): levels and level bars, the abilities of each level,
 //! and several Class permanents at once.
 
 use crate::r_s01_common::*;
@@ -38,7 +38,7 @@ fn level_abilities(t: &mut TestGame, id: ObjectId) -> Vec<u32> {
 
 #[test]
 fn a_class_starts_with_its_first_ability_and_gains_the_next_as_a_level_ability_resolves() {
-    cr!("716.2a", "716.3");
+    cr!("717.2a", "717.3");
     ruling!(
         "Cleric Class",
         "Each Class starts with only the first of three class abilities. As the first level ability resolves, the Class becomes level 2 and gains the second class ability."
@@ -87,7 +87,7 @@ fn a_class_starts_with_its_first_ability_and_gains_the_next_as_a_level_ability_r
 
 #[test]
 fn gaining_a_level_keeps_the_abilities_of_the_previous_levels() {
-    cr!("716.2a");
+    cr!("717.2a");
     ruling!(
         "Cleric Class",
         "Gaining a level won't remove abilities that a Class had at a previous level."
@@ -113,7 +113,7 @@ fn gaining_a_level_keeps_the_abilities_of_the_previous_levels() {
 
 #[test]
 fn a_level_ability_can_be_activated_only_from_the_previous_level() {
-    cr!("716.2a");
+    cr!("717.2a");
     ruling!(
         "Wizard Class",
         "You can't activate the first level ability of a Class unless that Class is level 1. Similarly, you can't activate the second level ability of a Class unless that Class is level 2."
@@ -139,7 +139,7 @@ fn a_level_ability_can_be_activated_only_from_the_previous_level() {
 
 #[test]
 fn several_class_permanents_each_track_their_own_level() {
-    cr!("716.2a", "716.2b");
+    cr!("717.2a", "717.2b");
     ruling!(
         "Caretaker's Talent",
         "There's no restriction on how many Class permanents you can control, whether they're the same or different classes. Each Class permanent tracks its own level separately."
@@ -174,7 +174,7 @@ fn several_class_permanents_each_track_their_own_level() {
 
 #[test]
 fn a_player_can_multiclass_and_control_the_same_class_twice() {
-    cr!("716.2a", "716.2b");
+    cr!("717.2a", "717.2b");
     ruling!(
         "Wizard Class",
         "You can multiclass or even control multiple Class enchantments of the same class. Each Class permanent tracks its own level separately."
@@ -199,7 +199,7 @@ fn a_player_can_multiclass_and_control_the_same_class_twice() {
 
 #[test]
 fn each_talent_starts_with_its_first_ability_and_gains_the_next_as_it_levels_up() {
-    cr!("716.2a", "716.3");
+    cr!("717.2a", "717.3");
     ruling!(
         "Caretaker's Talent",
         "Each Class starts with only the first of its three class abilities. As the first level ability resolves, the Class becomes level 2 and gains the second class ability."
@@ -239,7 +239,7 @@ fn each_talent_starts_with_its_first_ability_and_gains_the_next_as_it_levels_up(
 
 #[test]
 fn a_talent_has_three_class_abilities_and_two_level_abilities() {
-    cr!("716.1", "716.2a");
+    cr!("717.1", "717.2a");
     ruling!(
         "Artist's Talent",
         "Each Class has five abilities. The three in the major sections of its text box are class abilities. Class abilities can be static, activated, or triggered abilities. The other two are level abilities, one activated ability to advance the Class to level 2 and another to advance the Class to level 3."
@@ -277,7 +277,7 @@ fn a_talent_has_three_class_abilities_and_two_level_abilities() {
 
 #[test]
 fn a_class_has_three_class_abilities_and_two_level_abilities() {
-    cr!("716.1", "716.2a");
+    cr!("717.1", "717.2a");
     ruling!(
         "Wizard Class",
         "Each Class has five abilities. The three in the major sections of its text box are class abilities. Class abilities can be static, activated, or triggered abilities. The other two are level abilities, one activated ability to advance the Class to level 2 and another to advance the Class to level 3."
@@ -347,7 +347,7 @@ fn two_barbarian_classes_roll_two_additional_dice_and_ignore_the_two_lowest() {
 
 #[test]
 fn advancing_a_class_is_an_activated_ability_that_can_be_responded_to() {
-    cr!("716.2a", "602.2");
+    cr!("717.2a", "602.2");
     ruling!(
         "Leader's Talent",
         "An ability that advances a Class to a higher level is a normal activated ability. It uses the stack and can be responded to."
@@ -376,7 +376,7 @@ fn advancing_a_class_is_an_activated_ability_that_can_be_responded_to() {
 
 #[test]
 fn each_level_bar_is_an_activated_ability_with_the_listed_cost() {
-    cr!("716.2a", "107.16");
+    cr!("717.2a", "107.16");
     ruling!(
         "Leader's Talent",
         "Each represents an activated ability with the listed cost that advances the Class to the level listed in that bar."
@@ -386,14 +386,20 @@ fn each_level_bar_is_an_activated_ability_with_the_listed_cost() {
     let class = t.battlefield(P0, "Leader's Talent");
     assert_eq!(level_abilities(&mut t, class), vec![2, 3]);
     t.lands(P0, "Plains", 2);
-    assert!(gain_level(&mut t, P0, class, 2).is_err(), "{{2}}{{W}} needs three mana");
+    assert!(
+        gain_level(&mut t, P0, class, 2).is_err(),
+        "{{2}}{{W}} needs three mana"
+    );
     t.lands(P0, "Plains", 1);
     gain_level(&mut t, P0, class, 2).unwrap();
     assert_eq!(tapped_lands(&t, P0), 3);
     t.resolve_all();
     assert_eq!(level(&t, class), 2);
     t.lands(P0, "Plains", 3);
-    assert!(gain_level(&mut t, P0, class, 3).is_err(), "{{3}}{{W}} needs four mana");
+    assert!(
+        gain_level(&mut t, P0, class, 3).is_err(),
+        "{{3}}{{W}} needs four mana"
+    );
     t.lands(P0, "Plains", 1);
     gain_level(&mut t, P0, class, 3).unwrap();
     assert_eq!(tapped_lands(&t, P0), 7);
@@ -403,7 +409,7 @@ fn each_level_bar_is_an_activated_ability_with_the_listed_cost() {
 
 #[test]
 fn a_class_has_its_top_section_and_each_section_up_to_its_level() {
-    cr!("716.2a", "716.3", "603.10a");
+    cr!("717.2a", "717.3", "603.10a");
     ruling!(
         "Leader's Talent",
         "Each Class starts at level 1 and has the abilities in the top section of its text box. Once a Class advances to level 2 or level 3, it has all of the abilities listed in the associated section of its text box as well."
@@ -459,7 +465,7 @@ fn a_class_has_its_top_section_and_each_section_up_to_its_level() {
 
 #[test]
 fn a_level_ability_cant_advance_a_class_to_its_level_or_lower() {
-    cr!("716.2a");
+    cr!("717.2a");
     ruling!(
         "Cool but Rude",
         "You can't activate an ability that advances a Class to a particular level if that Class is already that level or higher."

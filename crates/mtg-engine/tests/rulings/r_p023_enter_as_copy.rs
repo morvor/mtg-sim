@@ -87,7 +87,10 @@ fn gigantoplasm_copying_another_gigantoplasm() {
     assert_angel(&t, second, true);
     // The ability the first one gained is part of its copiable values; the second gets
     // it again from its own exception.
-    assert_eq!(abilities_with(&t, second, "base power and toughness X/X"), 2);
+    assert_eq!(
+        abilities_with(&t, second, "base power and toughness X/X"),
+        2
+    );
 }
 
 #[test]
@@ -113,17 +116,16 @@ fn phantasmal_image_copying_a_phantasmal_image_has_two_sacrifice_triggers() {
     let bolt = t.hand(P0, "Lightning Bolt");
     t.cast(P0, bolt).target(second).go();
     t.settle();
-    let triggers = t
-        .g
-        .stack
-        .iter()
-        .filter(|s| {
-            matches!(
-                t.g.obj(**s).stack.as_ref().map(|i| &i.kind),
-                Some(mtg_engine::object::StackKind::Triggered { .. })
-            )
-        })
-        .count();
+    let triggers =
+        t.g.stack
+            .iter()
+            .filter(|s| {
+                matches!(
+                    t.g.obj(**s).stack.as_ref().map(|i| &i.kind),
+                    Some(mtg_engine::object::StackKind::Triggered { .. })
+                )
+            })
+            .count();
     assert_eq!(triggers, 2);
 }
 
@@ -592,7 +594,12 @@ fn assert_effigy(t: &mut TestGame, effigy: ObjectId, name: &str, color: Color) {
     assert!(!o.is_token() && !o.tapped);
     assert!(o.counters.values().all(|n| *n == 0));
     crate::r_s06_common::activate_containing(t, P0, effigy, "Add {U}").expect("mana ability");
-    assert_eq!(t.g.player(P0).mana_pool.count(mtg_engine::mana::ManaType::U), 1);
+    assert_eq!(
+        t.g.player(P0)
+            .mana_pool
+            .count(mtg_engine::mana::ManaType::U),
+        1
+    );
 }
 
 #[test]

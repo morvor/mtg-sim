@@ -27,8 +27,8 @@ fn hand_built_omni_changeling() -> CardDef {
     let mut replaced = 0;
     for a in def.faces[0].chars.abilities.iter_mut() {
         let mut v = serde_json::to_value(&**a).unwrap();
-        if let Some(ex) = v
-            .pointer_mut("/kind/Static/effect/Replacement/action/AsEnters/EnterCopyExceptions")
+        if let Some(ex) =
+            v.pointer_mut("/kind/Static/effect/Replacement/action/AsEnters/EnterCopyExceptions")
         {
             assert_eq!(ex.as_array().map(Vec::len), Some(2), "{ex}");
             *ex = J::Array(vec![J::String("AllCreatureTypes".into())]);
@@ -103,15 +103,14 @@ fn a_noncreature_copy_cant_gain_every_creature_type_by_its_copy_exception() {
     let mut t = TestGame::new(2);
     let factory = t.battlefield(P0, "Mishra's Factory");
     t.lands(P0, "Wastes", 1);
-    let i = t
-        .g
-        .obj(factory)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text.starts_with("{1}:"))
-        .expect("the Factory's animation ability");
+    let i =
+        t.g.obj(factory)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text.starts_with("{1}:"))
+            .expect("the Factory's animation ability");
     t.activate(P0, factory, i, &[]).unwrap();
     t.resolve();
     assert!(t.obj_now(factory).chars.is(CardType::Creature));
@@ -134,15 +133,14 @@ fn a_noncreature_copy_cant_gain_every_creature_type_by_its_copy_exception() {
     // animated land ("it won't be a Shapeshifter Rogue, even if it becomes a creature
     // later", `tests/rulings/r_p021_noncreature_copies.rs`).
     t.lands(P0, "Wastes", 1);
-    let i = t
-        .g
-        .obj(copy)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text.starts_with("{1}:"))
-        .expect("the copy's animation ability");
+    let i =
+        t.g.obj(copy)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text.starts_with("{1}:"))
+            .expect("the copy's animation ability");
     t.activate(P0, copy, i, &[]).unwrap();
     t.resolve();
     assert!(t.obj_now(copy).chars.is(CardType::Creature));

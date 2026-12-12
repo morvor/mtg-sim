@@ -416,7 +416,10 @@ fn nobody_can_act_while_a_spell_is_being_cast() {
         };
         let (mine, theirs) = cast_and_watch(&mut t, name, targets);
         assert!(mine > 0);
-        assert_eq!(theirs, 0, "{name}: P1 was asked something while it was cast");
+        assert_eq!(
+            theirs, 0,
+            "{name}: P1 was asked something while it was cast"
+        );
         assert!(t.in_graveyard(P0, "Grizzly Bears"));
         assert_eq!(t.stack_len(), 1);
         t.resolve_all();
@@ -439,7 +442,10 @@ fn nobody_can_act_while_a_spell_is_being_cast() {
             t.lands(P0, "Forest", 5);
         }
         let (_, theirs) = cast_and_watch(&mut t, name, &[]);
-        assert_eq!(theirs, 0, "{name}: P1 was asked something while it was cast");
+        assert_eq!(
+            theirs, 0,
+            "{name}: P1 was asked something while it was cast"
+        );
         assert_eq!(untapped_lands(&t, P0), 0);
         assert_eq!(t.stack_len(), 1);
     }
@@ -499,7 +505,9 @@ fn the_sacrifice_is_exactly_one_creature() {
         }
         t.cast(P0, card).go();
         let sac = choices_since(&t, P0, from);
-        assert!(sac.iter().any(|(c, min, max)| c.contains(&obj(a)) && *min == 1 && *max == 1));
+        assert!(sac
+            .iter()
+            .any(|(c, min, max)| c.contains(&obj(a)) && *min == 1 && *max == 1));
         let gone = [a, b].iter().filter(|c| !t.on_battlefield(**c)).count();
         assert_eq!(gone, 1, "{name}");
     }

@@ -111,7 +111,11 @@ fn the_comparison_is_made_again_on_resolution() {
     t.settle();
     assert_eq!(t.stack_len(), 2);
     // In response it becomes 5/4: four isn't greater than either.
-    modify(&mut t, g, vec![Modification::ModifyPT(Value::c(2), Value::c(0))]);
+    modify(
+        &mut t,
+        g,
+        vec![Modification::ModifyPT(Value::c(2), Value::c(0))],
+    );
     t.resolve_all();
     assert_eq!(plus1(&t, g), 0);
     // A 3/4 with four mana spent that becomes 5/2: greater than its toughness now.
@@ -121,7 +125,11 @@ fn the_comparison_is_made_again_on_resolution() {
     let spell = t.hand(P0, "Juggernaut");
     t.cast(P0, spell).go();
     t.settle();
-    modify(&mut t, g, vec![Modification::ModifyPT(Value::c(2), Value::c(-2))]);
+    modify(
+        &mut t,
+        g,
+        vec![Modification::ModifyPT(Value::c(2), Value::c(-2))],
+    );
     t.resolve_all();
     assert_eq!(plus1(&t, g), 1);
 }

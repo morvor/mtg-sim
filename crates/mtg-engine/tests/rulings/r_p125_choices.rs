@@ -59,7 +59,11 @@ fn brave_the_elements_color_is_chosen_as_it_resolves() {
     cast_new(&mut t, P0, "Brave the Elements", &[]);
     assert!(seen.lock().unwrap().is_empty(), "nothing chosen on casting");
     t.resolve_all();
-    assert_eq!(*seen.lock().unwrap(), vec![1], "chosen while it was resolving");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![1],
+        "chosen while it was resolving"
+    );
     assert!(t.g.protected_from(lions, shock));
     assert!(!t.g.protected_from(bears, shock), "not white");
 }
@@ -80,7 +84,10 @@ fn selfless_safewright_type_is_chosen_as_its_trigger_resolves() {
     let wright = t.enter(P0, "Selfless Safewright");
     t.settle();
     assert_eq!(t.stack_len(), 1);
-    assert!(seen.lock().unwrap().is_empty(), "nothing chosen as it triggers");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "nothing chosen as it triggers"
+    );
     t.resolve_all();
     assert_eq!(*seen.lock().unwrap(), vec![1]);
     assert!(indestructible(&t, elves) && hexproof(&t, elves));

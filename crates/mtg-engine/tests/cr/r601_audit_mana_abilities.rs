@@ -2,7 +2,7 @@
 //! abilities may be activated while a spell's costs are paid (CR 605.3a): an ability with
 //! a target isn't one (CR 605.1a), one that is activated only as an instant can't be
 //! activated then (CR 602.5e), one that costs mana or counters can; mana already in the
-//! pool pays first and survives the reversal of an illegal cast (CR 733.1); restricted
+//! pool pays first and survives the reversal of an illegal cast (CR 734.1); restricted
 //! mana pays any part of the total cost it's allowed to pay (CR 106.6); and split second
 //! stops casting but not mana abilities (CR 702.61a–b).
 
@@ -121,7 +121,7 @@ fn a_mana_ability_activated_by_an_effect_leaves_its_choice_of_mana_to_the_player
 
 #[test]
 fn mana_in_the_pool_before_casting_pays_first_and_survives_a_reversed_cast() {
-    cr!("733.1", "601.2g", "601.2h");
+    cr!("734.1", "601.2g", "601.2h");
     interp!("reversal-undoes-mana-abilities");
     interp!("automatic-mana-payment");
     let mut t = TestGame::new(2);

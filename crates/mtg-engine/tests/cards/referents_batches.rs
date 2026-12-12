@@ -83,7 +83,10 @@ fn descendants_fury_sacrifices_one_of_the_creatures_that_dealt_damage() {
         &[],
     );
     t.resolve_all();
-    assert!(!t.on_battlefield(bear), "the chosen creature was sacrificed");
+    assert!(
+        !t.on_battlefield(bear),
+        "the chosen creature was sacrificed"
+    );
     assert!(t.on_battlefield(elf));
     // Runeclaw Bear shares the Bear type with the sacrificed creature.
     assert_eq!(t.named_on_battlefield("Runeclaw Bear").len(), 1);

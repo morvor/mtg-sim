@@ -249,7 +249,10 @@ fn each_opponent_discards_with_empty_or_small_hands() {
     let t = enters_vs("Basilica Bell-Haunt", 0);
     assert_eq!(t.life(P0), 23);
     // Unnerve: "Each opponent discards two cards."
-    ruling!("Unnerve", "Players with less than 2 cards discard all they have.");
+    ruling!(
+        "Unnerve",
+        "Players with less than 2 cards discard all they have."
+    );
     supported("Unnerve");
     let mut t = TestGame::new(3);
     bears_in_hand(&mut t, P1, 1);

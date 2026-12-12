@@ -91,7 +91,8 @@ fn a_granted_bushido_triggers_separately_from_a_printed_one() {
     // bushido 1 and becomes a Samurai in addition to its other creature types.
     // Activate only as a sorcery."
     t.set_step(P1, Step::PrecombatMain);
-    t.activate(P1, sensei, 0, &[Entity::Object(retainer)]).unwrap();
+    t.activate(P1, sensei, 0, &[Entity::Object(retainer)])
+        .unwrap();
     t.resolve_all();
     assert_eq!(t.counters(retainer, "training"), 1);
     assert_eq!(

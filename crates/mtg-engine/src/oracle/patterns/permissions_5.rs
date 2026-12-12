@@ -66,11 +66,18 @@ fn cards_you_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     }
     let (rewritten, owned) = if block.contains(" from among cards you exiled ") {
         (
-            block.replacen(" from among cards you exiled ", " from among cards you own in exile ", 1),
+            block.replacen(
+                " from among cards you exiled ",
+                " from among cards you own in exile ",
+                1,
+            ),
             true,
         )
     } else if block.contains(" if it was exiled by an ability you controlled") {
-        (block.replacen(" if it was exiled by an ability you controlled", "", 1), false)
+        (
+            block.replacen(" if it was exiled by an ability you controlled", "", 1),
+            false,
+        )
     } else {
         return None;
     };
@@ -105,7 +112,9 @@ fn each_player_cards_they_exiled(block: &str, ctx: &CompileContext) -> Option<Ve
     if block.contains('\n') {
         return None;
     }
-    let rewritten = if let Some(r) = block.strip_prefix("Each player may look at cards they exiled with ~, and they may ") {
+    let rewritten = if let Some(r) =
+        block.strip_prefix("Each player may look at cards they exiled with ~, and they may ")
+    {
         format!("You may look at cards exiled with ~, and you may {r}")
     } else {
         let r = block.strip_prefix("Each player may ")?;
@@ -114,7 +123,11 @@ fn each_player_cards_they_exiled(block: &str, ctx: &CompileContext) -> Option<Ve
         }
         format!(
             "You may {}",
-            r.replacen(" from among cards they exiled with ~", " from among cards exiled with ~", 1)
+            r.replacen(
+                " from among cards they exiled with ~",
+                " from among cards exiled with ~",
+                1
+            )
         )
     };
     compile_as(&rewritten, block, ctx, |a| {
@@ -223,14 +236,10 @@ fn its_controller_looks_and_exiles(block: &str, ctx: &CompileContext) -> Option<
     let (what, how) = first.split_once(" and exiles it")?;
     let what = what.replace("that opponent's library", "that player's library");
     let others = others.strip_prefix("They may ")?;
-    let rewritten = format!(
-        "{trigger}, look at {what}, then exile it{how}. You may {others}"
-    );
+    let rewritten = format!("{trigger}, look at {what}, then exile it{how}. You may {others}");
     // Who "its controller" is, as the trigger's text reads it.
-    let probe = crate::oracle::parse_ability(
-        &format!("{trigger}, its controller draws a card."),
-        ctx,
-    )?;
+    let probe =
+        crate::oracle::parse_ability(&format!("{trigger}, its controller draws a card."), ctx)?;
     let mut probe = (*probe.first()?.clone()).clone();
     let Effect::Draw { who, .. } = trigger_body(&mut probe)? else {
         return None;
@@ -254,7 +263,12 @@ inventory::submit! { AbilityPattern { name: "permissions 5: its controller looks
 
 /// Replaces `from` (serialized) with `to` in the ability's kind; false if `from` isn't
 /// there exactly `times` times.
-fn replace_in_kind<T: serde::Serialize>(a: &mut AbilityDef, from: &T, to: &T, times: usize) -> Option<()> {
+fn replace_in_kind<T: serde::Serialize>(
+    a: &mut AbilityDef,
+    from: &T,
+    to: &T,
+    times: usize,
+) -> Option<()> {
     let json = serde_json::to_string(&a.kind).ok()?;
     let from = serde_json::to_string(from).ok()?;
     let to = serde_json::to_string(to).ok()?;
@@ -299,7 +313,8 @@ fn one_of_the_exiled_cards(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     if block.contains('\n') || before.matches("exile").count() < 2 {
         return None;
     }
-    let rewritten = format!("{before}You may play one of the exiled cards for as long as you control ~{after}");
+    let rewritten =
+        format!("{before}You may play one of the exiled cards for as long as you control ~{after}");
     compile_as(&rewritten, block, ctx, |a| {
         let json = serde_json::to_string(&a.kind).ok()?;
         let grant = "\"GrantPlayPermission\":{\"who\":\"You\",\"what\":{\"Var\":0}";
@@ -403,7 +418,13 @@ fn for_each_card_type(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         };
         // "the exiled cards": those the first instruction exiled from the top of the
         // library (`vars::DUG`) that are still there, not what a later instruction took.
-        if !matches!(v.first(), Some(Effect::Exile { what: Sel::TopOfLibrary(..), .. })) {
+        if !matches!(
+            v.first(),
+            Some(Effect::Exile {
+                what: Sel::TopOfLibrary(..),
+                ..
+            })
+        ) {
             return None;
         }
         let last = v.last_mut()?;
@@ -436,7 +457,14 @@ fn for_each_card_type(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
             use crate::types::CardType::*;
             if !matches!(
                 t,
-                Artifact | Battle | Creature | Enchantment | Instant | Kindred | Planeswalker | Sorcery
+                Artifact
+                    | Battle
+                    | Creature
+                    | Enchantment
+                    | Instant
+                    | Kindred
+                    | Planeswalker
+                    | Sorcery
             ) {
                 continue;
             }
@@ -473,7 +501,9 @@ fn join_instead_of_one(blocks: Vec<String>, ctx: &CompileContext) -> Vec<String>
             && rest.starts_with("If ")
             && rest.ends_with(" instead of one.")
             && rest.contains(", you may cast up to ")
-            && out.last().is_some_and(|p| !p.contains('\n') && p.ends_with('.'));
+            && out
+                .last()
+                .is_some_and(|p| !p.contains('\n') && p.ends_with('.'));
         if joins {
             let prev = out.pop().unwrap_or_default();
             out.push(format!("{prev} {rest}"));
@@ -583,7 +613,10 @@ inventory::submit! { AbilityPattern { name: "permissions 5: if [condition], you 
 /// card from that player's hand.
 fn card_they_revealed_this_way(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     const REVEAL: &str = "each opponent reveals their hand. For each opponent, ";
-    if block.contains('\n') || !block.contains(REVEAL) || !block.contains(" card they revealed this way") {
+    if block.contains('\n')
+        || !block.contains(REVEAL)
+        || !block.contains(" card they revealed this way")
+    {
         return None;
     }
     let (_, after) = block.split_once(REVEAL)?;
@@ -591,7 +624,11 @@ fn card_they_revealed_this_way(block: &str, ctx: &CompileContext) -> Option<Vec<
     if after.matches(" they revealed this way").count() != 1 {
         return None;
     }
-    let rewritten = block.replacen(" card they revealed this way", " card from that player's hand", 1);
+    let rewritten = block.replacen(
+        " card they revealed this way",
+        " card from that player's hand",
+        1,
+    );
     compile_as(&rewritten, block, ctx, |_| Some(()))
 }
 

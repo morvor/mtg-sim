@@ -89,7 +89,8 @@ fn myr_welder_with_two_unstable_amulets_each_ability_ends_only_its_own_permissio
         let amulet = t.graveyard(P0, "Unstable Amulet");
         let i = indices_of(&mut t, welder, "Exile target artifact card")[0];
         t.g.untap(welder);
-        t.activate(P0, welder, i, &[Entity::Object(amulet)]).unwrap();
+        t.activate(P0, welder, i, &[Entity::Object(amulet)])
+            .unwrap();
         t.resolve_all();
     }
     two_amulet_abilities(&mut t, welder, |_| {});
@@ -112,7 +113,8 @@ fn mairsil_with_two_caged_unstable_amulets_each_ability_ends_only_its_own_permis
     }
     // Each instance may be activated once each turn: the second round is P0's next turn.
     two_amulet_abilities(&mut t, mairsil, |t| {
-        let mairsil = t.g.find_in_zone(Zone::Battlefield, "Mairsil, the Pretender")[0];
+        let mairsil =
+            t.g.find_in_zone(Zone::Battlefield, "Mairsil, the Pretender")[0];
         let first = indices_of(t, mairsil, AMULETS)[0];
         t.g.untap(mairsil);
         assert!(t.activate(P0, mairsil, first, &[]).is_err());

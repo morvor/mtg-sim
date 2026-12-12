@@ -227,8 +227,14 @@ fn aven_brigadier_gives_a_bird_soldier_plus_two() {
 #[test]
 fn lords_that_pump_their_own_type_pump_themselves() {
     cr!("611.3a", "613.4c");
-    ruling!("Sinew Sliver", "Sinew Sliver's ability does give itself +1/+1.");
-    ruling!("Muscle Sliver", "Muscle Sliver's ability does give itself +1/+1.");
+    ruling!(
+        "Sinew Sliver",
+        "Sinew Sliver's ability does give itself +1/+1."
+    );
+    ruling!(
+        "Muscle Sliver",
+        "Muscle Sliver's ability does give itself +1/+1."
+    );
     ruling!(
         "Anaba Spirit Crafter",
         "Anaba Spirit Crafter’s ability affects all Minotaurs, including Anaba Spirit Crafter itself."
@@ -330,8 +336,7 @@ fn nightpack_ambusher_looks_at_every_spell_cast_this_turn() {
             t.battlefield(P0, "Nightpack Ambusher");
         }
         if case == 1 {
-            let spell =
-                crate::r_s25_common::cast_new(&mut t, P0, "Shock", &[Entity::Player(P1)]);
+            let spell = crate::r_s25_common::cast_new(&mut t, P0, "Shock", &[Entity::Player(P1)]);
             t.g.counter(spell, None);
             t.g.flush_events();
         }

@@ -28,8 +28,12 @@ use crate::oracle::statics::parse_condition;
 
 /// Whether a condition's words can be parsed without a referent.
 fn pronoun_free(c: &str) -> bool {
-    !c.split(' ')
-        .any(|w| matches!(w, "it" | "its" | "it's" | "that" | "they" | "their" | "them" | "those"))
+    !c.split(' ').any(|w| {
+        matches!(
+            w,
+            "it" | "its" | "it's" | "that" | "they" | "their" | "them" | "those"
+        )
+    })
 }
 
 /// Whether a condition is settled by what was chosen as the spell was cast (optional costs

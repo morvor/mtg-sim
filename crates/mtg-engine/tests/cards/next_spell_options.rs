@@ -15,7 +15,8 @@ fn assert_supported(names: &[&str]) {
 }
 
 /// The alternative cost an effect offers the spell (`kw/offered_costs.rs`).
-const OFFERED: CastMethod = CastMethod::Alternative(mtg_engine::kw::offered_costs::OFFERED_ALT_COST);
+const OFFERED: CastMethod =
+    CastMethod::Alternative(mtg_engine::kw::offered_costs::OFFERED_ALT_COST);
 
 #[test]
 fn marshland_bloodcaster_next_spell_for_life() {
@@ -54,7 +55,7 @@ fn marshland_bloodcaster_is_used_up_by_a_spell_cast_normally() {
 
 #[test]
 fn world_war_hulk_next_red_or_green_creature_spell_is_free() {
-    cr!("118.9", "611.2f", "714.2b");
+    cr!("118.9", "611.2f", "715.2b");
     assert_supported(&["World War Hulk"]);
     let mut t = TestGame::new(2);
     t.enter(P0, "World War Hulk");
@@ -113,7 +114,11 @@ fn progenitors_icon_next_spell_of_the_chosen_type_has_flash() {
         .iter()
         .position(|s| s == "Bear")
         .expect("creature type");
-    t.answer(P0, DecisionKind::Option, mtg_engine::decision::Answer::Index(i));
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        mtg_engine::decision::Answer::Index(i),
+    );
     let icon = t.enter(P0, "Progenitor's Icon");
     t.lands(P0, "Forest", 2);
     let bears = t.hand(P0, "Grizzly Bears");

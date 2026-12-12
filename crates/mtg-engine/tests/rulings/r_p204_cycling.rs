@@ -113,7 +113,12 @@ fn typecycling_searches_for_a_card_of_the_type_instead_of_drawing() {
         ("Wirewood Guardian", "Forest", "Savannah", "Plains"),
         ("Chartooth Cougar", "Mountain", "Stomping Ground", "Forest"),
         ("Eternal Dragon", "Plains", "Savannah", "Island"),
-        ("Vedalken Aethermage", "Prodigal Sorcerer", "Snapcaster Mage", "Merfolk Looter"),
+        (
+            "Vedalken Aethermage",
+            "Prodigal Sorcerer",
+            "Snapcaster Mage",
+            "Merfolk Looter",
+        ),
     ] {
         let mut t = TestGame::new(2);
         let f = t.library_top(P0, find);

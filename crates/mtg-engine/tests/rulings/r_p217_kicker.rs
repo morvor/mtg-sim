@@ -21,8 +21,16 @@ fn battlemage(t: &mut TestGame, red: bool, white: bool) -> (ObjectId, usize) {
     add_mana(t, P0, ManaType::W, 2);
     let card = t.hand(P0, "Thornscape Battlemage");
     let from = t.asked().len();
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(red));
-    t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(white));
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Bool(red),
+    );
+    t.answer(
+        P0,
+        DecisionKind::OptionalCost,
+        mtg_engine::decision::Answer::Bool(white),
+    );
     let spell = t.cast(P0, card).go();
     let offered = asked_of_since(t, P0, from, |d| matches!(d, Decision::OptionalCost { .. }));
     (spell, offered)
@@ -215,7 +223,11 @@ fn kicker_is_an_optional_additional_cost_paid_as_the_spell_is_cast() {
         t.lands(P0, "Island", 9);
         let rite = t.hand(P0, "Rite of Replication");
         let from = t.asked().len();
-        t.answer(P0, DecisionKind::OptionalCost, mtg_engine::decision::Answer::Bool(kick));
+        t.answer(
+            P0,
+            DecisionKind::OptionalCost,
+            mtg_engine::decision::Answer::Bool(kick),
+        );
         t.cast(P0, rite).target(bears).go();
         let offered = asked_of_since(&t, P0, from, |d| matches!(d, Decision::OptionalCost { .. }));
         assert_eq!(offered, 1);

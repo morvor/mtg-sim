@@ -133,12 +133,11 @@ fn the_most_recently_created_extra_turn_is_taken_first() {
     t.cast(P0, savor).go();
     t.resolve_all();
     // Everything P0 had is tapped now.
-    let tapped_before: Vec<_> = t
-        .g
-        .permanent_ids()
-        .into_iter()
-        .filter(|id| t.g.obj(*id).controller == P0 && t.g.obj(*id).tapped)
-        .collect();
+    let tapped_before: Vec<_> =
+        t.g.permanent_ids()
+            .into_iter()
+            .filter(|id| t.g.obj(*id).controller == P0 && t.g.obj(*id).tapped)
+            .collect();
     assert_eq!(tapped_before.len(), 5);
     // First extra turn: Savor the Moment's, whose untap step is skipped.
     t.advance_to(P0, Step::Upkeep);

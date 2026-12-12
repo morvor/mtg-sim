@@ -140,7 +140,7 @@ client on both seats), shortened where marked `…`.
 | `version` | Protocol version, currently `1` (see [Versioning](#versioning)). |
 | `id` | Identifies the decision among this seat's decisions (increasing: the number of decisions asked of the seat so far, so it says nothing about the other players' decisions). Re-asks of the same decision keep the id. An answer may echo it. |
 | `seat` | The seat whose agent is asked. |
-| `player` | The player the decision is for: the seat itself, unless it controls another player (CR 723, e.g. Mindslaver). |
+| `player` | The player the decision is for: the seat itself, unless it controls another player (CR 724, e.g. Mindslaver). |
 | `kind` | What is being decided (table below). |
 | `prompt` | A readable question. |
 | `source`, `source_name` | The spell, ability or permanent the decision is about, when there is one. |
@@ -271,13 +271,13 @@ is accepted.
 * **Priority**: the engine's own legality checks produce the list, and each action is
   then tried on a copy of the game (with the engine's default choices, then the cheapest
   ones: X = 0, no optional costs, as few targets as allowed; then a few random ones) so
-  that only actions that can really be completed are listed (CR 733: an action that
+  that only actions that can really be completed are listed (CR 734: an action that
   can't be completed would otherwise be reversed). This search is a heuristic: an action
   that can be completed only with an unusual combination of choices may be missed. Mana abilities (CR 117.1d) and
   conceding (CR 104.3a) are listed too. Pass is always option 0.
 * Choices made while taking an action (targets, modes, X, costs) are their own requests.
   If an agent's choices make the action impossible to complete (e.g. an X too large to
-  pay for), the action is reversed (CR 733.1) and the agent gets priority again: a new
+  pay for), the action is reversed (CR 734.1) and the agent gets priority again: a new
   `priority` request.
 * **Attackers and blockers**: any subset of the options obeying the group limits is
   well-formed, but the declaration as a whole must also obey the requirements and
@@ -380,7 +380,7 @@ see:
 * Secret choices ("secretly choose an opponent", "each player secretly chooses a
   number"): until they're revealed, a permanent's `choices` show other players only
   that the choice was made ("P1 chose secretly"); the player who made it sees it.
-* A player controlling another player sees what that player can see (CR 723.4).
+* A player controlling another player sees what that player can see (CR 724.4).
 * Cards hidden from the viewer have no id in options and events ("a hidden card").
   Cards in a library or hand that a decision offers as options (searching, scrying,
   choosing a card to discard) are the ones the player is looking at, and are named.

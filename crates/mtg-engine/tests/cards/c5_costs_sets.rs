@@ -25,7 +25,10 @@ fn pool(t: &TestGame, p: PlayerId) -> Vec<ManaType> {
 #[test]
 fn benthic_explorers_untaps_an_opponents_land_for_its_mana() {
     cr!("106.7", "118.3", "605.1a");
-    ruling!("Benthic Explorers", "If no opponent controls a tapped land, the ability can't be activated");
+    ruling!(
+        "Benthic Explorers",
+        "If no opponent controls a tapped land, the ability can't be activated"
+    );
     ruling!("Benthic Explorers", "This ability is not targeted any more");
     assert_supported(&["Benthic Explorers"]);
     let mut t = TestGame::new(2);
@@ -43,7 +46,11 @@ fn benthic_explorers_untaps_an_opponents_land_for_its_mana() {
     assert!(!t.g.obj(forest).tapped, "the opponent's Forest is untapped");
     assert!(t.g.obj(island).tapped);
     assert!(t.g.obj(explorers).tapped);
-    assert_eq!(pool(&t, P0), vec![ManaType::G], "a mana the Forest could produce");
+    assert_eq!(
+        pool(&t, P0),
+        vec![ManaType::G],
+        "a mana the Forest could produce"
+    );
 }
 
 #[test]
@@ -64,7 +71,8 @@ fn fabrication_foundry_exiles_artifacts_totaling_exactly_x() {
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.answer_choose(P0, &[Entity::Object(ring), Entity::Object(splitter)]);
     // The mana abilities of Sol Ring aren't used to pay ({2}{W} from the Plains).
-    t.activate(P0, foundry, 1, &[Entity::Object(stone)]).unwrap();
+    t.activate(P0, foundry, 1, &[Entity::Object(stone)])
+        .unwrap();
     assert_eq!(t.zone(t.g.current(ring)), Zone::Exile);
     assert_eq!(t.zone(t.g.current(splitter)), Zone::Exile);
     t.resolve_all();
@@ -73,7 +81,8 @@ fn fabrication_foundry_exiles_artifacts_totaling_exactly_x() {
     let (mut t, foundry, ring, splitter, stone) = setup();
     t.answer(P0, DecisionKind::X, Answer::Number(2));
     t.answer_choose(P0, &[Entity::Object(ring)]);
-    t.activate(P0, foundry, 1, &[Entity::Object(stone)]).unwrap();
+    t.activate(P0, foundry, 1, &[Entity::Object(stone)])
+        .unwrap();
     assert_eq!(t.zone(t.g.current(ring)), Zone::Exile);
     assert_eq!(t.zone(t.g.current(splitter)), Zone::Exile);
     // X = 1 can't target Millstone (mana value 2 > X).
@@ -88,7 +97,8 @@ fn fabrication_foundry_exiles_artifacts_totaling_exactly_x() {
     let thopter = t.graveyard(P0, "Ornithopter");
     t.answer(P0, DecisionKind::X, Answer::Number(1));
     t.answer_choose(P0, &[Entity::Object(ring), Entity::Object(splitter)]);
-    t.activate(P0, foundry, 1, &[Entity::Object(thopter)]).unwrap();
+    t.activate(P0, foundry, 1, &[Entity::Object(thopter)])
+        .unwrap();
     let exiled = [ring, splitter]
         .iter()
         .filter(|o| t.zone(t.g.current(**o)) == Zone::Exile)
@@ -107,7 +117,10 @@ fn fabrication_foundry_exiles_artifacts_totaling_exactly_x() {
 #[test]
 fn back_from_the_brink_pays_the_exiled_cards_mana_cost() {
     cr!("107.3h", "118.3", "400.7j");
-    ruling!("Back from the Brink", "If the exiled creature card has {X} in its mana cost, X is considered to be zero");
+    ruling!(
+        "Back from the Brink",
+        "If the exiled creature card has {X} in its mana cost, X is considered to be zero"
+    );
     assert_supported(&["Back from the Brink"]);
     let mut t = TestGame::new(2);
     let brink = t.battlefield(P0, "Back from the Brink");
@@ -126,7 +139,10 @@ fn back_from_the_brink_pays_the_exiled_cards_mana_cost() {
             .filter(|o| o.zone == Zone::Battlefield && o.chars.name.as_str() == "Mountain")
             .map(|o| o.id),
     );
-    assert!(mountains.iter().all(|m| t.g.obj(*m).tapped), "{{3}}{{R}} was paid");
+    assert!(
+        mountains.iter().all(|m| t.g.obj(*m).tapped),
+        "{{3}}{{R}} was paid"
+    );
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
     // An {X} creature costs nothing: X is 0.
@@ -140,7 +156,10 @@ fn back_from_the_brink_pays_the_exiled_cards_mana_cost() {
 #[test]
 fn sword_of_the_ages_deals_the_sacrificed_creatures_power_then_exiles_them() {
     cr!("400.7", "400.7j", "608.2h");
-    ruling!("Sword of the Ages", "checks the power the exiled creatures had as they last existed");
+    ruling!(
+        "Sword of the Ages",
+        "checks the power the exiled creatures had as they last existed"
+    );
     assert_supported(&["Sword of the Ages"]);
     let mut t = TestGame::new(2);
     let sword = t.battlefield(P0, "Sword of the Ages");
@@ -163,7 +182,10 @@ fn sword_of_the_ages_deals_the_sacrificed_creatures_power_then_exiles_them() {
 fn close_encounter_uses_the_chosen_creatures_power() {
     interp!("chosen-card-power-after-leaving");
     cr!("601.2b", "601.2h", "608.2h");
-    ruling!("Close Encounter", "use that creature’s power as it last existed on the battlefield");
+    ruling!(
+        "Close Encounter",
+        "use that creature’s power as it last existed on the battlefield"
+    );
     assert_supported(&["Close Encounter"]);
     // Without a creature or a warped creature card to choose, it can't be cast.
     let mut t = TestGame::new(2);
@@ -207,7 +229,10 @@ fn close_encounter_may_choose_a_warped_creature_card_in_exile() {
 fn celestial_reunion_puts_a_card_of_the_chosen_type_onto_the_battlefield() {
     interp!("choose-type-and-behold-payable-type");
     cr!("601.2b", "701.4a", "614.1a", "701.23a");
-    ruling!("Celestial Reunion", "choose two creatures you control of that type on the battlefield");
+    ruling!(
+        "Celestial Reunion",
+        "choose two creatures you control of that type on the battlefield"
+    );
     assert_supported(&["Celestial Reunion"]);
     let run = |pay: bool, find: &str| {
         let mut t = TestGame::new(2);
@@ -239,7 +264,10 @@ fn celestial_reunion_puts_a_card_of_the_chosen_type_onto_the_battlefield() {
 #[test]
 fn primitive_justice_destroys_another_artifact_for_each_additional_payment() {
     cr!("601.2b", "601.2c", "601.2f");
-    ruling!("Primitive Justice", "can't target the same artifact more than once");
+    ruling!(
+        "Primitive Justice",
+        "can't target the same artifact more than once"
+    );
     assert_supported(&["Primitive Justice"]);
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 4);
@@ -307,12 +335,17 @@ fn a_repeatable_mana_additional_cost_doesnt_keep_the_spell_from_being_cast() {
 fn tetravus_turns_the_counters_removed_into_tetravites() {
     interp!("if-you-do-any-number-removed");
     cr!("608.2c", "111.3");
-    ruling!("Tetravus", "Any +1/+1 counter which is on this card can be turned into a Tetravite token");
+    ruling!(
+        "Tetravus",
+        "Any +1/+1 counter which is on this card can be turned into a Tetravite token"
+    );
     assert_supported(&["Tetravus"]);
     for (remove, tokens) in [(2i64, 2usize), (0, 0)] {
         let mut t = TestGame::new(2);
         let tet = t.battlefield(P0, "Tetravus");
-        t.g.objects[tet.0 as usize].counters.insert("+1/+1".into(), 3);
+        t.g.objects[tet.0 as usize]
+            .counters
+            .insert("+1/+1".into(), 3);
         t.g.dirty = true;
         // Both upkeep abilities: yes (there are no Tetravites to exile yet).
         t.answer_yes(P0, true);
@@ -320,12 +353,11 @@ fn tetravus_turns_the_counters_removed_into_tetravites() {
         t.answer(P0, DecisionKind::Number, Answer::Number(remove));
         t.advance_to(P0, mtg_engine::turn::Step::Upkeep);
         t.resolve_all();
-        let tetravites: Vec<ObjectId> = t
-            .g
-            .permanents()
-            .filter(|o| o.chars.has_subtype("Tetravite"))
-            .map(|o| o.id)
-            .collect();
+        let tetravites: Vec<ObjectId> =
+            t.g.permanents()
+                .filter(|o| o.chars.has_subtype("Tetravite"))
+                .map(|o| o.id)
+                .collect();
         assert_eq!(tetravites.len(), tokens);
         assert_eq!(t.counters(tet, "+1/+1"), 3 - remove as u32);
         for o in tetravites {
@@ -381,7 +413,10 @@ fn winter_puts_a_permanent_card_from_among_the_exiled_cards_onto_the_battlefield
 fn wheel_of_potential_lets_you_play_the_cards_you_own_that_were_exiled() {
     interp!("each-player-exiled-this-way");
     cr!("107.14", "608.2c");
-    ruling!("Wheel of Potential", "Players decide and announce in turn order");
+    ruling!(
+        "Wheel of Potential",
+        "Players decide and announce in turn order"
+    );
     assert_supported(&["Wheel of Potential"]);
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 3);
@@ -438,7 +473,11 @@ fn black_mana_symbols_among_a_cost_set() {
         toughness: None,
     };
     let compiled = oracle::compile(TEXT, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let def = CardDef::custom(Characteristics {
         name: "Symbol Engine".into(),
         card_types: tl.card_types,
@@ -464,7 +503,12 @@ fn black_mana_symbols_among_a_cost_set() {
     assert!(!ok);
     assert!(in_gy(&t, ids[0]));
     // Add another Rakdos Cackler: the hybrid symbols count, four.
-    let (ok, _, _) = run(&["Dark Ritual", "Dark Ritual", "Rakdos Cackler", "Rakdos Cackler"]);
+    let (ok, _, _) = run(&[
+        "Dark Ritual",
+        "Dark Ritual",
+        "Rakdos Cackler",
+        "Rakdos Cackler",
+    ]);
     assert!(ok);
 }
 
@@ -490,7 +534,11 @@ fn tap_cost_over_an_opponents_permanent() {
         toughness: None,
     };
     let compiled = oracle::compile(TEXT, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     let def = CardDef::custom(Characteristics {
         name: "Land Leech".into(),
         card_types: tl.card_types,

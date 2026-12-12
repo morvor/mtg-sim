@@ -50,7 +50,12 @@ fn teysa_doubles_leaves_the_battlefield_triggers_of_dying_creatures() {
     // Not when it leaves without dying.
     let aven = t.battlefield(P0, "Aven Riftwatcher");
     let a = t.g.current(aven);
-    t.g.move_object(a, mtg_engine::object::Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        a,
+        mtg_engine::object::Zone::Exile,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.settle();
     t.resolve_all();
     assert_eq!(t.life(P0), 26);

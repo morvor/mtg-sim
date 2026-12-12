@@ -28,7 +28,10 @@ fn goat_attack(alex_mountain: bool, carissa_mountain: bool) -> (TestGame, Object
     t.set_step(rob, Step::BeginningOfCombat);
     declare(
         &mut t,
-        &[(bear, Entity::Player(alex)), (goat, Entity::Player(carissa))],
+        &[
+            (bear, Entity::Player(alex)),
+            (goat, Entity::Player(carissa)),
+        ],
     );
     block(&mut t, carissa, &[(blocker, goat)]);
     go_to(&mut t, Step::DeclareBlockers);

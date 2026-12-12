@@ -243,7 +243,11 @@ fn bag_of_holding_cards_belong_to_the_bag_that_exiled_them() {
             t.battlefield(P0, "Bag of Holding"),
         ];
         let card = t.hand(P0, "Hill Giant");
-        t.answer(P0, DecisionKind::Order, Answer::Indices(vec![first, 1 - first]));
+        t.answer(
+            P0,
+            DecisionKind::Order,
+            Answer::Indices(vec![first, 1 - first]),
+        );
         t.g.discard(P0, card, None);
         t.settle();
         assert_eq!(t.stack_len(), 2);

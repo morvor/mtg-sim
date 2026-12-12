@@ -40,7 +40,9 @@ impl KeywordRules for DamagePreventedThisWay {
             events
                 .map(|e| match e {
                     Event::DamagePrevented {
-                        amount, by: Some(b), ..
+                        amount,
+                        by: Some(b),
+                        ..
                     } if *b == src => i64::from(*amount),
                     _ => 0,
                 })

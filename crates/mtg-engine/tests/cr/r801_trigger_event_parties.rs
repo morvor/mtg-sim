@@ -260,7 +260,7 @@ fn an_alternative_that_matched_decides_the_parties_cryoshatter() {
 
 #[test]
 fn narci_sees_the_final_chapter_of_a_saga_owned_outside_range_resolve() {
-    cr!("801.7", "801.2", "113.8", "608.2n", "714.2d", "801.10");
+    cr!("801.7", "801.2", "113.8", "608.2n", "715.2d", "801.10");
     supported("Narci, Fable Singer");
     // P0's Narci ("Whenever the final chapter ability of a Saga you control resolves, each
     // opponent loses X life and you gain X life, where X is that Saga's mana value.")
@@ -290,7 +290,7 @@ fn narci_sees_the_final_chapter_of_a_saga_owned_outside_range_resolve() {
 
 #[test]
 fn narci_sees_the_final_chapter_of_a_saga_that_left_resolve_as_the_saga_last_existed() {
-    cr!("801.7", "801.2d", "113.7a", "714.2d", "801.10");
+    cr!("801.7", "801.2d", "113.7a", "715.2d", "801.10");
     ruling!(
         "History of Benalia",
         "if the Saga gains or loses counters, or if it leaves the battlefield"

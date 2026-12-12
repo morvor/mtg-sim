@@ -1,5 +1,5 @@
 //! CR 702.169 Solved, on the Cases whose "to solve" conditions look back over the turn
-//! (CR 719.3a) and whose solved abilities are replacement effects or play permissions.
+//! (CR 720.3a) and whose solved abilities are replacement effects or play permissions.
 
 use crate::common_k702_011_017::{assert_supported, give_mana_for};
 use crate::common_k702_140_152::*;
@@ -28,7 +28,7 @@ fn next_turn(t: &mut TestGame) {
 
 #[test]
 fn case_of_the_gateway_express_is_solved_if_three_creatures_attacked() {
-    cr!("702.169b", "719.3a");
+    cr!("702.169b", "720.3a");
     ruling!(
         "Case of the Gateway Express",
         "\"To Solve — [condition]\" means \"At the beginning of your end step, if [condition] and this Case is not solved, it becomes solved.\""
@@ -59,7 +59,7 @@ fn case_of_the_gateway_express_is_solved_if_three_creatures_attacked() {
 
 #[test]
 fn case_of_the_gorgons_kiss_counts_creature_cards_put_into_graveyards() {
-    cr!("702.169b", "719.3a");
+    cr!("702.169b", "720.3a");
     ruling!(
         "Case of the Gorgon's Kiss",
         "Tokens are not cards and, as such, do not count toward Case of the Gorgon's Kiss"
@@ -109,7 +109,7 @@ fn case_of_the_gorgons_kiss_counts_creature_cards_put_into_graveyards() {
 
 #[test]
 fn case_of_the_burning_masks_counts_each_source_you_controlled_once() {
-    cr!("719.3a");
+    cr!("720.3a");
     ruling!(
         "Case of the Burning Masks",
         "A single creature that deals combat damage multiple times in a turn (due to double strike or additional combats) still counts as only one source."
@@ -217,7 +217,7 @@ fn case_of_the_burning_masks_lets_you_play_the_chosen_card_this_turn() {
 
 #[test]
 fn case_of_the_ransacked_lab_counts_the_spells_you_cast_this_turn() {
-    cr!("719.3a");
+    cr!("720.3a");
     assert_supported("Case of the Ransacked Lab");
     // "To solve — You've cast four or more instant and sorcery spells this turn."
     for spells in [3, 4] {
@@ -305,7 +305,7 @@ fn case_of_the_pilfered_proof_adds_a_clue_to_tokens_you_create() {
 
 #[test]
 fn case_of_the_stashed_skeleton_is_solved_if_you_control_no_suspected_skeletons() {
-    cr!("719.3a");
+    cr!("720.3a");
     assert_supported("Case of the Stashed Skeleton");
     // "When this Case enters, create a 2/1 black Skeleton creature token and suspect it."
     // "To solve — You control no suspected Skeletons."

@@ -35,7 +35,10 @@ fn cannonade_exiles(t: &mut TestGame, top: &str) -> ObjectId {
 #[test]
 fn brazen_cannonade_card_is_playable_until_end_of_combat_on_your_next_turn() {
     cr!("611.2a", "500.5a");
-    ruling!("Brazen Cannonade", "If you don't play the exiled card, it remains in exile.");
+    ruling!(
+        "Brazen Cannonade",
+        "If you don't play the exiled card, it remains in exile."
+    );
     supported("Brazen Cannonade");
     let mut t = TestGame::new(2);
     let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
@@ -90,13 +93,12 @@ fn niko_shards_copy_the_creature_until_the_next_end_step_then_it_returns() {
     let mut t = TestGame::new(2);
     let niko = t.enter(P0, "Niko, Light of Hope");
     t.resolve_all();
-    let shards: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.g.obj(*o).chars.name.as_str() == "Shard Token")
-        .collect();
+    let shards: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.g.obj(*o).chars.name.as_str() == "Shard Token")
+            .collect();
     assert_eq!(shards.len(), 2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.objects[bears.0 as usize]
@@ -141,13 +143,12 @@ fn niko_activated_during_an_end_step_lasts_until_the_next_turns_end_step() {
     mana(&mut t, P0);
     t.activate(P0, niko, 0, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
-    let shard = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .find(|o| t.g.obj(*o).chars.name.as_str() == "Grizzly Bears")
-        .expect("a Shard copying the Bears");
+    let shard =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .find(|o| t.g.obj(*o).chars.name.as_str() == "Grizzly Bears")
+            .expect("a Shard copying the Bears");
     t.advance_to(P1, Step::PrecombatMain);
     assert_eq!(t.obj_now(shard).chars.name.as_str(), "Grizzly Bears");
     t.advance_to(P1, Step::End);
@@ -162,8 +163,13 @@ fn calix_exiles_until_the_target_enchantment_leaves() {
     let calix = t.battlefield(P0, "Calix, Destiny's Hand");
     let anthem = t.battlefield(P0, "Glorious Anthem");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    t.activate(P0, calix, 1, &[Entity::Object(bears), Entity::Object(anthem)])
-        .unwrap();
+    t.activate(
+        P0,
+        calix,
+        1,
+        &[Entity::Object(bears), Entity::Object(anthem)],
+    )
+    .unwrap();
     t.resolve_all();
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
     // Calix leaving doesn't matter.
@@ -189,8 +195,13 @@ fn calix_exiles_nothing_if_the_enchantment_left_first() {
     let calix = t.battlefield(P0, "Calix, Destiny's Hand");
     let anthem = t.battlefield(P0, "Glorious Anthem");
     let bears = t.battlefield(P1, "Grizzly Bears");
-    t.activate(P0, calix, 1, &[Entity::Object(bears), Entity::Object(anthem)])
-        .unwrap();
+    t.activate(
+        P0,
+        calix,
+        1,
+        &[Entity::Object(bears), Entity::Object(anthem)],
+    )
+    .unwrap();
     // In response, the enchantment leaves.
     t.g.destroy(anthem, None);
     t.resolve_all();

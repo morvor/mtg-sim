@@ -50,7 +50,10 @@ fn affinity_for_equipment_counts_only_your_equipment() {
     let wurm = t.battlefield(P1, "Craw Wurm");
     t.lands(P0, "Wastes", 1);
     let s = t.hand(P0, "Rebel Salvo");
-    assert!(t.cast(P0, s).target(wurm).try_go().is_err(), "{{R}} remains");
+    assert!(
+        t.cast(P0, s).target(wurm).try_go().is_err(),
+        "{{R}} remains"
+    );
     t.clear_answers();
     t.lands(P0, "Mountain", 1);
     t.cast(P0, s).target(wurm).go();

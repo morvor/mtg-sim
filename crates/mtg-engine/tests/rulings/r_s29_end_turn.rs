@@ -1,4 +1,4 @@
-//! Rulings batch S29 — ending the turn (CR 724.1): spells and abilities exiled from the
+//! Rulings batch S29 — ending the turn (CR 725.1): spells and abilities exiled from the
 //! stack aren't countered (CR 701.6a); "Whenever a spell you've cast is countered"
 //! (Multani's Presence, CR 603.10e) and spells that don't resolve for illegal targets
 //! (CR 608.2b); "the next end step" after the end step was skipped (CR 603.7b).
@@ -26,7 +26,7 @@ fn discontinuity(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn spells_exiled_as_the_turn_ends_arent_countered() {
-    cr!("724.1b", "701.6a", "603.10e");
+    cr!("725.1b", "701.6a", "603.10e");
     ruling!(
         "Discontinuity",
         "Though other spells and abilities that are exiled won't get a chance to resolve, they don't count as being countered."
@@ -96,7 +96,7 @@ fn discontinuitys_cost_reduction_doesnt_change_its_mana_value() {
 
 #[test]
 fn a_next_end_step_trigger_waits_for_the_next_turns_end_step() {
-    cr!("724.1d", "724.1e", "603.7b");
+    cr!("725.1d", "725.1e", "603.7b");
     ruling!(
         "Discontinuity",
         "Any “at the beginning of the next end step” triggered abilities won't get the chance to trigger that turn because the end step is skipped. Those abilities will trigger at the beginning of the end step of the next turn."

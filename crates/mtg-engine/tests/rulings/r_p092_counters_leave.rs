@@ -148,9 +148,14 @@ fn ninth_bridge_patrol_counts_creatures_leaving_to_any_zone_but_not_phasing_or_t
     );
     let mut t = TestGame::new(2);
     let patrol = t.battlefield(P0, "Ninth Bridge Patrol");
-    for (i, to) in [Zone::Graveyard(P0), Zone::Exile, Zone::Hand(P0), Zone::Library(P0)]
-        .into_iter()
-        .enumerate()
+    for (i, to) in [
+        Zone::Graveyard(P0),
+        Zone::Exile,
+        Zone::Hand(P0),
+        Zone::Library(P0),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let bears = t.battlefield(P0, "Grizzly Bears");
         move_to(&mut t, bears, to);

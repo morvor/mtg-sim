@@ -9,7 +9,11 @@ use mtg_engine::*;
 #[test]
 fn deification_compiles() {
     let def = mtg_engine::card::card("Deification");
-    assert!(def.unsupported_text().is_empty(), "{:?}", def.unsupported_text());
+    assert!(
+        def.unsupported_text().is_empty(),
+        "{:?}",
+        def.unsupported_text()
+    );
 }
 
 /// Deification with Jace chosen, P0's Jace Beleren, and a creature for P0 if `creature`.

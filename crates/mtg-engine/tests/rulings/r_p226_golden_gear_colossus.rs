@@ -1,6 +1,6 @@
 //! Rulings batch P226 — The Golden-Gear Colossus: "Whenever The Golden-Gear Colossus
 //! enters or attacks, transform up to one other target double-faced artifact you
-//! control." (CR 701.27a, 701.27d).
+//! control." (CR 701.27a, 701.27e).
 
 use crate::r_s01_common::*;
 use crate::r_s17_common::{enter_transformed, face, name_of};
@@ -35,12 +35,12 @@ fn colossus_targets(artifact: &str) -> (TestGame, ObjectId) {
 
 #[test]
 fn golden_gear_colossus_can_target_pestilent_cauldron_but_it_doesnt_transform() {
-    cr!("701.27a", "701.27d");
+    cr!("701.27a", "701.27e");
     // The ruling's reason ("only transforming double-faced cards and transforming tokens
     // can transform") predates the Marvel's Spider-Man CR update effective 2025-09-19,
     // which let modal double-faced cards transform (CR 701.27a, 712.3); its outcome for
     // Pestilent Cauldron holds because Cauldron's other face, Restorative Burst, is a
-    // sorcery (CR 701.27d).
+    // sorcery (CR 701.27e).
     ruling!(
         "Tetzin, Gnome Champion // The Golden-Gear Colossus",
         "Choosing an artifact represented by a modal double-faced card (Pestilent Cauldron from Strixhaven, for example) won't cause that permanent to transform."

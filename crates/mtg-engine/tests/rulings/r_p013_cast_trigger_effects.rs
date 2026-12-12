@@ -330,7 +330,11 @@ fn ajani_unyielding_takes_artifact_creature_enchantment_and_planeswalker_cards()
     t.set_step(P0, Step::PrecombatMain);
     let ajani = t.g.current(ajani);
     t.g.objects[ajani.0 as usize].activations_this_turn.clear();
-    stack_library(&mut t, P0, &["Grizzly Bears", "Shock", "Chandra, Torch of Defiance"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Shock", "Chandra, Torch of Defiance"],
+    );
     t.activate(P0, ajani, 0, &[]).unwrap();
     t.resolve_all();
     assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Chandra, Torch of Defiance"));

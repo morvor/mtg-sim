@@ -206,11 +206,10 @@ fn cast_triggers_of_creature_spells_resolve_even_if_the_spell_leaves_the_stack()
                 vec![]
             },
             check: |t, _| {
-                let facedown = t
-                    .g
-                    .permanents()
-                    .filter(|o| o.controller == P1 && o.face_down)
-                    .count();
+                let facedown =
+                    t.g.permanents()
+                        .filter(|o| o.controller == P1 && o.face_down)
+                        .count();
                 assert_eq!(facedown, 2);
                 assert_eq!(t.hand_size(P1), 0);
                 // P0 drew a card for each.
@@ -337,13 +336,22 @@ fn a_creature_spell_is_not_on_the_battlefield_when_its_cast_trigger_resolves() {
     );
     t.resolve_all();
     assert_eq!(t.pt(bears), (4, 4));
-    assert!(t.obj_now(bears).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+    assert!(t
+        .obj_now(bears)
+        .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
     assert!(t.on_battlefield(dec));
     assert_eq!(t.pt(dec), (7, 7));
 
     let mut t = TestGame::new(2);
     let thopter = t.battlefield(P0, "Ornithopter");
-    let tv = cast_and(&mut t, P0, "Titans' Vanguard", "Wastes", None, Leaves::Stays);
+    let tv = cast_and(
+        &mut t,
+        P0,
+        "Titans' Vanguard",
+        "Wastes",
+        None,
+        Leaves::Stays,
+    );
     t.resolve_all();
     assert_eq!(t.counters(thopter, "+1/+1"), 1);
     assert!(t.on_battlefield(tv));

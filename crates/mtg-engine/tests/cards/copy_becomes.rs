@@ -130,7 +130,10 @@ fn mirrorform_makes_each_nonland_permanent_you_control_a_copy() {
     assert_eq!(name(&t, bears), "Hill Giant");
     assert_eq!(name(&t, bird), "Hill Giant");
     assert_eq!(name(&t, theirs), "Llanowar Elves");
-    for land in t.g.permanents().filter(|o| o.controller == P0 && o.chars.is_land()) {
+    for land in
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.is_land())
+    {
         assert_ne!(land.chars.name.as_str(), "Hill Giant");
     }
 }
@@ -146,7 +149,8 @@ fn scion_of_the_ur_dragon_becomes_a_copy_of_the_dragon_it_put_into_the_graveyard
     t.lands(P0, "Wastes", 2);
     let dragon = t.library_top(P0, "Shivan Dragon");
     t.answer_choose(P0, &[Entity::Object(dragon)]);
-    t.activate(P0, scion, 0, &[]).expect("Scion of the Ur-Dragon");
+    t.activate(P0, scion, 0, &[])
+        .expect("Scion of the Ur-Dragon");
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Shivan Dragon"));
     assert_eq!(name(&t, scion), "Shivan Dragon");
@@ -158,7 +162,12 @@ fn scion_of_the_ur_dragon_becomes_a_copy_of_the_dragon_it_put_into_the_graveyard
 /// Lands to pay for `spell`'s mana cost (Islands for {U}, Forests for {G}, Plains for
 /// {W}, Wastes for generic; hybrid {W/U} is paid with an Island).
 fn add_lands(t: &mut TestGame, spell: &str) {
-    let cost = card(spell).front().chars.mana_cost.clone().unwrap_or_default();
+    let cost = card(spell)
+        .front()
+        .chars
+        .mana_cost
+        .clone()
+        .unwrap_or_default();
     let text = format!("{cost}");
     for sym in text.split('}').filter_map(|s| s.strip_prefix('{')) {
         let land = match sym {

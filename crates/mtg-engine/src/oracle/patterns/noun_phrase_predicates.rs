@@ -42,11 +42,15 @@ fn predicate(s: &str) -> Option<(Filter, &str)> {
     for (p, f) in [
         (
             "attacking you or a planeswalker you control",
-            Filter::Custom(crate::kw::activated_ability_kind::ATTACKING_YOU_OR_YOUR_PLANESWALKER.into()),
+            Filter::Custom(
+                crate::kw::activated_ability_kind::ATTACKING_YOU_OR_YOUR_PLANESWALKER.into(),
+            ),
         ),
         (
             "attacking you and/or a planeswalker you control",
-            Filter::Custom(crate::kw::activated_ability_kind::ATTACKING_YOU_OR_YOUR_PLANESWALKER.into()),
+            Filter::Custom(
+                crate::kw::activated_ability_kind::ATTACKING_YOU_OR_YOUR_PLANESWALKER.into(),
+            ),
         ),
         (
             "attacking a planeswalker you control",
@@ -56,7 +60,10 @@ fn predicate(s: &str) -> Option<(Filter, &str)> {
             "attacking one of your opponents",
             Filter::AttackingPlayer(PlayerRel::Opponent),
         ),
-        ("attacking an opponent", Filter::AttackingPlayer(PlayerRel::Opponent)),
+        (
+            "attacking an opponent",
+            Filter::AttackingPlayer(PlayerRel::Opponent),
+        ),
         ("attacking you", Filter::AttackingPlayer(PlayerRel::You)),
     ] {
         if let Some(r) = word(s, p) {
@@ -145,12 +152,18 @@ fn copula_predicates<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a st
     let (f, rest) = predicate_list(r)?;
     // The predicate goes on ("that are enchanted by an Aura you control", "that are
     // blocked by ~ this turn"): another phrase.
-    let next = rest.trim_start().split([' ', ',', '.']).next().unwrap_or("");
+    let next = rest
+        .trim_start()
+        .split([' ', ',', '.'])
+        .next()
+        .unwrap_or("");
     // Or it's a list this grammar doesn't read ("that are instant cards, sorcery cards,
     // and/or have an Adventure", "that are Oozes or are named ~").
     let t = rest.trim_start();
     if !boundary(rest)
-        || matches!(next, "by"
+        || matches!(
+            next,
+            "by"
                 | "this"
                 | "from"
                 | "than"
@@ -165,7 +178,8 @@ fn copula_predicates<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a st
                 | "~"
                 | "target"
                 | "enchanted"
-                | "equipped")
+                | "equipped"
+        )
         || rest.starts_with(',')
         || head_noun(next).is_some()
         || t.starts_with("or ")
@@ -180,7 +194,8 @@ inventory::submit! { FilterSuffixPattern { name: "noun phrase: that's / that isn
 /// "without mana abilities", "with a mana ability" (CR 605.1a).
 fn mana_abilities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
     let has = || Filter::Custom(crate::kw::activated_ability_kind::HAS_MANA_ABILITY.into());
-    if let Some(r) = word(t, "without mana abilities").or_else(|| word(t, "without a mana ability")) {
+    if let Some(r) = word(t, "without mana abilities").or_else(|| word(t, "without a mana ability"))
+    {
         return Some((Filter::not(has()), r));
     }
     let r = word(t, "with a mana ability").or_else(|| word(t, "with mana abilities"))?;
@@ -257,17 +272,25 @@ mod tests {
     #[test]
     fn predicate_lists() {
         let f = |s| copula_predicates(s, &Filter::Any).map(|(f, r)| (format!("{f:?}"), r));
-        assert!(f("that isn't enchanted").is_some_and(|(f, r)| f.contains("Not(Enchanted)") && r.is_empty()));
-        assert!(f("that's attacking or blocking").is_some_and(|(f, _)| f == "Or([Attacking, Blocking])"));
+        assert!(f("that isn't enchanted")
+            .is_some_and(|(f, r)| f.contains("Not(Enchanted)") && r.is_empty()));
+        assert!(f("that's attacking or blocking")
+            .is_some_and(|(f, _)| f == "Or([Attacking, Blocking])"));
         assert!(f("that aren't legendary").is_some());
         assert!(f("that's not historic to its owner's hand")
             .is_some_and(|(_, r)| r == " to its owner's hand"));
-        assert!(f("that's an artifact, creature, or enchantment").is_some_and(|(f, _)| f.matches("Type").count() == 3));
-        assert!(f("that isn't a kraken, leviathan, merfolk, octopus, or serpent").is_some_and(|(f, _)| f.matches("Subtype").count() == 5));
+        assert!(f("that's an artifact, creature, or enchantment")
+            .is_some_and(|(f, _)| f.matches("Type").count() == 3));
+        assert!(
+            f("that isn't a kraken, leviathan, merfolk, octopus, or serpent")
+                .is_some_and(|(f, _)| f.matches("Subtype").count() == 5)
+        );
         assert!(f("that's a token or a rabbit").is_some());
         assert!(f("that isn't all colors").is_some());
-        assert!(f("that's attacking you or a planeswalker you control").is_some_and(|(_, r)| r.is_empty()));
-        assert!(f("that's attacking one of your opponents gets +1/+1").is_some_and(|(_, r)| r == " gets +1/+1"));
+        assert!(f("that's attacking you or a planeswalker you control")
+            .is_some_and(|(_, r)| r.is_empty()));
+        assert!(f("that's attacking one of your opponents gets +1/+1")
+            .is_some_and(|(_, r)| r == " gets +1/+1"));
         // Not a predicate.
         assert!(f("that's dealt damage").is_none());
         assert!(f("that's a 2/2").is_none());

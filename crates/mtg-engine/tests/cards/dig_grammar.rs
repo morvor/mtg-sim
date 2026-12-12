@@ -5,9 +5,9 @@
 //! library positions.
 
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::turn::Step;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn assert_supported(name: &str) {
@@ -68,7 +68,11 @@ fn in_the_presence_of_ages_a_creature_and_a_land_rest_into_the_graveyard() {
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 3);
     // Top first: Shock, Llanowar Elves, Forest, Grizzly Bears.
-    let ids = stack(&mut t, P0, &["Grizzly Bears", "Forest", "Llanowar Elves", "Shock"]);
+    let ids = stack(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Forest", "Llanowar Elves", "Shock"],
+    );
     let (bears, forest, elves) = (ids[0], ids[1], ids[2]);
     let spell = t.hand(P0, "In the Presence of Ages");
     t.answer_choose(P0, &[Entity::Object(bears), Entity::Object(forest)]);
@@ -89,7 +93,11 @@ fn in_the_presence_of_ages_two_creatures_count_as_one_creature_card() {
     cr!("608.2c");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 3);
-    let ids = stack(&mut t, P0, &["Grizzly Bears", "Forest", "Llanowar Elves", "Shock"]);
+    let ids = stack(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Forest", "Llanowar Elves", "Shock"],
+    );
     let spell = t.hand(P0, "In the Presence of Ages");
     // Two creature cards: only one of them can be the creature card.
     t.answer_choose(P0, &[Entity::Object(ids[0]), Entity::Object(ids[2])]);
@@ -157,7 +165,14 @@ fn fathom_trawl_reveals_until_three_nonland_cards() {
     stack(
         &mut t,
         P0,
-        &["Mountain", "Grizzly Bears", "Lightning Bolt", "Island", "Shock", "Forest"],
+        &[
+            "Mountain",
+            "Grizzly Bears",
+            "Lightning Bolt",
+            "Island",
+            "Shock",
+            "Forest",
+        ],
     );
     let spell = t.hand(P0, "Fathom Trawl");
     // The two lands go to the bottom: Island lowest.
@@ -256,7 +271,10 @@ fn jace_architect_of_thought_piles_into_hand_and_onto_the_bottom() {
     let ids = stack(&mut t, P0, &["Shock", "Forest", "Grizzly Bears"]);
     // The opponent puts everything into one pile (the other is empty); P0 picks that
     // pile.
-    t.answer_choose(P1, &ids.iter().map(|c| Entity::Object(*c)).collect::<Vec<_>>());
+    t.answer_choose(
+        P1,
+        &ids.iter().map(|c| Entity::Object(*c)).collect::<Vec<_>>(),
+    );
     t.activate(P0, jace, 1, &[]).unwrap();
     t.resolve_all();
     let in_hand = ["Shock", "Forest", "Grizzly Bears"]
@@ -274,15 +292,24 @@ fn jace_architect_of_thought_piles_into_hand_and_onto_the_bottom() {
 
 #[test]
 fn truth_or_tale_one_card_of_the_chosen_pile_the_rest_on_the_bottom() {
-    cr!("700.3a");
-    ruling!("Truth or Tale", "Step 2: You separate those cards into two piles");
+    cr!("700.3a", "701.20d");
+    ruling!(
+        "Truth or Tale",
+        "Step 2: You separate those cards into two piles"
+    );
     assert_supported("Truth or Tale");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let ids = stack(
         &mut t,
         P0,
-        &["Shock", "Forest", "Grizzly Bears", "Island", "Lightning Bolt"],
+        &[
+            "Shock",
+            "Forest",
+            "Grizzly Bears",
+            "Island",
+            "Lightning Bolt",
+        ],
     );
     let spell = t.hand(P0, "Truth or Tale");
     // P0 puts Shock and Forest in the first pile; the opponent chooses it; P0 takes the
@@ -293,11 +320,17 @@ fn truth_or_tale_one_card_of_the_chosen_pile_the_rest_on_the_bottom() {
     t.cast(P0, spell).go();
     t.resolve();
     assert!(t.in_hand(P0, "Forest"));
-    // One revealed card went to the hand, the other four to the bottom.
-    let in_hand = ids.iter().filter(|c| !t.g.is_live(**c)).count();
+    // One revealed card went to the hand, the other four to the bottom (each a new object
+    // there, CR 701.20d).
+    let in_hand = ids
+        .iter()
+        .filter(|c| matches!(t.zone(t.g.current(**c)), Zone::Hand(_)))
+        .count();
     assert_eq!(in_hand, 1);
     let bottom4: Vec<ObjectId> = t.g.player(P0).library[..4].to_vec();
-    assert!(bottom4.iter().all(|c| ids.contains(c)));
+    assert!(bottom4
+        .iter()
+        .all(|c| ids.iter().any(|i| t.g.current(*i) == *c && i != c)));
     assert_eq!(library_names(&t, P0)[0], "Filler");
 }
 
@@ -339,7 +372,11 @@ fn search_for_blex_loses_three_life_for_each_card_taken() {
     );
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);
-    let ids = stack(&mut t, P0, &["Shock", "Forest", "Grizzly Bears", "Island", "Swamp"]);
+    let ids = stack(
+        &mut t,
+        P0,
+        &["Shock", "Forest", "Grizzly Bears", "Island", "Swamp"],
+    );
     let spell = t.hand(P0, "Blex, Vexing Pest // Search for Blex");
     t.answer_choose(P0, &[Entity::Object(ids[0]), Entity::Object(ids[1])]);
     t.cast(P0, spell)
@@ -415,7 +452,14 @@ fn bounty_of_skemfar_a_land_onto_the_battlefield_and_an_elf_into_hand() {
     let ids = stack(
         &mut t,
         P0,
-        &["Shock", "Forest", "Llanowar Elves", "Island", "Grizzly Bears", "Swamp"],
+        &[
+            "Shock",
+            "Forest",
+            "Llanowar Elves",
+            "Island",
+            "Grizzly Bears",
+            "Swamp",
+        ],
     );
     let spell = t.hand(P0, "Bounty of Skemfar");
     t.answer_choose(P0, &[Entity::Object(ids[1])]);
@@ -440,7 +484,14 @@ fn wakanda_forever_puts_one_permanent_with_an_indestructible_counter() {
     let ids = stack(
         &mut t,
         P0,
-        &["Shock", "Forest", "Llanowar Elves", "Island", "Grizzly Bears", "Swamp"],
+        &[
+            "Shock",
+            "Forest",
+            "Llanowar Elves",
+            "Island",
+            "Grizzly Bears",
+            "Swamp",
+        ],
     );
     let spell = t.hand(P0, "Wakanda Forever!");
     t.answer_choose(P0, &[Entity::Object(ids[4])]);
@@ -480,7 +531,11 @@ fn open_the_way_puts_the_lands_found_onto_the_battlefield_tapped() {
     cr!("701.20a");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 4);
-    stack(&mut t, P0, &["Mountain", "Island", "Shock", "Swamp", "Lightning Bolt"]);
+    stack(
+        &mut t,
+        P0,
+        &["Mountain", "Island", "Shock", "Swamp", "Lightning Bolt"],
+    );
     let spell = t.hand(P0, "Open the Way");
     t.cast(P0, spell).x(2).go();
     t.resolve();
@@ -515,15 +570,26 @@ fn through_the_forest_gate_lands_onto_the_battlefield_then_shuffle() {
 
 #[test]
 fn crown_of_convergence_moves_the_top_card_to_the_bottom() {
-    cr!("400.7");
+    cr!("400.7", "701.20d");
     let mut t = TestGame::new(2);
     let crown = t.battlefield(P0, "Crown of Convergence");
     t.lands(P0, "Forest", 1);
     t.lands(P0, "Plains", 1);
     let top = t.library_top(P0, "Shock");
+    let from = t.g.turn_events.len();
     t.activate(P0, crown, 0, &[]).unwrap();
     t.resolve();
-    assert_eq!(t.g.player(P0).library[0], top, "the same object, at the bottom");
+    // It didn't change zones (CR 400.7), but it was revealed ("Play with the top card of
+    // your library revealed.") as it was reordered: a new object (CR 701.20d).
+    assert!(!t.g.is_live(top));
+    assert_eq!(t.g.player(P0).library[0], t.g.current(top), "at the bottom");
+    assert!(!t.g.turn_events[from..].iter().any(|e| matches!(
+        e,
+        mtg_engine::events::Event::ZoneChange {
+            to: mtg_engine::object::Zone::Library(_),
+            ..
+        }
+    )));
 }
 
 #[test]
@@ -603,7 +669,13 @@ fn zimone_s_experiment_puts_the_revealed_lands_and_creatures_where_they_go() {
     let ids = stack(
         &mut t,
         P0,
-        &["Llanowar Elves", "Forest", "Shock", "Grizzly Bears", "Island"],
+        &[
+            "Llanowar Elves",
+            "Forest",
+            "Shock",
+            "Grizzly Bears",
+            "Island",
+        ],
     );
     let spell = t.hand(P0, "Zimone's Experiment");
     // Reveal the Island and the Grizzly Bears; the Forest and Llanowar Elves aren't
@@ -633,7 +705,11 @@ fn winding_way_takes_the_cards_of_the_chosen_kind() {
     assert_supported("Winding Way");
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 2);
-    stack(&mut t, P0, &["Forest", "Grizzly Bears", "Island", "Llanowar Elves"]);
+    stack(
+        &mut t,
+        P0,
+        &["Forest", "Grizzly Bears", "Island", "Llanowar Elves"],
+    );
     let spell = t.hand(P0, "Winding Way");
     // "Choose creature or land": land.
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
@@ -656,7 +732,17 @@ fn inscribed_tablet_draws_only_without_a_land() {
         let tablet = t.battlefield(P0, "Inscribed Tablet");
         t.lands(P0, "Plains", 1);
         let top = if land { "Forest" } else { "Shock" };
-        stack(&mut t, P0, &["Grizzly Bears", top, "Lightning Bolt", "Duress", "Ornithopter"]);
+        stack(
+            &mut t,
+            P0,
+            &[
+                "Grizzly Bears",
+                top,
+                "Lightning Bolt",
+                "Duress",
+                "Ornithopter",
+            ],
+        );
         let hand = t.hand_size(P0);
         // No answer: a land must be taken all the same.
         t.activate(P0, tablet, 0, &[]).unwrap();
@@ -666,7 +752,11 @@ fn inscribed_tablet_draws_only_without_a_land() {
         // the bottom).
         assert_eq!(t.hand_size(P0), hand + 1);
         let in_hand_names: Vec<String> =
-            t.g.player(P0).hand.iter().map(|c| name_of(&t, *c)).collect();
+            t.g.player(P0)
+                .hand
+                .iter()
+                .map(|c| name_of(&t, *c))
+                .collect();
         assert_eq!(in_hand_names.contains(&"Filler".to_string()), !land);
     }
 }
@@ -703,7 +793,14 @@ fn kaalia_zenith_seeker_one_card_of_each_type() {
     let ids = stack(
         &mut t,
         P0,
-        &["Serra Angel", "Shock", "Shivan Dragon", "Baneslayer Angel", "Forest", "Island"],
+        &[
+            "Serra Angel",
+            "Shock",
+            "Shivan Dragon",
+            "Baneslayer Angel",
+            "Forest",
+            "Island",
+        ],
     );
     t.answer_choose(
         P0,
@@ -730,7 +827,13 @@ fn tezzeret_s_gatebreaker_reveals_a_blue_or_artifact_card() {
     let ids = stack(
         &mut t,
         P0,
-        &["Ornithopter", "Shock", "Counterspell", "Grizzly Bears", "Forest"],
+        &[
+            "Ornithopter",
+            "Shock",
+            "Counterspell",
+            "Grizzly Bears",
+            "Forest",
+        ],
     );
     t.answer_choose(P0, &[Entity::Object(ids[2])]);
     t.enter(P0, "Tezzeret's Gatebreaker");
@@ -764,7 +867,7 @@ fn eye_of_yawgmoth_one_into_hand_and_the_rest_exiled() {
 
 #[test]
 fn lurking_predators_creature_onto_the_battlefield_otherwise_maybe_the_bottom() {
-    cr!("701.20a");
+    cr!("701.20a", "701.20d");
     ruling!(
         "Lurking Predators",
         "If it's not a creature card and you don't put it on the bottom of your library"
@@ -783,7 +886,9 @@ fn lurking_predators_creature_onto_the_battlefield_otherwise_maybe_the_bottom() 
         if top == "Grizzly Bears" {
             assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
         } else if bottom {
-            assert_eq!(t.g.player(P0).library[0], card);
+            // Revealed as it was reordered: a new object (CR 701.20d).
+            assert!(!t.g.is_live(card));
+            assert_eq!(t.g.player(P0).library[0], t.g.current(card));
         } else {
             assert_eq!(t.g.player(P0).library.last(), Some(&card));
         }
@@ -835,50 +940,65 @@ fn dihada_makes_a_treasure_for_each_card_put_into_the_graveyard() {
     let ids = stack(
         &mut t,
         P0,
-        &["Forest", "Isamaru, Hound of Konda", "Shock", "Grizzly Bears"],
+        &[
+            "Forest",
+            "Isamaru, Hound of Konda",
+            "Shock",
+            "Grizzly Bears",
+        ],
     );
     t.answer_choose(P0, &[Entity::Object(ids[1])]);
     t.activate(P0, dihada, 1, &[]).unwrap();
     t.resolve();
     assert!(t.in_hand(P0, "Isamaru, Hound of Konda"));
     assert_eq!(t.graveyard_size(P0), 3);
-    let treasures = t
-        .g
-        .permanents()
-        .filter(|o| o.chars.subtypes.iter().any(|s| s == "Treasure"))
-        .count();
+    let treasures =
+        t.g.permanents()
+            .filter(|o| o.chars.subtypes.iter().any(|s| s == "Treasure"))
+            .count();
     assert_eq!(treasures, 3);
 }
 
 #[test]
 fn dream_pillager_may_cast_spells_from_among_the_exiled_cards() {
     cr!("510.2");
-    ruling!("Dream Pillager", "Any cards you don't cast will remain exiled.");
+    ruling!(
+        "Dream Pillager",
+        "Any cards you don't cast will remain exiled."
+    );
     assert_supported("Dream Pillager");
     let mut t = TestGame::new(2);
     let dragon = t.battlefield(P0, "Dream Pillager");
-    stack(&mut t, P0, &["Forest", "Shock", "Lightning Bolt", "Island", "Grizzly Bears"]);
+    stack(
+        &mut t,
+        P0,
+        &[
+            "Forest",
+            "Shock",
+            "Lightning Bolt",
+            "Island",
+            "Grizzly Bears",
+        ],
+    );
     t.attack(&[(dragon, Entity::Player(P1))], &[]);
     // Four damage: four cards exiled, and spells among them may be cast this turn.
     assert_eq!(t.g.exile.len(), 4);
     t.advance_to(P0, Step::PostcombatMain);
     t.lands(P0, "Mountain", 1);
-    let bolt = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|c| name_of(&t, *c) == "Lightning Bolt")
-        .unwrap();
+    let bolt =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|c| name_of(&t, *c) == "Lightning Bolt")
+            .unwrap();
     assert!(t.cast_with(P0, bolt, &[Entity::Player(P1)]).is_ok());
     // A land among them can't be played this way.
-    let island = t
-        .g
-        .exile
-        .iter()
-        .copied()
-        .find(|c| name_of(&t, *c) == "Island")
-        .unwrap();
+    let island =
+        t.g.exile
+            .iter()
+            .copied()
+            .find(|c| name_of(&t, *c) == "Island")
+            .unwrap();
     assert!(t.play_land(P0, island).is_err());
 }
 
@@ -896,7 +1016,11 @@ fn guided_passage_the_opponent_chooses_one_card_of_each_kind() {
     t.lands(P0, "Mountain", 1);
     t.g.players[0].library.clear();
     // No noncreature, nonland card: only a creature and a land are chosen.
-    let ids = stack(&mut t, P0, &["Grizzly Bears", "Forest", "Llanowar Elves", "Island"]);
+    let ids = stack(
+        &mut t,
+        P0,
+        &["Grizzly Bears", "Forest", "Llanowar Elves", "Island"],
+    );
     let spell = t.hand(P0, "Guided Passage");
     t.answer_choose(P1, &[Entity::Object(ids[2]), Entity::Object(ids[3])]);
     t.cast(P0, spell).go();
@@ -1047,7 +1171,14 @@ fn psychic_surgery_exiles_one_of_the_top_two_after_an_opponent_shuffles() {
     // P1 shuffles (a search with nothing found), then the trigger resolves.
     t.g.shuffle_library(P1);
     t.settle();
-    let top: Vec<ObjectId> = t.g.player(P1).library.iter().rev().take(2).copied().collect();
+    let top: Vec<ObjectId> =
+        t.g.player(P1)
+            .library
+            .iter()
+            .rev()
+            .take(2)
+            .copied()
+            .collect();
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(top[1])]);
     t.resolve_all();
@@ -1060,7 +1191,11 @@ fn psychic_surgery_exiles_one_of_the_top_two_after_an_opponent_shuffles() {
 fn break_out_puts_a_cheap_creature_onto_the_battlefield_or_into_hand() {
     cr!("701.20a", "608.2c");
     assert_supported("Break Out");
-    for (creature, onto) in [("Grizzly Bears", true), ("Grizzly Bears", false), ("Shivan Dragon", true)] {
+    for (creature, onto) in [
+        ("Grizzly Bears", true),
+        ("Grizzly Bears", false),
+        ("Shivan Dragon", true),
+    ] {
         let mut t = TestGame::new(2);
         t.lands(P0, "Mountain", 1);
         t.lands(P0, "Forest", 1);
@@ -1073,7 +1208,11 @@ fn break_out_puts_a_cheap_creature_onto_the_battlefield_or_into_hand() {
         let cheap = creature == "Grizzly Bears";
         let on_battlefield = t.named_on_battlefield(creature).len() == 1;
         assert_eq!(on_battlefield, cheap && onto, "{creature} {onto}");
-        assert_eq!(t.in_hand(P0, creature), !(cheap && onto), "{creature} {onto}");
+        assert_eq!(
+            t.in_hand(P0, creature),
+            !(cheap && onto),
+            "{creature} {onto}"
+        );
         assert_eq!(library_names(&t, P0)[0], "Filler");
     }
 }
@@ -1115,7 +1254,13 @@ fn mass_polymorph_reveals_as_many_creatures_as_were_exiled() {
     stack(
         &mut t,
         P0,
-        &["Shivan Dragon", "Serra Angel", "Forest", "Ornithopter", "Shock"],
+        &[
+            "Shivan Dragon",
+            "Serra Angel",
+            "Forest",
+            "Ornithopter",
+            "Shock",
+        ],
     );
     let spell = t.hand(P0, "Mass Polymorph");
     t.cast(P0, spell).go();

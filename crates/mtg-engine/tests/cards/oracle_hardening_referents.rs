@@ -137,8 +137,7 @@ fn a_spells_pronoun_without_an_antecedent_is_unsupported() {
     // Rakdos Charm, is tracked too: see `basic_effects_damage.rs`.)
     assert_supported(&["Laquatus's Champion"]);
     let champion = card("Laquatus's Champion");
-    let gains = champion
-        .faces[0]
+    let gains = champion.faces[0]
         .chars
         .abilities
         .iter()
@@ -159,7 +158,10 @@ fn a_cleaved_texts_pronoun_needs_an_antecedent_too() {
     let text = "Cleave {2}\n[Exile target creature. ]Until end of turn, creatures you control \
                 get +X/+0, where X is its power.";
     let err = compile_with_keywords("Sorcery", &cleave, text).unwrap_err();
-    assert!(err.iter().any(|u| u.contains("where X is its power")), "{err:?}");
+    assert!(
+        err.iter().any(|u| u.contains("where X is its power")),
+        "{err:?}"
+    );
     // Real cards whose cleaved text keeps its antecedents are understood.
     assert_supported(&["Alchemist's Retrieval", "Dread Fugue", "Dig Up"]);
 }
@@ -846,7 +848,10 @@ fn it_after_create_a_token_then_is_the_token() {
     t.set_step(P0, Step::PrecombatMain);
     // Pile 1 is two of the top five cards; the opponent chooses it, so three go to the
     // graveyard.
-    t.answer_choose(P0, &[Entity::Object(library[5]), Entity::Object(library[4])]);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(library[5]), Entity::Object(library[4])],
+    );
     t.answer(P1, DecisionKind::Option, Answer::Index(0));
     let spell = t.hand(P0, "Intrude on the Mind");
     let hand_before = t.hand_size(P0);

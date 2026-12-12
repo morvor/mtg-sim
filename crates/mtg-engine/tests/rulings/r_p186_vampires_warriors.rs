@@ -29,16 +29,30 @@ fn bishop_of_the_bloodstained_counts_vampires_as_it_resolves_including_itself() 
     supported("Bishop of the Bloodstained");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Arrogant Vampire");
-    let bishop = enter_with(&mut t, P0, "Bishop of the Bloodstained", &[Entity::Player(P1)]);
+    let bishop = enter_with(
+        &mut t,
+        P0,
+        "Bishop of the Bloodstained",
+        &[Entity::Player(P1)],
+    );
     assert_eq!(stack_triggers_from(&t, bishop).len(), 1);
     // A Vampire that arrives while the ability is on the stack is counted.
     t.battlefield(P0, "Highborn Vampire");
     t.resolve_all();
-    assert_eq!(t.life(P1), 17, "Bishop, Arrogant Vampire and Highborn Vampire");
+    assert_eq!(
+        t.life(P1),
+        17,
+        "Bishop, Arrogant Vampire and Highborn Vampire"
+    );
     // Bishop gone before it resolves: it isn't counted.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Arrogant Vampire");
-    let bishop = enter_with(&mut t, P0, "Bishop of the Bloodstained", &[Entity::Player(P1)]);
+    let bishop = enter_with(
+        &mut t,
+        P0,
+        "Bishop of the Bloodstained",
+        &[Entity::Player(P1)],
+    );
     destroy(&mut t, bishop);
     t.resolve_all();
     assert_eq!(t.life(P1), 19);
@@ -96,7 +110,10 @@ fn timothar_every_bat_a_replacement_effect_creates_has_the_linked_ability() {
     block_and_finish(&mut t, P1, &[]);
     t.resolve_all();
     assert_eq!(t.life(P1), 19);
-    assert!(!t.on_battlefield(bats[1]), "the Bat that connected is sacrificed");
+    assert!(
+        !t.on_battlefield(bats[1]),
+        "the Bat that connected is sacrificed"
+    );
     assert!(t.on_battlefield(bats[0]));
     let back = t.named_on_battlefield("Arrogant Vampire");
     assert_eq!(back.len(), 1, "the exiled card returns");
@@ -260,7 +277,10 @@ fn paired_tactician_other_warrior_may_attack_someone_else() {
     let mut t = TestGame::new(3);
     let tac = t.battlefield(P0, "Paired Tactician");
     let w = vanilla(&mut t, P0, "Creature — Human Warrior", (2, 2));
-    attack_with(&mut t, &[(tac, Entity::Player(P1)), (w, Entity::Player(P2))]);
+    attack_with(
+        &mut t,
+        &[(tac, Entity::Player(P1)), (w, Entity::Player(P2))],
+    );
     t.resolve_all();
     assert_eq!(t.counters(tac, counters::PLUS1), 1);
     // Alone, it gets nothing.

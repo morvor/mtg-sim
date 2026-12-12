@@ -371,7 +371,7 @@ fn vadrok_free_spell_can_be_kicked_must_pay_additional_costs_and_cant_be_overloa
 
 #[test]
 fn an_adventurer_or_split_card_with_escape_is_cast_as_the_chosen_part_for_its_cost() {
-    cr!("702.138a", "715.3", "709.3", "601.2b", "601.2f");
+    cr!("702.138a", "716.3", "709.3", "601.2b", "601.2f");
     ruling!(
         "Underworld Breach",
         "If you're casting an adventurer card or split card with escape, you choose how you wish to cast it, then pay the appropriate cost (for the Adventure, the creature, or the half of the split card you chose) plus exiling three cards."
@@ -982,7 +982,7 @@ fn powerbalance_compares_the_x_chosen_for_the_opponents_spell() {
 
 #[test]
 fn powerbalance_compares_the_spell_the_card_would_become() {
-    cr!("601.3e", "718.3a", "202.3d", "709.3a");
+    cr!("601.3e", "719.3a", "202.3d", "709.3a");
     ruling!(
         "Powerbalance",
         "In some unusual cases, the card you reveal from the top of your library may not have the same mana value as the spell your opponent cast, but you can still cast that card because the resulting spell does have the same mana value."

@@ -835,7 +835,7 @@ fn hinterland_scourge_must_be_blocked_if_able() {
 
 #[test]
 fn oakshade_stalker_flash_for_two_more_even_at_night() {
-    cr!("702.8a", "601.2f", "731.1");
+    cr!("702.8a", "601.2f", "732.1");
     ruling!(
         "Oakshade Stalker // Moonlit Ambusher",
         "You may cast Oakshade Stalker as though it had flash by paying {2} more even if it's night."
@@ -877,7 +877,7 @@ fn oakshade_stalker_flash_for_two_more_even_at_night() {
 
 #[test]
 fn brutal_cathar_exile_lasts_through_transforming_until_it_leaves() {
-    cr!("610.3", "610.3c", "712.18");
+    cr!("610.3", "610.3c", "712.15");
     ruling!(
         "Brutal Cathar // Moonrage Brute",
         "Brutal Cathar's ability creates two one-shot effects: one that exiles the creature when the ability resolves, and another that returns the exiled card to the battlefield immediately after Brutal Cathar (or Moonrage Brute) leaves the battlefield."

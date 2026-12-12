@@ -27,7 +27,10 @@ fn divides_evenly_rounding_down() {
 #[test]
 fn divides_among_the_targets_still_legal() {
     cr!("608.2b");
-    ruling!("Fireball", "The division involves only targets that are still legal");
+    ruling!(
+        "Fireball",
+        "The division involves only targets that are still legal"
+    );
     let mut t = TestGame::new(2);
     let a = t.battlefield(P1, "Craw Wurm");
     let b = t.battlefield(P1, "Hill Giant");

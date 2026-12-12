@@ -81,15 +81,14 @@ fn a_creature_fighting_itself_deals_twice_its_power_to_itself() {
     t.cast(P0, s).target(giant).target(giant).go();
     t.resolve();
     assert!(t.in_graveyard(P0, "Hill Giant"));
-    let dmg: u32 = t
-        .g
-        .turn_events
-        .iter()
-        .filter_map(|e| match e {
-            mtg_engine::events::Event::Damage { amount, .. } => Some(*amount),
-            _ => None,
-        })
-        .sum();
+    let dmg: u32 =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::Damage { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .sum();
     assert_eq!(dmg, 6);
 }
 
@@ -110,10 +109,11 @@ fn fight_damage_isnt_combat_damage() {
     t.cast(P0, prey).target(giant).target(bears).go();
     t.resolve();
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
-    assert!(t.g.turn_events.iter().any(|e| matches!(
-        e,
-        mtg_engine::events::Event::Damage { combat: false, .. }
-    )));
+    assert!(t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, mtg_engine::events::Event::Damage { combat: false, .. })));
 }
 
 /// Advances to P1's declare attackers step, letting P1's agent declare its default

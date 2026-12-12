@@ -274,7 +274,8 @@ fn f_opponent_chooses_one_of_the_exiled(l: &str, prev: &mut Effect, b: &mut Buil
         },
         to,
     };
-    b.named.push((super::r406_exile_until::THE_REST.into(), exiled));
+    b.named
+        .push((super::r406_exile_until::THE_REST.into(), exiled));
     *prev = Effect::seq(vec![
         std::mem::take(prev),
         Effect::Store {
@@ -541,15 +542,17 @@ inventory::submit! { EffectPattern { name: "card flow 4: shuffle [cards] into yo
 /// top of your library." (Glimpse of Tomorrow): the later sentences choose among the cards
 /// revealed (see `dig_grammar`).
 fn shuffle_in_then_reveal_that_many(l: &str, b: &mut Builder) -> Option<Effect> {
-    let r = l
-        .strip_prefix("shuffle ")?
-        .strip_suffix(" into your library, then reveal that many cards from the top of your library")?;
-    let shuffle = crate::oracle::effects::parse_clause(&format!("shuffle {r} into your library"), b)?;
+    let r = l.strip_prefix("shuffle ")?.strip_suffix(
+        " into your library, then reveal that many cards from the top of your library",
+    )?;
+    let shuffle =
+        crate::oracle::effects::parse_clause(&format!("shuffle {r} into your library"), b)?;
     let Effect::ShuffleIntoLibrary { what, .. } = &shuffle else {
         return None;
     };
     let what = what.clone();
-    let reveal = crate::oracle::effects::parse_clause("reveal the top two cards of your library", b)?;
+    let reveal =
+        crate::oracle::effects::parse_clause("reveal the top two cards of your library", b)?;
     let Effect::Dig {
         who,
         reveal: true,
@@ -670,7 +673,9 @@ fn put_chosen_by_kind(l: &str, b: &mut Builder) -> Option<Effect> {
             });
             continue;
         }
-        let (q, dest) = r.strip_prefix("all ")?.split_once(" cards chosen this way ")?;
+        let (q, dest) = r
+            .strip_prefix("all ")?
+            .split_once(" cards chosen this way ")?;
         let phrase = format!("{q} cards");
         let (f, _, rest) = crate::oracle::phrases::parse_object_phrase(&phrase)?;
         if !end(rest).trim().is_empty() {

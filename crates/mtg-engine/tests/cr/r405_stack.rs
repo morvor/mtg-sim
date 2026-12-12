@@ -21,7 +21,10 @@ fn cast_action(card: ObjectId) -> Action {
 
 /// The given objects, which are in a zone of this kind.
 fn in_zone(zone: ZoneKind, ids: Vec<ObjectId>) -> Sel {
-    Sel::All(Filter::and(vec![Filter::InZone(zone), Filter::Objects(ids)]))
+    Sel::All(Filter::and(vec![
+        Filter::InZone(zone),
+        Filter::Objects(ids),
+    ]))
 }
 
 // ---------------------------------------------------------------------------
@@ -40,11 +43,18 @@ fn a_cast_spell_is_the_card_on_the_stack_and_an_ability_has_no_card() {
     assert_eq!(o.zone, Zone::Stack);
     assert_eq!(o.kind, ObjKind::Card);
     assert_eq!(o.card.as_ref().unwrap().name, "Grizzly Bears");
-    assert_eq!(t.obj(card).next, Some(spell), "the card itself moved to the stack");
+    assert_eq!(
+        t.obj(card).next,
+        Some(spell),
+        "the card itself moved to the stack"
+    );
     t.resolve();
     // An activated ability goes on top of the stack without any card.
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
-    let ab = t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ab = t
+        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     let o = t.obj(ab);
     assert_eq!(o.kind, ObjKind::StackAbility);
     assert!(o.card.is_none());
@@ -92,7 +102,10 @@ fn simultaneous_objects_go_on_the_stack_active_player_lowest_then_apnap() {
     // The copies: P1's (the active player's) lowest, then P0's; none for P2.
     assert_eq!(t.stack_len(), 3);
     assert_eq!(t.g.stack[0], spell);
-    let controllers: Vec<PlayerId> = t.g.stack[1..].iter().map(|c| t.obj(*c).controller).collect();
+    let controllers: Vec<PlayerId> = t.g.stack[1..]
+        .iter()
+        .map(|c| t.obj(*c).controller)
+        .collect();
     assert_eq!(controllers, vec![P1, P0]);
     assert!(t.g.stack[1..]
         .iter()
@@ -124,7 +137,7 @@ fn a_player_with_several_simultaneous_objects_chooses_their_order() {
             P0,
             None,
             Effect::CopySpellRetargeted {
-            among: None,
+                among: None,
                 what: in_zone(ZoneKind::Stack, vec![spell]),
                 target: None,
             },
@@ -170,7 +183,10 @@ fn a_spell_has_its_cards_characteristics_and_an_ability_only_its_text() {
     // An activated ability: the player who activated it controls it; it has no card types,
     // colors, mana cost, or power and toughness.
     let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
-    let ab = t.activate(P0, sorcerer, 0, &[Entity::Player(P1)]).unwrap().unwrap();
+    let ab = t
+        .activate(P0, sorcerer, 0, &[Entity::Player(P1)])
+        .unwrap()
+        .unwrap();
     let o = t.obj(ab);
     assert_eq!(o.controller, P0);
     assert!(o.chars.card_types.is_empty());

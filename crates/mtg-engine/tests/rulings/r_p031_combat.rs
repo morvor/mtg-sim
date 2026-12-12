@@ -25,7 +25,11 @@ fn three_players() -> TestGame {
 }
 
 fn pump(t: &mut TestGame, id: ObjectId, p: i32, x: i32) {
-    modify_until_eot(t, id, vec![Modification::ModifyPT(Value::c(p), Value::c(x))]);
+    modify_until_eot(
+        t,
+        id,
+        vec![Modification::ModifyPT(Value::c(p), Value::c(x))],
+    );
 }
 
 // --- Myriad ------------------------------------------------------------------------------
@@ -81,7 +85,11 @@ fn myriad_s_defending_player_is_determined_on_resolution_or_last_known() {
         t.resolve_all();
         let tok = tokens_since(&t, P0, &before);
         assert_eq!(tok.len(), 1, "{name}");
-        assert_eq!(attack_target(&t, tok[0]), Some(Entity::Player(P2)), "{name}");
+        assert_eq!(
+            attack_target(&t, tok[0]),
+            Some(Entity::Player(P2)),
+            "{name}"
+        );
     }
 }
 
@@ -149,7 +157,11 @@ fn nacatl_war_pride_s_tokens_in_multiplayer() {
         assert_eq!(tok.len(), 2, "X is the creatures P1 controls");
         let want = if multiple { P2 } else { P1 };
         for id in tok {
-            assert_eq!(attack_target(&t, id), Some(Entity::Player(want)), "multiple: {multiple}");
+            assert_eq!(
+                attack_target(&t, id),
+                Some(Entity::Player(want)),
+                "multiple: {multiple}"
+            );
         }
     }
 }
@@ -187,7 +199,11 @@ fn rust_shield_rampager_stays_blocked_when_the_blocker_shrinks() {
     let r = t.battlefield(P0, "Rust-Shield Rampager");
     let giant = t.battlefield(P1, "Hill Giant");
     attack_with(&mut t, &[(r, Entity::Player(P1))]);
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(giant, r)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(giant, r)]),
+    );
     t.advance_to(P0, Step::DeclareBlockers);
     assert!(crate::r_s21_common::blocks_now(&t).contains(&(giant, r)));
     pump(&mut t, giant, -2, 0);
@@ -264,7 +280,10 @@ fn jace_s_delayed_trigger_can_trigger_more_than_once() {
     let knight = t.battlefield(P0, "White Knight");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let gy = t.graveyard_size(P0);
-    attack_with(&mut t, &[(knight, Entity::Player(P1)), (bears, Entity::Player(P1))]);
+    attack_with(
+        &mut t,
+        &[(knight, Entity::Player(P1)), (bears, Entity::Player(P1))],
+    );
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 16);
     assert_eq!(t.graveyard_size(P0), gy + 2, "two loots");
@@ -406,5 +425,8 @@ fn sorcerer_s_broom_sacrificed_with_another_permanent_triggers() {
     t.lands(P0, "Wastes", 3);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!(crate::r_p032_common::tokens_named(&t, P0, "Sorcerer's Broom").len(), 1);
+    assert_eq!(
+        crate::r_p032_common::tokens_named(&t, P0, "Sorcerer's Broom").len(),
+        1
+    );
 }

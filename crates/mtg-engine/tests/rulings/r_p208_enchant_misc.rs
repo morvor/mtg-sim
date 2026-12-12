@@ -89,7 +89,10 @@ fn illusory_gains_stays_put_when_it_cant_enchant_the_entering_creature() {
     t.g.flush_events();
     t.settle();
     t.resolve_all();
-    assert_eq!(attached_to(&t, gains), Some(Entity::Object(t.g.current(bears))));
+    assert_eq!(
+        attached_to(&t, gains),
+        Some(Entity::Object(t.g.current(bears)))
+    );
     assert_eq!(t.obj_now(bears).controller, P0);
     // A creature it can enchant: it moves, and control of the Bears returns.
     let giant = t.enter(P1, "Hill Giant");
@@ -151,7 +154,9 @@ fn demonic_embrace_can_be_cast_from_the_graveyard_before_anyone_else_acts() {
     let from = t.asked().len();
     let ok = t.g.run_until(10_000, |g| {
         g.obj(g.current(murder)).zone != Zone::Stack
-            && !g.find_in_zone(Zone::Graveyard(P0), "Demonic Embrace").is_empty()
+            && !g
+                .find_in_zone(Zone::Graveyard(P0), "Demonic Embrace")
+                .is_empty()
             && g.turn.stage == Stage::Priority
             && g.turn.priority.is_some()
     });

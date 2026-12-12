@@ -21,15 +21,14 @@ use mtg_engine::*;
 fn first_activated(t: &mut TestGame, source: ObjectId) -> (ObjectId, u64) {
     t.g.recompute();
     let s = t.g.current(source);
-    let uid = t
-        .g
-        .obj(s)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .map(|a| a.uid)
-        .expect("an activated ability");
+    let uid =
+        t.g.obj(s)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .map(|a| a.uid)
+            .expect("an activated ability");
     (s, uid)
 }
 
@@ -63,9 +62,9 @@ fn brain_weevil_its_controller_gets_priority_first_after_it_resolves() {
             method: CastMethod::Normal,
         }),
     );
-    let ok = t
-        .g
-        .run_until(1000, |g| !g.find_in_zone(Zone::Battlefield, "Brain Weevil").is_empty());
+    let ok = t.g.run_until(1000, |g| {
+        !g.find_in_zone(Zone::Battlefield, "Brain Weevil").is_empty()
+    });
     assert!(ok);
     // P0 (the active player) receives priority, with an empty stack in their main phase.
     assert_eq!(t.g.turn.priority, Some(P0));
@@ -143,12 +142,11 @@ fn whirlwind_of_thought_players_may_respond_after_the_trigger_resolves() {
     assert!(ok);
     // The trigger already resolved (P0 drew); Shock is below Giant Growth.
     assert_eq!(t.hand_size(P0), hand - 1 + 1);
-    let names: Vec<String> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| t.g.obj(*s).chars.name.to_string())
-        .collect();
+    let names: Vec<String> =
+        t.g.stack
+            .iter()
+            .map(|s| t.g.obj(*s).chars.name.to_string())
+            .collect();
     assert_eq!(names, vec!["Shock", "Giant Growth"]);
     t.resolve_all();
     assert!(t.on_battlefield(bears));
@@ -326,7 +324,8 @@ fn deepmuck_desperado_a_crime_is_committed_as_the_spell_is_cast() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Swamp", 2);
     let lib = t.library_size(P1);
-    t.activate(P0, capsule, 0, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, capsule, 0, &[Entity::Object(bears)])
+        .unwrap();
     t.settle();
     assert_eq!(t.stack_len(), 2);
     assert!(is_trigger(&t, *t.g.stack.last().unwrap()));
@@ -382,12 +381,11 @@ fn sram_expertise_triggers_wait_until_the_free_spell_is_cast() {
     t.g.resolve_top();
     t.settle();
     // Shock at the bottom, then four triggered abilities.
-    let names: Vec<(String, bool)> = t
-        .g
-        .stack
-        .iter()
-        .map(|s| (t.g.obj(*s).chars.name.to_string(), is_trigger(&t, *s)))
-        .collect();
+    let names: Vec<(String, bool)> =
+        t.g.stack
+            .iter()
+            .map(|s| (t.g.obj(*s).chars.name.to_string(), is_trigger(&t, *s)))
+            .collect();
     assert_eq!(names.len(), 5, "{names:?}");
     assert_eq!(names[0], ("Shock".to_string(), false));
     assert!(names[1..].iter().all(|(_, trig)| *trig));

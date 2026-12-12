@@ -77,7 +77,7 @@ impl KeywordRules for CumulativeUpkeep {
 inventory::submit! { KeywordRegistration(&CumulativeUpkeep) }
 
 /// Multiplies the count of a cost part by `n`, or returns None if it has no count. (Public
-/// for the CR 733.1 reachability scan, `tests/cr/r733_001_reversal_reachability.rs`.)
+/// for the CR 734.1 reachability scan, `tests/cr/r733_001_reversal_reachability.rs`.)
 pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
     let m = |v: &Value| Value::Mul(Box::new(Value::c(n as i32)), Box::new(v.clone()));
     Some(match part {
@@ -197,7 +197,8 @@ pub fn expand_repeated(g: &Game, cost: &Cost, ctx: &Ctx) -> Cost {
     };
     for part in &cost.parts {
         let CostPart::Repeated { cost: sub, times } = part else {
-            out.parts.push(crate::defined_x_costs::lock(g, part, ctx).unwrap_or_else(|| part.clone()));
+            out.parts
+                .push(crate::defined_x_costs::lock(g, part, ctx).unwrap_or_else(|| part.clone()));
             continue;
         };
         let n = g.eval_value(times, ctx).max(0);

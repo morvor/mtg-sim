@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn the_spell_is_replaced_and_the_exiled_cards_go_to_the_bottom() {
     cr!("603.2");
-    ruling!("Possibility Storm", "The original spell is part of the group of exiled cards put on the bottom");
+    ruling!(
+        "Possibility Storm",
+        "The original spell is part of the group of exiled cards put on the bottom"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Possibility Storm");
     t.lands(P0, "Mountain", 1);

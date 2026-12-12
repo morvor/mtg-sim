@@ -185,7 +185,11 @@ fn a_granted_keywords_static_ability_has_the_timestamp_of_the_grant() {
             has_kw(&t, scout, KeywordKind::Haste),
             field_before_grant,
             "field entered {} the grant",
-            if field_before_grant { "before" } else { "after" }
+            if field_before_grant {
+                "before"
+            } else {
+                "after"
+            }
         );
     }
 }

@@ -135,7 +135,9 @@ fn mindleecher_casting_the_card_makes_it_leave_exile_once() {
     let m = t.hand(P0, "Mindleecher");
     mana(&mut t, P0, ManaType::B, 5);
     t.cast(P0, m)
-        .method(mtg_engine::object::CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Mutate))
+        .method(mtg_engine::object::CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Mutate,
+        ))
         .target(bears)
         .go();
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
@@ -301,8 +303,13 @@ fn hedonists_trove_cards_cant_be_played_once_it_leaves() {
     assert!(!castable(&mut t, P0, bears));
     t.answer_targets(P0, &[Entity::Player(P1)]);
     let back = t.g.current(card);
-    t.g.move_object(back, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0))
-        .unwrap();
+    t.g.move_object(
+        back,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    )
+    .unwrap();
     t.resolve_all();
     mana(&mut t, P0, ManaType::G, 2);
     assert!(!castable(&mut t, P0, bears));
@@ -419,7 +426,10 @@ fn robber_of_the_rich_permission_outlasts_it_on_later_turns_you_attack_with_a_ro
     destroy(&mut t, robber);
     t.advance_to(P0, Step::PostcombatMain);
     mana(&mut t, P0, ManaType::R, 2);
-    assert!(castable(&mut t, P0, bears), "this turn, attacked with a Rogue");
+    assert!(
+        castable(&mut t, P0, bears),
+        "this turn, attacked with a Rogue"
+    );
     // Next turn: not before attacking with a Rogue; after Opposition Agent (a Rogue)
     // attacks, yes.
     t.advance_to(P0, Step::PrecombatMain);
@@ -585,8 +595,13 @@ fn kotose_permission_ends_with_control_and_with_the_object() {
     let mut t = TestGame::new(2);
     let (k, bears) = kotose(&mut t);
     let card = move_to(&mut t, k, Zone::Hand(P0));
-    t.g.move_object(card, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0))
-        .unwrap();
+    t.g.move_object(
+        card,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    )
+    .unwrap();
     t.clear_answers();
     t.resolve_all();
     mana(&mut t, P0, ManaType::C, 2);

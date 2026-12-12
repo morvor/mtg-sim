@@ -1,5 +1,5 @@
-//! Oracle patterns for rad counters (CR 728): "You gain life rather than lose life from
-//! radiation." (CR 728.1a).
+//! Oracle patterns for rad counters (CR 729): "You gain life rather than lose life from
+//! radiation." (CR 729.1a).
 
 use super::StaticPattern;
 use crate::ability::*;

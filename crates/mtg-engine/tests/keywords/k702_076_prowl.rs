@@ -38,7 +38,12 @@ fn prowl_is_available_after_a_rogue_you_control_dealt_combat_damage_to_a_player(
     let hand = t.hand_size(P0);
     t.cast(P0, theft).method(PROWL).target(P1).go();
     // Paid {1}{B} rather than {2}{B}{B}.
-    assert_eq!(t.g.permanents().filter(|o| o.tapped && o.chars.is_land()).count(), 2);
+    assert_eq!(
+        t.g.permanents()
+            .filter(|o| o.tapped && o.chars.is_land())
+            .count(),
+        2
+    );
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
     assert_eq!(t.life(P0), 23);

@@ -22,7 +22,12 @@ impl KeywordRules for Entwine {
 
     /// An additional cost announced while casting (CR 601.2b, 601.2f–h), for a modal
     /// spell (CR 700.2).
-    fn optional_costs(&self, g: &Game, spell: ObjectId, kw: &Keyword) -> Vec<(SmolStr, Cost, bool)> {
+    fn optional_costs(
+        &self,
+        g: &Game,
+        spell: ObjectId,
+        kw: &Keyword,
+    ) -> Vec<(SmolStr, Cost, bool)> {
         let modal = g.spell_body(spell).modal.is_some();
         match (&kw.cost, modal) {
             (Some(c), true) => vec![(SmolStr::new(ENTWINE), c.clone(), false)],

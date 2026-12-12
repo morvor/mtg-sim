@@ -286,8 +286,18 @@ fn palladia_mors_has_hexproof_until_it_deals_damage() {
     assert_eq!(t.life(P1), 14);
     assert!(!has(&t, p, KeywordKind::Hexproof));
     // A new object (it left and came back) has hexproof again.
-    let card = t.g.move_object(p, mtg_engine::object::Zone::Hand(P0), mtg_engine::events::MoveCause::Effect, None);
-    let back = t.g.move_object(card.unwrap(), mtg_engine::object::Zone::Battlefield, mtg_engine::events::MoveCause::Effect, Some(P0));
+    let card = t.g.move_object(
+        p,
+        mtg_engine::object::Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
+    let back = t.g.move_object(
+        card.unwrap(),
+        mtg_engine::object::Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        Some(P0),
+    );
     t.settle();
     assert!(has(&t, back.unwrap(), KeywordKind::Hexproof));
 }

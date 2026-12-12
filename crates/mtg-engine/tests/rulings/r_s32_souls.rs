@@ -53,11 +53,10 @@ fn exiling_the_soul_is_a_cost_so_it_cant_be_removed_in_response() {
     let card = t.graveyard(P0, SOUL);
     let uid = ability_containing(&mut t, card, "Exile");
     t.g.turn.priority = Some(P0);
-    let ability = t
-        .g
-        .activate_ability(P0, card, uid)
-        .expect("activate from the graveyard")
-        .expect("an ability on the stack");
+    let ability =
+        t.g.activate_ability(P0, card, uid)
+            .expect("activate from the graveyard")
+            .expect("an ability on the stack");
     t.g.flush_events();
     // As it's activated, the card is already exiled: there's nothing left in the graveyard
     // for an opponent to remove.

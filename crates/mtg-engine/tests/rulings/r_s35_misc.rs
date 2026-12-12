@@ -1,6 +1,6 @@
 //! Rulings batch S35 — miscellaneous shared rulings: searching for a card with a stated
 //! quality (CR 701.23b), modes in printed order (CR 700.2), creature spells, "sacrifice it
-//! unless" after it left, the monarch (CR 725), paying energy once, mana added by a
+//! unless" after it left, the monarch (CR 726), paying energy once, mana added by a
 //! triggered ability, cumulative cost reductions, attack costs in Two-Headed Giant, and
 //! friend or foe.
 
@@ -137,7 +137,7 @@ fn the_action_may_still_be_performed_after_the_creature_left() {
 
 #[test]
 fn there_is_at_most_one_monarch() {
-    cr!("725.1", "725.3");
+    cr!("726.1", "726.3");
     ruling!(
         "Court of Embereth",
         "The game starts with no monarch. As a player becomes the monarch, the current monarch (if any) ceases being the monarch. There is never more than one monarch at a time."
@@ -192,19 +192,25 @@ fn an_energy_payment_is_made_once_as_the_ability_resolves() {
         vec![(7, Step::BeginningOfCombat)]
     );
     assert_eq!(energy(&t, P0), 4);
-    let copies: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .collect();
+    let copies: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(copies.len(), 1);
     assert_eq!(t.pt(copies[0]), (5, 5));
     let copy = &t.obj_now(copies[0]).chars;
-    assert!(copy.card_types.contains(mtg_engine::types::CardType::Artifact));
-    assert!(copy.card_types.contains(mtg_engine::types::CardType::Creature));
+    assert!(copy
+        .card_types
+        .contains(mtg_engine::types::CardType::Artifact));
+    assert!(copy
+        .card_types
+        .contains(mtg_engine::types::CardType::Creature));
     assert!(copy.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
-    assert!(!t.obj_now(bears).chars.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+    assert!(!t
+        .obj_now(bears)
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Haste));
     // It's sacrificed at the beginning of the next end step.
     t.advance_to(P0, Step::End);
     t.resolve_all();
@@ -225,12 +231,11 @@ fn a_reflexive_ability_continues_with_the_token_it_created() {
     t.answer_targets(P0, &[Entity::Object(bears)]);
     crate::r_s01_common::attack_with(&mut t, &[(crasher, Entity::Player(P1))]);
     t.resolve_all();
-    let token: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
-        .map(|o| o.id)
-        .collect();
+    let token: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.name == "Grizzly Bears")
+            .map(|o| o.id)
+            .collect();
     assert_eq!(token.len(), 1);
     assert!(t.obj_now(token[0]).tapped);
     // The Bears stay; the token is sacrificed at the beginning of the end step.

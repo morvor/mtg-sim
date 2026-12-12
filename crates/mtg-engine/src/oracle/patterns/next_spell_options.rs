@@ -57,10 +57,7 @@ fn p_next_spell_option(l: &str, _b: &mut Builder) -> Option<Effect> {
     // "Rather than pay the mana cost of the next spell you cast this turn, you may pay
     // life equal to that spell's mana value."
     if let Some(r) = l.strip_prefix("rather than pay the mana cost of the next ") {
-        let filter = next_spell(
-            r,
-            ", you may pay life equal to that spell's mana value",
-        )?;
+        let filter = next_spell(r, ", you may pay life equal to that spell's mana value")?;
         let cost = Cost {
             mana: None,
             parts: vec![CostPart::PayLife(Value::ManaValueOf(Box::new(Sel::This)))],
@@ -87,8 +84,7 @@ fn p_next_spell_option(l: &str, _b: &mut Builder) -> Option<Effect> {
     }
     // "The next spell of the chosen type you cast this turn can be cast as though it had
     // flash." (the other wordings are `permission_grammar::next_spell_flash`'s).
-    if r.starts_with("spell of the chosen type ") || r.contains(" this turn of the chosen type ")
-    {
+    if r.starts_with("spell of the chosen type ") || r.contains(" this turn of the chosen type ") {
         let filter = next_spell(r, " can be cast as though it had flash")?;
         return Some(Effect::NextSpell {
             filter,
@@ -138,13 +134,19 @@ fn p_as_you_cast_this_turn(l: &str, b: &mut Builder) -> Option<Effect> {
         None => (subject, String::new()),
     };
     let subj = super::spell_cost_grammar::parse_subject(&format!("{noun} you cast{zone}"))?;
-    if subj.who != PlayerRel::You || subj.ordinal.is_some() || subj.singular || !subj.conds.is_empty() {
+    if subj.who != PlayerRel::You
+        || subj.ordinal.is_some()
+        || subj.singular
+        || !subj.conds.is_empty()
+    {
         return None;
     }
     let _ = b;
     let mods = crate::oracle::effects::keyword_mods(granted)?;
     let mut parts = subj.parts;
-    parts.push(Filter::Custom(crate::next_spell::EACH_SPELL_THIS_TURN.into()));
+    parts.push(Filter::Custom(
+        crate::next_spell::EACH_SPELL_THIS_TURN.into(),
+    ));
     Some(Effect::NextSpell {
         filter: Filter::and(parts),
         mods,

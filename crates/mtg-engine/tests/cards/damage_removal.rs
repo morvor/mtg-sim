@@ -796,7 +796,12 @@ fn end_the_festivities_hits_opponents_and_their_creatures_and_planeswalkers() {
 #[test]
 fn ratchet_bomb_destroys_permanents_with_mana_value_equal_to_its_counters() {
     cr!("608.2h", "113.7a");
-    assert_compiles(&["Ratchet Bomb", "Powder Keg", "Wave of Terror", "Pernicious Deed"]);
+    assert_compiles(&[
+        "Ratchet Bomb",
+        "Powder Keg",
+        "Wave of Terror",
+        "Pernicious Deed",
+    ]);
     let mut t = TestGame::new(2);
     let bomb = t.battlefield(P0, "Ratchet Bomb");
     let bears = t.battlefield(P1, "Grizzly Bears");

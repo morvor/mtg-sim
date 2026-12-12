@@ -43,7 +43,8 @@ fn a_planeswalkers_mana_x_ability_with_x_cant_be_0_can_be_activated_for_1() {
     ));
     let hand = t.hand_size(P0);
     t.answer(P0, DecisionKind::X, mtg_engine::decision::Answer::Number(1));
-    t.activate(P0, walker, 1, &[]).expect("activate the {X} ability");
+    t.activate(P0, walker, 1, &[])
+        .expect("activate the {X} ability");
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
 }

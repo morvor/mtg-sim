@@ -1,4 +1,4 @@
-//! Rulings on modal double-faced cards (CR 712.3, 712.8, 712.11b, 712.12, 712.14): playing
+//! Rulings on modal double-faced cards (CR 712.3, 712.6, 712.8b, 712.9, 712.11): playing
 //! or casting either face, permissions to play and to cast, the legality of each face,
 //! naming a face, mana value, putting one onto the battlefield, and color identity.
 
@@ -54,7 +54,7 @@ fn snapcaster(t: &mut TestGame, card_id: ObjectId) {
 
 #[test]
 fn permission_to_play_a_specific_mdfc_allows_either_face_but_to_cast_it_only_the_spell() {
-    cr!("712.11b", "712.12", "305.1");
+    cr!("712.8b", "712.9", "305.1");
     ruling!(
         "Fell the Profane // Fell Mire",
         "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than \"play\") a specific modal double-faced card, you can't play it as a land."
@@ -65,7 +65,12 @@ fn permission_to_play_a_specific_mdfc_allows_either_face_but_to_cast_it_only_the
     // "You may play those cards": either Fell the Profane (an instant) or Fell Mire.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Grizzly Bears");
-    let fell = impulse(&mut t, FELL, "Fell the Profane", &["Swamp", "Swamp", "Wastes", "Wastes"]);
+    let fell = impulse(
+        &mut t,
+        FELL,
+        "Fell the Profane",
+        &["Swamp", "Swamp", "Wastes", "Wastes"],
+    );
     assert!(!legal_cast_methods(&mut t, P0, fell).is_empty());
     assert!(can_play_land(&mut t, P0, fell));
     t.play_land(P0, fell).unwrap();
@@ -76,22 +81,29 @@ fn permission_to_play_a_specific_mdfc_allows_either_face_but_to_cast_it_only_the
     let fell = t.graveyard(P0, FELL);
     snapcaster(&mut t, fell);
     t.lands(P0, "Swamp", 4);
-    assert!(legal_cast_methods(&mut t, P0, fell).contains(&CastMethod::Keyword(
-        mtg_engine::keywords::KeywordKind::Flashback
-    )));
+    assert!(
+        legal_cast_methods(&mut t, P0, fell).contains(&CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback
+        ))
+    );
     assert!(!can_play_land(&mut t, P0, fell));
 }
 
 #[test]
 fn permission_to_play_a_specific_mdfc_allows_either_face_curly_quotes() {
-    cr!("712.11b", "712.12");
+    cr!("712.8b", "712.9");
     ruling!(
         "Bala Ged Recovery // Bala Ged Sanctuary",
         "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than “play”) a specific modal double-faced card, you can’t play it as a land."
     );
     supported(BALA_GED);
     let mut t = TestGame::new(2);
-    let bala = impulse(&mut t, BALA_GED, "Bala Ged Recovery", &["Forest", "Wastes", "Wastes"]);
+    let bala = impulse(
+        &mut t,
+        BALA_GED,
+        "Bala Ged Recovery",
+        &["Forest", "Wastes", "Wastes"],
+    );
     // (Reckless Impulse is in the graveyard: a target for Bala Ged Recovery.)
     assert!(!legal_cast_methods(&mut t, P0, bala).is_empty());
     assert!(can_play_land(&mut t, P0, bala));
@@ -104,7 +116,9 @@ fn permission_to_play_a_specific_mdfc_allows_either_face_curly_quotes() {
     assert!(!legal_cast_methods(&mut t, P0, bala).is_empty());
     assert!(!can_play_land(&mut t, P0, bala));
     t.cast(P0, bala)
-        .method(CastMethod::Keyword(mtg_engine::keywords::KeywordKind::Flashback))
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Flashback,
+        ))
         .target(bears)
         .go();
     t.resolve_all();
@@ -113,7 +127,7 @@ fn permission_to_play_a_specific_mdfc_allows_either_face_curly_quotes() {
 
 #[test]
 fn playing_lands_from_a_graveyard_allows_only_the_land_face() {
-    cr!("712.12", "305.1", "601.3");
+    cr!("712.9", "305.1", "601.3");
     ruling!(
         "Malakir Rebirth // Malakir Mire",
         "If an effect allows you to play a land or cast a spell from among a group of cards, you may play or cast a modal double-faced card with any face that fits the criteria of that effect."
@@ -140,7 +154,7 @@ fn playing_lands_from_a_graveyard_allows_only_the_land_face() {
 
 #[test]
 fn only_the_face_being_played_determines_whether_it_can_be_played() {
-    cr!("712.11b", "712.12", "305.2", "117.1a");
+    cr!("712.8b", "712.9", "305.2", "117.1a");
     ruling!(
         "Malakir Rebirth // Malakir Mire",
         "To determine whether it is legal to play a modal double-faced card, consider only the characteristics of the face you're playing and ignore the other face's characteristics."
@@ -166,7 +180,7 @@ fn only_the_face_being_played_determines_whether_it_can_be_played() {
 
 #[test]
 fn a_restriction_on_creature_spells_doesnt_stop_the_land_face() {
-    cr!("712.11b", "712.12", "305.1");
+    cr!("712.8b", "712.9", "305.1");
     ruling!(
         "Witch Enchanter // Witch-Blessed Meadow",
         "For example, if an effect stops you from casting creature spells, you can't cast Disciple of Freyalise, but you can still play Garden of Freyalise."
@@ -189,7 +203,7 @@ fn a_restriction_on_creature_spells_doesnt_stop_the_land_face() {
 
 #[test]
 fn a_restriction_on_creature_spells_doesnt_stop_a_noncreature_back_face() {
-    cr!("712.11b", "601.3");
+    cr!("712.8b", "601.3");
     ruling!(
         "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
         "To determine whether it is legal to play a modal double-faced card, consider only the characteristics of the face you’re playing and ignore the other face’s characteristics."
@@ -211,7 +225,7 @@ fn a_restriction_on_creature_spells_doesnt_stop_a_noncreature_back_face() {
 
 #[test]
 fn a_chosen_name_is_one_faces_name_and_applies_only_to_that_face() {
-    cr!("712.19", "201.4d");
+    cr!("712.16", "201.4d");
     ruling!(
         "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
         "If an effect instructs a player to choose a card name, the name of either face may be chosen. If that effect or a linked ability refers to a spell with the chosen name being cast and/or a land with the chosen name being played, it considers only the chosen name, not the other face’s name."
@@ -220,8 +234,16 @@ fn a_chosen_name_is_one_faces_name_and_applies_only_to_that_face() {
     // Meddling Mage: "As this creature enters, choose a nonland card name. Spells with the
     // chosen name can't be cast."
     for (named, blocked, allowed) in [
-        ("Harnfel, Horn of Bounty", CastMethod::Half(1), CastMethod::Normal),
-        ("Birgi, God of Storytelling", CastMethod::Normal, CastMethod::Half(1)),
+        (
+            "Harnfel, Horn of Bounty",
+            CastMethod::Half(1),
+            CastMethod::Normal,
+        ),
+        (
+            "Birgi, God of Storytelling",
+            CastMethod::Normal,
+            CastMethod::Half(1),
+        ),
     ] {
         let mut t = TestGame::new(2);
         t.answer(P1, DecisionKind::Name, Answer::Text(named.into()));
@@ -236,7 +258,7 @@ fn a_chosen_name_is_one_faces_name_and_applies_only_to_that_face() {
 
 #[test]
 fn an_mdfcs_mana_value_is_that_of_the_face_up_or_its_front_face() {
-    cr!("712.8a", "712.8f", "202.3");
+    cr!("712.6a", "712.6e", "202.3");
     ruling!(
         "Fell the Profane // Fell Mire",
         "The mana value of a modal double-faced card is based on the characteristics of the face that's being considered. On the stack or the battlefield, consider whichever face is up. In all other zones, consider only the front face."
@@ -264,7 +286,7 @@ fn an_mdfcs_mana_value_is_that_of_the_face_up_or_its_front_face() {
 
 #[test]
 fn an_mdfcs_mana_value_is_that_of_the_face_up_or_its_front_face_curly_quotes() {
-    cr!("712.8a", "712.8f", "202.3");
+    cr!("712.6a", "712.6e", "202.3");
     ruling!(
         "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
         "The mana value of a modal double-faced card is based on the characteristics of the face that’s being considered. On the stack and battlefield, consider whichever face is up. In all other zones, consider only the front face."
@@ -295,7 +317,7 @@ fn an_mdfcs_mana_value_is_that_of_the_face_up_or_its_front_face_curly_quotes() {
 
 #[test]
 fn putting_an_mdfc_onto_the_battlefield_looks_at_its_front_face() {
-    cr!("712.8a", "712.14", "712.14b");
+    cr!("712.6a", "712.11");
     ruling!(
         "Witch Enchanter // Witch-Blessed Meadow",
         "you consider only the characteristics of a modal double-faced card's front face to see if that card qualifies. If it does, it enters the battlefield with its front face up."
@@ -332,7 +354,7 @@ fn putting_an_mdfc_onto_the_battlefield_looks_at_its_front_face() {
 
 #[test]
 fn an_mdfc_put_onto_the_battlefield_enters_front_face_up_or_not_at_all() {
-    cr!("712.14", "712.14b");
+    cr!("712.11", "712.11b");
     ruling!(
         "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
         "If an effect puts a double-faced card onto the battlefield, it enters with its front face up. If that front face can’t be put onto the battlefield, it doesn’t enter the battlefield."
@@ -374,9 +396,14 @@ fn commander_deck(commander: &str, card_name: &str) -> Vec<Arc<CardDef>> {
 
 /// Whether `card_name` fits the color identity of `commander` in a Commander deck.
 fn fits(commander: &str, card_name: &str) -> bool {
-    !check_commander(&commander_deck(commander, card_name), &card(commander), &[], false)
-        .iter()
-        .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { .. }))
+    !check_commander(
+        &commander_deck(commander, card_name),
+        &card(commander),
+        &[],
+        false,
+    )
+    .iter()
+    .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { .. }))
 }
 
 #[test]

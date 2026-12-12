@@ -59,7 +59,10 @@ fn a_static_ability_gives_the_activated_abilities_the_objects_have_now() {
     t.resolve_all();
     t.g.destroy(ooze, None);
     t.settle();
-    assert!(t.on_battlefield(ooze), "the regeneration shield is Necrotic Ooze's");
+    assert!(
+        t.on_battlefield(ooze),
+        "the regeneration shield is Necrotic Ooze's"
+    );
     assert!(t.obj_now(ooze).tapped);
     // Once the card leaves the graveyard, the ability is gone.
     t.g.move_object(troll, Zone::Exile, MoveCause::Effect, None);
@@ -79,7 +82,10 @@ fn only_activated_abilities_are_gained_unless_triggered_ones_are_named() {
     let c = &t.g.obj(ooze).chars;
     assert!(!c.has_keyword(KeywordKind::Flying));
     assert!(!c.has_keyword(KeywordKind::Vigilance));
-    assert!(c.has_keyword(KeywordKind::Cycling), "cycling is an activated ability");
+    assert!(
+        c.has_keyword(KeywordKind::Cycling),
+        "cycling is an activated ability"
+    );
     assert!(triggered(&mut t, ooze).is_empty());
 }
 
@@ -215,15 +221,14 @@ fn abilities_gained_from_different_objects_are_distinct_and_unlinked() {
     t.graveyard(P0, "Prodigal Sorcerer");
     t.graveyard(P1, "Prodigal Sorcerer");
     t.g.recompute();
-    let abilities: Vec<Ability> = t
-        .g
-        .obj(ooze)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .cloned()
-        .collect();
+    let abilities: Vec<Ability> =
+        t.g.obj(ooze)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .cloned()
+            .collect();
     assert_eq!(abilities.len(), 2, "one from each card");
     assert_ne!(abilities[0].uid, abilities[1].uid);
     // Each is linked to neither the Ooze's printed abilities nor the other's.
@@ -231,14 +236,13 @@ fn abilities_gained_from_different_objects_are_distinct_and_unlinked() {
     assert_ne!(abilities[0].link, abilities[1].link);
     // Recomputing keeps their identities (an activation restriction keeps counting).
     t.g.recompute();
-    let again: Vec<u64> = t
-        .g
-        .obj(ooze)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .map(|a| a.uid)
-        .collect();
+    let again: Vec<u64> =
+        t.g.obj(ooze)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .map(|a| a.uid)
+            .collect();
     assert_eq!(again, abilities.iter().map(|a| a.uid).collect::<Vec<_>>());
 }

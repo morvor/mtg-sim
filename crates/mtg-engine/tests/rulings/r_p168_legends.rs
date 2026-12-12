@@ -704,7 +704,10 @@ fn heroes_podium_counts_itself_only_as_a_creature() {
         "Heroes' Podium",
         "The bonus given by Heroes' Podium counts only legendary creatures. It won't count itself unless some other effect causes it to be a creature"
     );
-    ruling!("Heroes' Podium", "(in which case it will also get the bonus)");
+    ruling!(
+        "Heroes' Podium",
+        "(in which case it will also get the bonus)"
+    );
     supported("Heroes' Podium");
     supported("March of the Machines");
     let mut t = TestGame::new(2);

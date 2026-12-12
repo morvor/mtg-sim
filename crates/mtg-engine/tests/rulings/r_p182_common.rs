@@ -84,25 +84,23 @@ pub fn searches(t: &TestGame, p: PlayerId) -> usize {
 
 /// The names of the permanents `p` controls (sorted).
 pub fn permanents_of(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == p)
-        .map(|o| o.chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.permanents()
+            .filter(|o| o.controller == p)
+            .map(|o| o.chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
 
 /// The names of the cards in `p`'s hand (sorted).
 pub fn hand_of(t: &TestGame, p: PlayerId) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .player(p)
-        .hand
-        .iter()
-        .map(|o| t.g.obj(*o).chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.player(p)
+            .hand
+            .iter()
+            .map(|o| t.g.obj(*o).chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -125,4 +123,3 @@ pub fn attacking(t: &TestGame, id: ObjectId) -> bool {
     let id = t.g.current(id);
     t.g.is_attacking(id)
 }
-

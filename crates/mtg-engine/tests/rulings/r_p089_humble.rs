@@ -17,8 +17,13 @@ use mtg_engine::*;
 fn humble(t: &mut TestGame, name: &str, c: ObjectId) {
     supported(name);
     match name {
-        "Illusory Wrappings" | "Kasmina's Transmutation" | "Reduce in Stature"
-        | "Stasis Field" | "Utter Insignificance" | "Mystic Subdual" | "Stop Cold" => {
+        "Illusory Wrappings"
+        | "Kasmina's Transmutation"
+        | "Reduce in Stature"
+        | "Stasis Field"
+        | "Utter Insignificance"
+        | "Mystic Subdual"
+        | "Stop Cold" => {
             attach_new(t, P0, name, obj(c));
         }
         "Overwhelming Splendor" => {

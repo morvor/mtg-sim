@@ -144,7 +144,7 @@ fn primal_wellspring_copies_a_countered_spell() {
 
 #[test]
 fn lucky_clover_s_ability_and_copy_resolve_first_even_if_the_adventure_is_countered() {
-    cr!("707.10", "608.2h", "405.5", "715.3");
+    cr!("707.10", "608.2h", "405.5", "716.3");
     ruling!(
         "Lucky Clover",
         "Lucky Clover's ability and the copy it creates both resolve before the Adventure spell. They resolve even if the Adventure spell is countered before the copy is created."

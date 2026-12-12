@@ -63,7 +63,9 @@ fn player_destroys(l: &str, b: &mut Builder) -> Option<Effect> {
                 Filter::ControlledBy(rel),
                 // A player can't choose to destroy a permanent with indestructible
                 // (Burning of Xinye's ruling; interpretation `player-destroys-chosen-permanents`).
-                Filter::not(Filter::HasKeyword(crate::keywords::KeywordKind::Indestructible)),
+                Filter::not(Filter::HasKeyword(
+                    crate::keywords::KeywordKind::Indestructible,
+                )),
             ]),
             count: n,
             up_to: false,
@@ -167,12 +169,14 @@ inventory::submit! { FilterSuffixPattern { name: "you both own and control", pri
 /// "lose all unspent mana" (you): the mana empties from your mana pool (CR 106.4). "That
 /// player loses all unspent mana" is `r106_mana`'s.
 fn lose_unspent_mana(l: &str, _b: &mut Builder) -> Option<Effect> {
-    matches!(end(l), "lose all unspent mana" | "you lose all unspent mana").then_some(
-        Effect::LoseUnspentMana {
-            who: PlayerRef::You,
-            to: None,
-        },
+    matches!(
+        end(l),
+        "lose all unspent mana" | "you lose all unspent mana"
     )
+    .then_some(Effect::LoseUnspentMana {
+        who: PlayerRef::You,
+        to: None,
+    })
 }
 
 inventory::submit! { super::EffectPattern { name: "lose all unspent mana", priority: 300, parse: lose_unspent_mana } }
@@ -180,8 +184,10 @@ inventory::submit! { super::EffectPattern { name: "lose all unspent mana", prior
 /// "the [type] [player] controls with the greatest mana value", chosen by that player
 /// among those tied (Juxtapose: "their controller chooses one of them").
 fn greatest_of(noun: &str, who: &PlayerRef, b: &mut Builder) -> Option<Sel> {
-    let (sel, rest) =
-        crate::oracle::effects::object_ref(&format!("the {noun} you control with the greatest mana value"), b)?;
+    let (sel, rest) = crate::oracle::effects::object_ref(
+        &format!("the {noun} you control with the greatest mana value"),
+        b,
+    )?;
     if !end(&rest).is_empty() {
         return None;
     }
@@ -255,8 +261,16 @@ fn last_greatest_exchange(e: &Effect) -> Option<PlayerRef> {
     match e {
         Effect::Seq(v) => v.last().and_then(last_greatest_exchange),
         Effect::ExchangeControl {
-            a: Sel::Choose { chooser: PlayerRef::You, .. },
-            b: Sel::Choose { chooser: other @ PlayerRef::Target(_), .. },
+            a:
+                Sel::Choose {
+                    chooser: PlayerRef::You,
+                    ..
+                },
+            b:
+                Sel::Choose {
+                    chooser: other @ PlayerRef::Target(_),
+                    ..
+                },
         } => Some(other.clone()),
         _ => None,
     }

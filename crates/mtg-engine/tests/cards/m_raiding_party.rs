@@ -6,7 +6,10 @@ use mtg_engine::*;
 #[test]
 fn plains_not_saved_by_white_creatures_are_destroyed() {
     cr!("701.8a");
-    ruling!("Raiding Party", "The creatures are tapped during spell resolution");
+    ruling!(
+        "Raiding Party",
+        "The creatures are tapped during spell resolution"
+    );
     let mut t = TestGame::new(2);
     let rp = t.battlefield(P0, "Raiding Party");
     let orc = t.battlefield(P0, "Orcish Artillery");
@@ -29,7 +32,10 @@ fn plains_not_saved_by_white_creatures_are_destroyed() {
 #[test]
 fn players_tap_then_choose_plains_in_apnap_order() {
     cr!("608.2e", "101.4");
-    ruling!("Raiding Party", "A player can choose zero or one Plains if they want");
+    ruling!(
+        "Raiding Party",
+        "A player can choose zero or one Plains if they want"
+    );
     let mut t = TestGame::new(2);
     let rp = t.battlefield(P0, "Raiding Party");
     let orc = t.battlefield(P0, "Orcish Artillery");

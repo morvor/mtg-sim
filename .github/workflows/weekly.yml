@@ -29,18 +29,20 @@ env:
 
 jobs:
   references:
-    name: replacement, combat, settle and layers against the references
-    # docs/agents/reports/nversion-replacement-2.md, nversion-combat-2.md, nversion-settle-2.md
-    # and nversion-layers-2.md. One run of the test suite records the replacement log
-    # (MTG_REPLACE_LOG), the combat snapshots (MTG_COMBAT_SNAPSHOT), the settle loops
-    # (MTG_SETTLE_SNAPSHOT) and the tests' final boards (MTG_LAYERS_SNAPSHOT), each in a
-    # directory of its own (each comparison reads every file in its directory); then
+    name: replacement, combat, settle, layers and costs against the references
+    # docs/agents/reports/nversion-replacement-2.md, nversion-combat-2.md, nversion-settle-2.md,
+    # nversion-layers-2.md and nversion-costs-2.md. One run of the test suite records the
+    # replacement log (MTG_REPLACE_LOG), the combat snapshots (MTG_COMBAT_SNAPSHOT), the settle
+    # loops (MTG_SETTLE_SNAPSHOT), the tests' final boards (MTG_LAYERS_SNAPSHOT) and the costs
+    # of the spells cast and abilities activated (MTG_COSTS_SNAPSHOT), each in a directory of
+    # its own (each comparison reads every file in its directory); then
     # scripts/replace_compare.sh compares that log, its scenarios and its random-deck and
     # corpus-deck games with crates/mtg-replace-ref, and `mtg-tools combat-diff --snapshots`,
-    # `settle-diff --snapshots` and `layers-diff --snapshots` compare the records with
-    # crates/mtg-combat-ref, mtg-settle-ref and mtg-layers-ref. Each exits 1 on a disagreement
-    # no registered reading (or named harness limit) explains, or an error; all four run, and
-    # the job fails if any did or a test failed.
+    # `settle-diff --snapshots`, `layers-diff --snapshots` and `costs-diff --snapshots`
+    # compare the records with crates/mtg-combat-ref, mtg-settle-ref, mtg-layers-ref and
+    # mtg-costs-ref. Each exits 1 on a disagreement no registered reading (or named harness
+    # limit) explains, or an error; all five run, and the job fails if any did or a test
+    # failed.
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -56,15 +58,16 @@ jobs:
       - name: cargo test --workspace with the replacement log and the snapshots
         # A failing test doesn't stop the comparisons (its log is still compared); the last
         # step fails the job for it. The recorders are independent (each process appends to
-        # a file of its own in each directory) and set on this step only: the combat one
-        # keeps the records of a game outside a TestGame in memory, and the settle one would
-        # record every settle loop of the games scripts/replace_compare.sh plays.
+        # a file of its own in each directory) and set on this step only: the combat and
+        # costs ones keep the records of a game outside a TestGame in memory, and the settle
+        # one would record every settle loop of the games scripts/replace_compare.sh plays.
         run: |
           set +e
           MTG_REPLACE_LOG="$PWD/target/weekly/replace-log" \
             MTG_COMBAT_SNAPSHOT="$PWD/target/weekly/combat-snapshots" \
             MTG_SETTLE_SNAPSHOT="$PWD/target/weekly/settle-snapshots" \
             MTG_LAYERS_SNAPSHOT="$PWD/target/weekly/layers-snapshots" \
+            MTG_COSTS_SNAPSHOT="$PWD/target/weekly/costs-snapshots" \
             cargo test --workspace --no-fail-fast
           echo "TESTS_EXIT=$?" >> "$GITHUB_ENV"
           du -sh target/weekly/* || true
@@ -125,11 +128,25 @@ jobs:
             echo "::error::layers-diff: a disagreement with the reference on the engine tests' final boards, or an error. Reproduce locally: rm -rf target/layers-snapshots; MTG_LAYERS_SNAPSHOT=\$PWD/target/layers-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- layers-diff --snapshots target/layers-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a board of the layers-diff-snapshots artifact."
             exit 1
           }
+      - name: mtg-tools costs-diff --snapshots
+        # Like combat-diff: costs-diff compares no record, and passes, on an empty or missing
+        # directory.
+        if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
+        run: |
+          ls target/weekly/costs-snapshots/*.jsonl >/dev/null || {
+            echo "::error::The test suite wrote no cost records (MTG_COSTS_SNAPSHOT): nothing to compare."
+            exit 1
+          }
+          cargo run --release -p mtg-tools -- costs-diff --snapshots target/weekly/costs-snapshots \
+            --quiet --dump target/weekly/costs-diff || {
+            echo "::error::costs-diff: a disagreement with the reference on the engine tests' cost records, or an error. Reproduce locally: rm -rf target/costs-snapshots; MTG_COSTS_SNAPSHOT=\$PWD/target/costs-snapshots cargo test --workspace --no-fail-fast; cargo run --release -p mtg-tools -- costs-diff --snapshots target/costs-snapshots (the summary names an example test of each kind of disagreement); or --state FILE for a record of the costs-diff-snapshots artifact."
+            exit 1
+          }
       - name: the test suite passed
         if: ${{ !cancelled() && env.TESTS_EXIT != '' }}
         run: |
           if [ "$TESTS_EXIT" != 0 ]; then
-            echo "::error::cargo test --workspace exited with $TESTS_EXIT with the replacement log and the combat, settle and layers snapshots on (see that step). Reproduce locally with the same command and variables."
+            echo "::error::cargo test --workspace exited with $TESTS_EXIT with the replacement log and the combat, settle, layers and costs snapshots on (see that step). Reproduce locally with the same command and variables."
             exit 1
           fi
       - if: failure()
@@ -155,4 +172,10 @@ jobs:
         with:
           name: layers-diff-snapshots
           path: target/weekly/layers-diff
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: costs-diff-snapshots
+          path: target/weekly/costs-diff
           if-no-files-found: ignore

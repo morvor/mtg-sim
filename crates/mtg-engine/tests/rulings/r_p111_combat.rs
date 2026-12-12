@@ -106,7 +106,11 @@ fn either_ability_activated_after_blocks_doesnt_change_them() {
     let other = t.battlefield(P0, "Nacatl Hunt-Pride");
     let blocker = t.battlefield(P1, "Grizzly Bears");
     let idle = t.battlefield(P1, "Grizzly Bears");
-    to_blockers(&mut t, &[(nacatl, Entity::Player(P1))], &[(blocker, nacatl)]);
+    to_blockers(
+        &mut t,
+        &[(nacatl, Entity::Player(P1))],
+        &[(blocker, nacatl)],
+    );
     mana(&mut t, P0, "RG");
     t.answer_targets(P0, &[obj(blocker)]);
     activate_containing(&mut t, P0, nacatl, "can't block").expect("{R}");
@@ -117,7 +121,10 @@ fn either_ability_activated_after_blocks_doesnt_change_them() {
     assert!(!blocking(&t, idle));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 20);
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "the blocker was dealt damage");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "the blocker was dealt damage"
+    );
 }
 
 #[test]
@@ -162,7 +169,11 @@ fn a_second_menace_has_no_further_effect() {
     attack_with(&mut t, &[(gruul, Entity::Player(P1))]);
     assert!(!legal_blocks(&mut t, P1, &[(b1, gruul)]));
     assert!(legal_blocks(&mut t, P1, &[(b1, gruul), (b2, gruul)]));
-    assert!(legal_blocks(&mut t, P1, &[(b1, gruul), (b2, gruul), (b3, gruul)]));
+    assert!(legal_blocks(
+        &mut t,
+        P1,
+        &[(b1, gruul), (b2, gruul), (b3, gruul)]
+    ));
 }
 
 #[test]
@@ -332,12 +343,11 @@ fn creatures_put_onto_the_battlefield_attacking_werent_declared_as_attackers() {
     t.answer(P0, DecisionKind::YesNo, Answer::Bool(true));
     attack_with(&mut t, &[(najeela, Entity::Player(P1))]);
     t.resolve_all();
-    let warriors: Vec<_> = t
-        .g
-        .permanents()
-        .filter(|o| o.is_token() && o.chars.has_subtype("Warrior"))
-        .map(|o| o.id)
-        .collect();
+    let warriors: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token() && o.chars.has_subtype("Warrior"))
+            .map(|o| o.id)
+            .collect();
     assert_eq!(warriors.len(), 1);
     assert!(attacking(&t, warriors[0]));
     assert_eq!(t.life(P1), 19, "Hellrider triggered for Najeela only");

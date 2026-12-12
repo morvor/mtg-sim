@@ -1,5 +1,5 @@
 //! Oracle patterns for converting (CR 701.28): "convert ~", "convert it", and "[objects]
-//! can't transform" (which also stops them from converting, CR 701.28f).
+//! can't transform" (which also stops them from converting, CR 701.28g).
 
 use super::{EffectPattern, StaticPattern};
 use crate::ability::*;

@@ -174,18 +174,22 @@ fn with_two_phyrexian_germs_the_equipment_is_attached_to_one() {
     t.g.flush_events();
     t.settle();
     t.resolve_all();
-    let created = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.is_token() && o.prev.is_none() && o.chars.has_subtype("Germ"))
-        .count();
+    let created =
+        t.g.objects
+            .iter()
+            .filter(|o| o.is_token() && o.prev.is_none() && o.chars.has_subtype("Germ"))
+            .count();
     assert_eq!(created, 2);
     let germ = germs(&t, P0);
     assert_eq!(germ.len(), 1);
     assert_eq!(attached_to(&t, cyst), Some(Entity::Object(germ[0])));
     // The other one died: no token card remains in the graveyard.
-    assert!(!t.g.player(P0).graveyard.iter().any(|c| t.g.obj(*c).is_token()));
+    assert!(!t
+        .g
+        .player(P0)
+        .graveyard
+        .iter()
+        .any(|c| t.g.obj(*c).is_token()));
     // With something raising the toughness of every creature above 0, both would live:
     // Glorious Anthem.
     let mut t = TestGame::new(2);
@@ -298,7 +302,9 @@ fn a_kindred_equipment_can_attach_itself_to_an_opponents_creature() {
     t.answer_targets(P0, &[Entity::Object(their_bears)]);
     let _ = activate_named(&mut t, P0, staff, "Equip", 0);
     let cands = target_candidates(&t, P0, from);
-    assert!(cands.iter().all(|c| !c.contains(&Entity::Object(their_bears))));
+    assert!(cands
+        .iter()
+        .all(|c| !c.contains(&Entity::Object(their_bears))));
     assert!(cands.iter().any(|c| c.contains(&Entity::Object(mine))));
     t.clear_answers();
     t.resolve_all();
@@ -365,12 +371,11 @@ fn the_equipment_manifests_dread_even_if_it_left_the_battlefield() {
     assert!(t.in_graveyard(P0, "Cursed Windbreaker"));
     let grave = t.graveyard_size(P0);
     t.resolve_all();
-    let face_down: Vec<ObjectId> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.face_down)
-        .map(|o| o.id)
-        .collect();
+    let face_down: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.face_down)
+            .map(|o| o.id)
+            .collect();
     assert_eq!(face_down.len(), 1);
     assert_eq!(t.pt(face_down[0]), (2, 2));
     // The other card went to the graveyard; nothing is attached to the manifested creature.

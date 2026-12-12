@@ -239,7 +239,11 @@ fn the_temporal_anchor_cards_follow_normal_timing_and_are_paid_for() {
     t.battlefield(P0, "The Temporal Anchor");
     let div = t.library_top(P0, "Divination");
     let forest = t.library_top(P0, "Forest");
-    t.answer(P0, DecisionKind::Scry, Answer::Split(vec![], vec![forest, div]));
+    t.answer(
+        P0,
+        DecisionKind::Scry,
+        Answer::Split(vec![], vec![forest, div]),
+    );
     mtg_engine::library::scry(&mut t.g, P0, 2);
     t.resolve_all();
     assert!(exiled(&t, div) && exiled(&t, forest), "{}", t.dump_log());
@@ -554,7 +558,7 @@ fn eye_of_the_storm_and_torrential_gearhulk_casts_keep_cast_only_restrictions() 
 
 #[test]
 fn legend_of_yangchen_targets_on_the_stack_and_asks_on_resolution() {
-    cr!("601.2c", "603.3d", "608.2d", "714.2b");
+    cr!("601.2c", "603.3d", "608.2d", "715.2b");
     ruling!(
         "The Legend of Yangchen // Avatar Yangchen",
         "You must choose a target opponent for The Legend of Yangchen's second chapter ability when it is put on the stack. You will not choose whether or not that opponent will draw cards until the ability resolves."
@@ -574,7 +578,9 @@ fn legend_of_yangchen_targets_on_the_stack_and_asks_on_resolution() {
         assert!(asked
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseTargets { .. })));
-        assert!(!asked.iter().any(|(_, d)| matches!(d, Decision::YesNo { .. })));
+        assert!(!asked
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::YesNo { .. })));
         let (h0, h1) = (t.hand_size(P0), t.hand_size(P1));
         let from = t.asked().len();
         t.answer_yes(P0, yes);
@@ -583,7 +589,11 @@ fn legend_of_yangchen_targets_on_the_stack_and_asks_on_resolution() {
             .iter()
             .any(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. })));
         let n = if yes { 3 } else { 0 };
-        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (h0 + n, h1 + n), "{yes}");
+        assert_eq!(
+            (t.hand_size(P0), t.hand_size(P1)),
+            (h0 + n, h1 + n),
+            "{yes}"
+        );
     }
 }
 
@@ -602,7 +612,9 @@ fn jace_architect_chooses_an_opponent_on_resolution_without_targeting_and_picks_
     let from = t.asked().len();
     t.activate(P0, jace, 1, &[]).unwrap();
     let ab = *t.g.stack.last().unwrap();
-    assert!(t.g.obj(ab)
+    assert!(t
+        .g
+        .obj(ab)
         .stack
         .as_ref()
         .unwrap()
@@ -619,8 +631,10 @@ fn jace_architect_chooses_an_opponent_on_resolution_without_targeting_and_picks_
     t.resolve();
     let asked = t.asked()[from..].to_vec();
     // P0 chose the opponent, P2 separated the piles, P0 chose the pile.
-    assert!(matches!(&asked[0], (P0, Decision::ChooseEntities { candidates, .. })
-        if candidates.contains(&Entity::Player(P2))));
+    assert!(
+        matches!(&asked[0], (P0, Decision::ChooseEntities { candidates, .. })
+        if candidates.contains(&Entity::Player(P2)))
+    );
     assert!(asked.iter().any(|(p, d)| *p == P2
         && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("piles"))));
     assert!(asked.iter().any(|(p, d)| *p == P0
@@ -630,5 +644,9 @@ fn jace_architect_chooses_an_opponent_on_resolution_without_targeting_and_picks_
     assert_eq!(t.zone(lib[1]), Zone::Hand(P0), "{}", t.dump_log());
     assert_eq!(t.zone(lib[2]), Zone::Hand(P0));
     assert_eq!(t.zone(lib[0]), Zone::Library(P0));
-    assert_eq!(t.g.player(P0).library[0], t.g.current(lib[0]), "on the bottom");
+    assert_eq!(
+        t.g.player(P0).library[0],
+        t.g.current(lib[0]),
+        "on the bottom"
+    );
 }

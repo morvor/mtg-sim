@@ -596,7 +596,10 @@ fn a_printed_loyalty_of_x_is_the_x_of_the_spell_the_permanent_was() {
     let sd = cast_card(&mut t, P0, "Spark Double", &[]);
     t.resolve_all();
     let sd = t.g.current(sd);
-    assert!(t.on_battlefield(sd) && t.on_battlefield(nissa), "it isn't legendary");
+    assert!(
+        t.on_battlefield(sd) && t.on_battlefield(nissa),
+        "it isn't legendary"
+    );
     assert_eq!(t.obj_now(sd).chars.name, NISSA);
     assert_eq!(t.counters(sd, counters::LOYALTY), 1);
     assert_eq!(t.counters(nissa, counters::LOYALTY), 2);
@@ -712,7 +715,7 @@ fn for_as_long_as_effects_end_when_their_object_phases_out() {
 
 #[test]
 fn the_magic_mirror_doesnt_count_adventurer_cards() {
-    cr!("715.4", "601.2f");
+    cr!("716.4", "601.2f");
     ruling!(
         "The Magic Mirror",
         "Adventurer cards aren't instant or sorcery cards while they're in your graveyard."

@@ -101,7 +101,10 @@ fn attacking_alone_means_the_only_creature_declared_as_an_attacker() {
         t.battlefield(P0, case);
         attack_with(&mut t, &[(bears, Entity::Player(P1))]);
         t.resolve_all();
-        assert!(t.obj_now(bears).has_keyword(KeywordKind::DoubleStrike), "{case}");
+        assert!(
+            t.obj_now(bears).has_keyword(KeywordKind::DoubleStrike),
+            "{case}"
+        );
         // Two declared, one removed from combat: no trigger.
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -292,4 +295,3 @@ fn elbrus_and_withengar_have_different_names_for_the_legend_rule() {
     t.settle();
     assert_eq!(t.on_battlefield(a) as u8 + t.on_battlefield(c) as u8, 1);
 }
-

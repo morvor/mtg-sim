@@ -270,7 +270,7 @@ fn string_of_disappearances_copies() {
 
 #[test]
 fn great_synthesis_chapter_one() {
-    cr!("714.2b", "402.2", "608.2h");
+    cr!("715.2b", "402.2", "608.2h");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "For chapter I of The Great Synthesis, the number of cards you draw is determined as the ability resolves. If you no longer control The Great Synthesis at that time, your maximum hand size remains unchanged."
@@ -340,7 +340,7 @@ fn synthesis_chapter_three(t: &mut TestGame, card: ObjectId, answers: &dyn Fn(&m
 
 #[test]
 fn great_synthesis_free_casts_pay_additional_costs() {
-    cr!("118.9", "118.9a", "714.2b");
+    cr!("118.9", "118.9a", "715.2b");
     ruling!(
         "Jin-Gitaxias // The Great Synthesis",
         "If you cast a spell “without paying its mana cost,” you can’t pay any alternative costs. You can, however, pay additional costs. If the spell has any mandatory additional costs, those must be paid to cast it."
@@ -406,7 +406,7 @@ fn fumble_cant_attach_them_all_to_one_creature() {
 
 #[test]
 fn time_of_ice_chapters() {
-    cr!("714.2", "611.2b", "502.3");
+    cr!("715.2", "611.2b", "502.3");
     ruling!(
         "Time of Ice",
         "The effects of Time of Ice's first two chapter abilities expire if you lose control of it, even if you immediately regain control of it or cast another Time of Ice."
@@ -462,7 +462,8 @@ fn banishing_knack_new_ability_belongs_to_the_creatures_controller() {
     t.resolve_all();
     assert!(!can_activate(&mut t, P0, bears));
     assert!(can_activate(&mut t, P1, bears));
-    t.activate(P1, bears, 0, &[Entity::Object(thopter)]).unwrap();
+    t.activate(P1, bears, 0, &[Entity::Object(thopter)])
+        .unwrap();
     t.resolve_all();
     assert!(in_hand_of(&t, thopter, P0));
 }
@@ -488,7 +489,7 @@ fn galecaster_colossus_taps_any_untapped_wizard() {
 
 #[test]
 fn bounce_chamber_lowest_toughness_on_resolution() {
-    cr!("717.5", "701.52a", "115.10");
+    cr!("718.5", "701.52a", "115.10");
     ruling!(
         "Bounce Chamber",
         "Bounce Chamber doesn’t target any creature. Whichever creature has the least toughness as the ability resolves is the one that gets bounced. If there’s a tie, you choose one of them at that time."

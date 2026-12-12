@@ -87,7 +87,12 @@ fn elven_farsight_draws_only_if_the_card_was_revealed() {
         t.answer_yes(P0, reveal);
         t.resolve_all();
         let drew = if reveal { 1 } else { 0 };
-        assert_eq!(t.hand_size(P0), hand + drew, "reveal {reveal}: {}", t.dump_log());
+        assert_eq!(
+            t.hand_size(P0),
+            hand + drew,
+            "reveal {reveal}: {}",
+            t.dump_log()
+        );
     }
 }
 
@@ -176,7 +181,12 @@ fn driftgloom_coyote_checks_the_exiled_creatures_power_as_it_last_existed() {
         t.resolve_all();
         assert_eq!(t.zone(target), Zone::Exile, "{}", t.dump_log());
         let coyote = t.named_on_battlefield("Driftgloom Coyote")[0];
-        assert_eq!(t.counters(coyote, "+1/+1"), counters, "{name}: {}", t.dump_log());
+        assert_eq!(
+            t.counters(coyote, "+1/+1"),
+            counters,
+            "{name}: {}",
+            t.dump_log()
+        );
     }
 }
 
@@ -196,8 +206,16 @@ fn whispersteel_dagger_allows_one_creature_spell_this_turn_only() {
     t.lands(P0, "Swamp", 7);
     t.cast(P0, giant).go();
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1, "{}", t.dump_log());
-    assert!(t.cast(P0, ogre).try_go().is_err(), "a second creature spell");
+    assert_eq!(
+        t.named_on_battlefield("Hill Giant").len(),
+        1,
+        "{}",
+        t.dump_log()
+    );
+    assert!(
+        t.cast(P0, ogre).try_go().is_err(),
+        "a second creature spell"
+    );
     // A fresh permission doesn't outlast the turn.
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -213,7 +231,7 @@ fn whispersteel_dagger_allows_one_creature_spell_this_turn_only() {
 
 #[test]
 fn the_great_work_chapter_three_lasts_until_end_of_turn_and_exiles_the_spells() {
-    cr!("714.2b", "611.2a", "614.1a");
+    cr!("715.2b", "611.2a", "614.1a");
     // "III — Until end of turn, you may cast instant and sorcery spells from any
     // graveyard. If a spell cast this way would be put into a graveyard, exile it
     // instead."
@@ -241,7 +259,10 @@ fn the_great_work_chapter_three_lasts_until_end_of_turn_and_exiles_the_spells() 
     t.advance_to(P0, Step::PrecombatMain);
     t.lands(P0, "Mountain", 1);
     assert!(
-        t.cast(P0, mine).target(Entity::Player(P1)).try_go().is_err(),
+        t.cast(P0, mine)
+            .target(Entity::Player(P1))
+            .try_go()
+            .is_err(),
         "{}",
         t.dump_log()
     );

@@ -79,7 +79,10 @@ fn curator_of_destinies_face_down_pile_isnt_revealed() {
         let in_hand = t.in_hand(P0, "Grizzly Bears");
         let down_revealed = revealed.contains(&lib[0]) || revealed.contains(&lib[1]);
         // The face-up pile is seen by everyone.
-        assert!(lib[2..].iter().all(|c| revealed.contains(c)), "{revealed:?}");
+        assert!(
+            lib[2..].iter().all(|c| revealed.contains(c)),
+            "{revealed:?}"
+        );
         results.push((in_hand, down_revealed));
     }
     // When the face-down pile went to the hand, none of its cards was revealed.
@@ -103,8 +106,20 @@ fn an_empty_pile_means_choosing_all_or_nothing() {
     supported("Steam Augury");
     // (spell, lands, cards, separator, chooser)
     let cases: [(&str, &[&str], usize, PlayerId, PlayerId); 2] = [
-        ("Fortune's Favor", &["Island", "Wastes", "Wastes", "Wastes"], 4, P1, P0),
-        ("Steam Augury", &["Island", "Mountain", "Wastes", "Wastes"], 5, P0, P1),
+        (
+            "Fortune's Favor",
+            &["Island", "Wastes", "Wastes", "Wastes"],
+            4,
+            P1,
+            P0,
+        ),
+        (
+            "Steam Augury",
+            &["Island", "Mountain", "Wastes", "Wastes"],
+            5,
+            P0,
+            P1,
+        ),
     ];
     for (spell, lands, n, separator, chooser) in cases {
         let mut outcomes = vec![];
@@ -183,17 +198,37 @@ fn losing_a_graveyard_bonus_can_make_damage_lethal() {
     let cases: [(&str, &[&str], i32); 3] = [
         (
             "Billowing Shriekmass",
-            &["Island", "Island", "Island", "Island", "Island", "Island", "Hill Giant"],
+            &[
+                "Island",
+                "Island",
+                "Island",
+                "Island",
+                "Island",
+                "Island",
+                "Hill Giant",
+            ],
             1,
         ),
         (
             "Aven Heartstabber",
-            &["Island", "Llanowar Elves", "Grizzly Bears", "Cancel", "Hill Giant"],
+            &[
+                "Island",
+                "Llanowar Elves",
+                "Grizzly Bears",
+                "Cancel",
+                "Hill Giant",
+            ],
             2,
         ),
         (
             "Snooping Newsie",
-            &["Island", "Llanowar Elves", "Grizzly Bears", "Cancel", "Hill Giant"],
+            &[
+                "Island",
+                "Llanowar Elves",
+                "Grizzly Bears",
+                "Cancel",
+                "Hill Giant",
+            ],
             1,
         ),
     ];
@@ -210,7 +245,12 @@ fn losing_a_graveyard_bonus_can_make_damage_lethal() {
         assert!(t.on_battlefield(c), "{name}");
         // Hill Giant (the seventh card / the only mana value 4) leaves the graveyard.
         let giant = *ids.last().unwrap();
-        t.g.move_object(giant, Zone::Exile, mtg_engine::events::MoveCause::Effect, None);
+        t.g.move_object(
+            giant,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
         t.g.flush_events();
         t.settle();
         assert!(!t.on_battlefield(c), "{name}");
@@ -400,7 +440,7 @@ fn valakut_exploration_card_played_in_response_isnt_counted() {
 
 #[test]
 fn tymaret_scry_more_than_the_library_still_gains_full_life() {
-    cr!("701.22a", "714.2b");
+    cr!("701.22a", "715.2b");
     ruling!(
         "Tymaret Calls the Dead",
         "If X is greater than the number of cards in your library while resolving the third chapter ability, you look at your entire library and put it back in any order. You still gain life equal to the full value of X."
@@ -422,7 +462,7 @@ fn tymaret_scry_more_than_the_library_still_gains_full_life() {
 
 #[test]
 fn three_seasons_doesnt_shuffle_a_library_with_no_graveyard_cards_chosen() {
-    cr!("701.24a", "714.2b");
+    cr!("701.24a", "715.2b");
     ruling!(
         "The Three Seasons",
         "For the chapter III ability, if a player has no cards in their graveyard, they don’t shuffle their library."
@@ -468,7 +508,11 @@ fn song_of_blood_bonus_applies_each_time_it_attacks() {
     supported("Relentless Assault");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    stack_library(&mut t, P0, &["Hill Giant", "Llanowar Elves", "Island", "Shock"]);
+    stack_library(
+        &mut t,
+        P0,
+        &["Hill Giant", "Llanowar Elves", "Island", "Shock"],
+    );
     t.lands(P0, "Mountain", 6);
     let song = t.hand(P0, "Song of Blood");
     t.cast(P0, song).go();
@@ -680,19 +724,18 @@ fn wondrous_crucible_copy_not_cast_ceases_to_exist() {
     t.resolve_all();
     assert_eq!(t.zone(bolt), Zone::Exile);
     assert_eq!(t.stack_len(), 0);
-    let bolts = t
-        .g
-        .objects
-        .iter()
-        .filter(|o| o.chars.name == "Lightning Bolt" && t.g.is_live(o.id))
-        .count();
+    let bolts =
+        t.g.objects
+            .iter()
+            .filter(|o| o.chars.name == "Lightning Bolt" && t.g.is_live(o.id))
+            .count();
     assert_eq!(bolts, 1);
     assert_eq!(t.life(P1), 20);
 }
 
 #[test]
 fn does_machines_level_three_keeps_the_artifacts_abilities() {
-    cr!("613.1d", "613.1f", "716.2a");
+    cr!("613.1d", "613.1f", "717.2a");
     ruling!(
         "Does Machines",
         "Does Machines's level 3 ability doesn't remove any abilities the target artifact has."

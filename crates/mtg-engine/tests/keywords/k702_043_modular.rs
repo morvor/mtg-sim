@@ -126,8 +126,14 @@ fn each_instance_of_modular_works_separately() {
         "Modular 1\nModular 2",
     );
     let mut t = TestGame::new(2);
-    let golem = t.g.create_card_object(std::sync::Arc::new(def), P0, Zone::Nowhere);
-    t.g.move_object(golem, Zone::Battlefield, events::MoveCause::Effect, Some(P0));
+    let golem =
+        t.g.create_card_object(std::sync::Arc::new(def), P0, Zone::Nowhere);
+    t.g.move_object(
+        golem,
+        Zone::Battlefield,
+        events::MoveCause::Effect,
+        Some(P0),
+    );
     let golem = t.g.current(golem);
     // Each instance's replacement effect applies: 1 + 2 counters.
     assert_eq!(p1p1(&t, golem), 3);

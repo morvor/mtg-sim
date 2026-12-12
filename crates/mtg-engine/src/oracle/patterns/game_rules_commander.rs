@@ -44,9 +44,7 @@ fn zone_filter(s: &str) -> Option<(Filter, &str)> {
 /// "from the command zone", "in the command zone", "from the command zone and from your
 /// graveyard" (either zone).
 fn command_zone_suffix<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
-    let r = s
-        .strip_prefix("from ")
-        .or_else(|| s.strip_prefix("in "))?;
+    let r = s.strip_prefix("from ").or_else(|| s.strip_prefix("in "))?;
     let (first, mut rest) = zone_filter(r)?;
     let mut zones = vec![first];
     while let Some(r) = rest.strip_prefix(" and from ") {
@@ -212,9 +210,11 @@ fn spend_only_on_your_commander(l: &str, prev: &mut Effect, _b: &mut Builder) ->
     if end(l).trim() != "spend this mana only to cast your commander" {
         return false;
     }
-    let r = crate::mana::ManaRestriction::CastSpell(crate::mana::SpendFilter::new(Filter::and(
-        vec![Filter::Commander, Filter::OwnedBy(PlayerRel::You)],
-    )));
+    let r =
+        crate::mana::ManaRestriction::CastSpell(crate::mana::SpendFilter::new(Filter::and(vec![
+            Filter::Commander,
+            Filter::OwnedBy(PlayerRel::You),
+        ])));
     let mut e = prev.clone();
     if !super::mana_restrictions::restrict(&mut e, &r) {
         return false;
@@ -263,7 +263,9 @@ fn commander_costs_less(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
         who: PlayerRel::Any,
         change: CostChange::ReduceGeneric(Value::Mul(
             Box::new(Value::c(n)),
-            Box::new(Value::Custom(crate::kw::game_rules::TIMES_IT_WAS_CAST.into())),
+            Box::new(Value::Custom(
+                crate::kw::game_rules::TIMES_IT_WAS_CAST.into(),
+            )),
         )),
     }));
     Some(vec![AbilityDef::new(AbilityKind::Static(s), text)])

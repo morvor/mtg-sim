@@ -4,7 +4,7 @@ use crate::a701_common::*;
 use mtg_engine::ability::*;
 use mtg_engine::decision::Decision;
 use mtg_engine::events::Event;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -106,9 +106,10 @@ fn found_cards_are_revealed_only_if_the_effect_says_so() {
     supported("Diabolic Tutor");
     supported("Lay of the Land");
     let revealed = |t: &TestGame| {
-        count_events(t, |e| {
-            matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED)
-        })
+        count_events(
+            t,
+            |e| matches!(e, Event::Custom { name, .. } if name == mtg_engine::reveal::REVEALED),
+        )
     };
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);
@@ -153,7 +154,13 @@ fn searching_a_portion_of_a_library_is_still_searching_it() {
     assert_eq!(t.named_on_battlefield("Forest").len(), 2);
     // The whole library was shuffled, and "whenever an opponent searches their library"
     // triggered.
-    assert_eq!(count_events(&t, |e| matches!(e, Event::Shuffled { player } if *player == P1)), 1);
+    assert_eq!(
+        count_events(
+            &t,
+            |e| matches!(e, Event::Shuffled { player } if *player == P1)
+        ),
+        1
+    );
     assert_eq!(t.life(P1), 10);
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
 }
@@ -196,7 +203,12 @@ fn searching_a_library_twice_before_shuffling_is_one_search() {
     };
     // "Search your library for a land card and put it into your hand, then search your
     // library for a land card and put it into your hand, then shuffle."
-    run(&mut t, P1, None, Effect::Seq(vec![search(false), search(true)]));
+    run(
+        &mut t,
+        P1,
+        None,
+        Effect::Seq(vec![search(false), search(true)]),
+    );
     t.resolve_all();
     assert_eq!(count_events(&t, |e| matches!(e, Event::Searched { .. })), 1);
     // Ob Nixilis triggered once.
@@ -226,15 +238,14 @@ fn players_searching_at_once_choose_in_apnap_order_then_the_cards_move() {
         )),
         _ => None,
     });
-    let i = t
-        .g
-        .obj(ruin)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .position(|a| a.text.contains("Destroy"))
-        .unwrap();
+    let i =
+        t.g.obj(ruin)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+            .position(|a| a.text.contains("Destroy"))
+            .unwrap();
     t.activate(P0, ruin, i, &[Entity::Object(target)]).unwrap();
     t.resolve();
     assert_eq!(probe_lines(&log), vec!["true".to_string()]);
@@ -249,10 +260,7 @@ fn players_searching_at_once_choose_in_apnap_order_then_the_cards_move() {
     assert_eq!(order, vec![P0, P1]);
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
     assert_eq!(t.named_on_battlefield("Island").len(), 1);
-    assert_eq!(
-        t.obj(t.named_on_battlefield("Island")[0]).controller,
-        P1
-    );
+    assert_eq!(t.obj(t.named_on_battlefield("Island")[0]).controller, P1);
 }
 
 #[test]
@@ -280,4 +288,167 @@ fn a_wish_chooses_an_appropriate_card_the_player_owns_from_outside_the_game() {
     assert!(!cands.contains(&Entity::Object(instant)));
     assert!(!cands.contains(&Entity::Object(theirs)));
     let _ = sorcery;
+}
+
+/// Winds of Abandon overloaded: "For each creature exiled this way, its controller searches
+/// their library for a basic land card. Those players put those cards onto the battlefield
+/// tapped, then shuffle." A player who lost several creatures is instructed to search their
+/// library several times before shuffling it: that's one search for all those cards
+/// (CR 701.23h), so they can't find the same card twice, the players search at once and
+/// choose in APNAP order (CR 701.23i), the cards found enter at the same time, and each
+/// searcher shuffles once, afterwards (CR 701.24a).
+#[test]
+fn winds_of_abandon_overloaded_is_one_search_and_one_shuffle_per_player() {
+    cr!("701.23h", "701.23i", "701.24a", "702.96b");
+    supported("Winds of Abandon");
+    let mut t = TestGame::new(3);
+    t.lands(P0, "Plains", 6);
+    // P1 loses three creatures and has three basic land cards; P2 loses one.
+    for name in ["Grizzly Bears", "Hill Giant", "Llanowar Elves"] {
+        t.battlefield(P1, name);
+    }
+    t.battlefield(P2, "Grizzly Bears");
+    clear_library(&mut t, P1);
+    clear_library(&mut t, P2);
+    let forest = t.library_top(P1, "Forest");
+    t.library_top(P1, "Shock");
+    let island = t.library_top(P1, "Island");
+    let swamp = t.library_top(P1, "Swamp");
+    t.library_top(P2, "Mountain");
+    t.library_top(P2, "Plains");
+    let winds = t.hand(P0, "Winds of Abandon");
+    let from_events = t.g.turn_events.len();
+    let from_asked = t.asked().len();
+    t.cast(P0, winds)
+        .method(CastMethod::Keyword(
+            mtg_engine::keywords::KeywordKind::Overload,
+        ))
+        .go();
+    t.resolve();
+    assert_eq!(
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.g.obj(**o).is_creature())
+            .count(),
+        0
+    );
+    // One search each, in APNAP order, each for as many cards as creatures they lost.
+    let searches: Vec<(PlayerId, u32)> = t.asked()[from_asked..]
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { prompt, max, .. } if prompt.starts_with("Search") => {
+                Some((*p, *max))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(searches, vec![(P1, 3), (P2, 1)], "{}", t.dump_log());
+    let events = &t.g.turn_events[from_events..];
+    let searched = |p: PlayerId| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Searched { player, .. } if *player == p))
+            .count()
+    };
+    let shuffled = |p: PlayerId| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Shuffled { player } if *player == p))
+            .count()
+    };
+    assert_eq!((searched(P1), searched(P2)), (1, 1));
+    assert_eq!((shuffled(P1), shuffled(P2)), (1, 1));
+    // P1 found the three basic lands (none twice); every card found entered tapped under
+    // its owner's control.
+    assert!(!t.g.is_live(forest) && !t.g.is_live(island) && !t.g.is_live(swamp));
+    let lands: Vec<(String, PlayerId, bool)> =
+        t.g.permanents()
+            .filter(|o| o.controller != P0)
+            .map(|o| (o.chars.name.to_string(), o.controller, o.tapped))
+            .collect();
+    assert_eq!(lands.len(), 4, "{lands:?}");
+    for (name, p, tapped) in &lands {
+        assert!(tapped, "{name}");
+        assert_eq!(
+            *p,
+            if name == "Mountain" || name == "Plains" {
+                P2
+            } else {
+                P1
+            }
+        );
+    }
+    assert_eq!(t.library_size(P1), 1);
+    // The lands entered at the same time, before the libraries were shuffled.
+    let entered: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| {
+            matches!(
+                e,
+                Event::ZoneChange {
+                    to: Zone::Battlefield,
+                    ..
+                }
+            )
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let first_shuffle = events
+        .iter()
+        .position(|e| matches!(e, Event::Shuffled { .. }))
+        .unwrap();
+    assert_eq!(entered.len(), 4);
+    assert!(entered.iter().all(|i| *i < first_shuffle));
+}
+
+/// From the Ashes ("Destroy all nonbasic lands. For each land destroyed this way, its
+/// controller may search their library for a basic land card and put it onto the
+/// battlefield. Then each player who searched their library this way shuffles."): a player
+/// who lost two lands is instructed to search their library twice before shuffling it,
+/// which is one search (CR 701.23h): Ob Nixilis, Unshackled ("Whenever an opponent searches
+/// their library, that player sacrifices a creature of their choice and loses 10 life.")
+/// triggers once, and the library is shuffled once.
+#[test]
+fn from_the_ashes_searches_each_library_once_however_many_lands_its_owner_lost() {
+    cr!("701.23h", "701.24a");
+    ruling!(
+        "Ob Nixilis, Unshackled",
+        "If the opponent controls no creatures when the first triggered ability resolves, that player still loses 10 life."
+    );
+    supported("From the Ashes");
+    supported("Ob Nixilis, Unshackled");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Ob Nixilis, Unshackled");
+    t.lands(P0, "Mountain", 4);
+    t.battlefield(P1, "Evolving Wilds");
+    t.battlefield(P1, "Evolving Wilds");
+    clear_library(&mut t, P1);
+    t.library_top(P1, "Forest");
+    t.library_top(P1, "Shock");
+    t.library_top(P1, "Forest");
+    t.answer_yes(P1, true);
+    t.answer_yes(P1, true);
+    let from_events = t.g.turn_events.len();
+    let spell = t.hand(P0, "From the Ashes");
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    assert!(t.named_on_battlefield("Evolving Wilds").is_empty());
+    assert_eq!(
+        t.named_on_battlefield("Forest").len(),
+        2,
+        "{}",
+        t.dump_log()
+    );
+    let events = &t.g.turn_events[from_events..];
+    let searched = events
+        .iter()
+        .filter(|e| matches!(e, Event::Searched { player, .. } if *player == P1))
+        .count();
+    let shuffled = events
+        .iter()
+        .filter(|e| matches!(e, Event::Shuffled { player } if *player == P1))
+        .count();
+    assert_eq!((searched, shuffled), (1, 1));
+    assert_eq!(t.life(P1), 10);
 }

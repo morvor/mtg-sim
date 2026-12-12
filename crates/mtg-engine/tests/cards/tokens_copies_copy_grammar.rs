@@ -58,15 +58,14 @@ fn activate_containing(t: &mut TestGame, p: PlayerId, source: ObjectId, needle: 
     use mtg_engine::ability::AbilityKind;
     t.g.recompute();
     let s = t.g.current(source);
-    let uid = t
-        .g
-        .obj(s)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .expect("no such activated ability");
+    let uid =
+        t.g.obj(s)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .expect("no such activated ability");
     t.g.turn.priority = Some(p);
     t.g.activate_ability(p, s, uid).expect("activation failed");
     t.g.flush_events();
@@ -89,7 +88,9 @@ fn kaya_copy_is_a_1_1_white_spirit_with_flying_in_addition_to_its_types() {
     assert_eq!(t.pt(tok[0]), (1, 1));
     assert!(o.chars.has_subtype("Spirit") && o.chars.has_subtype("Bear"));
     assert_eq!(o.chars.colors, ColorSet::single(Color::White));
-    assert!(o.chars.has_keyword(mtg_engine::keywords::KeywordKind::Flying));
+    assert!(o
+        .chars
+        .has_keyword(mtg_engine::keywords::KeywordKind::Flying));
 }
 
 #[test]
@@ -207,7 +208,11 @@ fn faerie_artisans_keeps_only_its_newest_token() {
     assert!(t.obj_now(bears[0]).chars.is(CardType::Artifact));
     t.enter(P1, "Hill Giant");
     t.resolve_all();
-    assert!(tokens_named(&t, "Grizzly Bears").is_empty(), "{}", t.dump_log());
+    assert!(
+        tokens_named(&t, "Grizzly Bears").is_empty(),
+        "{}",
+        t.dump_log()
+    );
     assert_eq!(tokens_named(&t, "Hill Giant").len(), 1);
 }
 
@@ -288,7 +293,12 @@ fn absorb_identity_turns_your_shapeshifters_into_copies() {
     t.cast(P0, ai).target(giant).go();
     t.resolve_all();
     assert!(t.in_hand(P1, "Hill Giant"));
-    assert_eq!(t.obj_now(shifter).chars.name.as_str(), "Hill Giant", "{}", t.dump_log());
+    assert_eq!(
+        t.obj_now(shifter).chars.name.as_str(),
+        "Hill Giant",
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]

@@ -148,12 +148,11 @@ fn create_a_token_and_attach_this_equipment_to_it() {
     // attach this Equipment to it." / "Equipped creature gets +1/+2 and has flying."
     let eq = t.enter(P0, "Auxiliary Boosters");
     t.resolve();
-    let robot = t
-        .g
-        .permanents()
-        .find(|o| o.is_token())
-        .map(|o| o.id)
-        .expect("a Robot token");
+    let robot =
+        t.g.permanents()
+            .find(|o| o.is_token())
+            .map(|o| o.id)
+            .expect("a Robot token");
     assert_eq!(t.obj_now(eq).attached_to, Some(Entity::Object(robot)));
     assert_eq!(t.pt(robot), (3, 4));
     // It entered as a 2/2.

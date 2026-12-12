@@ -44,7 +44,9 @@ fn becomes_gets_gains(s: &str, b: &mut Builder) -> Option<Effect> {
         what_seen = Some(w);
         all.push((what, mods));
         if i == 0 {
-            all.last_mut()?.1.push(Modification::ModifyPT(p.clone(), t.clone()));
+            all.last_mut()?
+                .1
+                .push(Modification::ModifyPT(p.clone(), t.clone()));
         }
     }
     let mut it = all.into_iter();

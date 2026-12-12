@@ -27,10 +27,7 @@ fn cast_qualified(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         if !end(tail).is_empty() {
             return None;
         }
-        let filter = Filter::and(vec![
-            filter,
-            Filter::SameNameAs(Box::new(Sel::All(cards))),
-        ]);
+        let filter = Filter::and(vec![filter, Filter::SameNameAs(Box::new(Sel::All(cards)))]);
         return Some((TriggerCond::CastSpell { who, filter }, it, p));
     }
     // "... while ~ has two or more quest counters on it".

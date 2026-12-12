@@ -32,7 +32,10 @@ fn unless_cycled(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Abilit
     let ReplacementEvent::ZoneChange { filter, .. } = &mut def.event else {
         return None;
     };
-    *filter = Filter::and(vec![filter.clone(), Filter::HasKeyword(KeywordKind::Cycling)]);
+    *filter = Filter::and(vec![
+        filter.clone(),
+        Filter::HasKeyword(KeywordKind::Cycling),
+    ]);
     def.event = ReplacementEvent::Where {
         event: Box::new(def.event.clone()),
         cond: Condition::Not(Box::new(Condition::Custom(

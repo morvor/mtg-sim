@@ -84,7 +84,13 @@ fn the_reflexive_target_is_chosen_after_milling() {
         // The target: P1's Hill Giant (Wick's Patrol, -X/-X where X is the greatest
         // mana value in P0's graveyard), or a creature card P0 mills (the others).
         let giant = t.battlefield(P1, "Hill Giant");
-        TARGET.with(|w| w.set(if card == "Wick's Patrol" { "Hill Giant" } else { "Gray Ogre" }));
+        TARGET.with(|w| {
+            w.set(if card == "Wick's Patrol" {
+                "Hill Giant"
+            } else {
+                "Gray Ogre"
+            })
+        });
         respond(&mut t, P0, target_named);
         stack_library(&mut t, P0, &["Gray Ogre", "Forest", "Island", "Swamp"]);
         let source = match card {
@@ -191,7 +197,9 @@ fn summons_of_saruman_casts_during_resolution_only() {
         let Decision::ChooseEntities { candidates, .. } = d else {
             return None;
         };
-        Some(Answer::Entities(candidates.iter().take(1).copied().collect()))
+        Some(Answer::Entities(
+            candidates.iter().take(1).copied().collect(),
+        ))
     }
     respond(&mut t, P0, first);
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -328,7 +336,7 @@ fn invasion_of_amonkhet_mills_then_opponents_discard_together_then_you_draw() {
 
 #[test]
 fn the_true_scriptures_opponents_discard_together_then_mill() {
-    cr!("101.4", "701.9a", "714.2b");
+    cr!("101.4", "701.9a", "715.2b");
     ruling!(
         "Sheoldred // The True Scriptures",
         "To resolve chapter II of The True Scriptures in a multiplayer game, the next opponent in turn order (or, if it’s an opponent’s turn, the opponent whose turn it is) chooses three cards in hand. Any opponent who has fewer than three cards in hand chooses all cards they have in hand. They set the chosen cards aside without revealing them. Then each other opponent in turn order does the same. Next, all chosen cards are revealed and discarded at the same time. Then, each opponent mills three cards."
@@ -342,7 +350,8 @@ fn the_true_scriptures_opponents_discard_together_then_mill() {
     t.hand(P2, "Forest");
     let is_choice = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
     let seen1 = watch(&mut t, P1, is_choice, hands_and_libraries);
-    let saga = crate::r_s17_common::enter_transformed(&mut t, P0, "Sheoldred // The True Scriptures");
+    let saga =
+        crate::r_s17_common::enter_transformed(&mut t, P0, "Sheoldred // The True Scriptures");
     t.resolve_all();
     add_lore(&mut t, saga, 1);
     t.resolve_all();
@@ -359,7 +368,7 @@ fn the_true_scriptures_opponents_discard_together_then_mill() {
 
 #[test]
 fn tale_of_tamiyo_keeps_milling_until_no_shared_type_or_no_cards() {
-    cr!("714.2b", "701.17b", "205.2a");
+    cr!("715.2b", "701.17b", "205.2a");
     ruling!(
         "The Tale of Tamiyo",
         "When the first, second, or third chapter ability of The Tale of Tamiyo resolves, the ability will continue until you mill a set of two cards that share no card types or you mill one or fewer cards. You can't just pause the story whenever you want to. (And why would you? It's quite the story.)"
@@ -371,7 +380,14 @@ fn tale_of_tamiyo_keeps_milling_until_no_shared_type_or_no_cards() {
     stack_library(
         &mut t,
         P0,
-        &["Forest", "Island", "Swamp", "Grizzly Bears", "Shock", "Mountain"],
+        &[
+            "Forest",
+            "Island",
+            "Swamp",
+            "Grizzly Bears",
+            "Shock",
+            "Mountain",
+        ],
     );
     enter(&mut t, P0, "The Tale of Tamiyo");
     t.resolve_all();

@@ -198,7 +198,12 @@ fn saw_in_half_copies_have_half_the_power_and_toughness_rounded_up() {
     let mut t = TestGame::new(2);
     let wurm = t.battlefield(P1, "Craw Wurm");
     // A +1/+1 counter makes it 7/5 as it last existed: the copies are 4/3, not 3/2.
-    t.g.add_counters(Entity::Object(wurm), mtg_engine::types::counters::PLUS1, 1, None);
+    t.g.add_counters(
+        Entity::Object(wurm),
+        mtg_engine::types::counters::PLUS1,
+        1,
+        None,
+    );
     t.lands(P0, "Swamp", 3);
     let s = t.hand(P0, "Saw in Half");
     t.cast(P0, s).target(wurm).go();
@@ -242,17 +247,23 @@ fn grist_puts_deathtouch_on_the_insect_if_a_black_card_was_milled() {
         let grist = t.g.current(grist);
         t.g.add_counters(Entity::Object(grist), "loyalty", 3, None);
         t.library_top(P0, "Grizzly Bears");
-        t.library_top(P0, if black { "Vampire Nighthawk" } else { "Llanowar Elves" });
+        t.library_top(
+            P0,
+            if black {
+                "Vampire Nighthawk"
+            } else {
+                "Llanowar Elves"
+            },
+        );
         t.g.recompute();
-        let uid = t
-            .g
-            .obj(grist)
-            .chars
-            .abilities
-            .iter()
-            .find(|a| a.text.contains("Insect"))
-            .map(|a| a.uid)
-            .expect("ability");
+        let uid =
+            t.g.obj(grist)
+                .chars
+                .abilities
+                .iter()
+                .find(|a| a.text.contains("Insect"))
+                .map(|a| a.uid)
+                .expect("ability");
         t.g.turn.priority = Some(P0);
         t.g.activate_ability(P0, grist, uid).expect("activate");
         t.resolve_all();

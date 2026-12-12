@@ -1,4 +1,4 @@
-//! CR 107.3a, 601.2h, 602.2b, 733.1: an X so great that no game could pay it (more than a
+//! CR 107.3a, 601.2h, 602.2b, 734.1: an X so great that no game could pay it (more than a
 //! million, `mana::MAX_X`) can't be paid: the casting or activation is reversed. Found by the
 //! `game` fuzz target (`crates/mtg-fuzz`): an agent announcing X = 2⁶³−1 made the mana value
 //! of the total cost overflow, and X = 2³² + 2 was paid as X = 2.
@@ -9,7 +9,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_spell_announced_with_an_x_no_game_could_pay_is_reversed() {
-    cr!("107.3a", "601.2h", "733.1");
+    cr!("107.3a", "601.2h", "734.1");
     interp!("x-announced-beyond-a-million-is-unpayable");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -30,7 +30,7 @@ fn a_spell_announced_with_an_x_no_game_could_pay_is_reversed() {
 
 #[test]
 fn an_ability_activated_with_an_x_no_game_could_pay_is_reversed() {
-    cr!("107.3a", "602.2b", "601.2h", "733.1");
+    cr!("107.3a", "602.2b", "601.2h", "734.1");
     interp!("x-announced-beyond-a-million-is-unpayable");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

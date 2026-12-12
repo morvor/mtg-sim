@@ -34,7 +34,10 @@ fn gavony_township_puts_a_counter_on_each_creature_you_control() {
     let anthem = t.battlefield(P0, "Glorious Anthem");
     t.lands(P0, "Forest", 2);
     t.lands(P0, "Plains", 1);
-    assert!(act(&mut t, P0, g, "+1/+1 counter", &[]).is_err(), "needs {{2}}{{G}}{{W}}");
+    assert!(
+        act(&mut t, P0, g, "+1/+1 counter", &[]).is_err(),
+        "needs {{2}}{{G}}{{W}}"
+    );
     t.clear_answers();
     t.lands(P0, "Plains", 1);
     act(&mut t, P0, g, "+1/+1 counter", &[]).unwrap();
@@ -74,7 +77,10 @@ fn stampeding_scurryfoot_exhausts_for_a_counter_and_an_elephant() {
     assert!(act(&mut t, P0, s, "elephant", &[]).is_err());
     next_turn(&mut t);
     t.set_step(P0, Step::PrecombatMain);
-    assert!(act(&mut t, P0, s, "elephant", &[]).is_err(), "only once ever");
+    assert!(
+        act(&mut t, P0, s, "elephant", &[]).is_err(),
+        "only once ever"
+    );
     assert_eq!(count_subtype(&t, P0, "Elephant"), 1);
 }
 
@@ -106,7 +112,10 @@ fn deathless_ancient_returns_by_tapping_three_vampires() {
     let c = entity_choices(&t, P0).pop().unwrap();
     assert!(c.contains(&Entity::Object(v1)) && c.contains(&Entity::Object(v3)));
     assert!(!c.contains(&Entity::Object(theirs)) && !c.contains(&Entity::Object(bears)));
-    assert!(!c.contains(&Entity::Object(tapped)), "only untapped Vampires");
+    assert!(
+        !c.contains(&Entity::Object(tapped)),
+        "only untapped Vampires"
+    );
     for v in [v1, v2, v3] {
         assert!(t.obj_now(v).tapped, "tapped to pay the cost");
     }
@@ -157,7 +166,10 @@ fn auratog_sacrifices_an_enchantment_to_get_bigger() {
     let a = t.battlefield(P0, "Auratog");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let theirs = t.battlefield(P1, "Glorious Anthem");
-    assert!(act(&mut t, P0, a, "+2/+2", &[]).is_err(), "no enchantment to sacrifice");
+    assert!(
+        act(&mut t, P0, a, "+2/+2", &[]).is_err(),
+        "no enchantment to sacrifice"
+    );
     t.clear_answers();
     let anthem = t.battlefield(P0, "Glorious Anthem");
     let pac = t.battlefield(P0, "Pacifism");
@@ -171,7 +183,11 @@ fn auratog_sacrifices_an_enchantment_to_get_bigger() {
     assert!(!t.on_battlefield(anthem) && t.in_graveyard(P0, "Glorious Anthem"));
     assert!(t.on_battlefield(pac));
     t.resolve_all();
-    assert_eq!(t.pt(a), (3, 4), "+2/+2 (and the opponent's anthem doesn't apply)");
+    assert_eq!(
+        t.pt(a),
+        (3, 4),
+        "+2/+2 (and the opponent's anthem doesn't apply)"
+    );
     next_turn(&mut t);
     assert_eq!(t.pt(a), (1, 2), "until end of turn");
 }
@@ -190,9 +206,15 @@ fn tablet_of_compleation_taps_for_an_oil_counter() {
     t.resolve_all();
     assert_eq!(t.counters(tab, "oil"), 1);
     assert_eq!(t.counters(other, "oil"), 0);
-    assert!(act(&mut t, P0, tab, "oil counter on", &[]).is_err(), "already tapped");
+    assert!(
+        act(&mut t, P0, tab, "oil counter on", &[]).is_err(),
+        "already tapped"
+    );
     t.g.untap(tab);
-    assert!(act(&mut t, P0, tab, "add {c}", &[]).is_err(), "one oil counter");
+    assert!(
+        act(&mut t, P0, tab, "add {c}", &[]).is_err(),
+        "one oil counter"
+    );
     t.clear_answers();
     act(&mut t, P0, tab, "oil counter on", &[]).unwrap();
     t.resolve_all();
@@ -343,7 +365,10 @@ fn viral_drake_proliferates() {
     assert_eq!(t.counters(mine, "+1/+1"), 2);
     assert_eq!(t.counters(theirs, "-1/-1"), 2);
     assert_eq!(t.counters(skipped, "+1/+1"), 2, "not chosen");
-    assert_eq!(t.g.player(P1).counters.get("poison").copied().unwrap_or(0), 3);
+    assert_eq!(
+        t.g.player(P1).counters.get("poison").copied().unwrap_or(0),
+        3
+    );
 }
 
 #[test]
@@ -471,7 +496,10 @@ fn ahriman_sacrifices_another_creature_or_artifact_to_draw() {
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Ahriman");
     t.lands(P0, "Wastes", 3);
-    assert!(act(&mut t, P0, a, "draw", &[]).is_err(), "nothing else to sacrifice");
+    assert!(
+        act(&mut t, P0, a, "draw", &[]).is_err(),
+        "nothing else to sacrifice"
+    );
     t.clear_answers();
     let bears = t.battlefield(P0, "Grizzly Bears");
     let art = t.battlefield(P0, "Dragon Blood");
@@ -636,7 +664,10 @@ fn archangel_elspeth_makes_a_lifelink_soldier() {
     assert!(o.is_token() && o.has_keyword(KeywordKind::Lifelink));
     assert_eq!(o.chars.colors, ColorSet::single(Color::White));
     assert_eq!(t.pt(s[0]), (1, 1));
-    assert!(act(&mut t, P0, e, "lifelink", &[]).is_err(), "once per turn");
+    assert!(
+        act(&mut t, P0, e, "lifelink", &[]).is_err(),
+        "once per turn"
+    );
     // Its lifelink works.
     next_turn(&mut t);
     t.advance_to(P0, Step::PrecombatMain);
@@ -749,20 +780,19 @@ fn atomwheel_acrobats_rolls_a_six_sided_die() {
         t.lands(P0, "Forest", 3);
         act(&mut t, P0, a, "roll", &[]).unwrap();
         t.resolve_all();
-        let rolls: Vec<_> = t
-            .g
-            .turn_events
-            .iter()
-            .filter_map(|e| match e {
-                Event::DieRolled {
-                    player,
-                    sides,
-                    result,
-                    ..
-                } => Some((*player, *sides, *result)),
-                _ => None,
-            })
-            .collect();
+        let rolls: Vec<_> =
+            t.g.turn_events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::DieRolled {
+                        player,
+                        sides,
+                        result,
+                        ..
+                    } => Some((*player, *sides, *result)),
+                    _ => None,
+                })
+                .collect();
         assert_eq!(rolls.len(), 1);
         let (p, sides, r) = rolls[0];
         assert_eq!((p, sides), (P0, 6));
@@ -846,7 +876,10 @@ fn resurrected_cultist_returns_with_delirium_as_a_sorcery() {
     t.clear_answers();
     t.graveyard(P0, "Ornithopter");
     t.set_step(P0, Step::BeginningOfCombat);
-    assert!(act(&mut t, P0, c, "finality", &[]).is_err(), "only as a sorcery");
+    assert!(
+        act(&mut t, P0, c, "finality", &[]).is_err(),
+        "only as a sorcery"
+    );
     t.clear_answers();
     t.set_step(P0, Step::PostcombatMain);
     act(&mut t, P0, c, "finality", &[]).unwrap();
@@ -869,7 +902,10 @@ fn icatian_infantry_gains_banding_until_end_of_turn() {
     act(&mut t, P0, i, "banding", &[]).unwrap();
     t.resolve_all();
     assert!(t.obj_now(i).has_keyword(KeywordKind::Banding));
-    assert!(!t.obj_now(i).has_keyword(KeywordKind::FirstStrike), "the other ability");
+    assert!(
+        !t.obj_now(i).has_keyword(KeywordKind::FirstStrike),
+        "the other ability"
+    );
     assert!(!t.obj_now(bears).has_keyword(KeywordKind::Banding));
     next_turn(&mut t);
     assert!(!t.obj_now(i).has_keyword(KeywordKind::Banding));
@@ -891,7 +927,10 @@ fn birthing_boughs_makes_a_changeling_shapeshifter() {
     assert_eq!(s.len(), 1);
     let o = t.obj_now(s[0]);
     assert!(o.is_token() && o.chars.colors.is_colorless());
-    assert!(o.chars.has_subtype("Elf") && o.chars.has_subtype("Goblin"), "changeling");
+    assert!(
+        o.chars.has_subtype("Elf") && o.chars.has_subtype("Goblin"),
+        "changeling"
+    );
     assert!(!o.chars.has_subtype("Forest"), "not a land type");
     assert_eq!(t.pt(s[0]), (2, 2));
     // A Goblin lord pumps it: it's a Goblin.
@@ -910,7 +949,11 @@ fn birthing_boughs_makes_a_changeling_shapeshifter() {
     t.resolve_all();
     assert!(!t.obj_now(s[0]).has_keyword(KeywordKind::Changeling));
     assert!(t.obj_now(s[0]).chars.has_subtype("Goblin"));
-    assert_eq!(t.pt(s[0]), (1, 2), "base 0/1, still pumped by the Goblin King");
+    assert_eq!(
+        t.pt(s[0]),
+        (1, 2),
+        "base 0/1, still pumped by the Goblin King"
+    );
 }
 
 #[test]
@@ -955,7 +998,11 @@ fn blessing_pumps_the_enchanted_creature() {
     act(&mut t, P0, b, "+1/+1", &[]).unwrap();
     act(&mut t, P0, b, "+1/+1", &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.pt(theirs), (4, 4), "the enchanted creature, whoever controls it");
+    assert_eq!(
+        t.pt(theirs),
+        (4, 4),
+        "the enchanted creature, whoever controls it"
+    );
     assert_eq!(t.pt(mine), (2, 2));
     next_turn(&mut t);
     assert_eq!(t.pt(theirs), (2, 2));
@@ -1057,7 +1104,10 @@ fn frostwalla_snow_pump_once_each_turn() {
     let mut t = TestGame::new(2);
     let f = t.battlefield(P0, "Frostwalla");
     t.lands(P0, "Forest", 2);
-    assert!(act(&mut t, P0, f, "+2/+2", &[]).is_err(), "{{S}} needs snow mana");
+    assert!(
+        act(&mut t, P0, f, "+2/+2", &[]).is_err(),
+        "{{S}} needs snow mana"
+    );
     t.clear_answers();
     t.lands(P0, "Snow-Covered Forest", 2);
     act(&mut t, P0, f, "+2/+2", &[]).unwrap();

@@ -1,6 +1,6 @@
 //! Rulings batch P009 — triggered abilities of burn cards: "first spell each turn"
 //! (CR 603.2, 603.4), last known information (CR 608.2h, 113.7a), reflexive triggers
-//! (CR 603.12), effects created by a chapter that outlive the Saga (CR 603.7, 714),
+//! (CR 603.12), effects created by a chapter that outlive the Saga (CR 603.7, 715),
 //! simultaneous damage triggering once (CR 603.2c), "at the beginning of the end step"
 //! intervening-if checks (CR 603.4), and costs paid while resolving (CR 608.2d).
 
@@ -155,7 +155,7 @@ fn rampaging_raptor_triggers_only_on_damage_to_an_opponent() {
 
 #[test]
 fn battle_of_frost_and_fire_chapter_three_outlives_the_saga() {
-    cr!("714.4", "603.7c");
+    cr!("715.4", "603.7c");
     ruling!(
         "Battle of Frost and Fire",
         "The triggered ability created by the chapter III ability may trigger multiple times during the turn, even though Battle of Frost and Fire will likely no longer be on the battlefield."
@@ -379,7 +379,7 @@ fn serum_core_chimera_targets_with_a_reflexive_trigger() {
 
 #[test]
 fn yotia_declares_war_taps_then_targets_reflexively() {
-    cr!("603.12", "714.2b");
+    cr!("603.12", "715.2b");
     ruling!(
         "Yotia Declares War",
         "You don't choose the target creature or planeswalker as you put the second chapter ability of Yotia Declares War on the stack. First, you tap any number of artifacts. Then, a second \"reflexive\" ability triggers (denoted by the phrase \"when you do\") that requires a target. Players may respond to the reflexive triggered ability as normal, and they will know how many artifacts were tapped when they do."

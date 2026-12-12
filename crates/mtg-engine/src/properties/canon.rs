@@ -49,14 +49,14 @@ impl Canon {
         Canon { identity, initial }
     }
 
-    /// The numbering for a subgame (CR 729) being played from the game this numbering is
+    /// The numbering for a subgame (CR 730) being played from the game this numbering is
     /// for: its own objects, with the same players. `None` for the game itself.
     pub fn for_subgame(&self, g: &Game) -> Option<Canon> {
         (g.subgames.depth > 0).then(|| self.for_new_game(g))
     }
 
-    /// The numbering for a game that began during this one (a subgame, CR 729, or the
-    /// game after a restart, CR 727) with the same players.
+    /// The numbering for a game that began during this one (a subgame, CR 730, or the
+    /// game after a restart, CR 728) with the same players.
     pub fn for_new_game(&self, g: &Game) -> Canon {
         // The new game's first objects are the cards it started with (its libraries, the
         // cards outside it, cards exempted from a restart); objects created as it's

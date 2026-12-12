@@ -1159,7 +1159,7 @@ pub mod vars {
     /// mana that player lost this way"; a number).
     pub const MANA_LOST: Var = USER + 60102;
     /// Permanents the most recent "turn ... face down" instruction turned face down: not
-    /// those that already were face down or couldn't be (CR 708.2b, 712.16).
+    /// those that already were face down or couldn't be (CR 708.2b, 712.13).
     pub const TURNED_FACE_DOWN: Var = USER + 7088;
     /// First user-defined variable.
     pub const USER: Var = 10;
@@ -1502,7 +1502,7 @@ pub enum PlayerFilter {
         past: bool,
         planeswalkers: bool,
     },
-    /// The player who has the initiative (CR 725).
+    /// The player who has the initiative (CR 726).
     HasInitiative,
     /// A player who has max speed: their speed is 4 (CR 702.179e).
     MaxSpeed,
@@ -1900,7 +1900,7 @@ pub enum Filter {
     ChosenName,
     /// "of the chosen card type": has the card type chosen for the source.
     ChosenCardType,
-    /// Has the prepared designation (CR 722.3a).
+    /// Has the prepared designation (CR 723.3a).
     Prepared,
     /// A spell or ability on the stack with at least one target that is an object matching
     /// the filter ("a spell that targets ~", "a spell that targets a creature you control").
@@ -2089,7 +2089,7 @@ pub enum Value {
     /// "the number of colors among [objects]": how many of the five colors at least one
     /// matching object is (CR 105.2; colorless isn't a color, CR 105.2c).
     ColorsAmong(Filter),
-    /// The source permanent's class level (CR 716.2d: a permanent without a level is
+    /// The source permanent's class level (CR 717.2d: a permanent without a level is
     /// treated as level 1).
     ClassLevel,
     /// The value of X of another object ("put X +1/+1 counters on it" for "a spell with
@@ -2233,7 +2233,7 @@ pub enum HistoryWindow {
 pub enum TurnStartStat {
     Life,
     HandSize,
-    /// 1 if the player was the monarch (CR 725), else 0.
+    /// 1 if the player was the monarch (CR 726), else 0.
     Monarch,
     UntappedLands,
 }
@@ -2385,7 +2385,7 @@ pub enum Condition {
     IsMonarch,
     /// You have the initiative.
     HasInitiative,
-    /// It's day / night (CR 731).
+    /// It's day / night (CR 732).
     IsDay,
     IsNight,
     /// Source has max speed etc.
@@ -3040,7 +3040,7 @@ pub enum ReplacementEvent {
     /// "As [this permanent] is turned face up, ..." (CR 614.1e): performed with
     /// [`ReplacementAction::AsEnters`] as the permanent turns face up.
     TurnedFaceUp,
-    /// "As [this permanent] transforms into [this face], ..." (CR 712.20): performed with
+    /// "As [this permanent] transforms into [this face], ..." (CR 701.27i): performed with
     /// [`ReplacementAction::AsEnters`] while the permanent transforms into the face that
     /// has it, not afterward.
     Transforms,
@@ -3220,7 +3220,7 @@ pub enum ReplacementAction {
     /// (CR 615.5): "prevent that damage. You gain life equal to the damage prevented this
     /// way."
     PreventAndThen(Option<Value>, Box<Effect>),
-    /// Enters transformed, with its back face up (CR 616.1d, 712.14).
+    /// Enters transformed, with its back face up (CR 616.1d, 712.11).
     EnterTransformed,
     /// "... reduces it to N instead": a life loss that would bring the player's life total
     /// below N brings it to N. A player who already has less than N life loses life
@@ -3726,6 +3726,9 @@ pub enum ObjectAction {
     /// "can't be enchanted. This effect doesn't remove Auras already attached to [them]"
     /// (Guardian Beast): no Aura can become attached to it; Auras already attached stay.
     NewlyEnchanted,
+    /// "can't be beamed up" (CR 702.196b): it can't be returned to its owner's hand to pay
+    /// a beam me up cost.
+    BeamedUp,
     /// "other players can't gain control of [them]" (Guardian Beast): effects that would
     /// give a player other than the restriction's controller control of it don't (its
     /// rulings: sacrificing it isn't stopped).
@@ -4373,7 +4376,7 @@ pub enum GameRule {
     /// ruling), and the rule's controller may play them for as long as they remain exiled,
     /// spending mana as though any color to cast them (CR 609.4b). With several such rules
     /// of different players, the owner of each card (under the control of the latest's
-    /// controller, CR 723) chooses which applies (CR 616.1; ruling). See
+    /// controller, CR 724) chooses which applies (CR 616.1; ruling). See
     /// `cast_rules::search_found`.
     SearchFoundExiled { searchers: PlayerFilter },
 }
@@ -4574,7 +4577,7 @@ pub struct PlayTerms {
     #[serde(default)]
     pub any_owner: bool,
     /// "you may cast it from your graveyard as an Adventure": spells are cast with the
-    /// permission only as that face or half (CR 715.3).
+    /// permission only as that face or half (CR 716.3).
     #[serde(default)]
     pub cast_face: Option<crate::object::FaceState>,
     /// "if you pay {1} more to cast it for each other creature card in your graveyard": a
@@ -5749,7 +5752,7 @@ pub enum Effect {
         n: Value,
     },
     /// "[It] enters prepared": only meaningful inside [`ReplacementAction::AsEnters`]
-    /// (CR 722.3a); elsewhere it does nothing.
+    /// (CR 723.3a); elsewhere it does nothing.
     EnterPrepared,
     /// "... enter as a copy of X, except [exceptions]": if the permanent enters as a copy,
     /// these modifications are part of its copiable values (CR 707.9b). Only meaningful
@@ -5781,11 +5784,11 @@ pub enum Effect {
     /// characteristics) modifies the permanent's copiable values (CR 707.2). Only
     /// meaningful inside [`ReplacementAction::AsEnters`].
     EnterAs(Vec<Modification>),
-    /// "It becomes day" / "it becomes night" (CR 731.1).
+    /// "It becomes day" / "it becomes night" (CR 732.1).
     SetDayNight {
         day: bool,
     },
-    /// "[permanents] become prepared" / "become unprepared" (CR 722.3a–c).
+    /// "[permanents] become prepared" / "become unprepared" (CR 723.3a–c).
     SetPrepared {
         what: Sel,
         prepared: bool,
@@ -5858,7 +5861,7 @@ pub enum Effect {
     /// phase's end of combat step ends (CR 500.4).
     CombatMana(Box<Effect>),
     /// "This Class's level becomes N" (a class level bar's activated ability, CR 107.16a,
-    /// 716.2a).
+    /// 717.2a).
     SetClassLevel {
         level: u32,
     },
@@ -6036,11 +6039,11 @@ pub enum Effect {
         #[serde(default)]
         up_to: bool,
     },
-    /// "Restart the game[, leaving in exile all ... exiled with ~]" (CR 104.6, 727): the
+    /// "Restart the game[, leaving in exile all ... exiled with ~]" (CR 104.6, 728): the
     /// game ends and a new one begins with the resolving ability's controller as the
     /// starting player. Cards selected by `keep` stay in exile, out of their owners' decks
-    /// (CR 727.5); they're "it" for the rest of the effect, which happens just before the
-    /// new game's first untap step (CR 727.4).
+    /// (CR 728.5); they're "it" for the rest of the effect, which happens just before the
+    /// new game's first untap step (CR 728.4).
     RestartGame {
         keep: Option<Sel>,
     },
@@ -6102,7 +6105,7 @@ pub enum Effect {
         slot: u8,
         duration: Duration,
     },
-    /// Become the monarch (CR 725).
+    /// Become the monarch (CR 726).
     BecomeMonarch {
         who: PlayerRef,
     },
@@ -6208,7 +6211,7 @@ pub enum UntilEvent {
     /// "until [this object] leaves the battlefield".
     SourceLeavesBattlefield,
     /// "until an opponent becomes the monarch" (an opponent of the effect's controller,
-    /// CR 725): it ends when one does, not merely because an opponent is the monarch.
+    /// CR 726): it ends when one does, not merely because an opponent is the monarch.
     OpponentBecomesMonarch,
     /// "until [target enchantment you control] leaves the battlefield": the object chosen
     /// as the target in that slot, as the effect begins (CR 610.3).
@@ -6347,6 +6350,8 @@ pub enum KeywordAction {
     Waterbend,
     Blight,
     Heal,
+    /// CR 701.72 (`kwa/assimilate.rs`).
+    Assimilate,
     Recruit,
     EmpowerJace,
     Behold,

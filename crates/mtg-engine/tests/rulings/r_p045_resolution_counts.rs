@@ -317,11 +317,10 @@ fn pick_the_brain_with_delirium_searches_and_shuffles_even_with_no_choice() {
     t.cast(P0, p).target(Entity::Player(P1)).go();
     t.resolve_all();
     assert!(t.in_hand(P1, "Island"));
-    let shuffled = t
-        .g
-        .turn_events
-        .iter()
-        .filter(|e| matches!(e, Event::Shuffled { player } if *player == P1))
-        .count();
+    let shuffled =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::Shuffled { player } if *player == P1))
+            .count();
     assert_eq!(shuffled, 1);
 }

@@ -74,10 +74,7 @@ fn a_chosen_player_chooses_who_takes_the_first_turn() {
     let mut choosers = std::collections::BTreeSet::new();
     for seed in 0..20 {
         let mut t = pregame(
-            GameConfig {
-                seed,
-                ..config()
-            },
+            GameConfig { seed, ..config() },
             vec![fillers(20), fillers(20)],
         );
         t.g.start();
@@ -161,14 +158,13 @@ fn sideboards_are_set_aside_and_the_deck_is_the_starting_deck() {
     for s in side {
         assert_eq!(t.g.obj(s).zone, Zone::Outside(P0));
     }
-    let in_game: Vec<String> = t
-        .g
-        .player(P0)
-        .library
-        .iter()
-        .chain(t.g.player(P0).hand.iter())
-        .map(|id| t.g.obj(*id).chars.name.to_string())
-        .collect();
+    let in_game: Vec<String> =
+        t.g.player(P0)
+            .library
+            .iter()
+            .chain(t.g.player(P0).hand.iter())
+            .map(|id| t.g.obj(*id).chars.name.to_string())
+            .collect();
     assert_eq!(in_game.len(), 20);
     assert!(in_game.iter().all(|n| n.starts_with("Main")));
 }
@@ -223,7 +219,10 @@ fn a_companion_can_be_revealed_only_if_the_starting_deck_fulfills_its_condition(
         d
     };
     let mut t = pregame(config(), vec![cheap(), fillers(20)]);
-    let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den"), card("Hill Giant")]);
+    let side = t.g.add_to_sideboard(
+        P0,
+        vec![card("Lurrus of the Dream-Den"), card("Hill Giant")],
+    );
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     assert_eq!(t.g.companion_of(P0), Some(side[0]));
@@ -233,7 +232,8 @@ fn a_companion_can_be_revealed_only_if_the_starting_deck_fulfills_its_condition(
     let mut deck = cheap();
     deck.push(card("Hill Giant"));
     let mut t = pregame(config(), vec![deck, fillers(20)]);
-    let side = t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
+    let side =
+        t.g.add_to_sideboard(P0, vec![card("Lurrus of the Dream-Den")]);
     t.answer_choose(P0, &[Entity::Object(side[0])]);
     t.g.start();
     assert_eq!(t.g.companion_of(P0), None);
@@ -241,7 +241,10 @@ fn a_companion_can_be_revealed_only_if_the_starting_deck_fulfills_its_condition(
     let mut t = pregame(config(), vec![cheap(), fillers(20)]);
     let side = t.g.add_to_sideboard(
         P0,
-        vec![card("Lurrus of the Dream-Den"), card("Lurrus of the Dream-Den")],
+        vec![
+            card("Lurrus of the Dream-Den"),
+            card("Lurrus of the Dream-Den"),
+        ],
     );
     t.answer_choose(P0, &[Entity::Object(side[1])]);
     t.g.start();
@@ -303,21 +306,17 @@ fn constructed_players_reveal_all_sticker_sheets_and_choose_three_at_random() {
     let mut picks = std::collections::BTreeSet::new();
     for seed in 0..8 {
         let mut t = pregame(
-            GameConfig {
-                seed,
-                ..config()
-            },
+            GameConfig { seed, ..config() },
             vec![fillers(20), fillers(20)],
         );
         t.g.start.sticker_sheets.insert(P0, sheets(10));
         t.g.start();
         assert_eq!(t.g.start.revealed_sticker_sheets[&P0].len(), 10);
-        let chosen: Vec<String> = t
-            .g
-            .accessible_sticker_sheets(P0)
-            .iter()
-            .map(|s| s.name.to_string())
-            .collect();
+        let chosen: Vec<String> =
+            t.g.accessible_sticker_sheets(P0)
+                .iter()
+                .map(|s| s.name.to_string())
+                .collect();
         assert_eq!(chosen.len(), 3);
         picks.insert(chosen);
         // A player without sticker sheets has none.
@@ -342,12 +341,11 @@ fn limited_players_choose_up_to_three_sticker_sheets_and_reveal_them() {
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     t.g.start();
-    let names: Vec<String> = t
-        .g
-        .accessible_sticker_sheets(P0)
-        .iter()
-        .map(|s| s.name.to_string())
-        .collect();
+    let names: Vec<String> =
+        t.g.accessible_sticker_sheets(P0)
+            .iter()
+            .map(|s| s.name.to_string())
+            .collect();
     assert_eq!(names, vec!["Sheet 3", "Sheet 0"]);
     assert_eq!(
         t.g.start.revealed_sticker_sheets[&P0],
@@ -466,9 +464,12 @@ fn supplementary_decks_are_shuffled_too() {
         // are numbered anew in their shuffled order, so their ids don't tell).
         let order = mtg_engine::planechase::planar_deck(&t.g, P0);
         assert_eq!(order.len(), planes.len());
-        orders.insert(order.iter()
-            .map(|id| t.g.obj(*id).card.as_ref().map(|c| c.name.to_string()))
-            .collect::<Vec<_>>());
+        orders.insert(
+            order
+                .iter()
+                .map(|id| t.g.obj(*id).card.as_ref().map(|c| c.name.to_string()))
+                .collect::<Vec<_>>(),
+        );
     }
     assert!(orders.len() > 1);
 }
@@ -834,7 +835,8 @@ fn in_a_two_player_game_the_starting_player_skips_their_first_draw_step() {
     t.g.start();
     // Howling Mine ("At the beginning of each player's draw step, ...") would trigger if
     // there were a draw step.
-    let mine = t.g.create_card_object(card("Howling Mine"), P0, Zone::Battlefield);
+    let mine =
+        t.g.create_card_object(card("Howling Mine"), P0, Zone::Battlefield);
     t.g.battlefield.push(mine);
     to_main(&mut t, P0);
     assert!(!t.g.turn.step_log.contains(&Step::Draw));
@@ -949,9 +951,7 @@ fn with_shared_team_turns_the_starting_team_takes_opening_hand_actions_first() {
             skip_mulligans: true,
             ..config()
         },
-        (0..4)
-            .map(|_| copies("Leyline of Sanctity", 20))
-            .collect(),
+        (0..4).map(|_| copies("Leyline of Sanctity", 20)).collect(),
     );
     t.g.start();
     let mut order: Vec<PlayerId> = Vec::new();
@@ -979,7 +979,8 @@ fn in_two_headed_giant_the_team_who_plays_first_skips_its_first_draw_step() {
     assert!(!t.g.turn.step_log.contains(&Step::Draw));
     assert_eq!((t.hand_size(P0), t.hand_size(P1)), (7, 7));
     // A land P1 taps during the turn untaps in the team's next untap step.
-    let land = t.g.create_card_object(card("Forest"), P1, Zone::Battlefield);
+    let land =
+        t.g.create_card_object(card("Forest"), P1, Zone::Battlefield);
     t.g.battlefield.push(land);
     t.g.objects[land.0 as usize].tapped = true;
     to_main(&mut t, P2);

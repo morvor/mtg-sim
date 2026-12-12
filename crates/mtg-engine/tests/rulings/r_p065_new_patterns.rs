@@ -2,7 +2,7 @@
 //! abilities can't be countered" (Spider-Punk, CR 701.6), "as long as it attacked a battle
 //! this turn" (War Historian, CR 508.1b), "if that spell was kicked" in a cast trigger
 //! (Bloodstone Goblin, CR 603.4, 702.33d), and "as long as you own a card in exile that has
-//! an Adventure" (Howling Galefang, CR 715.2a).
+//! an Adventure" (Howling Galefang, CR 716.2a).
 
 use crate::r_s01_common::supported;
 use crate::r_s02_common::{can_attack, destroy};
@@ -175,7 +175,7 @@ fn bloodstone_goblin_resolves_first_even_if_the_kicked_spell_is_countered() {
 
 #[test]
 fn howling_galefang_has_haste_with_any_adventurer_card_you_own_in_exile() {
-    cr!("715.2a", "702.10b");
+    cr!("716.2a", "702.10b");
     ruling!(
         "Howling Galefang",
         "Howling Galefang will have haste as long as any card you own in exile has an Adventure. It doesn't matter if that card was cast as an Adventure or not."

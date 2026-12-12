@@ -12,7 +12,10 @@ use mtg_engine::*;
 #[test]
 fn minion_of_the_wastes_is_as_big_as_the_life_paid_as_it_entered() {
     cr!("119.4", "614.12a", "604.3");
-    ruling!("Minion of the Wastes", "The life is paid as Minion of the Wastes enters");
+    ruling!(
+        "Minion of the Wastes",
+        "The life is paid as Minion of the Wastes enters"
+    );
     assert_supported("Minion of the Wastes");
     let mut t = TestGame::new(2);
     t.answer(P0, DecisionKind::Number, Answer::Number(7));
@@ -24,8 +27,10 @@ fn minion_of_the_wastes_is_as_big_as_the_life_paid_as_it_entered() {
     t.g.players[0].life = 3;
     t.answer(P0, DecisionKind::Number, Answer::Number(3));
     let minion = t.enter(P0, "Minion of the Wastes");
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, decision::Decision::ChooseNumber { max: 3, .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, decision::Decision::ChooseNumber { max: 3, .. })));
     assert_eq!(t.life(P0), 0);
     assert_eq!(t.pt(minion), (3, 3));
 }
@@ -33,7 +38,10 @@ fn minion_of_the_wastes_is_as_big_as_the_life_paid_as_it_entered() {
 #[test]
 fn nameless_race_can_pay_only_up_to_the_white_count() {
     cr!("119.4", "614.12a");
-    ruling!("Nameless Race", "The life payment is made just as the card is being put onto the battlefield");
+    ruling!(
+        "Nameless Race",
+        "The life payment is made just as the card is being put onto the battlefield"
+    );
     assert_supported("Nameless Race");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Savannah Lions");
@@ -42,8 +50,10 @@ fn nameless_race_can_pay_only_up_to_the_white_count() {
     t.answer(P0, DecisionKind::Number, Answer::Number(2));
     let race = t.enter(P0, "Nameless Race");
     // At most 2: one white permanent and one white card in an opponent's graveyard.
-    assert!(t.asked().iter().any(|(p, d)| *p == P0
-        && matches!(d, decision::Decision::ChooseNumber { max: 2, .. })));
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, decision::Decision::ChooseNumber { max: 2, .. })));
     assert_eq!(t.life(P0), 18);
     assert_eq!(t.pt(race), (2, 2));
 }
@@ -60,13 +70,12 @@ fn phyrexian_processor_makes_minions_the_size_of_the_life_paid() {
     t.lands(P0, "Wastes", 4);
     t.activate(P0, processor, 0, &[]).unwrap();
     t.resolve();
-    let minion: Vec<ObjectId> = t
-        .g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|o| t.obj_now(*o).chars.has_subtype("Minion"))
-        .collect();
+    let minion: Vec<ObjectId> =
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|o| t.obj_now(*o).chars.has_subtype("Minion"))
+            .collect();
     assert_eq!(minion.len(), 1, "{}", t.dump_log());
     assert_eq!(t.pt(minion[0]), (4, 4));
 }
@@ -92,12 +101,11 @@ fn soul_foundrys_x_is_the_mana_value_of_the_exiled_card() {
     t.answer(P0, DecisionKind::X, Answer::Number(0));
     t.activate(P0, foundry, 0, &[]).unwrap();
     // The announced X was 6, not the 0 the player asked for: all six lands paid it.
-    let untapped = t
-        .g
-        .battlefield
-        .iter()
-        .filter(|o| t.obj_now(**o).chars.has_subtype("Forest") && !t.obj_now(**o).tapped)
-        .count();
+    let untapped =
+        t.g.battlefield
+            .iter()
+            .filter(|o| t.obj_now(**o).chars.has_subtype("Forest") && !t.obj_now(**o).tapped)
+            .count();
     assert_eq!(untapped, 0);
     t.resolve();
     let tokens = t.named_on_battlefield("Craw Wurm");
@@ -108,7 +116,10 @@ fn soul_foundrys_x_is_the_mana_value_of_the_exiled_card() {
 #[test]
 fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
     cr!("604.3a", "613.4b", "113.6");
-    ruling!("Gaea's Liege", "use the \"not attacking\" power and toughness");
+    ruling!(
+        "Gaea's Liege",
+        "use the \"not attacking\" power and toughness"
+    );
     assert_supported("Gaea's Liege");
     let mut t = TestGame::new(2);
     let liege = t.battlefield(P0, "Gaea's Liege");
@@ -199,7 +210,11 @@ fn brine_hag_shrinks_the_creatures_that_dealt_damage_to_it() {
         DecisionKind::Attackers,
         Answer::Attackers(vec![(wurm, Entity::Player(P1))]),
     );
-    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![(hag, wurm)]));
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(hag, wurm)]),
+    );
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert!(!t.on_battlefield(hag));

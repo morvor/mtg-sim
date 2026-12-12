@@ -74,7 +74,10 @@ fn strategic_planning_rest_into_the_graveyard() {
     assert_supported("Strategic Planning");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
-    let ids = stack(&mut t, &["Forest", "Lightning Bolt", "Grizzly Bears", "Shock"]);
+    let ids = stack(
+        &mut t,
+        &["Forest", "Lightning Bolt", "Grizzly Bears", "Shock"],
+    );
     let plan = t.hand(P0, "Strategic Planning");
     t.answer_choose(P0, &[Entity::Object(ids[2])]);
     t.cast(P0, plan).go();
@@ -113,7 +116,10 @@ fn crystal_seer_puts_them_back_in_any_order() {
     assert_supported("Crystal Seer");
     let mut t = TestGame::new(2);
     // Top first: A, B, C, D (then fillers).
-    stack(&mut t, &["Shock", "Lightning Bolt", "Grizzly Bears", "Forest"]);
+    stack(
+        &mut t,
+        &["Shock", "Lightning Bolt", "Grizzly Bears", "Forest"],
+    );
     let hand = t.hand_size(P0);
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![3, 2, 1, 0]));
     t.enter(P0, "Crystal Seer");
@@ -135,7 +141,13 @@ fn vivien_reid_reveals_a_creature_or_land_card_rest_randomly_on_the_bottom() {
     let vivien = t.battlefield(P0, "Vivien Reid");
     let ids = stack(
         &mut t,
-        &["Shock", "Grizzly Bears", "Lightning Bolt", "Forest", "Duress"],
+        &[
+            "Shock",
+            "Grizzly Bears",
+            "Lightning Bolt",
+            "Forest",
+            "Duress",
+        ],
     );
     // Top first: Duress, Forest, Lightning Bolt, Grizzly Bears, then Shock.
     let (shock, bears, bolt, forest, duress) = (ids[0], ids[1], ids[2], ids[3], ids[4]);
@@ -172,7 +184,13 @@ fn scout_the_borders_may_take_nothing_and_mills_the_rest() {
     t.lands(P0, "Forest", 3);
     stack(
         &mut t,
-        &["Shock", "Grizzly Bears", "Lightning Bolt", "Forest", "Duress"],
+        &[
+            "Shock",
+            "Grizzly Bears",
+            "Lightning Bolt",
+            "Forest",
+            "Duress",
+        ],
     );
     let scout = t.hand(P0, "Scout the Borders");
     t.answer_choose(P0, &[]);
@@ -221,9 +239,14 @@ fn bond_of_flourishing_only_permanent_cards_and_life_either_way() {
         assert_eq!(t.life(P0), 23);
         // The rest go to the bottom together, in the order P0 chooses.
         let rest = if take { 2 } else { 3 };
-        assert!(t.asked().iter().any(|(p, d)| *p == P0
-            && matches!(d, Decision::Order { items, .. } if items.len() == rest)));
+        assert!(t
+            .asked()
+            .iter()
+            .any(|(p, d)| *p == P0
+                && matches!(d, Decision::Order { items, .. } if items.len() == rest)));
         let lib = &t.g.player(P0).library;
-        assert!(lib[..rest].iter().any(|c| name_of(&t, *c) == "Lightning Bolt"));
+        assert!(lib[..rest]
+            .iter()
+            .any(|c| name_of(&t, *c) == "Lightning Bolt"));
     }
 }

@@ -1,4 +1,4 @@
-//! The worked examples of CR 729 (subgames), played out as tests.
+//! The worked examples of CR 730 (subgames), played out as tests.
 
 use mtg_engine::card::card;
 use mtg_engine::game::GameConfig;
@@ -11,8 +11,8 @@ use mtg_engine::*;
 
 #[test]
 fn cards_brought_into_a_subgame_go_to_the_main_game_library() {
-    cr!("729.4", "729.4a");
-    cr_example!("729.5", "brought into the subgame");
+    cr!("730.4", "730.4a");
+    cr_example!("730.5", "brought into the subgame");
     let mut t = TestGame::with_config(
         2,
         GameConfig {
@@ -45,11 +45,20 @@ fn cards_brought_into_a_subgame_go_to_the_main_game_library() {
     }
     assert!(s.in_hand(P0, "Grizzly Bears"));
     assert!(s.in_hand(P0, "Hill Giant"));
-    subgame::finish(&mut t.g, Subgame { game: s.g.clone(), outside });
+    subgame::finish(
+        &mut t.g,
+        Subgame {
+            game: s.g.clone(),
+            outside,
+        },
+    );
     // Both are in P0's main-game library now, with the other cards from the subgame.
     assert!(!t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.g.player(P0).sideboard.is_empty());
-    assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(), 1);
+    assert_eq!(
+        t.g.find_in_zone(Zone::Library(P0), "Grizzly Bears").len(),
+        1
+    );
     assert_eq!(t.g.find_in_zone(Zone::Library(P0), "Hill Giant").len(), 1);
     // (The two Living Wishes and four Forests created in the subgame for the test are
     // P0's cards there too.)

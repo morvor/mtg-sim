@@ -39,9 +39,9 @@ fn destination(r: &str, host: &Sel, auras: &Sel) -> Option<Filter> {
         Filter::CanBeAttachedBy(Box::new(auras.clone())),
     ];
     if same_controller {
-        parts.push(Filter::ControlledByPlayer(Box::new(PlayerRef::ControllerOf(
-            Box::new(host.clone()),
-        ))));
+        parts.push(Filter::ControlledByPlayer(Box::new(
+            PlayerRef::ControllerOf(Box::new(host.clone())),
+        )));
     }
     Some(Filter::and(parts))
 }

@@ -346,7 +346,7 @@ fn identify(s: &ArenaState, id: u32, o: &Value, cards: &CardMap) -> Placed {
         return match real_card(&name) {
             Ok(def) => {
                 let back = via == Via::OtherFace;
-                if back && !def.layout.is_double_faced() {
+                if back && !def.layout.is_double_faced_or_meld() {
                     return Placed::Proxy {
                         reason: format!("{name}: other face of a card that isn't double-faced"),
                     };

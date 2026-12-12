@@ -243,14 +243,24 @@ fn otherworldly_outburst_needs_the_creature_to_survive_and_then_die() {
     // Dies in response.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    cast_only(&mut t, P0, "Otherworldly Outburst", &[Entity::Object(bears)]);
+    cast_only(
+        &mut t,
+        P0,
+        "Otherworldly Outburst",
+        &[Entity::Object(bears)],
+    );
     kill(&mut t, bears);
     t.resolve_all();
     assert!(with_subtype(&t, P0, "Horror").is_empty());
     // Doesn't die this turn; dying next turn does nothing.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    cast_spell(&mut t, P0, "Otherworldly Outburst", &[Entity::Object(bears)]);
+    cast_spell(
+        &mut t,
+        P0,
+        "Otherworldly Outburst",
+        &[Entity::Object(bears)],
+    );
     t.advance_to(P1, Step::Upkeep);
     kill(&mut t, bears);
     t.resolve_all();
@@ -258,7 +268,12 @@ fn otherworldly_outburst_needs_the_creature_to_survive_and_then_die() {
     // It dies this turn: the token.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
-    cast_spell(&mut t, P0, "Otherworldly Outburst", &[Entity::Object(bears)]);
+    cast_spell(
+        &mut t,
+        P0,
+        "Otherworldly Outburst",
+        &[Entity::Object(bears)],
+    );
     kill(&mut t, bears);
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Horror").len(), 1);

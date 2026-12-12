@@ -161,7 +161,11 @@ fn becomes_with_quotes(l: &str, b: &mut Builder) -> Option<Effect> {
     let mut lose_abilities = false;
     for (tail, t, a) in [
         (" and loses all other card types and abilities", true, true),
-        (", and it loses all other card types and abilities", true, true),
+        (
+            ", and it loses all other card types and abilities",
+            true,
+            true,
+        ),
         (" and loses all other card types", true, false),
         (", and it loses all other card types", true, false),
         (" and loses all other abilities", false, true),
@@ -286,7 +290,11 @@ fn becomes_with_quotes(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let to_source = matches!(what, Sel::This);
     let granted = compile_quotes(&qs, &quotes, hint, to_source, b)?;
-    if other_types && !mods.iter().any(|m| matches!(m, Modification::SetTypes { .. })) {
+    if other_types
+        && !mods
+            .iter()
+            .any(|m| matches!(m, Modification::SetTypes { .. }))
+    {
         return None;
     }
     if lose_abilities {
@@ -509,7 +517,10 @@ fn subject_parts(s: &str) -> Vec<String> {
     }
     let mut out: Vec<String> = v.iter().map(|p| p.to_string()).collect();
     const OWNERS: &[&str] = &[" you control", " your opponents control"];
-    if let Some(suffix) = v.last().and_then(|l| OWNERS.iter().find(|o| l.ends_with(**o))) {
+    if let Some(suffix) = v
+        .last()
+        .and_then(|l| OWNERS.iter().find(|o| l.ends_with(**o)))
+    {
         for p in out.iter_mut() {
             let lone = matches!(p.as_str(), "you" | "~" | "it" | "they" | "them");
             if !lone && !p.contains("control") && !p.contains("target ") {
@@ -529,7 +540,10 @@ const STATIC_VERBS: &[(&str, &str, &str)] = &[
 ];
 
 /// The earliest grant verb outside quotes: (index, plural, singular, length).
-fn find_verb(masked: &str, verbs: &[(&str, &'static str, &'static str)]) -> Option<(usize, &'static str, &'static str, usize)> {
+fn find_verb(
+    masked: &str,
+    verbs: &[(&str, &'static str, &'static str)],
+) -> Option<(usize, &'static str, &'static str, usize)> {
     verbs
         .iter()
         .filter_map(|(v, pl, sg)| masked.find(v).map(|i| (i, *pl, *sg, v.len())))
@@ -585,7 +599,10 @@ fn compound_subject_static(l: &str, text: &str, ctx: &CompileContext) -> Option<
             _ => &[plural, singular],
         };
         let v = forms.iter().find_map(|verb| {
-            crate::oracle::statics::parse_static(&format!("{prefix}{orig_part} {verb} {pred}."), ctx)
+            crate::oracle::statics::parse_static(
+                &format!("{prefix}{orig_part} {verb} {pred}."),
+                ctx,
+            )
         })?;
         let [a] = v.as_slice() else {
             return None;
@@ -666,10 +683,14 @@ fn compound_subject_effect(l: &str, b: &mut Builder) -> Option<Effect> {
         // "you and planeswalkers you control gain protection from that player": the
         // player gains it too (CR 702.11c, 702.16b).
         if part == "you" {
-            let e = crate::oracle::effects::parse_sentence(&format!("you {plural} {pred}{lead}"), b);
+            let e =
+                crate::oracle::effects::parse_sentence(&format!("you {plural} {pred}{lead}"), b);
             match e {
                 Some(e @ Effect::AddPlayerEffect { .. }) => players.push(e),
-                Some(Effect::Seq(v)) if v.iter().all(|x| matches!(x, Effect::AddPlayerEffect { .. })) => {
+                Some(Effect::Seq(v))
+                    if v.iter()
+                        .all(|x| matches!(x, Effect::AddPlayerEffect { .. })) =>
+                {
                     players.extend(v)
                 }
                 _ => {
@@ -687,7 +708,8 @@ fn compound_subject_effect(l: &str, b: &mut Builder) -> Option<Effect> {
         };
         let e = forms.iter().find_map(|verb| {
             let n = b.targets.len();
-            let r = crate::oracle::effects::parse_sentence(&format!("{part} {verb} {pred}{lead}"), b);
+            let r =
+                crate::oracle::effects::parse_sentence(&format!("{part} {verb} {pred}{lead}"), b);
             if r.is_none() {
                 b.targets.truncate(n);
             }
@@ -776,7 +798,9 @@ fn group_subject_effect(l: &str, b: &mut Builder) -> Option<Effect> {
     let e = crate::oracle::effects::parse_sentence(&format!("it {singular} {pred}{lead}"), b);
     b.it = saved;
     match e? {
-        e @ Effect::Modify { what: Sel::All(_), .. } => Some(e),
+        e @ Effect::Modify {
+            what: Sel::All(_), ..
+        } => Some(e),
         _ => None,
     }
 }
@@ -848,15 +872,22 @@ fn shared_object_subject(l: &str, b: &mut Builder) -> Option<Effect> {
     if l.contains('"') {
         return None;
     }
-    let (first, verb, second) = [" and gains ", " and gets "]
-        .iter()
-        .find_map(|v| rest.rsplit_once(v).map(|(a, c)| (a, v.trim_start_matches(" and "), c)))?;
+    let (first, verb, second) = [" and gains ", " and gets "].iter().find_map(|v| {
+        rest.rsplit_once(v)
+            .map(|(a, c)| (a, v.trim_start_matches(" and "), c))
+    })?;
     if !first.starts_with("deals ") {
         return None;
     }
     let e1 = crate::oracle::effects::parse_sentence(&format!("~ {first}"), b)?;
     let e2 = crate::oracle::effects::parse_sentence(&format!("~ {verb}{second}"), b)?;
-    if !matches!(e2, Effect::Modify { what: Sel::This, .. }) {
+    if !matches!(
+        e2,
+        Effect::Modify {
+            what: Sel::This,
+            ..
+        }
+    ) {
         return None;
     }
     Some(Effect::seq(vec![e1, e2]))
@@ -1052,7 +1083,11 @@ inventory::submit! { StaticPattern { name: "grants: static ..., and they gain", 
 /// "Basic lands each player controls have shroud as long as that player controls three or
 /// fewer lands." (Sheltering Prayers): the condition is about each affected object's
 /// controller, so it narrows the group (CR 611.3a).
-fn each_player_controls_as_long_as(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
+fn each_player_controls_as_long_as(
+    l: &str,
+    text: &str,
+    _ctx: &CompileContext,
+) -> Option<Vec<Ability>> {
     let l = crate::oracle::phrases::end(l);
     let (subject, rest) = l.split_once(" each player controls have ")?;
     let (kw, cond) = rest.split_once(" as long as that player controls ")?;
@@ -1079,7 +1114,10 @@ fn each_player_controls_as_long_as(l: &str, text: &str, _ctx: &CompileContext) -
         ))),
     ]);
     Some(vec![AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous { affected, mods })),
+        AbilityKind::Static(StaticAbility::new(StaticEffect::Continuous {
+            affected,
+            mods,
+        })),
         text,
     )])
 }
@@ -1113,7 +1151,10 @@ fn grant_to_returned(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         }
         _ => false,
     };
-    if !put || !matches!(b.it, Sel::Var(vars::IT)) && !super::oracle_hardening_referents::is_no_referent(&b.it) {
+    if !put
+        || !matches!(b.it, Sel::Var(vars::IT))
+            && !super::oracle_hardening_referents::is_no_referent(&b.it)
+    {
         return false;
     }
     let mut words = l.splitn(3, ' ');
@@ -1135,7 +1176,13 @@ fn grant_to_returned(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         b.it = saved;
         return false;
     };
-    if !matches!(e, Effect::Modify { what: Sel::Var(vars::IT), .. }) {
+    if !matches!(
+        e,
+        Effect::Modify {
+            what: Sel::Var(vars::IT),
+            ..
+        }
+    ) {
         b.it = saved;
         return false;
     }
@@ -1188,11 +1235,12 @@ fn trailing_condition_grant(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let (body, cond) = l.split_once(" if ")?;
     // Only "also": the core grammar reads other trailing conditions.
-    if !body.contains(" also gains ") && !body.contains(" also gets ") || body.contains(" and ")
-    {
+    if !body.contains(" also gains ") && !body.contains(" also gets ") || body.contains(" and ") {
         return None;
     }
-    let body = body.replacen(" also gains ", " gains ", 1).replacen(" also gets ", " gets ", 1);
+    let body = body
+        .replacen(" also gains ", " gains ", 1)
+        .replacen(" also gets ", " gets ", 1);
     let saved = (b.targets.len(), b.it.clone());
     let cond = crate::oracle::patterns::conditions_referents::parse_condition_with(cond, b)
         .or_else(|| crate::oracle::statics::parse_condition(cond, b.ctx))?;
@@ -1355,7 +1403,9 @@ fn each_other_that_player_controls(l: &str, b: &mut Builder) -> Option<Effect> {
     let e = crate::oracle::effects::parse_sentence(&format!("it {pred}"), b);
     b.it = saved;
     match e? {
-        e @ Effect::Modify { what: Sel::All(_), .. } => Some(e),
+        e @ Effect::Modify {
+            what: Sel::All(_), ..
+        } => Some(e),
         _ => None,
     }
 }
@@ -1424,8 +1474,8 @@ fn you_may_have_it_deal(l: &str, b: &mut Builder) -> Option<Effect> {
         None => (false, l.strip_prefix("have ")?),
     };
     let (subj, rest) = r.split_once(" deal ")?;
-    let source_is_this = matches!(subj, "~")
-        || (matches!(subj, "it" | "her" | "him") && matches!(b.it, Sel::This));
+    let source_is_this =
+        matches!(subj, "~") || (matches!(subj, "it" | "her" | "him") && matches!(b.it, Sel::This));
     if !source_is_this {
         return None;
     }

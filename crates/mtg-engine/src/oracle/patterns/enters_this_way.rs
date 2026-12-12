@@ -38,15 +38,15 @@ pub fn enters_this_way() -> TriggerCond {
 }
 
 fn when_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let Some(text) = end(l).strip_prefix("when an exiled card enters under your control this way, ")
+    let Some(text) =
+        end(l).strip_prefix("when an exiled card enters under your control this way, ")
     else {
         return false;
     };
     if !matches!(prev, Effect::ExileUntil { .. }) {
         return false;
     }
-    let Some(body) = super::r600_triggers::reflexive_body_about(text, b, Sel::TriggerObject)
-    else {
+    let Some(body) = super::r600_triggers::reflexive_body_about(text, b, Sel::TriggerObject) else {
         return false;
     };
     let old = std::mem::take(prev);

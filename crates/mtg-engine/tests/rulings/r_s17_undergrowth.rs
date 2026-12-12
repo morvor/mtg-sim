@@ -53,9 +53,13 @@ fn tokens_arent_cards_and_never_count_for_undergrowth() {
     t.settle();
     assert_eq!(t.stack_len(), 1);
     let dead = t.g.current(tok);
-    let in_yard = t
-        .g
-        .move_object(dead, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None)
+    let in_yard =
+        t.g.move_object(
+            dead,
+            Zone::Graveyard(P0),
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        )
         .expect("the token didn't move");
     assert_eq!(t.zone(in_yard), Zone::Graveyard(P0));
     assert!(t.obj(in_yard).is_creature());
@@ -72,7 +76,12 @@ fn tokens_arent_cards_and_never_count_for_undergrowth() {
     t.g.flush_events();
     t.settle();
     let dead = t.g.current(tok);
-    t.g.move_object(dead, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        dead,
+        Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.resolve_top();
     t.settle();
     assert_eq!(t.life(P1), 19);

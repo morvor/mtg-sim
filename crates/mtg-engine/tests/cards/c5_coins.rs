@@ -114,7 +114,10 @@ fn flips(t: &TestGame) -> usize {
 fn fiery_gambit_counts_the_flips_won_before_you_stop() {
     cr!("705.2", "608.2d");
     supported("Fiery Gambit");
-    ruling!("Fiery Gambit", "After each flip, you choose whether to continue flipping.");
+    ruling!(
+        "Fiery Gambit",
+        "After each flip, you choose whether to continue flipping."
+    );
     // One win, then stop: 3 damage to the creature.
     let (t, giant) = gambit(&[true], 0);
     assert_eq!(flips(&t), 1);
@@ -174,7 +177,12 @@ fn fiery_gambit_with_an_illegal_target_doesnt_flip() {
     mana(&mut t, P0);
     t.g.dice.loaded_coins.push_back(true);
     t.cast(P0, g).target(giant).go();
-    t.g.move_object(giant, mtg_engine::object::Zone::Graveyard(P1), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        giant,
+        mtg_engine::object::Zone::Graveyard(P1),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.resolve_all();
     assert_eq!(flips(&t), 0);
     assert_eq!(t.life(P1), 20);

@@ -22,7 +22,10 @@ fn sliver_blocks(t: &mut TestGame) -> ObjectId {
     let giant = t.battlefield(P1, "Hill Giant");
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::BeginningOfCombat);
-    attack_with(t, &[(giant, Entity::Player(P0)), (bears, Entity::Player(P0))]);
+    attack_with(
+        t,
+        &[(giant, Entity::Player(P0)), (bears, Entity::Player(P0))],
+    );
     t.answer(
         P0,
         DecisionKind::Blockers,

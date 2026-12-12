@@ -99,16 +99,21 @@ fn acererak_opponents_decide_in_turn_order_then_all_happens_at_once() {
     t.answer_yes(P1, true);
     t.answer_choose(P1, &[obj(b1)]);
     t.answer_yes(P2, false);
-    let seen = watch(&mut t, P2, |d| matches!(d, decision::Decision::YesNo { .. }), |g| {
-        known(g, PlayerId(2))
-    });
+    let seen = watch(
+        &mut t,
+        P2,
+        |d| matches!(d, decision::Decision::YesNo { .. }),
+        |g| known(g, PlayerId(2)),
+    );
     let n = t.g.permanents().count();
     let from = t.asked().len();
     attack_with(&mut t, &[(acererak, pl(P1))]);
     t.resolve_all();
     let askers: Vec<PlayerId> = asked_since(&t, from)
         .into_iter()
-        .filter(|(p, d)| *p != P0 && (is_choose(d) || matches!(d, decision::Decision::YesNo { .. })))
+        .filter(|(p, d)| {
+            *p != P0 && (is_choose(d) || matches!(d, decision::Decision::YesNo { .. }))
+        })
         .map(|(p, _)| p)
         .collect();
     assert_eq!(askers.first(), Some(&P1));
@@ -132,9 +137,12 @@ fn acererak_opponents_decide_in_turn_order_then_all_happens_at_once() {
     t.answer_yes(P1, false);
     t.answer_yes(P2, true);
     t.answer_choose(P2, &[obj(b2)]);
-    let tokens_seen = watch(&mut t, P2, |d| matches!(d, decision::Decision::YesNo { .. }), |g| {
-        g.permanents().filter(|o| o.is_token()).count()
-    });
+    let tokens_seen = watch(
+        &mut t,
+        P2,
+        |d| matches!(d, decision::Decision::YesNo { .. }),
+        |g| g.permanents().filter(|o| o.is_token()).count(),
+    );
     attack_with(&mut t, &[(acererak, pl(P1))]);
     t.resolve_all();
     assert_eq!(tokens_seen.lock().unwrap().first().copied(), Some(0));
@@ -243,7 +251,10 @@ fn everyone_chooses_what_to_keep_in_turn_order_then_the_rest_go_at_once() {
                     t.answer_choose(p, &[obj(*id)]);
                 }
             } else {
-                t.answer_choose(p, &all[..keep].iter().map(|id| obj(*id)).collect::<Vec<_>>());
+                t.answer_choose(
+                    p,
+                    &all[..keep].iter().map(|id| obj(*id)).collect::<Vec<_>>(),
+                );
             }
             kept.extend_from_slice(&all[..keep]);
             lost.push(all[keep]);
@@ -390,8 +401,9 @@ fn highcliff_felidar_no_opponent_is_recorded_as_choosing() {
     let giant = t.battlefield(P1, "Hill Giant");
     t.battlefield(P2, "Llanowar Elves");
     let wurm = t.battlefield(P2, "Craw Wurm");
-    let seen: Seen<Vec<(PlayerId, Option<Vec<ObjectId>>)>> =
-        watch(&mut t, P0, is_choose, |g| g.known_apnap_choices(PlayerId(0)));
+    let seen: Seen<Vec<(PlayerId, Option<Vec<ObjectId>>)>> = watch(&mut t, P0, is_choose, |g| {
+        g.known_apnap_choices(PlayerId(0))
+    });
     t.enter(P0, "Highcliff Felidar");
     t.resolve_all();
     assert!(!t.on_battlefield(giant) && !t.on_battlefield(wurm));

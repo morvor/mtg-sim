@@ -70,7 +70,9 @@ pub fn last_entity_candidates(t: &TestGame, p: PlayerId) -> Vec<Entity> {
 pub fn bolt_candidates(t: &mut TestGame, p: PlayerId) -> Vec<Entity> {
     t.lands(p, "Mountain", 1);
     let bolt = t.hand(p, "Lightning Bolt");
-    t.cast(p, bolt).try_go().expect("Lightning Bolt can be cast");
+    t.cast(p, bolt)
+        .try_go()
+        .expect("Lightning Bolt can be cast");
     last_target_candidates(t, p)
 }
 

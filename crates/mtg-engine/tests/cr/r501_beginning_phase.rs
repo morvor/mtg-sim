@@ -255,7 +255,9 @@ fn after_drawing_the_active_player_gets_priority_in_the_draw_step() {
         }
         _ => None,
     });
-    run_to(&mut t, "the main phase", |g| g.turn.step == Step::PrecombatMain);
+    run_to(&mut t, "the main phase", |g| {
+        g.turn.step == Step::PrecombatMain
+    });
     assert_eq!(
         probe_lines(&seen).first().cloned(),
         Some(format!("hand:{}", hand + 1))

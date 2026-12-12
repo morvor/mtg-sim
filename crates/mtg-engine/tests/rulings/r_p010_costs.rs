@@ -171,10 +171,7 @@ fn goblin_grenade_sacrifices_exactly_one_goblin_of_any_type() {
     let b = t.battlefield(P0, "Goblin Piker");
     t.answer_choose(P0, &[obj(a), obj(b)]);
     cast_new(&mut t, P0, "Goblin Grenade", &[pl(P1)]);
-    assert_eq!(
-        [a, b].iter().filter(|g| t.on_battlefield(**g)).count(),
-        1
-    );
+    assert_eq!([a, b].iter().filter(|g| t.on_battlefield(**g)).count(), 1);
     t.resolve_all();
     assert_eq!(t.life(P1), 15);
 }
@@ -280,11 +277,10 @@ fn barrel_down_sokenzan_returns_mountains_on_resolution() {
     let extra = t.lands(P0, "Mountain", 2);
     cast_new(&mut t, P0, "Barrel Down Sokenzan", &[obj(wurm)]);
     // Nothing returned yet: all three Mountains are still there.
-    let mountains = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.chars.has_subtype("Mountain"))
-        .count();
+    let mountains =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.chars.has_subtype("Mountain"))
+            .count();
     assert_eq!(mountains, 3);
     t.answer_choose(P0, &[obj(extra[0]), obj(extra[1])]);
     t.resolve_all();
@@ -294,7 +290,7 @@ fn barrel_down_sokenzan_returns_mountains_on_resolution() {
 
 #[test]
 fn night_is_the_games_day_night_designation() {
-    cr!("731.1", "601.2f");
+    cr!("732.1", "601.2f");
     ruling!(
         "Moonrager's Slash",
         "The phrase \"if it's night\" refers to the day or night designation the game can have."

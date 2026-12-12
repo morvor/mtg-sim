@@ -49,7 +49,10 @@ fn a_stolen_creatures_dies_ability_belongs_to_the_player_who_controlled_it_then(
     t.resolve();
     assert_eq!(trigger_controllers(&t, "Doomed Traveler"), vec![P0]);
     t.resolve_all();
-    assert!(t.in_graveyard(P1, "Doomed Traveler"), "its owner's graveyard");
+    assert!(
+        t.in_graveyard(P1, "Doomed Traveler"),
+        "its owner's graveyard"
+    );
     assert_eq!(tokens_named(&t, P0, "Spirit"), 1);
     assert_eq!(tokens_named(&t, P1, "Spirit"), 0);
 }
@@ -94,7 +97,11 @@ fn a_triggered_ability_keeps_its_controller_when_its_source_is_stolen_in_respons
     assert_eq!(t.obj_now(artist).controller, P1);
     assert_eq!(trigger_controllers(&t, "Blood Artist"), vec![P0]);
     t.resolve();
-    assert_eq!(t.life(P0), 21, "P0 still controls the ability: \"you gain 1 life\"");
+    assert_eq!(
+        t.life(P0),
+        21,
+        "P0 still controls the ability: \"you gain 1 life\""
+    );
     assert_eq!(t.life(P1), 19);
 }
 
@@ -149,7 +156,11 @@ fn abilities_triggering_in_the_untap_step_go_on_the_stack_with_the_upkeep_ones()
     assert!(t.obj_now(guide).tapped);
     t.advance_to(P0, Step::Upkeep);
     assert!(!t.obj_now(guide).tapped);
-    assert_eq!(t.stack_len(), 0, "nothing went on the stack in the untap step");
+    assert_eq!(
+        t.stack_len(),
+        0,
+        "nothing went on the stack in the untap step"
+    );
     let asked_before = t.asked().len();
     t.settle();
     assert_eq!(triggers_of(&t, "Oreskos Sun Guide"), 1);

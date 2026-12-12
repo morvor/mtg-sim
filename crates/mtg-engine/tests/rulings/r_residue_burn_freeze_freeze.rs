@@ -811,7 +811,7 @@ fn venarian_golds_counters_stay_where_they_were_put() {
 
 #[test]
 fn the_caves_of_androzani_finds_a_doctor_by_type_not_name() {
-    cr!("701.23a", "205.3m", "714.2b");
+    cr!("701.23a", "205.3m", "715.2b");
     ruling!(
         "The Caves of Androzani",
         "The last ability of the Caves of Androzani can find any card with the Doctor creature type, not cards with the word \"Doctor\" in the name."

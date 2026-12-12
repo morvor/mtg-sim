@@ -10,10 +10,10 @@ use crate::r_s01_common::{attack_with, triggers_on_stack, watch};
 use crate::r_s04_common::add_mana;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::Event;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::mana::ManaType;
 use mtg_engine::*;
 
 #[test]
@@ -46,7 +46,8 @@ fn depth_defiler_modes_in_order_with_triggers_waiting() {
         |d| matches!(d, Decision::ChooseEntities { .. }),
         |g| {
             (
-                g.find_in_zone(Zone::Hand(PlayerId(1)), "Grizzly Bears").len(),
+                g.find_in_zone(Zone::Hand(PlayerId(1)), "Grizzly Bears")
+                    .len(),
                 g.player(PlayerId(1)).hand.len(),
                 g.stack.len(),
             )
@@ -61,7 +62,10 @@ fn depth_defiler_modes_in_order_with_triggers_waiting() {
     assert_eq!((s[0].0, s[0].1), (1, 3));
     assert!(s[0].2 <= 2);
     assert_eq!(drawn_since(&t, &before), vec![0, 2]);
-    assert!(t.in_graveyard(P1, "Grizzly Bears"), "the returned Bears discarded");
+    assert!(
+        t.in_graveyard(P1, "Grizzly Bears"),
+        "the returned Bears discarded"
+    );
     assert_eq!(triggers_on_stack(&t, "damage to that player"), 0);
     t.settle();
     assert_eq!(triggers_on_stack(&t, "damage to that player"), 2);
@@ -187,12 +191,21 @@ fn two_headed_giant_teams_lose_and_gain_once_for_each_player() {
             _ => None,
         })
         .collect();
-    assert_eq!(order, vec![true, true, true, true, false, false, false, false]);
+    assert_eq!(
+        order,
+        vec![true, true, true, true, false, false, false, false]
+    );
 }
 
 /// WUBRG and {2} in P0's pool for Unite the Coalition.
 fn unite_mana(t: &mut TestGame) {
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         add_mana(t, P0, ty, 1);
     }
     add_mana(t, P0, ManaType::C, 2);
@@ -276,7 +289,11 @@ fn unite_the_coalition_triggers_wait_until_it_has_resolved() {
         .flat_map(|s| s.lock().unwrap().clone())
         .collect();
     assert!(all.contains(&(1, 0)) && all.contains(&(0, 5)), "{all:?}");
-    assert!(all.iter().all(|(on_stack, drawn)| *on_stack == 0 || *drawn == 0), "{all:?}");
+    assert!(
+        all.iter()
+            .all(|(on_stack, drawn)| *on_stack == 0 || *drawn == 0),
+        "{all:?}"
+    );
 }
 
 #[test]
@@ -388,18 +405,17 @@ fn happily_ever_after_checks_before_anyone_can_act() {
     t.advance_to(P0, Step::Upkeep);
     t.settle();
     assert_eq!(triggers_on_stack(&t, "you win the game"), 1);
-    assert!(seen
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|(n, _)| *n == turn), "no priority in P0's turn before the trigger");
+    assert!(
+        seen.lock().unwrap().iter().all(|(n, _)| *n == turn),
+        "no priority in P0's turn before the trigger"
+    );
     t.resolve_all();
     assert!(t.g.player(P0).has_won);
 }
 
 #[test]
 fn happily_ever_after_ignores_an_adventurers_alternative_card_type() {
-    cr!("715.4", "603.4");
+    cr!("716.4", "603.4");
     ruling!(
         "Happily Ever After",
         "Ignore the alternative characteristics of an adventurer card in your graveyard. Its alternative card type won't be counted among the card types of cards in your graveyard."

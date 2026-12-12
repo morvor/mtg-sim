@@ -2,8 +2,8 @@
 //! (`GameRule::CantBeCounteredBy`) and a targeting restriction.
 
 use mtg_engine::testing::*;
-use mtg_engine::*;
 use mtg_engine::turn::Step;
+use mtg_engine::*;
 
 #[test]
 fn spells_you_control_cant_be_countered_by_blue_spells() {
@@ -46,7 +46,10 @@ fn spells_of_other_colors_can_still_counter_them() {
 #[test]
 fn creatures_you_control_cant_be_targeted_by_black_spells() {
     cr!("115.4");
-    ruling!("Autumn's Veil", "no new blue or black spell may be cast that turn targeting a creature you control");
+    ruling!(
+        "Autumn's Veil",
+        "no new blue or black spell may be cast that turn targeting a creature you control"
+    );
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Grizzly Bears");
     t.lands(P0, "Forest", 1);

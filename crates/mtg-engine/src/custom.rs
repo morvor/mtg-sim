@@ -50,7 +50,7 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     if let Some(b) = crate::discard_rules::custom_filter(g, name, id, ctx) {
         return b;
     }
-    // "transformed permanent" (CR 701.27g).
+    // "transformed permanent" (CR 701.27h).
     if let Some(b) = crate::transform_rules::custom_filter(g, name, id, ctx) {
         return b;
     }
@@ -470,7 +470,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
     }
 }
 
-/// Custom triggers. `chapter:N[,M]` implements Saga chapter abilities (CR 714.2c):
+/// Custom triggers. `chapter:N[,M]` implements Saga chapter abilities (CR 715.2c):
 /// triggers when lore counters are put on the source, bringing the count from below N
 /// to N or more.
 pub fn custom_trigger(

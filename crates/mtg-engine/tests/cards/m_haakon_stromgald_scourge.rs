@@ -7,7 +7,10 @@ use mtg_engine::*;
 #[test]
 fn cast_from_your_graveyard() {
     cr!("601.3");
-    ruling!("Haakon, Stromgald Scourge", "While Haakon is in your graveyard, you may cast it");
+    ruling!(
+        "Haakon, Stromgald Scourge",
+        "While Haakon is in your graveyard, you may cast it"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 3);
     let h = t.graveyard(P0, "Haakon, Stromgald Scourge");
@@ -19,7 +22,10 @@ fn cast_from_your_graveyard() {
 #[test]
 fn not_from_your_hand() {
     cr!("601.3");
-    ruling!("Haakon, Stromgald Scourge", "Haakon can't be cast from your hand");
+    ruling!(
+        "Haakon, Stromgald Scourge",
+        "Haakon can't be cast from your hand"
+    );
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 3);
     let h = t.hand(P0, "Haakon, Stromgald Scourge");

@@ -55,7 +55,12 @@ fn obj(id: ObjectId) -> Entity {
 
 /// Casts `spell` targeting `p`'s dressed-up Wolf token; asserts one new token, a fresh copy
 /// of the Wolf's original characteristics (2/2 when `pt`).
-fn spell_copies_wolf(spell: &str, cost: &str, modes: Option<&[usize]>, pt: bool) -> (TestGame, ObjectId) {
+fn spell_copies_wolf(
+    spell: &str,
+    cost: &str,
+    modes: Option<&[usize]>,
+    pt: bool,
+) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let wolf = dressed_wolf(&mut t, P0);
     let toks = cast_for_tokens(&mut t, P0, spell, cost, &[obj(wolf)], modes, None);
@@ -85,7 +90,10 @@ fn has_kw(t: &TestGame, id: ObjectId, k: KeywordKind) -> bool {
 }
 
 fn legendary(t: &TestGame, id: ObjectId) -> bool {
-    t.obj_now(id).chars.supertypes.contains(Supertype::Legendary)
+    t.obj_now(id)
+        .chars
+        .supertypes
+        .contains(Supertype::Legendary)
 }
 
 // --- Spells: "create a token that's a copy of target creature you control" --------------
@@ -256,7 +264,15 @@ fn croaking_counterpart_copies_a_tokens_original_characteristics_with_the_except
     );
     let mut t = TestGame::new(2);
     let wolf = dressed_wolf(&mut t, P1);
-    let toks = cast_for_tokens(&mut t, P0, "Croaking Counterpart", "{1}{G}{U}", &[obj(wolf)], None, None);
+    let toks = cast_for_tokens(
+        &mut t,
+        P0,
+        "Croaking Counterpart",
+        "{1}{G}{U}",
+        &[obj(wolf)],
+        None,
+        None,
+    );
     assert_eq!(toks.len(), 1);
     let o = t.obj_now(toks[0]);
     assert_eq!(o.chars.name, "Wolf");
@@ -307,7 +323,8 @@ fn ember_island_production_copies_what_a_clone_is_copying_with_the_exceptions() 
         "Ember Island Production",
         "If the copied creature is copying something else (for example, if the copied creature is an Evil Twin), then the token enters as whatever that creature copied, with the listed exceptions."
     );
-    let (t, tok) = spell_copies_cloned_angel("Ember Island Production", "{3}{U}{U}", Some(&[0]), true);
+    let (t, tok) =
+        spell_copies_cloned_angel("Ember Island Production", "{3}{U}{U}", Some(&[0]), true);
     assert!(has_subtype(&t, tok, "Hero") && has_subtype(&t, tok, "Angel"));
 }
 
@@ -320,7 +337,15 @@ fn hate_mirage_copies_a_tokens_original_characteristics() {
     );
     let mut t = TestGame::new(2);
     let wolf = dressed_wolf(&mut t, P1);
-    let toks = cast_for_tokens(&mut t, P0, "Hate Mirage", "{3}{R}", &[obj(wolf)], None, None);
+    let toks = cast_for_tokens(
+        &mut t,
+        P0,
+        "Hate Mirage",
+        "{3}{R}",
+        &[obj(wolf)],
+        None,
+        None,
+    );
     assert_eq!(toks.len(), 1);
     assert_wolf(&t, toks[0], true, true);
     assert!(has_kw(&t, toks[0], KeywordKind::Haste));
@@ -335,7 +360,15 @@ fn hate_mirage_copies_what_a_clone_is_copying() {
     );
     let mut t = TestGame::new(2);
     let clone = cloned_angel(&mut t, P1);
-    let toks = cast_for_tokens(&mut t, P0, "Hate Mirage", "{3}{R}", &[obj(clone)], None, None);
+    let toks = cast_for_tokens(
+        &mut t,
+        P0,
+        "Hate Mirage",
+        "{3}{R}",
+        &[obj(clone)],
+        None,
+        None,
+    );
     assert_eq!(toks.len(), 1);
     assert_angel(&t, toks[0], true);
 }
@@ -351,7 +384,15 @@ fn tempt_with_reflections_copies_a_tokens_original_characteristics() {
     let wolf = dressed_wolf(&mut t, P0);
     t.answer_yes(P1, true);
     let before = t.g.battlefield.clone();
-    let toks = cast_for_tokens(&mut t, P0, "Tempt with Reflections", "{3}{U}", &[obj(wolf)], None, None);
+    let toks = cast_for_tokens(
+        &mut t,
+        P0,
+        "Tempt with Reflections",
+        "{3}{U}",
+        &[obj(wolf)],
+        None,
+        None,
+    );
     assert_eq!(toks.len(), 2);
     let theirs = new_tokens(&t, P1, &before);
     assert_eq!(theirs.len(), 1);
@@ -371,7 +412,15 @@ fn tempt_with_reflections_copies_what_a_clone_is_copying() {
     let clone = cloned_angel(&mut t, P0);
     t.answer_yes(P1, true);
     let before = t.g.battlefield.clone();
-    let toks = cast_for_tokens(&mut t, P0, "Tempt with Reflections", "{3}{U}", &[obj(clone)], None, None);
+    let toks = cast_for_tokens(
+        &mut t,
+        P0,
+        "Tempt with Reflections",
+        "{3}{U}",
+        &[obj(clone)],
+        None,
+        None,
+    );
     assert_eq!(toks.len(), 2);
     let theirs = new_tokens(&t, P1, &before);
     assert_eq!(theirs.len(), 1);
@@ -402,7 +451,12 @@ fn aggressive_biomancy_copies_a_tokens_original_characteristics() {
     assert_eq!(toks.len(), 2);
     for tok in toks {
         assert_wolf(&t, tok, true, true);
-        assert!(t.obj_now(tok).chars.abilities.iter().any(|a| a.text.contains("fights")));
+        assert!(t
+            .obj_now(tok)
+            .chars
+            .abilities
+            .iter()
+            .any(|a| a.text.contains("fights")));
     }
 }
 
@@ -426,7 +480,12 @@ fn aggressive_biomancy_copies_what_a_clone_is_copying() {
     );
     assert_eq!(toks.len(), 1);
     assert_angel(&t, toks[0], true);
-    assert!(t.obj_now(toks[0]).chars.abilities.iter().any(|a| a.text.contains("fights")));
+    assert!(t
+        .obj_now(toks[0])
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("fights")));
 }
 
 #[test]
@@ -580,7 +639,8 @@ fn tempestra_copy(t: &mut TestGame, what: ObjectId) -> ObjectId {
     lands_for(t, P0, "{2}{R}");
     t.answer_choose(P0, &[obj(bird)]);
     let before = t.g.battlefield.clone();
-    t.activate(P0, tempestra, 0, &[obj(what)]).expect("activate");
+    t.activate(P0, tempestra, 0, &[obj(what)])
+        .expect("activate");
     t.resolve_all();
     assert!(!t.on_battlefield(bird));
     let toks = new_tokens(t, P0, &before);
@@ -792,7 +852,10 @@ fn flamerush_rider_copies_a_tokens_original_characteristics() {
     t.answer_targets(P0, &[obj(wolf)]);
     let before = t.g.battlefield.clone();
     t.set_step(P0, Step::BeginningOfCombat);
-    t.attack(&[(rider, Entity::Player(P1)), (wolf, Entity::Player(P1))], &[]);
+    t.attack(
+        &[(rider, Entity::Player(P1)), (wolf, Entity::Player(P1))],
+        &[],
+    );
     let toks = new_tokens(&t, P0, &before);
     assert_eq!(toks.len(), 1);
     assert!(is_wolf(&t, toks[0]) && t.obj_now(toks[0]).is_token());
@@ -905,7 +968,12 @@ fn grub_copy(t: &mut TestGame, grub: ObjectId, what: ObjectId) -> ObjectId {
     let toks = new_tokens(t, P0, &before);
     assert_eq!(toks.len(), 1);
     assert!(t.obj_now(toks[0]).tapped);
-    assert!(t.obj_now(toks[0]).chars.abilities.iter().any(|a| a.text.contains("sacrifice ~")));
+    assert!(t
+        .obj_now(toks[0])
+        .chars
+        .abilities
+        .iter()
+        .any(|a| a.text.contains("sacrifice ~")));
     toks[0]
 }
 
@@ -922,9 +990,7 @@ fn mirror_room_copies_a_tokens_original_characteristics_with_the_exception() {
     lands_for(&mut t, P0, "{2}{U}");
     let card = t.hand(P0, "Mirror Room // Fractured Realm");
     let before = t.g.battlefield.clone();
-    t.cast(P0, card)
-        .method(CastMethod::Half(0))
-        .go();
+    t.cast(P0, card).method(CastMethod::Half(0)).go();
     t.answer_targets(P0, &[obj(wolf)]);
     t.resolve_all();
     let toks = new_tokens(&t, P0, &before);

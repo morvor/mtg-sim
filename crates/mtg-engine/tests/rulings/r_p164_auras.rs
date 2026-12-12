@@ -391,7 +391,10 @@ fn preston_garvey_creates_no_settlement_without_a_land_it_can_enchant() {
     t.answer_targets(P0, &[o(warded)]);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.settle();
-    assert_eq!(triggers_of(&t, t.named_on_battlefield("Preston Garvey, Minuteman")[0]), 1);
+    assert_eq!(
+        triggers_of(&t, t.named_on_battlefield("Preston Garvey, Minuteman")[0]),
+        1
+    );
     t.resolve_all();
     assert!(t.on_battlefield(warded));
     assert_eq!(settlements(&t), 0);
@@ -642,9 +645,15 @@ fn calix_creates_one_token_a_turn_and_extra_instances_do_nothing() {
         attack_with(&mut t, &[(ace, pl(P1))]);
         t.advance_to(P0, Step::FirstStrikeDamage);
         t.settle();
-        assert_eq!(crate::r_p189_common::stack_triggers_from(&t, calix).len(), 1);
+        assert_eq!(
+            crate::r_p189_common::stack_triggers_from(&t, calix).len(),
+            1
+        );
         t.resolve_all();
-        assert_eq!(t.named_on_battlefield("Noble Stand").len(), 1 + usize::from(first));
+        assert_eq!(
+            t.named_on_battlefield("Noble Stand").len(),
+            1 + usize::from(first)
+        );
         t.advance_to(P0, Step::CombatDamage);
         t.settle();
         assert_eq!(t.life(P1), 16, "two hits");

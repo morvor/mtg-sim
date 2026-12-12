@@ -317,7 +317,7 @@ fn whenever_an_opponent_shuffles_their_library() {
 
 #[test]
 fn whenever_you_become_the_monarch() {
-    cr!("725.1", "603.2");
+    cr!("726.1", "603.2");
     assert_supported(&["Custodi Lich"]);
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");

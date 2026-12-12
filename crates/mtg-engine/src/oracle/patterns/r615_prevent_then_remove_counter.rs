@@ -10,11 +10,7 @@ use crate::ability::*;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 
-fn prevent_then_remove_counter(
-    l: &str,
-    text: &str,
-    _ctx: &CompileContext,
-) -> Option<Vec<Ability>> {
+fn prevent_then_remove_counter(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let l = end(l.trim());
     let (first, second) = l.split_once(". ")?;
     if first != "if damage would be dealt to ~, prevent that damage" {

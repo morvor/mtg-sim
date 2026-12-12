@@ -67,7 +67,9 @@ fn a_copy_of_an_activated_ability_may_get_new_targets() {
     let a = t.battlefield(P1, "Llanowar Elves");
     let b = t.battlefield(P1, "Llanowar Elves");
     t.answer_targets(P0, &[Entity::Object(a)]);
-    let ping = activate_containing(&mut t, P0, pyro, "damage").unwrap().unwrap();
+    let ping = activate_containing(&mut t, P0, pyro, "damage")
+        .unwrap()
+        .unwrap();
     t.lands(P0, "Island", 1);
     t.lands(P0, "Wastes", 2);
     copy_top_ability(&mut t, adric, "Copy target");
@@ -124,7 +126,9 @@ fn a_copy_of_an_ability_with_x_has_the_same_x() {
     let pinnacle = t.battlefield(P0, "Helix Pinnacle");
     t.lands(P0, "Wastes", 3);
     t.answer(P0, DecisionKind::X, Answer::Number(3));
-    let ability = activate_containing(&mut t, P0, pinnacle, "tower").unwrap().unwrap();
+    let ability = activate_containing(&mut t, P0, pinnacle, "tower")
+        .unwrap()
+        .unwrap();
     assert_eq!(x_of(&t, ability), Some(3));
     t.lands(P0, "Wastes", 2);
     copy_top_ability(&mut t, engine, "activated or triggered");

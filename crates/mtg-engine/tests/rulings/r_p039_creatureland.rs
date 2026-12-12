@@ -20,15 +20,14 @@ pub fn activate_text(
 ) -> Result<Option<ObjectId>, mtg_engine::casting::Illegal> {
     t.g.recompute();
     let src = t.g.current(src);
-    let uid = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
-        .map(|a| a.uid)
-        .unwrap_or_else(|| panic!("no ability {needle:?}"));
+    let uid =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .find(|a| matches!(a.kind, AbilityKind::Activated(_)) && a.text.contains(needle))
+            .map(|a| a.uid)
+            .unwrap_or_else(|| panic!("no ability {needle:?}"));
     t.g.turn.priority = Some(p);
     let r = t.g.activate_ability(p, src, uid);
     t.g.flush_events();
@@ -41,15 +40,14 @@ pub fn can_activate_text(t: &mut TestGame, p: PlayerId, src: ObjectId, needle: &
     t.g.turn.priority = Some(p);
     t.g.recompute();
     let src = t.g.current(src);
-    let uids: Vec<_> = t
-        .g
-        .obj(src)
-        .chars
-        .abilities
-        .iter()
-        .filter(|a| a.text.contains(needle))
-        .map(|a| a.uid)
-        .collect();
+    let uids: Vec<_> =
+        t.g.obj(src)
+            .chars
+            .abilities
+            .iter()
+            .filter(|a| a.text.contains(needle))
+            .map(|a| a.uid)
+            .collect();
     t.g.legal_actions(p).iter().any(|a| {
         matches!(a, Action::Activate { source, ability, .. } if *source == src && uids.contains(ability))
     })

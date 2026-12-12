@@ -126,7 +126,10 @@ fn the_blessing_from_a_played_tenth_land_comes_before_anyone_can_respond() {
         // Before playing the land; then right after it, with nothing on the stack.
         assert_eq!(seen[0], (false, 0), "{name}");
         assert!(seen.len() > 1, "{name}");
-        assert!(seen[1..].iter().all(|s| *s == (true, 0)), "{name}: {seen:?}");
+        assert!(
+            seen[1..].iter().all(|s| *s == (true, 0)),
+            "{name}: {seen:?}"
+        );
         assert!(seen1.lock().unwrap().iter().all(|b| *b), "{name}");
     }
 }

@@ -280,8 +280,12 @@ fn campsite_cuisines_x_is_the_number_of_foods_sacrificed() {
             let want = if i < chosen { (5, 5) } else { (2, 2) };
             assert_eq!(t.pt(*b), want, "{chosen}: bear {i}");
         }
-        assert!(t.obj_now(bears[0]).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
-        assert!(!t.obj_now(bears[2]).has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+        assert!(t
+            .obj_now(bears[0])
+            .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
+        assert!(!t
+            .obj_now(bears[2])
+            .has_keyword(mtg_engine::keywords::KeywordKind::Trample));
     }
     // Declining sacrifices nothing and pumps nothing.
     let mut t = TestGame::new(2);
@@ -365,10 +369,7 @@ fn peregrin_took_adds_a_food_to_any_tokens_with_the_creating_effects_other_terms
     t.resolve_all();
     let foods_now = with_subtype(&t, P0, "Food");
     assert_eq!(foods_now.len(), 2);
-    assert_eq!(
-        foods_now.iter().filter(|f| t.obj(**f).tapped).count(),
-        1
-    );
+    assert_eq!(foods_now.iter().filter(|f| t.obj(**f).tapped).count(), 1);
     for f in foods_now {
         let o = t.obj(f);
         assert!(!o.is(CardType::Creature));
@@ -406,7 +407,12 @@ fn food_makers_with_an_illegal_target_make_no_food() {
     let cases: &[(&str, &str, PlayerId, Zone)] = &[
         ("Savor", "Grizzly Bears", P1, Zone::Battlefield),
         ("Late to Dinner", "Grizzly Bears", P0, Zone::Graveyard(P0)),
-        ("Turn into a Pumpkin", "Grizzly Bears", P1, Zone::Battlefield),
+        (
+            "Turn into a Pumpkin",
+            "Grizzly Bears",
+            P1,
+            Zone::Battlefield,
+        ),
         ("Spider Food", "Ornithopter", P1, Zone::Battlefield),
     ];
     for (spell, target, owner, zone) in cases {
@@ -442,7 +448,7 @@ fn food_makers_with_an_illegal_target_make_no_food() {
 
 #[test]
 fn food_making_abilities_with_an_illegal_target_make_no_food() {
-    cr!("608.2b", "603.3d", "714.3b");
+    cr!("608.2b", "603.3d", "715.3b");
     ruling!(
         "Ignis Scientia",
         "If the target card is an illegal target as Ignis Scientia's last ability resolves, it won't resolve and none of its effects will happen. You won't create a Food token even if the target card was a creature card."

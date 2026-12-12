@@ -11,10 +11,12 @@ use crate::oracle::phrases::end;
 fn for_each_opponent(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("for each opponent, ")?;
     let words: Vec<&str> = r.split([' ', ',']).collect();
-    if words
-        .iter()
-        .any(|w| matches!(*w, "that" | "they" | "their" | "them" | "player" | "opponent"))
-    {
+    if words.iter().any(|w| {
+        matches!(
+            *w,
+            "that" | "they" | "their" | "them" | "player" | "opponent"
+        )
+    }) {
         return None;
     }
     let effect = parse_clause(r, b)?;

@@ -316,9 +316,19 @@ fn endless_swarm_doesnt_see_a_land_that_entered_before_it_was_in_the_graveyard()
     let mut t = TestGame::new(2);
     let horde = t.hand(P0, "Hormagaunt Horde");
     let plains = t.hand(P0, "Plains");
-    t.g.move_object(plains, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        plains,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.end_event_batch();
-    t.g.move_object(horde, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        horde,
+        Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.end_event_batch();
     t.g.flush_events();
     t.settle();
@@ -328,9 +338,19 @@ fn endless_swarm_doesnt_see_a_land_that_entered_before_it_was_in_the_graveyard()
     let mut t = TestGame::new(2);
     let horde = t.hand(P0, "Hormagaunt Horde");
     let plains = t.hand(P0, "Plains");
-    t.g.move_object(horde, Zone::Graveyard(P0), mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        horde,
+        Zone::Graveyard(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.end_event_batch();
-    t.g.move_object(plains, Zone::Battlefield, mtg_engine::events::MoveCause::Effect, None);
+    t.g.move_object(
+        plains,
+        Zone::Battlefield,
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
     t.g.end_event_batch();
     t.g.flush_events();
     t.settle();

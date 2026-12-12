@@ -2243,7 +2243,7 @@ fn strip_ability_word(line: &str) -> String {
     let Some((head, rest)) = line.split_once(" — ") else {
         return line.to_string();
     };
-    // Saga chapters with a flavor word: "I — Aerial Blast — effect" (CR 714.2b, 207.2d).
+    // Saga chapters with a flavor word: "I — Aerial Blast — effect" (CR 715.2b, 207.2d).
     if head
         .split(", ")
         .all(|n| !n.is_empty() && n.chars().all(|c| matches!(c, 'I' | 'V' | 'X')))

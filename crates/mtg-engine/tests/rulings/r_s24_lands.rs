@@ -42,7 +42,11 @@ fn a_fast_land_doesnt_count_lands_entering_at_the_same_time() {
     t.lands(P0, "Swamp", 2);
     let entered = enter_together(
         &mut t,
-        &[(P0, "Blackcleave Cliffs"), (P0, "Mountain"), (P0, "Mountain")],
+        &[
+            (P0, "Blackcleave Cliffs"),
+            (P0, "Mountain"),
+            (P0, "Mountain"),
+        ],
     );
     // Two other lands before the simultaneous entry: untapped, although P0 now controls
     // four other lands.

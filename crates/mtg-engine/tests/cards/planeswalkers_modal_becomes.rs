@@ -52,10 +52,7 @@ fn gideon_becomes_a_creature_thats_still_a_planeswalker_until_end_of_turn() {
         "Gideon Jura",
         "He remains a planeswalker with the planeswalker type Gideon."
     );
-    assert_supported(&[
-        "Gideon, Ally of Zendikar",
-        "Gideon, Martial Paragon",
-    ]);
+    assert_supported(&["Gideon, Ally of Zendikar", "Gideon, Martial Paragon"]);
     let mut t = TestGame::new(2);
     let gideon = t.battlefield(P0, "Gideon Jura");
     assert!(!is(&t, gideon, CardType::Creature));
@@ -159,7 +156,8 @@ fn koth_animates_a_mountain_that_is_still_a_land() {
     let mountain = t.battlefield(P0, "Mountain");
     t.g.objects[mountain.0 as usize].tapped = true;
     let i = ability(&t, koth, "+1:");
-    t.activate(P0, koth, i, &[Entity::Object(mountain)]).unwrap();
+    t.activate(P0, koth, i, &[Entity::Object(mountain)])
+        .unwrap();
     t.resolve();
     // "Untap target Mountain. It becomes a 4/4 red Elemental creature until end of turn.
     // It's still a land."
@@ -314,13 +312,18 @@ fn becoming_a_creature_type_replaces_the_old_creature_types() {
         "Boldwyr Intimidator",
         "Each of the activated abilities replaces all creature types the affected creature may have had."
     );
-    assert_supported(&["Boldwyr Intimidator", "Kargan Intimidator", "Serpentine Ambush"]);
+    assert_supported(&[
+        "Boldwyr Intimidator",
+        "Kargan Intimidator",
+        "Serpentine Ambush",
+    ]);
     let mut t = TestGame::new(2);
     let boldwyr = t.battlefield(P0, "Boldwyr Intimidator");
     t.lands(P0, "Mountain", 1);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let i = ability(&t, boldwyr, "{R}:");
-    t.activate(P0, boldwyr, i, &[Entity::Object(bears)]).unwrap();
+    t.activate(P0, boldwyr, i, &[Entity::Object(bears)])
+        .unwrap();
     t.resolve();
     assert!(has_subtype(&t, bears, "Coward"));
     assert!(!has_subtype(&t, bears, "Bear"));
@@ -392,7 +395,11 @@ fn an_instead_that_restates_only_the_power_and_toughness_keeps_the_type_change()
 #[test]
 fn those_creatures_are_the_ones_that_got_counters() {
     cr!("700.2b", "611.2a");
-    assert_supported(&["Felidar Retreat", "Song of Freyalise", "Domri, City Smasher"]);
+    assert_supported(&[
+        "Felidar Retreat",
+        "Song of Freyalise",
+        "Domri, City Smasher",
+    ]);
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Felidar Retreat");
     let bears = t.battlefield(P0, "Grizzly Bears");

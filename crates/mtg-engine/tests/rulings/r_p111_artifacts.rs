@@ -133,7 +133,10 @@ fn stony_silence_stops_equip_but_not_triggered_abilities() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let splitter = t.battlefield(P0, "Bonesplitter");
     mana(&mut t, P0, ManaType::C, 1);
-    assert!(can_activate_containing(&mut t, P0, splitter, "Equip"), "control");
+    assert!(
+        can_activate_containing(&mut t, P0, splitter, "Equip"),
+        "control"
+    );
     t.battlefield(P1, "Stony Silence");
     assert!(!can_activate_containing(&mut t, P0, splitter, "Equip"));
     t.answer_targets(P0, &[obj(bears)]);
@@ -147,7 +150,10 @@ fn null_rod_and_stony_silence_affect_only_artifacts_on_the_battlefield() {
         "Stony Silence",
         "Stony Silence's ability affects only artifacts on the battlefield. Activated abilities that work in other zones (such as cycling) can still be activated. Triggered abilities (starting with \"when,\" \"whenever,\" or \"at\") are unaffected."
     );
-    ruling!("Null Rod", "This covers only artifacts that are on the battlefield.");
+    ruling!(
+        "Null Rod",
+        "This covers only artifacts that are on the battlefield."
+    );
     ruling!(
         "Null Rod",
         "This effect applies to all activated abilities of artifacts, including mana abilities."
@@ -166,11 +172,20 @@ fn null_rod_and_stony_silence_affect_only_artifacts_on_the_battlefield() {
         let ring = t.battlefield(P0, "Sol Ring");
         let bears = t.battlefield(P0, "Grizzly Bears");
         attach_new(&mut t, P0, "Bonesplitter", bears);
-        assert!(can_activate_containing(&mut t, P0, ring, "{C}{C}"), "control");
+        assert!(
+            can_activate_containing(&mut t, P0, ring, "{C}{C}"),
+            "control"
+        );
         t.battlefield(P1, stopper);
         // Mana abilities of artifacts on the battlefield can't be activated.
-        assert!(!can_activate_containing(&mut t, P0, ring, "{C}{C}"), "{stopper}");
-        assert!(!can_activate_containing(&mut t, P0, crystal, "Add"), "{stopper}");
+        assert!(
+            !can_activate_containing(&mut t, P0, ring, "{C}{C}"),
+            "{stopper}"
+        );
+        assert!(
+            !can_activate_containing(&mut t, P0, crystal, "Add"),
+            "{stopper}"
+        );
         assert!(activate_containing(&mut t, P0, ring, "{C}{C}").is_err());
         assert_eq!(t.g.player(P0).mana_pool.total(), 0);
         // Cycling an artifact card in hand still works.
@@ -194,7 +209,13 @@ fn null_rod_and_stony_silence_affect_only_artifacts_on_the_battlefield() {
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Null Rod");
     let sentry = t.graveyard(P0, "Chamber Sentry");
-    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R, ManaType::G] {
+    for ty in [
+        ManaType::W,
+        ManaType::U,
+        ManaType::B,
+        ManaType::R,
+        ManaType::G,
+    ] {
         mana(&mut t, P0, ty, 1);
     }
     activate_containing(&mut t, P0, sentry, "graveyard").expect("from the graveyard");

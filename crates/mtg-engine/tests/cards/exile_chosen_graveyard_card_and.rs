@@ -28,7 +28,11 @@ fn keeper() -> CardDef {
         toughness: Some("2"),
     };
     let compiled = oracle::compile(TEXT, &ctx);
-    assert!(compiled.unsupported.is_empty(), "{:?}", compiled.unsupported);
+    assert!(
+        compiled.unsupported.is_empty(),
+        "{:?}",
+        compiled.unsupported
+    );
     CardDef::custom(Characteristics {
         name: SmolStr::new("Cage Keeper"),
         mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),

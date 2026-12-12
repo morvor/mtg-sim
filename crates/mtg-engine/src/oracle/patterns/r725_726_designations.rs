@@ -1,6 +1,6 @@
-//! Oracle patterns for the monarch (CR 725): "The monarch controls enchanted creature."
+//! Oracle patterns for the monarch (CR 726): "The monarch controls enchanted creature."
 //! A continuous effect determined by who is the monarch does nothing while there is no
-//! monarch (CR 725.5): `PlayerRef::Monarch` then names no player.
+//! monarch (CR 726.5): `PlayerRef::Monarch` then names no player.
 
 use super::StaticPattern;
 use crate::ability::*;

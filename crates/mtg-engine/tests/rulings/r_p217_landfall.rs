@@ -108,7 +108,11 @@ fn turntimber_basilisk_triggering_twice_makes_two_creatures_block_it() {
     basilisk_lures(&mut t, basilisk, &[bears, ogre]);
     // Both targeted creatures must block it: blocking with only one (or none) violates a
     // requirement that could have been obeyed.
-    assert!(legal_blocks(&mut t, P1, &[(bears, basilisk), (ogre, basilisk)]));
+    assert!(legal_blocks(
+        &mut t,
+        P1,
+        &[(bears, basilisk), (ogre, basilisk)]
+    ));
     assert!(!legal_blocks(&mut t, P1, &[(bears, basilisk)]));
     assert!(!legal_blocks(&mut t, P1, &[(ogre, basilisk)]));
     assert!(!legal_blocks(&mut t, P1, &[]));

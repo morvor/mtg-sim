@@ -299,7 +299,13 @@ fn caldera_kavu_chooses_its_color_on_resolution() {
     let from = t.asked().len();
     t.activate(P0, kavu, 1, &[]).unwrap();
     assert!(options_asked(&t, from, "Choose a color").is_empty());
-    let colors = [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];
+    let colors = [
+        Color::White,
+        Color::Blue,
+        Color::Black,
+        Color::Red,
+        Color::Green,
+    ];
     let blue = colors.iter().position(|c| *c == Color::Blue).unwrap();
     t.answer(P0, DecisionKind::Option, Answer::Index(blue));
     t.resolve_all();
@@ -373,7 +379,11 @@ fn pixie_illusionist_land_becomes_the_basic_type_chosen_on_resolution() {
         .iter()
         .filter_map(|(_, d)| island(d))
         .collect();
-    assert_eq!(asked, vec![1], "Island is the second basic land type offered");
+    assert_eq!(
+        asked,
+        vec![1],
+        "Island is the second basic land type offered"
+    );
     let o = t.obj_now(shizo);
     assert!(o.chars.has_subtype("Island"));
     assert_eq!(o.chars.name, "Shizo, Death's Storehouse");
@@ -437,7 +447,10 @@ fn chamber_sentry_counters_come_from_colors_not_x() {
         "You can choose any value for X as you cast Chamber Sentry. The value chosen for X doesn't directly affect the number of +1/+1 counters Chamber Sentry enters the battlefield with, but it does let you pay more mana and thus spend more colors of mana to cast it."
     );
     supported("Chamber Sentry");
-    for (lands, n) in [(["Forest", "Forest", "Forest"], 1), (["Plains", "Island", "Swamp"], 3)] {
+    for (lands, n) in [
+        (["Forest", "Forest", "Forest"], 1),
+        (["Plains", "Island", "Swamp"], 3),
+    ] {
         let mut t = TestGame::new(2);
         for l in lands {
             t.lands(P0, l, 1);

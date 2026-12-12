@@ -49,7 +49,8 @@ inventory::submit! { TriggerPattern { name: "trigger causes: you tap an untapped
 fn not_declared_attacking(c: &str) -> Option<Condition> {
     matches!(
         end(c),
-        "it isn't being declared as an attacker" | "that creature isn't being declared as an attacker"
+        "it isn't being declared as an attacker"
+            | "that creature isn't being declared as an attacker"
     )
     .then(|| {
         Condition::SelMatches(
@@ -85,7 +86,8 @@ fn qualified(t: TriggerCond, cond: Condition) -> TriggerCond {
 /// discarded to pay a cost or by a game rule wasn't (Pure Intentions's rulings: "only the
 /// controller of the spell or ability matters").
 fn caused_by_opponent(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
-    let r = end(t).strip_prefix("a spell or ability an opponent controls causes you to discard ")?;
+    let r =
+        end(t).strip_prefix("a spell or ability an opponent controls causes you to discard ")?;
     if !matches!(r, "a card" | "cards" | "one or more cards") {
         return None;
     }
@@ -136,7 +138,9 @@ fn your_opponents_are_attacked(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)>
     if end(t) != "one or more of your opponents are attacked" {
         return None;
     }
-    crate::oracle::triggers::parse_trigger_condition("whenever a player attacks one or more of your opponents")
+    crate::oracle::triggers::parse_trigger_condition(
+        "whenever a player attacks one or more of your opponents",
+    )
 }
 
 inventory::submit! { TriggerPattern { name: "one or more of your opponents are attacked", priority: 100, parse: your_opponents_are_attacked } }
@@ -167,7 +171,10 @@ inventory::submit! { TriggerPattern { name: "whenever you pay life", priority: 1
 /// effect instructs it to (CR 701.14a; dealing combat damage isn't fighting).
 fn creature_fights(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let t = end(t);
-    let (batch, subject) = if let Some(s) = t.strip_suffix(" fight").and_then(|s| s.strip_prefix("one or more ")) {
+    let (batch, subject) = if let Some(s) = t
+        .strip_suffix(" fight")
+        .and_then(|s| s.strip_prefix("one or more "))
+    {
         (true, s)
     } else {
         (false, t.strip_suffix(" fights")?)
@@ -201,7 +208,9 @@ inventory::submit! { TriggerPattern { name: "whenever a creature you control fig
 fn damage_to_you_prevented(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     (end(t) == crate::kw::damage_prevented_trigger::DAMAGE_TO_YOU_PREVENTED).then(|| {
         (
-            TriggerCond::Custom(crate::kw::damage_prevented_trigger::DAMAGE_TO_YOU_PREVENTED.into()),
+            TriggerCond::Custom(
+                crate::kw::damage_prevented_trigger::DAMAGE_TO_YOU_PREVENTED.into(),
+            ),
             Sel::None,
             PlayerRef::You,
         )
@@ -273,10 +282,7 @@ fn you_turn_face_up(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         .strip_prefix("you turn a ")?
         .strip_suffix(" face up")?;
     let (f, plural, rest) = parse_object_phrase(r)?;
-    if plural
-        || !rest.trim().is_empty()
-        || f.zone().is_some_and(|z| z != ZoneKind::Battlefield)
-    {
+    if plural || !rest.trim().is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
         return None;
     }
     Some((
@@ -292,7 +298,7 @@ fn you_turn_face_up(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 inventory::submit! { TriggerPattern { name: "whenever you turn a permanent face up", priority: 100, parse: you_turn_face_up } }
 
 /// "Whenever you solve a Case" (Case File Auditor): a Case you control becomes solved
-/// (CR 719.3a-b; `cases.rs` reports it).
+/// (CR 720.3a-b; `cases.rs` reports it).
 fn you_solve_a_case(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     (end(t) == "you solve a case").then(|| {
         (

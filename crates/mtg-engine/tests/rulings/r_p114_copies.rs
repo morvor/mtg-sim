@@ -72,7 +72,11 @@ fn bill_potts_copy_of_an_ability_isnt_activated() {
     while !abilities_from(&t, bill).is_empty() {
         t.resolve();
     }
-    assert_eq!(abilities_from(&t, splitter).len(), 2, "the original and the copy");
+    assert_eq!(
+        abilities_from(&t, splitter).len(),
+        2,
+        "the original and the copy"
+    );
     t.resolve_all();
     assert_eq!(t.life(P0), 19, "one activation, one damage");
     assert_eq!(t.obj(splitter).attached_to, Some(ent(bill)));
@@ -201,10 +205,9 @@ fn the_sixth_doctor_copy_keeps_the_targets() {
     let from = t.asked().len();
     t.settle();
     t.resolve_all();
-    assert!(!asked_since(&t, from).iter().any(|(_, d)| matches!(
-        d,
-        Decision::ChooseTargets { .. } | Decision::YesNo { .. }
-    )));
+    assert!(!asked_since(&t, from)
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseTargets { .. } | Decision::YesNo { .. })));
     assert!(
         t.g.permanents().all(|o| o.attached_to != Some(ent(giant))),
         "nothing enchants the Giant"

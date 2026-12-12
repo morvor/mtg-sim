@@ -82,7 +82,10 @@ pub fn partner_keyword(kw: &Keyword) -> PartnerAbility {
     let lower = text.to_lowercase();
     if lower == "partner" {
         PartnerAbility::Partner
-    } else if let Some(t) = text.strip_prefix("Partner—").or_else(|| text.strip_prefix("partner—")) {
+    } else if let Some(t) = text
+        .strip_prefix("Partner—")
+        .or_else(|| text.strip_prefix("partner—"))
+    {
         PartnerAbility::Text(t.trim().to_lowercase())
     } else if lower.starts_with("partner with ") {
         PartnerAbility::With(text["partner with ".len()..].trim().to_string())
@@ -157,9 +160,9 @@ fn pair_allowed(a: &Characteristics, pa: &PartnerAbility, b: &Characteristics) -
             legendary(a)
                 && legendary(b)
                 && b.name.eq_ignore_ascii_case(name)
-                && pb.iter().any(
-                    |x| matches!(x, PartnerAbility::With(n) if a.name.eq_ignore_ascii_case(n)),
-                )
+                && pb
+                    .iter()
+                    .any(|x| matches!(x, PartnerAbility::With(n) if a.name.eq_ignore_ascii_case(n)))
         }
         // CR 702.124k: the other is a legendary Background enchantment card.
         PartnerAbility::ChooseABackground => is_background(b),
@@ -256,7 +259,7 @@ pub fn characteristics_outside_the_game(card: &CardDef) -> Characteristics {
 }
 
 /// Whether a card has a power/toughness box. A station card's box belongs to a station
-/// symbol (CR 721.2b): the card has no power or toughness of its own, but a static
+/// symbol (CR 722.2b): the card has no power or toughness of its own, but a static
 /// ability making it a creature with that base power and toughness.
 fn has_pt_box(c: &Characteristics) -> bool {
     (c.power.is_some() && c.toughness.is_some())
@@ -273,9 +276,9 @@ fn has_pt_box(c: &Characteristics) -> bool {
 /// must be allowed by [`can_be_commander`], except a Background alongside a commander
 /// with "choose a Background" (CR 702.124k).
 pub fn ineligible_commander(commanders: &[&CardDef], brawl: bool) -> Option<String> {
-    let chooses_background = commanders.iter().any(|c| {
-        partner_abilities(&c.front().chars).contains(&PartnerAbility::ChooseABackground)
-    });
+    let chooses_background = commanders
+        .iter()
+        .any(|c| partner_abilities(&c.front().chars).contains(&PartnerAbility::ChooseABackground));
     commanders
         .iter()
         .find(|c| {
@@ -307,16 +310,11 @@ pub fn check_commander_deck(
         .chain(ineligible_commander(&refs, brawl))
         .map(|reason| DeckProblem::InvalidCommanders { reason })
         .collect();
-    let Some(first) = commanders.first() else {
+    // CR 702.124c: the combined color identity; CR 903.5e: either commander's
+    // deck-construction ability.
+    let Some(combined) = crate::commander_rules::combined_commander(commanders) else {
         return problems;
     };
-    // CR 702.124c: the combined color identity.
-    let mut combined = (**first).clone();
-    for c in commanders.iter().skip(1) {
-        combined.color_identity = combined
-            .color_identity
-            .union(crate::commander_rules::color_identity(c));
-    }
     problems.extend(crate::deck::check_commander_cards(
         deck, &combined, sideboard, brawl,
     ));

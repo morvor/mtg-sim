@@ -94,7 +94,11 @@ fn shadow_of_the_second_sun_gives_an_additional_beginning_phase() {
     // P0's turn: not enchanted.
     t.advance_to(P0, Step::End);
     assert_eq!(
-        t.g.turn.step_log.iter().filter(|s| **s == Step::Upkeep).count(),
+        t.g.turn
+            .step_log
+            .iter()
+            .filter(|s| **s == Step::Upkeep)
+            .count(),
         1
     );
 }
